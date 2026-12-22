@@ -86,7 +86,7 @@ export function PermissionReceipt({
   onDone: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const { data, publicDemo } = useWorkspace();
+  const { data, publicDemo, envelope } = useWorkspace();
   useEffect(() => {
     if (focusHeading) heading.current?.focus();
   }, [focusHeading]);
@@ -121,7 +121,13 @@ export function PermissionReceipt({
         </aside>
         <section className="permission-receipt-scope" aria-labelledby="approved-permissions-title">
           <h2 id="approved-permissions-title">Approved permissions</h2>
-          <strong>{effectiveProfile(grant, publicDemo)}</strong>
+          <strong>
+            {effectiveProfile(
+              grant,
+              publicDemo,
+              envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
+            )}
+          </strong>
           <dl>
             <div>
               <dt>

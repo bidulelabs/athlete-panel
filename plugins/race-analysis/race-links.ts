@@ -1,6 +1,8 @@
 import { randomUUID, createHash } from 'node:crypto';
 import {
   historicalScope,
+  RACE_MATCH_BATCH_SIZE,
+  type HistoryScope,
   saveMatchesSchema,
   type EntityChange,
   type GrantScope,
@@ -13,14 +15,19 @@ import type { UploadedFile } from '../../packages/plugin-sdk/src';
 import { readSnapshot, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { idempotent } from '../../packages/host/src/idempotency';
-import { loadWorkspace } from '../../instance/services';
+import { loadProfile, loadWorkspace } from '../../instance/services';
 import { persistAndAudit } from '../../instance/commit';
 import {
   recordedRoutes,
   withRecordedRoutes,
   type DownloadedRoutes,
 } from '../../instance/recorded-route';
-import { finalizeRaceLinks, checkRetainedDemoWorkspace } from '../training/public/server';
+import {
+  finalizeRaceLinks,
+  checkRetainedDemoWorkspace,
+  raceIdsInPeriod,
+} from '../training/public/server';
+import { todayInTimeZone } from '../training/public/shared';
 import { matchCandidates, recordingLabel } from './match-candidates';
 import { parseTrack } from './parse';
 import { analyzeTrack } from './geometry';
@@ -41,9 +48,26 @@ function requireMatching(access: GrantScope) {
   return history;
 }
 
-export async function agentMatches(tx: Transaction, access: GrantScope) {
+async function permittedRaceIds(tx: Transaction, history: HistoryScope) {
+  const ids = history.raceMatching!.raceIds;
+  if (ids !== 'all') return ids;
+  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+  return raceIdsInPeriod(tx, history.from, history.to < today ? history.to : today);
+}
+
+export async function agentMatches(tx: Transaction, access: GrantScope, batch = 1) {
   const history = requireMatching(access);
-  return (await matchCandidates(tx, { raceIds: history.raceMatching!.raceIds }, history)).rows;
+  assert(
+    Number.isSafeInteger(batch) && batch >= 1,
+    'invalid_batch',
+    'Choose a positive race batch number.',
+    400,
+  );
+  const ids = await permittedRaceIds(tx, history);
+  const end = batch * RACE_MATCH_BATCH_SIZE;
+  const raceIds = ids.slice(end - RACE_MATCH_BATCH_SIZE, end);
+  const races = raceIds.length ? (await matchCandidates(tx, { raceIds }, history)).rows : [];
+  return { races, nextBatch: end < ids.length ? batch + 1 : null };
 }
 
 function checkedCandidate(c: OwnerMatchCommand, row: MatchRow) {
@@ -130,7 +154,8 @@ export async function simulateRaceLinks(
       history.raceMatching?.propose &&
         commands.every(
           (c) =>
-            history.raceMatching?.raceIds.includes(c.raceId) &&
+            (history.raceMatching?.raceIds === 'all' ||
+              history.raceMatching?.raceIds.includes(c.raceId)) &&
             c.route !== 'manual' &&
             c.route !== 'course' &&
             (c.route !== 'provider' || history.raceMatching?.importRoutes),
@@ -140,16 +165,35 @@ export async function simulateRaceLinks(
       403,
     );
   assert(
-    new Set(commands.map((c) => c.raceId)).size === commands.length && commands.length <= 20,
+    commands.length > 0 &&
+      new Set(commands.map((c) => c.raceId)).size === commands.length &&
+      commands.length <= RACE_MATCH_BATCH_SIZE,
     'invalid_link',
     'Choose each race once, up to 20 races.',
     400,
   );
-  const { rows, state } = await matchCandidates(
-    tx,
-    { raceIds: history?.raceMatching?.raceIds ?? commands.map((c) => c.raceId) },
-    history,
-  );
+  let raceIds = commands.map((c) => c.raceId);
+  if (history) {
+    // Reconstruct the complete read batch, including skipped races, for owner review.
+    const permitted = await permittedRaceIds(tx, history);
+    assert(
+      raceIds.every((id) => permitted.includes(id)),
+      'forbidden',
+      'A race is outside shared history.',
+      403,
+    );
+    const index = permitted.indexOf(raceIds[0]!);
+    const start = index - (index % RACE_MATCH_BATCH_SIZE);
+    const batch = permitted.slice(start, start + RACE_MATCH_BATCH_SIZE);
+    assert(
+      raceIds.every((id) => batch.includes(id)),
+      'stale_context',
+      'Refresh race-matches and submit one batch at a time.',
+      409,
+    );
+    raceIds = batch;
+  }
+  const { rows, state } = await matchCandidates(tx, { raceIds }, history);
   const next = structuredClone(state);
   for (const c of commands) {
     const row = rows.find((row) => row.raceId === c.raceId)!;

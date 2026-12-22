@@ -313,7 +313,7 @@ Review the draft for unsupported restrictions, accidental repetition, progressio
 
 ### Selected past races
 
-[Race matching](race-matching.md#agent-workspace) is a separate opt-in under history. It can allow scoped candidate reads and race recording proposals with no planning permission. Even Full coaching excludes matching by default. Follow the [CLI workflow](../ai-agents.md#match-past-races) for the matching digest, provider consent and owner decision. Agent credentials cannot apply, reject or undo a batch.
+[Race matching](race-matching.md#agent-workspace) is a separate history permission. New private Full coaching connections with Race analysis include all past races in shared activity history, recording proposals and route imports on owner application. The owner can restrict matching to selected races or turn it off. Analyse and Plan require opt-in. Existing grants are unchanged. Matching can work without future planning permission. Follow the [CLI workflow](../ai-agents.md#match-past-races) for the matching digest, provider consent and owner decision. Agent credentials cannot apply, reject or undo a batch.
 
 ## Acceptance scenarios
 

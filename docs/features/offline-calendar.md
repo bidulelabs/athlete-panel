@@ -29,6 +29,7 @@ The approved [workout files](workout-files.md) extension includes all preparatio
 | Connection drops while adding a workout or typing completion notes | The draft stays open, submission waits for reconnection, and the athlete can save once or cancel | [Browser scenarios](../../tests/e2e/offline-calendar.spec.ts) |
 | Connection drops while correcting an imported activity’s sport in Calendar | The selected sport stays in the editor. Saving a correction or restoring the imported sport becomes available after reconnecting | [Activity sport scenarios](../../tests/e2e/activity-sport.spec.ts) |
 | The instance is behind a gateway that denies a request | The saved weeks retain their dates and expiry. A confirmed application sign-out clears them | [Browser scenarios](../../tests/e2e/offline-calendar.spec.ts) |
+| The workspace and a plugin detect the same revoked login | Both wait for one cleanup attempt and share a single redirect to sign-in | [Session tests](../../tests/unit/workspace-read.test.ts) and [browser scenarios](../../tests/e2e/offline-calendar.spec.ts) |
 | Connection breaks during refresh, then a desktop workout changes | The previous dates and update time survive. Reconnection fetches the latest workouts | [Browser scenarios](../../tests/e2e/offline-calendar.spec.ts) |
 | Remove the copy or sign out | The saved view loses its private content, including in other open tabs | [Storage](../../plugins/calendar/offline/storage.ts) and [verification record](../plans/offline-calendar.md) |
 

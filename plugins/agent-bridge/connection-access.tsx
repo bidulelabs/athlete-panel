@@ -20,6 +20,7 @@ import {
   addCalendarYears,
   dateSchema,
   MAX_RACES_PER_CONNECTION,
+  RACE_MATCH_BATCH_SIZE,
   racePriorityLabels,
   type RequestedWorkoutLog,
   type TrainingEvent,
@@ -119,6 +120,7 @@ export function ConnectionAccess({
   weekStartsOn,
   errors,
   racesToPrepare,
+  raceAnalysis,
   pastRaces = [],
   requestedLog,
   publicDemo = false,
@@ -128,6 +130,7 @@ export function ConnectionAccess({
   weekStartsOn: 0 | 1;
   errors: Record<string, string>;
   racesToPrepare: readonly TrainingEvent[];
+  raceAnalysis: boolean;
   pastRaces?: readonly TrainingEvent[];
   requestedLog?: RequestedWorkoutLog;
 }) {
@@ -136,7 +139,9 @@ export function ConnectionAccess({
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [manageFiles, setManageFiles] = useState(false);
-  const [rights, setRights] = useState(() => recommendedPermissions(profile, publicDemo));
+  const [rights, setRights] = useState(() =>
+    recommendedPermissions(profile, publicDemo, raceAnalysis),
+  );
   const injuryPeriod = (preset: AssistantProfile) =>
     preset === 'Full coaching' ? { from: yearBeforeInclusive(today), to: today } : undefined;
   const [injuries, setInjuries] = useState<Range | undefined>(() => injuryPeriod(profile));
@@ -146,8 +151,7 @@ export function ConnectionAccess({
       ? racesToPrepare.slice(0, MAX_RACES_PER_CONNECTION).map((race) => race.id)
       : [];
   const [past, setPast] = useState<string[]>([]);
-  const [links, setLinks] = useState(false);
-  const [routes, setRoutes] = useState(false);
+  const canMatch = raceAnalysis && !publicDemo;
   const [raceIds, setRaceIds] = useState(() => defaultRaces(profile));
   const chosenRaces = racesToPrepare.filter((race) => raceIds.includes(race.id));
   const [logRange, setLogRange] = useState(
@@ -162,9 +166,7 @@ export function ConnectionAccess({
     setSpecial(false);
     setProfile(next);
     setPast([]);
-    setLinks(false);
-    setRoutes(false);
-    setRights(recommendedPermissions(next, publicDemo));
+    setRights(recommendedPermissions(next, publicDemo, raceAnalysis));
     setFiles([]);
     setManageFiles(false);
     setSelected(Object.keys(categories) as Category[]);
@@ -186,7 +188,8 @@ export function ConnectionAccess({
   );
   const scope = assistantAccess({
     profile,
-    rights,
+    rights: canMatch ? rights : { ...rights, allPastRaces: false },
+    pastRaceIds: canMatch ? past : [],
     history: history ? { from: null, to: today } : null,
     planning: workoutDates ?? { from: today, to: null },
     categories: selected,
@@ -200,10 +203,8 @@ export function ConnectionAccess({
   });
   const p = scope.planning,
     h = scope.history;
-  if (h && selected.includes('activities') && past.length)
-    h.raceMatching = { raceIds: past, propose: links, importRoutes: links && routes };
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
-  const effective = effectiveProfile(scope, publicDemo);
+  const effective = effectiveProfile(scope, publicDemo, raceAnalysis);
   const customized = effective === 'Customized';
   function option(key: keyof typeof rights, label: string, disabled = false) {
     return (
@@ -381,43 +382,63 @@ export function ConnectionAccess({
           </summary>
           <details>
             <summary>Shared data</summary>
-            {history && selected.includes('activities') && pastRaces.length > 0 && (
+            {history && selected.includes('activities') && canMatch && (
               <fieldset>
                 <legend>Match past races</legend>
                 <p>
-                  Share candidate times, sports, distance, ascent and matching evidence for up to 20
-                  races. Manually logged runs and hikes require training history too. GPS
-                  coordinates and source files stay private.
+                  Share matching evidence for all past races or choose up to {RACE_MATCH_BATCH_SIZE}{' '}
+                  below. Each proposal covers up to {RACE_MATCH_BATCH_SIZE} races. Manual activities
+                  require training history. GPS coordinates and source files stay private.
                 </p>
-                {pastRaces.map((r) => (
-                  <label key={r.id} className="checkbox-row">
-                    <Checkbox
-                      checked={past.includes(r.id)}
-                      disabled={!past.includes(r.id) && past.length >= 20}
-                      onCheckedChange={(v) =>
-                        setPast((old) =>
-                          v === true ? [...old, r.id] : old.filter((id) => id !== r.id),
-                        )
-                      }
-                    />
-                    {r.title} · {r.date}
-                  </label>
-                ))}
-                {past.length > 0 && (
+                <label className="checkbox-row">
+                  <Checkbox
+                    checked={rights.allPastRaces}
+                    onCheckedChange={(value) => {
+                      setPast([]);
+                      setRights({
+                        ...rights,
+                        allPastRaces: value === true,
+                        raceLinks: false,
+                        recordedRoutes: false,
+                      });
+                    }}
+                  />
+                  All past races in shared history, including races added later within those dates
+                </label>
+                {!rights.allPastRaces &&
+                  pastRaces.map((r) => (
+                    <label key={r.id} className="checkbox-row">
+                      <Checkbox
+                        checked={past.includes(r.id)}
+                        disabled={!past.includes(r.id) && past.length >= RACE_MATCH_BATCH_SIZE}
+                        onCheckedChange={(v) =>
+                          setPast((old) =>
+                            v === true ? [...old, r.id] : old.filter((id) => id !== r.id),
+                          )
+                        }
+                      />
+                      {r.title} · {r.date}
+                    </label>
+                  ))}
+                {h?.raceMatching && (
                   <>
                     <label className="checkbox-row">
                       <Checkbox
-                        checked={links}
+                        checked={rights.raceLinks}
                         onCheckedChange={(v) => {
-                          setLinks(v === true);
-                          setRoutes(false);
+                          setRights({ ...rights, raceLinks: v === true, recordedRoutes: false });
                         }}
                       />
                       Allow link, relink and unlink proposals for these races
                     </label>
-                    {links && (
+                    {rights.raceLinks && (
                       <label className="checkbox-row">
-                        <Checkbox checked={routes} onCheckedChange={(v) => setRoutes(v === true)} />
+                        <Checkbox
+                          checked={rights.recordedRoutes}
+                          onCheckedChange={(v) =>
+                            setRights({ ...rights, recordedRoutes: v === true })
+                          }
+                        />
                         Allow recorded route imports. Applying a proposal may request the track from
                         Garmin or copy it from Apple Health.
                       </label>
@@ -596,9 +617,6 @@ export function ConnectionAccess({
             ) : (
               <p>Read only. No proposals.</p>
             )}
-            {h?.raceMatching && (
-              <p>{describeRaceMatching(h.raceMatching, eventTitlesById(pastRaces))}</p>
-            )}
             {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
             {p?.includeCoachingHistory && (
               <p>Shares your last 10 visible coaching decisions across programs.</p>
@@ -647,6 +665,9 @@ export function ConnectionAccess({
             {p.workoutFiles.manage &&
               ' Can propose replacement, detaching and deletion of unused selected files.'}
           </p>
+        )}
+        {h?.raceMatching && (
+          <p>{describeRaceMatching(h.raceMatching, eventTitlesById(pastRaces))}</p>
         )}
         {profile === 'Full coaching' && racesToPrepare.length > 0 && !p?.raceIds && (
           <p>Race preparation is off.</p>

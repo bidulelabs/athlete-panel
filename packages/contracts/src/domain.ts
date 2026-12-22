@@ -2560,7 +2560,11 @@ export function describeRaceMatching(
   matching: NonNullable<HistoryScope['raceMatching']>,
   raceTitles: Readonly<Record<string, string>>,
 ) {
-  return `Past race matching for ${joinedRaceTitles(matching.raceIds, raceTitles)}. Candidate summaries shared. Link proposals ${matching.propose ? 'allowed' : 'off'}. Provider route imports ${matching.importRoutes ? 'allowed on owner application' : 'off'}.`;
+  const races =
+    matching.raceIds === 'all'
+      ? 'all past races in shared history'
+      : joinedRaceTitles(matching.raceIds, raceTitles);
+  return `Past race matching for ${races}. Candidate summaries shared. Link proposals ${matching.propose ? 'allowed' : 'off'}. Provider route imports ${matching.importRoutes ? 'only when you apply a proposal' : 'off'}.`;
 }
 export function describeAgentAccess(
   scope: GrantScope,

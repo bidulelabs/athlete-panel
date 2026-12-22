@@ -35,7 +35,7 @@ node athlete-panel.mjs --url ORIGIN propose --check --file proposal.json
 node athlete-panel.mjs --url ORIGIN propose --file proposal.json
 ```
 
-For [past race matching](planning.md#past-race-matching) use `node athlete-panel.mjs --url ORIGIN race-matches` and the response schema `agentRaceMatches`. Only use its matching digest for race links. Omit uncertain races and get a new selection after a stale response.
+For [past race matching](planning.md#past-race-matching) use `node athlete-panel.mjs --url ORIGIN race-matches` and the response schema `agentRaceMatches`. Follow a non-null `nextBatch` with `--batch N`. Use a separate proposal and matching digest for each batch of up to 20 races. Omit uncertain races and get a new selection after a stale response.
 
 If `scope.workoutFiles` is present, follow [Workout attachments](planning.md#workout-attachments) for selected library files and new PDFs or images. Add one `--attach <path>` for each requested local file on both proposal commands. The athlete confirms the files and destinations before applying.
 

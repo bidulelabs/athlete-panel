@@ -21,6 +21,7 @@ import { isPublicDemo } from '../../packages/host/src/public-demo';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
 import { loadProfile } from '../../instance/services';
+import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { findRaceEvent } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { demoGrantFilter } from './demo';
@@ -123,11 +124,15 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
     rights = h?.raceMatching;
   if (!h || !rights) return;
   assert(
-    h.categories.includes('activities') && !planningScope(scope)?.logOnly && !isPublicDemo(),
+    h.categories.includes('activities') &&
+      !planningScope(scope)?.logOnly &&
+      !isPublicDemo() &&
+      isRaceAnalysisEnabled(),
     'invalid_scope',
-    'Choose activity history in a private connection outside workout logging.',
+    'Enable Race analysis and choose activity history in a private connection outside workout logging.',
     400,
   );
+  if (rights.raceIds === 'all') return;
   const today = todayInTimeZone((await loadProfile(tx))?.timezone);
   for (const id of rights.raceIds) {
     const race = await findRaceEvent(id, tx);

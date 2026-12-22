@@ -22,6 +22,7 @@ import {
 import { sleepAverageSeconds, sleepNights } from './sleep-duration';
 import { SleepDurationFigure } from './sleep-duration-figure';
 import { historyRange, type HistoryPeriod } from '@athlete-panel/ui/history-range';
+import { importPage } from './import-page';
 import { LastNightEntry } from './last-night-entry';
 import { useHealthHistory } from './use-history';
 import './history.css';
@@ -53,11 +54,7 @@ export const contributions = { 'last-night': LastNightEntry };
 
 export default function HealthPage({ data }: PluginPageProps) {
   const { navigate, envelope } = useWorkspace();
-  const importPage =
-    envelope.activitySources.selected.includes('coros') &&
-    !envelope.activitySources.selected.includes('garmin')
-      ? '/coros'
-      : '/garmin';
+  const managePage = importPage(envelope);
   const chartsEnabled = envelope.plugins.some((plugin) => plugin.id === 'charts' && plugin.enabled);
   const today = localDate(new Date(), data.profile?.timezone);
   const [days, setDays] = useState<HistoryPeriod>(30);
@@ -86,9 +83,11 @@ export default function HealthPage({ data }: PluginPageProps) {
         <PageHeader
           title="Health & sleep"
           actions={
-            <Button variant="outline" className="button" onClick={() => navigate(importPage)}>
-              Manage import <ArrowUpRight size={15} />
-            </Button>
+            managePage && (
+              <Button variant="outline" className="button" onClick={() => navigate(managePage)}>
+                Manage import <ArrowUpRight size={15} />
+              </Button>
+            )
           }
         />
       </div>

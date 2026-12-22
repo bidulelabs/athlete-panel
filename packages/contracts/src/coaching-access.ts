@@ -22,10 +22,18 @@ export const injuryActions = {
   resolve: 'Mark resolved',
   delete: 'Delete injuries',
 };
-export function recommendedPermissions(profile: AssistantProfile, publicDemo = false) {
+export function recommendedPermissions(
+  profile: AssistantProfile,
+  publicDemo = false,
+  raceAnalysis = true,
+) {
   const planning = profile !== 'Analyse';
   const full = profile === 'Full coaching';
+  const matchRaces = full && !publicDemo && raceAnalysis;
   return {
+    allPastRaces: matchRaces,
+    raceLinks: matchRaces,
+    recordedRoutes: matchRaces,
     performed: true,
     memory: full,
     remember: full,
@@ -60,9 +68,11 @@ export type AccessOptions = {
   history: Pick<HistoryScope, 'from' | 'to'> | null;
   categories: HistoryScope['categories'];
   weekStartsOn: 0 | 1;
+  pastRaceIds?: string[];
   planning: Pick<PlanningScope, 'from' | 'to'>;
   today: string;
   injuries?: Range;
+  manageFiles?: boolean;
   sharedFiles?: NonNullable<PlanningScope['workoutFiles']>['shared'];
   logOnly?: RequestedWorkoutLog['action'];
   races?: Pick<
@@ -84,10 +94,12 @@ export function assistantAccess({
   history,
   categories,
   weekStartsOn,
+  pastRaceIds = [],
   planning,
   today,
   injuries,
   sharedFiles,
+  manageFiles,
   logOnly,
   races,
 }: AccessOptions): Extract<GrantScope, { version: 2 }> {
@@ -107,6 +119,14 @@ export function assistantAccess({
       },
     };
   const start = history && injuryStart(history);
+  const raceMatching: HistoryScope['raceMatching'] =
+    categories.includes('activities') && (r.allPastRaces || pastRaceIds.length)
+      ? {
+          raceIds: r.allPastRaces ? 'all' : pastRaceIds,
+          propose: r.raceLinks,
+          importRoutes: r.raceLinks && r.recordedRoutes,
+        }
+      : undefined;
   const range =
     injuries ??
     (history && start && start <= today
@@ -117,6 +137,7 @@ export function assistantAccess({
     history: history
       ? {
           ...history,
+          ...(raceMatching ? { raceMatching } : {}),
           weekStartsOn,
           categories,
           includePerformedExercises: r.performed && categories.includes('training'),
@@ -142,7 +163,14 @@ export function assistantAccess({
             allowPhaseChanges: r.phases,
             allowWorkoutLogs: r.logs,
             allowStrengthLogs: r.logs || r.loads,
-            ...(r.workoutFiles ? { workoutFiles: { shared: sharedFiles ?? [] } } : {}),
+            ...(r.workoutFiles
+              ? {
+                  workoutFiles: {
+                    shared: sharedFiles ?? [],
+                    ...(manageFiles && sharedFiles?.length ? { manage: true as const } : {}),
+                  },
+                }
+              : {}),
             includeFollowUp: r.followUp,
             allowFeedback: r.followUp && r.logs && r.feedback,
             ...(r.followUp && range
@@ -169,16 +197,16 @@ export function assistantAccess({
           },
   };
 }
-export function effectiveProfile(scope: GrantScope, publicDemo = false) {
+export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnalysis = true) {
   const h = historicalScope(scope),
     p = planningScope(scope);
   if (p?.logOnly) return 'Workout logging';
-  if (h?.raceMatching || !h || !h.includePerformedExercises || h.categories.length !== 4)
-    return 'Customized';
-  if (!p) return h.includeFollowUp || h.includeNotes ? 'Customized' : 'Analyse';
+  if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
+  if (!p) return h.raceMatching || h.includeFollowUp || h.includeNotes ? 'Customized' : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';
   if (
+    !h.raceMatching &&
     !h.includeNotes &&
     !p.includeNotes &&
     !p.workoutFiles &&
@@ -193,7 +221,13 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false) {
   )
     return 'Plan';
   const range = p.injuryManagement;
-  return h.includeNotes &&
+  const matching = h.raceMatching;
+  const fullMatching =
+    publicDemo || !raceAnalysis
+      ? !matching
+      : matching?.raceIds === 'all' && matching.propose && matching.importRoutes;
+  return fullMatching &&
+    h.includeNotes &&
     p.includeNotes &&
     (publicDemo ? !p.workoutFiles : p.workoutFiles?.shared.length === 0) &&
     (!p.raceIds ||

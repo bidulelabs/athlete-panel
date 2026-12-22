@@ -14,6 +14,7 @@ import {
   agentConnectionStatusSchema,
   dateSchema,
   historicalScope,
+  isRaceMatchBatch,
   planningScope,
   type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
@@ -265,7 +266,7 @@ async function connect(
       }
       if (historicalScope(status.grant)?.raceMatching)
         console.log(
-          'Use race-matches to inspect approved past races, permissions and decisions. Use its contextDigest for a separate raceLink.set proposal.',
+          'Use race-matches to inspect approved past races, permissions and decisions. Follow nextBatch with --batch N. Use each batch’s contextDigest for a separate raceLink.set proposal. On stale_context, read the batch again and rebuild the proposal.',
         );
       if (planningScope(status.grant) || historicalScope(status.grant)?.raceMatching)
         console.log(
@@ -314,7 +315,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
-      `${command} race-matches [--out <file>] (approved past races, ranking evidence, route permissions and proposal decisions)`,
+      `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       `${command} propose [--check] --file <file> [--attach <path> ...]`,
       `${command} history --out <overview.json> (monthly overview, all pages with automatic review tracking)`,
       `${command} history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]`,
@@ -355,6 +356,7 @@ function parseAgentArgs(args: string[]) {
       all: { type: 'boolean' },
       check: { type: 'boolean' },
       page: { type: 'boolean' },
+      batch: { type: 'string' },
       restart: { type: 'boolean' },
     },
   });
@@ -434,6 +436,8 @@ export async function runAgentCli(args: string[]) {
     throw new Error(`Use --log-workout or --log-weights with ${command} connect.`);
   if (attach && action !== 'propose') throw new Error('Use --attach only with propose.');
   if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
+  if (values.batch !== undefined && (action !== 'race-matches' || !isRaceMatchBatch(values.batch)))
+    throw new Error('Use --batch with a positive integer only for race-matches.');
   if (release && !values.url)
     throw new Error('Choose an instance with --url <origin> on every command.');
   const target = values.url === undefined ? undefined : instanceOrigin(values.url);
@@ -490,7 +494,12 @@ export async function runAgentCli(args: string[]) {
     throw new Error(`Use ${command} propose --file <proposal.json>.`);
   const payload =
     action === 'propose' ? JSON.parse(await readFile(resolve(values.file!), 'utf8')) : undefined;
-  const result = await request(config.url, values.check ? 'propose-check' : action, {
+  const path = values.batch
+    ? `race-matches?batch=${values.batch}`
+    : values.check
+      ? 'propose-check'
+      : action;
+  const result = await request(config.url, path, {
     token: config.token,
     body: attach ? await proposalForm(payload, attach) : payload,
   });

@@ -9,7 +9,7 @@ Outside scope: writing anything back to iGPSPORT, health or sleep data (the prov
 ## Intended behavior
 
 Specification status: approved for the requirements issue #461 contains; the account route's live behavior is unverified.
-Requirement source: [Issue #461](https://github.com/bidulelabs/athlete-panel/issues/461), whose scope, endpoints and mitigations the owner accepted after reviewing the alternatives. The stored-credential decision is recorded separately. [Decision](../decisions/052-igpsport-stored-credential.md)
+Requirement source: [Issue #461](https://github.com/bidulelabs/athlete-panel/issues/461), whose scope, endpoints and mitigations the owner accepted after reviewing the alternatives. The stored-credential decision is recorded separately. [Decision](../decisions/055-igpsport-stored-credential.md)
 
 iGPSPORT publishes no self-service API. The official OpenAPI is granted to a company by email, Strava now requires a paid subscription to create an API application, TrainerDay's activities API excludes activities imported from other services, and the iGPSPORT OAuth server mandates client authentication that no self-hosted instance can obtain. Issue #461 records each check. What remains is the account route the iGPSPORT web application itself uses, which returns an access token and no refresh token.
 
@@ -99,7 +99,7 @@ Limits: static inspection and synthetic fixtures only. No test reaches iGPSPORT,
 
 - Contract: [iGPSPORT status and operations](../../packages/contracts/src/igpsport.ts) and the `igpsport` block on the activity schema.
 - Architecture: [plugins and ownership](../architecture.md).
-- Rationale: [the stored credential](../decisions/052-igpsport-stored-credential.md) and [source plugins](../decisions/002-source-plugins.md).
+- Rationale: [the stored credential](../decisions/055-igpsport-stored-credential.md) and [source plugins](../decisions/002-source-plugins.md).
 
 The endpoints are unofficial and unversioned, and the login host has already moved once. Every failure must stay legible and must never block the USB route. Plugin code is trusted server code; the manifest's `network:` capabilities are review metadata naming the hosts actually called, not a sandbox. [Plugin contract](plugins.md)
 

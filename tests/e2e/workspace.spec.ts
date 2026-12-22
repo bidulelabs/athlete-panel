@@ -133,11 +133,16 @@ for (const theme of ['light', 'dark']) {
         '1 hour after approval',
       );
       await expect(page.getByLabel('Access duration')).toHaveCount(0);
+      const approval = page.getByRole('region', { name: 'Access summary' });
+      await expect(approval).toContainText('Full coaching');
+      await expect(approval).not.toContainText('Past race matching');
+      await expect(page.getByText('Match past races', { exact: true })).toHaveCount(0);
       await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
       await expect(
         page.getByRole('heading', { name: 'Access approved for ' + label }),
       ).toBeVisible();
       expect(await command.done).toBe(0);
+      expect(command.output()).not.toContain('Use race-matches');
       await agent.propose('Demo ride');
       await agent.propose('Alternative ride');
       await page.goto('/agent');

@@ -2,11 +2,11 @@
   "id": "garmin",
   "name": "Garmin import",
   "description": "Personal API activities and health imports",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "hostApi": "^1.10.0",
   "dependencies": {
-    "activity-records": "^2.7.0",
-    "training": "^2.14.0"
+    "activity-records": "^2.13.0",
+    "training": "^2.41.0"
   },
   "required": false,
   "routes": [
@@ -41,7 +41,11 @@
     "server": "public/server.ts"
   },
   "slots": [
-    { "id": "last-sync", "kind": "navigation-fact", "title": "Last sync" },
+    {
+      "id": "last-sync",
+      "kind": "navigation-fact",
+      "title": "Last sync"
+    },
     {
       "id": "import-controls",
       "kind": "plugin-settings",

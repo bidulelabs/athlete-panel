@@ -2,10 +2,10 @@
   "id": "activity-records",
   "name": "Activity history",
   "description": "Normalized activities and health history",
-  "version": "2.12.0",
+  "version": "2.13.0",
   "hostApi": "^1.5.0",
   "dependencies": {
-    "training": "^2.37.0"
+    "training": "^2.41.0"
   },
   "required": true,
   "routes": [
@@ -22,7 +22,8 @@
     "migrations/004-activity-routes.sql",
     "migrations/005-apple-workout-sports.sql",
     "migrations/006-apple-sport-aliases.sql",
-    "migrations/007-trainer.sql"
+    "migrations/007-trainer.sql",
+    "migrations/008-automatic-ride-links.sql"
   ],
   "services": [],
   "jobs": [],
@@ -40,6 +41,16 @@
       "id": "trainer-sync",
       "kind": "workspace",
       "title": "Pending trainer rides"
+    },
+    {
+      "id": "ride-sources",
+      "kind": "workout-actions",
+      "title": "Ride recordings"
+    },
+    {
+      "id": "ride-link-notice",
+      "kind": "workspace",
+      "title": "Automatic ride links"
     }
   ]
 }

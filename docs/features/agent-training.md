@@ -12,15 +12,30 @@ The [Garmin sport planning specification](garmin-sport-planning.md) extends stru
 
 [Owner instructions](../ai-agents.md#workout-attachments) · [Decision 049](../decisions/049-agent-workout-files.md)
 
-General planning and workout logging approvals may include `workoutFiles.shared`, an opt-in list of up to 24 active file IDs and revisions. An empty list allows new uploads. New Full coaching approvals on private instances start with this empty list. Plan and single-workout logging require selection. Older grants without this permission, the public demo, read-only and weight-only connections cannot add files. The planning response exposes `sharedWorkoutFiles` with available selected metadata only. Private library content and workout links stay outside history and planning snapshots. Archiving a file invalidates its selected revision.
+General planning and workout logging approvals may include `workoutFiles.shared`, an opt-in list of up to 24 active file IDs and revisions. An empty list allows new uploads. New Full coaching approvals on private instances start with this empty list. Plan and single-workout logging require selection. Older grants without this permission, the public demo, read-only and weight-only connections cannot add files. The planning response exposes `sharedWorkoutFiles` with available selected metadata only. Private bytes and links stay outside history and the stored planning snapshot. A separate management approval exposes authorized link targets beside the snapshot. Archiving a file invalidates its selected revision.
 
-A submission may add up to 100 `attachments`. Each targets a workout and optional exercise by stable ID, with one shared `fileId` or one uploaded filename. Preparation requires a matching workout creation or update. A log requires workout logging access and a matching completion. Exercise, revision and date checks run during simulation and again on application. The agent can add links only. Multipart requests carry a JSON `proposal` field and repeated `file` parts. The normal 4 MiB proposal limit still applies. The complete body must fit 20 MiB plus 16 KiB of overhead. At most 10 new files totalling 20 MiB may accompany a proposal. A connection can retain up to 100 MiB of pending originals.
+A submission may specify up to 100 `attachments`. Each targets a workout and optional exercise by stable ID, with one shared `fileId` or one uploaded filename. Preparation requires a matching workout creation or update. A log requires workout logging access and a matching completion. Exercise, revision and date checks run during simulation and again on application. Adding links is the only file operation permitted without management access. Multipart requests carry a JSON `proposal` field and repeated `file` parts. The normal 4 MiB proposal limit still applies. The complete body must fit 20 MiB plus 16 KiB of overhead. At most 10 new files totalling 20 MiB may accompany a proposal. A connection can retain up to 100 MiB of pending originals.
 
-When a proposal adds only files to an unchanged workout log, the grant must cover the performed day. Preparation edits still use the scheduled day. A logging connection cannot change the prescription.
+When a proposal changes only files to an unchanged workout log, the grant must cover the performed day. Preparation edits still use the scheduled day. A logging connection cannot change the prescription.
 
-Preflight validates without saving uploads. The immutable digest covers the proposed destinations and upload metadata with content digests. Review provides owner-only previews. Applying requires `confirmedWorkoutFiles` and the latest review digest. One transaction accepts the originals and commits all links, training edits and audit history. Rejection, replacement and revocation discard pending originals. Expired previews become unavailable immediately and scheduled cleanup removes expired bytes. [Lifecycle tests](../../tests/integration/agent-files.test.ts) · [Standalone CLI and browser tests](../../tests/e2e/agent-connect.spec.ts)
+Preflight validates without saving uploads. The immutable digest covers the proposed destinations and upload metadata with content digests. Review provides owner-only previews. Applying attachment changes requires `confirmedWorkoutFiles` and the latest review digest. One transaction accepts the originals and commits all links, training edits and audit history. Rejection, replacement and revocation discard pending originals. Expired previews become unavailable immediately and scheduled cleanup removes expired bytes. [Lifecycle tests](../../tests/integration/agent-files.test.ts) · [Standalone CLI and browser tests](../../tests/e2e/agent-connect.spec.ts)
 
-During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to record the new Training version even if Agent Bridge is disabled. When enabled, Agent Bridge also records its new version and applies migration `007-proposal-files.sql`. Refresh the CLI and approve a new connection to allow attachments.
+#### Managing selected files
+
+[Issue #457](https://github.com/bidulelabs/athlete-panel/issues/457) · [Decision 053](../decisions/053-agent-file-management.md)
+
+Only general planning access with a nonempty selection can opt into `workoutFiles.manage: true`. The selection pins the file IDs and revisions. The agent sees `sharedWorkoutFileLinks` for current selected files on authorized scheduled days, plus logs on permitted performed days if logging is enabled. No library search or download is available.
+
+| Request | Review and effect |
+| --- | --- |
+| Add `replacesFileId` to an upload or shared file entry | Preview the current and proposed originals at the exact workout, exercise and use. Remove the old link and add the new one atomically. |
+| Supply `fileId` and `remove: true` | Preview the attachment and detach that use only. The original remains in the library. |
+| Submit `deleteUnusedFileIds` with edits or alone with `commands: []` | Preview up to 24 selected originals and remaining use counts. Only the owner can submit `confirmedFileDeletes` with the latest review digest. Unchecked files stay. Cleanup alone requires at least one checked file. |
+| Reject, revoke, fail validation or lose a required revision | Preserve existing links and originals. Discard rejected or revoked uploads. |
+
+Review and application verify the grant, original versions and exact links. An outstanding use anywhere, including an undated plan, blocks proposed deletion. Preflight and review count preparation links that a duplicated workout or plan inherits before detachments. A retained log file on a removed exercise shows **Removed exercise** and its saved exercise name in owner review. The stored label stays out of the agent’s file link list. Submit the swap separately if necessary. Training checks again after saving links under the write lock. Permanent deletion makes the whole applied batch irreversible. Keep originals or archive them later to preserve undo.
+
+During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to refresh the composition for Training 2.41.0 and, when enabled, Agent Bridge 2.40.0. File management adds no SQL migration. Installations predating proposal attachments also apply `007-proposal-files.sql` when Agent Bridge is enabled. Restart web and worker together, refresh the CLI and approve a new connection to manage selected files.
 
 ### Standalone agent setup
 
@@ -298,7 +313,7 @@ Review the draft for unsupported restrictions, accidental repetition, progressio
 
 ### Selected past races
 
-[Race matching](race-matching.md#agent-workspace) is a separate opt-in under history. It can allow scoped candidate reads and race recording proposals with no planning permission. Even Full coaching excludes matching by default. Follow the [CLI workflow](../ai-agents.md#match-past-races) for the matching digest, provider consent and owner decision. Agent credentials cannot apply, reject or undo a batch.
+[Race matching](race-matching.md#agent-workspace) is a separate history permission. New private Full coaching connections with Race analysis include all past races in shared activity history, recording proposals and route imports on owner application. The owner can restrict matching to selected races or turn it off. Analyse and Plan require opt-in. Existing grants are unchanged. Matching can work without future planning permission. Follow the [CLI workflow](../ai-agents.md#match-past-races) for the matching digest, provider consent and owner decision. Agent credentials cannot apply, reject or undo a batch.
 
 ## Acceptance scenarios
 

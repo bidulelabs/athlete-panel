@@ -201,7 +201,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
   if (history)
     assert(
       history.categories.includes('activities') &&
-        raceIds.every((id) => permitted?.raceIds.includes(id)),
+        (permitted?.raceIds === 'all' || raceIds.every((id) => permitted?.raceIds.includes(id))),
       'forbidden',
       'Race or activity access is missing.',
       403,

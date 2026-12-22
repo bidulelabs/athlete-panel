@@ -19,7 +19,11 @@ import {
   pollConnection,
   cancelConnection,
 } from '../../../../../../plugins/agent-bridge/connections';
-import { grantScopeSchema, planningScope } from '../../../../../../packages/contracts/src';
+import {
+  grantScopeSchema,
+  isRaceMatchBatch,
+  planningScope,
+} from '../../../../../../packages/contracts/src';
 import { readProposal } from '../../../../../../plugins/agent-bridge/proposal-upload';
 import { requireFileAccess } from '../../../../../../plugins/agent-bridge/proposal-files';
 async function dispatch(request: Request, operation: string) {
@@ -81,8 +85,11 @@ async function dispatch(request: Request, operation: string) {
           await readJson(request),
         ),
       );
-    if (operation === 'race-matches' && request.method === 'GET')
-      return json(await raceMatchesForToken(token));
+    if (operation === 'race-matches' && request.method === 'GET') {
+      const batch = new URL(request.url).searchParams.get('batch') ?? '1';
+      assert(isRaceMatchBatch(batch), 'invalid_batch', 'Choose a positive race batch number.', 400);
+      return json(await raceMatchesForToken(token, Number(batch)));
+    }
     if (operation === 'context' && request.method === 'GET')
       return json(await contextForToken(token));
     if ((operation === 'propose-check' || operation === 'propose') && request.method === 'POST') {

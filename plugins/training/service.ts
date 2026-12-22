@@ -3,6 +3,7 @@ import { markFileChanges, undoFileLinks } from './file-links';
 import { operationContracts, type FileEdit } from '@athlete-panel/contracts';
 import {
   raceCopyActor,
+  fileCleanupActor,
   raceEffortProposalActor,
   racePlanSchema,
   type Command,
@@ -183,6 +184,12 @@ export async function undoChange(body: unknown) {
         entry?.actor !== raceEffortProposalActor,
         'undo_unavailable',
         'Past efforts added from a proposal cannot be undone here. Remove them on the Course tab of the race.',
+        409,
+      );
+      assert(
+        entry?.actor !== fileCleanupActor,
+        'undo_unavailable',
+        'This proposal permanently deleted files and cannot be undone.',
         409,
       );
       return undoChangeInTransaction(tx, input.id);

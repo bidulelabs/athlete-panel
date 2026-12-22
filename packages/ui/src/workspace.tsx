@@ -17,7 +17,7 @@ import { useTodayState } from './use-today-state';
 import { pendingProposalCount } from './pending-proposals';
 import { useAddressValue } from './hooks/use-address-value';
 import {
-  openWorkspaceLogin,
+  createSessionEndHandler,
   readWorkspaceRange,
   responseErrorCode,
   WorkspaceAccessError,
@@ -43,6 +43,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -320,10 +321,7 @@ export function WorkspaceApp({
     window.addEventListener('popstate', openLocation);
     return () => window.removeEventListener('popstate', openLocation);
   }, [openLocation]);
-  const endSession = useCallback(async () => {
-    await onSessionEnd?.().catch(() => {});
-    openWorkspaceLogin();
-  }, [onSessionEnd]);
+  const endSession = useMemo(() => createSessionEndHandler(onSessionEnd), [onSessionEnd]);
   const readRange = useCallback(
     async (start: string, end: string, signal?: AbortSignal) => {
       try {

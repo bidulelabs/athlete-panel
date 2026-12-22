@@ -328,12 +328,14 @@ Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities 
 
 #### Race recording upgrade
 
-Upgrade Garmin 2.10, Activity Records 2.12, Training 2.40, Race analysis 1.32 and Agent Bridge 2.39 together with contracts 2.57. The frozen lockfile includes `yauzl` for in-memory processing of Garmin activity downloads. Only an owner-confirmed race import can fetch a missing Garmin route. Past effort proposals now require a local route. Existing saved tracks remain usable. Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout). Run the usual composition migration, rebuild and restart the web and worker services and refresh the standalone CLI. No new SQL migration or backfill is required. Existing grants are unchanged. Restore the matching pre-upgrade backup if reverting after writing recording decisions, matching grants or proposals.
+For the Full coaching matching defaults upgrade Training 2.42, Race analysis 1.33 and Agent Bridge 2.41 with contracts 2.59 and the pinned Garmin and Activity Records plugins. New history grants may use `raceMatching.raceIds: "all"`. Older code cannot parse these grants. Back up before upgrading and restore the matching backup if downgrading after new grants or proposals have been stored. The frozen lockfile includes `yauzl` for in-memory processing of Garmin activity downloads. Only an owner-confirmed race import can fetch a missing Garmin route. Past effort proposals now require a local route. Existing saved tracks remain usable. Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout). Run the usual composition migration, rebuild and restart the web and worker services and refresh the standalone CLI. No new SQL migration or backfill is required. Existing grants are unchanged. Restore the matching pre-upgrade backup if reverting after writing recording decisions, matching grants or proposals.
 
 For a matching connection use the following in a checkout, with a private output directory. In a standalone installation use the [external CLI](#external-agent-cli) with the approved origin. Read [the command fields and approval rules](ai-agents.md#match-past-races) first.
 
 ```sh
 pnpm agent race-matches --out /secure/matches.json
+# When nextBatch is 2, read it using a separate output file.
+pnpm agent race-matches --batch 2 --out /secure/matches-2.json
 pnpm agent propose --check --file /secure/links.json
 pnpm agent propose --file /secure/links.json
 pnpm agent race-matches --out /secure/decisions.json

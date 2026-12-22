@@ -41,6 +41,9 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
     const scope = agentAccessSchema.parse(assistantAccess(options(profile)));
     expect(effectiveProfile(scope)).toBe(profile);
     const full = profile === 'Full coaching';
+    expect(scope.history?.raceMatching).toEqual(
+      full ? { raceIds: 'all', propose: true, importRoutes: true } : undefined,
+    );
     expect(scope.history?.includeNotes).toBe(full);
     expect(scope.planning?.includeNotes).toBe(profile === 'Analyse' ? undefined : full);
     expect(scope.planning?.workoutFiles).toEqual(full ? { shared: [] } : undefined);
@@ -56,6 +59,41 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
     expect(!!scope.planning).toBe(profile !== 'Analyse');
   },
 );
+it('honors matching opt-outs, selected races, unavailable plugins and saved approvals', () => {
+  const full = options('Full coaching');
+  for (const key of ['allPastRaces', 'raceLinks', 'recordedRoutes'] as const) {
+    const customized = assistantAccess({ ...full, rights: { ...full.rights, [key]: false } });
+    expect(effectiveProfile(customized)).toBe('Customized');
+    expect(customized.history?.raceMatching?.importRoutes).toBeFalsy();
+  }
+  const id = randomUUID();
+  const selected = assistantAccess({
+    ...full,
+    rights: { ...full.rights, allPastRaces: false },
+    pastRaceIds: [id],
+  });
+  expect(selected.history?.raceMatching).toEqual({
+    raceIds: [id],
+    propose: true,
+    importRoutes: true,
+  });
+  expect(effectiveProfile(selected)).toBe('Customized');
+  expect(
+    assistantAccess({ ...full, categories: ['training'] }).history?.raceMatching,
+  ).toBeUndefined();
+  expect(assistantAccess({ ...full, history: null }).history).toBeNull();
+  const disabled = assistantAccess({
+    ...full,
+    rights: recommendedPermissions('Full coaching', false, false),
+  });
+  expect(disabled.history?.raceMatching).toBeUndefined();
+  expect(effectiveProfile(disabled, false, false)).toBe('Full coaching');
+  const legacy = agentAccessSchema.parse(disabled);
+  expect(legacy.history).not.toHaveProperty('raceMatching');
+  expect(effectiveProfile(legacy)).toBe('Customized');
+  const demo = assistantAccess({ ...full, rights: recommendedPermissions('Full coaching', true) });
+  expect(demo.history?.raceMatching).toBeUndefined();
+});
 it('only includes advanced race permissions for selected races and honors each opt-out', () => {
   const full = options('Full coaching');
   const races = { raceIds: [randomUUID()] };

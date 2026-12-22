@@ -1,5 +1,7 @@
 import { raceLinkSchema } from './race-matching';
 import { z } from 'zod';
+import { raceCopyActor, raceEffortProposalActor } from './race-analysis';
+import { fileCleanupActor } from './workout-files';
 import {
   coachingDecisionSchema,
   workspaceStateSchema,
@@ -179,6 +181,11 @@ export const auditEntrySchema = z.object({
   changes: z.array(entityChangeSchema),
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
+export const actorsWithoutUndo: readonly string[] = [
+  raceCopyActor,
+  raceEffortProposalActor,
+  fileCleanupActor,
+];
 export const auditSummarySchema = auditEntrySchema
   .omit({ changes: true, workoutFileChanges: true })
   .extend({

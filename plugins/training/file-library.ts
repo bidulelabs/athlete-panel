@@ -6,6 +6,7 @@ import {
   workoutFileLimit,
   libraryFileSchema,
   type LibraryFile,
+  type FileEdit,
 } from '@athlete-panel/contracts';
 import { transaction, readTransaction, type Transaction } from '../../packages/host/src/db';
 import { idempotent } from '../../packages/host/src/idempotency';
@@ -93,6 +94,36 @@ export async function selectedFiles(tx: Transaction, refs: { id: string; revisio
   );
 }
 
+// Callers limit returned targets to the grant. Cleanup must count even undated uses.
+export async function selectedFileLinks(tx: Transaction, ids: string[]) {
+  if (!ids.length) return [];
+  return tx<
+    (Omit<FileEdit, 'remove'> & { exerciseName: string | null })[]
+  >`select file_id as "fileId", workout_id as "workoutId",exercise_id as "exerciseId",exercise_name as "exerciseName",usage
+    from training.workout_files where file_id=any(${ids}::uuid[]) order by workout_id,exercise_id,usage,file_id`;
+}
+
+export async function deleteUnusedOriginal(
+  tx: Transaction,
+  { id, revision }: Pick<LibraryFile, 'id' | 'revision'>,
+) {
+  const [file] = await tx`select revision from training.files where id=${id} for update`;
+  assert(
+    file?.revision === revision,
+    'stale_revision',
+    'This file changed. Refresh your library.',
+    409,
+  );
+  const uses = await tx`select 1 from training.workout_files where file_id=${id} limit 1`;
+  assert(
+    !uses.length,
+    'file_in_use',
+    'Detach this file from all workouts before deleting it.',
+    409,
+  );
+  await tx`delete from training.files where id=${id}`;
+}
+
 export async function saveOriginal(
   tx: Transaction,
   file: { id: string; name: string; type: LibraryFile['type']; digest: string },
@@ -169,25 +200,14 @@ export const libraryOperations = {
     const { id, revision, action, confirm, idempotencyKey } = input;
     return transaction((tx) =>
       idempotent(tx, idempotencyKey, { operation: 'manage-file', input }, async () => {
-        const [file] = await tx`select revision from training.files where id=${id} for update`;
-        assert(
-          file?.revision === revision,
-          'stale_revision',
-          'This file changed. Refresh your library.',
-          409,
-        );
         if (action === 'delete') {
           assert(confirm, 'confirmation_required', 'Confirm permanent deletion.');
-          const uses = await tx`select 1 from training.workout_files where file_id=${id} limit 1`;
-          assert(
-            !uses.length,
-            'file_in_use',
-            'Detach this file from all workouts before deleting it.',
-            409,
-          );
-          await tx`delete from training.files where id=${id}`;
-        } else
-          await tx`update training.files set archived=${action === 'archive'},revision=revision+1 where id=${id}`;
+          await deleteUnusedOriginal(tx, input);
+        } else {
+          const updated =
+            await tx`update training.files set archived=${action === 'archive'},revision=revision+1 where id=${id} and revision=${revision} returning id`;
+          assert(updated.length, 'stale_revision', 'This file changed. Refresh your library.', 409);
+        }
         return { ok: true };
       }),
     );

@@ -1,5 +1,11 @@
-export { inspectFile, selectedFiles, saveOriginal } from '../file-library';
-export { markFileChanges } from '../file-links';
+export {
+  inspectFile,
+  selectedFiles,
+  selectedFileLinks,
+  deleteUnusedOriginal,
+  saveOriginal,
+} from '../file-library';
+export { markFileChanges, inheritedFileUses } from '../file-links';
 export { finalize as finalizeRaceLinks } from '../engine/finalize';
 export { applyCommands, validateWorkspace, DomainError } from '../engine';
 export { effectiveDate } from '../dates';
@@ -19,6 +25,6 @@ export {
   withRecordedCompletions,
 } from '../calendar-read';
 export { recentChanges } from '../history-read';
-export { autoLinkImportedActivities } from '../automatic-linking';
-export { reconcileImportedCompletion } from '../imported-completion';
-export { findRaceEvent } from '../race-events';
+export { autoLinkImportedActivities, eligibleImportedActivityIds } from '../automatic-linking';
+export { relinkRide, reconcileImportedCompletion } from '../imported-completion';
+export { findRaceEvent, raceIdsInPeriod } from '../race-events';

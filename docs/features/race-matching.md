@@ -36,15 +36,21 @@ A tied best eligible score, a nonpositive best score or no available candidate l
 
 ### Agent workspace
 
-The approved history dates, activity category and explicit selection of races must all allow access. Manual workout completions also require training history. The three opt-ins correspond to the issue's proposed rights.
+New private Full coaching connections with Race analysis select all three rights on initial display, when switching back to this preset and on reset. Each read is limited by the approved history dates, the activity category and the chosen races. Manually logged workouts also require training history. Matching is unavailable in the public demo and workout-only connections.
 
 | Right | Stored under `history.raceMatching` | Effect |
 | --- | --- | --- |
-| `raceHistory.read` | `raceIds` | Read summaries, opaque IDs, revisions, availability, conflicts and reasons for selected races |
+| `raceHistory.read` | `raceIds` set to `"all"` or 1–20 distinct IDs | Read summaries, opaque IDs, revisions, availability, conflicts and reasons for selected races |
 | `raceLinks.propose` | `propose` | Check and submit a standalone link, relink or unlink proposal for those races, independently of planning access |
 | `raceRoutes.import` | `importRoutes` | Include provider retrieval in a link proposal, requiring proposal rights and a separate owner Apply |
 
-No preset or existing grant includes matching automatically. The owner sees the selected races, rights and expiry in Connect, the receipt and Connected agents. A grant can allow this workflow with no future training access. Read-only access never allows submission. A race outside the permitted dates, an expired or revoked grant or disabled Race analysis prevents discovery. A conflict with another race reveals no identifying details about that race. Agent responses exclude provider identifiers, filenames, coordinates, credentials and file contents.
+Analyse and Plan start with matching off. Existing grants retain their exact permissions. Clearing **All past races** removes matching and resets proposal and route rights. Choosing individual races starts with read access. Disabling proposals also disables route imports.
+
+All-race access includes races added later inside the approved dates and excludes future events. Reads use `race-matches --batch N` (default 1), newest dates first with IDs breaking ties, and return `nextBatch` or `null`. Explicit selections preserve their approved order. Proposals use up to 20 races from one read and its digest.
+
+At submission, owner review and application, the server verifies permissions and the [entire ordered batch](../../plugins/agent-bridge/race-match-context.ts), including skipped races. If a race enters or leaves the batch or its matching evidence changes, the proposal is blocked before any track download. The assistant must refresh the batch and submit a new proposal.
+
+The owner sees the selected races, rights and expiry in Connect, the receipt and Connected agents. A grant can allow this workflow with no future training access. Read-only access never allows submission. A race outside the permitted dates, an expired or revoked grant or disabled Race analysis prevents discovery. A conflict with another race reveals no identifying details about that race. Agent responses exclude provider identifiers, filenames, coordinates, credentials and file contents.
 
 The [agent instructions](../ai-agents.md#match-past-races) cover the standalone search digest, command fields, preflight, submission and decisions. The owner sees omitted and unresolved races alongside the before and after decisions. Only the owner can acknowledge and apply the whole batch, reject it or undo a saved change. A grant's expiry ends agent requests. The existing seven-day proposal window governs owner application, and revocation also blocks pending application. The owner can match recordings with Agent Bridge disabled.
 
@@ -52,6 +58,8 @@ The [agent instructions](../ai-agents.md#match-past-races) cover the standalone 
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
+| Default, opt-out, reset and approval | Full coaching includes all three rights while Analyse, Plan, demo and workout-only access keep their limits | [Preset tests](../../tests/unit/coaching-access.test.ts) and [approval workflow](../../tests/e2e/agent-connect.spec.ts) |
+| More than 20 races and late entries | Only shared dates are read. Separate digests protect each batch and only owner application downloads a track | [Integration tests](../../tests/integration/race-matching.test.ts) |
 | Morning and evening starts, a warm-up, a duplicate and missing measurements | Separate rankings, no automatic tie selection and no invented zero values | [Scoring tests](../../tests/unit/race-matching.test.ts) and [integration tests](../../tests/integration/race-matching.test.ts) |
 | Two same-day reviews claim one watch recording | Creation, edits and undo reject new conflicts. Older duplicates can be repaired | [Recording tests](../../tests/integration/race-matching.test.ts) |
 | Garmin refresh loses the GPS flag after import | Matching and past efforts reuse the saved route without another download | [Garmin](../../tests/integration/garmin.test.ts) and [past efforts](../../tests/integration/agent-race-efforts.test.ts) |

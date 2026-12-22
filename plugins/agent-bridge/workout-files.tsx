@@ -11,9 +11,13 @@ import {
 
 export function FileAccess({
   files,
+  manage,
+  onManage,
   onChange,
 }: {
   files: LibraryFile[] | undefined;
+  manage: boolean;
+  onManage?: ((selected: boolean) => void) | undefined;
   onChange: (files?: LibraryFile[]) => void;
 }) {
   const [picker, setPicker] = useState(false);
@@ -55,6 +59,19 @@ export function FileAccess({
           >
             Choose library files
           </Button>
+          {onManage && files.length > 0 && (
+            <>
+              <label className="checkbox-row">
+                <Checkbox checked={manage} onCheckedChange={(v) => onManage(v === true)} />
+                Allow management of selected files
+              </label>
+              <p>
+                Share where these files are attached within the approved dates. The assistant can
+                propose replacing or detaching them. Permanently deleting an unused file needs your
+                separate confirmation.
+              </p>
+            </>
+          )}
           {picker && (
             <FileLibrary
               close={() => setPicker(false)}
@@ -90,7 +107,7 @@ export function ProposedFiles({
       <p>
         {uploads
           ? `Applying saves ${uploads} new ${uploads === 1 ? 'file' : 'files'} in your library. Rejecting discards the uploads.`
-          : 'These files will be linked from your library.'}
+          : 'Changes apply only to the attachments listed here.'}
       </p>
       {attachments.map(
         ({
@@ -103,32 +120,96 @@ export function ProposedFiles({
           usage,
           file,
           source,
+          previous,
+          remove,
         }) => (
           <div
             className="proposal-file-row"
             key={[workoutId, exerciseId, usage, file.id].join('/')}
           >
-            <FileReaderContext.Provider
-              value={source === 'upload' ? readUpload : downloadWorkoutFile}
-            >
-              <FileTile file={file} label={Math.ceil(file.size / 1024) + ' KiB'} />
-            </FileReaderContext.Provider>
+            <div>
+              {previous && (
+                <div>
+                  <strong>Replace</strong>
+                  <FileTile file={previous} />
+                </div>
+              )}
+              <strong>{previous ? 'With' : remove ? 'Detach' : 'Attach'}</strong>
+              <FileReaderContext.Provider
+                value={source === 'upload' ? readUpload : downloadWorkoutFile}
+              >
+                <FileTile file={file} label={Math.ceil(file.size / 1024) + ' KiB'} />
+              </FileReaderContext.Provider>
+            </div>
             <div>
               <strong>{workoutTitle}</strong>
               {workoutDate && <div>{dateLabel(workoutDate)}</div>}
               <p>
                 {usage === 'log' ? 'Workout log' : 'Preparation'}
-                {exerciseName ? ' · ' + exerciseName + ' (#' + exerciseNumber + ')' : ''}
+                {exerciseId && exerciseNumber === null
+                  ? ' · Removed exercise' +
+                    (exerciseName ? ' · ' + exerciseName : ' · ' + exerciseId)
+                  : exerciseName
+                    ? ' · ' + exerciseName + ' (#' + exerciseNumber + ')'
+                    : ''}
               </p>
-              <small>{source === 'upload' ? 'From agent' : 'From your library'}</small>
+              <small>
+                {remove
+                  ? 'Keep the original in your library unless you confirm deletion below.'
+                  : source === 'upload'
+                    ? 'From agent'
+                    : 'From your library'}
+              </small>
             </div>
           </div>
         ),
       )}
       <label className="checkbox-row">
-        <Checkbox checked={confirmed} onCheckedChange={(v) => onConfirm(v === true)} />I approve
-        these files and where they will be attached.
+        <Checkbox checked={confirmed} onCheckedChange={(v) => onConfirm(v === true)} />
+        {attachments.some((a) => a.previous || a.remove)
+          ? 'I approve these attachment changes.'
+          : 'I approve these files and where they will be attached.'}
       </label>
+    </section>
+  );
+}
+
+export function ProposedFileDeletes({
+  files,
+  selected,
+  onChange,
+}: {
+  files: NonNullable<ProposalReview['fileDeletes']>;
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  return (
+    <section className="proposal-files" aria-label="Permanent file deletion">
+      <h3>Delete unused originals</h3>
+      <p>
+        Only checked files will be permanently deleted. Deleting any file prevents undo for the
+        entire proposal. You cannot recover deleted files. Leave a file unchecked to keep it. You
+        can archive it later in the file library.
+      </p>
+      {files.map((file) => (
+        <div key={file.id} className="proposal-file-row">
+          <FileTile file={file} />
+          <div>
+            <p>{file.remainingUses} remaining uses after these edits</p>
+            <label className="checkbox-row">
+              <Checkbox
+                checked={selected.includes(file.id)}
+                onCheckedChange={(v) =>
+                  onChange(
+                    v === true ? [...selected, file.id] : selected.filter((id) => id !== file.id),
+                  )
+                }
+              />
+              Permanently delete {file.name}
+            </label>
+          </div>
+        </div>
+      ))}
     </section>
   );
 }

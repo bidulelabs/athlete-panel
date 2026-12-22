@@ -17,16 +17,35 @@ import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { applyCommands, DomainError, effectiveDate } from '../training/public/server';
 import { addDays, formatDateInTimeZone } from '../training/public/shared';
+import { possibleRideMatch } from './ride-matching';
+import { pairSavedTrainer } from './automatic-ride-links';
 import { reconcileTrainerMatches } from './trainer-reconciliation';
 
 const contracts = operationContracts['activity-records'];
-function requireOwner(context: OperationContext) {
+export function requireOwner(context: OperationContext) {
   assert(
     context.actor === 'owner' && !context.demoSessionHash,
     'forbidden',
     'Trainer recordings are private.',
     403,
   );
+}
+
+function rideMetrics(ride: TrainerRide) {
+  const heart = ride.heartSamples.map(([, bpm]) => bpm);
+  return {
+    averageHeartRateBpm: heart.length
+      ? Math.round(heart.reduce((a, b) => a + b, 0) / heart.length)
+      : null,
+    maxHeartRateBpm: heart.length ? Math.max(...heart) : null,
+    averagePowerWatts: ride.averagePowerWatts,
+    distanceMeters: null,
+    elevationMeters: null,
+    elevationLossMeters: null,
+    normalizedPowerWatts: null,
+    intensityFactor: null,
+    trainingStressScore: null,
+  };
 }
 
 async function storeRide(
@@ -42,20 +61,7 @@ async function storeRide(
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const workout = state.workouts.find((w) => w.id === ride.workout?.id && w.sport === 'cycling');
   const id = randomUUID();
-  const heart = ride.heartSamples.map(([, bpm]) => bpm);
-  const metrics = {
-    averageHeartRateBpm: heart.length
-      ? Math.round(heart.reduce((a, b) => a + b, 0) / heart.length)
-      : null,
-    maxHeartRateBpm: heart.length ? Math.max(...heart) : null,
-    averagePowerWatts: ride.averagePowerWatts,
-    distanceMeters: null,
-    elevationMeters: null,
-    elevationLossMeters: null,
-    normalizedPowerWatts: null,
-    intensityFactor: null,
-    trainingStressScore: null,
-  };
+  const metrics = rideMetrics(ride);
   const activity = activitySchema.parse({
     id,
     revision: 1,
@@ -75,6 +81,8 @@ async function storeRide(
   await persistChanges([{ entity: 'activity', id, before: null, after: activity }], tx);
   await tx`insert into activity_records.trainer_rides(activity_id,heart_samples,metrics)
    values(${id},${tx.json(ride.heartSamples)},${tx.json(metrics)})`;
+  if (await pairSavedTrainer(tx, activity, state.workouts, ride.workout?.id))
+    return { id, link: 'linked' };
   if (!ride.workout || (workout && !effectiveDate(workout, state.plans)))
     return { id, link: 'independent' };
   if (
@@ -142,22 +150,6 @@ export function rideCardio(body: unknown, context: OperationContext) {
   });
 }
 
-export function possibleRideMatch(trainer: Activity, watch: Activity) {
-  if (
-    trainer.provider !== 'trainer' ||
-    watch.provider === 'trainer' ||
-    trainer.sport !== 'cycling' ||
-    watch.sport !== 'cycling'
-  )
-    return false;
-  const a = Date.parse(trainer.startedAt) / 1000,
-    b = Date.parse(watch.startedAt) / 1000;
-  const short = Math.min(trainer.durationSeconds ?? 0, watch.durationSeconds ?? 0);
-  const overlap =
-    Math.min(a + (trainer.durationSeconds ?? 0), b + (watch.durationSeconds ?? 0)) - Math.max(a, b);
-  return Math.abs(a - b) <= 600 && short > 0 && overlap >= short * 0.5;
-}
-
 function rideCandidate(
   activity: Activity,
 ): OperationOutput<'activity-records', 'ride-matches'>[number]['trainer'] {
@@ -190,22 +182,28 @@ export function rideMatches(body: unknown, context: OperationContext) {
     );
     if (!rides.length) return [];
     const prior = await tx<
-      { trainer_id: string; watch_id: string }[]
-    >`select trainer_id,watch_id from activity_records.trainer_matches where trainer_id=any(${rides.map((r) => r.id)})`;
+      { trainer_id: string; watch_id: string; auto_source: string | null }[]
+    >`select trainer_id,watch_id,auto_source from activity_records.trainer_matches where trainer_id=any(${rides.map((r) => r.id)})`;
+    // A second watch would prevent Undo from restoring the original Garmin ride.
+    const reserved = new Set(
+      prior.filter((p) => p.auto_source === 'garmin').map((p) => p.trainer_id),
+    );
     const reviewed = new Set(prior.map((r) => r.trainer_id + ':' + r.watch_id));
     const linked = new Set(state.workouts.map((w) => w.completion?.activityId));
-    return rides.flatMap((trainer) =>
-      state.activities
-        .filter(
-          (watch) =>
-            possibleRideMatch(trainer, watch) && !reviewed.has(trainer.id + ':' + watch.id),
-        )
-        .map((watch) => ({
-          trainer: rideCandidate(trainer),
-          watch: rideCandidate(watch),
-          linkedElsewhere: linked.has(watch.id),
-        })),
-    );
+    return rides
+      .filter((r) => !reserved.has(r.id))
+      .flatMap((trainer) =>
+        state.activities
+          .filter(
+            (watch) =>
+              possibleRideMatch(trainer, watch) && !reviewed.has(trainer.id + ':' + watch.id),
+          )
+          .map((watch) => ({
+            trainer: rideCandidate(trainer),
+            watch: rideCandidate(watch),
+            linkedElsewhere: linked.has(watch.id),
+          })),
+      );
   });
 }
 
@@ -230,13 +228,22 @@ export function resolveRide(body: unknown, context: OperationContext) {
         'Review the updated recordings.',
         409,
       );
-      if (input.combine)
+      if (input.combine) {
+        const [reserved] = await tx`select 1 from activity_records.trainer_matches
+          where trainer_id=${trainer.id} and auto_source='garmin' and combined limit 1`;
+        assert(
+          !reserved,
+          'ALREADY_LINKED',
+          'Undo the automatic Garmin link before combining another watch.',
+          409,
+        );
         assert(
           !state.workouts.some((w) => w.completion?.activityId === watch.id),
           'ALREADY_LINKED',
           'Unlink the watch activity before combining.',
           409,
         );
+      }
       const result =
         await tx`insert into activity_records.trainer_matches(trainer_id,watch_id,combined)
       values(${trainer.id},${watch.id},${input.combine}) on conflict do nothing returning trainer_id`;

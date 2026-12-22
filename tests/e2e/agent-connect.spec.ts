@@ -10,7 +10,7 @@ import { checkSetupDialog, cli, standaloneAgent } from '../support/agent-cli';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
 const password = process.env.E2E_PASSWORD;
@@ -90,6 +90,112 @@ async function proposeCircuit(
   return JSON.parse(await agent.success('propose', ...args)).id;
 }
 
+async function replaceCircuit(
+  agent: Awaited<ReturnType<typeof standaloneAgent>>,
+  page: Page,
+  image: { id: string },
+  id: string,
+  label: string,
+  screen: string,
+) {
+  const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+  const region = dialog.getByRole('region', { name: 'Proposed workout files' });
+  const context = JSON.parse(await agent.success('context'));
+  const [link] = context.sharedWorkoutFileLinks;
+  expect(link).toMatchObject({ workoutId: id, fileId: image.id });
+  const swap = {
+    contextDigest: context.contextDigest,
+    summary: 'Replace ' + label,
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.update',
+        id,
+        expectedRevision: 1,
+        values: { title: 'Lower body strength' },
+      },
+    ],
+    attachments: [
+      {
+        workoutId: id,
+        exerciseId: link.exerciseId,
+        usage: link.usage,
+        upload: 'circuit.pdf',
+        replacesFileId: image.id,
+      },
+    ],
+    deleteUnusedFileIds: [image.id],
+  };
+  await writeFile(join(agent.home, 'proposal.json'), JSON.stringify(swap));
+  const args = ['--file', 'proposal.json', '--attach', 'circuit.pdf'];
+  await agent.success('propose', '--check', ...args);
+  await agent.success('propose', ...args);
+  await page.goto('/agent');
+  await page
+    .locator('.proposal-row')
+    .filter({ hasText: swap.summary })
+    .getByRole('button', { name: /^Review / })
+    .click();
+  await expect(region).toContainText('Preparation · Squat');
+  await expect(region.getByRole('button', { name: 'Preview circuit.pdf' })).toBeVisible();
+  await expect(region.getByRole('button', { name: 'Preview Squat.png' })).toBeVisible();
+  const deletion = dialog.getByRole('checkbox', { name: 'Permanently delete Squat.png' });
+  await expect(deletion).not.toBeChecked();
+  await expect(dialog).toContainText('0 remaining uses');
+  await deletion.scrollIntoViewIfNeeded();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({
+    path: '.runtime/agentfiles/replace-' + screen + '.png',
+    scale: 'css',
+  });
+  await region.getByRole('checkbox', { name: 'I approve these attachment changes.' }).check();
+  await dialog.getByRole('checkbox', { name: /I have reviewed the changes/ }).check();
+  const replacing = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
+  await dialog.getByRole('button', { name: 'Apply selected changes' }).click();
+  const replaced = await replacing;
+  expect(replaced.ok(), await replaced.text()).toBe(true);
+  return (await replaced.json()).id as string;
+}
+
+async function deleteUnusedImage(
+  agent: Awaited<ReturnType<typeof standaloneAgent>>,
+  page: Page,
+  image: { id: string },
+  label: string,
+) {
+  const context = JSON.parse(await agent.success('context'));
+  expect(context.sharedWorkoutFiles).toContainEqual(image);
+  const proposal = {
+    contextDigest: context.contextDigest,
+    commands: [],
+    deleteUnusedFileIds: [image.id],
+    idempotencyKey: randomUUID(),
+    summary: 'Clean up ' + label,
+  };
+  await writeFile(join(agent.home, 'proposal.json'), JSON.stringify(proposal));
+  await agent.success('propose', '--check', '--file', 'proposal.json');
+  await agent.success('propose', '--file', 'proposal.json');
+  await page.goto('/agent');
+  await page
+    .locator('.proposal-row')
+    .filter({ hasText: proposal.summary })
+    .getByRole('button', { name: /^Review / })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+  const approve = dialog.getByRole('checkbox', { name: /I have reviewed the changes/ });
+  const apply = dialog.getByRole('button', { name: 'Apply selected changes' });
+  await approve.check();
+  await expect(apply).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Permanently delete Squat.png' }).check();
+  await expect(approve).not.toBeChecked();
+  await approve.check();
+  await apply.click();
+  const result = page.getByRole('region', { name: 'Proposal result' });
+  await expect(result).toContainText('Permanently deleted 1 file.');
+  await expect(result.getByRole('button', { name: /Undo/ })).toHaveCount(0);
+  expect(JSON.parse(await agent.success('context')).sharedWorkoutFiles).toEqual([]);
+}
+
 for (const theme of ['light', 'dark']) {
   test(
     'agent proposes a new PDF and a selected workout image in ' + theme,
@@ -105,6 +211,7 @@ for (const theme of ['light', 'dark']) {
         page.request.post('/api/plugins/' + op, { headers: origin, data });
       const cleanup = [image];
       let changeId: string | undefined;
+      let swapId: string | undefined;
       let proposalId: string | undefined;
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
@@ -122,12 +229,17 @@ for (const theme of ['light', 'dark']) {
           .first()
           .getByRole('button', { name: 'Attach' })
           .click();
+        const manage = page.getByRole('checkbox', { name: 'Allow management of selected files' });
+        await expect(manage).not.toBeChecked();
+        await manage.check();
         await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
           '1 library',
         );
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
         await expect(
-          page.getByText('Workout file proposals · 1 selected library file', { exact: true }),
+          page.getByText(
+            /Workout file proposals · 1 selected library file · Can propose replacement/,
+          ),
         ).toBeVisible();
         expect(await pairing.done, pairing.output()).toBe(0);
         proposalId = await proposeCircuit(agent, image, id, label);
@@ -164,9 +276,31 @@ for (const theme of ['light', 'dark']) {
         ).json();
         expect(links).toHaveLength(2);
         cleanup.push(links.find((l: { exerciseId: string | null }) => !l.exerciseId).file);
+        swapId = await replaceCircuit(
+          agent,
+          page,
+          image,
+          id,
+          label,
+          info.project.name + '-' + theme,
+        );
+        const after = await (
+          await post('training/workout-files', { workoutIds: [id], preparationOnly: false })
+        ).json();
+        expect(after).toHaveLength(2);
+        cleanup.push(after.find((l: { exerciseId: string | null }) => l.exerciseId).file);
+        expect(cleanup.at(-1).name).toBe('circuit.pdf');
+        expect(JSON.parse(await agent.success('context')).sharedWorkoutFiles).toContainEqual(image);
+        await deleteUnusedImage(agent, page, image, label);
+        cleanup.shift();
       } finally {
         if (pairing.child.exitCode === null) pairing.child.kill('SIGTERM');
-        if (changeId)
+        if (swapId)
+          await post('training/mutate', {
+            commands: [{ action: 'workout.delete', id, expectedRevision: 2 }],
+            idempotencyKey: randomUUID(),
+          });
+        else if (changeId)
           await post('agent-bridge/undo', { id: changeId, idempotencyKey: randomUUID() });
         else if (proposalId) await post('agent-bridge/reject', { id: proposalId });
         if (pairing.child.exitCode === 0) await agent.success('disconnect');
@@ -297,6 +431,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(expiry).toHaveValue('168');
     await expect(summary).toContainText('1 week after approval');
     await expect(summary).toContainText('Full coaching · 1 week');
+    await expect(summary).toContainText('Past race matching for all past races in shared history');
+    await expect(summary).toContainText('Provider route imports only when you apply a proposal');
     await expect(summary).toContainText('Private notes included in history and planning.');
     await expect(summary).toContainText(
       'PDF and image proposals allowed. No library files shared.',
@@ -342,6 +478,32 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     );
     const customize = page.getByText('Customize permissions', { exact: true });
     await customize.click();
+    const shared = page.getByText('Shared data', { exact: true });
+    await shared.click();
+    const matching = page.getByRole('group', { name: 'Match past races' });
+    const allPast = matching.getByRole('checkbox', { name: /All past races/ });
+    const links = matching.getByRole('checkbox', { name: /Allow link/ });
+    const routes = matching.getByRole('checkbox', { name: /Allow recorded route/ });
+    await expect(allPast).toBeChecked();
+    await expect(links).toBeChecked();
+    await expect(routes).toBeChecked();
+    await links.uncheck();
+    await expect(routes).toHaveCount(0);
+    await expect(summary).toContainText('Customized');
+    await expect(summary).toContainText('Provider route imports off');
+    await allPast.uncheck();
+    await expect(summary).not.toContainText('Past race matching for');
+    await page.getByRole('radio', { name: /^Plan/ }).check();
+    await expect(allPast).not.toBeChecked();
+    await page.getByRole('radio', { name: /^Full coaching/ }).check();
+    await expect(routes).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Recorded activities', exact: true }).uncheck();
+    await expect(matching).toHaveCount(0);
+    await expect(summary).not.toContainText('Past race matching for');
+    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+    await expect(routes).toBeChecked();
+    await routes.uncheck();
+    await shared.click();
     await page.getByText('Injury management', { exact: true }).click();
     const separatePeriod = page.getByRole('checkbox', { name: 'Use a separate injury period' });
     await expect(separatePeriod).toBeChecked();
@@ -370,6 +532,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(separatePeriod).toBeChecked();
     await expect(uploads).toBeChecked();
     await expect(summary).toContainText('Full coaching · 1 week');
+    await expect(summary).toContainText('Provider route imports only when you apply a proposal');
     await customize.click();
     await expiry.selectOption({ label: '1 month (30 days)' });
     await expect(summary).toContainText('1 month (30 days) after approval');
@@ -394,6 +557,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       'Create and change races and goals: permitted',
     );
     await expect(page.locator('details[open]')).toContainText('Log workouts: permitted');
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'Past race matching for all past races in shared history',
+    );
     expect(await process.done).toBe(0);
     expect(process.output()).toContain('Connected. Your credential was saved privately.');
     const saved = JSON.parse(await readFile(config, 'utf8'));
@@ -410,6 +576,22 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ]);
     expect(await context.done).toBe(0);
     const exported = JSON.parse(await readFile(join(directory, 'context.json'), 'utf8'));
+    expect(exported.capabilities.raceMatching).toMatchObject({
+      read: true,
+      propose: true,
+      importRoutes: true,
+    });
+    const batch = await cli(baseURL!, config, [
+      'race-matches',
+      '--batch',
+      '2',
+      '--out',
+      join(directory, 'matches.json'),
+    ]);
+    expect(await batch.done).toBe(0);
+    const matches = JSON.parse(await readFile(join(directory, 'matches.json'), 'utf8'));
+    expect(matches.races.length).toBeLessThanOrEqual(20);
+    expect(matches.capabilities.importRoutes).toBe(true);
     expect(exported.scope.includeNotes).toBe(true);
     expect(exported.scope.workoutFiles).toEqual({ shared: [] });
     expect(exported.sharedWorkoutFiles).toEqual([]);

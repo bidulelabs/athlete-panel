@@ -62,6 +62,8 @@ export async function standaloneAgent(origin: string) {
   const schemas = JSON.parse(await asset('contracts.json'));
   expect(JSON.stringify(schemas.agentCommands)).toContain('equipmentPreferences.update');
   expect(schemas.agentRaceMatches.properties.races).toBeDefined();
+  expect(schemas.agentRaceMatches.properties.nextBatch).toBeDefined();
+  expect(await asset('planning.md')).toContain('race-matches --batch N');
   expect(JSON.stringify(schemas.agentCommands)).toContain('raceLink.set');
   expect(schemas.agentProposal.properties.commands).toBeDefined();
   expect(schemas.agentCommands.items).toBeDefined();

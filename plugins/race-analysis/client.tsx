@@ -57,7 +57,7 @@ import { SectionList } from './section-list';
 import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
 import { adjustedEstimate, stationArrivals } from './race-day';
 import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
-import { PlanRace, RaceWeek, RaceOverview, Stops, arrivalText } from './race-overview';
+import { PlanRace, RaceDateLinks, RaceOverview, Stops, arrivalText } from './race-overview';
 import { daysToRaceText } from './race-season';
 import { MatchDialog, RecordingSummary } from './match-dialog';
 import './race-analysis.css';
@@ -514,7 +514,7 @@ function AnalysisView({
   );
 }
 function SelectedRace({
-  selector,
+  renderSelector,
   chooseRace,
   switchingDisabled,
   raceId,
@@ -524,7 +524,7 @@ function SelectedRace({
   undoing,
   ...props
 }: PluginPageProps & {
-  selector: React.ReactNode;
+  renderSelector: (dateLinks: React.ReactNode) => React.ReactNode;
   chooseRace: (id: string, season?: boolean) => Promise<void>;
   switchingDisabled: boolean;
   raceId: string;
@@ -604,7 +604,11 @@ function SelectedRace({
   };
   const hero = (
     <div className="season-hero">
-      {selector}
+      {renderSelector(
+        (!value || tab !== 'season') && (
+          <RaceDateLinks data={props.data} date={selectedRace.date} />
+        ),
+      )}
       {value && !roadRace && tab !== 'season' && (
         <Button aria-label="Race card" disabled={undoing.busy} onClick={() => go('race-card')}>
           <FileText size={16} />
@@ -911,52 +915,53 @@ function RaceDetails(props: PluginPageProps) {
       `/races?race=${chosenRaceId}${season ? '&tab=season' : ''}`,
     );
   };
-  const selector = selected && (
-    <div className="race-selector">
-      <div className="season-picker">
-        <h1>{selected.title}</h1>
-        <ChevronDown size={20} />
-        <NativeSelect
-          aria-label="Race"
-          value={selected?.id ?? ''}
-          disabled={switchingDisabled}
-          onChange={(event) =>
-            void chooseRace(
-              event.target.value,
-              new URLSearchParams(window.location.search).get('tab') === 'season',
-            )
-          }
-        >
-          {races.map((race) => (
-            <option
-              key={race.id}
-              value={race.id}
-              aria-label={
-                race.priority
-                  ? `${race.title} · ${dateLabel(race.date, dateWithYear)} · ${racePriorityLabels[race.priority]}`
-                  : undefined
-              }
-            >
-              {race.title} · {dateLabel(race.date, dateWithYear)}
-              {race.priority && ` · ${race.priority}`}
-            </option>
-          ))}
-        </NativeSelect>
+  const renderSelector = (dateLinks: React.ReactNode) =>
+    selected && (
+      <div className="race-selector">
+        <div className="season-picker">
+          <h1>{selected.title}</h1>
+          <ChevronDown size={20} />
+          <NativeSelect
+            aria-label="Race"
+            value={selected?.id ?? ''}
+            disabled={switchingDisabled}
+            onChange={(event) =>
+              void chooseRace(
+                event.target.value,
+                new URLSearchParams(window.location.search).get('tab') === 'season',
+              )
+            }
+          >
+            {races.map((race) => (
+              <option
+                key={race.id}
+                value={race.id}
+                aria-label={
+                  race.priority
+                    ? `${race.title} · ${dateLabel(race.date, dateWithYear)} · ${racePriorityLabels[race.priority]}`
+                    : undefined
+                }
+              >
+                {race.title} · {dateLabel(race.date, dateWithYear)}
+                {race.priority && ` · ${race.priority}`}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="season-meta">
+          <span>
+            <CalendarDays size={15} />
+            {dateLabel(selected.date, { ...dateWithYear, weekday: 'short' })}
+          </span>
+          <span>{isRoadRace(selected) ? 'Road' : 'Trail'}</span>
+          {selected.priority && <span>{racePriorityLabels[selected.priority]}</span>}
+          <strong>
+            {selected.date < today ? 'Past race' : daysToRaceText(today, selected.date)}
+          </strong>
+          {dateLinks}
+        </div>
       </div>
-      <div className="season-meta">
-        <span>
-          <CalendarDays size={15} />
-          {dateLabel(selected.date, { ...dateWithYear, weekday: 'short' })}
-        </span>
-        <span>{isRoadRace(selected) ? 'Road' : 'Trail'}</span>
-        {selected.priority && <span>{racePriorityLabels[selected.priority]}</span>}
-        <strong>
-          {selected.date < today ? 'Past race' : daysToRaceText(today, selected.date)}
-        </strong>
-        <RaceWeek data={props.data} date={selected.date} />
-      </div>
-    </div>
-  );
+    );
   return (
     <div className="season-workspace race-workspace">
       <header className="season-tools">
@@ -975,9 +980,6 @@ function RaceDetails(props: PluginPageProps) {
           </Button>
           {selected && (
             <>
-              <Button asChild variant="ghost">
-                <a href={calendarAddressForDate(selected.date)}>Open calendar</a>
-              </Button>
               {races.some((r) => r.date <= today) && (
                 <Button
                   variant="outline"
@@ -1006,7 +1008,7 @@ function RaceDetails(props: PluginPageProps) {
       </div>
       {selected ? (
         <SelectedRace
-          selector={selector}
+          renderSelector={renderSelector}
           chooseRace={chooseRace}
           switchingDisabled={switchingDisabled}
           onPreparationChange={preparation.onChange}

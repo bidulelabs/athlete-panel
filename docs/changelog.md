@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- **[Race history](features/race-history.md)** shows season totals, missing results, linked activities and confirmed editions. Assistants can read selected races or dates with separate approval for result metrics. No existing permissions change. Follow the [upgrade steps](development.md#race-history-upgrade), run `pnpm db:migrate` to refresh plugin versions, restart web and worker together and refresh the agent CLI.
+- **[Race history](features/race-history.md)** shows season totals, missing results, linked activities and confirmed editions. **Open calendar** moves from the Races toolbar to the selected race details. Assistants can read selected races or dates with separate approval for result metrics. No existing permissions change. Follow the [upgrade steps](development.md#race-history-upgrade), run `pnpm db:migrate` to refresh plugin versions, restart web and worker together and refresh the agent CLI.
 
 - When several requests detect the same expired login, the workspace now clears the [saved calendar](features/offline-calendar.md) once and returns to sign-in without competing redirects.
 

@@ -10,3 +10,7 @@
 - `pnpm test:integration` passed 902 tests in an isolated database. The history suite also passed after extending the matching case through proposal review, Apply and undo. A same-day run without timing evidence was ambiguous. Adding the synthetic race start made the intended recording identifiable. The test verifies that applying the link leaves the result unknown.
 - `pnpm build` passed. The private browser run covered 80 cases on desktop and phone, including planning, logging, matching, agent access and race history. Two phone checks used a selector that matched both the filters and the new period summary. All six race history checks passed on rerun after targeting the controls separately. These exercise keyboard navigation, retry, saved focus, both themes, the standalone agent, a race-only receipt and opening the owner link. Eight public demo connection and manual logging checks passed.
 - Reviewed synthetic desktop and phone screenshots. No live Garmin credentials, personal training records or production deployment were used.
+
+## Calendar shortcut follow-up
+
+Moved **Open calendar** to the selected race details, including the selected race panel in Season planner. **Race history** remains in the toolbar. The production build and `pnpm check` passed again. All 16 targeted desktop and phone browser checks passed, covering race-day navigation, switching editions, links with and without a training plan, race history and both themes. Verified both placements in the local synthetic preview.

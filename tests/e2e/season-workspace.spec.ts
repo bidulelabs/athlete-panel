@@ -54,6 +54,10 @@ for (const theme of ['dark', 'light']) {
         .getByRole('link', { name: /^Summit trail,/ })
         .click();
       await expect(tab('Overview')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('link', { name: 'Open calendar', exact: true })).toHaveAttribute(
+        'href',
+        '/calendar?date=2021-10-17',
+      );
       await page.getByRole('link', { name: `Open plan · ${title} · Week 2 ↗` }).click();
       await expect(page.getByRole('heading', { name: 'Week 2 of 2' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Week workouts' })).toBeVisible();

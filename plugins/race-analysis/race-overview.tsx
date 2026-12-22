@@ -41,18 +41,20 @@ import { nutritionIsWritten, strategyNeedsReview } from './race-plan-form';
 import type { RaceDestination } from './race-tabs';
 import { useRaceAnalysis } from './use-analysis';
 
-export function RaceWeek({ data, date }: { data: WorkspaceState; date: string }) {
+export function RaceDateLinks({ data, date }: { data: WorkspaceState; date: string }) {
   const link = planWeekForDate(data, date);
-  return link ? (
-    <a href={`/plans?focus=${link.plan.id}&week=${link.week}&tab=week`}>
-      <CalendarDays size={14} />
-      Open plan · {link.plan.title} · Week {link.week} ↗
-    </a>
-  ) : (
-    <a href={calendarAddressForDate(date)}>
-      <CalendarDays size={14} />
-      Open calendar week ↗
-    </a>
+  return (
+    <>
+      <Button asChild variant="ghost">
+        <a href={calendarAddressForDate(date)}>Open calendar</a>
+      </Button>
+      {link && (
+        <a href={`/plans?focus=${link.plan.id}&week=${link.week}&tab=week`}>
+          <CalendarDays size={14} />
+          Open plan · {link.plan.title} · Week {link.week} ↗
+        </a>
+      )}
+    </>
   );
 }
 function timing(value: RaceAnalysis, plan?: RacePlan) {

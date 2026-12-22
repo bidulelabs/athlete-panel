@@ -201,6 +201,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   const h = historicalScope(scope),
     p = planningScope(scope);
   if (p?.logOnly) return 'Workout logging';
+  if (h?.raceHistory) return 'Customized';
   if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
   if (!p) return h.raceMatching || h.includeFollowUp || h.includeNotes ? 'Customized' : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)

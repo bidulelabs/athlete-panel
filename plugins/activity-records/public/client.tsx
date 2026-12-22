@@ -56,6 +56,7 @@ export function DownloadActivityRoute({ id }: { id: string }) {
 export function ImportedActivityDetails({
   activity,
   linkedWorkout,
+  sportEditDisabled,
   onClose,
   onOpenWorkout = onClose,
   onLinkWorkout,
@@ -63,6 +64,7 @@ export function ImportedActivityDetails({
 }: {
   activity: Activity;
   linkedWorkout?: Workout;
+  sportEditDisabled?: boolean;
   onOpenWorkout?: (id: string) => void;
   onClose: () => void;
   onLinkWorkout?: () => void;
@@ -84,7 +86,11 @@ export function ImportedActivityDetails({
       className="imported-activity-dialog"
     >
       <div className="dialog-body">
-        <ActivitySportControl activity={activity} linkedWorkout={linkedWorkout} />
+        <ActivitySportControl
+          activity={activity}
+          linkedWorkout={linkedWorkout}
+          disabled={sportEditDisabled}
+        />
         <ActivityMetrics
           activity={activity}
           units={data.profile?.units}

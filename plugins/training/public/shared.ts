@@ -1,4 +1,6 @@
 export * from '../dates';
+export * from '../race-local-time';
+export * from '../race-result';
 export { kilogramsPerPound } from '../strength-loads';
 export { unitFieldText, unitFieldTextKeepingTyped } from '../unit-field';
 export * from '../equipment';

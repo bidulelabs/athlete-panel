@@ -14,6 +14,7 @@ import {
   agentDateLabel,
   describeAgentAccess,
   describeRaceMatching,
+  describeRaceHistory,
   effectiveProfile,
   historicalScope,
   planningScope,
@@ -135,7 +136,18 @@ export function PermissionReceipt({
                 Read history
               </dt>
               <dd>
-                {periodLabel(history)}
+                {history?.raceHistory && !history.categories.length
+                  ? 'Race history only'
+                  : periodLabel(history)}
+                {history?.raceHistory && (
+                  <span className="permission-receipt-caption">
+                    {describeRaceHistory(
+                      history.raceHistory,
+                      history.categories,
+                      eventTitlesById(data.events),
+                    )}
+                  </span>
+                )}
                 {history && (
                   <span className="permission-receipt-caption">
                     {history.categories.map((category) => categoryNames[category]).join(' · ')}

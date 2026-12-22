@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Bring COROS watch activities, sleep and fitness metrics into the same calendar, history and charts as Garmin and Apple Health, and send planned workouts to the watch. The plugin is optional: it reads nothing until an account is connected or a file uploaded, and can be disabled in `instance/composition.json`. The channels it uses and why are recorded in [ADR 044](../decisions/044-coros-unofficial-api.md).
+Bring COROS watch activities, sleep and fitness metrics into the same calendar, history and charts as Garmin and Apple Health, and send planned workouts to the watch. The plugin is optional: it reads nothing until an account is connected or a file uploaded, and can be disabled in `instance/composition.json`. The channels it uses and why are recorded in [ADR 056](../decisions/056-coros-unofficial-api.md).
 
 ## Intended behavior
 
@@ -11,7 +11,7 @@ Bring COROS watch activities, sleep and fitness metrics into the same calendar, 
 Open **COROS import** in the sidebar.
 
 - **Connection and sync**: enter the COROS account email, password and region (**Europe**, **Americas and rest of world** or **China**), and the earliest date to import (one year back by default). The password is encrypted with the instance key and removed on **Disconnect**, which also forgets the workouts sent to the watch and keeps imported history.
-- **Sleep, steps and stress**: **Connect** opens COROS's own sign-in (OAuth). The link is valid for 15 minutes and works once. **Disconnect** removes the tokens.
+- **Sleep, steps and stress**: **Connect** opens COROS's own sign-in (OAuth). The link is valid for 15 minutes and works once. **Disconnect** removes the tokens. It works without the COROS password: the last 7 days are then imported every hour and workouts can be sent, but there are no activities, no older history and no profile values.
 - **Import FIT files**: upload FIT files exported from the watch or COROS app, up to 25 MiB each. No account is needed.
 
 ### Sync
@@ -30,12 +30,20 @@ Imported per day: resting heart rate, HRV, sleep score, time asleep and its phas
 
 ### Workouts on the watch
 
-Off by default. Tick **Send planned workouts to the watch (writes to your COROS calendar)** to send the upcoming planned runs and rides, through the MCP when connected, otherwise through the Training Hub. Changing or removing a planned workout updates or deletes it on COROS. **Send now** is greyed out while sending is off. A job sends at most 10 workouts per run and stops saving if another worker took the job over.
+Off by default. Tick **Send planned workouts to the watch (writes to your COROS calendar)** to send the upcoming planned runs and rides, through the MCP when connected, otherwise through the Training Hub. Changing a planned workout updates it on COROS.
+
+A workout leaves COROS when it is deleted, unplanned, turned into a rest day, moved beyond 90 days or no longer possible to send. Finished workouts and past days stay. Only the Training Hub can delete: without it, or when COROS refuses, the page lists the entries to delete in the COROS app. If the Training Hub sign-in is refused, the entry is kept for a later run.
+
+Pausing COROS also stops sending, through the MCP included. If one connection is refused, the other still sends what it can.
+
+**Send now** is greyed out while sending is off. A job sends or removes at most 10 workouts per run and stops saving if another worker took the job over.
+
+The [public demo](public-demo.md) allows reading only: connecting, importing, sending and copying profile values are blocked.
 
 ## Acceptance scenarios
 
-- Unit: [normalization and parsing](../../tests/unit/coros.test.ts), [unreadable replies](../../tests/unit/coros-replies.test.ts), [sync progress](../../tests/unit/coros-sync-progress.test.ts).
-- Integration: [disconnection, sending, FIT and API order, OAuth callback](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
+- Unit: [normalization and parsing](../../tests/unit/coros.test.ts), [unreadable replies](../../tests/unit/coros-replies.test.ts), [sync progress](../../tests/unit/coros-sync-progress.test.ts), [public demo](../../tests/unit/public-demo-hardening.test.ts).
+- Integration: [disconnection, sending and removal, MCP alone, FIT and API order, OAuth callback](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
 
 ## Known limits
 

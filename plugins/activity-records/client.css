@@ -258,6 +258,7 @@
   }
   .activities-page .header-actions {
     padding: 0;
+    flex-wrap: wrap;
   }
   .activities-page .page-description {
     margin-top: 12px;

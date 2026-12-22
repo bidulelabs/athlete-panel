@@ -1,7 +1,8 @@
 import type { Activity } from '@athlete-panel/contracts';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { enqueue, type Job } from '../../packages/host/src/jobs';
-import { autoLinkImportedActivities } from '../training/public/server';
+import { pairImportedGarminRides } from '../activity-records/public/server';
+import { autoLinkImportedActivities, eligibleImportedActivityIds } from '../training/public/server';
 import type { SyncCoverage } from './sync';
 
 export async function stageActivityMatches(
@@ -68,12 +69,19 @@ export async function runActivityMatchingJob(job: Job) {
         where m.ready and m.source_account_id=${config.accountId} and m.local_date=${day.date}
         group by m.local_date`;
       if (candidates) {
-        linked = await autoLinkImportedActivities(
+        const eligible = await eligibleImportedActivityIds(
           tx,
-          day.date,
           candidates.ids,
           candidates.started_at,
         );
+        const pairs = await pairImportedGarminRides(tx, day.date, eligible);
+        linked =
+          pairs.linked +
+          (await autoLinkImportedActivities(
+            tx,
+            day.date,
+            eligible.filter((id) => !pairs.held.has(id)),
+          ));
         await tx`delete from garmin.activity_matches where activity_id=any(${candidates.ids})`;
       }
     }

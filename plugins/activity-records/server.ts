@@ -4,10 +4,15 @@ import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { readActivityRoute } from './imported-activities';
 import { saveRide, resolveRide, rideCardio, rideMatches } from './trainer';
+import { rideSources, changeRideSources, rideLinkNotices, dismissRideLink } from './ride-sources';
 import { setActivitySport } from './set-sport';
 
 export default {
   operations: {
+    'ride-link-notices': rideLinkNotices,
+    'dismiss-ride-link': dismissRideLink,
+    'ride-sources': rideSources,
+    'change-ride-sources': changeRideSources,
     'save-ride': saveRide,
     'ride-matches': rideMatches,
     'resolve-ride': resolveRide,

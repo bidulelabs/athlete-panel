@@ -293,9 +293,16 @@ export async function scheduleWorkoutPush() {
 
 type Sent = Pick<Tracked, 'channel' | 'idInPlan' | 'hub'>;
 
+/** The MCP replaces its own entry of the same day, which may then get another number. */
+const updatesInPlace = (item: Ready, tracked: Tracked | undefined) =>
+  item.payload.channel === 'mcp' &&
+  tracked?.channel === 'mcp' &&
+  !!tracked.idInPlan &&
+  tracked.date === item.date;
+
 async function sendCourse(token: string, item: Ready, course: CorosCourse, tracked?: Tracked) {
   const date = compactDay(item.date);
-  if (tracked?.channel === 'mcp' && tracked.idInPlan && tracked.date === item.date) {
+  if (tracked?.idInPlan && updatesInPlace(item, tracked)) {
     // The MCP asks for the current details before a full replacement.
     await callTool(token, 'queryScheduledWorkoutDetails', { date, idInPlan: tracked.idInPlan });
     const text = await callTool(token, 'updateScheduledWorkout', {
@@ -375,7 +382,8 @@ export async function runWorkoutJob(job: Job) {
 
 /**
  * Takes an entry this app sent off the COROS calendar. Only the Training Hub can delete:
- * without it, or when it fails, the entry is returned, to be removed in the COROS app.
+ * without it, when it fails or when the entry is not recognised as ours, the entry is returned,
+ * to be removed in the COROS app.
  */
 async function retire(
   hub: CorosReader | null,
@@ -387,23 +395,17 @@ async function retire(
     try {
       const ref = tracked.hub
         ? { ...tracked.hub, idInPlan: tracked.idInPlan }
-        : await findScheduled(hub, tracked.date, tracked.idInPlan);
-      // An entry already gone from the calendar needs nothing more.
-      if (ref) await removeScheduled(hub, ref);
-      return [];
+        : await findScheduled(hub, tracked.date, tracked.idInPlan, tracked.title);
+      if (ref) {
+        await removeScheduled(hub, ref);
+        return [];
+      }
     } catch (caught) {
       if (rejected(caught)) throw caught;
     }
   }
   return [{ date: tracked.date, title: tracked.title }];
 }
-
-/** True when the new entry replaced the old one in place (an MCP update on the same day). */
-const updatedInPlace = (tracked: Tracked, sent: Sent, date: string) =>
-  tracked.channel === 'mcp' &&
-  sent.channel === 'mcp' &&
-  tracked.date === date &&
-  tracked.idInPlan === sent.idInPlan;
 
 /**
  * Whether the run may still write to COROS. It stops when the owner paused, turned sending off,
@@ -447,13 +449,14 @@ async function pushAll(
     if (!due(item, tracked)) continue;
     stopped = !(await checkpoint());
     if (stopped) break;
+    const inPlace = updatesInPlace(item, tracked);
     let next: Tracked;
     let orphans: Store['orphans'] = [];
     try {
       const result = await send(connections, item, tracked);
       if (!result) continue;
       // Sending first and removing after leaves a duplicate on failure, never a gap.
-      if (tracked && !updatedInPlace(tracked, result, item.date))
+      if (tracked && !inPlace)
         orphans = await retire(connections.hub, tracked, start).catch((caught: unknown) => {
           // The new entry is already on COROS: losing track of it would send it again.
           refused.hub = failureMessage(caught);
@@ -481,7 +484,8 @@ async function pushAll(
         hub: tracked?.hub ?? null,
         date: tracked?.date ?? null,
         fingerprint: tracked?.fingerprint ?? null,
-        title: item.workout.title,
+        // The entry still shows the title it was sent with, which is how it is recognised.
+        title: tracked?.title ?? item.workout.title,
         failure: { fingerprint: item.fingerprint, message: failureMessage(caught), at: Date.now() },
       };
     }
@@ -491,7 +495,7 @@ async function pushAll(
       if (next.channel === 'hub' || sameMcp) current.workouts[item.workout.id] = next;
       // Sent to an account disconnected meanwhile: only its owner can still remove it. A
       // tracked entry was already listed when the account was disconnected.
-      else if (next.idInPlan && next.date && next.idInPlan !== tracked?.idInPlan)
+      else if (next.idInPlan && next.date && !next.failure && !inPlace)
         current.orphans.push({ date: next.date, title: next.title });
     });
   }

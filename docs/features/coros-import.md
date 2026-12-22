@@ -39,7 +39,7 @@ Off by default. Tick **Send planned workouts to the watch (writes to your COROS 
 | Pool swim, strength | Training Hub | Waits until the COROS account is connected |
 | Open water swim, other sports | Neither | Marked as not possible to send |
 
-A workout leaves COROS when it is deleted, unplanned, marked as skipped, turned into a rest day, moved beyond 90 days or no longer possible to send. Workouts done and past days stay. Only the Training Hub can delete: without it, or when COROS refuses, the page lists the entries to delete in the COROS app. If the Training Hub sign-in is refused, the entry is kept for a later run.
+A workout leaves COROS when it is deleted, unplanned, marked as skipped, turned into a rest day, moved beyond 90 days or no longer possible to send. Workouts done and past days stay. Only the Training Hub can delete. It removes a workout sent through the MCP only when its calendar shows the title and the "sent by athlete-panel" mention sent with it, since the MCP may be signed in to another COROS account. Without the Training Hub, when COROS refuses or when the entry is not recognised, the page lists the entries to delete in the COROS app. If the Training Hub sign-in is refused, the entry is kept for a later run.
 
 Pausing COROS also stops sending, through the MCP included. Pausing, turning sending off or changing account stops a batch already running after the workout in progress; a replacement already started is finished, so the watch never loses the workout. The rest goes when sending resumes. If one connection is refused, the other still sends what it can.
 
@@ -68,5 +68,5 @@ Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plug
 ## Known limits
 
 - The Training Hub API is undocumented and may change without notice.
-- Connect both to the same COROS account: the MCP does not say which account it uses, so the plugin cannot check. With two accounts, removing a workout could delete another entry of the same day.
+- Connect both to the same COROS account: the MCP does not say which account it uses, so the plugin cannot check. With two accounts, workouts sent through the MCP are only listed for removal. How the Training Hub calendar shows a workout sent through the MCP has not been checked on a real account: if it hides the title or the description, these workouts are always listed instead of removed.
 - A FIT file's start time has not been compared with the API's `startTime` on a real file yet. Beyond 2 seconds apart, the two would be kept as two activities.

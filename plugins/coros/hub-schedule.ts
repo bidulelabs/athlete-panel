@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { HubProgram } from './hub-export';
 import { compactDay } from './normalize';
 import { CorosError, type CorosReader } from './transport';
+import { isSentCourse } from './workout-export';
 
 /** What identifies a workout in the Training Hub calendar, to remove it later. */
 export type HubRef = { planId: string; idInPlan: string; planProgramId: string };
@@ -15,6 +16,16 @@ const calendarSchema = z
       .array(z.object({ idInPlan: identifier, planProgramId: identifier.optional() }).loose())
       .nullable()
       .optional(),
+    // Only read to recognise an entry: a list in another shape proves nothing, and stops nothing.
+    programs: z
+      .array(
+        z
+          .object({ idInPlan: identifier, name: z.string(), overview: z.string() })
+          .partial()
+          .loose(),
+      )
+      .nullish()
+      .catch(null),
   })
   .loose();
 
@@ -60,15 +71,21 @@ export async function scheduleProgram(
   };
 }
 
-/** Finds an entry by its number on a day, for workouts sent through the MCP. */
+/**
+ * Finds a workout sent through the MCP, by its number on a day. The MCP may be signed in to
+ * another COROS account, where the same number is another workout: the entry must also show the
+ * title and the mention sent with it. Null when it does not, or is not there.
+ */
 export async function findScheduled(
   client: CorosReader,
   date: string,
   idInPlan: string,
+  title: string,
 ): Promise<HubRef | null> {
   const calendar = await calendarDay(client, compactDay(date));
   const entry = calendar.entities?.find((entity) => entity.idInPlan === idInPlan);
-  if (!calendar.id || !entry) return null;
+  const program = calendar.programs?.find((item) => item.idInPlan === idInPlan);
+  if (!calendar.id || !entry || !program || !isSentCourse(program, title)) return null;
   return { planId: calendar.id, idInPlan, planProgramId: entry.planProgramId ?? idInPlan };
 }
 

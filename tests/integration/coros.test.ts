@@ -164,6 +164,7 @@ const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 2
 /** A COROS calendar, written through the Training Hub or the MCP. */
 function corosCalendar() {
   const entries = new Map<string, string>();
+  const programs = new Map<string, { name: string; overview: string }>();
   const mcpCalls: string[] = [];
   const replies: Record<string, string> = {};
   let failing: string | null = null;
@@ -171,27 +172,36 @@ function corosCalendar() {
   let removals = 0;
   const hub = (path: string, search: URLSearchParams, body: any) => {
     if (path === '/account/login') return { accessToken: 'synthetic', userId: 1 };
-    if (path === '/training/schedule/query')
+    if (path === '/training/schedule/query') {
+      const ids = [...entries.keys()].filter((id) => entries.get(id) === search.get('startDate'));
       return {
         id: 'calendar',
         maxIdInPlan: last,
-        entities: [...entries]
-          .filter(([, date]) => date === search.get('startDate'))
-          .map(([idInPlan]) => ({ idInPlan, planProgramId: idInPlan })),
+        entities: ids.map((idInPlan) => ({ idInPlan, planProgramId: idInPlan })),
+        programs: ids.map((idInPlan) => ({ idInPlan, ...programs.get(idInPlan) })),
       };
+    }
     for (const { id, status } of body.versionObjects) {
       if (status === 3) {
         removals += 1;
         entries.delete(String(id));
-      } else entries.set(String((last = Number(id))), String(body.entities[0].happenDay));
+      } else {
+        entries.set(String((last = Number(id))), String(body.entities[0].happenDay));
+        programs.set(String(id), body.programs[0]);
+      }
     }
     return null;
   };
   const mcp = (message: any) => {
     if (message.method !== 'tools/call') return {};
     mcpCalls.push(message.params.name);
-    if (message.params.name === 'createScheduledWorkout')
-      entries.set(String(++last), message.params.arguments.date);
+    const { date, idInPlan, course } = message.params.arguments;
+    if (message.params.name === 'createScheduledWorkout') entries.set(String(++last), date);
+    if (course)
+      programs.set(idInPlan ?? String(last), {
+        name: course.courseName,
+        overview: course.courseDescription,
+      });
     const text = replies[message.params.name] ?? `idInPlan: ${last}`;
     return { content: [{ type: 'text', text }] };
   };
@@ -207,6 +217,7 @@ function corosCalendar() {
   };
   return {
     entries,
+    programs,
     mcpCalls,
     replies,
     fetcher,
@@ -427,6 +438,64 @@ describe('Sending workouts to COROS', () => {
     await push();
     expect(calendar.entries.size).toBe(0);
     expect(await storedWorkouts()).toEqual([]);
+  });
+
+  /** A road run goes through the MCP even with the Training Hub connected. */
+  const ROAD_RUN = { sportSubgroup: null };
+
+  it('removes through the Training Hub a workout the MCP sent, renamed since', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3), ROAD_RUN);
+    await push();
+    await planWorkout(id, day(3), { ...ROAD_RUN, title: 'Hill repeats' });
+    await push();
+    expect(calendar.mcpCalls.at(-1)).toBe('updateScheduledWorkout');
+    await planWorkout(id, day(3), REST);
+    await push();
+    expect(calendar.entries.size).toBe(0);
+    expect((await workoutSync()).orphans).toEqual([]);
+  });
+
+  it('never removes the entry with the same number on another COROS account', async () => {
+    const hubAccount = stubCoros();
+    const mcpAccount = corosCalendar();
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
+      (String(input).includes('//mcp') ? mcpAccount : hubAccount).fetcher(input, init),
+    );
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3), ROAD_RUN);
+    await push();
+    const [number] = [...mcpAccount.entries.keys()];
+    hubAccount.entries.set(number!, compact(day(3)));
+    hubAccount.programs.set(number!, { name: 'Easy run', overview: 'With the club' });
+    await planWorkout(id, day(3), REST);
+    await push();
+    expect(hubAccount.removals()).toBe(0);
+    expect(hubAccount.entries.size).toBe(1);
+    expect((await workoutSync()).orphans).toEqual([{ date: day(3), title: 'Easy run' }]);
+    expect(await storedWorkouts()).toEqual([]);
+  });
+
+  it('follows an MCP update that gives the entry another number', async () => {
+    const calendar = stubCoros();
+    await connectLiveMcp();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3), ROAD_RUN);
+    await push();
+    calendar.replies.updateScheduledWorkout = 'idInPlan: 42';
+    await planWorkout(id, day(3), { ...ROAD_RUN, title: 'Hill repeats' });
+    await push();
+    // The update replaced the entry: there is no old one left to delete by hand.
+    expect((await workoutSync()).orphans).toEqual([]);
+    expect((await workoutSync()).workouts[id]?.state).toBe('synced');
   });
 
   it('removes a deleted workout and leaves a finished one', async () => {

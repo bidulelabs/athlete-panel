@@ -3,6 +3,7 @@ import { workoutSchema } from '@athlete-panel/contracts';
 import { toHubProgram, type HubProgram } from '../../plugins/coros/hub-export';
 import { findScheduled, removeScheduled, scheduleProgram } from '../../plugins/coros/hub-schedule';
 import { createCorosClient, passwordDigest, type CorosReader } from '../../plugins/coros/transport';
+import { toCorosCourse } from '../../plugins/coros/workout-export';
 
 const workout = (values: Record<string, unknown>) =>
   workoutSchema.parse({
@@ -180,19 +181,43 @@ describe('COROS Training Hub calendar', () => {
     await expect(scheduleProgram(hub, '2026-12-20', swim)).rejects.toThrow(/calendar/);
   });
 
+  const sentRun = { idInPlan: 2, name: 'Easy run', overview: 'Easy run, sent by athlete-panel.' };
+  const entities = [{ idInPlan: '2', planProgramId: '5' }];
+
   it('finds MCP entries and deletes with status 3', async () => {
     const hub = fakeHub([
-      { id: '77', entities: [{ idInPlan: '2', planProgramId: '5' }] },
+      { id: '77', entities, programs: [sentRun] },
       { id: '77', entities: [] },
     ]);
-    const ref = await findScheduled(hub, '2026-12-20', '2');
+    const ref = await findScheduled(hub, '2026-12-20', '2', 'Easy run');
     expect(ref).toEqual({ planId: '77', idInPlan: '2', planProgramId: '5' });
-    await expect(findScheduled(hub, '2026-12-21', '2')).resolves.toBeNull();
+    await expect(findScheduled(hub, '2026-12-21', '2', 'Easy run')).resolves.toBeNull();
     await removeScheduled(hub, ref!);
     expect(hub.write).toHaveBeenCalledWith('/training/schedule/update', {
       versionObjects: [{ id: '2', planProgramId: '5', planId: '77', status: 3 }],
       pbVersion: 2,
     });
+  });
+
+  it.each([
+    ['has another title', [{ ...sentRun, name: 'Race' }]],
+    ['does not carry our mention', [{ ...sentRun, overview: 'Easy run' }]],
+    ['has no description', [{ idInPlan: 2, name: 'Easy run' }]],
+    ['is another entry of the day', [{ ...sentRun, idInPlan: 3 }]],
+    ['is not described', undefined],
+    ['is described in another shape', { 2: sentRun }],
+  ])('does not take an entry for one of ours when it %s', async (_case, programs) => {
+    const hub = fakeHub([{ id: '77', entities, programs }]);
+    await expect(findScheduled(hub, '2026-12-20', '2', 'Easy run')).resolves.toBeNull();
+  });
+
+  it('recognises what the MCP was sent for a long title', async () => {
+    const title = `${'Long run '.repeat(11)} and more`;
+    const result = toCorosCourse(workout({ title, sport: 'running', durationSeconds: 1800 }), null);
+    if (!('course' in result)) throw new Error(result.unsupported);
+    const { courseName: name, courseDescription: overview } = result.course;
+    const hub = fakeHub([{ id: '77', entities, programs: [{ idInPlan: 2, name, overview }] }]);
+    await expect(findScheduled(hub, '2026-12-20', '2', title)).resolves.not.toBeNull();
   });
 
   it('sends calendar writes as JSON bodies and refuses other endpoints', async () => {

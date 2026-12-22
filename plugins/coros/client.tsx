@@ -316,8 +316,9 @@ function WatchSection({ request }: { request: Request }) {
         <>
           <p>
             Athlete Panel can no longer remove these from the COROS calendar: the MCP cannot delete,
-            and the Training Hub is not connected or failed, or the MCP was disconnected or
-            connected again. Delete them in the COROS app if they are still there:
+            and the Training Hub is not connected, failed or does not show them as sent by Athlete
+            Panel, or the MCP was disconnected or connected again. Delete them in the COROS app if
+            they are still there:
           </p>
           <ul>
             {/* Two entries can share a day and a title: each one is to be deleted. */}

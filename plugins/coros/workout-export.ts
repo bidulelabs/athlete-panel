@@ -128,8 +128,15 @@ function wholeWorkout(workout: Workout, sport: SportType): CorosSection {
   return { sectionType: 2, ...length(workout) };
 }
 
+/** Ends every description sent through the MCP: it tells these entries from any other. */
+const SENT_BY = ', sent by athlete-panel.';
 /** Notes are private and may mention health: they never leave for COROS. */
-const description = (workout: Workout) => `${workout.title}, sent by athlete-panel.`.slice(0, 1000);
+const description = (workout: Workout) => `${workout.title}${SENT_BY}`.slice(0, 1000);
+const courseName = (title: string) => title.slice(0, 100);
+
+/** Whether COROS shows an entry the way `toCorosCourse` sent it for a workout of this title. */
+export const isSentCourse = (entry: { name?: string; overview?: string }, title: string) =>
+  entry.name?.trim() === courseName(title).trim() && !!entry.overview?.trim().endsWith(SENT_BY);
 
 /** True when a step, or the whole workout without steps, ends on time. */
 export function endsOnTime(workout: Workout) {
@@ -149,7 +156,7 @@ export function toCorosCourse(workout: Workout, ftpWatts: number | null): Course
   return {
     course: {
       sportType: sport,
-      courseName: workout.title.slice(0, 100),
+      courseName: courseName(workout.title),
       courseDescription: description(workout),
       sections: workout.steps.length
         ? sections(workout.steps, sport, ftpWatts)

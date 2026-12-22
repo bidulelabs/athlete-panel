@@ -1,16 +1,14 @@
-import {
-  profileSchema,
-  type CorosProfileSuggestion,
-  type HealthRecord,
-  type Profile,
-} from '@athlete-panel/contracts';
+import type { Command, CorosProfileSuggestion, HealthRecord } from '@athlete-panel/contracts';
 import { transaction } from '../../packages/host/src/db';
-import { loadProfile, loadWorkspace, persistChanges } from '../../instance/services';
+import { loadProfile, loadWorkspace } from '../../instance/services';
+import { applyOwnerCommands } from '../training/public/server';
 import { addDays, sql, today, type Sql } from './service';
 
 /** COROS heart-rate zones, as upper bounds in % of threshold heart rate (zones 1 to 4). */
 const THRESHOLD_ZONE_BOUNDS = [0.9, 0.95, 1.02, 1.06];
 const RESTING_DAYS = 7;
+
+type ProfileValues = Extract<Command, { action: 'profile.set' }>['values'];
 
 const corosValues = (records: HealthRecord[], metric: HealthRecord['metric'], from: string) =>
   records
@@ -59,26 +57,41 @@ async function suggestion(tx: Sql): Promise<CorosProfileSuggestion> {
 
 export const profileSuggestion = () => suggestion(sql());
 
-/** Copies what COROS knows into the profile; values COROS lacks stay as they are. */
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+
+/**
+ * Copies what COROS knows into the profile; values COROS lacks stay as they are. It goes through
+ * Training like an edit in Settings: checked, listed in the history and undoable.
+ */
 export async function applyProfile() {
   return transaction(async (tx) => {
-    const current = await suggestion(tx);
+    const { coros, profile } = await suggestion(tx);
     const before = await loadProfile(tx);
-    const values: Partial<Profile> = {};
-    if (current.coros.restingHeartRateBpm !== null)
-      values.restingHeartRateBpm = current.coros.restingHeartRateBpm;
-    if (current.coros.runningZones.length)
-      values.heartRateZones = {
-        cycling: before?.heartRateZones.cycling ?? [],
-        running: current.coros.runningZones,
-      };
-    if (!Object.keys(values).length) return current;
-    const after = profileSchema.parse({
-      ...(before ?? { id: 'owner' }),
-      ...values,
-      revision: (before?.revision ?? 0) + 1,
-    });
-    await persistChanges([{ entity: 'profile', id: 'owner', before, after }], tx);
+    const estimate = { source: 'device_estimate', date: await today(tx) } as const;
+    const values: ProfileValues = {};
+    const sources = { ...before?.thresholdSources };
+    if (
+      coros.restingHeartRateBpm !== null &&
+      coros.restingHeartRateBpm !== profile.restingHeartRateBpm
+    ) {
+      values.restingHeartRateBpm = coros.restingHeartRateBpm;
+      sources.restingHeartRate = estimate;
+    }
+    if (coros.runningZones.length && !same(coros.runningZones, profile.runningZones)) {
+      const cycling = before?.heartRateZones.cycling ?? [];
+      values.heartRateZones = { cycling, running: coros.runningZones };
+      // One source covers both sports: COROS did not estimate the cycling zones.
+      if (cycling.length) delete sources.heartRateZones;
+      else sources.heartRateZones = estimate;
+    }
+    if (Object.keys(values).length)
+      await applyOwnerCommands(tx, [
+        {
+          action: 'profile.set',
+          expectedRevision: before?.revision ?? null,
+          values: { ...values, thresholdSources: sources },
+        },
+      ]);
     return suggestion(tx);
   });
 }

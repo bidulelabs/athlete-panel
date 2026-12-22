@@ -6,7 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { workoutSchema } from '@athlete-panel/contracts';
 import { encrypt } from '../../packages/host/src/crypto';
 import type { Job } from '../../packages/host/src/jobs';
-import { loadWorkspace } from '../../instance/services';
+import { loadProfile, loadWorkspace } from '../../instance/services';
+import { applyOwnerCommands, undoChange } from '../../plugins/training/public/server';
+import { applyProfile } from '../../plugins/coros/profile-sync';
 import { normalizeActivity, type ImportedActivity } from '../../plugins/coros/normalize';
 import {
   completeSleepAuthorization,
@@ -701,5 +703,79 @@ describe('COROS with the MCP alone', () => {
     await storeWorkouts({ a: tracked('mcp') });
     await configure(account);
     expect(await storedWorkouts()).toBeNull();
+  });
+});
+
+describe('COROS heart rate copied into the profile', () => {
+  const corosHealth = (metric: 'restingHeartRateBpm' | 'thresholdHeartRateBpm', value: number) => ({
+    provider: 'coros' as const,
+    externalId: `coros:${metric}:${day(0)}`,
+    localDate: day(0),
+    metric,
+    value,
+    measuredAt: `${day(0)}T07:00:00Z`,
+    provenance: { sourceAccountId: '1', source: 'activities' },
+  });
+  const zones = [153, 162, 173, 180];
+  const recordHealth = (resting: number) =>
+    transaction((tx) =>
+      persistImports(
+        tx,
+        [],
+        [corosHealth('restingHeartRateBpm', resting), corosHealth('thresholdHeartRateBpm', 170)],
+      ),
+    );
+  const setProfile = (values: Record<string, unknown>, expectedRevision: number | null = null) =>
+    transaction((tx) =>
+      applyOwnerCommands(tx, [{ action: 'profile.set', expectedRevision, values }]),
+    );
+  const savedProfile = () => transaction((tx) => loadProfile(tx));
+  const estimate = () => ({ source: 'device_estimate', date: day(0) });
+
+  beforeEach(async () => {
+    await connection()`truncate host.changes cascade`;
+    await recordHealth(48);
+  });
+
+  it('marks the values as estimates and leaves an undoable entry in the history', async () => {
+    await setProfile({ restingHeartRateBpm: 55, maxHeartRateBpm: 190 });
+    await applyProfile();
+    expect(await savedProfile()).toMatchObject({
+      restingHeartRateBpm: 48,
+      maxHeartRateBpm: 190,
+      heartRateZones: { cycling: [], running: zones },
+      thresholdSources: { restingHeartRate: estimate(), heartRateZones: estimate() },
+    });
+    const [entry] = await connection()<{ id: string }[]>`
+      select id from host.changes order by created_at desc limit 1`;
+    await undoChange({ id: entry!.id, idempotencyKey: randomUUID() });
+    expect(await savedProfile()).toMatchObject({
+      restingHeartRateBpm: 55,
+      heartRateZones: { cycling: [], running: [] },
+    });
+  });
+
+  it('refuses a resting heart rate above the maximum and changes nothing', async () => {
+    await setProfile({ maxHeartRateBpm: 100 });
+    await recordHealth(105);
+    await expect(applyProfile()).rejects.toMatchObject({ code: 'INVALID_HEART_RATE' });
+    expect((await savedProfile())?.heartRateZones.running).toEqual([]);
+  });
+
+  it('keeps the sources of what it does not change', async () => {
+    const tested = { source: 'tested', date: '2026-10-01' };
+    await setProfile({
+      restingHeartRateBpm: 48,
+      maxHeartRateBpm: 190,
+      heartRateZones: { cycling: [120, 140, 155, 170], running: [] },
+      thresholdSources: { maxHeartRate: tested, restingHeartRate: tested, heartRateZones: tested },
+    });
+    await applyProfile();
+    const profile = await savedProfile();
+    expect(profile?.heartRateZones).toEqual({ cycling: [120, 140, 155, 170], running: zones });
+    // One source covers both sports, and the cycling zones are not COROS's estimate.
+    expect(profile?.thresholdSources).toEqual({ maxHeartRate: tested, restingHeartRate: tested });
+    await applyProfile();
+    expect((await savedProfile())?.revision).toBe(profile?.revision);
   });
 });

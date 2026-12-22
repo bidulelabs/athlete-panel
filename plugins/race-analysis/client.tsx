@@ -855,22 +855,20 @@ function useRaceEditor(pinRace: () => void) {
 
 export default function RacePage(props: PluginPageProps) {
   const [history] = useAddressValue('history', '');
+  const races = props.data.events
+    .filter((event) => event.kind === 'race')
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   if (history === '1')
-    return (
-      <HistoryPage
-        today={todayInTimeZone(props.data.profile?.timezone)}
-        races={props.data.events.filter((e) => e.kind === 'race')}
-      />
-    );
-  return <RaceDetails {...props} />;
+    return <HistoryPage today={todayInTimeZone(props.data.profile?.timezone)} races={races} />;
+  return <RaceDetails {...props} races={races} />;
 }
-function RaceDetails(props: PluginPageProps) {
+function RaceDetails({
+  races,
+  ...props
+}: PluginPageProps & { races: PluginPageProps['data']['events'] }) {
   const { navigate } = useWorkspace();
   const [returning] = useAddressValue('fromHistory', '');
   const today = todayInTimeZone(props.data.profile?.timezone);
-  const races = props.data.events
-    .filter((event) => event.kind === 'race')
-    .sort((a, b) => a.date.localeCompare(b.date));
   const [raceId, setRaceId] = useState(() =>
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('race') : null,
   );

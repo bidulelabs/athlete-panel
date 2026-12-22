@@ -4,6 +4,104 @@ import { signIn, ownerCommand } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
 import postgres from 'postgres';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { syntheticDay } from '../fixtures/historical';
+
+test('race activity edits use the refreshed race day and survive reloading a stale draft', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const date = '2022-05-07',
+    id = randomUUID(),
+    title = 'Hill Run ' + id.slice(0, 6);
+  const run = {
+    ...syntheticDay(date, 17).activities[0]!,
+    id: randomUUID(),
+    externalId: randomUUID(),
+    title,
+  };
+  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
+  try {
+    await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${run.id},1,${sql.json(run)})`;
+  } finally {
+    await sql.end();
+  }
+  await ownerCommand(page, baseURL!, {
+    action: 'event.create',
+    values: { id, date, title, kind: 'race' },
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'raceReview.create',
+    values: {
+      eventId: id,
+      raceDate: date,
+      planned: null,
+      outcome: 'finished',
+      activity: {
+        id: run.id,
+        startedAt: run.startedAt,
+        durationSeconds: run.durationSeconds,
+        distanceMeters: run.distanceMeters,
+        elevationGainMeters: run.elevationMeters,
+        averageHeartRate: run.averageHeartRateBpm,
+      },
+    },
+  });
+  await page.goto('/races?history=1&year=all&raceIds=' + id);
+  await expect(page.getByText('Shared selection · Selected races', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'View activity', exact: true }).click();
+  const details = page.getByRole('dialog', { name: title, exact: true });
+  const edit = details.getByRole('button', { name: 'Edit sport' });
+  const editor = page.getByRole('dialog', { name: 'Edit sport' });
+  const subgroup = editor.getByRole('combobox', { name: 'Sport subgroup' });
+  await edit.click();
+  await subgroup.selectOption('trail_running');
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) =>
+      url.pathname === '/api/workspace' &&
+      url.searchParams.get('from') === date &&
+      url.searchParams.get('to') === date,
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await editor.getByRole('button', { name: 'Save sport' }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(edit).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(details).toContainText(/trail running/i);
+  await edit.click();
+  await expect(subgroup).toHaveValue('trail_running');
+  await editor.getByRole('button', { name: 'Use imported sport' }).click();
+  await expect(details).not.toContainText(/trail running/i);
+  await edit.click();
+  await subgroup.selectOption('trail_running');
+  const other = await page.request.post('/api/plugins/activity-records/set-sport', {
+    headers: { Origin: baseURL! },
+    data: {
+      idempotencyKey: randomUUID(),
+      id: run.id,
+      expectedRevision: 3,
+      selection: { sport: 'running', sportSubgroup: 'treadmill_running' },
+    },
+  });
+  expect(other.ok(), await other.text()).toBe(true);
+  await editor.getByRole('button', { name: 'Save sport' }).click();
+  await editor.getByRole('button', { name: 'Reload saved data' }).click();
+  await editor.getByRole('button', { name: 'Keep editing with this version' }).click();
+  await expect(subgroup).toHaveValue('trail_running');
+  await editor.getByRole('button', { name: 'Save sport' }).click();
+  await expect(details).toContainText(/trail running/i);
+});
 
 for (const theme of ['light', 'dark']) {
   test(
@@ -21,7 +119,7 @@ for (const theme of ['light', 'dark']) {
         values: {
           id: randomUUID(),
           date: '2024-06-08',
-          title: 'River Run',
+          title: 'River Run ' + id,
           kind: 'race',
           raceType: 'road',
         },
@@ -48,6 +146,14 @@ for (const theme of ['light', 'dark']) {
       const row = page.locator('article.rh-row');
       await expect(row).toHaveCount(1);
       await expect(row).toContainText('No result');
+      await row.getByRole('button', { name: 'Link activity' }).click();
+      const chooser = page.getByRole('dialog', { name: 'Find matching activities' });
+      const choices = await chooser.locator('label').allTextContents();
+      const newer = choices.findIndex((t) => t.includes('River Run ' + id));
+      expect(newer).toBeGreaterThanOrEqual(0);
+      expect(choices.findIndex((t) => t.includes(title))).toBeGreaterThan(newer);
+      await page.keyboard.press('Escape');
+      await expect(chooser).toHaveCount(0);
       await expect
         .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
         .toBeLessThanOrEqual(1);

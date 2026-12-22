@@ -197,22 +197,29 @@ function sum(values: (number | null)[]) {
     value: measured.length ? measured.reduce((a, b) => a + b, 0) : null,
   };
 }
+function sumRecordings(
+  rows: RaceHistoryRow[],
+  field: 'distanceMeters' | 'ascentMeters' | 'timeSeconds',
+) {
+  const values = new Map<string, number>();
+  for (const row of rows) {
+    const value = row[field];
+    if (row.activityId && row.status !== 'dns' && value !== null && !values.has(row.activityId))
+      values.set(row.activityId, value);
+  }
+  return sum([...values.values()]);
+}
 function totals(rows: RaceHistoryRow[]) {
-  const unique = [
-    ...new Map(
-      rows.filter((r) => r.activityId && r.status !== 'dns').map((r) => [r.activityId, r]),
-    ).values(),
-  ];
   const count = (status: RaceHistoryRow['status']) =>
     rows.filter((r) => r.status === status).length;
   const finished = count('finished'),
     dnf = count('dnf');
-  const times = (source: RaceHistoryRow['timeSource']) =>
-    sum(
-      (source === 'watch' || source === 'manual' ? unique : rows)
-        .filter((r) => r.timeSource === source)
-        .map((r) => r.timeSeconds),
-    );
+  const times = (source: RaceHistoryRow['timeSource']) => {
+    const timed = rows.filter((r) => r.timeSource === source);
+    return source === 'watch' || source === 'manual'
+      ? sumRecordings(timed, 'timeSeconds')
+      : sum(timed.map((r) => r.timeSeconds));
+  };
   return {
     events: rows.length,
     starts: finished + dnf,
@@ -220,8 +227,8 @@ function totals(rows: RaceHistoryRow[]) {
     dnf,
     dns: count('dns'),
     unknown: count('unknown'),
-    distanceMeters: sum(unique.map((r) => r.distanceMeters)),
-    ascentMeters: sum(unique.map((r) => r.ascentMeters)),
+    distanceMeters: sumRecordings(rows, 'distanceMeters'),
+    ascentMeters: sumRecordings(rows, 'ascentMeters'),
     times: {
       owner: times('owner'),
       watch: times('watch'),
@@ -239,6 +246,8 @@ export function raceHistoryPage(rows: RaceHistoryRow[], query: RaceHistoryQuery,
     matches(r, { year: query.year, from: query.from, to: query.to }),
   );
   const selected = season.filter((r) => matches(r, query));
+  // Resolve duplicate legacy snapshots in stable date/ID order before display sorting.
+  const filteredTotals = totals(selected);
   const key = sort === 'date' ? 'date' : sort === 'time' ? 'timeSeconds' : 'distanceMeters';
   selected.sort((a, b) => {
     const x = a[key],
@@ -250,7 +259,7 @@ export function raceHistoryPage(rows: RaceHistoryRow[], query: RaceHistoryQuery,
   const page = Math.min(query.page ?? 1, Math.max(1, pages));
   return raceHistoryResultSchema.parse({
     rows: selected.slice((page - 1) * limit, page * limit),
-    totals: totals(selected),
+    totals: filteredTotals,
     seasonTotals: totals(season),
     page,
     pages,

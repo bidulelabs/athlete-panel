@@ -7,12 +7,16 @@ import {
 import type { Transaction } from '../../packages/host/src/db';
 import { trainingRepository } from './repository';
 
+function eligibleRaces(tx: Transaction, from: string | null, to: string) {
+  return tx`kind='event' and not deleted and data->>'kind'='race'
+    and data->>'date' <= ${to} ${from ? tx`and data->>'date' >= ${from}` : tx``}`;
+}
+
 /** Project only identifiers, with stable ordering for races on the same day. */
 export async function raceIdsInPeriod(tx: Transaction, from: string | null, to: string) {
   const rows = await tx<{ id: string }[]>`
     select id from training.records
-    where kind='event' and not deleted and data->>'kind'='race'
-      and data->>'date' <= ${to} ${from ? tx`and data->>'date' >= ${from}` : tx``}
+    where ${eligibleRaces(tx, from, to)}
     order by data->>'date' desc, id`;
   return rows.map(({ id }) => id);
 }
@@ -34,11 +38,12 @@ export async function raceHistoryFacts(
   selection: readonly string[] | undefined,
   manual: boolean,
 ) {
-  const wanted = selection && new Set(selection);
-  const ids = (await raceIdsInPeriod(tx, from, to)).filter((id) => !wanted || wanted.has(id));
-  const events = (await trainingRepository.select('event', { ids }, tx)).map((v) =>
-    eventSchema.parse(v),
-  );
+  // Apply every restriction to the event version being read, including an empty selection.
+  const rows = await tx<{ data: unknown }[]>`
+    select data from training.records where ${eligibleRaces(tx, from, to)}
+    ${selection ? tx`and id=any(${[...selection]}::text[])` : tx``}`;
+  const events = rows.map(({ data }) => eventSchema.parse(data));
+  const ids = events.map((event) => event.id);
   const records = ids.length
     ? await tx<{ kind: string; data: unknown }[]>`
     select kind,data from training.records where not deleted and kind in ('raceReview','raceLink')

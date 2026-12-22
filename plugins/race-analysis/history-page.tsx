@@ -6,6 +6,7 @@ import {
   type RaceHistoryRow,
   type RaceHistoryResult,
   type Activity,
+  type Workout,
   type TrainingEvent,
 } from '@athlete-panel/contracts';
 import {
@@ -86,8 +87,79 @@ function initialQuery(year: number): RaceHistoryQuery {
     return { year };
   }
 }
+function sharedSelection(query: RaceHistoryQuery) {
+  const { scopeFrom: from, scopeTo: to } = query;
+  const period =
+    from && to ? from + ' – ' + to : from ? 'From ' + from : to ? 'Through ' + to : null;
+  return [
+    period,
+    query.raceIds && 'Selected races',
+    query.hideActivities
+      ? 'Activities not shared'
+      : query.hideManual && 'Manual workouts not shared',
+    query.hideResults && 'Results not shared',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function useRaceRecording(setNotice: (message: string) => void) {
+  const { read, readRange } = useWorkspace();
+  const [selected, select] = useState<{ id: string; date: string }>();
+  const [recording, setRecording] = useState<{
+    activity: Activity;
+    linkedWorkout?: Workout;
+    sourceRead: typeof read;
+  }>();
+  // The calendar range can be years away from this race. Re-read its day on
+  // workspace refresh while keeping the open editor mounted for stale-draft recovery.
+  useEffect(() => {
+    if (!selected) return;
+    const { id, date } = selected;
+    const controller = new AbortController();
+    const { signal } = controller;
+    readRange(date, date, signal).then(
+      ({ envelope: { state } }) => {
+        if (signal.aborted) return;
+        const activity = state.activities.find((a) => a.id === id);
+        if (activity) {
+          setRecording({
+            activity,
+            sourceRead: read,
+            linkedWorkout: state.workouts.find((w) => w.completion?.activityId === id),
+          });
+        } else {
+          select(undefined);
+          setNotice(
+            'The original activity is unavailable. The review may still contain saved measurements.',
+          );
+        }
+      },
+      () => {
+        if (signal.aborted) return;
+        select(undefined);
+        setNotice('Unable to open the recording. Try again.');
+      },
+    );
+    return () => controller.abort();
+  }, [selected, read, readRange, setNotice]);
+  return {
+    recording:
+      selected && recording?.activity.id === selected.id
+        ? {
+            activity: recording.activity,
+            linkedWorkout: recording.linkedWorkout,
+            sportEditDisabled: recording.sourceRead !== read,
+          }
+        : undefined,
+    selectRecording: (next?: { id: string; date: string }) => {
+      setRecording(undefined);
+      select(next);
+    },
+  };
+}
 export function HistoryPage({ today, races }: { today: string; races: TrainingEvent[] }) {
-  const { request, refresh, navigate, readRange, data, isMobile } = useWorkspace();
+  const { request, refresh, navigate, data, isMobile } = useWorkspace();
   const units = data.profile?.units ?? 'metric';
   const year = Number(today.slice(0, 4));
   const [query, setQuery] = useState(() => initialQuery(year));
@@ -97,8 +169,8 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
   const [result, setResult] = useState<RaceHistoryResult>();
   const [edition, setEdition] = useState<TrainingEvent>(),
     [matching, setMatching] = useState<string>();
-  const [activity, setActivity] = useState<Activity>(),
-    [undo, setUndo] = useState<string>();
+  const { recording, selectRecording } = useRaceRecording(setNotice);
+  const [undo, setUndo] = useState<string>();
   const restore = useRef<string | null>(
     typeof window === 'undefined' ? null : (window.history.state?.raceFocus ?? null),
   );
@@ -158,23 +230,14 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
   function redo() {
     setRetry((n) => n + 1);
   }
-  async function showActivity(r: RaceHistoryRow) {
+  function showActivity(r: RaceHistoryRow) {
     setNotice('');
+    if (!r.activityId) return;
     if (r.provider === 'manual') {
       navigate(calendarAddressForDate(r.date) + '&workout=' + r.activityId);
       return;
     }
-    try {
-      const current = await readRange(r.date, r.date);
-      const record = current.envelope.state.activities.find((a) => a.id === r.activityId);
-      if (record) setActivity(record);
-      else
-        setNotice(
-          'The original activity is unavailable. The review may still contain saved measurements.',
-        );
-    } catch {
-      setNotice('Unable to open the recording. Try again.');
-    }
+    selectRecording({ id: r.activityId, date: r.date });
   }
   async function undoEdition(id: string) {
     try {
@@ -196,8 +259,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
       onApply={apply}
     />
   );
-  const scoped =
-    query.scopeFrom || query.scopeTo || query.raceIds || query.hideActivities || query.hideResults;
+  const scoped = sharedSelection(query);
   return (
     <div className="season-workspace race-workspace race-history">
       <header className="season-tools">
@@ -212,14 +274,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
           Reset filters
         </Button>
       </div>
-      {scoped && (
-        <p className="rh-muted">
-          Shared selection · {query.scopeFrom} – {query.scopeTo}
-          {query.raceIds ? ' · Selected races' : ''}
-          {query.hideActivities ? ' · Activities not shared' : ''}
-          {query.hideResults ? ' · Results not shared' : ''}
-        </p>
-      )}
+      {scoped && <p className="rh-muted">Shared selection · {scoped}</p>}
       {isMobile ? (
         <details className="rh-mobile" key={raceHistoryPath(query)}>
           <summary>
@@ -340,13 +395,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
           }}
         />
       )}
-      {activity && (
-        <ImportedActivityDetails
-          activity={activity}
-          linkedWorkout={data.workouts.find((w) => w.completion?.activityId === activity.id)}
-          onClose={() => setActivity(undefined)}
-        />
-      )}
+      {recording && <ImportedActivityDetails {...recording} onClose={() => selectRecording()} />}
     </div>
   );
 }
@@ -365,7 +414,7 @@ function HistoryRow({
   units: string;
   open: (id: string, focus: string, review?: boolean) => void;
   setMatching: (id: string) => void;
-  showActivity: (race: RaceHistoryRow) => Promise<void>;
+  showActivity: (race: RaceHistoryRow) => void;
   setEdition: (event: TrainingEvent) => void;
 }) {
   const focus = 'race-' + r.id;
@@ -409,7 +458,7 @@ function HistoryRow({
         {r.hasActivity === null ? (
           <span>Activity not shared</span>
         ) : r.hasActivity ? (
-          <button type="button" onClick={() => void showActivity(r)}>
+          <button type="button" onClick={() => showActivity(r)}>
             View activity
           </button>
         ) : (

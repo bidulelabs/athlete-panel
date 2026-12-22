@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, it, expect } from 'vitest';
+import { afterAll, beforeAll, beforeEach, it, expect, vi } from 'vitest';
+import * as services from '../../instance/services';
 import {
   raceHistoryFromSearch,
   activitySchema,
@@ -282,6 +283,86 @@ it('only offers matching proposals on separately approved races on the current p
   });
   await undoChange({ id: applied.id, ...key() });
   expect(await latest()).toMatchObject({ hasActivity: false, distanceMeters: null });
+});
+
+// Commit a real concurrent write on another connection after the first snapshot read.
+async function duringHistoryRead(token: string, change: () => Promise<void>) {
+  const load = services.loadProfile;
+  const hook = vi.spyOn(services, 'loadProfile').mockImplementationOnce(async (tx) => {
+    const profile = await load(tx);
+    await change();
+    return profile;
+  });
+  try {
+    return await raceHistoryForToken(token, {});
+  } finally {
+    hook.mockRestore();
+  }
+}
+
+it.each([{ date: '2025-02-05' }, { kind: 'goal' }])(
+  'keeps the approved event snapshot during an out-of-scope edit %o',
+  async (values) => {
+    const id = ids[4]!;
+    const { token } = await grant([id]);
+    const result = await duringHistoryRead(token, async () => {
+      await mutate({
+        ...key(),
+        commands: [
+          {
+            action: 'event.update',
+            id,
+            expectedRevision: 1,
+            values: { ...values, title: 'Private revision' },
+          },
+        ],
+      });
+    });
+    expect(result.rows).toMatchObject([{ id, title: 'Ridge 2022', date: '2024-02-05' }]);
+    expect(JSON.stringify(result)).not.toContain('Private revision');
+    const next = await raceHistoryForToken(token, {});
+    expect(next.seasonTotals.events).toBe(0);
+    expect(next.rows).toEqual([]);
+  },
+);
+
+it('denies delivery if a grant is revoked during the history snapshot', async () => {
+  const { token, grant: access } = await grant();
+  await expect(
+    duringHistoryRead(token, async () => {
+      await revokeGrant({ id: access.id });
+    }),
+  ).rejects.toMatchObject({ code: 'invalid_grant' });
+});
+
+it('gates reviewed times separately from watch metrics even with explicit query flags', async () => {
+  const id = ids[0]!;
+  const [record] =
+    await connection()`select id from training.records where kind='raceReview' and data->>'eventId'=${id}`;
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'raceReview.update',
+        id: record!.id,
+        expectedRevision: 1,
+        values: { startedAt: '08:00', finishedAt: { time: '09:05', dayOffset: 0 } },
+      },
+    ],
+  });
+  const { token } = await grant([id], false, ['activities']);
+  const watch = await raceHistoryForToken(token, { hideResults: false });
+  expect(watch.rows[0]).toMatchObject({ timeSeconds: 3600, timeSource: 'watch', edition: null });
+  expect(watch.totals.times.owner).toEqual({ count: 0, value: null });
+  const authorized = await grant([id], true, []);
+  const result = await raceHistoryForToken(authorized.token, { hideActivities: false });
+  expect(result.rows[0]).toMatchObject({
+    timeSeconds: 3900,
+    timeSource: 'owner',
+    activityId: null,
+    distanceMeters: null,
+  });
+  expect(result.totals.times.watch).toEqual({ count: 0, value: null });
 });
 
 it('denies existing, expired, revoked and out-of-scope grants', async () => {

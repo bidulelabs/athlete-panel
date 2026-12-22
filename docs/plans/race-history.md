@@ -14,3 +14,10 @@
 ## Calendar shortcut follow-up
 
 Moved **Open calendar** to the selected race details, including the selected race panel in Season planner. **Race history** remains in the toolbar. The production build and `pnpm check` passed again. All 16 targeted desktop and phone browser checks passed, covering race-day navigation, switching editions, links with and without a training plan, race history and both themes. Verified both placements in the local synthetic preview.
+
+## PR review follow-up
+
+- Read eligible events and related facts from one snapshot. Separate live checks reject revoked or expired credentials before delivery. Concurrent date and event-kind edits, revocation and independent result and activity permissions passed against real transactions in an isolated test database.
+- Deduplicate each recording measurement within its source before display sorting. Tests cover a shared recording with an owner-entered time and a watch or manual duration in both sort directions.
+- Verified newest-first matching, a selection with no date bounds and repeated sport edits outside the loaded calendar range. The browser test holds back the refresh to check that editing waits for the current revision, then exercises reload after a competing edit.
+- `pnpm check` passed with 2,432 unit tests and no lint errors. Two independent `pnpm contracts:generate --check` runs matched the committed reference. `pnpm test:integration` passed 906 tests. `pnpm build` and 28 desktop and phone browser tests passed on synthetic workspaces.

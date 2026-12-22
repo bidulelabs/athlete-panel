@@ -81,6 +81,31 @@ it('counts results and unique recordings across pages, including partial DNFs an
     value: 25000,
   });
 });
+it.each(['watch', 'manual'] as const)(
+  'counts a shared %s time once alongside owner timing regardless of sort',
+  (source) => {
+    const recorded = { ...rows()[0]!, timeSource: source, timeSeconds: 3700 };
+    const owner = {
+      ...recorded,
+      id: randomUUID(),
+      timeSource: 'owner' as const,
+      timeSeconds: 3600,
+    };
+    const duplicate = { ...recorded, id: randomUUID(), ascentMeters: null };
+    for (const direction of ['asc', 'desc'] as const) {
+      const page = raceHistoryPage(
+        [recorded, owner, duplicate],
+        { sort: 'time', direction, limit: 1 },
+        access,
+      );
+      expect(page.totals).toEqual(page.seasonTotals);
+      expect(page.totals.times.owner).toEqual({ count: 1, value: 3600 });
+      expect(page.totals.times[source]).toEqual({ count: 1, value: 3700 });
+      expect(page.totals.distanceMeters).toEqual({ count: 1, value: 10000 });
+      expect(page.totals.ascentMeters).toEqual({ count: 1, value: 0 });
+    }
+  },
+);
 it('distinguishes candidate editions from comparable owner-confirmed finishes', () => {
   const all = rows();
   const best = (set: RaceHistoryRow[]) => raceHistoryPage(set, { bestOnly: true }, access).rows;

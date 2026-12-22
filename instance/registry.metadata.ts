@@ -150,7 +150,8 @@ export const registry = [
         "migrations/005-apple-workout-sports.sql",
         "migrations/006-apple-sport-aliases.sql",
         "migrations/007-trainer.sql",
-        "migrations/008-automatic-ride-links.sql"
+        "migrations/008-automatic-ride-links.sql",
+        "migrations/009-power.sql"
       ],
       "services": [],
       "jobs": [],
@@ -420,7 +421,8 @@ export const registry = [
       "schema": "race_analysis",
       "migrations": [
         "migrations/001-initial.sql",
-        "migrations/002-section-ends.sql"
+        "migrations/002-section-ends.sql",
+        "migrations/003-cycling-pacing.sql"
       ],
       "services": [],
       "jobs": [],
@@ -637,4 +639,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="adcf7327899e611f120ecc6e98d52d72f70a2bfdd460520ba3a44399ab98edea";
+export const schemaSignature="b172c174b9365f3caff4cf5a40ae6f0789c1a38ab3aad8090507b8ae0ea0ebf3";

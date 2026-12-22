@@ -26,7 +26,13 @@ export async function findRaceEvent(id: string, tx?: Transaction) {
   const records = await trainingRepository.select('event', { ids: [id] }, tx);
   const event = records[0] ? eventSchema.parse(records[0]) : null;
   return event?.kind === 'race'
-    ? { id: event.id, title: event.title, date: event.date, revision: event.revision }
+    ? {
+        id: event.id,
+        title: event.title,
+        date: event.date,
+        revision: event.revision,
+        raceType: event.raceType,
+      }
     : null;
 }
 

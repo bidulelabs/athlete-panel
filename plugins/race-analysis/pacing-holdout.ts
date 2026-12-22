@@ -1,0 +1,100 @@
+import {
+  activitySchema,
+  rollingResistanceByTerrain,
+  type BikeSetup,
+  type CyclingPacingPlan,
+} from '@athlete-panel/contracts';
+import type { Transaction } from '../../packages/host/src/db';
+import {
+  listCyclingRidesWithRouteAndPower,
+  readActivityRoute,
+} from '../activity-records/public/server';
+import { analyzeTrack } from './geometry';
+import { parseTrack } from './parse';
+import { withCumulativeElevation, sectionsFromEnds } from './section-layout';
+import { courseAirDensity, pacingSectionShapes, physicsFor, speedForPower } from './pacing';
+
+/** At most this many rides are replayed, newest first, so one read stays bounded. */
+export const holdOutRideLimit = 8;
+const shortestReplayMeters = 1000;
+
+const median = (values: readonly number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+};
+
+/** The course of a stored ride, resampled and split the way a race course is. */
+function replayTrack(gpx: string) {
+  try {
+    const parsed = parseTrack(
+      { name: 'ride.gpx', bytes: new TextEncoder().encode(gpx) },
+      'reference',
+    );
+    const track = analyzeTrack(parsed);
+    if (track.hasGaps || track.elevationCoverage < 1 || track.distanceMeters < shortestReplayMeters)
+      return null;
+    const points = withCumulativeElevation(track.points);
+    const sections = sectionsFromEnds(
+      points,
+      track.sections.map((section, index) => ({
+        id: `replay-${index}`,
+        toMeters: section.toMeters,
+      })),
+    );
+    return { ...track, points, sections };
+  } catch {
+    return null;
+  }
+}
+
+/** The time this course takes at a steady power, by the same solver the plan uses. */
+function replaySeconds(
+  track: NonNullable<ReturnType<typeof replayTrack>>,
+  setup: BikeSetup,
+  terrain: number,
+  watts: number,
+) {
+  const physics = physicsFor(setup, courseAirDensity(track.points));
+  return pacingSectionShapes(track, terrain, {}).reduce((sum, shape) => {
+    const speed = speedForPower(
+      physics,
+      shape.gradePercent,
+      rollingResistanceByTerrain[shape.terrain - 1]!,
+      shape.kind === 'descent' ? 0 : watts,
+    );
+    return sum + shape.lengthMeters / Math.max(0.5, speed);
+  }, 0);
+}
+
+/**
+ * Replays past rides that carry both a route and recorded power: each course is ridden at
+ * the power the athlete actually held on it and the predicted time is compared with the
+ * ride's own. It checks the physics of the plan — mass, CdA, rolling resistance and the
+ * speed solve — against real outcomes. No ride is fitted to its own result: the power comes
+ * from the recording itself, and the error it produces is what widens the planning range.
+ */
+export async function pacingHoldOut(
+  setup: BikeSetup,
+  terrain: number,
+  tx: Transaction,
+): Promise<CyclingPacingPlan['holdOut']> {
+  const candidates = await listCyclingRidesWithRouteAndPower(tx, holdOutRideLimit);
+  const errors: number[] = [];
+  for (const candidate of candidates) {
+    const parsed = activitySchema.safeParse(candidate.activity);
+    if (!parsed.success) continue;
+    const { normalizedPowerWatts, averagePowerWatts, durationSeconds } = parsed.data;
+    const watts = normalizedPowerWatts ?? averagePowerWatts ?? null;
+    if (!watts || watts <= 0 || !durationSeconds || durationSeconds <= 0) continue;
+    const stored = await readActivityRoute(tx, candidate.id);
+    const track = stored?.gpx ? replayTrack(stored.gpx) : null;
+    if (!track) continue;
+    const predicted = replaySeconds(track, setup, terrain, watts);
+    errors.push(Math.abs(predicted - durationSeconds) / durationSeconds);
+  }
+  return {
+    ridesReplayed: errors.length,
+    medianErrorShare: errors.length ? Number(median(errors).toFixed(4)) : null,
+  };
+}

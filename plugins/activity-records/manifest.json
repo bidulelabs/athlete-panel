@@ -23,7 +23,8 @@
     "migrations/005-apple-workout-sports.sql",
     "migrations/006-apple-sport-aliases.sql",
     "migrations/007-trainer.sql",
-    "migrations/008-automatic-ride-links.sql"
+    "migrations/008-automatic-ride-links.sql",
+    "migrations/009-power.sql"
   ],
   "services": [],
   "jobs": [],

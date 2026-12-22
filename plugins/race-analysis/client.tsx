@@ -24,7 +24,12 @@ import {
   type PluginPageProps,
   type ExtensionSelection,
 } from '@athlete-panel/ui';
-import { racePriorityLabels, type RaceAnalysis, type RacePlan } from '@athlete-panel/contracts';
+import {
+  racePriorityLabels,
+  raceTypeLabels,
+  type RaceAnalysis,
+  type RacePlan,
+} from '@athlete-panel/contracts';
 import { ContextEditor } from '../athlete/public/client';
 import { todayInTimeZone } from '../training/public/shared';
 import { CourseRoute, ElevationProfile, nearestCoursePoint } from './course-figures';
@@ -37,9 +42,11 @@ import { PreparationSections } from './preparation-sections';
 import { RaceCard } from './race-card-tab';
 import { RaceDay } from './race-day-tab';
 import { RaceReviewTab } from './race-review-tab';
+import { PacingTab } from './pacing-tab';
 import {
   destinationOpening,
   openingFromSearch,
+  isCyclingRace,
   isRoadRace,
   raceTabsFor,
   renamedRaceTabs,
@@ -542,6 +549,7 @@ function SelectedRace({
     );
   const selectedRace = props.data.events.find((event) => event.id === raceId)!;
   const roadRace = isRoadRace(selectedRace);
+  const cyclingRace = isCyclingRace(selectedRace);
   const hasReview = props.data.raceReviews.some((review) => review.eventId === raceId);
   const reviewIsOpen = reviewTabIsOpen(
     selectedRace.date,
@@ -686,6 +694,11 @@ function SelectedRace({
                 Course
               </TabsTrigger>
             )}
+            {cyclingRace && (
+              <TabsTrigger value="pacing" disabled={undoing.busy}>
+                Pacing
+              </TabsTrigger>
+            )}
             <TabsTrigger value="preparation" disabled={undoing.busy}>
               Preparation
             </TabsTrigger>
@@ -772,6 +785,14 @@ function SelectedRace({
                 racePlan={racePlan}
               />
             </div>
+          )}
+          {tab === 'pacing' && (
+            <PacingTab
+              raceId={raceId}
+              request={props.request}
+              units={props.data.profile?.units ?? 'metric'}
+              onOpenCourse={() => go('course')}
+            />
           )}
           {tab === 'race-day' ? (
             cardOpen ? (
@@ -970,7 +991,7 @@ function RaceDetails({
             <CalendarDays size={15} />
             {dateLabel(selected.date, { ...dateWithYear, weekday: 'short' })}
           </span>
-          <span>{isRoadRace(selected) ? 'Road' : 'Trail'}</span>
+          <span>{raceTypeLabels[selected.raceType ?? 'trail']}</span>
           {selected.priority && <span>{racePriorityLabels[selected.priority]}</span>}
           <strong>
             {selected.date < today ? 'Past race' : daysToRaceText(today, selected.date)}

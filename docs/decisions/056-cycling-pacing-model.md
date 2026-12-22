@@ -1,0 +1,55 @@
+# ADR 056: Plan cycling power from critical power and a physical speed solve
+
+## Record — required
+
+Status: accepted
+Recorded on: 2026-12-22
+Status basis: Owner instruction to implement [issue 462](https://github.com/bidulelabs/athlete-panel/issues/462) overnight. The issue states the shape of the answer ("power targets per course section", "every constant is an assumption") and leaves the model to the implementation.
+
+## Context — required
+
+The Race analysis plugin already estimates a trail or road finish time by fitting the athlete's own past efforts: a pace, a climbing cost and a fatigue term, with a planning range that starts at ±15%. That approach cannot be reused for cycling. On a bike, speed is dominated by physics the athlete does not control through effort alone — mass, frontal area, gradient, air density — so the same power produces wildly different speeds on different sections of the same course. Fitting a cycling pace from past rides would learn the courses, not the rider.
+
+Constraints:
+
+- The honesty discipline of this application: a planning range, never a confidence interval; a ±15% floor and a ±50% cap; extrapolation named; product assumptions stated on screen; measured and assumed labelled apart.
+- Nothing may read or write the FTP in the athlete's profile. Critical power is a different quantity, fitted from different evidence.
+- Body mass, CdA and drivetrain loss have no home in the application. There is no equipment record that carries them.
+- Weather is explicitly out of scope for this change (it is [issue 464](https://github.com/bidulelabs/athlete-panel/issues/464) part 1, which needs its own decision about an external host).
+
+## Decision and rationale — required
+
+The plan is produced in two separable layers.
+
+**Physiology — what the athlete can hold.** A critical-power model (`criticalPowerWatts`, `workCapacityJoules`) fitted by a straight-line fit of work against time over the 2–20 minute window, from the mean-maximal tables of [ADR 055](055-recorded-power-streams.md), over a bounded 365-day lookback. Critical power is clamped to 50–600 W and the work capacity to 5–40 kJ. Below three rides with power no model is produced at all and the screen says what is missing, rather than planning from a generic table. Decline in sustainable power past the first hour ("fade") is measured inside the athlete's own four-hour-plus rides when any exist — each ride's best effort after its third hour against its best over the whole ride, divided by three, median across rides — and otherwise assumed at 2% an hour and labelled `assumed`.
+
+**Physics — what that power produces on this course.** For each section, the speed that balances `P_wheel = v·(m·g·(sinθ + Crr·cosθ)) + ½·ρ·CdA·v³` with `P_rider·(1 − loss)`, solved by bracketed bisection. Air density comes from the barometric formula at the average altitude of the course, at 15 °C. Rolling resistance is read from the existing editable terrain level 1–5 as a resistance class (0.004 to 0.017).
+
+The two layers meet in a single intensity, a share of fade-adjusted critical power, chosen by the objective: 0.68 comfortable, 0.78 recommended, 0.88 fastest sustainable, or solved by bisection for a time to arrive by. Climbs are planned 6% above that target and rolling flats 4% below. Descents are coasted: no power target at all, and speed capped at 55 km/h. The ride is then simulated section by section, carrying work-capacity balance forward with exponential recovery below critical power, and the intensity is reduced until the balance never drops below a quarter of the work capacity.
+
+The planning range starts at the ±15% floor and is widened by the median error of the hold-out check, by low or fair confidence in the curve, by 10 points when the course is more than a quarter longer than the longest ride ever recorded with power, and by 5 points when fade is assumed rather than measured; it is capped at ±50%.
+
+The hold-out check replays past rides that carry both a saved route and recorded power, at the power the athlete actually held on each, and compares the predicted duration with the real one. No ride is fitted to its own result. This checks the physics — mass, CdA, rolling resistance and the speed solve — and says so; it does not check the physiology.
+
+Bike setup (total mass, CdA, drivetrain loss) is stored per race in `race_analysis.pacing`, defaulted from the most recently updated other race and otherwise from stated defaults (80 kg, 0.32 m², 2.5%), with the source shown on screen. Nothing is written until the owner saves, so a suggested setup is always visibly a suggestion.
+
+Rationale: separating the two layers is what makes either one auditable. The physics can be checked against real rides, and is. The physiology is the athlete's own recorded power or there is no plan. Every constant that is neither — the objective shares, the climb/flat split, the terrain-to-resistance mapping, the recovery constant, the work-capacity reserve — is a product assumption, and each is named in the plan's own explanations rather than buried in the code.
+
+## Consequences — required
+
+- Benefits: a plan in watts that is traceable to the athlete's own recordings; a physics layer that is checked against rides actually done; every assumption visible on the screen that uses it; no new dependency and no external service.
+- Costs and risks: the critical-power window, the bounds, the objective shares and the terrain mapping are assumptions presented to a single athlete who cannot easily falsify them (prediction, not an observation). Reading an editable difficulty field as rolling resistance is a reinterpretation of what the owner entered it for. Weather, wind and drafting are ignored entirely, which on a windy day dominates everything the model does account for. The work-capacity reserve only ever binds for an arrive-by objective, since no other objective puts the athlete above critical power on this course shape — an observation from the unit tests, not a design goal.
+- Reconsider when: weather arrives (issue 464 part 1), which changes air density and adds wind; or when a measured CdA becomes available from the rides themselves, which would remove the largest unverified entry.
+
+## Alternatives — conditional
+
+- **Reuse the trail estimator with a cycling pace.** Rejected: it would fit the courses rather than the rider, as described in Context.
+- **Plan from FTP and percentage zones.** Rejected: it reads a profile field this change is not allowed to touch, it carries no work capacity so it cannot reason about a surge up a climb, and FTP is not the quantity measured by the mean-maximal tables.
+- **A full differential-equation W′-balance model with separate recovery time constants per rider.** Rejected for now: the parameters cannot be fitted from three rides, so it would add precision the evidence does not support.
+- **Ask the athlete for a target average power and only compute times.** Rejected: it moves the hardest judgment back to the athlete, which is the thing the feature exists to help with.
+
+## Relationships — conditional
+
+- Related requirements: [Cycling race pacing](../features/cycling-race-pacing.md).
+- Related decision: [ADR 055](055-recorded-power-streams.md), which owns the stored evidence.
+- Related decision: [ADR 022](022-race-course-analysis.md), which established course analysis and the planning-range discipline this follows.

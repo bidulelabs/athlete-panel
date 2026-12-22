@@ -38,7 +38,11 @@ beforeAll(async () => {
 beforeEach(async () => {
   await connection()`truncate host.settings,host.jobs,athlete.records,training.records,activity_records.records`;
 });
-afterAll(closeDatabase);
+// Other files share this database, where a leftover connection reads as a chosen source.
+afterAll(async () => {
+  await connection()`truncate host.settings,host.jobs`;
+  await closeDatabase();
+});
 
 const tracked = (channel: 'mcp' | 'hub') => ({
   channel,

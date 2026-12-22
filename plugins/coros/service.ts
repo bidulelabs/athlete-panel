@@ -17,7 +17,7 @@ import { canonical, decrypt, digest, encrypt } from '../../packages/host/src/cry
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { enqueue, MAX_JOB_ATTEMPTS, retryDelay, type Job } from '../../packages/host/src/jobs';
-import { preserveSportCorrection } from '../activity-records/public/server';
+import { importedRecordCounts, preserveSportCorrection } from '../activity-records/public/server';
 import { autoLinkImportedActivities, reconcileImportedCompletion } from '../training/public/server';
 import { formatDateInTimeZone } from '../training/public/shared';
 import {
@@ -159,10 +159,7 @@ export async function trainingHubClient(tx: Sql = sql()): Promise<CorosReader | 
 
 export async function status(tx: Sql = sql()): Promise<CorosStatus> {
   const [config, sleep] = await Promise.all([getConfiguration(tx), getSleep(tx)]);
-  const [counts] = await tx<{ activities: number; health_days: number }[]>`
-    select
-      (select count(*)::int from activity_records.records where kind='activity' and not deleted and data->>'provider'='coros') as activities,
-      (select count(distinct data->>'localDate')::int from activity_records.records where kind='health' and not deleted and data->>'provider'='coros') as health_days`;
+  const counts = await importedRecordCounts(tx, 'coros');
   const [job] = await tx<{ kind: string; status: string; progress: { label?: string } | null }[]>`
     select kind,status,progress from host.jobs where plugin_id=${PLUGIN}
     and kind in ('coros-recent','coros-history') and status<>'cancelled' order by updated_at desc limit 1`;
@@ -180,8 +177,7 @@ export async function status(tx: Sql = sql()): Promise<CorosStatus> {
       lastSync: sleep.lastSync,
       lastError: sleep.lastError,
     },
-    activities: counts?.activities ?? 0,
-    healthDays: counts?.health_days ?? 0,
+    ...counts,
     job: job ? { kind: job.kind, status: job.status, label: job.progress?.label ?? null } : null,
   });
 }

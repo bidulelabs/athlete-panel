@@ -345,9 +345,9 @@ export const registry = [
       "name": "COROS import",
       "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP and the Training Hub",
       "version": "1.0.0",
-      "hostApi": "^1.7.0",
+      "hostApi": "^1.11.0",
       "dependencies": {
-        "activity-records": "^2.7.0",
+        "activity-records": "^2.14.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},

@@ -561,21 +561,27 @@ describe('Sending workouts to COROS', () => {
     ]);
   });
 
-  /** Runs `change` once, while COROS answers the call that adds the first workout. */
-  const duringFirstSend = (
+  /** Runs `change` once, while COROS answers the first request that `when` accepts. */
+  const during = (
     calendar: ReturnType<typeof stubCoros>,
+    when: (request: string) => boolean,
     change: () => Promise<unknown>,
   ) => {
     let done = false;
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       const reply = await calendar.fetcher(input, init);
-      if (!done && calendar.entries.size) {
+      if (!done && when(`${String(input)} ${String(init?.body)}`)) {
         done = true;
         await change();
       }
       return reply;
     });
   };
+  /** Runs `change` once, while COROS answers the call that adds the first workout. */
+  const duringFirstSend = (
+    calendar: ReturnType<typeof stubCoros>,
+    change: () => Promise<unknown>,
+  ) => during(calendar, () => calendar.entries.size > 0, change);
   const threeWorkouts = async () => {
     const ids = [randomUUID(), randomUUID(), randomUUID()];
     for (const [index, id] of ids.entries()) await planWorkout(id, day(index + 2));
@@ -623,6 +629,159 @@ describe('Sending workouts to COROS', () => {
     expect((await workoutSync()).orphans.map(({ date }) => compact(date))).toEqual(
       calendar.dates(),
     );
+  });
+
+  /** Another worker takes the job over, as when its lease expired. */
+  const loseLease = () =>
+    connection()`update host.jobs set lease_owner='other-worker' where status='running'`;
+  const interruptions: [string, () => Promise<unknown>][] = [
+    ['COROS is paused', () => pause({ paused: true })],
+    ['sending is turned off', () => workoutSettings({ enabled: false })],
+    ['COROS is disconnected', disconnect],
+    ['the MCP is disconnected', sleepDisconnect],
+    ['another worker takes over', loseLease],
+  ];
+
+  it.each(interruptions)(
+    'adds nothing once %s while the calendar is read',
+    async (_case, change) => {
+      const calendar = stubCoros();
+      await connectTrainingHub();
+      await connectLiveMcp();
+      await storeWorkouts();
+      await planWorkout(randomUUID());
+      during(calendar, (request) => request.includes('/training/schedule/query'), change);
+      await push();
+      expect(calendar.entries.size).toBe(0);
+    },
+  );
+
+  it.each(interruptions)('adds nothing once %s while the MCP signs in', async (_case, change) => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts();
+    await planWorkout(randomUUID(), day(3), ROAD_RUN);
+    during(calendar, (request) => request.includes('notifications/initialized'), change);
+    await push();
+    expect(calendar.mcpCalls).toEqual([]);
+  });
+
+  it.each(interruptions)('updates nothing once %s while it is read', async (_case, change) => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3), ROAD_RUN);
+    await push();
+    await planWorkout(id, day(3), { ...ROAD_RUN, title: 'Hill repeats' });
+    during(calendar, (request) => request.includes('queryScheduledWorkoutDetails'), change);
+    await push();
+    expect(calendar.mcpCalls).toEqual(['createScheduledWorkout', 'queryScheduledWorkoutDetails']);
+  });
+
+  it.each(interruptions)(
+    'removes nothing once %s while the entry is looked up',
+    async (_case, change) => {
+      const calendar = stubCoros();
+      await connectTrainingHub();
+      await connectLiveMcp();
+      await storeWorkouts();
+      const id = randomUUID();
+      await planWorkout(id, day(3), ROAD_RUN);
+      await push();
+      await planWorkout(id, day(3), REST);
+      during(calendar, (request) => request.includes('/training/schedule/query'), change);
+      await push();
+      expect(calendar.removals()).toBe(0);
+      expect(calendar.entries.size).toBe(1);
+    },
+  );
+
+  it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
+    ['COROS is paused', () => pause({ paused: true }), () => pause({ paused: false })],
+    [
+      'sending is turned off',
+      () => workoutSettings({ enabled: false }),
+      () => workoutSettings({ enabled: true }),
+    ],
+    ['another worker takes over', loseLease, async () => undefined],
+  ])('finishes later a replacement stopped when %s', async (_case, change, resume) => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3));
+    await push();
+    await planWorkout(id, day(4));
+    during(calendar, () => calendar.entries.size === 2, change);
+    await push();
+    expect(calendar.removals()).toBe(0);
+    expect(calendar.dates()).toEqual([compact(day(3)), compact(day(4))]);
+    await resume();
+    await connection()`delete from host.jobs`;
+    await tick();
+    expect(await queuedJobs()).toBe(1);
+    await push();
+    expect(calendar.dates()).toEqual([compact(day(4))]);
+    expect(await storedWorkouts()).toEqual([id]);
+    expect((await workoutSync()).orphans).toEqual([]);
+  });
+
+  it('lists both entries when the MCP is disconnected during a replacement', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3), ROAD_RUN);
+    await push();
+    await planWorkout(id, day(4), ROAD_RUN);
+    during(calendar, () => calendar.entries.size === 2, sleepDisconnect);
+    await push();
+    expect(calendar.removals()).toBe(0);
+    expect((await workoutSync()).orphans.map(({ date }) => date)).toEqual([day(3), day(4)]);
+    expect(await storedWorkouts()).toEqual([]);
+  });
+
+  it('removes the extra entry when two workers sent the same workout', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3));
+    duringFirstSend(calendar, async () => {
+      await loseLease();
+      calendar.entries.set('90', compact(day(3)));
+      const other = { ...tracked('hub'), idInPlan: '90', date: day(3) };
+      await storeWorkouts({ [id]: { ...other, hub: { planId: 'calendar', planProgramId: '90' } } });
+    });
+    await push();
+    expect(calendar.entries.size).toBe(2);
+    await connection()`delete from host.jobs`;
+    await push();
+    expect([...calendar.entries.keys()]).toEqual(['1']);
+    expect(await storedWorkouts()).toEqual([id]);
+  });
+
+  it('keeps the entry to replace when COROS signs out before removing it', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3));
+    await push();
+    await planWorkout(id, day(4));
+    // Once the new entry is read back: only the removal is refused.
+    during(
+      calendar,
+      (request) => request.includes('/training/schedule/query') && calendar.entries.size === 2,
+      async () => calendar.refuseSession(),
+    );
+    expect((await push())?.status).toBe('failed');
+    expect(await storedWorkouts()).toHaveLength(2);
+    expect((await workoutSync()).orphans).toEqual([]);
   });
 
   it('reports no workout while COROS is off or disconnected', async () => {

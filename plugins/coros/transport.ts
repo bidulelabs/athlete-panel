@@ -71,6 +71,8 @@ export type CorosClientOptions = {
   timeoutMs?: number;
   sleep?: (milliseconds: number) => Promise<void>;
   now?: () => number;
+  /** Asked right before each calendar write leaves, after any sign-in: throwing cancels it. */
+  beforeWrite?: () => Promise<void>;
 };
 
 type Envelope = { result?: unknown; data?: unknown };
@@ -110,11 +112,13 @@ export function createCorosClient(options: CorosClientOptions): CorosReader {
     query: CorosQuery | undefined,
     body: unknown,
     auth: CorosSession | null,
+    beforeSend?: () => Promise<void>,
   ): Promise<Envelope> {
     if (!ALLOWED_PATHS.has(path))
       throw new CorosError('invalid_configuration', 'This COROS endpoint is not allowed.');
     const wait = interval - (now() - lastRequest);
     if (wait > 0) await pause(wait);
+    await beforeSend?.();
     const url = new URL(path, origin);
     for (const [key, value] of Object.entries(query ?? {}))
       url.searchParams.set(key, String(value));
@@ -195,15 +199,16 @@ export function createCorosClient(options: CorosClientOptions): CorosReader {
     path: string,
     query?: CorosQuery,
     body: unknown = method === 'POST' ? {} : undefined,
+    beforeSend?: () => Promise<void>,
   ) {
     if (!ALLOWED_PATHS.has(path))
       return Promise.reject(
         new CorosError('invalid_configuration', 'This COROS endpoint is not allowed.'),
       );
     const operation = queue.then(async () => {
-      let reply = await send(method, path, query, body, await current());
+      let reply = await send(method, path, query, body, await current(), beforeSend);
       if (TOKEN_REJECTED.has(String(reply.result))) {
-        reply = await send(method, path, query, body, await login());
+        reply = await send(method, path, query, body, await login(), beforeSend);
       }
       if (reply.result !== '0000')
         throw new CorosError(
@@ -222,7 +227,7 @@ export function createCorosClient(options: CorosClientOptions): CorosReader {
   return {
     get: (path, query) => authorized('GET', path, query),
     post: (path, query) => authorized('POST', path, query),
-    write: (path, body) => authorized('POST', path, undefined, body),
+    write: (path, body) => authorized('POST', path, undefined, body, options.beforeWrite),
     userId: async () => (await current()).userId,
   };
 }

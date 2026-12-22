@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   corosWorkoutSyncSchema,
@@ -300,19 +301,24 @@ const updatesInPlace = (item: Ready, tracked: Tracked | undefined) =>
   !!tracked.idInPlan &&
   tracked.date === item.date;
 
-async function sendCourse(token: string, item: Ready, course: CorosCourse, tracked?: Tracked) {
+async function sendCourse(
+  token: string,
+  item: Ready,
+  course: CorosCourse,
+  tracked: Tracked | undefined,
+  mayWrite: Connections['mayWrite'],
+) {
   const date = compactDay(item.date);
+  const write = (name: string, args: Record<string, unknown>) =>
+    callTool(token, name, args, fetch, mayWrite);
   if (tracked?.idInPlan && updatesInPlace(item, tracked)) {
     // The MCP asks for the current details before a full replacement.
     await callTool(token, 'queryScheduledWorkoutDetails', { date, idInPlan: tracked.idInPlan });
-    const text = await callTool(token, 'updateScheduledWorkout', {
-      date,
-      idInPlan: tracked.idInPlan,
-      course,
-    });
-    return parseIdInPlan(text) ?? tracked.idInPlan;
+    const { idInPlan } = tracked;
+    const text = await write('updateScheduledWorkout', { date, idInPlan, course });
+    return parseIdInPlan(text) ?? idInPlan;
   }
-  return parseIdInPlan(await callTool(token, 'createScheduledWorkout', { date, course }));
+  return parseIdInPlan(await write('createScheduledWorkout', { date, course }));
 }
 
 async function send(
@@ -329,8 +335,9 @@ async function send(
       hub: { planId: ref.planId, planProgramId: ref.planProgramId },
     };
   }
-  if (!connections.token) return null;
-  const idInPlan = await sendCourse(connections.token, item, item.payload.course, tracked);
+  const { token, mayWrite } = connections;
+  if (!token) return null;
+  const idInPlan = await sendCourse(token, item, item.payload.course, tracked, mayWrite);
   return { channel: 'mcp', idInPlan, hub: null };
 }
 
@@ -339,12 +346,35 @@ const failureMessage = (error: unknown) =>
 const rejected = (error: unknown) =>
   error instanceof CorosError && error.code === 'credentials_rejected';
 
-type Connections = { token: string | null; hub: CorosReader | null };
+type Connections = {
+  token: string | null;
+  hub: CorosReader | null;
+  /** Throws `RunEnded` when the run may no longer change anything on COROS. */
+  mayWrite: () => Promise<void>;
+};
 /** What each connection answered when it could not sign in during a run. */
 type Refused = Partial<Record<Channel, string>>;
 
+/** Not a failure of the workout in progress: the run ends without another change on COROS. */
+class RunEnded extends Error {}
 /** The job lease expired mid-run; the worker that took the job over carries on. */
-class LeaseLost extends Error {}
+class LeaseLost extends RunEnded {}
+/** The owner paused, turned sending off or changed account mid-run. */
+class Stopped extends RunEnded {}
+
+/**
+ * Asked right before every change on COROS, not once per workout: signing in and reading the
+ * calendar take seconds, during which the owner or another worker may have taken over.
+ */
+async function assertMayWrite(job: Job, started: Authorizations) {
+  const allowed = await transaction(async (tx) => {
+    if (!(await holdsLease(tx, job))) throw new LeaseLost();
+    const current = await authorizations(tx);
+    const same = current.hub === started.hub && current.mcp === started.mcp;
+    return same && (await getStore(tx)).enabled && !(await isPaused(tx));
+  });
+  if (!allowed) throw new Stopped();
+}
 
 export async function runWorkoutJob(job: Job) {
   let label = 'Nothing to send';
@@ -363,9 +393,10 @@ export async function runWorkoutJob(job: Job) {
             refused.mcp = failureMessage(caught);
             return null;
           });
-      const hub = heldOff(store, started, 'hub') ? null : await trainingHubClient();
+      const mayWrite = () => assertMayWrite(job, started);
+      const hub = heldOff(store, started, 'hub') ? null : await trainingHubClient(mayWrite);
       if (started.mcp !== null || started.hub !== null)
-        label = await pushAll(job, { token, hub }, started, refused);
+        label = await pushAll(job, { token, hub, mayWrite }, started, refused);
       error = refused.hub ?? refused.mcp ?? null;
     }
   } catch (caught) {
@@ -401,21 +432,25 @@ async function retire(
         return [];
       }
     } catch (caught) {
-      if (rejected(caught)) throw caught;
+      if (caught instanceof RunEnded || rejected(caught)) throw caught;
     }
   }
   return [{ date: tracked.date, title: tracked.title }];
 }
 
+const sameEntry = (a: Tracked, b: Tracked) =>
+  a.channel === b.channel && a.idInPlan === b.idInPlan && a.date === b.date;
+
 /**
- * Whether the run may still write to COROS. It stops when the owner paused, turned sending off,
- * or connected or disconnected an account since it started.
+ * Notes what COROS now holds for a workout. Any other entry it had there moves to a key of its
+ * own: belonging to no workout, it is removed like every stale entry, by this run or a later one.
  */
-async function mayContinue(tx: Sql, job: Job, started: Authorizations) {
-  if (!(await holdsLease(tx, job))) throw new LeaseLost();
-  const current = await authorizations(tx);
-  const same = current.hub === started.hub && current.mcp === started.mcp;
-  return same && (await getStore(tx)).enabled && !(await isPaused(tx));
+function record(store: Store, id: string, next: Tracked, updated: Tracked | null) {
+  const previous = store.workouts[id];
+  store.workouts[id] = next;
+  if (!previous?.idInPlan || sameEntry(previous, next)) return;
+  if (!updated || !sameEntry(previous, updated))
+    store.workouts[`replaced:${randomUUID()}`] = previous;
 }
 
 /** Sends and removes what is due. Adds to `refused` the connections that could not sign in. */
@@ -426,98 +461,112 @@ async function pushAll(
   refused: Refused,
 ) {
   const { items, start, kept } = await candidates(sql());
-  const store = await getStore(sql());
-  // Asked before each workout. One being replaced is finished: stopping between its new and
-  // its old entry would leave both on the watch.
-  const checkpoint = () => transaction((tx) => mayContinue(tx, job, started));
-  /** Applies one result to the store as it is now, so a change made meanwhile is kept. */
-  const save = (update: (store: Store, sameMcp: boolean) => void) =>
+  /**
+   * Applies one result to the store as it is now, so a change made meanwhile is kept. Another
+   * worker that took over an expired lease sends too: this run then stops before sending twice.
+   */
+  const save = (update: (store: Store) => void) =>
     transaction(async (tx) => {
-      // Another worker took over an expired lease: it sends too, so this run must stop
-      // before sending anything twice.
       if (!(await holdsLease(tx, job))) throw new LeaseLost();
       const current = await getStore(tx);
-      update(current, (await authorizations(tx)).mcp === started.mcp);
+      update(current);
       await saveSetting(tx, 'corosWorkouts', current);
     });
-  let sent = 0;
-  let stopped = false;
-  for (const item of items) {
-    if (sent >= PER_RUN) break;
-    if (item.state !== 'ready') continue;
-    const tracked = store.workouts[item.workout.id];
-    if (!due(item, tracked)) continue;
-    stopped = !(await checkpoint());
-    if (stopped) break;
-    const inPlace = updatesInPlace(item, tracked);
-    let next: Tracked;
-    let orphans: Store['orphans'] = [];
-    try {
-      const result = await send(connections, item, tracked);
-      if (!result) continue;
-      // Sending first and removing after leaves a duplicate on failure, never a gap.
-      if (tracked && !inPlace)
-        orphans = await retire(connections.hub, tracked, start).catch((caught: unknown) => {
-          // The new entry is already on COROS: losing track of it would send it again.
-          refused.hub = failureMessage(caught);
-          connections.hub = null;
-          return [{ date: tracked.date!, title: tracked.title }];
-        });
-      next = {
-        ...result,
-        date: item.date,
-        fingerprint: item.fingerprint,
-        title: item.workout.title,
-        failure: null,
+  /** Saves an entry just written on COROS, even without the lease: forgotten, it would stay there. */
+  const saveSent = async (id: string, next: Tracked, updated: Tracked | null) => {
+    const held = await transaction(async (tx) => {
+      const lease = await holdsLease(tx, job);
+      const [current, now] = [await getStore(tx), await authorizations(tx)];
+      const sameAccount = now[next.channel] === started[next.channel];
+      if (!lease && !sameAccount) return false;
+      if (next.channel === 'hub' || sameAccount) record(current, id, next, updated);
+      // Sent to an account disconnected meanwhile: only its owner can still remove it. An
+      // updated entry was already listed when the account was disconnected.
+      else if (next.idInPlan && next.date && !updated)
+        current.orphans.push({ date: next.date, title: next.title });
+      await saveSetting(tx, 'corosWorkouts', current);
+      return lease;
+    });
+    if (!held) throw new LeaseLost();
+  };
+  let done = 0;
+
+  /** Handles a workout COROS did not take: false when its whole connection was refused. */
+  const saveFailure = async ({ workout, payload, fingerprint }: Ready, caught: unknown) => {
+    const { channel } = payload;
+    const message = failureMessage(caught);
+    if (rejected(caught)) {
+      // Each channel signs in on its own: the other one still has workouts to send.
+      refused[channel] = message;
+      if (channel === 'hub') connections.hub = null;
+      else connections.token = null;
+      return false;
+    }
+    const nothingSent = { channel, idInPlan: null, hub: null, date: null, fingerprint: null };
+    await save((current) => {
+      current.workouts[workout.id] = {
+        // An entry still shows the title it was sent with, which is how it is recognised.
+        ...(current.workouts[workout.id] ?? { ...nothingSent, title: workout.title }),
+        failure: { fingerprint, message, at: Date.now() },
       };
-    } catch (caught) {
-      if (rejected(caught)) {
-        // Each channel signs in on its own: the other one still has workouts to send.
-        refused[item.payload.channel] = failureMessage(caught);
-        if (item.payload.channel === 'hub') connections.hub = null;
-        else connections.token = null;
+    });
+    return true;
+  };
+
+  async function sendDue() {
+    const store = await getStore(sql());
+    for (const item of items) {
+      if (done >= PER_RUN) return;
+      if (item.state !== 'ready') continue;
+      const { workout, date, fingerprint } = item;
+      const tracked = store.workouts[workout.id];
+      if (!due(item, tracked)) continue;
+      await connections.mayWrite();
+      let sent: Sent | null;
+      try {
+        sent = await send(connections, item, tracked);
+      } catch (caught) {
+        if (caught instanceof RunEnded) throw caught;
+        if (await saveFailure(item, caught)) done += 1;
         continue;
       }
-      next = {
-        channel: tracked?.channel ?? item.payload.channel,
-        idInPlan: tracked?.idInPlan ?? null,
-        hub: tracked?.hub ?? null,
-        date: tracked?.date ?? null,
-        fingerprint: tracked?.fingerprint ?? null,
-        // The entry still shows the title it was sent with, which is how it is recognised.
-        title: tracked?.title ?? item.workout.title,
-        failure: { fingerprint: item.fingerprint, message: failureMessage(caught), at: Date.now() },
-      };
+      if (!sent) continue;
+      const next = { ...sent, date, fingerprint, title: workout.title, failure: null };
+      await saveSent(workout.id, next, tracked && updatesInPlace(item, tracked) ? tracked : null);
+      done += 1;
     }
-    sent += 1;
-    await save((current, sameMcp) => {
-      current.orphans.push(...orphans);
-      if (next.channel === 'hub' || sameMcp) current.workouts[item.workout.id] = next;
-      // Sent to an account disconnected meanwhile: only its owner can still remove it. A
-      // tracked entry was already listed when the account was disconnected.
-      else if (next.idInPlan && next.date && !next.failure && !inPlace)
-        current.orphans.push({ date: next.date, title: next.title });
-    });
   }
-  for (const [id, tracked] of stopped ? [] : stale(store, kept)) {
-    if (!(await checkpoint())) break;
-    // Signed out on the way: entries stay tracked, to be removed once the account is back.
-    if (onCalendar(tracked, start)) {
-      if (sent >= PER_RUN || (started.hub !== null && !connections.hub)) break;
-      sent += 1;
+
+  /** Runs after sending: a run cut short leaves a duplicate on the watch, never a gap. */
+  async function removeStale() {
+    for (const [id, tracked] of stale(await getStore(sql()), kept)) {
+      await connections.mayWrite();
+      // Signed out on the way: entries stay tracked, to be removed once the account is back.
+      if (onCalendar(tracked, start)) {
+        if (done >= PER_RUN || (started.hub !== null && !connections.hub)) return;
+        done += 1;
+      }
+      let orphans: Store['orphans'];
+      try {
+        orphans = await retire(connections.hub, tracked, start);
+      } catch (caught) {
+        if (caught instanceof RunEnded) throw caught;
+        refused.hub = failureMessage(caught);
+        return;
+      }
+      // Saved one by one: a run cut short must not remove the same entry again.
+      await save((current) => {
+        delete current.workouts[id];
+        current.orphans.push(...orphans);
+      });
     }
-    let orphans: Store['orphans'];
-    try {
-      orphans = await retire(connections.hub, tracked, start);
-    } catch (caught) {
-      refused.hub = failureMessage(caught);
-      break;
-    }
-    // Saved one by one: a run cut short must not remove the same entry again.
-    await save((current) => {
-      delete current.workouts[id];
-      current.orphans.push(...orphans);
-    });
+  }
+
+  try {
+    await sendDue();
+    await removeStale();
+  } catch (caught) {
+    if (!(caught instanceof Stopped)) throw caught;
   }
   await save((current) => {
     current.orphans = current.orphans.filter((orphan) => orphan.date >= start);
@@ -527,5 +576,5 @@ async function pushAll(
         current.refusals[channel] = { authorization, message, at: Date.now() };
     }
   });
-  return `${sent} workout(s) processed`;
+  return `${done} workout(s) processed`;
 }

@@ -41,7 +41,7 @@ Off by default. Tick **Send planned workouts to the watch (writes to your COROS 
 
 A workout leaves COROS when it is deleted, unplanned, marked as skipped, turned into a rest day, moved beyond 90 days or no longer possible to send. Workouts done and past days stay. Only the Training Hub can delete. It removes a workout sent through the MCP only when its calendar shows the title and the "sent by athlete-panel" mention sent with it, since the MCP may be signed in to another COROS account. Without the Training Hub, when COROS refuses or when the entry is not recognised, the page lists the entries to delete in the COROS app. If the Training Hub sign-in is refused, the entry is kept for a later run.
 
-Pausing COROS also stops sending, through the MCP included. Pausing, turning sending off or changing account stops a batch already running after the workout in progress; a replacement already started is finished, so the watch never loses the workout. The rest goes when sending resumes. If one connection is refused, the other still sends what it can.
+Pausing COROS also stops sending, through the MCP included. Pausing, turning sending off or changing account stops a batch already running: this is checked right before each change made on COROS. A replaced workout is sent again first and its old entry removed after, so the watch never loses it; if the batch stops in between, both stay on the watch and the old one is removed when sending resumes. The rest goes then too. If one connection is refused, the other still sends what it can.
 
 A refused connection is left alone for an hour: its waiting workouts show as refused, and the page gives the reason. **Send now** or connecting again tries it at once.
 

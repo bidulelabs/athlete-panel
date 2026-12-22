@@ -215,12 +215,16 @@ function rpcResult(text: string, id: number): unknown {
   throw new CorosError('invalid_payload', 'COROS MCP returned no result.');
 }
 
-/** Runs one MCP tool and returns its text content. */
+/**
+ * Runs one MCP tool and returns its text content. `beforeCall` is asked once the session is open,
+ * right before the tool runs: throwing cancels it.
+ */
 export async function callTool(
   accessToken: string,
   name: string,
   args: Record<string, unknown>,
   fetcher: typeof fetch = fetch,
+  beforeCall?: () => Promise<void>,
 ): Promise<string> {
   let sessionId: string | null = null;
   let id = 0;
@@ -253,6 +257,7 @@ export async function callTool(
     clientInfo: { name: 'athlete-panel', version: '1' },
   });
   await rpc('notifications/initialized', {}, true);
+  await beforeCall?.();
   const result = (await rpc('tools/call', { name, arguments: args })) as {
     content?: { type?: string; text?: string }[];
     isError?: boolean;

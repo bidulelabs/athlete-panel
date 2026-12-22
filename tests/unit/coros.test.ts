@@ -61,6 +61,32 @@ describe('COROS Training Hub transport', () => {
     expect(String(fetch.mock.calls[0]![0])).toContain('teameuapi.coros.com');
   });
 
+  it('asks again before a write repeated after signing in', async () => {
+    const paths: string[] = [];
+    const fetch = vi.fn(async (input: string | URL | Request) => {
+      const { pathname } = new URL(String(input));
+      paths.push(pathname);
+      return json(
+        pathname === '/account/login'
+          ? { result: '0000', data: { accessToken: 'fresh', userId: '9' } }
+          : { result: '1019' },
+      );
+    });
+    const beforeWrite = vi
+      .fn(async () => undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Paused meanwhile'));
+    const client = createCorosClient({
+      credentials,
+      fetch: fetch as typeof globalThis.fetch,
+      requestIntervalMs: 0,
+      tokens: { load: async () => ({ accessToken: 'stale', userId: '9' }), save: vi.fn() },
+      beforeWrite,
+    });
+    await expect(client.write('/training/schedule/update', {})).rejects.toThrow(/Paused/);
+    expect(paths).toEqual(['/training/schedule/update', '/account/login']);
+  });
+
   it('logs in again once when the stored token is rejected', async () => {
     let queries = 0;
     const fetch = vi.fn(async (url: URL | string) => {

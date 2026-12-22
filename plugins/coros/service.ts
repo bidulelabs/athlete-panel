@@ -138,8 +138,9 @@ export async function today(tx: Sql) {
   return formatDateInTimeZone(new Date(), profile?.timezone ?? 'UTC');
 }
 
-function clientFor(config: Configuration): CorosReader {
+function clientFor(config: Configuration, beforeWrite?: () => Promise<void>): CorosReader {
   return createCorosClient({
+    beforeWrite,
     credentials: {
       email: config.email,
       passwordMd5: decrypt(config.encryptedPassword),
@@ -166,9 +167,11 @@ function clientFor(config: Configuration): CorosReader {
 }
 
 /** Training Hub client for sending workouts, or null when no account is connected. */
-export async function trainingHubClient(tx: Sql = sql()): Promise<CorosReader | null> {
-  const config = await getConfiguration(tx);
-  return config ? clientFor(config) : null;
+export async function trainingHubClient(
+  beforeWrite: () => Promise<void>,
+): Promise<CorosReader | null> {
+  const config = await getConfiguration();
+  return config ? clientFor(config, beforeWrite) : null;
 }
 
 // ---------- Status ----------

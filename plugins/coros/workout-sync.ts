@@ -106,13 +106,18 @@ function payload(
   };
 }
 
-/** Planned workouts from today on, with what COROS can hold of each. */
+/**
+ * Planned workouts from today on, with what COROS can hold of each. `kept` lists the workouts
+ * whose entry stays on COROS: the ones it can hold, and the ones already done.
+ */
 async function candidates(tx: Sql) {
   const [state, profile, start] = [await loadWorkspace(tx), await loadProfile(tx), await today(tx)];
   const hub = !!(await getConfiguration(tx));
   const last = addDays(start, WINDOW_DAYS);
   const items: Candidate[] = [];
+  const kept = new Set<string>();
   for (const workout of state.workouts) {
+    if (workout.completion) kept.add(workout.id);
     if (workout.kind === 'rest' || workout.completion) continue;
     const date = effectiveDate(workout, state.plans);
     if (!date || date < start) continue;
@@ -130,8 +135,9 @@ async function candidates(tx: Sql) {
       continue;
     }
     items.push({ workout, state: 'ready', date, ...result });
+    kept.add(workout.id);
   }
-  return { items, start, ids: new Set(state.workouts.map((workout) => workout.id)) };
+  return { items, start, kept };
 }
 
 function readyState(item: Ready, tracked: Tracked | undefined) {
@@ -141,6 +147,13 @@ function readyState(item: Ready, tracked: Tracked | undefined) {
     return { state: 'error', message: tracked.failure.message } as const;
   return { state: 'pending', message: 'Waiting to be sent to COROS' } as const;
 }
+
+/** Workouts sent earlier that COROS must no longer show: deleted, unplanned, or not sendable now. */
+const stale = (store: Store, kept: Set<string>) =>
+  Object.entries(store.workouts).filter(([id]) => !kept.has(id));
+/** Entries on past days are history: they are forgotten here and left on COROS. */
+const onCalendar = (tracked: Tracked, start: string) =>
+  !!tracked.idInPlan && !!tracked.date && tracked.date >= start;
 
 const due = (item: Ready, tracked: Tracked | undefined) => {
   const state = readyState(item, tracked).state;
@@ -228,10 +241,10 @@ export async function scheduleWorkoutPush() {
   if (!(await canSend(tx))) return;
   const store = await getStore(tx);
   if (!store.enabled) return;
-  const { items } = await candidates(tx);
-  const waiting = items.some(
-    (item) => item.state === 'ready' && due(item, store.workouts[item.workout.id]),
-  );
+  const { items, start, kept } = await candidates(tx);
+  const waiting =
+    items.some((item) => item.state === 'ready' && due(item, store.workouts[item.workout.id])) ||
+    stale(store, kept).some(([, tracked]) => onCalendar(tracked, start));
   if (waiting) await transaction((inner) => enqueue(inner, PLUGIN, JOB, {}, 20));
 }
 
@@ -341,7 +354,7 @@ const updatedInPlace = (tracked: Tracked, sent: Sent, date: string) =>
   tracked.idInPlan === sent.idInPlan;
 
 async function pushAll(job: Job, connections: Connections) {
-  const { items, start, ids } = await candidates(sql());
+  const { items, start, kept } = await candidates(sql());
   const store = await getStore(sql());
   const save = () =>
     transaction(async (tx) => {
@@ -351,6 +364,7 @@ async function pushAll(job: Job, connections: Connections) {
       const current = await getStore(tx);
       await saveSetting(tx, 'corosWorkouts', { ...store, enabled: current.enabled });
     });
+  const hubConnected = !!connections.hub;
   let sent = 0;
   let refusal: unknown = null;
   for (const item of items) {
@@ -398,10 +412,23 @@ async function pushAll(job: Job, connections: Connections) {
     }
     await save();
   }
-  for (const [id, tracked] of Object.entries(store.workouts)) {
-    if (ids.has(id)) continue;
-    await retire(connections.hub, tracked, store, start);
+  for (const [id, tracked] of stale(store, kept)) {
+    if (!onCalendar(tracked, start)) {
+      delete store.workouts[id];
+      continue;
+    }
+    // Signed out on the way: entries stay tracked, to be removed once the account is back.
+    if (sent >= PER_RUN || (hubConnected && !connections.hub)) break;
+    try {
+      await retire(connections.hub, tracked, store, start);
+    } catch (caught) {
+      refusal = caught;
+      break;
+    }
+    sent += 1;
     delete store.workouts[id];
+    // Saved one by one: a run cut short must not remove the same entry again.
+    await save();
   }
   store.orphans = store.orphans.filter((orphan) => orphan.date >= start);
   await save();

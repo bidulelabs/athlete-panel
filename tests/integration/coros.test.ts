@@ -109,8 +109,12 @@ const planWorkout = (id: string, date = day(3), values: Record<string, unknown> 
     values('workout',${id},1,${connection().json(workout as never)})
     on conflict(kind,id) do update set data=excluded.data`;
 };
+const queuedJobs = async () =>
+  (await connection()`select id from host.jobs where kind='coros-workouts' and status='queued'`)
+    .length;
 const runningJob = async () => {
   const id = randomUUID();
+  await connection()`delete from host.jobs where kind='coros-workouts' and status in ('queued','paused')`;
   await connection()`insert into host.jobs(id,plugin_id,kind,status,payload,lease_owner,lease_until)
     values(${id},'coros','coros-workouts','running','{}','this-worker',now()+interval '1 minute')`;
   return { id, attempts: 0, lease_owner: 'this-worker', payload: {} } as unknown as Job;
@@ -146,6 +150,7 @@ function corosCalendar() {
   const mcpCalls: string[] = [];
   let failing: string | null = null;
   let last = 0;
+  let removals = 0;
   const hub = (path: string, search: URLSearchParams, body: any) => {
     if (path === '/account/login') return { accessToken: 'synthetic', userId: 1 };
     if (path === '/training/schedule/query')
@@ -157,8 +162,10 @@ function corosCalendar() {
           .map(([idInPlan]) => ({ idInPlan, planProgramId: idInPlan })),
       };
     for (const { id, status } of body.versionObjects) {
-      if (status === 3) entries.delete(String(id));
-      else entries.set(String((last = Number(id))), String(body.entities[0].happenDay));
+      if (status === 3) {
+        removals += 1;
+        entries.delete(String(id));
+      } else entries.set(String((last = Number(id))), String(body.entities[0].happenDay));
     }
     return null;
   };
@@ -185,6 +192,7 @@ function corosCalendar() {
     fetcher,
     refuseSession: () => (failing = 'all'),
     refuseRemovals: () => (failing = 'removals'),
+    removals: () => removals,
     dates: () => [...entries.values()].sort(),
   };
 }
@@ -290,6 +298,96 @@ describe('Sending workouts to COROS', () => {
       error: expect.stringContaining('expired'),
     });
     expect(calendar.dates()).toEqual([compact(day(3))]);
+  });
+
+  const REST = {
+    kind: 'rest',
+    sport: null,
+    sportSubgroup: null,
+    durationSeconds: null,
+    steps: [],
+  };
+  it.each([
+    ['turned into a rest day', REST],
+    ['moved beyond 90 days', { schedule: { kind: 'independent', date: day(200) } }],
+    ['no longer sendable', { sport: 'hiking', sportSubgroup: null }],
+  ])('removes from COROS a workout %s', async (_case, values) => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id);
+    await push();
+    expect(calendar.entries.size).toBe(1);
+    await planWorkout(id, day(3), values);
+    await tick();
+    expect(await queuedJobs()).toBe(1);
+    await push();
+    expect(calendar.entries.size).toBe(0);
+    expect(await storedWorkouts()).toEqual([]);
+  });
+
+  it('removes a deleted workout and leaves a finished one', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts();
+    const [deleted, finished] = [randomUUID(), randomUUID()];
+    await planWorkout(deleted, day(2));
+    await planWorkout(finished, day(3));
+    await push();
+    await connection()`update training.records set deleted=true where id=${deleted}`;
+    await planWorkout(finished, day(3), {
+      completion: {
+        status: 'completed',
+        performedDate: day(0),
+        durationSeconds: 1800,
+        distanceMeters: null,
+        source: 'manual',
+        activityId: null,
+      },
+    });
+    await push();
+    expect(calendar.dates()).toEqual([compact(day(3))]);
+    expect(await storedWorkouts()).toEqual([finished]);
+  });
+
+  it('keeps an entry it could not remove because COROS signed it out', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts({ [randomUUID()]: { ...tracked('hub'), date: day(3) } });
+    calendar.refuseSession();
+    expect((await push())?.status).toBe('failed');
+    expect(await storedWorkouts()).toHaveLength(1);
+    expect((await workoutSync()).orphans).toEqual([]);
+  });
+
+  it('removes at most ten entries per run and remembers each one', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    const old = Array.from({ length: 12 }, () => [
+      randomUUID(),
+      { ...tracked('hub'), date: day(3) },
+    ]);
+    await storeWorkouts(Object.fromEntries(old));
+    await push();
+    expect(await storedWorkouts()).toHaveLength(2);
+    expect(calendar.removals()).toBe(10);
+    await push();
+    expect(await storedWorkouts()).toEqual([]);
+  });
+
+  it('lists every entry COROS would not remove', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts(
+      Object.fromEntries([1, 2].map(() => [randomUUID(), { ...tracked('hub'), date: day(3) }])),
+    );
+    calendar.refuseRemovals();
+    await push();
+    expect((await workoutSync()).orphans).toEqual([
+      { date: day(3), title: 'Easy run' },
+      { date: day(3), title: 'Easy run' },
+    ]);
   });
 
   it('reports no workout while COROS is off or disconnected', async () => {

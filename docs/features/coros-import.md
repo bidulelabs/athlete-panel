@@ -45,7 +45,15 @@ The [public demo](public-demo.md) allows reading only: connecting, importing, se
 - Unit: [normalization and parsing](../../tests/unit/coros.test.ts), [unreadable replies](../../tests/unit/coros-replies.test.ts), [sync progress](../../tests/unit/coros-sync-progress.test.ts), [public demo](../../tests/unit/public-demo-hardening.test.ts).
 - Integration: [disconnection, sending and removal, MCP alone, FIT and API order, OAuth callback](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
 
+## Observed implementation
+
+- [Service](../../plugins/coros/service.ts): connections, import jobs and status. Counts come from the public API of [Activity Records](../../plugins/activity-records/public/server.ts).
+- [Training Hub client](../../plugins/coros/transport.ts) and [reply validation](../../plugins/coros/normalize.ts); [MCP client and parsing](../../plugins/coros/mcp.ts).
+- [Sending and removing workouts](../../plugins/coros/workout-sync.ts), in a leased job of its own. The watch mark uses the `workout-badge` slot of Host API 1.11.
+- [Page](../../plugins/coros/client.tsx) and [OAuth return](../../apps/web/app/api/coros/oauth/route.ts).
+
 ## Known limits
 
 - The Training Hub API is undocumented and may change without notice.
+- Connect both to the same COROS account: the MCP does not say which account it uses, so the plugin cannot check. With two accounts, removing a workout could delete another entry of the same day.
 - Whether a FIT file's start time always equals the API's `startTime` for the same activity has not been checked on a real file yet; if not, the two would be kept as two activities.

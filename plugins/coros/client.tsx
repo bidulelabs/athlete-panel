@@ -189,7 +189,7 @@ function SleepSection({
       <p>
         These come from the official COROS assistant connection (MCP). Authorize it once with your
         COROS account; the last 7 days are imported every hour. The same connection sends planned
-        workouts to the watch.
+        workouts to the watch. Use one COROS account for both connections.
       </p>
       {status.sleep.connected ? (
         <p>

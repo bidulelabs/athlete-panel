@@ -57,10 +57,17 @@ const trackedSchema = z.object({
   failure: z.object({ fingerprint: z.string(), message: z.string(), at: z.number() }).nullable(),
 });
 type Tracked = z.infer<typeof trackedSchema>;
+type Channel = Tracked['channel'];
+/** The last time a connection could not sign in, and the authorization it was using. */
+const refusalSchema = z
+  .object({ authorization: z.string(), message: z.string(), at: z.number() })
+  .nullable()
+  .default(null);
 const storeSchema = z.object({
   enabled: z.boolean().default(false),
   workouts: z.record(z.string(), trackedSchema),
   orphans: z.array(z.object({ date: dateSchema, title: z.string() })),
+  refusals: z.object({ mcp: refusalSchema, hub: refusalSchema }).default({ mcp: null, hub: null }),
 });
 type Store = z.infer<typeof storeSchema>;
 
@@ -69,7 +76,18 @@ const getStore = async (tx: Sql): Promise<Store> =>
     enabled: false,
     workouts: {},
     orphans: [],
+    refusals: { mcp: null, hub: null },
   };
+
+/**
+ * Why a connection is left alone for now: it could not sign in less than an hour ago. Connecting
+ * again starts another authorization, which is tried at once.
+ */
+function heldOff(store: Store, current: Authorizations, channel: Channel) {
+  const refusal = store.refusals[channel];
+  if (!refusal || refusal.authorization !== current[channel]) return null;
+  return Date.now() - refusal.at < RETRY_MS ? refusal.message : null;
+}
 
 type Payload = { channel: 'mcp'; course: CorosCourse } | { channel: 'hub'; program: HubProgram };
 type Ready = {
@@ -190,6 +208,7 @@ export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
     await isPaused(tx),
   ];
   const connected = mcp || hub;
+  const current = await authorizations(tx);
   const start = await today(tx);
   const orphans = store.orphans.filter((orphan) => orphan.date >= start);
   const workouts: CorosWorkoutSync['workouts'] = {};
@@ -209,6 +228,11 @@ export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
       workouts[item.workout.id] = { state: 'pending', message: 'Sent once COROS sync resumes' };
       continue;
     }
+    const refusal = heldOff(store, current, item.payload.channel);
+    if (refusal && state.state === 'pending') {
+      workouts[item.workout.id] = { state: 'error', message: refusal };
+      continue;
+    }
     workouts[item.workout.id] =
       !mcp && item.payload.channel === 'mcp' && state.state === 'pending'
         ? { state: 'pending', message: 'Connect the COROS MCP (sleep and workouts) to send it' }
@@ -220,7 +244,12 @@ export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
 /** Owner request to send now instead of waiting for the next worker tick. */
 export async function pushWorkouts() {
   await transaction(async (tx) => {
-    if ((await getStore(tx)).enabled && (await canSend(tx))) await enqueue(tx, PLUGIN, JOB, {}, 20);
+    const store = await getStore(tx);
+    if (!store.enabled || !(await canSend(tx))) return;
+    // Asked by the owner: a connection that was refused is tried again without waiting.
+    if (store.refusals.mcp || store.refusals.hub)
+      await saveSetting(tx, 'corosWorkouts', { ...store, refusals: { mcp: null, hub: null } });
+    await enqueue(tx, PLUGIN, JOB, {}, 20);
   });
   return workoutSync();
 }
@@ -244,10 +273,21 @@ export async function scheduleWorkoutPush() {
   if (!(await canSend(tx))) return;
   const store = await getStore(tx);
   if (!store.enabled) return;
+  const current = await authorizations(tx);
   const { items, start, kept } = await candidates(tx);
+  // A connection that is missing or was just refused has nothing to do until that changes.
+  const usable = (channel: Channel) =>
+    current[channel] !== null && !heldOff(store, current, channel);
   const waiting =
-    items.some((item) => item.state === 'ready' && due(item, store.workouts[item.workout.id])) ||
-    stale(store, kept).some(([, tracked]) => onCalendar(tracked, start));
+    items.some(
+      (item) =>
+        item.state === 'ready' &&
+        usable(item.payload.channel) &&
+        due(item, store.workouts[item.workout.id]),
+    ) ||
+    // Without the Training Hub the entries are only listed, which needs no connection.
+    (!heldOff(store, current, 'hub') &&
+      stale(store, kept).some(([, tracked]) => onCalendar(tracked, start)));
   if (waiting) await transaction((inner) => enqueue(inner, PLUGIN, JOB, {}, 20));
 }
 
@@ -293,6 +333,8 @@ const rejected = (error: unknown) =>
   error instanceof CorosError && error.code === 'credentials_rejected';
 
 type Connections = { token: string | null; hub: CorosReader | null };
+/** What each connection answered when it could not sign in during a run. */
+type Refused = Partial<Record<Channel, string>>;
 
 /** The job lease expired mid-run; the worker that took the job over carries on. */
 class LeaseLost extends Error {}
@@ -306,13 +348,18 @@ export async function runWorkoutJob(job: Job) {
     const store = await getStore(sql());
     if (!store.enabled) label = 'Sending to the watch is off';
     else if (!(await isPaused(sql()))) {
+      const refused: Refused = {};
       // The two channels sign in separately: an expired MCP must not stop the Training Hub.
-      const token = await sleepAccessToken().catch((caught: unknown) => {
-        error = failureMessage(caught);
-        return null;
-      });
-      const hub = await trainingHubClient();
-      if (token || hub) label = await pushAll(job, { token, hub }, started);
+      const token = heldOff(store, started, 'mcp')
+        ? null
+        : await sleepAccessToken().catch((caught: unknown) => {
+            refused.mcp = failureMessage(caught);
+            return null;
+          });
+      const hub = heldOff(store, started, 'hub') ? null : await trainingHubClient();
+      if (started.mcp !== null || started.hub !== null)
+        label = await pushAll(job, { token, hub }, started, refused);
+      error = refused.hub ?? refused.mcp ?? null;
     }
   } catch (caught) {
     error = failureMessage(caught);
@@ -369,7 +416,13 @@ async function mayContinue(tx: Sql, job: Job, started: Authorizations) {
   return same && (await getStore(tx)).enabled && !(await isPaused(tx));
 }
 
-async function pushAll(job: Job, connections: Connections, started: Authorizations) {
+/** Sends and removes what is due. Adds to `refused` the connections that could not sign in. */
+async function pushAll(
+  job: Job,
+  connections: Connections,
+  started: Authorizations,
+  refused: Refused,
+) {
   const { items, start, kept } = await candidates(sql());
   const store = await getStore(sql());
   // Asked before each workout. One being replaced is finished: stopping between its new and
@@ -385,10 +438,8 @@ async function pushAll(job: Job, connections: Connections, started: Authorizatio
       update(current, (await authorizations(tx)).mcp === started.mcp);
       await saveSetting(tx, 'corosWorkouts', current);
     });
-  const hubConnected = !!connections.hub;
   let sent = 0;
   let stopped = false;
-  let refusal: unknown = null;
   for (const item of items) {
     if (sent >= PER_RUN) break;
     if (item.state !== 'ready') continue;
@@ -405,7 +456,7 @@ async function pushAll(job: Job, connections: Connections, started: Authorizatio
       if (tracked && !updatedInPlace(tracked, result, item.date))
         orphans = await retire(connections.hub, tracked, start).catch((caught: unknown) => {
           // The new entry is already on COROS: losing track of it would send it again.
-          refusal = caught;
+          refused.hub = failureMessage(caught);
           connections.hub = null;
           return [{ date: tracked.date!, title: tracked.title }];
         });
@@ -419,7 +470,7 @@ async function pushAll(job: Job, connections: Connections, started: Authorizatio
     } catch (caught) {
       if (rejected(caught)) {
         // Each channel signs in on its own: the other one still has workouts to send.
-        refusal = caught;
+        refused[item.payload.channel] = failureMessage(caught);
         if (item.payload.channel === 'hub') connections.hub = null;
         else connections.token = null;
         continue;
@@ -448,14 +499,14 @@ async function pushAll(job: Job, connections: Connections, started: Authorizatio
     if (!(await checkpoint())) break;
     // Signed out on the way: entries stay tracked, to be removed once the account is back.
     if (onCalendar(tracked, start)) {
-      if (sent >= PER_RUN || (hubConnected && !connections.hub)) break;
+      if (sent >= PER_RUN || (started.hub !== null && !connections.hub)) break;
       sent += 1;
     }
     let orphans: Store['orphans'];
     try {
       orphans = await retire(connections.hub, tracked, start);
     } catch (caught) {
-      refusal = caught;
+      refused.hub = failureMessage(caught);
       break;
     }
     // Saved one by one: a run cut short must not remove the same entry again.
@@ -466,7 +517,11 @@ async function pushAll(job: Job, connections: Connections, started: Authorizatio
   }
   await save((current) => {
     current.orphans = current.orphans.filter((orphan) => orphan.date >= start);
+    for (const channel of ['mcp', 'hub'] as const) {
+      const [message, authorization] = [refused[channel], started[channel]];
+      if (message && authorization !== null)
+        current.refusals[channel] = { authorization, message, at: Date.now() };
+    }
   });
-  if (refusal) throw refusal;
   return `${sent} workout(s) processed`;
 }

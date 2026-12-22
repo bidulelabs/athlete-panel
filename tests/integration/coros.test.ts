@@ -133,7 +133,7 @@ const runningJob = async () => {
   const id = randomUUID();
   await connection()`delete from host.jobs where kind='coros-workouts' and status in ('queued','paused')`;
   await connection()`insert into host.jobs(id,plugin_id,kind,status,payload,lease_owner,lease_until)
-    values(${id},'coros','coros-workouts','running','{}','this-worker',now()+interval '1 minute')`;
+    values(${id},'coros','coros-workouts','running','{}','this-worker',now()+interval '1 day')`;
   return { id, attempts: 0, lease_owner: 'this-worker', payload: {} } as unknown as Job;
 };
 const jobRow = async (id: string) =>
@@ -231,16 +231,23 @@ const push = async () => {
   await runWorkoutJob(job);
   return jobRow(job.id);
 };
-let ticks = 0;
-/** One worker tick, past the interval that skips most of them. */
-const tick = async () => {
-  const now = Date.now();
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + ++ticks * 3 * 60_000);
+let ahead = 0;
+/** Runs `work` with the clock this many minutes past the previous call. */
+const later = async (minutes: number, work: () => Promise<unknown>) => {
+  ahead += minutes;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ahead * 60_000);
   try {
-    await scheduleWorkoutPush();
+    await work();
   } finally {
     clock.mockRestore();
   }
+};
+/** One worker tick, past the interval that skips most of them. */
+const tick = () => later(3, scheduleWorkoutPush);
+/** One worker tick and the job it queued, if any. */
+const workerRun = async () => {
+  await scheduleWorkoutPush();
+  if (await queuedJobs()) await push();
 };
 
 describe('Sending workouts to COROS', () => {
@@ -318,6 +325,68 @@ describe('Sending workouts to COROS', () => {
       error: expect.stringContaining('expired'),
     });
     expect(calendar.dates()).toEqual([compact(day(3))]);
+  });
+
+  it('leaves a refused MCP authorization alone for an hour, and says why', async () => {
+    const calendar = stubCoros();
+    let renewals = 0;
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('.well-known')) return corosServer(input);
+      if (!url.endsWith('/token')) return calendar.fetcher(input, init);
+      renewals += 1;
+      return new Response('{"error":"invalid_grant"}', { status: 400 });
+    });
+    await connectMcp({ refreshToken: 'synthetic', expiresAt: 0 });
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id);
+    await later(3, workerRun);
+    await later(3, async () => {
+      await workerRun();
+      expect((await workoutSync()).workouts[id]).toEqual({
+        state: 'error',
+        message: expect.stringContaining('Reconnect'),
+      });
+    });
+    expect(renewals).toBe(1);
+    await later(60, workerRun);
+    expect(renewals).toBe(2);
+    // The owner asking is tried at once, and so is a new authorization.
+    await later(3, async () => {
+      await pushWorkouts();
+      await push();
+    });
+    expect(renewals).toBe(3);
+    await connectLiveMcp();
+    await connection()`update host.settings set value=value||'{"generation":"next"}'
+      where key='corosSleep'`;
+    await later(3, workerRun);
+    expect(calendar.dates()).toEqual([compact(day(3))]);
+  });
+
+  it('leaves a refused Training Hub session alone for an hour, and keeps the MCP going', async () => {
+    const calendar = stubCoros();
+    const hubCalls = () =>
+      vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('//mcp')).length;
+    const roadRun = { sportSubgroup: null };
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts({ [randomUUID()]: { ...tracked('hub'), date: day(5) } });
+    await planWorkout(randomUUID(), day(3));
+    calendar.refuseSession();
+    await later(3, workerRun);
+    const refused = hubCalls();
+    expect(refused).toBeGreaterThan(0);
+    await planWorkout(randomUUID(), day(4), roadRun);
+    await later(3, workerRun);
+    expect(calendar.dates()).toEqual([compact(day(4))]);
+    expect(hubCalls()).toBe(refused);
+    // The entry to remove waits for the Training Hub instead of being left to the owner.
+    expect(await storedWorkouts()).toHaveLength(2);
+    expect((await workoutSync()).orphans).toEqual([]);
+    await later(60, workerRun);
+    expect(hubCalls()).toBeGreaterThan(refused);
   });
 
   const REST = {

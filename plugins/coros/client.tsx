@@ -270,6 +270,12 @@ function WatchSection({ request }: { request: Request }) {
     state,
     count: Object.values(sync?.workouts ?? {}).filter((entry) => entry.state === state).length,
   })).filter(({ count }) => count > 0);
+  // One refused connection fails many workouts for the same reason: each reason shows once.
+  const refusals = new Set(
+    Object.values(sync?.workouts ?? {}).flatMap(({ state, message }) =>
+      state === 'error' ? message : [],
+    ),
+  );
   return (
     <section className="coros-section" aria-labelledby="coros-watch">
       <h2 id="coros-watch">Workouts on the watch</h2>
@@ -305,6 +311,7 @@ function WatchSection({ request }: { request: Request }) {
             : 'No planned workout from today on.'}
         </p>
       )}
+      {sync?.enabled && [...refusals].map((reason) => <p key={reason}>{reason}</p>)}
       {!!sync?.orphans.length && (
         <>
           <p>

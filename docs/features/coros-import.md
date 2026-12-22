@@ -43,6 +43,8 @@ A workout leaves COROS when it is deleted, unplanned, marked as skipped, turned 
 
 Pausing COROS also stops sending, through the MCP included. Pausing, turning sending off or changing account stops a batch already running after the workout in progress; a replacement already started is finished, so the watch never loses the workout. The rest goes when sending resumes. If one connection is refused, the other still sends what it can.
 
+A refused connection is left alone for an hour: its waiting workouts show as refused, and the page gives the reason. **Send now** or connecting again tries it at once.
+
 **Send now** is greyed out while sending is off. A job sends or removes at most 10 workouts per run and stops saving if another worker took the job over.
 
 The [public demo](public-demo.md) allows reading only: connecting, importing, sending and copying profile values are blocked.
@@ -50,7 +52,7 @@ The [public demo](public-demo.md) allows reading only: connecting, importing, se
 ## Acceptance scenarios
 
 - Unit: [normalization and parsing](../../tests/unit/coros.test.ts), [unreadable replies](../../tests/unit/coros-replies.test.ts), [sync progress](../../tests/unit/coros-sync-progress.test.ts), [public demo](../../tests/unit/public-demo-hardening.test.ts).
-- Integration: [disconnection, sending and removal, skipped workouts, a batch stopped midway, MCP alone, FIT and API order, OAuth callback, profile copy](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
+- Integration: [disconnection, sending and removal, skipped workouts, a batch stopped midway, a refused connection, MCP alone, FIT and API order, OAuth callback, profile copy](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
 
 ## Observed implementation
 

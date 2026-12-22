@@ -312,8 +312,9 @@ function WatchSection({ request }: { request: Request }) {
             Training Hub account is not connected or failed). Delete them in the COROS app:
           </p>
           <ul>
-            {sync.orphans.map((orphan) => (
-              <li key={`${orphan.date}:${orphan.title}`}>
+            {/* Two entries can share a day and a title: each one is to be deleted. */}
+            {sync.orphans.map((orphan, index) => (
+              <li key={`${orphan.date}:${orphan.title}:${index}`}>
                 {dateLabel(orphan.date)} · {orphan.title}
               </li>
             ))}

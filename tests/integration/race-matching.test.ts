@@ -184,6 +184,114 @@ const editReview = (id: string, activity: RaceReview['activity']) =>
     commands: [{ action: 'raceReview.update', id, expectedRevision: 1, values: { activity } }],
   });
 describe('race recording links', () => {
+  it('covers all in-period races in batches and applies only a reviewed batch', async () => {
+    const { token } = await createGrant({
+      version: 2,
+      label: 'Full coaching matching',
+      history: {
+        from: date,
+        to: '2024-07-20',
+        includeNotes: true,
+        weekStartsOn: 1,
+        categories: ['activities', 'training'],
+        raceMatching: { raceIds: 'all', propose: true, importRoutes: true },
+      },
+      planning: { from: date, to: null, includeNotes: true },
+    });
+    const days = Array.from({ length: 20 }, (_, i) => '2024-07-' + String(i + 1).padStart(2, '0'));
+    for (const day of [...days, '2024-06-01', '2024-07-21']) {
+      await mutate({
+        ...key(),
+        commands: [
+          {
+            action: 'event.create',
+            values: { id: randomUUID(), date: day, title: 'Other race ' + day, kind: 'race' },
+          },
+        ],
+      });
+    }
+    const page1 = await raceMatchesForToken(token);
+    expect(page1.capabilities).toMatchObject({ read: true, propose: true, importRoutes: true });
+    expect(page1.races.map((r) => r.date)).toEqual([...days].reverse());
+    expect(page1.nextBatch).toBe(2);
+    const page2 = await raceMatchesForToken(token, page1.nextBatch!);
+    expect(page2.nextBatch).toBeNull();
+    expect(page2.races.map((r) => r.raceId)).toEqual([...races].sort());
+    expect((await raceMatchesForToken(token, 3)).races).toEqual([]);
+    await expect(raceMatchesForToken(token, 0)).rejects.toMatchObject({ code: 'invalid_batch' });
+    const row = page2.races.find((r) => r.raceId === first)!;
+    const proposal = {
+      ...key(),
+      commands: [choice(row, 'provider')],
+      summary: 'Import the confirmed run',
+      contextDigest: page2.contextDigest,
+    };
+    await expect(
+      preflightProposal(token, { ...proposal, contextDigest: page1.contextDigest }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    await expect(
+      preflightProposal(token, {
+        ...proposal,
+        commands: [choice(row), ...page1.races.map(({ raceId }) => ({ ...choice(row), raceId }))],
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_link' });
+    const outside = (await loadWorkspace()).events.find((e) => e.date === '2024-07-21')!;
+    await expect(
+      preflightProposal(token, {
+        ...proposal,
+        commands: [{ ...choice(row), raceId: outside.id }],
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      preflightProposal(token, {
+        ...proposal,
+        commands: [choice(row), { ...choice(row), raceId: page1.races[0]!.raceId }],
+      }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    await preflightProposal(token, proposal);
+    const { id, digest } = await submitProposal(token, proposal);
+    const review = await reviewProposal({ id, digest });
+    expect(review.unmatchedRaces).toHaveLength(1);
+    expect(provider).not.toHaveBeenCalled();
+    expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+    await applyProposal({
+      id,
+      digest,
+      ...key(),
+      reviewedContextDigest: review.currentContextDigest,
+    });
+    expect(provider).toHaveBeenCalledOnce();
+    expect((await loadWorkspace()).raceLinks.map((l) => l.eventId)).toEqual([first]);
+  });
+
+  it('limits all-race access to activity history and the approved proposal rights', async () => {
+    const grant = (categories: string[], propose = false, importRoutes = false) =>
+      createGrant({
+        version: 2,
+        label: 'Partial access',
+        history: {
+          from: date,
+          to: date,
+          includeNotes: false,
+          weekStartsOn: 1,
+          categories,
+          raceMatching: { raceIds: 'all', propose, importRoutes },
+        },
+        planning: null,
+      });
+    await expect(grant(['training'])).rejects.toMatchObject({ code: 'invalid_scope' });
+    await expect(grant(['activities'], false, true)).rejects.toThrow();
+    for (const propose of [false, true]) {
+      const { token } = await grant(['activities'], propose);
+      const read = await raceMatchesForToken(token);
+      expect(read.capabilities).toMatchObject({ read: true, propose, importRoutes: false });
+      await expect(
+        preflightProposal(token, await draft(token, [read.races[0]!])),
+      ).rejects.toThrow();
+    }
+    expect(provider).not.toHaveBeenCalled();
+  });
+
   it('rejects duplicate watch claims on review creation, edit and undo', async () => {
     const watch = reviewActivity((await loadWorkspace()).activities[0]!);
     const id = await addReview(first, watch);

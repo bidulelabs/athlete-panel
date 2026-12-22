@@ -21,3 +21,5 @@ The external agent may send more personal data to its model provider. The approv
 ## Relationships
 
 This supersedes only the Full coaching checkbox defaults for [race lessons](024-race-day-in-race-plan.md), [scenarios](038-race-scenario-drafts.md) and [workout file proposals](049-agent-workout-files.md). The [date limits](044-open-agent-dates.md) and [review rules](003-reviewed-proposals.md) still apply. See [Adaptive coaching](../features/adaptive-coaching.md).
+
+[Decision 054](054-full-coaching-race-matching.md) extends these defaults to past race matching within shared history.

@@ -70,10 +70,10 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
   }
   const pending = connection?.status === 'pending' && !pairingClosed;
   const today = pending ? localDate(new Date(), timeZone) : '';
-  const racesToPrepare =
-    pending && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
-      ? upcomingRaces(data.events, today)
-      : [];
+  const raceAnalysis = envelope.plugins.some(
+    (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
+  );
+  const racesToPrepare = pending && raceAnalysis ? upcomingRaces(data.events, today) : [];
   return (
     <>
       <PageHeader
@@ -149,8 +149,9 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               weekStartsOn={weekStartsOn}
               errors={fieldErrors}
               racesToPrepare={racesToPrepare}
+              raceAnalysis={raceAnalysis}
               pastRaces={
-                !publicDemo && envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled)
+                !publicDemo && raceAnalysis
                   ? data.events
                       .filter((e) => e.kind === 'race' && e.date <= today)
                       .sort((a, b) => b.date.localeCompare(a.date))

@@ -82,7 +82,12 @@ async function dispatch(request: Request, operation: string) {
         ),
       );
     if (operation === 'race-matches' && request.method === 'GET')
-      return json(await raceMatchesForToken(token));
+      return json(
+        await raceMatchesForToken(
+          token,
+          Number(new URL(request.url).searchParams.get('batch') ?? 1),
+        ),
+      );
     if (operation === 'context' && request.method === 'GET')
       return json(await contextForToken(token));
     if ((operation === 'propose-check' || operation === 'propose') && request.method === 'POST') {

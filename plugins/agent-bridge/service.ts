@@ -150,12 +150,12 @@ function matchCapabilities(access: GrantScope) {
 const matchContextDigest = (grantId: string, rows: MatchRow[]) =>
   digest(canonical({ grantId, matches: rows.map((r) => r.matchDigest) }));
 
-export async function raceMatchesForToken(token: string) {
+export async function raceMatchesForToken(token: string, batch = 1) {
   return readTransaction(async (tx) => {
     const grant = await grantForToken(token, tx);
     const access = grantScopeSchema.parse(grant.scope);
     const capabilities = matchCapabilities(access);
-    const races = await readRaceMatches(tx, access);
+    const { races, nextBatch } = await readRaceMatches(tx, access, batch);
     const decisions = await tx`
       select p.id,case
         when c.undone_at is not null then 'undone'
@@ -168,6 +168,7 @@ export async function raceMatchesForToken(token: string) {
     return agentRaceMatchesSchema.parse({
       capabilities,
       races,
+      nextBatch,
       decisions,
       contextDigest: matchContextDigest(grant.id, races),
       expiresAt: new Date(grant.expires_at).toISOString(),

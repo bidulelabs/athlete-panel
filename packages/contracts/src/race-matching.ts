@@ -1,16 +1,21 @@
 import { z } from 'zod';
 
+export const RACE_MATCH_BATCH_SIZE = 20;
 const ids = z
   .array(z.uuid())
   .min(1)
-  .max(20)
+  .max(RACE_MATCH_BATCH_SIZE)
   .refine((rows) => new Set(rows).size === rows.length, 'Choose each race once.');
 export const raceSelectionForMatches = z.object({ raceIds: ids }).strict();
-export const matchingGrantSchema = raceSelectionForMatches
-  .extend({
+export const matchingGrantSchema = z
+  .object({
+    raceIds: z
+      .union([ids, z.literal('all')])
+      .describe('Selected races or every past race in the approved history period.'),
     propose: z.boolean(),
     importRoutes: z.boolean(),
   })
+  .strict()
   .refine((g) => !g.importRoutes || g.propose, 'Route import requires link proposals.');
 export const raceLinkContextSchema = z
   .object({
@@ -78,7 +83,10 @@ export const ownerMatchCommandSchema = z
   .strict();
 export type OwnerMatchCommand = z.infer<typeof ownerMatchCommandSchema>;
 export const saveMatchesSchema = z
-  .object({ idempotencyKey: z.uuid(), commands: z.array(ownerMatchCommandSchema).min(1).max(20) })
+  .object({
+    idempotencyKey: z.uuid(),
+    commands: z.array(ownerMatchCommandSchema).min(1).max(RACE_MATCH_BATCH_SIZE),
+  })
   .strict();
 export const matchesSavedSchema = z.object({ id: z.uuid() });
 const candidateSchema = z
@@ -127,7 +135,8 @@ export const agentRaceMatchesSchema = z
         reason: z.string().nullable(),
       })
       .strict(),
-    races: raceMatchesSchema,
+    races: raceMatchesSchema.max(RACE_MATCH_BATCH_SIZE),
+    nextBatch: z.number().int().positive().nullable().optional(),
     decisions: z
       .array(
         z

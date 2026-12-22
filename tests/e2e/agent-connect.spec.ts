@@ -431,6 +431,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(expiry).toHaveValue('168');
     await expect(summary).toContainText('1 week after approval');
     await expect(summary).toContainText('Full coaching · 1 week');
+    await expect(summary).toContainText('Past race matching for all past races in shared history');
+    await expect(summary).toContainText('Provider route imports only when you apply a proposal');
     await expect(summary).toContainText('Private notes included in history and planning.');
     await expect(summary).toContainText(
       'PDF and image proposals allowed. No library files shared.',
@@ -476,6 +478,32 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     );
     const customize = page.getByText('Customize permissions', { exact: true });
     await customize.click();
+    const shared = page.getByText('Shared data', { exact: true });
+    await shared.click();
+    const matching = page.getByRole('group', { name: 'Match past races' });
+    const allPast = matching.getByRole('checkbox', { name: /All past races/ });
+    const links = matching.getByRole('checkbox', { name: /Allow link/ });
+    const routes = matching.getByRole('checkbox', { name: /Allow recorded route/ });
+    await expect(allPast).toBeChecked();
+    await expect(links).toBeChecked();
+    await expect(routes).toBeChecked();
+    await links.uncheck();
+    await expect(routes).toHaveCount(0);
+    await expect(summary).toContainText('Customized');
+    await expect(summary).toContainText('Provider route imports off');
+    await allPast.uncheck();
+    await expect(summary).not.toContainText('Past race matching for');
+    await page.getByRole('radio', { name: /^Plan/ }).check();
+    await expect(allPast).not.toBeChecked();
+    await page.getByRole('radio', { name: /^Full coaching/ }).check();
+    await expect(routes).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Recorded activities', exact: true }).uncheck();
+    await expect(matching).toHaveCount(0);
+    await expect(summary).not.toContainText('Past race matching for');
+    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+    await expect(routes).toBeChecked();
+    await routes.uncheck();
+    await shared.click();
     await page.getByText('Injury management', { exact: true }).click();
     const separatePeriod = page.getByRole('checkbox', { name: 'Use a separate injury period' });
     await expect(separatePeriod).toBeChecked();
@@ -504,6 +532,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(separatePeriod).toBeChecked();
     await expect(uploads).toBeChecked();
     await expect(summary).toContainText('Full coaching · 1 week');
+    await expect(summary).toContainText('Provider route imports only when you apply a proposal');
     await customize.click();
     await expiry.selectOption({ label: '1 month (30 days)' });
     await expect(summary).toContainText('1 month (30 days) after approval');
@@ -528,6 +557,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       'Create and change races and goals: permitted',
     );
     await expect(page.locator('details[open]')).toContainText('Log workouts: permitted');
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'Past race matching for all past races in shared history',
+    );
     expect(await process.done).toBe(0);
     expect(process.output()).toContain('Connected. Your credential was saved privately.');
     const saved = JSON.parse(await readFile(config, 'utf8'));
@@ -544,6 +576,22 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ]);
     expect(await context.done).toBe(0);
     const exported = JSON.parse(await readFile(join(directory, 'context.json'), 'utf8'));
+    expect(exported.capabilities.raceMatching).toMatchObject({
+      read: true,
+      propose: true,
+      importRoutes: true,
+    });
+    const batch = await cli(baseURL!, config, [
+      'race-matches',
+      '--batch',
+      '2',
+      '--out',
+      join(directory, 'matches.json'),
+    ]);
+    expect(await batch.done).toBe(0);
+    const matches = JSON.parse(await readFile(join(directory, 'matches.json'), 'utf8'));
+    expect(matches.races.length).toBeLessThanOrEqual(20);
+    expect(matches.capabilities.importRoutes).toBe(true);
     expect(exported.scope.includeNotes).toBe(true);
     expect(exported.scope.workoutFiles).toEqual({ shared: [] });
     expect(exported.sharedWorkoutFiles).toEqual([]);

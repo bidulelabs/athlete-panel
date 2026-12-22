@@ -3,6 +3,9 @@
 Use the documentation link for the version you installed. Each release page includes its deployment bundle and verification report.
 
 ## Unreleased
+
+- New private **Full coaching** connections with Race analysis can [match all past races in shared history](ai-agents.md#match-past-races) and propose recording links and route imports. You still approve each batch of up to 20 races before any download. Existing connections keep their permissions. Follow the [upgrade steps](development.md#race-recording-upgrade) and reconnect to use the new defaults.
+
 - In **Agent workspace**, [review file replacements and removals](ai-agents.md#workout-attachments) and confirm permanent deletion separately. Run `pnpm db:migrate` to refresh the Training and Agent Bridge versions, then restart web and worker together. File management adds no SQL migration. Refresh the CLI and select **Allow management of selected files** on a new planning connection. Existing permissions stay unchanged.
 
 - Athlete Panel can [link Garmin and Trainer automatically](features/activity-summary.md#automatic-linking-and-undo) when both recordings clearly match one workout. Use **Undo** in the notification or **Ride recordings** in Calendar and Training plans. Ambiguous rides stay available for review. Run `pnpm db:migrate` for Activity Records migration 008 and upgrade the web app and worker together. Existing combined rides need no reimport.

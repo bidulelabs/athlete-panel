@@ -67,9 +67,10 @@ export function WorkoutCard({
   dropEdge?: 'before' | 'after';
   linkTarget?: boolean;
 }) {
+  const review = reviewWorkout(workout);
   return (
     <ReviewCard
-      workout={reviewWorkout(workout)}
+      workout={review}
       completion={workout.completion}
       onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
       dropEdge={dropEdge}
@@ -79,10 +80,17 @@ export function WorkoutCard({
       selected={selected}
       units={units}
       onClick={onClick}
+      badge={
+        !actual &&
+        review.status === 'planned' && (
+          <ExtensionSlot kind="workout-badge" selection={{ kind: 'workout', id: workout.id }} />
+        )
+      }
     />
   );
 }
 
+/** Also drawn by the offline reader, outside the workspace: no workspace hook in here. */
 export function ReviewCard({
   workout,
   completion,
@@ -94,6 +102,7 @@ export function ReviewCard({
   onDragStart,
   dropEdge,
   linkTarget,
+  badge,
 }: {
   workout: WorkoutReview;
   completion?: Workout['completion'];
@@ -105,6 +114,7 @@ export function ReviewCard({
   onDragStart?: (event: DragEvent) => void;
   dropEdge?: 'before' | 'after';
   linkTarget?: boolean;
+  badge?: ReactNode;
 }) {
   const description = useId();
 
@@ -128,9 +138,7 @@ export function ReviewCard({
       <span className="calendar-session-sport">
         <SportIcon sport={workout.sportKey} size={16} />
         {workout.status === 'rest' ? 'Rest day' : workout.sport}
-        {!actual && workout.status === 'planned' && (
-          <ExtensionSlot kind="workout-badge" selection={{ kind: 'workout', id: workout.id }} />
-        )}
+        {badge}
       </span>
       <strong>{workout.title}</strong>
       <span id={description} className="calendar-session-details">

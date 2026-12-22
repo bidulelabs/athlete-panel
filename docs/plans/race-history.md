@@ -1,0 +1,12 @@
+# Race history implementation
+
+## Scope
+
+[Issue #450](https://github.com/bidulelabs/athlete-panel/issues/450) covers the owner history, edition confirmation and scoped agent analysis. [The feature specification](../features/race-history.md) lists the observable behavior, boundaries and evidence.
+
+## Verification
+
+- `pnpm check` passed, including both TypeScript configurations, 2,430 unit tests, registry, generated contracts, skill adapters, plugin boundaries and documentation. ESLint reported warnings for complexity and length with no errors.
+- `pnpm test:integration` passed 902 tests in an isolated database. The history suite also passed after extending the matching case through proposal review, Apply and undo. A same-day run without timing evidence was ambiguous. Adding the synthetic race start made the intended recording identifiable. The test verifies that applying the link leaves the result unknown.
+- `pnpm build` passed. The private browser run covered 80 cases on desktop and phone, including planning, logging, matching, agent access and race history. Two phone checks used a selector that matched both the filters and the new period summary. All six race history checks passed on rerun after targeting the controls separately. These exercise keyboard navigation, retry, saved focus, both themes, the standalone agent, a race-only receipt and opening the owner link. Eight public demo connection and manual logging checks passed.
+- Reviewed synthetic desktop and phone screenshots. No live Garmin credentials, personal training records or production deployment were used.

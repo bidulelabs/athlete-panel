@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **[Race history](features/race-history.md)** shows season totals, missing results, linked activities and confirmed editions. Assistants can read selected races or dates with separate approval for result metrics. No existing permissions change. Follow the [upgrade steps](development.md#race-history-upgrade), run `pnpm db:migrate` to refresh plugin versions, restart web and worker together and refresh the agent CLI.
+
 - When several requests detect the same expired login, the workspace now clears the [saved calendar](features/offline-calendar.md) once and returns to sign-in without competing redirects.
 
 - New private **Full coaching** connections with Race analysis can [match all past races in shared history](ai-agents.md#match-past-races) and propose recording links and route imports. You still approve each batch of up to 20 races before any download. During the [coordinated upgrade](development.md#race-recording-upgrade), run `pnpm db:migrate` to refresh Training, Race analysis and Agent Bridge, restart web and worker together and refresh the CLI. Existing connections keep their permissions. Reconnect to use the new defaults.

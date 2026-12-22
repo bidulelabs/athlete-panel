@@ -72,6 +72,7 @@ import {
   readRaceCoursesInDateOrder,
   checkRaceLinks,
   readRaceMatches,
+  queryRaceHistory,
   writeRecordedRoutes,
   applyRaceEffortsOrRefuse,
   readRaceEffortOutcomesOrRefuse,
@@ -147,6 +148,22 @@ function matchCapabilities(access: GrantScope) {
   };
 }
 
+export async function raceHistoryForToken(token: string, body: unknown) {
+  return readTransaction(async (tx) => {
+    const grant = await grantForToken(token, tx);
+    const scope = historicalScope(grantScopeSchema.parse(grant.scope));
+    assert(
+      scope?.raceHistory?.read && isRaceAnalysisEnabled(),
+      'forbidden',
+      'Approve Race history in Agent workspace.',
+      403,
+    );
+    const result = await queryRaceHistory(tx, body, scope);
+    await grantForToken(token, tx);
+    return result;
+  });
+}
+
 export async function raceMatchesForToken(token: string, batch = 1) {
   return readTransaction(async (tx) => {
     const grant = await grantForToken(token, tx);
@@ -202,6 +219,9 @@ export async function contextForToken(token: string) {
       capabilities: {
         zwiftWorkouts: Boolean(await zwiftValidator(tx)),
         raceMatching: matchCapabilities(access),
+        ...(historicalScope(access)?.raceHistory && isRaceAnalysisEnabled()
+          ? { raceHistory: historicalScope(access)?.raceHistory }
+          : {}),
       },
       scope,
       ...(await sharedFileContext(tx, scope, state)),

@@ -134,6 +134,11 @@ function SeasonBlock({
               ),
             )}
           </div>
+          {filter === 'Past' && (
+            <Button asChild variant="outline">
+              <a href="/races?history=1&year=all">Open race history</a>
+            </Button>
+          )}
           {!shown.length && <p className="race-hint">No races in this group.</p>}
           <ol className="race-season-races" aria-label="Races of the season">
             {shown.map((race, index) => {

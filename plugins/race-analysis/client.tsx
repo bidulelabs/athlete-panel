@@ -48,6 +48,8 @@ import {
   type PreparationSection,
   type RaceDestination,
 } from './race-tabs';
+import { HistoryPage } from './history-page';
+import { useAddressValue, useWorkspace } from '@athlete-panel/ui';
 import { SeasonPlanner } from './season-block';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
 import { estimateCourse } from './estimate';
@@ -848,6 +850,19 @@ function useRaceEditor(pinRace: () => void) {
 }
 
 export default function RacePage(props: PluginPageProps) {
+  const [history] = useAddressValue('history', '');
+  if (history === '1')
+    return (
+      <HistoryPage
+        today={todayInTimeZone(props.data.profile?.timezone)}
+        races={props.data.events.filter((e) => e.kind === 'race')}
+      />
+    );
+  return <RaceDetails {...props} />;
+}
+function RaceDetails(props: PluginPageProps) {
+  const { navigate } = useWorkspace();
+  const [returning] = useAddressValue('fromHistory', '');
   const today = todayInTimeZone(props.data.profile?.timezone);
   const races = props.data.events
     .filter((event) => event.kind === 'race')
@@ -944,28 +959,41 @@ export default function RacePage(props: PluginPageProps) {
   );
   return (
     <div className="season-workspace race-workspace">
-      {selected && (
-        <header className="season-tools">
-          <strong>Races</strong>
-          <div>
-            <Button asChild variant="ghost">
-              <a href={calendarAddressForDate(selected.date)}>Open calendar</a>
-            </Button>
-            {races.some((r) => r.date <= today) && (
-              <Button
-                variant="outline"
-                disabled={switchingDisabled}
-                onClick={() => setMatching(true)}
-              >
-                Find matching activities
+      <header className="season-tools">
+        <strong>Races</strong>
+        <div>
+          <Button
+            variant="ghost"
+            disabled={switchingDisabled}
+            onClick={() =>
+              returning === '1' && window.history.length > 1
+                ? window.history.back()
+                : navigate('/races?history=1')
+            }
+          >
+            {returning === '1' ? 'Back to race history' : 'Race history'}
+          </Button>
+          {selected && (
+            <>
+              <Button asChild variant="ghost">
+                <a href={calendarAddressForDate(selected.date)}>Open calendar</a>
               </Button>
-            )}
-            <Button variant="outline" disabled={switchingDisabled} onClick={addRace}>
-              Add a race
-            </Button>
-          </div>
-        </header>
-      )}
+              {races.some((r) => r.date <= today) && (
+                <Button
+                  variant="outline"
+                  disabled={switchingDisabled}
+                  onClick={() => setMatching(true)}
+                >
+                  Find matching activities
+                </Button>
+              )}
+              <Button variant="outline" disabled={switchingDisabled} onClick={addRace}>
+                Add a race
+              </Button>
+            </>
+          )}
+        </div>
+      </header>
       <div aria-live="polite">
         {savedEvent && (
           <p className="race-analysis race-notice">

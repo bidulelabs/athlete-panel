@@ -57,6 +57,8 @@ Requirement source: [issue #121](https://github.com/bidulelabs/athlete-panel/iss
 - When Agent Bridge is enabled, **Open Agent workspace** sits in the page header and opens the Agent workspace with the **Connect your agent** window already open (`/agent?race=<race id>`), which says to choose the race under **Races to prepare** when the race is one the approval offers, where a connection is limited to the races chosen (up to five) and proposals are reviewed. The tab shows no proposal status of its own.
 - Assistants read and propose a race plan only through a planning connection limited to that race. Details in [Agent training](agent-training.md#race-plan-proposals).
 
+From **Season planner → Past**, open [Race history](race-history.md) to review recorded totals and missing results across seasons.
+
 ### Race priority
 
 - An event of kind race may carry a `priority`: `A` (main goal), `B` (important race) or `C` (training race). It is optional: a race without one is not rated and nothing is guessed, and events stored before the field exists keep their shape, with no `priority` key. Any number of races can share a priority, several `A` included. Only a race has one: an event of another kind with a priority is refused.

@@ -17,9 +17,11 @@ export function handleEvent(
       break;
     }
     case 'event.update': {
-      const { priority, ...otherValues } = command.values;
+      const { priority, raceEdition, ...otherValues } = command.values;
       const event = get(state.events, command.id, command.expectedRevision);
       Object.assign(event, otherValues);
+      if (event.kind !== 'race' || raceEdition === null) delete event.raceEdition;
+      else if (raceEdition) event.raceEdition = raceEdition;
       if (priority === null || (priority === undefined && event.kind !== 'race'))
         delete event.priority;
       else if (priority !== undefined) event.priority = priority;

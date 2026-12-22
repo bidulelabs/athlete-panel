@@ -23,6 +23,7 @@ import {
   RACE_MATCH_BATCH_SIZE,
   racePriorityLabels,
   type RequestedWorkoutLog,
+  type RaceHistoryGrant,
   type TrainingEvent,
 } from '@athlete-panel/contracts';
 import {
@@ -150,6 +151,7 @@ export function ConnectionAccess({
     preset === 'Full coaching'
       ? racesToPrepare.slice(0, MAX_RACES_PER_CONNECTION).map((race) => race.id)
       : [];
+  const [historyRead, setHistoryRead] = useState<RaceHistoryGrant>();
   const [past, setPast] = useState<string[]>([]);
   const canMatch = raceAnalysis && !publicDemo;
   const [raceIds, setRaceIds] = useState(() => defaultRaces(profile));
@@ -166,6 +168,7 @@ export function ConnectionAccess({
     setSpecial(false);
     setProfile(next);
     setPast([]);
+    setHistoryRead(undefined);
     setRights(recommendedPermissions(next, publicDemo, raceAnalysis));
     setFiles([]);
     setManageFiles(false);
@@ -201,6 +204,7 @@ export function ConnectionAccess({
     logOnly: special ? requestedLog?.action : undefined,
     races: { raceIds: chosenRaces.map((race) => race.id) },
   });
+  if (scope.history && canMatch && historyRead) scope.history.raceHistory = historyRead;
   const p = scope.planning,
     h = scope.history;
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
@@ -382,6 +386,119 @@ export function ConnectionAccess({
           </summary>
           <details>
             <summary>Shared data</summary>
+            {history && canMatch && (
+              <fieldset>
+                <legend>Race history</legend>
+                <label className="checkbox-row">
+                  <Checkbox
+                    checked={!!historyRead}
+                    onCheckedChange={(v) =>
+                      setHistoryRead(
+                        v === true
+                          ? {
+                              read: true,
+                              from: today.slice(0, 4) + '-01-01',
+                              to: today,
+                              raceIds: 'all',
+                            }
+                          : undefined,
+                      )
+                    }
+                  />
+                  Read race history
+                </label>
+                {historyRead && (
+                  <>
+                    <p>
+                      Share races, status and missing records in these dates. Watch measurements
+                      require Recorded activities. Manual workouts also require training history.
+                    </p>
+                    <label>
+                      First race date
+                      <Input
+                        type="date"
+                        required
+                        max={today}
+                        value={historyRead.from}
+                        onChange={(e) =>
+                          setHistoryRead({
+                            ...historyRead,
+                            from: e.target.value,
+                            raceIds: historyRead.raceIds === 'all' ? 'all' : [],
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Last race date
+                      <Input
+                        type="date"
+                        required
+                        min={historyRead.from}
+                        max={today}
+                        value={historyRead.to}
+                        onChange={(e) =>
+                          setHistoryRead({
+                            ...historyRead,
+                            to: e.target.value,
+                            raceIds: historyRead.raceIds === 'all' ? 'all' : [],
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="checkbox-row">
+                      <Checkbox
+                        checked={historyRead.raceIds === 'all'}
+                        onCheckedChange={(v) =>
+                          setHistoryRead({ ...historyRead, raceIds: v === true ? 'all' : [] })
+                        }
+                      />
+                      All races in these dates, including later additions
+                    </label>
+                    {historyRead.raceIds !== 'all' && (
+                      <>
+                        <p>Choose up to 100 races.</p>
+                        {pastRaces
+                          .filter((r) => r.date >= historyRead.from && r.date <= historyRead.to)
+                          .map((r) => {
+                            const ids = historyRead.raceIds === 'all' ? [] : historyRead.raceIds;
+                            return (
+                              <label className="checkbox-row" key={r.id}>
+                                <Checkbox
+                                  checked={ids.includes(r.id)}
+                                  disabled={ids.length >= 100 && !ids.includes(r.id)}
+                                  onCheckedChange={(v) =>
+                                    setHistoryRead({
+                                      ...historyRead,
+                                      raceIds:
+                                        v === true
+                                          ? [...ids, r.id]
+                                          : ids.filter((id) => id !== r.id),
+                                    })
+                                  }
+                                />
+                                {r.title} · {r.date}
+                              </label>
+                            );
+                          })}
+                      </>
+                    )}
+                    <label className="checkbox-row">
+                      <Checkbox
+                        checked={!!historyRead.raceResults}
+                        onCheckedChange={(v) =>
+                          setHistoryRead({
+                            ...historyRead,
+                            raceResults: v === true ? { read: true } : undefined,
+                          })
+                        }
+                      />
+                      Read result metrics and confirmed editions
+                    </label>
+                  </>
+                )}
+              </fieldset>
+            )}
             {history && selected.includes('activities') && canMatch && (
               <fieldset>
                 <legend>Match past races</legend>
@@ -598,8 +715,9 @@ export function ConnectionAccess({
           <>
             {h && (
               <p>
-                All available history through today ·{' '}
-                {h.categories.join(', ') || 'Choose a category'}
+                {!!h.categories.length && 'All available history through today · '}
+                {h.categories.join(', ') ||
+                  (h.raceHistory ? 'Race history only' : 'Choose a category')}
               </p>
             )}
             {p ? (

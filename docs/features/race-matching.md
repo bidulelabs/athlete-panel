@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Find the recording of a race even when a warm-up, a second race or several watches produced sessions on the same day. Keep the route actually taken alongside the organizer's course. Linking is independent of starting a review, finishing the event, logging a workout and choosing prediction references. Race history, result editing, splits, comparisons and multi-stage events are outside this change.
+Find the recording of a race even when a warm-up, a second race or several watches produced sessions on the same day. Keep the route actually taken alongside the organizer's course. Linking is independent of starting a review, finishing the event, logging a workout and choosing prediction references. [Race history](race-history.md) uses confirmed links for its totals. Result editing, splits, comparisons and multi-stage events are separate features.
 
 ## Intended behavior
 

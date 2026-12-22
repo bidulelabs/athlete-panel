@@ -1,0 +1,327 @@
+import {
+  raceHistoryQuerySchema,
+  raceHistoryResultSchema,
+  raceHistoryPath,
+  type HistoryScope,
+  type RaceHistoryRow,
+  type RaceHistoryResult,
+  type RaceHistoryQuery,
+  type Activity,
+} from '@athlete-panel/contracts';
+import type { Transaction } from '../../packages/host/src/db';
+import { assert } from '../../packages/host/src/errors';
+import { loadProfile } from '../../instance/services';
+import { raceHistoryFacts } from '../training/public/server';
+import {
+  formatDateInTimeZone,
+  todayInTimeZone,
+  reviewedRaceSeconds,
+  raceStatus,
+} from '../training/public/shared';
+import { visibleRaceActivities } from '../activity-records/public/server';
+
+type Access = RaceHistoryResult['access'];
+type Facts = Awaited<ReturnType<typeof raceHistoryFacts>>;
+const normalize = (s: string) =>
+  s
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+const titleKey = (s: string) =>
+  normalize(s)
+    .replace(/\b(?:19|20)\d\d\b/g, '')
+    .replace(/ +/g, ' ')
+    .trim();
+
+export function projectRaces(
+  facts: Facts,
+  activities: Activity[],
+  access: Access,
+): RaceHistoryRow[] {
+  const links = new Map(facts.links.map((l) => [l.eventId, l]));
+  const reviews = new Map(facts.reviews.map((r) => [r.eventId, r]));
+  const recordings = new Map(activities.map((a) => [a.id, a]));
+  const workouts = new Map(facts.workouts.map((w) => [w.id, w]));
+  return facts.events.map((event) => {
+    const { id, title, date } = event;
+    const candidate = reviews.get(id);
+    const review = candidate?.raceDate === date ? candidate : undefined;
+    const status = raceStatus(review);
+    const link = links.get(id);
+    // An explicit unlink supersedes the older snapshot in a review.
+    const permitted = access.activities && (link?.provider !== 'manual' || access.manual);
+    const activityId = permitted ? (link ? link.activityId : (review?.activity?.id ?? null)) : null;
+    const activity = activityId ? recordings.get(activityId) : null;
+    const done =
+      activityId && access.manual && link?.provider === 'manual'
+        ? workouts.get(activityId)?.completion
+        : null;
+    const manual =
+      done?.source === 'manual' && done.performedDate === date && done.status !== 'skipped'
+        ? done
+        : null;
+    const watch = activity?.localDate === date ? activity : null;
+    const snapshot =
+      !link &&
+      !activity &&
+      activityId &&
+      review?.activity?.id === activityId &&
+      formatDateInTimeZone(new Date(review.activity.startedAt), review.timezone) === date
+        ? review.activity
+        : null;
+    const source = manual ?? watch ?? snapshot;
+    const measured = status === 'dns' ? null : source;
+    const distanceMeters = measured?.distanceMeters ?? null;
+    const ascentMeters = measured
+      ? (('elevationMeters' in measured
+          ? measured.elevationMeters
+          : measured.elevationGainMeters) ?? null)
+      : null;
+    const elapsed = access.raceResults ? reviewedRaceSeconds(review) : null;
+    const timeSeconds = elapsed ?? measured?.durationSeconds ?? null;
+    const timeSource =
+      timeSeconds === null ? null : elapsed !== null ? 'owner' : manual ? 'manual' : 'watch';
+    return {
+      id,
+      title,
+      date,
+      type: event.raceType ?? 'trail',
+      status,
+      reviewed: !!review,
+      hasActivity: permitted ? !!source : null,
+      hasRoute: access.activities ? !!link?.route : null,
+      activityId: source ? activityId : null,
+      provider: source ? (manual ? 'manual' : (watch?.provider ?? 'watch')) : null,
+      distanceMeters,
+      ascentMeters,
+      timeSeconds,
+      timeSource,
+      paceSecondsPerKm:
+        timeSource !== 'owner' && timeSeconds !== null && distanceMeters
+          ? (timeSeconds * 1000) / distanceMeters
+          : null,
+      edition: access.raceResults ? (event.raceEdition ?? null) : null,
+      best: false,
+      comparable: false,
+      comparison: '',
+      editions: [],
+      suggestions: [],
+    };
+  });
+}
+
+function compareEditions(rows: RaceHistoryRow[], access: Access) {
+  const series = new Map<string, RaceHistoryRow[]>(),
+    names = new Map<string, RaceHistoryRow[]>();
+  for (const row of rows) {
+    const key = titleKey(row.title);
+    if (key) {
+      if (!names.has(key)) names.set(key, []);
+      names.get(key)!.push(row);
+    }
+    if (row.edition) {
+      const key = row.edition.series;
+      if (!series.has(key)) series.set(key, []);
+      series.get(key)!.push(row);
+    }
+  }
+  const ref = ({ id, date, title }: RaceHistoryRow) => ({ id, date, title });
+  for (const row of rows) {
+    row.best = false;
+    row.comparable = false;
+    const e = row.edition;
+    const group = e ? (series.get(e.series) ?? []) : [];
+    row.editions = group
+      .filter((r) => r !== row)
+      .slice(0, 10)
+      .map(ref);
+    row.suggestions = (names.get(titleKey(row.title)) ?? [])
+      .filter((r) => r !== row && (!e || !r.edition))
+      .slice(0, 10)
+      .map(ref);
+    if (!access.raceResults) row.comparison = 'Result metrics not shared';
+    else if (!e) row.comparison = 'Confirm the series, course and distance first';
+    else if (row.status !== 'finished' || !row.timeSeconds)
+      row.comparison = 'A confirmed finish and time are required';
+    else {
+      const comparable = group.filter(
+        (r) =>
+          r.type === row.type &&
+          r.edition?.variant === e.variant &&
+          r.edition.distanceMeters === e.distanceMeters &&
+          r.status === 'finished' &&
+          r.timeSource === row.timeSource &&
+          r.timeSeconds,
+      );
+      row.comparable =
+        new Set(comparable.map((r) => (r.timeSource === 'owner' ? r.id : r.activityId))).size > 1;
+      row.best = row.comparable && comparable.every((r) => r.timeSeconds! >= row.timeSeconds!);
+      row.comparison = row.comparable
+        ? 'Same series, course, distance and time source'
+        : 'No other confirmed finish with the same type, course, distance and time source';
+    }
+  }
+}
+
+function matches(r: RaceHistoryRow, q: RaceHistoryQuery) {
+  if (q.year && q.year !== 'all' && Number(r.date.slice(0, 4)) !== q.year) return false;
+  if ((q.from && r.date < q.from) || (q.to && r.date > q.to)) return false;
+  if (
+    (q.type && r.type !== q.type) ||
+    (q.status && r.status !== q.status) ||
+    (q.bestOnly && !r.best)
+  )
+    return false;
+  if (q.search && !normalize(r.title).includes(normalize(q.search))) return false;
+  if (q.minMeters !== undefined && (r.distanceMeters === null || r.distanceMeters < q.minMeters))
+    return false;
+  if (q.maxMeters !== undefined && (r.distanceMeters === null || r.distanceMeters > q.maxMeters))
+    return false;
+  const missing = {
+    activity: r.hasActivity === false,
+    review: !r.reviewed,
+    result: r.status === 'unknown',
+    route: r.hasRoute === false,
+  };
+  return (
+    !q.missing || (q.missing === 'any' ? Object.values(missing).some(Boolean) : missing[q.missing])
+  );
+}
+
+function sum(values: (number | null)[]) {
+  const measured = values.filter((v) => v !== null);
+  return {
+    count: measured.length,
+    value: measured.length ? measured.reduce((a, b) => a + b, 0) : null,
+  };
+}
+function totals(rows: RaceHistoryRow[]) {
+  const unique = [
+    ...new Map(
+      rows.filter((r) => r.activityId && r.status !== 'dns').map((r) => [r.activityId, r]),
+    ).values(),
+  ];
+  const count = (status: RaceHistoryRow['status']) =>
+    rows.filter((r) => r.status === status).length;
+  const finished = count('finished'),
+    dnf = count('dnf');
+  const times = (source: RaceHistoryRow['timeSource']) =>
+    sum(
+      (source === 'watch' || source === 'manual' ? unique : rows)
+        .filter((r) => r.timeSource === source)
+        .map((r) => r.timeSeconds),
+    );
+  return {
+    events: rows.length,
+    starts: finished + dnf,
+    finished,
+    dnf,
+    dns: count('dns'),
+    unknown: count('unknown'),
+    distanceMeters: sum(unique.map((r) => r.distanceMeters)),
+    ascentMeters: sum(unique.map((r) => r.ascentMeters)),
+    times: {
+      owner: times('owner'),
+      watch: times('watch'),
+      manual: times('manual'),
+      official: times('official'),
+    },
+  };
+}
+
+export function raceHistoryPage(rows: RaceHistoryRow[], query: RaceHistoryQuery, access: Access) {
+  const { sort = 'date', direction = 'desc', limit = 20 } = query;
+  rows.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  compareEditions(rows, access);
+  const season = rows.filter((r) =>
+    matches(r, { year: query.year, from: query.from, to: query.to }),
+  );
+  const selected = season.filter((r) => matches(r, query));
+  const key = sort === 'date' ? 'date' : sort === 'time' ? 'timeSeconds' : 'distanceMeters';
+  selected.sort((a, b) => {
+    const x = a[key],
+      y = b[key];
+    if (x === null || y === null) return Number(x === null) - Number(y === null);
+    return (x < y ? -1 : x > y ? 1 : 0) * (direction === 'asc' ? 1 : -1);
+  });
+  const pages = Math.ceil(selected.length / limit);
+  const page = Math.min(query.page ?? 1, Math.max(1, pages));
+  return raceHistoryResultSchema.parse({
+    rows: selected.slice((page - 1) * limit, page * limit),
+    totals: totals(selected),
+    seasonTotals: totals(season),
+    page,
+    pages,
+    access,
+    ownerPath: raceHistoryPath({ ...query, page }),
+  });
+}
+
+export async function readRaceHistory(tx: Transaction, body: unknown, history?: HistoryScope) {
+  const q = raceHistoryQuerySchema.parse(body);
+  const grant = history?.raceHistory;
+  assert(!history || grant?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
+  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+  const from =
+    [history?.from, grant?.from, q.scopeFrom]
+      .filter((v): v is string => !!v)
+      .sort()
+      .at(-1) ?? null;
+  const to = [today, history?.to ?? today, grant?.to ?? today, q.scopeTo ?? today].sort()[0]!;
+  const allowed = grant?.raceIds;
+  const ids =
+    allowed && allowed !== 'all'
+      ? allowed.filter((id) => !q.raceIds || q.raceIds.includes(id))
+      : q.raceIds;
+  const activities = !q.hideActivities && (!history || history.categories.includes('activities'));
+  const access: Access = {
+    raceHistory: true,
+    raceResults: !q.hideResults && (!history || !!grant?.raceResults),
+    activities,
+    manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
+  };
+  const facts = await raceHistoryFacts(tx, from, to, ids, access.manual);
+  const linked = new Map(facts.links.map((l) => [l.eventId, l]));
+  const recorded = activities
+    ? await visibleRaceActivities(tx, [
+        ...facts.links.flatMap((l) =>
+          l.activityId && l.provider !== 'manual' ? [l.activityId] : [],
+        ),
+        ...facts.reviews.flatMap((r) =>
+          !linked.has(r.eventId) && r.activity ? [r.activity.id] : [],
+        ),
+      ])
+    : [];
+  const year = q.year ?? (q.from || q.to || grant ? 'all' : Number(today.slice(0, 4)));
+  const query = {
+    ...q,
+    year,
+    raceIds: ids,
+    hideResults: !access.raceResults || undefined,
+    hideActivities: !activities || undefined,
+    hideManual: !access.manual || undefined,
+  };
+  const result = raceHistoryPage(projectRaces(facts, recorded, access), query, access);
+  if (grant) {
+    const matching = history?.raceMatching;
+    result.proposals = {
+      linkRaceIds: matching?.propose
+        ? result.rows
+            .filter((r) => matching.raceIds === 'all' || matching.raceIds.includes(r.id))
+            .map((r) => r.id)
+        : [],
+      results: false,
+    };
+    const visible = new Set(facts.events.map((e) => e.id));
+    result.ownerPath = raceHistoryPath({
+      ...query,
+      page: result.page,
+      raceIds: ids?.filter((id) => visible.has(id)),
+      scopeFrom: from ?? undefined,
+      scopeTo: to,
+    });
+  }
+  return result;
+}

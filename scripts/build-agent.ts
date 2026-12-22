@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { registry } from '../instance/registry.metadata';
 import {
   agentRaceMatchesSchema,
+  raceHistoryQuerySchema,
+  raceHistoryResultSchema,
   agentProposalCommandsSchema,
   proposalSubmissionSchema,
 } from '../packages/contracts/src';
@@ -85,6 +87,8 @@ async function generate() {
     .replace('{{SHA256}}', sha256);
   const options = { reused: 'ref', unrepresentable: 'any' } as const;
   const contracts = {
+    raceHistoryQuery: z.toJSONSchema(raceHistoryQuerySchema, options),
+    raceHistoryResult: z.toJSONSchema(raceHistoryResultSchema, options),
     agentRaceMatches: z.toJSONSchema(agentRaceMatchesSchema, options),
     agentProposal: z.toJSONSchema(proposalSubmissionSchema, options),
     agentCommands: z.toJSONSchema(agentProposalCommandsSchema, options),

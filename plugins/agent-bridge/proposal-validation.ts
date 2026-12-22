@@ -158,7 +158,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
     notes,
     events: state.events
       .filter((e) => within(e.date))
-      .map((e) => (scope.includeNotes ? e : { ...e, notes: '' })),
+      .map(({ raceEdition: _edition, ...e }) => (scope.includeNotes ? e : { ...e, notes: '' })),
     periods: state.periods.filter(
       (p) => (scope.to === null || p.startDate <= scope.to) && p.endDate >= scope.from,
     ),

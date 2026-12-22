@@ -140,6 +140,18 @@ For CLI use, include `attachments` alongside the commands. Replace labels in ang
 
 Add `--attach circuit.pdf` to both `propose --check` and `propose`. Each path must be explicitly supplied to the CLI. One upload can serve multiple targets. See [workout file proposals](features/agent-training.md#workout-file-proposals) for limits and permissions.
 
+## Read race history
+
+Ask “Which trail races did I finish last season, and which races still need a result?” Under **Customize permissions → Shared data**, turn on **Read race history**, set the date range and optionally select individual races. **Read result metrics and confirmed editions** is separate. Even Full coaching needs explicit approval. For race history alone choose Analyse and clear the other history categories. The receipt and Connected agents show the scope and expiry.
+
+Use `pnpm agent race-history --file filters.json` in a checkout or `node athlete-panel.mjs --url https://training.example race-history --file filters.json` with the approved origin. Omitting the file reads the granted period. A sample query follows.
+
+```json
+{"year":2024,"type":"trail","sort":"date","direction":"desc","page":1,"limit":20}
+```
+
+[The query and result](features/race-history.md#contracts-and-constraints) use `POST /api/agent/race-history`. Use `missing` to find incomplete rows, or `bestOnly` to list comparable bests. Read pages up to `pages`. `totals` covers every filtered match and `seasonTotals` covers the whole authorized period selected by year or dates. Both repeat on each page. Resolve `ownerPath` against the approved instance origin. A selected race can have a status without shared result metrics. Check `access` before reporting missing facts. Watch data needs activities, and manual workouts also need training. Keep timing sources separate. Only for races listed in this page’s `proposals.linkRaceIds`, use the separately authorized [matching workflow](#match-past-races) and name the affected races. Result proposals remain outside this command.
+
 ## Match past races
 
 Ask your assistant to “Match last month's races, explain uncertain matches and prepare links for the clear ones.” New private **Full coaching** connections with Race analysis share all past races through the approval day. This includes races added later within that period. Your assistant can search for candidate activities and propose links, replacements, unlinks and recorded route imports. You decide whether to apply each batch.

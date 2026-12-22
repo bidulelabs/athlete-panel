@@ -5,6 +5,7 @@ import {
   type RaceLink,
 } from './race-matching';
 import { z } from 'zod';
+import { raceEditionSchema, raceHistoryGrantSchema } from './race-history';
 import {
   equipmentPreferencesSchema,
   exerciseEquipmentListSchema,
@@ -758,7 +759,9 @@ export const eventValuesSchema = z
   .strict()
   .refine(onlyRaceHasPriority, onlyRaceHasPriorityIssue)
   .refine(onlyRaceHasRaceType, onlyRaceHasRaceTypeIssue);
-export const eventSchema = eventValuesSchema.safeExtend(base);
+export const eventSchema = eventValuesSchema
+  .safeExtend({ ...base, raceEdition: raceEditionSchema.optional() })
+  .refine((e) => !e.raceEdition || e.kind === 'race', 'Only races have editions.');
 export type TrainingEvent = z.infer<typeof eventSchema>;
 const racePlanLine = z.string().trim().min(1).max(300);
 const racePlanTarget = z
@@ -1612,7 +1615,9 @@ const eventPatchFields = {
   priority: racePrioritySchema.nullable(),
   raceType: raceTypeSchema,
 };
-const eventPatchSchema = nonemptyPatch(z.object(eventPatchFields).strict());
+const eventPatchSchema = nonemptyPatch(
+  z.object({ ...eventPatchFields, raceEdition: raceEditionSchema.nullable() }).strict(),
+);
 const periodPatchSchema = nonemptyPatch(z.object(periodFieldsWithoutDefaults).strict());
 const injuryPatchSchema = nonemptyPatch(
   z
@@ -2434,14 +2439,18 @@ export const historyScopeSchema = z
       .describe('Inclusive first history date, or null for all prior history.'),
     categories: z
       .array(historyCategorySchema)
-      .min(1)
       .max(4)
       .refine((v) => new Set(v).size === v.length, 'Choose each category once.'),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
     raceMatching: matchingGrantSchema.optional(),
+    raceHistory: raceHistoryGrantSchema.optional(),
   })
   .strict()
-  .superRefine(orderedDates);
+  .superRefine(orderedDates)
+  .refine(
+    (h) => h.categories.length > 0 || !!h.raceHistory,
+    'Choose history data or race history.',
+  );
 const accessFields = {
   version: z.literal(2),
   history: historyScopeSchema.nullable(),
@@ -2566,6 +2575,13 @@ export function describeRaceMatching(
       : joinedRaceTitles(matching.raceIds, raceTitles);
   return `Past race matching for ${races}. Candidate summaries shared. Link proposals ${matching.propose ? 'allowed' : 'off'}. Provider route imports ${matching.importRoutes ? 'only when you apply a proposal' : 'off'}.`;
 }
+export function describeRaceHistory(
+  historyRead: NonNullable<HistoryScope['raceHistory']>,
+  categories: HistoryScope['categories'],
+  raceTitles: Readonly<Record<string, string>>,
+) {
+  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. No changes through this read.`;
+}
 export function describeAgentAccess(
   scope: GrantScope,
   raceTitles: Readonly<Record<string, string>> = {},
@@ -2576,13 +2592,20 @@ export function describeAgentAccess(
     ...(history
       ? [
           ...(history.raceMatching ? [describeRaceMatching(history.raceMatching, raceTitles)] : []),
+          ...(history.raceHistory
+            ? [describeRaceHistory(history.raceHistory, history.categories, raceTitles)]
+            : []),
           ...(history.includePerformedExercises && history.categories.includes('training')
             ? ['Share performed strength exercises, loads and repetitions.']
             : []),
           ...(history.includeFollowUp
             ? ['Share historical injury progress and workout feedback within selected categories.']
             : []),
-          `Historical review: ${agentDateLabel(history)}; ${history.categories.join(', ')}; ${history.includeNotes ? 'private notes included' : 'private notes excluded'}; weeks start ${history.weekStartsOn === 0 ? 'Sunday' : 'Monday'}.`,
+          ...(history.categories.length
+            ? [
+                `Historical review: ${agentDateLabel(history)}; ${history.categories.join(', ')}; ${history.includeNotes ? 'private notes included' : 'private notes excluded'}; weeks start ${history.weekStartsOn === 0 ? 'Sunday' : 'Monday'}.`,
+              ]
+            : []),
         ]
       : []),
     ...(planning

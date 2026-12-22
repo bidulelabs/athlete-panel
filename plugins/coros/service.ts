@@ -62,6 +62,8 @@ const HISTORY_WINDOW_DAYS = 28;
 const DEFAULT_HISTORY_DAYS = 365;
 const RECENT_INTERVAL_MS = 60 * 60 * 1000;
 const MCP_DAYS = 7;
+/** Job generation and record account when only the MCP is connected, which names no account. */
+const MCP_ONLY = 'coros-mcp';
 
 const configurationSchema = z.object({
   generation: z.string(),
@@ -220,7 +222,9 @@ export async function configure(body: unknown) {
     };
     await saveSetting(tx, 'coros', config);
     await tx`delete from host.settings where key='corosToken'`;
-    if (!old) await tx`delete from host.settings where key='corosWorkouts'`;
+    // Entries the connected MCP sent must stay known, or the Training Hub would send them again.
+    if (!old && !(await getSleep(tx)).encryptedTokens)
+      await tx`delete from host.settings where key='corosWorkouts'`;
     await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null
       where plugin_id=${PLUGIN} and status in ('queued','paused','failed')`;
     await enqueue(tx, PLUGIN, 'coros-recent', { generation: config.generation }, 30);
@@ -348,8 +352,8 @@ export async function completeSleepAuthorization(params: URLSearchParams) {
       lastError: null,
     });
     const config = await getConfiguration(tx);
-    if (config && !config.paused)
-      await enqueue(tx, PLUGIN, 'coros-recent', { generation: config.generation }, 30);
+    if (!config?.paused)
+      await enqueue(tx, PLUGIN, 'coros-recent', { generation: config?.generation ?? MCP_ONLY }, 30);
   });
   return '/coros?sleep=connected';
 }
@@ -576,9 +580,42 @@ export async function holdsLease(tx: Transaction, job: Job) {
   );
 }
 
+/** Hourly import when the MCP is connected without the Training Hub: no activities, no history. */
+async function runMcpOnlyJob(job: Job) {
+  const end = await today(sql());
+  let records: ImportedHealthRecord[] = [];
+  let failure: string | null = null;
+  try {
+    records = await fetchSleep(MCP_ONLY, end);
+  } catch (error) {
+    failure = sleepFailure(error);
+  }
+  await transaction(async (tx) => {
+    if (!(await holdsLease(tx, job))) return;
+    const sleep = await getSleep(tx);
+    if (!sleep.encryptedTokens) {
+      await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null where id=${job.id}`;
+      return;
+    }
+    await persistImports(tx, [], uniqueHealth(records));
+    await saveSetting(tx, 'corosSleep', {
+      ...sleep,
+      lastError: failure,
+      lastSync: failure ? sleep.lastSync : new Date().toISOString(),
+    });
+    await tx`update host.jobs set status=${failure ? 'failed' : 'completed'},error=${failure},
+      progress=${tx.json({ label: `${addDays(end, -(MCP_DAYS - 1))} – ${end}` })},
+      lease_owner=null,lease_until=null,updated_at=now() where id=${job.id}`;
+  });
+}
+
+const sleepFailure = (error: unknown) =>
+  error instanceof CorosError ? error.message : 'Sleep data could not be imported.';
+
 export async function runCorosJob(job: Job) {
   const payload = jobPayload.parse(job.payload);
   const config = await getConfiguration();
+  if (!config && payload.generation === MCP_ONLY) return runMcpOnlyJob(job);
   if (!config || config.paused || config.generation !== payload.generation) {
     await transaction(async (tx) => {
       if (await holdsLease(tx, job))
@@ -609,8 +646,7 @@ export async function runCorosJob(job: Job) {
         sleep = await fetchSleep(accountId, end);
       } catch (error) {
         // Sleep comes from a separate authorization; its failure must not block activities.
-        sleepError =
-          error instanceof CorosError ? error.message : 'Sleep data could not be imported.';
+        sleepError = sleepFailure(error);
       }
     }
     await transaction(async (tx) => {
@@ -684,12 +720,12 @@ export async function runCorosJob(job: Job) {
 export async function scheduleRecent() {
   await transaction(async (tx) => {
     const config = await getConfiguration(tx);
-    if (!config || config.paused) return;
+    if (config ? config.paused : !(await getSleep(tx)).encryptedTokens) return;
     const [latest] = await tx<{ created_at: Date }[]>`
       select created_at from host.jobs where plugin_id=${PLUGIN} and kind='coros-recent'
       order by created_at desc limit 1`;
     if (!latest || Date.now() - latest.created_at.getTime() >= RECENT_INTERVAL_MS)
-      await enqueue(tx, PLUGIN, 'coros-recent', { generation: config.generation }, 30);
+      await enqueue(tx, PLUGIN, 'coros-recent', { generation: config?.generation ?? MCP_ONLY }, 30);
   });
 }
 

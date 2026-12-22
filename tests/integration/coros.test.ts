@@ -10,11 +10,15 @@ import { loadWorkspace } from '../../instance/services';
 import { normalizeActivity, type ImportedActivity } from '../../plugins/coros/normalize';
 import {
   completeSleepAuthorization,
+  configure,
   disconnect,
   pause,
   persistImports,
+  runCorosJob,
   saveSetting,
+  scheduleRecent,
   sleepDisconnect,
+  status,
 } from '../../plugins/coros/service';
 import {
   pushWorkouts,
@@ -148,6 +152,7 @@ const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 2
 function corosCalendar() {
   const entries = new Map<string, string>();
   const mcpCalls: string[] = [];
+  const replies: Record<string, string> = {};
   let failing: string | null = null;
   let last = 0;
   let removals = 0;
@@ -174,7 +179,8 @@ function corosCalendar() {
     mcpCalls.push(message.params.name);
     if (message.params.name === 'createScheduledWorkout')
       entries.set(String(++last), message.params.arguments.date);
-    return { content: [{ type: 'text', text: `idInPlan: ${last}` }] };
+    const text = replies[message.params.name] ?? `idInPlan: ${last}`;
+    return { content: [{ type: 'text', text }] };
   };
   const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
@@ -189,6 +195,7 @@ function corosCalendar() {
   return {
     entries,
     mcpCalls,
+    replies,
     fetcher,
     refuseSession: () => (failing = 'all'),
     refuseRemovals: () => (failing = 'removals'),
@@ -510,5 +517,65 @@ describe('COROS sleep authorization callback', () => {
     expect(await callback('state=one-time&error=access_denied')).toBe('/coros?sleep=denied');
     expect(await callback('state=one-time&code=c')).toBe('/coros?sleep=expired');
     expect(tokenRequests).not.toHaveBeenCalled();
+  });
+});
+
+describe('COROS with the MCP alone', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const recentJobs = () =>
+    connection()<{ id: string; payload: { generation: string } }[]>`
+      select id,payload from host.jobs where kind='coros-recent' and status='queued'`;
+  const importRecent = async () => {
+    const [queued] = await recentJobs();
+    await connection()`update host.jobs set status='running',lease_owner='this-worker',
+      lease_until=now()+interval '1 minute' where id=${queued!.id}`;
+    await runCorosJob({
+      ...queued,
+      kind: 'coros-recent',
+      attempts: 0,
+      lease_owner: 'this-worker',
+    } as unknown as Job);
+    return jobRow(queued!.id);
+  };
+  const EMPTY = {
+    querySleepOverview: 'No sleep overview data found.',
+    queryDailyHealthData: `--- ${compact(day(0))} ---\nAverage Stress: 17`,
+    queryFitnessAssessmentOverview: 'No fitness data found.',
+    queryRecoveryStatus: 'No recovery data found.',
+    queryTrainingLoadAssessment: 'No training load data found.',
+  };
+
+  it('imports health every hour without the Training Hub', async () => {
+    const coros = stubCoros();
+    Object.assign(coros.replies, EMPTY);
+    await scheduleRecent();
+    expect(await recentJobs()).toHaveLength(0);
+    await connectLiveMcp();
+    await scheduleRecent();
+    expect(await importRecent()).toEqual({ status: 'completed', error: null });
+    expect(await status()).toMatchObject({ connected: false, activities: 0, healthDays: 1 });
+    expect((await status()).sleep.lastSync).not.toBeNull();
+  });
+
+  it('reports a failed import on the sleep section', async () => {
+    const coros = stubCoros();
+    Object.assign(coros.replies, EMPTY, { querySleepOverview: 'Something else' });
+    await connectLiveMcp();
+    await scheduleRecent();
+    expect((await importRecent())?.status).toBe('failed');
+    expect((await status()).sleep.lastError).toMatch(/cannot read/);
+  });
+
+  it('remembers the workouts it sent when the Training Hub is connected later', async () => {
+    stubCoros();
+    const account = { email: 'athlete@example.com', password: 'synthetic', region: 'eu' };
+    await connectLiveMcp();
+    await storeWorkouts({ a: tracked('mcp') });
+    await configure(account);
+    expect(await storedWorkouts()).toEqual(['a']);
+    await connection()`truncate host.settings,host.jobs`;
+    await storeWorkouts({ a: tracked('mcp') });
+    await configure(account);
+    expect(await storedWorkouts()).toBeNull();
   });
 });

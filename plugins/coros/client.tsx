@@ -511,6 +511,8 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
   );
   const zone = data.profile?.timezone;
   const active = !!status && syncActive(status);
+  // The official MCP works alone: sleep and workouts do not need the account password.
+  const anyConnection = !!status && (status.connected || status.sleep.connected);
   const fetchStatus = useCallback(async () => {
     try {
       setStatus(await request('coros', 'status', {}));
@@ -523,7 +525,7 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
     void fetchStatus();
   }, [fetchStatus]);
   useEffect(() => {
-    if (!status?.connected) return;
+    if (!anyConnection) return;
     // Poll fast while a job runs so the Sync button follows it closely.
     const timer = setInterval(
       () => {
@@ -532,7 +534,7 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
       active ? 2000 : 10000,
     );
     return () => clearInterval(timer);
-  }, [status?.connected, active, fetchStatus]);
+  }, [anyConnection, active, fetchStatus]);
   const lastActivities = useRef<number | null>(null);
   useEffect(() => {
     if (status && lastActivities.current !== null && lastActivities.current !== status.activities)
@@ -557,11 +559,13 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
       {status?.connected && (
         <>
           <SyncSection status={status} request={request} onStatus={setStatus} zone={zone} />
-          <SleepSection status={status} request={request} onStatus={setStatus} zone={zone} />
-          <WatchSection request={request} />
           <ProfileSection request={request} onApplied={() => void refresh()} />
         </>
       )}
+      {status && (
+        <SleepSection status={status} request={request} onStatus={setStatus} zone={zone} />
+      )}
+      {anyConnection && <WatchSection request={request} />}
       {status && <FitImport onImported={() => void Promise.all([fetchStatus(), refresh()])} />}
     </div>
   );

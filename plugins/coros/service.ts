@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import {
   activitySchema,
@@ -13,7 +13,7 @@ import {
   type HealthRecord,
 } from '@athlete-panel/contracts';
 import { loadProfile, loadWorkspace, persistChanges } from '../../instance/services';
-import { canonical, decrypt, encrypt } from '../../packages/host/src/crypto';
+import { canonical, decrypt, digest, encrypt } from '../../packages/host/src/crypto';
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { enqueue, MAX_JOB_ATTEMPTS, retryDelay, type Job } from '../../packages/host/src/jobs';
@@ -315,6 +315,10 @@ export async function sleepAuthorize() {
   return { url: authorizationUrl(endpoints, { clientId, redirectUri: uri, state, challenge }) };
 }
 
+/** Compares digests, which have one length, in constant time. */
+const sameSecret = (given: string | null, expected: string) =>
+  given !== null && timingSafeEqual(Buffer.from(digest(given)), Buffer.from(digest(expected)));
+
 /** OAuth redirect target. Returns the path to send the browser back to. */
 // The browser comes back from COROS without the SameSite=Strict session cookie, so the
 // one-time state, created by an owner operation, is what authorizes this request.
@@ -324,7 +328,7 @@ export async function completeSleepAuthorization(params: URLSearchParams) {
     const current = await getSleep(tx);
     const valid =
       current.pending &&
-      state === current.pending.state &&
+      sameSecret(state, current.pending.state) &&
       Date.now() - current.pending.createdAt <= 15 * 60_000;
     if (!valid) return { sleep: current, pending: null };
     await saveSetting(tx, 'corosSleep', { ...current, pending: null });

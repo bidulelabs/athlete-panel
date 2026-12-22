@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MCP_MARKERS, parseSleepOverview, readMcpReply } from '../../plugins/coros/mcp';
+import {
+  MCP_MARKERS,
+  parseDailyHealth,
+  parseSleepOverview,
+  readMcpReply,
+} from '../../plugins/coros/mcp';
 import { readActivityPage, readAnalyseDays } from '../../plugins/coros/normalize';
 
 const activity = {
@@ -37,7 +42,25 @@ describe('COROS replies this app cannot read', () => {
     const read = (text: string) =>
       readMcpReply(text, parseSleepOverview(text, '1'), MCP_MARKERS.sleepOverview, 'sleep');
     expect(read('No sleep overview data found.')).toEqual([]);
-    expect(read('2026-12-16\nNap only')).toEqual([]);
+    expect(read('2026-12-16\nNaps Total: 27 min')).toEqual([]);
+    expect(read('2026-12-16\nSleep detail for this day is not available yet.')).toEqual([]);
     expect(() => read('Sleep on 16 December: score 80')).toThrow(/cannot read/);
+  });
+
+  it('rejects renamed labels under a date heading it still recognises', () => {
+    const renamed = [
+      ['2026-12-16\nNight rating: 80', MCP_MARKERS.sleepOverview],
+      ['--- 20261216 ---\nPaces: 9000', MCP_MARKERS.dailyHealth],
+      ['2026-12-16\nAcute: 120', MCP_MARKERS.trainingLoad],
+    ] as const;
+    for (const [text, marker] of renamed)
+      expect(() => readMcpReply(text, [], marker, 'a reply')).toThrow(/cannot read/);
+  });
+
+  it('reads the average stress in both wordings', () => {
+    for (const line of ['Stress: Avg 31', 'Average Stress: 31'])
+      expect(
+        parseDailyHealth(`--- 20261216 ---\n${line}\nRelaxed: 9h 40m (91%)`, '1'),
+      ).toMatchObject([{ metric: 'stress', value: 31 }]);
   });
 });

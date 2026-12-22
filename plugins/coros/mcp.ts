@@ -313,7 +313,8 @@ function blocks(text: string, header: RegExp) {
 export function parseDailyHealth(text: string, accountId: string): ImportedHealthRecord[] {
   return blocks(text, /^---\s*(\d{8})\s*---$/).flatMap(({ date, body }) => {
     const steps = /Steps:\s*([\d,]+)/.exec(body)?.[1];
-    const stress = /Stress:\s*Avg\s*(\d+)/.exec(body)?.[1];
+    // COROS has written both "Stress: Avg 31" and "Average Stress: 31".
+    const stress = /(?:Average Stress:|Stress:\s*Avg)\s*(\d+)/.exec(body)?.[1];
     const phase = (label: string) => {
       const match = new RegExp(`${label}:\\s*([^|\\n]+)`).exec(
         body.split('Sleep Summary:')[1] ?? '',
@@ -401,13 +402,16 @@ export function parseTrainingLoad(text: string, accountId: string): ImportedHeal
 
 const NO_DATA = /^no\b.*\b(data|found)\b/i;
 
-/** What marks each reply as one this app reads, even on a day without values. */
+/**
+ * What marks each reply as one this app reads, even on a day without values: its labels. A date
+ * heading alone proves nothing, since it survives a change of wording below it.
+ */
 export const MCP_MARKERS = {
-  sleepOverview: /^\s*\d{4}-\d{2}-\d{2}\s*$/m,
-  dailyHealth: /---\s*\d{8}\s*---/,
+  sleepOverview: /Sleep Score:|Main Sleep\b.*:|Naps Total\b.*:|not available yet/,
+  dailyHealth: /Steps:|Average Stress:|Stress:\s*Avg|Sleep Summary:/,
   fitness: /VO2max:|Threshold Pace:/,
   recovery: /Recovery:/,
-  trainingLoad: /^\s*\d{4}-\d{2}-\d{2}\s*$/m,
+  trainingLoad: /Short-Term Load:|Long-Term Load:|Load Ratio:/,
 } as const;
 
 /**

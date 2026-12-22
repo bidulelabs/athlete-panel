@@ -117,7 +117,8 @@ async function candidates(tx: Sql) {
   const items: Candidate[] = [];
   const kept = new Set<string>();
   for (const workout of state.workouts) {
-    if (workout.completion) kept.add(workout.id);
+    // A skipped workout will not be done: the watch must stop offering it.
+    if (workout.completion && workout.completion.status !== 'skipped') kept.add(workout.id);
     if (workout.kind === 'rest' || workout.completion) continue;
     const date = effectiveDate(workout, state.plans);
     if (!date || date < start) continue;
@@ -148,7 +149,7 @@ function readyState(item: Ready, tracked: Tracked | undefined) {
   return { state: 'pending', message: 'Waiting to be sent to COROS' } as const;
 }
 
-/** Workouts sent earlier that COROS must no longer show: deleted, unplanned, or not sendable now. */
+/** Workouts sent earlier that COROS must no longer show: deleted, unplanned, skipped, or not sendable now. */
 const stale = (store: Store, kept: Set<string>) =>
   Object.entries(store.workouts).filter(([id]) => !kept.has(id));
 /** Entries on past days are history: they are forgotten here and left on COROS. */

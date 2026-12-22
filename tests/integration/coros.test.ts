@@ -322,6 +322,19 @@ describe('Sending workouts to COROS', () => {
     ['turned into a rest day', REST],
     ['moved beyond 90 days', { schedule: { kind: 'independent', date: day(200) } }],
     ['no longer sendable', { sport: 'hiking', sportSubgroup: null }],
+    [
+      'skipped',
+      {
+        completion: {
+          status: 'skipped',
+          performedDate: day(0),
+          durationSeconds: null,
+          distanceMeters: null,
+          source: 'manual',
+          activityId: null,
+        },
+      },
+    ],
   ])('removes from COROS a workout %s', async (_case, values) => {
     const calendar = stubCoros();
     await connectTrainingHub();

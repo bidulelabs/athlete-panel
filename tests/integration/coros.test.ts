@@ -3,6 +3,7 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { randomUUID } from 'node:crypto';
+import { workoutSchema } from '@athlete-panel/contracts';
 import { encrypt } from '../../packages/host/src/crypto';
 import type { Job } from '../../packages/host/src/jobs';
 import { loadWorkspace } from '../../instance/services';
@@ -20,6 +21,7 @@ import {
   workoutSettings,
   workoutSync,
 } from '../../plugins/coros/workout-sync';
+import { passwordDigest } from '../../plugins/coros/transport';
 
 beforeAll(async () => {
   await closeDatabase();
@@ -75,7 +77,7 @@ const connectTrainingHub = () =>
       generation: 'g',
       email: 'athlete@example.com',
       region: 'eu',
-      encryptedPassword: encrypt('synthetic'),
+      encryptedPassword: encrypt(passwordDigest('synthetic')),
       earliestDate: '2026-01-01',
       accountId: '1',
       paused: false,
@@ -84,11 +86,124 @@ const connectTrainingHub = () =>
       historyDone: true,
     }),
   );
+const storeWorkouts = (workouts: Record<string, unknown> = {}, orphans: unknown[] = []) =>
+  transaction((tx) => saveSetting(tx, 'corosWorkouts', { enabled: true, workouts, orphans }));
+const day = (offset: number) =>
+  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+/** A trail run on time: the Training Hub sends it, or the MCP when that is all there is. */
+const planWorkout = (id: string, date = day(3), values: Record<string, unknown> = {}) => {
+  const workout = workoutSchema.parse({
+    id,
+    revision: 1,
+    title: 'Easy run',
+    sport: 'running',
+    sportSubgroup: 'trail_running',
+    schedule: { kind: 'independent', date },
+    durationSeconds: 1800,
+    steps: [{ kind: 'work', durationSeconds: 1800 }],
+    ...values,
+  });
+  return connection()`insert into training.records(kind,id,revision,data)
+    values('workout',${id},1,${connection().json(workout as never)})
+    on conflict(kind,id) do update set data=excluded.data`;
+};
+const runningJob = async () => {
+  const id = randomUUID();
+  await connection()`insert into host.jobs(id,plugin_id,kind,status,payload,lease_owner,lease_until)
+    values(${id},'coros','coros-workouts','running','{}','this-worker',now()+interval '1 minute')`;
+  return { id, attempts: 0, lease_owner: 'this-worker', payload: {} } as unknown as Job;
+};
+const jobRow = async (id: string) =>
+  (
+    await connection()<{ status: string; error: string | null }[]>`
+    select status,error from host.jobs where id=${id}`
+  )[0];
 const workoutJobs = async () =>
   (await connection()`select id from host.jobs where plugin_id='coros' and kind='coros-workouts'`)
     .length;
 
+const connectMcp = (tokens: { refreshToken: string | null; expiresAt: number }) =>
+  transaction((tx) =>
+    saveSetting(tx, 'corosSleep', {
+      clientId: 'client',
+      redirectUri: 'http://127.0.0.1:3000/api/coros/oauth',
+      encryptedTokens: encrypt(JSON.stringify({ accessToken: 'synthetic', ...tokens })),
+      pending: null,
+      lastSync: null,
+      lastError: null,
+    }),
+  );
+const connectLiveMcp = () =>
+  connectMcp({ refreshToken: null, expiresAt: Date.now() + 24 * 3600_000 });
+const connectExpiredMcp = () => connectMcp({ refreshToken: null, expiresAt: 0 });
+
+const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+/** A COROS calendar, written through the Training Hub or the MCP. */
+function corosCalendar() {
+  const entries = new Map<string, string>();
+  const mcpCalls: string[] = [];
+  let failing: string | null = null;
+  let last = 0;
+  const hub = (path: string, search: URLSearchParams, body: any) => {
+    if (path === '/account/login') return { accessToken: 'synthetic', userId: 1 };
+    if (path === '/training/schedule/query')
+      return {
+        id: 'calendar',
+        maxIdInPlan: last,
+        entities: [...entries]
+          .filter(([, date]) => date === search.get('startDate'))
+          .map(([idInPlan]) => ({ idInPlan, planProgramId: idInPlan })),
+      };
+    for (const { id, status } of body.versionObjects) {
+      if (status === 3) entries.delete(String(id));
+      else entries.set(String((last = Number(id))), String(body.entities[0].happenDay));
+    }
+    return null;
+  };
+  const mcp = (message: any) => {
+    if (message.method !== 'tools/call') return {};
+    mcpCalls.push(message.params.name);
+    if (message.params.name === 'createScheduledWorkout')
+      entries.set(String(++last), message.params.arguments.date);
+    return { content: [{ type: 'text', text: `idInPlan: ${last}` }] };
+  };
+  const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    if (url.hostname.startsWith('mcp'))
+      return answer({ jsonrpc: '2.0', id: body.id, result: mcp(body) });
+    const remove = body?.versionObjects?.some((entry: { status: number }) => entry.status === 3);
+    if (failing && url.pathname !== '/account/login' && (failing === 'all' || remove))
+      return answer({ result: failing === 'all' ? '1019' : '5000' });
+    return answer({ result: '0000', data: hub(url.pathname, url.searchParams, body) });
+  };
+  return {
+    entries,
+    mcpCalls,
+    fetcher,
+    refuseSession: () => (failing = 'all'),
+    refuseRemovals: () => (failing = 'removals'),
+    dates: () => [...entries.values()].sort(),
+  };
+}
+const compact = (date: string) => date.replaceAll('-', '');
+const realTimeout = globalThis.setTimeout;
+/** Stubs COROS and drops the one-second pacing between its requests. */
+function stubCoros() {
+  const calendar = corosCalendar();
+  vi.stubGlobal('fetch', vi.fn(calendar.fetcher));
+  vi.stubGlobal('setTimeout', ((run: () => void, ms?: number) =>
+    realTimeout(run, ms && ms <= 1000 ? 0 : ms)) as typeof setTimeout);
+  return calendar;
+}
+const push = async () => {
+  const job = await runningJob();
+  await runWorkoutJob(job);
+  return jobRow(job.id);
+};
 describe('Sending workouts to COROS', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('stays off until the owner turns it on', async () => {
     await connectTrainingHub();
     expect((await workoutSync()).enabled).toBe(false);
@@ -115,6 +230,19 @@ describe('Sending workouts to COROS', () => {
     const [row] = await connection()<{ value: { orphans: unknown[] } }[]>`
       select value from host.settings where key='corosWorkouts'`;
     expect(row?.value.orphans).toHaveLength(1);
+  });
+
+  it('sends through the Training Hub when the MCP authorization expired', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await connectExpiredMcp();
+    await storeWorkouts();
+    await planWorkout(randomUUID());
+    expect(await push()).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('expired'),
+    });
+    expect(calendar.dates()).toEqual([compact(day(3))]);
   });
 });
 
@@ -169,20 +297,19 @@ describe('COROS imports of one activity from two sources', () => {
   });
 });
 
-const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 const tokenRequests = vi.fn();
 const corosServer = async (input: string | URL | Request) => {
   const url = String(input instanceof Request ? input.url : input);
   if (url.includes('oauth-protected-resource'))
-    return reply({ authorization_servers: ['https://auth.coros.com'] });
+    return answer({ authorization_servers: ['https://auth.coros.com'] });
   if (url.includes('oauth-authorization-server'))
-    return reply({
+    return answer({
       authorization_endpoint: 'https://auth.coros.com/authorize',
       token_endpoint: 'https://auth.coros.com/token',
       registration_endpoint: 'https://auth.coros.com/register',
     });
   tokenRequests();
-  return reply({ access_token: 'synthetic', refresh_token: 'synthetic', expires_in: 3600 });
+  return answer({ access_token: 'synthetic', refresh_token: 'synthetic', expires_in: 3600 });
 };
 const pendingSleep = (createdAt = Date.now()) =>
   transaction((tx) =>

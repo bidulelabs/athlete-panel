@@ -277,9 +277,16 @@ export async function runWorkoutJob(job: Job) {
   let label = 'Nothing to send';
   let error: string | null = null;
   try {
-    const connections = { token: await sleepAccessToken(), hub: await trainingHubClient() };
     if (!(await getStore(sql())).enabled) label = 'Sending to the watch is off';
-    else if (connections.token || connections.hub) label = await pushAll(job, connections);
+    else {
+      // The two channels sign in separately: an expired MCP must not stop the Training Hub.
+      const token = await sleepAccessToken().catch((caught: unknown) => {
+        error = failureMessage(caught);
+        return null;
+      });
+      const hub = await trainingHubClient();
+      if (token || hub) label = await pushAll(job, { token, hub });
+    }
   } catch (caught) {
     error = failureMessage(caught);
   }
@@ -341,16 +348,28 @@ async function pushAll(job: Job, connections: Connections) {
       sent += 1;
       // Sending first and removing after leaves a duplicate on failure, never a gap.
       if (tracked && !updatedInPlace(tracked, result, item.date))
-        await retire(connections.hub, tracked, store, start);
+        await retire(connections.hub, tracked, store, start).catch((caught: unknown) => {
+          // The new entry is already on COROS: losing track of it would send it again.
+          refusal = caught;
+          connections.hub = null;
+          store.orphans.push({ date: tracked.date!, title: tracked.title });
+        });
       store.workouts[item.workout.id] = {
         ...result,
         date: item.date,
+  let refusal: unknown = null;
         fingerprint: item.fingerprint,
         title: item.workout.title,
         failure: null,
       };
     } catch (caught) {
-      if (rejected(caught)) throw caught;
+      if (rejected(caught)) {
+        // Each channel signs in on its own: the other one still has workouts to send.
+        refusal = caught;
+        if (item.payload.channel === 'hub') connections.hub = null;
+        else connections.token = null;
+        continue;
+      }
       sent += 1;
       store.workouts[item.workout.id] = {
         channel: tracked?.channel ?? item.payload.channel,
@@ -373,3 +392,4 @@ async function pushAll(job: Job, connections: Connections) {
   await save();
   return `${sent} workout(s) processed`;
 }
+  if (refusal) throw refusal;

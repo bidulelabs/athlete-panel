@@ -27,7 +27,11 @@ import { LastNightEntry } from './last-night-entry';
 import { useHealthHistory } from './use-history';
 import './history.css';
 
-const METRICS: Record<string, { label: string; unit: string; format?: (n: number) => string }> = {
+/** `optional`: only some watches measure it, so it stays out of the page until recorded. */
+const METRICS: Record<
+  string,
+  { label: string; unit: string; format?: (n: number) => string; optional?: true }
+> = {
   sleepDurationSeconds: { label: 'Sleep duration', unit: '', format: duration },
   sleepDeepSeconds: { label: 'Deep sleep', unit: '', format: duration },
   sleepLightSeconds: { label: 'Light sleep', unit: '', format: duration },
@@ -37,13 +41,18 @@ const METRICS: Record<string, { label: string; unit: string; format?: (n: number
   bodyBattery: { label: 'Body Battery', unit: '/ 100' },
   steps: { label: 'Daily steps', unit: 'steps' },
   stress: { label: 'Stress', unit: '/ 100' },
-  recoveryPercent: { label: 'Recovery', unit: '%' },
-  vo2max: { label: 'VO2max', unit: 'ml/kg/min' },
-  thresholdHeartRateBpm: { label: 'Threshold heart rate', unit: 'bpm' },
-  thresholdPaceSecondsPerKilometer: { label: 'Threshold pace', unit: '/km', format: pace },
-  trainingLoadAcute: { label: 'Short-term training load', unit: '' },
-  trainingLoadChronic: { label: 'Long-term training load', unit: '' },
-  trainingLoadRatioPercent: { label: 'Training load ratio', unit: '%' },
+  recoveryPercent: { label: 'Recovery', unit: '%', optional: true },
+  vo2max: { label: 'VO2max', unit: 'ml/kg/min', optional: true },
+  thresholdHeartRateBpm: { label: 'Threshold heart rate', unit: 'bpm', optional: true },
+  thresholdPaceSecondsPerKilometer: {
+    label: 'Threshold pace',
+    unit: '/km',
+    format: pace,
+    optional: true,
+  },
+  trainingLoadAcute: { label: 'Short-term training load', unit: '', optional: true },
+  trainingLoadChronic: { label: 'Long-term training load', unit: '', optional: true },
+  trainingLoadRatioPercent: { label: 'Training load ratio', unit: '%', optional: true },
 };
 
 function pace(seconds: number) {
@@ -77,6 +86,9 @@ export default function HealthPage({ data }: PluginPageProps) {
         ? METRICS[id]!.format!(value)
         : `${Math.round(value).toLocaleString('en-GB')} ${METRICS[id]?.unit ?? ''}`;
   const selected = METRICS[metric]!;
+  const shownMetrics = Object.entries(METRICS).filter(
+    ([id, { optional }]) => !optional || id === metric || latest(id),
+  );
   return (
     <>
       <div className="health-page-header">
@@ -136,7 +148,7 @@ export default function HealthPage({ data }: PluginPageProps) {
                   value={metric}
                   onChange={(event) => setMetric(event.target.value)}
                 >
-                  {Object.entries(METRICS).map(([id, metadata]) => (
+                  {shownMetrics.map(([id, metadata]) => (
                     <option value={id} key={id}>
                       {metadata.label}
                     </option>
@@ -195,7 +207,7 @@ export default function HealthPage({ data }: PluginPageProps) {
             </details>
           </section>
           <div className="health-metrics">
-            {Object.entries(METRICS)
+            {shownMetrics
               .filter(([id]) => !id.startsWith('sleep') || id === 'sleepScore')
               .map(([id, metadata]) => {
                 const record = latest(id);

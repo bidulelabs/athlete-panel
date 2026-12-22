@@ -27,6 +27,9 @@ export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'coros/disconnect',
   'coros/sleep-authorize',
   'coros/sleep-disconnect',
+  'coros/push-workouts',
+  'coros/workout-settings',
+  'coros/apply-profile',
   'agent-bridge/grant',
   'agent-bridge/decision-visibility',
 ]);

@@ -2027,7 +2027,8 @@ export const storedAgentCommandsSchema = z
   .array(storedAgentCommandSchema)
   .min(1)
   .max(AGENT_COMMAND_LIMIT);
-export const agentProposalCommandsSchema = z
+// Only the submission envelope can authorize cleanup without commands.
+export const submissionCommandList = z
   .array(
     z.discriminatedUnion('action', [
       ...agentCommandSchema.options,
@@ -2035,11 +2036,11 @@ export const agentProposalCommandsSchema = z
       raceLinkCommandSchema,
     ]),
   )
-  .min(1)
   .max(
     AGENT_COMMAND_LIMIT,
     'A proposal supports at most 1,500 commands. Reduce its size without silently shortening the requested program.',
   );
+export const agentProposalCommandsSchema = submissionCommandList.min(1);
 export const storedAgentProposalCommandsSchema = z
   .array(
     z.discriminatedUnion('action', [
@@ -2327,6 +2328,7 @@ export const planningScopeSchema = z
     // Absent on every existing grant. An empty selection permits uploads only.
     workoutFiles: z
       .object({
+        manage: z.literal(true).optional(),
         shared: z
           .array(z.object({ id: z.uuid(), revision: z.number().int().positive() }).strict())
           .max(24)
@@ -2349,6 +2351,12 @@ export const planningScopeSchema = z
   .strict()
   .superRefine((scope, ctx) => {
     orderedDates(scope, ctx);
+    if (scope.workoutFiles?.manage && (scope.logOnly || !scope.workoutFiles.shared.length))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['workoutFiles', 'manage'],
+        message: 'File management requires selected files and general planning access.',
+      });
     if (scope.logOnly) {
       if (scope.to === null)
         ctx.addIssue({
@@ -2621,7 +2629,7 @@ export function describeAgentAccess(
           `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
           ...(planning.workoutFiles
             ? [
-                `Workout file proposals permitted. Shared library files: ${planning.workoutFiles.shared.length}. Only their metadata is shared.`,
+                `Workout file proposals permitted. Shared library files: ${planning.workoutFiles.shared.length}. ${planning.workoutFiles.manage ? 'Shares metadata and approved attachment locations. May propose replacements, detaching and confirmed deletion of unused selected files.' : 'Only their metadata is shared.'}`,
               ]
             : []),
           `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)' : 'not shared, and none can be proposed'}.`,

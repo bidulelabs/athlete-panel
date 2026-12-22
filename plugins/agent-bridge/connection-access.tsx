@@ -135,6 +135,7 @@ export function ConnectionAccess({
   const [special, setSpecial] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
   const [files, setFiles] = useState<LibraryFile[]>([]);
+  const [manageFiles, setManageFiles] = useState(false);
   const [rights, setRights] = useState(() => recommendedPermissions(profile, publicDemo));
   const injuryPeriod = (preset: AssistantProfile) =>
     preset === 'Full coaching' ? { from: yearBeforeInclusive(today), to: today } : undefined;
@@ -165,6 +166,7 @@ export function ConnectionAccess({
     setRoutes(false);
     setRights(recommendedPermissions(next, publicDemo));
     setFiles([]);
+    setManageFiles(false);
     setSelected(Object.keys(categories) as Category[]);
     setRaceIds(defaultRaces(next));
     setInjuries(injuryPeriod(next));
@@ -173,7 +175,10 @@ export function ConnectionAccess({
   const fileAccess = !publicDemo && (
     <FileAccess
       files={rights.workoutFiles ? files : undefined}
+      manage={!special && manageFiles}
+      onManage={special ? undefined : setManageFiles}
       onChange={(selection) => {
+        if (!selection?.length) setManageFiles(false);
         setFiles(selection ?? []);
         setRights({ ...rights, workoutFiles: !!selection });
       }}
@@ -188,6 +193,7 @@ export function ConnectionAccess({
     weekStartsOn,
     today,
     injuries,
+    manageFiles: !special && manageFiles,
     sharedFiles: files.map(({ id, revision }) => ({ id, revision })),
     logOnly: special ? requestedLog?.action : undefined,
     races: { raceIds: chosenRaces.map((race) => race.id) },
@@ -638,6 +644,8 @@ export function ConnectionAccess({
             {p.workoutFiles.shared.length
               ? `${p.workoutFiles.shared.length} library ${p.workoutFiles.shared.length === 1 ? 'file' : 'files'} shared for linking.`
               : 'No library files shared.'}
+            {p.workoutFiles.manage &&
+              ' Can propose replacement, detaching and deletion of unused selected files.'}
           </p>
         )}
         {profile === 'Full coaching' && racesToPrepare.length > 0 && !p?.raceIds && (

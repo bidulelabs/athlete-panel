@@ -10,7 +10,7 @@ import { checkSetupDialog, cli, standaloneAgent } from '../support/agent-cli';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
 const password = process.env.E2E_PASSWORD;
@@ -90,6 +90,112 @@ async function proposeCircuit(
   return JSON.parse(await agent.success('propose', ...args)).id;
 }
 
+async function replaceCircuit(
+  agent: Awaited<ReturnType<typeof standaloneAgent>>,
+  page: Page,
+  image: { id: string },
+  id: string,
+  label: string,
+  screen: string,
+) {
+  const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+  const region = dialog.getByRole('region', { name: 'Proposed workout files' });
+  const context = JSON.parse(await agent.success('context'));
+  const [link] = context.sharedWorkoutFileLinks;
+  expect(link).toMatchObject({ workoutId: id, fileId: image.id });
+  const swap = {
+    contextDigest: context.contextDigest,
+    summary: 'Replace ' + label,
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.update',
+        id,
+        expectedRevision: 1,
+        values: { title: 'Lower body strength' },
+      },
+    ],
+    attachments: [
+      {
+        workoutId: id,
+        exerciseId: link.exerciseId,
+        usage: link.usage,
+        upload: 'circuit.pdf',
+        replacesFileId: image.id,
+      },
+    ],
+    deleteUnusedFileIds: [image.id],
+  };
+  await writeFile(join(agent.home, 'proposal.json'), JSON.stringify(swap));
+  const args = ['--file', 'proposal.json', '--attach', 'circuit.pdf'];
+  await agent.success('propose', '--check', ...args);
+  await agent.success('propose', ...args);
+  await page.goto('/agent');
+  await page
+    .locator('.proposal-row')
+    .filter({ hasText: swap.summary })
+    .getByRole('button', { name: /^Review / })
+    .click();
+  await expect(region).toContainText('Preparation · Squat');
+  await expect(region.getByRole('button', { name: 'Preview circuit.pdf' })).toBeVisible();
+  await expect(region.getByRole('button', { name: 'Preview Squat.png' })).toBeVisible();
+  const deletion = dialog.getByRole('checkbox', { name: 'Permanently delete Squat.png' });
+  await expect(deletion).not.toBeChecked();
+  await expect(dialog).toContainText('0 remaining uses');
+  await deletion.scrollIntoViewIfNeeded();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({
+    path: '.runtime/agentfiles/replace-' + screen + '.png',
+    scale: 'css',
+  });
+  await region.getByRole('checkbox', { name: 'I approve these attachment changes.' }).check();
+  await dialog.getByRole('checkbox', { name: /I have reviewed the changes/ }).check();
+  const replacing = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
+  await dialog.getByRole('button', { name: 'Apply selected changes' }).click();
+  const replaced = await replacing;
+  expect(replaced.ok(), await replaced.text()).toBe(true);
+  return (await replaced.json()).id as string;
+}
+
+async function deleteUnusedImage(
+  agent: Awaited<ReturnType<typeof standaloneAgent>>,
+  page: Page,
+  image: { id: string },
+  label: string,
+) {
+  const context = JSON.parse(await agent.success('context'));
+  expect(context.sharedWorkoutFiles).toContainEqual(image);
+  const proposal = {
+    contextDigest: context.contextDigest,
+    commands: [],
+    deleteUnusedFileIds: [image.id],
+    idempotencyKey: randomUUID(),
+    summary: 'Clean up ' + label,
+  };
+  await writeFile(join(agent.home, 'proposal.json'), JSON.stringify(proposal));
+  await agent.success('propose', '--check', '--file', 'proposal.json');
+  await agent.success('propose', '--file', 'proposal.json');
+  await page.goto('/agent');
+  await page
+    .locator('.proposal-row')
+    .filter({ hasText: proposal.summary })
+    .getByRole('button', { name: /^Review / })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+  const approve = dialog.getByRole('checkbox', { name: /I have reviewed the changes/ });
+  const apply = dialog.getByRole('button', { name: 'Apply selected changes' });
+  await approve.check();
+  await expect(apply).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Permanently delete Squat.png' }).check();
+  await expect(approve).not.toBeChecked();
+  await approve.check();
+  await apply.click();
+  const result = page.getByRole('region', { name: 'Proposal result' });
+  await expect(result).toContainText('Permanently deleted 1 file.');
+  await expect(result.getByRole('button', { name: /Undo/ })).toHaveCount(0);
+  expect(JSON.parse(await agent.success('context')).sharedWorkoutFiles).toEqual([]);
+}
+
 for (const theme of ['light', 'dark']) {
   test(
     'agent proposes a new PDF and a selected workout image in ' + theme,
@@ -105,6 +211,7 @@ for (const theme of ['light', 'dark']) {
         page.request.post('/api/plugins/' + op, { headers: origin, data });
       const cleanup = [image];
       let changeId: string | undefined;
+      let swapId: string | undefined;
       let proposalId: string | undefined;
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
@@ -122,12 +229,17 @@ for (const theme of ['light', 'dark']) {
           .first()
           .getByRole('button', { name: 'Attach' })
           .click();
+        const manage = page.getByRole('checkbox', { name: 'Allow management of selected files' });
+        await expect(manage).not.toBeChecked();
+        await manage.check();
         await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
           '1 library',
         );
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
         await expect(
-          page.getByText('Workout file proposals · 1 selected library file', { exact: true }),
+          page.getByText(
+            /Workout file proposals · 1 selected library file · Can propose replacement/,
+          ),
         ).toBeVisible();
         expect(await pairing.done, pairing.output()).toBe(0);
         proposalId = await proposeCircuit(agent, image, id, label);
@@ -164,9 +276,31 @@ for (const theme of ['light', 'dark']) {
         ).json();
         expect(links).toHaveLength(2);
         cleanup.push(links.find((l: { exerciseId: string | null }) => !l.exerciseId).file);
+        swapId = await replaceCircuit(
+          agent,
+          page,
+          image,
+          id,
+          label,
+          info.project.name + '-' + theme,
+        );
+        const after = await (
+          await post('training/workout-files', { workoutIds: [id], preparationOnly: false })
+        ).json();
+        expect(after).toHaveLength(2);
+        cleanup.push(after.find((l: { exerciseId: string | null }) => l.exerciseId).file);
+        expect(cleanup.at(-1).name).toBe('circuit.pdf');
+        expect(JSON.parse(await agent.success('context')).sharedWorkoutFiles).toContainEqual(image);
+        await deleteUnusedImage(agent, page, image, label);
+        cleanup.shift();
       } finally {
         if (pairing.child.exitCode === null) pairing.child.kill('SIGTERM');
-        if (changeId)
+        if (swapId)
+          await post('training/mutate', {
+            commands: [{ action: 'workout.delete', id, expectedRevision: 2 }],
+            idempotencyKey: randomUUID(),
+          });
+        else if (changeId)
           await post('agent-bridge/undo', { id: changeId, idempotencyKey: randomUUID() });
         else if (proposalId) await post('agent-bridge/reject', { id: proposalId });
         if (pairing.child.exitCode === 0) await agent.success('disconnect');

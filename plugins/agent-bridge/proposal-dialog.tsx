@@ -28,7 +28,7 @@ import {
 } from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
-import { ProposedFiles } from './workout-files';
+import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
 import { RaceScenarioOutcomes } from './proposal-race-scenarios';
 import { changeAction, describeTypes } from './proposal-presentation';
@@ -38,6 +38,7 @@ export type ProposalReceipt = {
   from?: string;
   count: number;
   undoable: boolean;
+  deletedFiles?: number;
 };
 export function ProposalLoader({
   id,
@@ -112,6 +113,7 @@ export function ProposalDialog({
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
+  const [fileDeletes, setFileDeletes] = useState<string[]>([]);
   const [filesConfirmed, setFilesConfirmed] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [idempotencyKey] = useState(requestId);
@@ -165,7 +167,7 @@ export function ProposalDialog({
   const pending = proposal.status === 'pending';
   const raceEffortCount =
     review?.raceEffortOutcomes?.reduce((total, outcome) => total + outcome.efforts.length, 0) ?? 0;
-  const changeCount = proposal.changes.length + raceEffortCount;
+  const changeCount = proposal.changes.length + raceEffortCount + fileDeletes.length;
   const displayChanges = useMemo(() => {
     const ready = new Set(review?.readyForZwift);
     return withPlanScheduleDates(proposal.changes).map((change) =>
@@ -186,6 +188,7 @@ export function ProposalDialog({
     setAcknowledged(false);
     setReview(null);
     setFilesConfirmed(false);
+    setFileDeletes([]);
     setReviewError(null);
     if (!pending) return;
     void (async () => {
@@ -307,6 +310,16 @@ export function ProposalDialog({
             attachments={review.attachments}
             confirmed={filesConfirmed}
             onConfirm={setFilesConfirmed}
+          />
+        )}
+        {!!review?.fileDeletes?.length && (
+          <ProposedFileDeletes
+            files={review.fileDeletes}
+            selected={fileDeletes}
+            onChange={(ids) => {
+              setFileDeletes(ids);
+              setAcknowledged(false);
+            }}
           />
         )}
         {!!review?.raceScenarioOutcomes?.length && (
@@ -500,11 +513,13 @@ export function ProposalDialog({
               checked={acknowledged}
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            {review?.applicability === 'review-required'
-              ? 'I have reviewed the changed context and still want to apply these exact edits.'
-              : proposal.changes[0]?.entity === 'raceLink'
-                ? 'I have reviewed the recording and route changes and want to apply them.'
-                : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+            {review?.fileDeletes?.length
+              ? 'I have reviewed the changes and any files selected for deletion.'
+              : review?.applicability === 'review-required'
+                ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                : proposal.changes[0]?.entity === 'raceLink'
+                  ? 'I have reviewed the recording and route changes and want to apply them.'
+                  : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -533,6 +548,7 @@ export function ProposalDialog({
                 disabled={
                   action.busy ||
                   !acknowledged ||
+                  changeCount === 0 ||
                   (!!review?.attachments?.length && !filesConfirmed) ||
                   !canApply ||
                   deletions.some((i) => !confirmed.includes(i.id))
@@ -548,6 +564,7 @@ export function ProposalDialog({
                         ...(review?.attachments?.length && filesConfirmed
                           ? { confirmedWorkoutFiles: true as const }
                           : {}),
+                        ...(fileDeletes.length ? { confirmedFileDeletes: fileDeletes } : {}),
                         ...(confirmed.length ? { confirmedInjuryDeletes: confirmed } : {}),
                         ...(review?.currentContextDigest
                           ? { reviewedContextDigest: review.currentContextDigest }
@@ -558,10 +575,13 @@ export function ProposalDialog({
                         summary:
                           raceEffortCount > 0
                             ? `${raceEffortCount} past effort${raceEffortCount === 1 ? '' : 's'}`
-                            : describeTypes(proposal.changes),
+                            : !proposal.changes.length && fileDeletes.length
+                              ? 'File cleanup'
+                              : describeTypes(proposal.changes),
                         from: overview.from,
                         count: changeCount,
-                        undoable: raceEffortCount === 0,
+                        undoable: raceEffortCount === 0 && !fileDeletes.length,
+                        deletedFiles: fileDeletes.length,
                       });
                       return result;
                     } catch (error) {
@@ -576,9 +596,11 @@ export function ProposalDialog({
                 <CheckCircle2 size={16} />
                 {action.busy
                   ? 'Applying…'
-                  : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
-                    ? 'Apply change'
-                    : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
+                  : review?.fileDeletes?.length
+                    ? 'Apply selected changes'
+                    : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
+                      ? 'Apply change'
+                      : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
               </Button>
             </>
           ) : (

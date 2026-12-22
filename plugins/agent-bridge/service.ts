@@ -8,6 +8,7 @@ import {
 } from './demo';
 import {
   acceptUploads,
+  sharedFileContext,
   clearInactiveFiles,
   fileEdits,
   inspectUploads,
@@ -18,7 +19,7 @@ import {
   type ProposalUpload,
   type UploadInspection,
 } from './proposal-files';
-import { markFileChanges, selectedFiles } from '../training/public/server';
+import { markFileChanges, deleteUnusedOriginal } from '../training/public/server';
 import { withMemory } from './coaching-memory';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
@@ -46,7 +47,7 @@ import {
   proposalDetailsSchema,
   proposalExpiresAt,
   raceEffortProposalActor,
-  storedAgentProposalCommandsSchema,
+  fileCleanupActor,
 } from '../../packages/contracts/src';
 import {
   connection,
@@ -90,7 +91,7 @@ import {
   assertKnownProducts,
   assertBounded,
 } from './proposal-validation';
-import { evaluateProposal, reviewProposal } from './proposal-review';
+import { evaluateProposal, reviewProposal, storedProposalCommands } from './proposal-review';
 import { readDraftedScenarioOutcomes, withStoredRaceScenarios } from './race-scenario-drafts';
 
 export async function createGrant(body: unknown) {
@@ -205,9 +206,7 @@ export async function contextForToken(token: string) {
         raceMatching: matchCapabilities(access),
       },
       scope,
-      ...(scope.workoutFiles
-        ? { sharedWorkoutFiles: await selectedFiles(tx, scope.workoutFiles.shared) }
-        : {}),
+      ...(await sharedFileContext(tx, scope, state)),
       context: {
         ...base,
         ...shared,
@@ -295,6 +294,7 @@ async function simulateProposal(
     !links.length ||
       (links.length === input.commands.length &&
         !input.attachments &&
+        !input.deleteUnusedFileIds &&
         !input.coachingDecision &&
         !input.requirements),
     'mixed_race_links',
@@ -326,7 +326,8 @@ async function simulateProposal(
   const before = await loadWorkspace(tx, planningSelection(scope)),
     { context } = await withMemory(tx, scope, boundedContext(before, scope));
   assert(
-    raceEffortCommands.length === 0 || trainingCommands.length === 0,
+    raceEffortCommands.length === 0 ||
+      (trainingCommands.length === 0 && !input.deleteUnusedFileIds),
     'mixed_race_efforts',
     'A proposal with past efforts holds nothing else. Propose the efforts first, then read the context again and propose the rest.',
   );
@@ -382,8 +383,10 @@ async function simulateProposal(
       409,
     );
   }
+  const workoutCopies = new Map<string, string>();
   const result = commands.length
     ? applyCommandsWithoutNamingOtherPhases(before, commands, {
+        workoutCopies,
         actor: 'agent',
         preserveUnreportedEquipment: scope.allowWorkoutLogs === true,
       })
@@ -446,7 +449,16 @@ async function simulateProposal(
         );
       }
     }
-  const prepared = await prepareFiles(tx, scope, grantId, input.attachments, uploads);
+  const prepared = await prepareFiles(
+    tx,
+    scope,
+    grantId,
+    before,
+    { changes: result.changes, workoutCopies },
+    input.attachments,
+    uploads,
+    input.deleteUnusedFileIds,
+  );
   markFileChanges(before, result.changes, commands, fileEdits(prepared?.files));
   assertBounded(result.changes, before, result.state, scope, commands);
   await validateZwiftRequirements(input.requirements, commands, result.state, {
@@ -618,7 +630,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         tx,
         proposal.id,
         workoutFiles,
-        input.confirmedWorkoutFiles === true &&
+        (!workoutFiles?.links.length || input.confirmedWorkoutFiles === true) &&
           input.reviewedContextDigest === review.currentContextDigest,
       );
       const deleted = result.changes.filter((c) => c.entity === 'injury' && c.before && !c.after);
@@ -630,7 +642,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         400,
       );
       const { raceEffortCommands, links } = splitRaceEffortCommands(
-        storedAgentProposalCommandsSchema.parse(proposal.commands),
+        storedProposalCommands(proposal),
       );
       if (links.length) {
         assert(
@@ -648,15 +660,34 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
           grantScopeSchema.parse(proposal.scope),
           tx,
         );
+      const confirmedFiles = input.confirmedFileDeletes ?? [];
+      const toDelete = review.fileDeletes?.filter((f) => confirmedFiles.includes(f.id)) ?? [];
+      assert(
+        toDelete.length === confirmedFiles.length &&
+          (!review.fileDeletes?.length || result.changes.length || toDelete.length),
+        'confirmation_required',
+        'Choose the files to permanently delete.',
+        400,
+      );
       const id = await persistAndAudit(
         tx,
         result.changes,
         proposal.summary,
-        raceEffortCommands.length > 0 ? raceEffortProposalActor : 'agent',
+        toDelete.length
+          ? fileCleanupActor
+          : raceEffortCommands.length > 0
+            ? raceEffortProposalActor
+            : 'agent',
         { workoutCopies, fileEdits: fileEdits(workoutFiles) },
       );
+      for (const file of toDelete) await deleteUnusedOriginal(tx, file);
       await checkRetainedDemoWorkspace(tx);
-      const output = { id, proposalId: proposal.id, changes: result.changes };
+      const output = {
+        id,
+        proposalId: proposal.id,
+        changes: result.changes,
+        ...(confirmedFiles.length ? { deletedFileIds: confirmedFiles } : {}),
+      };
       await supersede(tx, proposal);
       const applied =
         await tx`update host.proposals set status='applied',decided_at=statement_timestamp(),result=${tx.json(output as never)}

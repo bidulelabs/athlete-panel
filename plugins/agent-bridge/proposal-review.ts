@@ -108,6 +108,15 @@ function contextChanges(
 }
 
 /** Both owner review and application evaluate the same immutable proposal under the domain lock. */
+// Standalone lists remain nonempty. Only a validated cleanup proposal may omit edits.
+export function storedProposalCommands(proposal: { commands: unknown; context: unknown }) {
+  if (Array.isArray(proposal.commands) && !proposal.commands.length) {
+    const context = proposalContextSchema.parse(proposal.context);
+    if ('workoutFiles' in context && context.workoutFiles?.deleteUnusedFileIds?.length) return [];
+  }
+  return storedAgentProposalCommandsSchema.parse(proposal.commands);
+}
+
 export async function evaluateProposal(
   tx: Transaction,
   input: { id: string; digest: string },
@@ -158,7 +167,7 @@ export async function evaluateProposal(
     trainingCommands: commands,
     raceEffortCommands,
     links,
-  } = splitRaceEffortCommands(storedAgentProposalCommandsSchema.parse(proposal.commands));
+  } = splitRaceEffortCommands(storedProposalCommands(proposal));
   const changes = entityChangeSchema.array().parse(proposal.changes);
   if (links.length) {
     const context = raceLinkContextSchema.parse(proposal.context);
@@ -264,12 +273,16 @@ export async function evaluateProposal(
     markFileChanges(before, result.changes, commands, fileEdits(workoutFiles));
     assertBounded(result.changes, before, result.state, context.scope, commands);
     if (workoutFiles)
-      review.attachments = await reviewFiles(
-        tx,
-        proposal.id,
-        context.scope,
-        workoutFiles,
-        result.changes,
+      Object.assign(
+        review,
+        await reviewFiles(
+          tx,
+          proposal.id,
+          context.scope,
+          workoutFiles,
+          { changes: result.changes, workoutCopies },
+          before,
+        ),
       );
     assert(
       canonical(result.changes) === canonical(changes),

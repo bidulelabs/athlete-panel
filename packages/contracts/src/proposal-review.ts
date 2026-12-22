@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   coachingDecisionSchema,
-  agentProposalCommandsSchema,
+  submissionCommandList,
   agentScopeSchema,
   dateSchema,
   idSchema,
@@ -55,16 +55,29 @@ const uploadName = z
   .min(1)
   .max(255)
   .refine((name) => !/[\p{Cc}/\\]/u.test(name), 'Use a filename without a path.');
+const cleanupIds = z
+  .array(z.uuid())
+  .min(1)
+  .max(24)
+  .refine((ids) => new Set(ids).size === ids.length, 'Choose each file once.');
+const replace = { replacesFileId: z.uuid().optional() };
 export const proposedAttachmentSchema = z.union([
-  fileTargetSchema.extend({ fileId: z.uuid() }),
-  fileTargetSchema.extend({ upload: uploadName }),
+  fileTargetSchema.extend({ fileId: z.uuid(), remove: z.literal(true) }),
+  fileTargetSchema.extend({ fileId: z.uuid(), ...replace }),
+  fileTargetSchema.extend({ upload: uploadName, ...replace }),
 ]);
 const proposalFilesSchema = z
   .object({
     links: z
-      .array(fileTargetSchema.extend({ fileId: z.uuid() }))
-      .min(1)
+      .array(
+        fileTargetSchema.extend({
+          fileId: z.uuid(),
+          remove: z.literal(true).optional(),
+          ...replace,
+        }),
+      )
       .max(100),
+    deleteUnusedFileIds: cleanupIds.optional(),
     uploads: z
       .array(
         libraryFileSchema
@@ -78,7 +91,8 @@ export type ProposalFiles = z.infer<typeof proposalFilesSchema>;
 export const proposalSubmissionSchema = z
   .object({
     coachingDecision: coachingDecisionSchema.optional(),
-    commands: agentProposalCommandsSchema,
+    commands: submissionCommandList,
+    deleteUnusedFileIds: cleanupIds.optional(),
     attachments: z.array(proposedAttachmentSchema).min(1).max(100).optional(),
     summary: z.string().min(1).max(500),
     title: z.string().trim().min(1).max(100).optional(),
@@ -92,7 +106,11 @@ export const proposalSubmissionSchema = z
     idempotencyKey: z.uuid(),
     requirements: proposalRequirementsSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (b) => b.commands.length > 0 || !!b.deleteUnusedFileIds?.length,
+    'Supply workout commands or selected files to delete.',
+  );
 const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().length(64) }).strict();
 export const proposalContextSchema = z.union([
   z
@@ -128,6 +146,7 @@ export const proposalReviewRequestSchema = proposalReviewInputSchema
 export const proposalApplyInputSchema = proposalReviewInputSchema
   .extend({
     idempotencyKey: z.uuid(),
+    confirmedFileDeletes: cleanupIds.optional(),
     confirmedWorkoutFiles: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
     reviewedContextDigest: z.string().length(64).optional(),
@@ -234,10 +253,15 @@ export const proposalReviewSchema = z.object({
   contextChanges: z.array(contextChangeSchema),
   plannedLoad: plannedLoadSchema.optional(),
   readyForZwift: z.array(z.uuid()).optional(),
+  fileDeletes: z
+    .array(libraryFileSchema.extend({ remainingUses: z.number().int().nonnegative() }))
+    .optional(),
   attachments: z
     .array(
       attachmentSchema.extend({
         source: z.enum(['upload', 'library']),
+        previous: libraryFileSchema.optional(),
+        remove: z.literal(true).optional(),
         workoutTitle: z.string(),
         workoutDate: dateSchema.nullable(),
         exerciseNumber: z.number().int().positive().nullable(),

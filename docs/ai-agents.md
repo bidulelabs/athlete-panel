@@ -125,6 +125,10 @@ On a private instance, **Allow PDF and image proposals** starts on for **Full co
 
 For example, ask your agent to propose a strength workout with a new circuit PDF and the selected image of a squat. It can use the names, types, sizes and IDs of selected files. It cannot fetch the contents. In **Agent workspace**, open the proposal, select a thumbnail or PDF to preview it and check the destination. Confirm the files and the edits, then apply. Rejecting a proposal discards the pending uploads. Archiving a shared file withdraws it from that connection, even after restoration.
 
+To replace or remove a file, start a general planning connection, choose the original and check **Allow management of selected files**. Select the replacement too if it already exists in your library. The assistant can see where those files are attached within the approved dates. Ask it to replace a guide on one workout or detach a specific exercise image. In **Agent workspace**, check both previews and the destination. Other workouts keep their copies.
+
+**Delete unused originals** is optional. Leave the boxes empty to keep the files. If you permanently delete even one file, you cannot undo that proposal. To keep the option to restore a file, archive it later under **Training plans → File library**. A file still used anywhere, including on an undated plan, cannot be deleted.
+
 For CLI use, include `attachments` alongside the commands. Replace labels in angle brackets with IDs from this workout, its exercises and the current `sharedWorkoutFiles` list.
 
 ```json

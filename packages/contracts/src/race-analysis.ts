@@ -20,7 +20,6 @@ export const raceFileLimit = 10 * 1024 * 1024;
 export const referenceLimit = 20;
 export const raceCopyActor = 'race-copy';
 export const raceEffortProposalActor = 'agent-race-efforts';
-export const actorsWithoutUndo: readonly string[] = [raceCopyActor, raceEffortProposalActor];
 export const racePointLimit = 100000;
 export const courseWaypointLimit = 500;
 const meters = z.number().finite().nonnegative();

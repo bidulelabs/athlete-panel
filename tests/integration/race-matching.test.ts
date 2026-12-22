@@ -353,6 +353,15 @@ describe('race recording links', () => {
     expect((await loadWorkspace()).raceLinks.map((l) => l.eventId)).toEqual([first]);
     expect(provider).toHaveBeenCalledOnce();
   });
+  it('refuses to mix a race recording proposal with workout file cleanup', async () => {
+    const { token } = await authorize();
+    const [row] = (await raceMatchesForToken(token)).races;
+    const input = { ...(await draft(token, [row!])), deleteUnusedFileIds: [randomUUID()] };
+    await expect(preflightProposal(token, input)).rejects.toMatchObject({
+      code: 'mixed_race_links',
+    });
+    await expect(submitProposal(token, input)).rejects.toMatchObject({ code: 'mixed_race_links' });
+  });
   it('blocks stale submissions and preserves a saved course when explicitly used as a recording', async () => {
     await upload(
       { name: 'old-watch.gpx', bytes: Buffer.from(track) },

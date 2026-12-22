@@ -161,17 +161,27 @@ async function mcpConnected(tx: Sql) {
 
 const hubConnected = async (tx: Sql) => !!(await getConfiguration(tx));
 const anyConnected = async (tx: Sql) => (await mcpConnected(tx)) || (await hubConnected(tx));
+/** Pausing COROS stops the MCP too: sending Training Hub entries through it would double them. */
+const isPaused = async (tx: Sql) => !!(await getConfiguration(tx))?.paused;
+const canSend = async (tx: Sql) => (await anyConnected(tx)) && !(await isPaused(tx));
 
 /** Per workout state shown by the calendar badge. */
 export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
-  const [{ items, start }, store, mcp, hub] = [
-    await candidates(tx),
+  const [store, mcp, hub, paused] = [
     await getStore(tx),
     await mcpConnected(tx),
     await hubConnected(tx),
+    await isPaused(tx),
   ];
+  const connected = mcp || hub;
+  const start = await today(tx);
+  const orphans = store.orphans.filter((orphan) => orphan.date >= start);
   const workouts: CorosWorkoutSync['workouts'] = {};
-  for (const item of store.enabled ? items : []) {
+  // Every calendar page asks: without COROS, reading the whole workspace is wasted work.
+  if (!store.enabled || !connected)
+    return corosWorkoutSyncSchema.parse({ connected, enabled: store.enabled, workouts, orphans });
+  const { items } = await candidates(tx);
+  for (const item of items) {
     if (item.state !== 'ready') {
       // Blocked workouts belong on the watch: they show as not there yet.
       const state = item.state === 'blocked' ? 'pending' : item.state;
@@ -179,24 +189,22 @@ export async function workoutSync(tx: Sql = sql()): Promise<CorosWorkoutSync> {
       continue;
     }
     const state = readyState(item, store.workouts[item.workout.id]);
+    if (paused && state.state === 'pending') {
+      workouts[item.workout.id] = { state: 'pending', message: 'Sent once COROS sync resumes' };
+      continue;
+    }
     workouts[item.workout.id] =
       !mcp && item.payload.channel === 'mcp' && state.state === 'pending'
         ? { state: 'pending', message: 'Connect the COROS MCP (sleep and workouts) to send it' }
         : state;
   }
-  return corosWorkoutSyncSchema.parse({
-    connected: mcp || hub,
-    enabled: store.enabled,
-    workouts,
-    orphans: store.orphans.filter((orphan) => orphan.date >= start),
-  });
+  return corosWorkoutSyncSchema.parse({ connected, enabled: store.enabled, workouts, orphans });
 }
 
 /** Owner request to send now instead of waiting for the next worker tick. */
 export async function pushWorkouts() {
   await transaction(async (tx) => {
-    if ((await getStore(tx)).enabled && (await anyConnected(tx)))
-      await enqueue(tx, PLUGIN, JOB, {}, 20);
+    if ((await getStore(tx)).enabled && (await canSend(tx))) await enqueue(tx, PLUGIN, JOB, {}, 20);
   });
   return workoutSync();
 }
@@ -206,7 +214,7 @@ export async function workoutSettings(body: unknown) {
   const { enabled } = operationContracts.coros['workout-settings'].input.parse(body);
   await transaction(async (tx) => {
     await saveSetting(tx, 'corosWorkouts', { ...(await getStore(tx)), enabled });
-    if (enabled && (await anyConnected(tx))) await enqueue(tx, PLUGIN, JOB, {}, 20);
+    if (enabled && (await canSend(tx))) await enqueue(tx, PLUGIN, JOB, {}, 20);
   });
   return workoutSync();
 }
@@ -217,7 +225,7 @@ export async function scheduleWorkoutPush() {
   if (Date.now() - lastCheck < CHECK_INTERVAL_MS) return;
   lastCheck = Date.now();
   const tx = sql();
-  if (!(await anyConnected(tx))) return;
+  if (!(await canSend(tx))) return;
   const store = await getStore(tx);
   if (!store.enabled) return;
   const { items } = await candidates(tx);
@@ -276,6 +284,13 @@ class LeaseLost extends Error {}
 export async function runWorkoutJob(job: Job) {
   let label = 'Nothing to send';
   let error: string | null = null;
+  if (await isPaused(sql())) {
+    await transaction(async (tx) => {
+      if (await holdsLease(tx, job))
+        await tx`update host.jobs set status='paused',lease_owner=null,lease_until=null where id=${job.id}`;
+    });
+    return;
+  }
   try {
     if (!(await getStore(sql())).enabled) label = 'Sending to the watch is off';
     else {
@@ -337,6 +352,7 @@ async function pushAll(job: Job, connections: Connections) {
       await saveSetting(tx, 'corosWorkouts', { ...store, enabled: current.enabled });
     });
   let sent = 0;
+  let refusal: unknown = null;
   for (const item of items) {
     if (sent >= PER_RUN) break;
     if (item.state !== 'ready') continue;
@@ -357,7 +373,6 @@ async function pushAll(job: Job, connections: Connections) {
       store.workouts[item.workout.id] = {
         ...result,
         date: item.date,
-  let refusal: unknown = null;
         fingerprint: item.fingerprint,
         title: item.workout.title,
         failure: null,
@@ -390,6 +405,6 @@ async function pushAll(job: Job, connections: Connections) {
   }
   store.orphans = store.orphans.filter((orphan) => orphan.date >= start);
   await save();
+  if (refusal) throw refusal;
   return `${sent} workout(s) processed`;
 }
-  if (refusal) throw refusal;

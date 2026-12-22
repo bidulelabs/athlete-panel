@@ -11,6 +11,7 @@ import { normalizeActivity, type ImportedActivity } from '../../plugins/coros/no
 import {
   completeSleepAuthorization,
   disconnect,
+  pause,
   persistImports,
   saveSetting,
   sleepDisconnect,
@@ -18,6 +19,7 @@ import {
 import {
   pushWorkouts,
   runWorkoutJob,
+  scheduleWorkoutPush,
   workoutSettings,
   workoutSync,
 } from '../../plugins/coros/workout-sync';
@@ -201,6 +203,18 @@ const push = async () => {
   await runWorkoutJob(job);
   return jobRow(job.id);
 };
+let ticks = 0;
+/** One worker tick, past the interval that skips most of them. */
+const tick = async () => {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + ++ticks * 3 * 60_000);
+  try {
+    await scheduleWorkoutPush();
+  } finally {
+    clock.mockRestore();
+  }
+};
+
 describe('Sending workouts to COROS', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -232,6 +246,39 @@ describe('Sending workouts to COROS', () => {
     expect(row?.value.orphans).toHaveLength(1);
   });
 
+  it('sends nothing while COROS is paused, not even through the MCP', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id);
+    await pause({ paused: true });
+    await tick();
+    await pushWorkouts();
+    await workoutSettings({ enabled: true });
+    expect(await workoutJobs()).toBe(0);
+    expect((await push())?.status).toBe('paused');
+    expect(calendar.entries.size).toBe(0);
+    expect((await workoutSync()).workouts[id]?.message).toMatch(/resumes/);
+  });
+
+  it('keeps a workout on COROS once across a pause', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id);
+    expect((await push())?.status).toBe('completed');
+    await pause({ paused: true });
+    expect((await workoutSync()).workouts[id]?.state).toBe('synced');
+    await pause({ paused: false });
+    await push();
+    expect(calendar.dates()).toEqual([compact(day(3))]);
+    expect(calendar.mcpCalls).toEqual([]);
+  });
+
   it('sends through the Training Hub when the MCP authorization expired', async () => {
     const calendar = stubCoros();
     await connectTrainingHub();
@@ -243,6 +290,15 @@ describe('Sending workouts to COROS', () => {
       error: expect.stringContaining('expired'),
     });
     expect(calendar.dates()).toEqual([compact(day(3))]);
+  });
+
+  it('reports no workout while COROS is off or disconnected', async () => {
+    await planWorkout(randomUUID());
+    expect(await workoutSync()).toMatchObject({ connected: false, workouts: {} });
+    await storeWorkouts();
+    expect(await workoutSync()).toMatchObject({ connected: false, workouts: {} });
+    await connectTrainingHub();
+    expect(Object.keys((await workoutSync()).workouts)).toHaveLength(1);
   });
 });
 

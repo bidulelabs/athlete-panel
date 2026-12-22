@@ -18,7 +18,7 @@ Open **COROS import** in the sidebar.
 
 The history is read in 28-day windows from the earliest date, then the last 30 days on each **Sync now** and after each connection. While a sync runs, the button turns and a line says whether it is queued, importing which window, retrying or finished, with the number of activities and health days. **Last job** shows the latest run, even when it was a different kind.
 
-An activity keeps one identity across sources: a FIT file replaces the API summary of the same start time, and a later API summary never overwrites a FIT file. Health metrics reported by both the MCP and the Training Hub are kept once, the MCP value winning.
+An activity keeps one identity across sources: a FIT file replaces the API summary that starts at the same time, give or take 2 seconds, and a later API summary never overwrites a FIT file. Health metrics reported by both the MCP and the Training Hub are kept once, the MCP value winning.
 
 A reply COROS sends in a shape or wording this plugin cannot read fails the import with an error, and nothing from that window is saved. An empty period is not an error.
 
@@ -67,4 +67,4 @@ Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plug
 
 - The Training Hub API is undocumented and may change without notice.
 - Connect both to the same COROS account: the MCP does not say which account it uses, so the plugin cannot check. With two accounts, removing a workout could delete another entry of the same day.
-- Whether a FIT file's start time always equals the API's `startTime` for the same activity has not been checked on a real file yet; if not, the two would be kept as two activities.
+- A FIT file's start time has not been compared with the API's `startTime` on a real file yet. Beyond 2 seconds apart, the two would be kept as two activities.

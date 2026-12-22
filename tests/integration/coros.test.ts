@@ -497,9 +497,15 @@ describe('Sending workouts to COROS', () => {
   });
 });
 
-const run = (source: 'fit' | 'activities', title: string, durationSeconds = 3600) => {
+const RUN_START = 1765900800;
+const run = (
+  source: 'fit' | 'activities',
+  title: string,
+  durationSeconds = 3600,
+  startTime = RUN_START,
+) => {
   const activity = normalizeActivity(
-    { startTime: 1765900800, startTimezone: 4, sportType: 100, date: 20251216, name: title },
+    { startTime, startTimezone: 4, sportType: 100, date: 20251216, name: title },
     '1',
   )!;
   return {
@@ -508,18 +514,22 @@ const run = (source: 'fit' | 'activities', title: string, durationSeconds = 3600
     provenance: { sourceAccountId: '1', source },
   } as ImportedActivity;
 };
-const save = (activity: ImportedActivity) =>
-  transaction((tx) => persistImports(tx, [activity], []));
+const save = (...activities: ImportedActivity[]) =>
+  transaction((tx) => persistImports(tx, activities, []));
+const storedActivities = async () =>
+  (
+    await transaction((tx) =>
+      loadWorkspace(tx, undefined, {
+        records: 'linked',
+        activityExternalIds: [-3, -2, -1, 0, 1, 2, 3].map((shift) => `coros:${RUN_START + shift}`),
+        healthExternalIds: [],
+      }),
+    )
+  ).activities;
 const storedActivity = async () => {
-  const state = await transaction((tx) =>
-    loadWorkspace(tx, undefined, {
-      records: 'linked',
-      activityExternalIds: ['coros:1765900800'],
-      healthExternalIds: [],
-    }),
-  );
-  expect(state.activities).toHaveLength(1);
-  return state.activities[0]!;
+  const activities = await storedActivities();
+  expect(activities).toHaveLength(1);
+  return activities[0]!;
 };
 
 describe('COROS imports of one activity from two sources', () => {
@@ -545,6 +555,46 @@ describe('COROS imports of one activity from two sources', () => {
     expect((await storedActivity()).revision).toBe(1);
     await save(run('activities', 'Run', 3700));
     expect(await storedActivity()).toMatchObject({ revision: 2, durationSeconds: 3700 });
+  });
+
+  it.each([-2, -1, 1, 2])('matches both sources when they start %i s apart', async (shift) => {
+    const fit = run('fit', 'From the watch', 3600, RUN_START + shift);
+    await save(run('activities', 'From the API'));
+    await save(fit);
+    const replaced = { title: 'From the watch', revision: 2, provenance: { source: 'fit' } };
+    expect(await storedActivity()).toMatchObject(replaced);
+    // Neither the next sync nor the same file again may change it.
+    await save(run('activities', 'From the API'));
+    await save(fit);
+    expect(await storedActivity()).toMatchObject(replaced);
+  });
+
+  it('keeps the FIT file when the API reports it a second later', async () => {
+    await save(run('fit', 'From the watch'));
+    await save(run('activities', 'From the API', 3600, RUN_START + 1));
+    expect(await storedActivity()).toMatchObject({ title: 'From the watch', revision: 1 });
+  });
+
+  it('keeps two activities further apart', async () => {
+    await save(run('activities', 'From the API'));
+    await save(run('fit', 'From the watch', 3600, RUN_START + 3));
+    expect(await storedActivities()).toHaveLength(2);
+  });
+
+  it('keeps what two devices started together as two activities', async () => {
+    const devices = [
+      run('activities', 'Watch'),
+      run('activities', 'Bike computer', 3600, RUN_START + 1),
+    ];
+    await save(...devices);
+    expect(await storedActivities()).toHaveLength(2);
+    // The file is the watch's own: the next sync must not take the other one for it.
+    await save(run('fit', 'From the watch'));
+    await save(...devices);
+    expect((await storedActivities()).map((activity) => activity.title).sort()).toEqual([
+      'Bike computer',
+      'From the watch',
+    ]);
   });
 });
 

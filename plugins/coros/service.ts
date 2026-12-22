@@ -39,6 +39,7 @@ import {
 } from './mcp';
 import {
   compactDay,
+  neighbouringExternalIds,
   normalizeAnalyseDay,
   readActivityPage,
   readAnalyseDays,
@@ -526,15 +527,34 @@ export async function persistImports(
 ): Promise<ImportResult> {
   const state = await loadWorkspace(tx, undefined, {
     records: 'linked',
-    activityExternalIds: activities.map((item) => item.externalId),
+    activityExternalIds: activities.flatMap((item) => [
+      item.externalId,
+      ...neighbouringExternalIds(item.externalId),
+    ]),
     healthExternalIds: health.map((item) => item.externalId),
   });
   const changes: EntityChange[] = [];
   const activityIds: string[] = [];
   const created: string[] = [];
   const createdDates = new Set<string>();
+  const importedIds = new Set(activities.map((item) => item.externalId));
+  const stored = (externalId: string) =>
+    state.activities.find((record) => record.externalId === externalId);
+  /**
+   * The same activity from the other source, unless this import holds its exact match. Within
+   * one source, two starts seconds apart are two devices.
+   */
+  const otherSource = (imported: ImportedActivity) =>
+    neighbouringExternalIds(imported.externalId)
+      .filter((id) => !importedIds.has(id))
+      .map(stored)
+      .find(
+        (record) =>
+          record &&
+          (record.provenance?.source === 'fit') !== (imported.provenance?.source === 'fit'),
+      );
   for (const imported of activities) {
-    const old = state.activities.find((record) => record.externalId === imported.externalId);
+    const old = stored(imported.externalId) ?? otherSource(imported);
     if (old?.provenance?.source === 'fit' && imported.provenance?.source !== 'fit') {
       activityIds.push(old.id);
       continue;

@@ -121,6 +121,17 @@ export function activityExternalId(startEpochSeconds: number) {
   return `coros:${startEpochSeconds}`;
 }
 
+/** A FIT file and the API may round the start of one activity differently. */
+const START_TOLERANCE_SECONDS = 2;
+
+/** Ids the other source may have given the same activity, nearest start first. */
+export function neighbouringExternalIds(externalId: string) {
+  const start = Number(externalId.slice('coros:'.length));
+  return Array.from({ length: START_TOLERANCE_SECONDS }, (_, index) => index + 1).flatMap(
+    (shift) => [activityExternalId(start - shift), activityExternalId(start + shift)],
+  );
+}
+
 /** One entry of `activity/query` dataList, or null when it cannot be trusted. */
 export function normalizeActivity(input: unknown, accountId: string): ImportedActivity | null {
   const item = row(input);

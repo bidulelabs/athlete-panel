@@ -245,14 +245,8 @@ function strengthSummary(exercises: StrengthExercise[]) {
     .join('; ');
 }
 
-function overview(workout: Workout) {
-  const notes = workout.notes
-    .replace(/[#*_`>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const list = workout.exercises?.length ? strengthSummary(workout.exercises) : '';
-  return [list, notes].filter(Boolean).join(' | ').slice(0, 1000);
-}
+/** Notes are private and may mention health: they never leave for COROS. */
+const overview = (workout: Workout) => strengthSummary(workout.exercises ?? []).slice(0, 1000);
 
 function strengthExercises(workout: Workout): HubExercise[] {
   if (workout.exercises?.length) return workout.exercises.map(strengthExercise);

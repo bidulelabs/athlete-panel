@@ -30,7 +30,7 @@ Imported per day: resting heart rate, HRV, sleep score, time asleep and its phas
 
 ### Workouts on the watch
 
-Off by default. Tick **Send planned workouts to the watch (writes to your COROS calendar)** to send the planned workouts of the next 90 days. Changing a planned workout updates it on COROS. Each connection sends what it can hold:
+Off by default. Tick **Send planned workouts to the watch (writes to your COROS calendar)** to send the planned workouts of the next 90 days. Changing a planned workout updates it on COROS. Only the title, date, steps and exercises are sent: notes and exercise instructions are private and never leave. Each connection sends what it can hold:
 
 | Workout | Sent through | Without that connection |
 | --- | --- | --- |

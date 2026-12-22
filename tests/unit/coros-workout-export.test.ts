@@ -48,7 +48,9 @@ describe('COROS workout export', () => {
       ],
     });
     expect(result.sportType).toBe(1);
-    expect(result.courseDescription).toBe('Keep it easy');
+    // Notes are private: only the title and the steps leave for COROS.
+    expect(result.courseDescription).toBe(`${result.courseName}, sent by athlete-panel.`);
+    expect(JSON.stringify(result)).not.toContain('Keep');
     const sets = [
       {
         sectionType: 2,

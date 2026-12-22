@@ -283,9 +283,9 @@ function WatchSection({ request }: { request: Request }) {
         When on, planned running, cycling, trail, pool swimming and strength workouts of the next 90
         days are sent to the COROS calendar, then to the watch at its next sync. Running and cycling
         go through the official MCP; strength, swimming and trail runs on time go through the
-        Training Hub account, which also moves and deletes the entries this app sent. A green watch
-        badge on a calendar card means the workout is on COROS; red means it is still waiting or was
-        refused.
+        Training Hub account, which also moves and deletes the entries this app sent. Only the
+        title, date, steps and exercises are sent, never your notes. A green watch badge on a
+        calendar card means the workout is on COROS; red means it is still waiting or was refused.
       </p>
       {sync && (
         <label className="checkbox-row">

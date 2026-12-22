@@ -46,6 +46,17 @@ describe('COROS Training Hub programs', () => {
     expect(result.overview).toContain('Back squat 4 x 6-8 60 kg');
   });
 
+  it('keeps the notes of the workout and of its exercises out of what COROS receives', () => {
+    const result = program({
+      sport: 'fitness_equipment',
+      sportSubgroup: 'strength_training',
+      notes: 'Private: knee pain',
+      exercises: [{ name: 'Plank', sets: 3, instructions: 'Private: stop if it hurts' }],
+    });
+    expect(result.overview).toBe('Plank');
+    expect(JSON.stringify(result)).not.toContain('Private');
+  });
+
   it('sends pool swims in whole lengths of a 25 m pool, with repeats as groups', () => {
     const result = program({
       sport: 'swimming',

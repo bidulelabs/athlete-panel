@@ -128,13 +128,8 @@ function wholeWorkout(workout: Workout, sport: SportType): CorosSection {
   return { sectionType: 2, ...length(workout) };
 }
 
-function description(workout: Workout) {
-  const notes = workout.notes
-    .replace(/[#*_`>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return (notes || `${workout.title}, sent by athlete-panel.`).slice(0, 1000);
-}
+/** Notes are private and may mention health: they never leave for COROS. */
+const description = (workout: Workout) => `${workout.title}, sent by athlete-panel.`.slice(0, 1000);
 
 /** True when a step, or the whole workout without steps, ends on time. */
 export function endsOnTime(workout: Workout) {

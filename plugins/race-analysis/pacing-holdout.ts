@@ -84,8 +84,12 @@ export async function pacingHoldOut(
   for (const candidate of candidates) {
     const parsed = activitySchema.safeParse(candidate.activity);
     if (!parsed.success) continue;
-    const { normalizedPowerWatts, averagePowerWatts, durationSeconds } = parsed.data;
-    const watts = normalizedPowerWatts ?? averagePowerWatts ?? null;
+    const { averagePowerWatts, durationSeconds } = parsed.data;
+    // Average power, never normalized power: the replay solves a speed from mechanical
+    // watts, and normalized power is a measure of physiological effort that sits above the
+    // watts actually delivered on a variable ride. Using it would make every ride look
+    // faster than the physics predicts and widen the planning range for nothing.
+    const watts = averagePowerWatts ?? null;
     if (!watts || watts <= 0 || !durationSeconds || durationSeconds <= 0) continue;
     const stored = await readActivityRoute(tx, candidate.id);
     const track = stored?.gpx ? replayTrack(stored.gpx) : null;

@@ -23,6 +23,13 @@ export const durabilityFromSeconds = 3 * 3600;
  * fits one row. [ADR 055](../../../docs/decisions/055-recorded-power-streams.md)
  */
 export const maxPowerSamples = 43200;
+/**
+ * What an importer may hand in before thinning: ninety-six hours at one second a sample,
+ * which is what the widest bucket can bring under `maxPowerSamples`. The stored row still
+ * holds at most `maxPowerSamples`; rejecting a long recording at the door would turn away
+ * the very rides the thinning exists for.
+ */
+export const maxRecordedSamples = maxPowerSamples * 8;
 export const powerSampleSecondsSteps = [1, 2, 4, 8] as const;
 export const maxPowerWatts = 2500;
 
@@ -35,11 +42,11 @@ export const powerStreamInputSchema = z
     watts: z
       .array(z.number().int().min(0).max(maxPowerWatts).nullable())
       .min(2)
-      .max(maxPowerSamples),
+      .max(maxRecordedSamples),
     /** Distance from the start at each sample, when the recording carries it. */
     distanceMeters: z
       .array(z.number().finite().nonnegative().nullable())
-      .max(maxPowerSamples)
+      .max(maxRecordedSamples)
       .nullable(),
   })
   .strict()

@@ -1,4 +1,5 @@
 import {
+  maxPowerSamples,
   meanMaxTableSchema,
   powerCurveSchema,
   powerStreamInputSchema,
@@ -6,6 +7,7 @@ import {
   type PowerStreamInput,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
+import { assert } from '../../packages/host/src/errors';
 import { derivePowerCurve, powerCurveModelVersion, normalizePowerStream } from './power-curve';
 
 /**
@@ -20,6 +22,11 @@ export async function savePowerStream(
   const { localDate, ...recording } = input;
   const stream = powerStreamInputSchema.parse(recording);
   const normalized = normalizePowerStream(stream);
+  assert(
+    normalized.watts.length <= maxPowerSamples,
+    'power_stream_too_long',
+    'That recording is longer than the stored power stream can hold, even thinned.',
+  );
   const curve = derivePowerCurve(stream);
   await tx`insert into activity_records.power_streams(activity_id,started_at,sample_seconds,watts,distance_meters)
     values(${stream.activityId},${stream.startedAt},${normalized.sampleSeconds},${tx.json(normalized.watts)},${normalized.distanceMeters ? tx.json(normalized.distanceMeters) : null})

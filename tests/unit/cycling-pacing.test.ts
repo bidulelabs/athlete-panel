@@ -1,0 +1,319 @@
+import { describe, expect, it } from 'vitest';
+import {
+  climbGradePercent,
+  defaultBikeSetup,
+  descentGradePercent,
+  descentSpeedCapKmh,
+  meteredRidesForCurve,
+  rollingResistanceByTerrain,
+  workCapacityFloorShare,
+  type BikeSetup,
+  type PacingObjective,
+} from '@athlete-panel/contracts';
+import {
+  airDensityAt,
+  courseAirDensity,
+  pacingSectionShapes,
+  physicsFor,
+  planCourse,
+  sectionKind,
+  speedForPower,
+  type PacingEvidence,
+} from '../../plugins/race-analysis/pacing';
+import { pacingTrack, powerProfileFixture, type SectionSpec } from '../fixtures/power';
+
+const noHoldOut = { ridesReplayed: 0, medianErrorShare: null } as const;
+const evidenceFor = (
+  profile = powerProfileFixture(),
+  holdOut: PacingEvidence['holdOut'] = noHoldOut,
+): PacingEvidence => ({ profile, holdOut });
+
+/** A rolling course with a climb, a descent and flat ground, in that order. */
+const rollingSpecs: SectionSpec[] = [
+  { lengthMeters: 10000 },
+  { lengthMeters: 5000, ascentMeters: 350 },
+  { lengthMeters: 5000, descentMeters: 350 },
+  { lengthMeters: 10000 },
+];
+
+function plan({
+  specs = rollingSpecs,
+  terrain = 2,
+  setup = defaultBikeSetup,
+  objective = 'recommended' as PacingObjective,
+  arriveBySeconds = null as number | null,
+  evidence = evidenceFor(),
+  sectionTerrain = {} as Record<string, number>,
+}: {
+  specs?: SectionSpec[];
+  terrain?: number;
+  setup?: BikeSetup;
+  objective?: PacingObjective;
+  arriveBySeconds?: number | null;
+  evidence?: PacingEvidence;
+  sectionTerrain?: Record<string, number>;
+} = {}) {
+  return planCourse({
+    track: pacingTrack(specs),
+    terrain,
+    sectionTerrain,
+    setup,
+    objective,
+    arriveBySeconds,
+    evidence,
+  });
+}
+
+describe('air density', () => {
+  it('is the standard sea-level value at the sea', () => {
+    expect(airDensityAt(0)).toBeCloseTo(1.225, 3);
+  });
+
+  it('thins with altitude and never reads a depth as thicker air', () => {
+    expect(airDensityAt(2000)).toBeLessThan(airDensityAt(600));
+    expect(airDensityAt(-50)).toBeCloseTo(airDensityAt(0), 6);
+  });
+
+  it('averages the altitude of the course and ignores points without one', () => {
+    const measured = courseAirDensity([
+      { elevationMeters: 1000 },
+      { elevationMeters: 2000 },
+      { elevationMeters: null },
+    ]);
+    expect(measured).toBeCloseTo(airDensityAt(1500), 6);
+  });
+});
+
+describe('speed for a power', () => {
+  const physics = physicsFor(defaultBikeSetup, 1.225);
+  const rolling = rollingResistanceByTerrain[1]!;
+
+  it('solves the power equation it claims to solve', () => {
+    const speed = speedForPower(physics, 4, rolling, 250);
+    const angle = Math.atan(4 / 100);
+    const wheelWatts =
+      speed * (physics.massKg * 9.80665 * (Math.sin(angle) + rolling * Math.cos(angle))) +
+      0.5 * physics.density * physics.cda * speed ** 3;
+    expect(wheelWatts / (1 - physics.drivetrain)).toBeCloseTo(250, 2);
+  });
+
+  it('is slower uphill and faster downhill at the same power', () => {
+    expect(speedForPower(physics, 7, rolling, 250)).toBeLessThan(
+      speedForPower(physics, 0, rolling, 250),
+    );
+    expect(speedForPower(physics, -7, rolling, 250)).toBeGreaterThan(
+      speedForPower(physics, 0, rolling, 250),
+    );
+  });
+
+  it('rises with power and falls with rolling resistance', () => {
+    expect(speedForPower(physics, 0, rolling, 350)).toBeGreaterThan(
+      speedForPower(physics, 0, rolling, 250),
+    );
+    expect(speedForPower(physics, 0, rollingResistanceByTerrain[4]!, 250)).toBeLessThan(
+      speedForPower(physics, 0, rollingResistanceByTerrain[0]!, 250),
+    );
+  });
+
+  it('still rolls down a slope with no power at all, and stops on the flat', () => {
+    expect(speedForPower(physics, -6, rolling, 0)).toBeGreaterThan(5);
+    expect(speedForPower(physics, 0, rolling, 0)).toBe(0);
+  });
+});
+
+describe('section kinds', () => {
+  it('reads the stated grade boundaries, inclusively', () => {
+    expect(sectionKind(climbGradePercent)).toBe('climb');
+    expect(sectionKind(climbGradePercent - 0.01)).toBe('flat');
+    expect(sectionKind(descentGradePercent)).toBe('descent');
+    expect(sectionKind(descentGradePercent + 0.01)).toBe('flat');
+    expect(sectionKind(0)).toBe('flat');
+  });
+
+  it('takes the grade from the climbing of each section', () => {
+    const track = pacingTrack(rollingSpecs);
+    const shapes = pacingSectionShapes(track, 3, { [track.sections[0]!.id]: 5 });
+    expect(shapes.map((shape) => shape.kind)).toEqual(['flat', 'climb', 'descent', 'flat']);
+    expect(shapes[1]!.gradePercent).toBeCloseTo(7, 6);
+    expect(shapes[2]!.gradePercent).toBeCloseTo(-7, 6);
+    expect(shapes[0]!.terrain).toBe(5);
+    expect(shapes[3]!.terrain).toBe(3);
+  });
+});
+
+describe('refusing to plan', () => {
+  it('asks for a course before planning anything', () => {
+    const result = planCourse({
+      track: null,
+      terrain: 2,
+      sectionTerrain: {},
+      setup: defaultBikeSetup,
+      objective: 'recommended',
+      arriveBySeconds: null,
+      evidence: evidenceFor(),
+    });
+    expect(result.plan).toBeNull();
+    expect(result.reasons.join(' ')).toContain('GPX');
+  });
+
+  it('asks for more rides with power rather than planning on a generic table', () => {
+    const result = plan({
+      evidence: evidenceFor(powerProfileFixture({ model: false, meteredRideCount: 1 })),
+    });
+    expect(result.plan).toBeNull();
+    expect(result.reasons.join(' ')).toContain(`${meteredRidesForCurve - 1} more ride`);
+    expect(result.reasons.join(' ')).toContain('your own recorded power');
+  });
+
+  it('says what is missing when enough rides carry no fittable effort', () => {
+    const result = plan({
+      evidence: evidenceFor(powerProfileFixture({ model: false, meteredRideCount: 20 })),
+    });
+    expect(result.plan).toBeNull();
+    expect(result.reasons.join(' ')).toContain('2 and 20 minutes');
+  });
+
+  it('refuses a course whose elevation is only partly known', () => {
+    const result = planCourse({
+      track: pacingTrack(rollingSpecs, 0.6),
+      terrain: 2,
+      sectionTerrain: {},
+      setup: defaultBikeSetup,
+      objective: 'recommended',
+      arriveBySeconds: null,
+      evidence: evidenceFor(),
+    });
+    expect(result.plan).toBeNull();
+    expect(result.reasons.join(' ')).toContain('elevation profile');
+  });
+});
+
+describe('a planned course', () => {
+  it('carries no power target down a descent and caps its speed', () => {
+    const { plan: made } = plan();
+    const descent = made!.sections.find((section) => section.kind === 'descent')!;
+    expect(descent.targetWatts).toBeNull();
+    expect(descent.speedKmh).toBeLessThanOrEqual(descentSpeedCapKmh);
+    for (const section of made!.sections.filter((entry) => entry.kind !== 'descent'))
+      expect(section.targetWatts!.high).toBeGreaterThan(section.targetWatts!.low);
+  });
+
+  it('holds more on the climb than on the flat, as the explanations state', () => {
+    const made = plan().plan!;
+    const climb = made.sections.find((section) => section.kind === 'climb')!;
+    const flat = made.sections.find((section) => section.kind === 'flat')!;
+    expect(climb.targetWatts!.low).toBeGreaterThan(flat.targetWatts!.low);
+    expect(made.explanations.join(' ')).toContain('above the flat target');
+  });
+
+  it('adds the sections up to the whole ride', () => {
+    const made = plan().plan!;
+    const sum = made.sections.reduce((total, section) => total + section.seconds, 0);
+    expect(Math.abs(sum - made.seconds)).toBeLessThanOrEqual(made.sections.length);
+    expect(made.sections.at(-1)!.arrivalSeconds).toBeCloseTo(made.seconds, -1);
+    expect(made.normalizedWatts).toBeGreaterThanOrEqual(made.averageWatts);
+  });
+
+  it('is slower over rougher ground and on a heavier bike', () => {
+    const smooth = plan({ terrain: 1 }).plan!;
+    const rough = plan({ terrain: 5 }).plan!;
+    expect(rough.seconds).toBeGreaterThan(smooth.seconds);
+    const heavy = plan({ setup: { ...defaultBikeSetup, totalMassKg: 110 } }).plan!;
+    expect(heavy.seconds).toBeGreaterThan(plan().plan!.seconds);
+  });
+
+  it('orders the objectives from comfortable to fastest', () => {
+    const times = (['comfortable', 'recommended', 'fastest'] as const).map(
+      (objective) => plan({ objective }).plan!,
+    );
+    expect(times[0]!.seconds).toBeGreaterThan(times[1]!.seconds);
+    expect(times[1]!.seconds).toBeGreaterThan(times[2]!.seconds);
+    expect(times[0]!.averageWatts).toBeLessThan(times[2]!.averageWatts);
+  });
+
+  it('keeps the stated reserve of the work capacity', () => {
+    const made = plan({ objective: 'fastest' }).plan!;
+    expect(made.lowestWorkCapacityJoules).toBeGreaterThanOrEqual(
+      Math.floor(made.model.workCapacityJoules * workCapacityFloorShare) - 1,
+    );
+  });
+
+  it('holds back an intensity a small work capacity cannot pay for', () => {
+    // A demanded time this far inside the fastest ride pushes the climb above critical
+    // power, which is the only way the work capacity is ever spent.
+    const fragile = powerProfileFixture({ workCapacityJoules: 5200 });
+    const hurried = { objective: 'arrive-by' as const, arriveBySeconds: 1800 };
+    const roomy = plan({ ...hurried, evidence: evidenceFor() }).plan!;
+    const made = plan({ ...hurried, evidence: evidenceFor(fragile) }).plan!;
+    expect(made.intensityShare).toBeLessThan(roomy.intensityShare);
+    expect(made.lowestWorkCapacityJoules).toBeGreaterThanOrEqual(
+      Math.floor(5200 * workCapacityFloorShare) - 1,
+    );
+  });
+
+  it('states the range as a planning range inside the honest bounds', () => {
+    const made = plan().plan!;
+    const margin = made.highSeconds / made.seconds - 1;
+    expect(margin).toBeGreaterThanOrEqual(0.15 - 1e-6);
+    expect(margin).toBeLessThanOrEqual(0.5 + 1e-6);
+    expect(made.lowSeconds).toBeLessThan(made.seconds);
+    expect(made.explanations[0]).toContain('planning range');
+  });
+
+  it('widens the range when the evidence is thinner', () => {
+    const narrow = plan({
+      evidence: evidenceFor(powerProfileFixture({ fadeSource: 'measured' }), {
+        ridesReplayed: 6,
+        medianErrorShare: 0,
+      }),
+    }).plan!;
+    const wide = plan({
+      evidence: evidenceFor(
+        powerProfileFixture({ confidence: 'low', meteredRideCount: 4, fadeSource: 'assumed' }),
+        { ridesReplayed: 4, medianErrorShare: 0.08 },
+      ),
+    }).plan!;
+    expect(wide.highSeconds / wide.seconds).toBeGreaterThan(narrow.highSeconds / narrow.seconds);
+    expect(narrow.explanations.join(' ')).toContain('6 of your own rides replayed');
+  });
+
+  it('names extrapolation when the course passes the longest ride recorded', () => {
+    const made = plan({
+      evidence: evidenceFor(powerProfileFixture({ longestMeasuredSeconds: 1800 })),
+    }).plan!;
+    expect(made.explanations.join(' ')).toContain('longer than anything you have ridden');
+  });
+
+  it('says when no ride has ever been replayed against it', () => {
+    expect(plan().plan!.explanations.join(' ')).toContain('has not been checked');
+  });
+
+  it('states every constant it stands on', () => {
+    const made = plan({
+      setup: { totalMassKg: 74, cdaSquareMeters: 0.28, drivetrainLossPercent: 2 },
+    }).plan!;
+    const said = made.explanations.join(' ');
+    expect(said).toContain('74 kg');
+    expect(said).toContain('0.28 m²');
+    expect(said).toContain('rolling-resistance class');
+    expect(said).toContain(`${made.airDensityKgPerM3.toFixed(3)} kg/m³`);
+    expect(said).toContain('not measurements');
+  });
+});
+
+describe('arriving by a set time', () => {
+  it('finds the intensity that gets there', () => {
+    const reference = plan({ objective: 'recommended' }).plan!;
+    const wanted = Math.round(reference.seconds * 0.9);
+    const made = plan({ objective: 'arrive-by', arriveBySeconds: wanted }).plan!;
+    expect(made.seconds).toBeLessThanOrEqual(wanted + 2);
+    expect(made.seconds).toBeGreaterThan(wanted * 0.9);
+    expect(made.arriveBySeconds).toBe(wanted);
+  });
+
+  it('refuses to promise a time the work capacity cannot pay for, and says so', () => {
+    const made = plan({ objective: 'arrive-by', arriveBySeconds: 1200 }).plan!;
+    expect(made.seconds).toBeGreaterThan(1200);
+    expect(made.explanations.join(' ')).toContain('fastest ride it will stand behind');
+  });
+});

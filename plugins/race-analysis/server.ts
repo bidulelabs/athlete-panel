@@ -13,6 +13,7 @@ import {
   startReview,
 } from './service';
 import { copyFromRace, readPastEffortsToCopy, undoCopyFromRace } from './copy-past-efforts';
+import { pacing, savePacingSettings } from './pacing-service';
 
 const ownerOperation =
   (handler: (body: unknown) => Promise<unknown>): ServerPlugin['operations'][string] =>
@@ -41,6 +42,8 @@ export default {
     'past-efforts-to-copy': ownerOperation(readPastEffortsToCopy),
     'copy-from-race': ownerOperation(copyFromRace),
     'copy-from-race-undo': ownerOperation(undoCopyFromRace),
+    pacing: ownerOperation(pacing),
+    'pacing-settings': ownerOperation(savePacingSettings),
   },
   uploads: {
     recording: {

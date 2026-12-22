@@ -14,7 +14,7 @@
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.13.0"
+      "version": "2.14.0"
     },
     {
       "path": "plugins/calendar",
@@ -39,7 +39,7 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.33.0"
+      "version": "1.34.0"
     },
     {
       "path": "plugins/charts",

@@ -2,6 +2,17 @@ import type { Transaction } from '../../../packages/host/src/db';
 import { activeImportedActivitiesByField, importedActivitiesById } from '../imported-activities';
 
 export * from '../history';
+export {
+  savePowerStream,
+  removePowerRecordings,
+  readPowerCurves,
+  readPowerStream,
+  countCyclingRides,
+  activityIdsWithPower,
+  listCyclingRidesWithRouteAndPower,
+} from '../power-repository';
+export { heldPowerBetween, powerCurveModelVersion } from '../power-curve';
+export { powerProfileFrom, predictPower } from '../power-model';
 export { LATE_UPLOAD_DAYS, enqueueLateUploadCheckOncePerDay } from '../late-uploads';
 export { preserveSportCorrection } from '../sport-correction';
 export { pairImportedGarminRides } from '../automatic-ride-links';

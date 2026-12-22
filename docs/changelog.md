@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- A race can now be a **Cycling** race, which adds a [Pacing](features/cycling-race-pacing.md) tab beside **Course**: power targets for each section of the course, the time each section should take and the finish time they imply. It plans only from cycling rides you have recorded with power — three of them, with one hard effort between 2 and 20 minutes — and says what is missing until then. Enter total mass, CdA and drivetrain loss for the race; the next race offers the same entries. Descents carry no power target. Every assumption behind a figure is stated next to it. Run `pnpm db:migrate` before restarting web and worker together: this records new Activity records and Race analysis versions and adds two SQL migrations.
+
 - When several requests detect the same expired login, the workspace now clears the [saved calendar](features/offline-calendar.md) once and returns to sign-in without competing redirects.
 
 - New private **Full coaching** connections with Race analysis can [match all past races in shared history](ai-agents.md#match-past-races) and propose recording links and route imports. You still approve each batch of up to 20 races before any download. During the [coordinated upgrade](development.md#race-recording-upgrade), run `pnpm db:migrate` to refresh Training, Race analysis and Agent Bridge, restart web and worker together and refresh the CLI. Existing connections keep their permissions. Reconnect to use the new defaults.

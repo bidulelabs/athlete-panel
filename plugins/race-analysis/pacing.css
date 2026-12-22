@@ -1,0 +1,209 @@
+/* Pacing tab: power targets along a cycling course. Uses the shared tokens only; a
+   coasted descent is drawn and worded differently from a section with a target so that
+   colour is never the only thing carrying the distinction. */
+
+.pacing-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pacing-tab h2 {
+  font-size: 19px;
+  font-weight: 600;
+  margin: 0;
+}
+.pacing-tab h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 8px 0 0;
+}
+.pacing-lead,
+.pacing-note {
+  color: var(--muted);
+  margin: 0;
+  max-width: 70ch;
+}
+.pacing-note {
+  font-size: 13px;
+}
+.pacing-problem {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 0;
+}
+.pacing-controls {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.pacing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pacing-summary {
+  display: grid;
+  gap: 1px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.pacing-figure-cell {
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+}
+.pacing-figure-label {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pacing-figure-value {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.pacing-figure-note {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.pacing-profile,
+.pacing-reserve {
+  margin: 0;
+}
+.pacing-profile-caption {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 8px;
+  max-width: 70ch;
+}
+.pacing-profile-plot {
+  position: relative;
+  height: 150px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.pacing-critical-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--accent-line);
+}
+.pacing-band {
+  position: absolute;
+  bottom: 0;
+  padding: 0;
+  border: none;
+  border-right: 1px solid var(--surface);
+  background: var(--accent-soft);
+  cursor: pointer;
+}
+.pacing-band[data-kind='climb'] {
+  background: var(--accent);
+  opacity: 0.75;
+}
+.pacing-band[data-kind='descent'] {
+  height: 6px;
+  background: repeating-linear-gradient(135deg, var(--line) 0 4px, var(--surface-raised) 4px 8px);
+}
+.pacing-band[data-selected] {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+.pacing-band:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+.pacing-reserve svg {
+  width: 100%;
+  height: 90px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.pacing-reserve path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+.pacing-section-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.pacing-section-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.8fr);
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  padding: 10px 12px;
+  min-height: 44px;
+  background: var(--surface);
+  border: none;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  color: inherit;
+  font-size: 13px;
+}
+.pacing-section-row:first-child {
+  border-top: none;
+}
+.pacing-section-row:hover {
+  background: var(--hover);
+}
+.pacing-section-row[data-selected] {
+  background: var(--surface-raised);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.pacing-section-row:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+.pacing-section-index {
+  font-variant-numeric: tabular-nums;
+}
+.pacing-section-where,
+.pacing-section-power,
+.pacing-section-time {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.pacing-section-kind {
+  color: var(--faint);
+  font-size: 11px;
+}
+.pacing-explanations {
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 78ch;
+  padding-left: 18px;
+}
+
+@media (max-width: 760px) {
+  .pacing-section-row {
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .pacing-section-time:last-child {
+    grid-column: 2 / -1;
+  }
+}

@@ -142,6 +142,7 @@ test('single children work on an empty account and disabled routes recover throu
   await expect(page.locator('.workspace-pages')).toHaveCount(0);
   disabled.add('garmin');
   disabled.add('apple-health');
+  disabled.add('coros');
   await page.getByRole('link', { name: 'Back to Settings' }).click();
   await page.reload();
   await page.getByRole('link', { name: /^Activity sources/ }).click();

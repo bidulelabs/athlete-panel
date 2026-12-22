@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema, idSchema } from './domain';
+import { dateSchema, healthProviderSchema, idSchema } from './domain';
 import { historyMeasureSchema } from './history';
 
 export const chartsMaxWeeks = 53;
@@ -64,6 +64,10 @@ export const chartsNightSchema = z.object({
   restingHeartRateMayBeMinimum: z.boolean(),
   hrvMilliseconds: z.number().nullable(),
 });
+/** The watch a measure is read from, and the ones that measured it too but are left out. */
+const chartsNightSourceSchema = z
+  .object({ provider: healthProviderSchema, leftOut: z.array(healthProviderSchema) })
+  .nullable();
 export const chartsLoadSessionSchema = z.object({
   date: dateSchema,
   averageHeartRateBpm: z.number().nullable(),
@@ -82,6 +86,10 @@ export const chartsSummarySchema = z.object({
   volume: chartsVolumeSchema.nullable(),
   races: z.array(chartsRaceSchema),
   nights: z.array(chartsNightSchema),
+  nightSources: z.object({
+    restingHeartRateBpm: chartsNightSourceSchema,
+    hrvMilliseconds: chartsNightSourceSchema,
+  }),
   trainingLoadSessions: z.array(chartsLoadSessionSchema),
   heartRateZoneWeeks: z.array(chartsHeartRateZoneWeekSchema).nullable(),
 });

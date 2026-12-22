@@ -109,6 +109,7 @@ describe('weekly recorded sleep', () => {
     data.health.push(health(203, '2030-01-12', 'sleepDurationSeconds', 36000));
     expect(weeklySleep(data.health, '2030-01-07', '2030-01-09')).toEqual({
       averageSeconds: 25200,
+      chosenWatch: null,
       recordedNights: 2,
       elapsedNights: 3,
       missingNights: 1,
@@ -117,6 +118,7 @@ describe('weekly recorded sleep', () => {
     });
     expect(weeklySleep(data.health, '2030-01-14', '2030-01-09')).toEqual({
       averageSeconds: null,
+      chosenWatch: null,
       recordedNights: 0,
       elapsedNights: 0,
       missingNights: 0,
@@ -149,6 +151,31 @@ describe('weekly recorded sleep', () => {
       recordedNights: 1,
       missingNights: 6,
     });
+  });
+  it('averages one watch only, the one with the most nights of the week', () => {
+    const coros = (id: number, date: string, seconds: number) => ({
+      ...health(id, date, 'sleepDurationSeconds', seconds),
+      provider: 'coros' as const,
+    });
+    const records = [
+      health(1, '2030-01-07', 'sleepDurationSeconds', 28800),
+      health(2, '2030-01-08', 'sleepDurationSeconds', 28800),
+      coros(3, '2030-01-08', 21600),
+      coros(4, '2030-01-09', 21600),
+    ];
+    expect(weeklySleep(records, '2030-01-07', '2030-01-13')).toMatchObject({
+      averageSeconds: 28800,
+      recordedNights: 2,
+      ambiguousNights: 0,
+      chosenWatch: 'garmin',
+    });
+    records.push(coros(5, '2030-01-10', 21600), coros(6, '2030-01-14', 1));
+    expect(weeklySleep(records, '2030-01-07', '2030-01-13')).toMatchObject({
+      averageSeconds: 21600,
+      recordedNights: 3,
+      chosenWatch: 'coros',
+    });
+    expect(weeklySleep(records, '2030-01-14', '2030-01-20').chosenWatch).toBeNull();
   });
   it('counts a date once and exposes ambiguous overlapping source accounts without merging them', () => {
     const records = [
@@ -244,6 +271,7 @@ describe('independent weekly HRV coverage', () => {
     ];
     expect(weeklyHrv(records, '2030-01-07', '2030-01-09')).toEqual({
       averageMilliseconds: 54,
+      chosenWatch: null,
       recordedNights: 1,
       elapsedNights: 3,
       missingNights: 2,

@@ -8,6 +8,7 @@ import {
   Skeleton,
   localDate,
 } from '@athlete-panel/ui';
+import { activityProviderLabel, type HealthProvider } from '@athlete-panel/contracts';
 import { useState } from 'react';
 import { ArrowUpRight, Moon } from 'lucide-react';
 import {
@@ -22,6 +23,7 @@ import {
 import { sleepAverageSeconds, sleepNights } from './sleep-duration';
 import { SleepDurationFigure } from './sleep-duration-figure';
 import { historyRange, type HistoryPeriod } from '@athlete-panel/ui/history-range';
+import { currentHealthProvider, healthProviders } from '../activity-records/public/shared';
 import { importPage } from './import-page';
 import { LastNightEntry } from './last-night-entry';
 import { useHealthHistory } from './use-history';
@@ -71,7 +73,13 @@ export default function HealthPage({ data }: PluginPageProps) {
   const { from, to, dates } = historyRange(endDate ?? today, days);
   const history = useHealthHistory(from, to);
   const [metric, setMetric] = useState('sleepDurationSeconds');
-  const records = history.records ?? [];
+  const [chosenWatch, setChosenWatch] = useState<HealthProvider | null>(null);
+  const allRecords = history.records ?? [];
+  const watches = healthProviders(allRecords);
+  // One watch at a time: two watches measure differently, so their values never share a figure.
+  const watch =
+    chosenWatch && watches.includes(chosenWatch) ? chosenWatch : currentHealthProvider(allRecords);
+  const records = watch ? allRecords.filter((record) => record.provider === watch) : allRecords;
   const sleepByNight = sleepNights(dates, records);
   const recordedSleepNights = sleepByNight.filter((night) => night.seconds !== null).length;
   const averageSleep = sleepAverageSeconds(sleepByNight);
@@ -138,6 +146,21 @@ export default function HealthPage({ data }: PluginPageProps) {
                 {recordedSleepNights} of {days} nights recorded
               </div>
             </div>
+            {watches.length > 1 && (
+              <div className="filter-row">
+                <NativeSelect
+                  aria-label="Watch"
+                  value={watch!}
+                  onChange={(event) => setChosenWatch(event.target.value as HealthProvider)}
+                >
+                  {watches.map((provider) => (
+                    <option value={provider} key={provider}>
+                      {activityProviderLabel(provider)}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
           </div>
           <section className="chart-section">
             <div className="chart-section-title">

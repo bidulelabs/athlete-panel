@@ -101,6 +101,23 @@ describe('agent health context', () => {
     expect(week.metrics.bodyBattery).toEqual({ average: null, days: 0 });
   });
 
+  it('averages a week from one watch, never Garmin and COROS together', () => {
+    const coros = (date: string, value: number) => ({
+      ...record(date, 'hrvMilliseconds', value),
+      provider: 'coros' as const,
+    });
+    const result = weeks([
+      record('2026-10-05', 'hrvMilliseconds', 40),
+      record('2026-10-06', 'hrvMilliseconds', 42),
+      coros('2026-10-06', 90),
+      coros('2026-10-12', 90),
+    ]);
+    const average = (from: string) =>
+      result.healthWeeks.find((week) => week.from === from)!.metrics.hrvMilliseconds;
+    expect(average('2026-10-05')).toEqual({ average: 41, days: 2 });
+    expect(average('2026-10-12')).toEqual({ average: 90, days: 1 });
+  });
+
   it('leaves out a day that two Garmin accounts both recorded', () => {
     const result = weeks([
       record('2026-10-05', 'restingHeartRateBpm', 48, '555'),

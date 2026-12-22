@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.14.0",
+    "version": "2.15.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.14.0",
+      "version": "2.15.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -161,17 +161,17 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.11.0",
+    "version": "2.12.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.11.0",
+      "version": "2.12.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "athlete": "^1.10.0",
         "training": "^2.35.0",
-        "activity-records": "^2.6.2"
+        "activity-records": "^2.15.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -347,7 +347,7 @@ export const registry = [
       "version": "1.0.0",
       "hostApi": "^1.11.0",
       "dependencies": {
-        "activity-records": "^2.14.0",
+        "activity-records": "^2.15.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
@@ -396,15 +396,15 @@ export const registry = [
   {
     "path": "plugins/health",
     "enabled": true,
-    "version": "1.4.0",
+    "version": "1.5.0",
     "manifest": {
       "id": "health",
       "name": "Health history",
       "description": "Sleep, steps, stress and Body Battery by day",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.0.0"
+        "activity-records": "^2.15.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -490,14 +490,15 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.7.0",
+    "version": "2.8.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.7.0",
+      "version": "2.8.0",
       "hostApi": "^1.6.0",
       "dependencies": {
+        "activity-records": "^2.15.0",
         "training": "^2.43.0"
       },
       "optionalDependencies": {},
@@ -530,17 +531,17 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.42.0",
+    "version": "2.43.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.42.0",
+      "version": "2.43.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.43.0",
         "athlete": "^1.3.0",
-        "activity-records": "^2.12.0"
+        "activity-records": "^2.15.0"
       },
       "optionalDependencies": {},
       "required": false,

@@ -272,6 +272,12 @@ function NightCoverage({ coverage }: { coverage: Omit<WeeklySleep, 'averageSecon
           {coverage.upcomingNights} upcoming {coverage.upcomingNights === 1 ? 'night' : 'nights'}
         </p>
       )}
+      {coverage.chosenWatch && (
+        <p className="week-context-caption">
+          From {activityProviderLabel(coverage.chosenWatch)}, the watch with the most nights this
+          week. Two watches are never averaged together.
+        </p>
+      )}
       {coverage.ambiguousNights > 0 && (
         <p className="week-context-caption">
           {coverage.ambiguousNights} {coverage.ambiguousNights === 1 ? 'night has' : 'nights have'}{' '}

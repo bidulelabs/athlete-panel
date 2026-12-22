@@ -1,6 +1,10 @@
 'use client';
 
-import { chartsUsualRangeLookbackNights, type ChartsSummary } from '@athlete-panel/contracts';
+import {
+  activityProviderLabel,
+  chartsUsualRangeLookbackNights,
+  type ChartsSummary,
+} from '@athlete-panel/contracts';
 import { lazy, Suspense } from 'react';
 import { ArrowDown, ArrowUp, Check, HeartPulse } from 'lucide-react';
 import { dateLabel, EmptyState } from '@athlete-panel/ui';
@@ -25,6 +29,11 @@ const nightMetrics: { metric: NightMetric; title: string; name: string }[] = [
   { metric: 'hrvMilliseconds', title: 'Heart rate variability (HRV)', name: 'HRV' },
 ];
 
+const sourceText = (source: ChartsSummary['nightSources'][NightMetric]) =>
+  source?.leftOut.length
+    ? ` Measured by ${activityProviderLabel(source.provider)}; nights from ${source.leftOut.map(activityProviderLabel).join(' and ')} are left out, because two watches measure differently.`
+    : '';
+
 export function RestingHeartRateHrvFigure({
   summary,
   today,
@@ -40,7 +49,7 @@ export function RestingHeartRateHrvFigure({
   if (!figures.length)
     return (
       <EmptyState icon={<HeartPulse size={25} />} title="No overnight data in this period">
-        Resting heart rate and HRV from Garmin will appear here.
+        Resting heart rate and HRV from your watch will appear here.
       </EmptyState>
     );
   return figures.map(({ metric, title, name, rows }) => {
@@ -64,7 +73,7 @@ export function RestingHeartRateHrvFigure({
               {sentence}
             </span>
             <span className="charts-note">
-              {`Nightly ${name} as dots for the last ${recentNights} nights and its 7-night average as a line (from ${averageMinimumMeasuredNights} nights), ${periodText(summary.weeks)}. The band is your usual range: the average of the previous ${chartsUsualRangeLookbackNights} nights plus or minus ${usualRangeStandardDeviations} standard deviation, shown once ${usualRangeMinimumNights} nights are recorded.${mayBeMinimumCount ? ` On ${mayBeMinimumCount} ${mayBeMinimumCount === 1 ? 'night' : 'nights'} the resting heart rate is a possible daily minimum: Garmin may have reported the lowest heart rate of the day instead of a resting value.` : ''}`}
+              {`Nightly ${name} as dots for the last ${recentNights} nights and its 7-night average as a line (from ${averageMinimumMeasuredNights} nights), ${periodText(summary.weeks)}. The band is your usual range: the average of the previous ${chartsUsualRangeLookbackNights} nights plus or minus ${usualRangeStandardDeviations} standard deviation, shown once ${usualRangeMinimumNights} nights are recorded.${sourceText(summary.nightSources[metric])}${mayBeMinimumCount ? ` On ${mayBeMinimumCount} ${mayBeMinimumCount === 1 ? 'night' : 'nights'} the resting heart rate is a possible daily minimum: Garmin may have reported the lowest heart rate of the day instead of a resting value.` : ''}`}
             </span>
           </>
         }

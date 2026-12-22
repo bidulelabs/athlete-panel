@@ -1531,10 +1531,12 @@ export const healthMetricSchema = z.enum([
   'trainingLoadChronic',
   'trainingLoadRatioPercent',
 ]);
+export const healthProviderSchema = z.enum(['garmin', 'coros']);
+export type HealthProvider = z.infer<typeof healthProviderSchema>;
 export const healthRecordSchema = z
   .object({
     ...base,
-    provider: z.enum(['garmin', 'coros']),
+    provider: healthProviderSchema,
     externalId: z.string().min(1).max(512),
     metric: healthMetricSchema,
     localDate: dateSchema,

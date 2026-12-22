@@ -54457,6 +54457,22 @@
                 "additionalProperties": false
               }
             },
+            "nightSources": {
+              "type": "object",
+              "properties": {
+                "restingHeartRateBpm": {
+                  "$ref": "#/$defs/__schema5"
+                },
+                "hrvMilliseconds": {
+                  "$ref": "#/$defs/__schema5"
+                }
+              },
+              "required": [
+                "restingHeartRateBpm",
+                "hrvMilliseconds"
+              ],
+              "additionalProperties": false
+            },
             "trainingLoadSessions": {
               "type": "array",
               "items": {
@@ -54504,7 +54520,7 @@
                         "maxItems": 5,
                         "type": "array",
                         "items": {
-                          "$ref": "#/$defs/__schema5"
+                          "$ref": "#/$defs/__schema7"
                         }
                       },
                       "activitiesWithZones": {
@@ -54539,6 +54555,7 @@
             "volume",
             "races",
             "nights",
+            "nightSources",
             "trainingLoadSessions",
             "heartRateZoneWeeks"
           ],
@@ -54725,6 +54742,39 @@
               "additionalProperties": false
             },
             "__schema5": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "$ref": "#/$defs/__schema6"
+                    },
+                    "leftOut": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema6"
+                      }
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "leftOut"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema6": {
+              "type": "string",
+              "enum": [
+                "garmin",
+                "coros"
+              ]
+            },
+            "__schema7": {
               "type": "number"
             }
           }

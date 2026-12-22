@@ -8,6 +8,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 - New optional **COROS import** plugin. Import COROS activities from the Training Hub or from FIT files, and sleep, steps, stress, HRV, VO2max, threshold and training load from the official COROS MCP. Copy COROS's resting and threshold heart rate into your profile. Optionally send planned workouts to the watch. The official MCP connection works alone; the Training Hub connection stores your COROS password, encrypted; see [ADR 056](decisions/056-coros-unofficial-api.md). Run `pnpm db:migrate` before restarting web and worker; disable the plugin in `instance/composition.json` if you do not use COROS. [COROS import](features/coros-import.md)
 
+- With both Garmin and COROS connected, sleep, HRV and the other health measures are never mixed. [Health](features/health-history.md) lets you choose the watch, [Charts](features/charts.md) names the one it reads, and weekly averages use the one with the most nights.
+
 - When several requests detect the same expired login, the workspace now clears the [saved calendar](features/offline-calendar.md) once and returns to sign-in without competing redirects.
 
 - New private **Full coaching** connections with Race analysis can [match all past races in shared history](ai-agents.md#match-past-races) and propose recording links and route imports. You still approve each batch of up to 20 races before any download. During the [coordinated upgrade](development.md#race-recording-upgrade), run `pnpm db:migrate` to refresh Training, Race analysis and Agent Bridge, restart web and worker together and refresh the CLI. Existing connections keep their permissions. Reconnect to use the new defaults.

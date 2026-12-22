@@ -25,6 +25,18 @@ export function openWorkspaceLogin() {
   window.location.assign('/login?next=' + encodeURIComponent(next));
 }
 
+export function createSessionEndHandler(cleanup?: () => Promise<void>) {
+  let ending: Promise<void> | undefined;
+  return () => {
+    // Keep sharing the result until navigation commits. A second redirect can cancel the first.
+    ending ??= Promise.resolve()
+      .then(cleanup)
+      .catch(() => {})
+      .then(openWorkspaceLogin);
+    return ending;
+  };
+}
+
 export async function readWorkspaceRange(
   from: string,
   to: string,

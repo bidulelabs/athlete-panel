@@ -41,7 +41,7 @@ An imported ride records the start time, duration, distance, ascent and descent,
 
 The FIT sport and sub-sport pair maps to the pinned sport catalog. An unmapped sub-sport of a known sport keeps that sport's group, which states what the device recorded without inventing a subgroup. A sport the catalog does not name stays unresolved for the owner to correct, and an unresolved recording cannot complete a planned workout. An owner's sport correction survives a later import of the same ride. [Correct an activity's sport](activity-summary.md#correct-an-activitys-sport) · [Imported activity sport](../decisions/028-imported-activity-sport.md)
 
-A ride links automatically to a planned workout of its day under the shared rules, and the saved GPX is available through the shared route contract for race matching and past efforts. [Shared matching rules](training-workspace.md#calendar-state-clarity-and-automatic-garmin-linking) · [Automatic activity linking](../decisions/021-automatic-activity-linking.md)
+A ride links automatically to a planned workout of its day under the shared rules, and the saved GPX is available through the shared route contract: a recording with a saved track is offered as a provider track when matching a race, and a running or hiking recording is offered as a past effort, on the same terms as a Garmin recording. [Shared matching rules](training-workspace.md#calendar-state-clarity-and-automatic-garmin-linking) · [Automatic activity linking](../decisions/021-automatic-activity-linking.md)
 
 ## Acceptance scenarios
 
@@ -55,6 +55,9 @@ A ride links automatically to a planned workout of its day under the shared rule
 | A ride imported over USB after a sync attempt for it failed | The later attempt recognizes the recording and keeps the one activity | [Integration](../../tests/integration/igpsport.test.ts) |
 | A ride the provider never hands over | Reported on the page, retried a bounded number of times, then left alone | [Integration](../../tests/integration/igpsport.test.ts) |
 | An imported ride on a planned day | The planned workout completes with the recorded measurements | [Integration](../../tests/integration/igpsport.test.ts) |
+| An imported ride whose track was saved | Listed among the activities with a route, so race matching and past efforts can use it | [Integration](../../tests/integration/igpsport.test.ts) |
+| A rate limit or an unreachable provider | The run stops, the job waits for the provider's own delay before it may be claimed again, and the failure count escalates the schedule | [Integration](../../tests/integration/igpsport.test.ts) |
+| Disconnect while a ride is downloading | The ride already in flight finishes; no further ride is fetched or imported | [Integration](../../tests/integration/igpsport.test.ts) |
 | A FIT whose activity message carries a local timestamp | The calendar day follows the device's offset, including across midnight | [Unit](../../tests/unit/igpsport-fit.test.ts) |
 | A FIT with no local timestamp | The date is inferred from the profile timezone and labelled as inferred | [Unit](../../tests/unit/igpsport-fit.test.ts) |
 | A damaged, empty, session-less or multi-session FIT | Refused with a legible message naming what to do | [Unit](../../tests/unit/igpsport-fit.test.ts) |
@@ -76,6 +79,7 @@ Implemented in `plugins/igpsport`, off by default and absent from `instance/comp
 - FIT decoding with `@garmin/fitsdk`, the local-timestamp offset, the recording identity and the track as GPX. [`fit.ts`](../../plugins/igpsport/fit.ts)
 - Sport mapping to the pinned catalog. [`normalize.ts`](../../plugins/igpsport/normalize.ts)
 - Duplicate-safe persistence through the Activity Records and Training public contracts. [`import.ts`](../../plugins/igpsport/import.ts)
+- A run holds its claim: ownership and the credential generation are re-read before every download, so Disconnect stops the run rather than only suppressing the status it would have written. A provider failure settles the job with an attempt count and a wait — the provider's own `Retry-After` when it gave one, the host's escalating delay otherwise — instead of requeueing it for immediate reclaim. [`service.ts`](../../plugins/igpsport/service.ts)
 - Connection state and the ride identity map in the owned `igpsport` schema; the credential lives only in the encrypted host setting, so a dump of that schema carries no secret. [`migrations/001-initial.sql`](../../plugins/igpsport/migrations/001-initial.sql)
 
 Three behaviors are implementation decisions rather than requirements issue #461 states, and are open to change: the bound of three attempts per ride, identifying a serial-less file by its recording start instant, and treating `code: 401` inside the gateway envelope as a session the provider has stopped accepting.

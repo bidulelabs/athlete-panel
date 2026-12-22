@@ -109,7 +109,9 @@ async function resolveRoute(
     case 'provider':
       assert(
         candidate?.routeAvailable &&
-          (candidate.provider === 'garmin' || candidate.provider === 'apple-health'),
+          (candidate.provider === 'garmin' ||
+            candidate.provider === 'apple-health' ||
+            candidate.provider === 'igpsport'),
         'no_route',
         'No provider track. Choose link only.',
         409,

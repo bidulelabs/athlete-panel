@@ -7,7 +7,10 @@ import { decrypt } from '../../packages/host/src/crypto';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import type { Job } from '../../packages/host/src/jobs';
-import { importedActivitiesById } from '../../plugins/activity-records/public/server';
+import {
+  importedActivitiesById,
+  listActivitiesWithRoute,
+} from '../../plugins/activity-records/public/server';
 import records from '../../plugins/activity-records/server';
 import { importRideFile } from '../../plugins/igpsport/import';
 import {
@@ -49,7 +52,10 @@ const fitResponse = (bytes: Uint8Array) =>
  * Answers the four endpoints the plugin may call. Every ride is a synthetic FIT;
  * no iGPSPORT host is ever reached from a test.
  */
-function provider(rides: { id: number; bytes?: Uint8Array; link?: 'none' | 'broken' }[]) {
+function provider(
+  rides: { id: number; bytes?: Uint8Array; link?: 'none' | 'broken' }[],
+  hooks: { listStatus?: number; beforeDownload?: (id: number) => Promise<void> } = {},
+) {
   const seen: string[] = [];
   const fetch = vi.fn(async (input: URL | RequestInfo) => {
     const url = input instanceof URL ? input : new URL(String(input));
@@ -57,6 +63,11 @@ function provider(rides: { id: number; bytes?: Uint8Array; link?: 'none' | 'brok
     const path = url.pathname;
     if (path === '/service/auth/account/login') return json(igpsportLogin());
     if (path.endsWith('/queryMyActivity')) {
+      if (hooks.listStatus)
+        return new Response(JSON.stringify({ code: hooks.listStatus }), {
+          status: hooks.listStatus,
+          headers: { 'content-type': 'application/json', 'retry-after': '90' },
+        });
       const page = Number(url.searchParams.get('pageNo'));
       return json(
         igpsportRideList(page === 1 ? rides.map((ride) => igpsportRideRow(ride.id, rideDay)) : []),
@@ -84,6 +95,7 @@ function provider(rides: { id: number; bytes?: Uint8Array; link?: 'none' | 'brok
     const id = Number(url.pathname.split('/').at(-1)?.replace('.fit', ''));
     const ride = rides.find((entry) => entry.id === id);
     if (!ride || ride.link === 'broken') return json({ code: 40_004 }, 404);
+    await hooks.beforeDownload?.(id);
     return fitResponse(ride.bytes ?? rideFit({ serialNumber: 1_000_000 + id }));
   });
   vi.stubGlobal('fetch', (async (input: URL | RequestInfo) => {
@@ -107,6 +119,11 @@ async function claimSyncJob(): Promise<Job> {
   if (!row) throw new Error('No queued iGPSPORT sync job to claim.');
   return { ...row, lease_owner: 'synthetic-worker' };
 }
+
+const jobRow = () =>
+  connection()<
+    { status: string; attempts: number; error: string | null; next_run_at: Date }[]
+  >`select status,attempts,error,next_run_at from host.jobs where plugin_id='igpsport'`;
 
 const syncState = () =>
   connection()<{ status: string; payload: { cursor?: unknown } }[]>`
@@ -273,6 +290,46 @@ describe('iGPSPORT ride imports', () => {
     await runIgpsportJob(await claimSyncJob());
     expect(await igpsport.operations.status()).toMatchObject({ unimportedRides: 1 });
     expect((await findRide('7781'))?.attempts).toBe(MAX_RIDE_ATTEMPTS);
+  });
+
+  it('holds the job back after a rate limit instead of requeueing it at once', async () => {
+    provider([{ id: 7781 }], { listStatus: 429 });
+    await connectAccount();
+    const before = Date.now();
+    await runIgpsportJob(await claimSyncJob());
+    const [job] = await jobRow();
+    expect(job).toMatchObject({ status: 'queued', attempts: 1, error: 'rate_limited' });
+    // The provider asked for 90 seconds, so the worker may not claim it before then.
+    expect(job!.next_run_at.getTime() - before).toBeGreaterThan(80_000);
+    expect((await igpsport.operations.status()).error).toBeTruthy();
+  });
+
+  it('stops the run when the owner disconnects while a ride is downloading', async () => {
+    let disconnected = false;
+    provider([{ id: 7781 }, { id: 7782 }], {
+      beforeDownload: async () => {
+        if (disconnected) return;
+        disconnected = true;
+        await disconnect({});
+      },
+    });
+    await connectAccount();
+    await runIgpsportJob(await claimSyncJob());
+    // The ride already in flight finishes; the next one is never fetched.
+    expect((await loadWorkspace()).activities).toHaveLength(1);
+    expect(await getConfiguration()).toBeNull();
+    const [job] = await jobRow();
+    expect(job?.status).toBe('cancelled');
+  });
+
+  it('offers an imported track to race matching and past efforts', async () => {
+    provider([{ id: 7781 }]);
+    await connectAccount();
+    await runIgpsportJob(await claimSyncJob());
+    const withRoute = await transaction((tx) =>
+      listActivitiesWithRoute(tx, [{ from: null, to: null }]),
+    );
+    expect(withRoute.map((activity) => activity.provider)).toEqual(['igpsport']);
   });
 
   it('links an imported ride to the planned workout of that day', async () => {

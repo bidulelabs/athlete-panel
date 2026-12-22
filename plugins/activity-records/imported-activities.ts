@@ -48,7 +48,7 @@ export async function savedActivityRouteIds(tx: Transaction, ids: string[]) {
 }
 
 // Garmin's availability hint can disappear on refresh. Only the local GPX
-// determines eligibility for reuse in a past effort.
+// determines eligibility for reuse in a past effort, for it and for iGPSPORT.
 export async function listActivitiesWithRoute(
   tx: Transaction,
   dates: readonly { from: string | null; to: string | null }[],
@@ -57,7 +57,7 @@ export async function listActivitiesWithRoute(
     select data from activity_records.records
     where kind='activity' and not deleted
     and (data->'appleHealth'->>'routeAvailable'='true' or
-      (data->>'provider'='garmin' and exists (
+      (data->>'provider' in ('garmin','igpsport') and exists (
         select 1 from activity_records.routes where activity_id=records.id
       )))
     and exists (

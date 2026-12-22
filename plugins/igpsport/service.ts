@@ -7,7 +7,7 @@ import {
 import { canonical, encrypt } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { AppError, RateLimitError, assert } from '../../packages/host/src/errors';
-import { enqueue, type Job } from '../../packages/host/src/jobs';
+import { enqueue, MAX_JOB_ATTEMPTS, retryDelay, type Job } from '../../packages/host/src/jobs';
 import { importRideFile, RideImportError } from './import';
 import {
   clearConfiguration,
@@ -161,6 +161,9 @@ function emptyRun(): Omit<IgpsportRun, 'finishedAt'> {
   return { imported: 0, updated: 0, skipped: 0, failed: 0, issues: [] };
 }
 
+/** Spacing between a run and the one that carries on with the next page. */
+const CONTINUE_DELAY_MS = 5000;
+
 /** Every download and import this run has already spent, successful or not. */
 const spent = (run: Omit<IgpsportRun, 'finishedAt'>) => run.imported + run.updated + run.failed;
 
@@ -189,6 +192,25 @@ async function importOneRide(
     // Counting the attempt keeps a permanently broken ride from blocking the history.
     await transaction((tx) => recordRideFailure(tx, ride.rideId, message.slice(0, 400)));
   }
+}
+
+/**
+ * Read-only ownership check for the middle of a run. Disconnect cancels the job and
+ * removes the credential, so without this the loop would keep downloading and importing
+ * rides for an account the owner has already disconnected.
+ */
+async function ownershipHolds(job: Job, generation: string) {
+  return transaction(async (tx) => {
+    const current = await getConfiguration(tx);
+    if (!current || current.generation !== generation) return false;
+    const [lease] = await tx<{ status: string; lease_owner: string | null; lease_until: Date }[]>`
+      select status,lease_owner,lease_until from host.jobs where id=${job.id}`;
+    return (
+      lease?.status === 'running' &&
+      lease.lease_owner === job.lease_owner &&
+      new Date(lease.lease_until).getTime() > Date.now()
+    );
+  });
 }
 
 /** True while this worker still owns the claim and the credential has not rotated. */
@@ -232,9 +254,11 @@ export async function runIgpsportJob(job: Job) {
   let pagesCompleted = 0;
   let pagesRead = 0;
   let reachedEnd = false;
-  let failure: string | null = null;
+  let failure: IgpsportError | null = null;
+  let abandoned = false;
   try {
     while (pagesRead < MAX_PAGES_PER_RUN && spent(run) < MAX_RIDES_PER_RUN) {
+      if (!(await ownershipHolds(job, config.generation))) return;
       const page = parseRideList(
         await client.listRides(cursor.page + pagesCompleted, RIDE_PAGE_SIZE),
       );
@@ -256,9 +280,16 @@ export async function runIgpsportJob(job: Job) {
       let attempted = 0;
       for (const ride of pending) {
         if (spent(run) >= MAX_RIDES_PER_RUN) break;
+        // Checked before every download, so Disconnect stops the run instead of
+        // only suppressing the status it would have written at the end.
+        if (!(await ownershipHolds(job, config.generation))) {
+          abandoned = true;
+          break;
+        }
         await importOneRide(client, ride, run, dates);
         attempted++;
       }
+      if (abandoned) return;
       // Leaving rides behind on this page means the next run starts on it again.
       if (attempted < pending.length) break;
       pagesCompleted++;
@@ -269,12 +300,17 @@ export async function runIgpsportJob(job: Job) {
     }
   } catch (error) {
     if (!(error instanceof IgpsportError)) throw error;
-    failure = error.message;
-    // Only a failure that retrying could fix leaves the job queued.
-    if (!error.retryable) reachedEnd = true;
+    failure = error;
   }
   dates.sort();
   const settledCursor = nextCursor(cursor, pagesCompleted, reachedEnd);
+  // A provider failure holds the job back: an outage or a rate limit must not become
+  // a run that requeues itself immediately, and the escalating schedule counts failures.
+  const attempts = failure ? job.attempts + 1 : 0;
+  const retry = Boolean(failure?.retryable) && attempts < MAX_JOB_ATTEMPTS;
+  const delayMs = failure
+    ? (failure.retryAfterMs ?? retryDelay(attempts) * (0.8 + Math.random() * 0.4))
+    : CONTINUE_DELAY_MS;
   await transaction(async (tx) => {
     if (!(await stillOurs(tx, job, config.generation))) return;
     if (run.imported || run.updated || run.skipped || run.failed)
@@ -284,11 +320,13 @@ export async function runIgpsportJob(job: Job) {
         dates[0] ?? null,
         dates.at(-1) ?? null,
       );
-    await recordError(tx, failure);
-    const more = !reachedEnd;
-    await tx`update host.jobs set status=${more ? 'queued' : 'done'},attempts=0,error=null,
+    await recordError(tx, failure?.message ?? null);
+    const status = failure ? (retry ? 'queued' : 'failed') : reachedEnd ? 'done' : 'queued';
+    await tx`update host.jobs set status=${status},attempts=${attempts},
+      error=${failure?.code ?? null},
       payload=${tx.json({ cursor: settledCursor, generation: config.generation } as never)},
-      next_run_at=now(),lease_owner=null,lease_until=null,updated_at=now()
+      next_run_at=${new Date(Date.now() + delayMs)},
+      lease_owner=null,lease_until=null,updated_at=now()
       where id=${job.id} and status='running' and lease_owner=${job.lease_owner}`;
   });
 }

@@ -33,6 +33,7 @@ import { CorosError, type CorosReader } from './transport';
 import {
   courseFingerprint,
   parseIdInPlan,
+  signCourse,
   toCorosCourse,
   type CorosCourse,
 } from './workout-export';
@@ -52,6 +53,8 @@ const trackedSchema = z.object({
   channel: z.enum(['mcp', 'hub']).default('mcp'),
   idInPlan: z.string().nullable(),
   hub: z.object({ planId: z.string(), planProgramId: z.string() }).nullable().default(null),
+  /** Sent in the description of an MCP entry, the only proof that an entry is this one. */
+  code: z.string().nullable().default(null),
   date: dateSchema.nullable(),
   fingerprint: z.string().nullable(),
   title: z.string(),
@@ -292,7 +295,7 @@ export async function scheduleWorkoutPush() {
   if (waiting) await transaction((inner) => enqueue(inner, PLUGIN, JOB, {}, 20));
 }
 
-type Sent = Pick<Tracked, 'channel' | 'idInPlan' | 'hub'>;
+type Sent = Pick<Tracked, 'channel' | 'idInPlan' | 'hub' | 'code'>;
 
 /** The MCP replaces its own entry of the same day, which may then get another number. */
 const updatesInPlace = (item: Ready, tracked: Tracked | undefined) =>
@@ -333,12 +336,17 @@ async function send(
       channel: 'hub',
       idInPlan: ref.idInPlan,
       hub: { planId: ref.planId, planProgramId: ref.planProgramId },
+      code: null,
     };
   }
   const { token, mayWrite } = connections;
   if (!token) return null;
-  const idInPlan = await sendCourse(token, item, item.payload.course, tracked, mayWrite);
-  return { channel: 'mcp', idInPlan, hub: null };
+  // An updated entry keeps its code: it stays recognised even if the update fails halfway.
+  const kept = updatesInPlace(item, tracked) ? tracked?.code : null;
+  const code = kept ?? randomUUID().slice(0, 8);
+  const course = signCourse(item.payload.course, code);
+  const idInPlan = await sendCourse(token, item, course, tracked, mayWrite);
+  return { channel: 'mcp', idInPlan, hub: null, code };
 }
 
 const failureMessage = (error: unknown) =>
@@ -424,9 +432,9 @@ async function retire(
   if (!tracked.idInPlan || !tracked.date || tracked.date < start) return [];
   if (hub) {
     try {
-      const ref = tracked.hub
-        ? { ...tracked.hub, idInPlan: tracked.idInPlan }
-        : await findScheduled(hub, tracked.date, tracked.idInPlan, tracked.title);
+      const { date, idInPlan, code } = tracked;
+      let ref = tracked.hub && { ...tracked.hub, idInPlan };
+      if (!ref && code) ref = await findScheduled(hub, date, idInPlan, code);
       if (ref) {
         await removeScheduled(hub, ref);
         return [];
@@ -502,11 +510,11 @@ async function pushAll(
       else connections.token = null;
       return false;
     }
-    const nothingSent = { channel, idInPlan: null, hub: null, date: null, fingerprint: null };
+    const nothingSent = { idInPlan: null, hub: null, code: null, date: null, fingerprint: null };
     await save((current) => {
       current.workouts[workout.id] = {
-        // An entry still shows the title it was sent with, which is how it is recognised.
-        ...(current.workouts[workout.id] ?? { ...nothingSent, title: workout.title }),
+        // An entry still shows the title it was sent with.
+        ...(current.workouts[workout.id] ?? { channel, ...nothingSent, title: workout.title }),
         failure: { fingerprint, message, at: Date.now() },
       };
     });

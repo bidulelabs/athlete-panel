@@ -451,18 +451,22 @@ describe('Sending workouts to COROS', () => {
     const id = randomUUID();
     await planWorkout(id, day(3), ROAD_RUN);
     await push();
+    const code = () => calendar.programs.get('1')!.overview.slice(-14);
+    const sent = code();
     await planWorkout(id, day(3), { ...ROAD_RUN, title: 'Hill repeats' });
     await push();
     expect(calendar.mcpCalls.at(-1)).toBe('updateScheduledWorkout');
+    expect(code()).toBe(sent);
     await planWorkout(id, day(3), REST);
     await push();
     expect(calendar.entries.size).toBe(0);
     expect((await workoutSync()).orphans).toEqual([]);
   });
 
-  it('never removes the entry with the same number on another COROS account', async () => {
+  it('never removes the same workout sent earlier to another COROS account', async () => {
     const hubAccount = stubCoros();
-    const mcpAccount = corosCalendar();
+    const otherAccount = corosCalendar();
+    let mcpAccount = hubAccount;
     vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
       (String(input).includes('//mcp') ? mcpAccount : hubAccount).fetcher(input, init),
     );
@@ -472,15 +476,36 @@ describe('Sending workouts to COROS', () => {
     const id = randomUUID();
     await planWorkout(id, day(3), ROAD_RUN);
     await push();
-    const [number] = [...mcpAccount.entries.keys()];
-    hubAccount.entries.set(number!, compact(day(3)));
-    hubAccount.programs.set(number!, { name: 'Easy run', overview: 'With the club' });
+    await sleepDisconnect();
+    mcpAccount = otherAccount;
+    await connectLiveMcp();
+    await push();
+    // Same number, day, title and mention on both accounts: only the code differs.
+    expect([...otherAccount.entries]).toEqual([...hubAccount.entries]);
+    const [here, there] = [hubAccount, otherAccount].map(({ programs }) => programs.get('1')!);
+    expect(there!.name).toBe(here!.name);
+    const mention = /^Easy run, sent by athlete-panel\. Ref\. [0-9a-f]{8}\.$/;
+    expect(here!.overview).toMatch(mention);
+    expect(there!.overview).toMatch(mention);
+    expect(there!.overview).not.toBe(here!.overview);
     await planWorkout(id, day(3), REST);
     await push();
     expect(hubAccount.removals()).toBe(0);
     expect(hubAccount.entries.size).toBe(1);
-    expect((await workoutSync()).orphans).toEqual([{ date: day(3), title: 'Easy run' }]);
+    const left = { date: day(3), title: 'Easy run' };
+    expect((await workoutSync()).orphans).toEqual([left, left]);
     expect(await storedWorkouts()).toEqual([]);
+  });
+
+  it('lists an MCP entry tracked without a code instead of removing it', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    calendar.entries.set('7', compact(day(3)));
+    calendar.programs.set('7', { name: 'Easy run', overview: 'Easy run, sent by athlete-panel.' });
+    await storeWorkouts({ [randomUUID()]: { ...tracked('mcp'), idInPlan: '7', date: day(3) } });
+    await push();
+    expect(calendar.removals()).toBe(0);
+    expect((await workoutSync()).orphans).toHaveLength(1);
   });
 
   it('follows an MCP update that gives the entry another number', async () => {

@@ -23,7 +23,7 @@ Use both, each for what only it provides, behind an optional plugin that reads n
 
 Each works without the other: an owner who does not want to store a password can connect the MCP alone.
 
-The password is encrypted with the instance key, never logged, and removed on **Disconnect**. Every Training Hub and MCP reply is validated: an unknown shape or wording fails the import with `invalid_payload` instead of importing nothing silently. The only writes are to the athlete's own training calendar, and sending is off until the owner turns it on. They hold the title, date, steps and exercises of a workout, never its notes.
+The password is encrypted with the instance key, never logged, and removed on **Disconnect**. Every Training Hub and MCP reply is validated: an unknown shape or wording fails the import with `invalid_payload` instead of importing nothing silently. The only writes are to the athlete's own training calendar, and sending is off until the owner turns it on. They hold the title, date, steps and exercises of a workout, never its notes. Those sent through the MCP also carry a random reference: the MCP does not say which account it uses, so the Training Hub removes an entry only when it shows that reference.
 
 ## Consequences
 

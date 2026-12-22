@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { HubProgram } from './hub-export';
 import { compactDay } from './normalize';
 import { CorosError, type CorosReader } from './transport';
-import { isSentCourse } from './workout-export';
+import { isSignedWith } from './workout-export';
 
 /** What identifies a workout in the Training Hub calendar, to remove it later. */
 export type HubRef = { planId: string; idInPlan: string; planProgramId: string };
@@ -72,20 +72,20 @@ export async function scheduleProgram(
 }
 
 /**
- * Finds a workout sent through the MCP, by its number on a day. The MCP may be signed in to
- * another COROS account, where the same number is another workout: the entry must also show the
- * title and the mention sent with it. Null when it does not, or is not there.
+ * Finds a workout sent through the MCP, by its number on a day. COROS does not tell which account
+ * the MCP is signed in to, and on another one the same number is another workout, possibly sent by
+ * this app too: the entry must also show the code sent with it. Null when it does not.
  */
 export async function findScheduled(
   client: CorosReader,
   date: string,
   idInPlan: string,
-  title: string,
+  code: string,
 ): Promise<HubRef | null> {
   const calendar = await calendarDay(client, compactDay(date));
   const entry = calendar.entities?.find((entity) => entity.idInPlan === idInPlan);
   const program = calendar.programs?.find((item) => item.idInPlan === idInPlan);
-  if (!calendar.id || !entry || !program || !isSentCourse(program, title)) return null;
+  if (!calendar.id || !entry || !program || !isSignedWith(program, code)) return null;
   return { planId: calendar.id, idInPlan, planProgramId: entry.planProgramId ?? idInPlan };
 }
 

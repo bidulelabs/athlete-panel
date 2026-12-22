@@ -1,5 +1,8 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { calendarFixture, health } from '../fixtures/calendar';
+import { SleepCard } from '../../plugins/calendar/cards';
 import { injuriesOnDate, sleepNights } from '../../plugins/calendar/projection';
 
 describe('calendar sleep projection', () => {
@@ -61,6 +64,25 @@ describe('calendar sleep projection', () => {
       score: null,
       hrvMilliseconds: 99,
     });
+  });
+  it('keeps the night of each watch apart and names the watch', () => {
+    const nights = sleepNights([
+      health(1, '2030-01-06', 'sleepDurationSeconds', 28800),
+      { ...health(2, '2030-01-06', 'sleepDurationSeconds', 27000), provider: 'coros' },
+    ]);
+    const card = (night: (typeof nights)[number], showWatch: boolean) =>
+      renderToStaticMarkup(
+        createElement(SleepCard, { night, showWatch, onClick: () => undefined }),
+      );
+    expect(nights.map((night) => night.provider).sort()).toEqual(['coros', 'garmin']);
+    for (const night of nights) {
+      const name = night.provider === 'coros' ? 'COROS' : 'Garmin';
+      expect(card(night, true)).toContain(`<span>${name}</span>`);
+      expect(card(night, true)).toMatch(
+        new RegExp(`aria-label="Open sleep details[^"]*, ${name}"`),
+      );
+      expect(card(night, false)).not.toContain(name);
+    }
   });
   it('uses corrected values deterministically, including corrected missingness', () => {
     const records = [

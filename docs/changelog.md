@@ -8,7 +8,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 - New optional **COROS import** plugin. Import COROS activities from the Training Hub or from FIT files, and sleep, steps, stress, HRV, VO2max, threshold and training load from the official COROS MCP. Copy COROS's resting and threshold heart rate into your profile. Optionally send planned workouts to the watch, without your notes. The official MCP connection works alone; the Training Hub connection stores your COROS password, encrypted; see [ADR 056](decisions/056-coros-unofficial-api.md). Run `pnpm db:migrate` before restarting web and worker; disable the plugin in `instance/composition.json` if you do not use COROS. [COROS import](features/coros-import.md)
 
-- With both Garmin and COROS connected, sleep, HRV and the other health measures are never mixed. [Health](features/health-history.md) lets you choose the watch, [Charts](features/charts.md) names the one it reads, and weekly averages use the one with the most nights.
+- With both Garmin and COROS connected, sleep, HRV and the other health measures are never mixed. [Health](features/health-history.md) lets you choose the watch, [Charts](features/charts.md) names the one it reads, [Calendar](features/training-workspace.md#calendar-cards-and-detail-views) shows one named sleep card per watch, and weekly averages use the one with the most nights.
 
 - When several requests detect the same expired login, the workspace now clears the [saved calendar](features/offline-calendar.md) once and returns to sign-in without competing redirects.
 

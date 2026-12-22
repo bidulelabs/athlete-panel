@@ -232,15 +232,26 @@ function CalendarCard({
   );
 }
 
-export function SleepCard({ night, onClick }: { night: SleepNight; onClick: () => void }) {
+export function SleepCard({
+  night,
+  showWatch,
+  onClick,
+}: {
+  night: SleepNight;
+  /** Set when several watches measured the night, so that their cards can be told apart. */
+  showWatch: boolean;
+  onClick: () => void;
+}) {
+  const watch = activityProviderLabel(night.provider);
   return (
     <CalendarCard
       tone="sleep"
       icon={<Moon size={16} />}
       title={night.durationSeconds === null ? 'Sleep' : `${duration(night.durationSeconds)} sleep`}
-      label={`Open sleep details for ${fullDate(night.date)}`}
+      label={`Open sleep details for ${fullDate(night.date)}${showWatch ? `, ${watch}` : ''}`}
       onClick={onClick}
     >
+      {showWatch && <span>{watch}</span>}
       <span>Score {night.score === null ? 'unavailable' : `${Math.round(night.score)} / 100`}</span>
       {night.hrvMilliseconds !== null && <span>HRV {Math.round(night.hrvMilliseconds)} ms</span>}
     </CalendarCard>
@@ -449,7 +460,9 @@ export function SleepDetails({ night, onClose }: { night: SleepNight; onClose: (
           stay unavailable.
         </p>
       </section>
-      <p className="calendar-detail-source">Imported from your watch · {dateLabel(night.date)}</p>
+      <p className="calendar-detail-source">
+        Imported from {activityProviderLabel(night.provider)} · {dateLabel(night.date)}
+      </p>
       <CloseButton onClose={onClose} />
     </Detail>
   );

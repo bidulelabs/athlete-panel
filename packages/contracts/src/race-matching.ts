@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
 export const RACE_MATCH_BATCH_SIZE = 20;
+export const isRaceMatchBatch = (value: string) =>
+  /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+
 const ids = z
   .array(z.uuid())
   .min(1)

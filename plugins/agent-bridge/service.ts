@@ -31,7 +31,6 @@ import {
   historicalScope,
   agentRaceMatchesSchema,
   raceLinkContextSchema,
-  type MatchRow,
   proposalSubmissionSchema,
   rejectProposalsSchema,
   grantScopeSchema,
@@ -92,6 +91,7 @@ import {
   assertBounded,
 } from './proposal-validation';
 import { evaluateProposal, reviewProposal, storedProposalCommands } from './proposal-review';
+import { assertMatchContext, matchContextDigest } from './race-match-context';
 import { readDraftedScenarioOutcomes, withStoredRaceScenarios } from './race-scenario-drafts';
 
 export async function createGrant(body: unknown) {
@@ -146,9 +146,6 @@ function matchCapabilities(access: GrantScope) {
             : null,
   };
 }
-
-const matchContextDigest = (grantId: string, rows: MatchRow[]) =>
-  digest(canonical({ grantId, matches: rows.map((r) => r.matchDigest) }));
 
 export async function raceMatchesForToken(token: string, batch = 1) {
   return readTransaction(async (tx) => {
@@ -304,12 +301,7 @@ async function simulateProposal(
   );
   if (links.length) {
     const result = await checkRaceLinks(tx, links, access);
-    assert(
-      input.contextDigest === matchContextDigest(grantId, result.rows),
-      'stale_context',
-      'Refresh race-matches and review the selection again.',
-      409,
-    );
+    assertMatchContext(grantId, result.rows, input.contextDigest);
     const linkContext = raceLinkContextSchema.parse({
       kind: 'raceLinks',
       scope: historicalScope(access)?.raceMatching,

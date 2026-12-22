@@ -14,6 +14,7 @@ import {
   agentConnectionStatusSchema,
   dateSchema,
   historicalScope,
+  isRaceMatchBatch,
   planningScope,
   type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
@@ -265,7 +266,7 @@ async function connect(
       }
       if (historicalScope(status.grant)?.raceMatching)
         console.log(
-          'Use race-matches to inspect approved past races, permissions and decisions. Follow nextBatch with --batch N. Use each batch’s contextDigest for a separate raceLink.set proposal.',
+          'Use race-matches to inspect approved past races, permissions and decisions. Follow nextBatch with --batch N. Use each batch’s contextDigest for a separate raceLink.set proposal. On stale_context, read the batch again and rebuild the proposal.',
         );
       if (planningScope(status.grant) || historicalScope(status.grant)?.raceMatching)
         console.log(
@@ -435,12 +436,7 @@ export async function runAgentCli(args: string[]) {
     throw new Error(`Use --log-workout or --log-weights with ${command} connect.`);
   if (attach && action !== 'propose') throw new Error('Use --attach only with propose.');
   if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
-  if (
-    values.batch !== undefined &&
-    (action !== 'race-matches' ||
-      !/^[1-9]\d*$/.test(values.batch) ||
-      !Number.isSafeInteger(Number(values.batch)))
-  )
+  if (values.batch !== undefined && (action !== 'race-matches' || !isRaceMatchBatch(values.batch)))
     throw new Error('Use --batch with a positive integer only for race-matches.');
   if (release && !values.url)
     throw new Error('Choose an instance with --url <origin> on every command.');

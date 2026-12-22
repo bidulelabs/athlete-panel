@@ -176,8 +176,13 @@ export async function simulateRaceLinks(
   if (history) {
     // Reconstruct the complete read batch, including skipped races, for owner review.
     const permitted = await permittedRaceIds(tx, history);
+    assert(
+      raceIds.every((id) => permitted.includes(id)),
+      'forbidden',
+      'A race is outside shared history.',
+      403,
+    );
     const index = permitted.indexOf(raceIds[0]!);
-    assert(index >= 0, 'forbidden', 'This race is outside shared history.', 403);
     const start = index - (index % RACE_MATCH_BATCH_SIZE);
     const batch = permitted.slice(start, start + RACE_MATCH_BATCH_SIZE);
     assert(

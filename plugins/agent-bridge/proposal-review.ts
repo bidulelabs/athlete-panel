@@ -5,6 +5,7 @@ import { fileEdits, reviewFiles } from './proposal-files';
 import { withMemory } from './coaching-memory';
 import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { splitRaceEffortCommands } from './race-efforts';
+import { assertMatchContext } from './race-match-context';
 import { checkRaceLinks, readRaceEffortOutcomesOrRefuse } from '../../instance/race-context';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
@@ -183,6 +184,7 @@ export async function evaluateProposal(
     );
     try {
       const checked = await checkRaceLinks(tx, links, access, changes);
+      assertMatchContext(proposal.grant_id, checked.rows, context.digest);
       assert(
         canonical(checked.changes) === canonical(changes),
         'proposal_changed',

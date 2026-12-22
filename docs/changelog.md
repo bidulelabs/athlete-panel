@@ -4,7 +4,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- New private **Full coaching** connections with Race analysis can [match all past races in shared history](ai-agents.md#match-past-races) and propose recording links and route imports. You still approve each batch of up to 20 races before any download. Existing connections keep their permissions. Follow the [upgrade steps](development.md#race-recording-upgrade) and reconnect to use the new defaults.
+- When several requests detect the same expired login, the workspace now clears the [saved calendar](features/offline-calendar.md) once and returns to sign-in without competing redirects.
+
+- New private **Full coaching** connections with Race analysis can [match all past races in shared history](ai-agents.md#match-past-races) and propose recording links and route imports. You still approve each batch of up to 20 races before any download. During the [coordinated upgrade](development.md#race-recording-upgrade), run `pnpm db:migrate` to refresh Training, Race analysis and Agent Bridge, restart web and worker together and refresh the CLI. Existing connections keep their permissions. Reconnect to use the new defaults.
 
 - In **Agent workspace**, [review file replacements and removals](ai-agents.md#workout-attachments) and confirm permanent deletion separately. Run `pnpm db:migrate` to refresh the Training and Agent Bridge versions, then restart web and worker together. File management adds no SQL migration. Refresh the CLI and select **Allow management of selected files** on a new planning connection. Existing permissions stay unchanged.
 

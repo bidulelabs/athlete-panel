@@ -46,7 +46,9 @@ New private Full coaching connections with Race analysis select all three rights
 
 Analyse and Plan start with matching off. Existing grants retain their exact permissions. Clearing **All past races** removes matching and resets proposal and route rights. Choosing individual races starts with read access. Disabling proposals also disables route imports.
 
-All-race access includes races added later inside the approved dates and excludes future events. Reads use `race-matches --batch N` (default 1), newest dates first with IDs breaking ties, and return `nextBatch` or `null`. Explicit selections preserve their approved order. Proposals use up to 20 races from one read and its digest. The server checks batch membership, rights and evidence again. If membership shifts, refresh the batch before resubmitting. Only the current batch contributes skipped rows to the review.
+All-race access includes races added later inside the approved dates and excludes future events. Reads use `race-matches --batch N` (default 1), newest dates first with IDs breaking ties, and return `nextBatch` or `null`. Explicit selections preserve their approved order. Proposals use up to 20 races from one read and its digest.
+
+At submission, owner review and application, the server verifies permissions and the [entire ordered batch](../../plugins/agent-bridge/race-match-context.ts), including skipped races. If a race enters or leaves the batch or its matching evidence changes, the proposal is blocked before any track download. The assistant must refresh the batch and submit a new proposal.
 
 The owner sees the selected races, rights and expiry in Connect, the receipt and Connected agents. A grant can allow this workflow with no future training access. Read-only access never allows submission. A race outside the permitted dates, an expired or revoked grant or disabled Race analysis prevents discovery. A conflict with another race reveals no identifying details about that race. Agent responses exclude provider identifiers, filenames, coordinates, credentials and file contents.
 

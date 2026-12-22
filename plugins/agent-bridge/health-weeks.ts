@@ -23,7 +23,7 @@ function weeklyAverages(records: HealthRecord[]) {
       const average = values.length
         ? Math.round(values.reduce((total, value) => total + value, 0) / values.length)
         : null;
-      return [metric, { average, days: values.length }];
+      return [metric, { average, days: values.length, provider }];
     }),
   );
 }

@@ -80,6 +80,8 @@ const configurationSchema = z.object({
 type Configuration = z.infer<typeof configurationSchema>;
 
 const sleepSchema = z.object({
+  /** Changes with each authorization: the MCP names no account, so another one may follow. */
+  generation: z.string().default(''),
   clientId: z.string().nullable(),
   redirectUri: z.string().nullable(),
   encryptedTokens: z.string().nullable(),
@@ -91,6 +93,7 @@ const sleepSchema = z.object({
 });
 type SleepConfiguration = z.infer<typeof sleepSchema>;
 const emptySleep = (): SleepConfiguration => ({
+  generation: '',
   clientId: null,
   redirectUri: null,
   encryptedTokens: null,
@@ -113,6 +116,16 @@ export async function saveSetting(tx: Sql, key: string, value: unknown) {
 export const getConfiguration = (tx: Sql = sql()) => setting(tx, 'coros', configurationSchema);
 const getSleep = async (tx: Sql = sql()) =>
   (await setting(tx, 'corosSleep', sleepSchema)) ?? emptySleep();
+
+/** The authorizations in force. A job started under others must not act or save for these. */
+export async function authorizations(tx: Sql = sql()) {
+  const [config, sleep] = [await getConfiguration(tx), await getSleep(tx)];
+  return {
+    hub: config?.generation ?? null,
+    mcp: sleep.encryptedTokens ? sleep.generation : null,
+  };
+}
+export type Authorizations = Awaited<ReturnType<typeof authorizations>>;
 
 export function addDays(date: string, days: number) {
   const value = new Date(`${date}T12:00:00Z`);
@@ -345,8 +358,11 @@ export async function completeSleepAuthorization(params: URLSearchParams) {
     verifier: decrypt(pending.encryptedVerifier),
   });
   await transaction(async (tx) => {
+    // Another account may have signed in: nothing sent through the previous one can be trusted.
+    await forgetMcpWorkouts(tx);
     await saveSetting(tx, 'corosSleep', {
       ...(await getSleep(tx)),
+      generation: randomBytes(16).toString('hex'),
       encryptedTokens: encrypt(JSON.stringify(tokens)),
       pending: null,
       lastError: null,
@@ -358,11 +374,19 @@ export async function completeSleepAuthorization(params: URLSearchParams) {
   return '/coros?sleep=connected';
 }
 
-/** Keeps only the Training Hub entries: the next MCP authorization may be another account. */
+/**
+ * Keeps only the Training Hub entries: the next MCP authorization may be another account. The
+ * forgotten ones are listed for removal in the COROS app, since they may be sent again.
+ */
 async function forgetMcpWorkouts(tx: Sql) {
-  await tx`update host.settings set value=jsonb_set(value,'{workouts}',(
-      select coalesce(jsonb_object_agg(id,entry),'{}'::jsonb) from jsonb_each(value->'workouts') as w(id,entry)
-      where entry->>'channel'='hub'))
+  await tx`update host.settings set value=value||jsonb_build_object(
+      'workouts',(
+        select coalesce(jsonb_object_agg(id,entry),'{}'::jsonb)
+        from jsonb_each(value->'workouts') as w(id,entry) where entry->>'channel'='hub'),
+      'orphans',(value->'orphans')||(
+        select coalesce(jsonb_agg(jsonb_build_object('date',entry->'date','title',entry->'title')),'[]'::jsonb)
+        from jsonb_each(value->'workouts') as w(id,entry)
+        where entry->>'channel'<>'hub' and entry->>'idInPlan' is not null and entry->>'date' is not null))
     where key='corosWorkouts'`;
 }
 
@@ -390,13 +414,16 @@ export async function sleepAccessToken(): Promise<string | null> {
     refreshToken: tokens.refreshToken,
   });
   const next = { ...renewed, refreshToken: renewed.refreshToken ?? tokens.refreshToken };
-  await transaction(async (tx) =>
-    saveSetting(tx, 'corosSleep', {
-      ...(await getSleep(tx)),
+  return transaction(async (tx) => {
+    const current = await getSleep(tx);
+    // Disconnected or reconnected meanwhile: saving would bring the previous account back.
+    if (!current.encryptedTokens || current.generation !== sleep.generation) return null;
+    await saveSetting(tx, 'corosSleep', {
+      ...current,
       encryptedTokens: encrypt(JSON.stringify(next)),
-    }),
-  );
-  return next.accessToken;
+    });
+    return next.accessToken;
+  });
 }
 
 async function fetchSleep(accountId: string, endDate: string): Promise<ImportedHealthRecord[]> {
@@ -583,6 +610,7 @@ export async function holdsLease(tx: Transaction, job: Job) {
 /** Hourly import when the MCP is connected without the Training Hub: no activities, no history. */
 async function runMcpOnlyJob(job: Job) {
   const end = await today(sql());
+  const started = await authorizations();
   let records: ImportedHealthRecord[] = [];
   let failure: string | null = null;
   try {
@@ -595,6 +623,11 @@ async function runMcpOnlyJob(job: Job) {
     const sleep = await getSleep(tx);
     if (!sleep.encryptedTokens) {
       await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null where id=${job.id}`;
+      return;
+    }
+    if (sleep.generation !== started.mcp) {
+      // These records belong to the previous authorization: read them again with the new one.
+      await tx`update host.jobs set status='queued',next_run_at=now(),lease_owner=null,lease_until=null where id=${job.id}`;
       return;
     }
     await persistImports(tx, [], uniqueHealth(records));
@@ -639,6 +672,7 @@ export async function runCorosJob(job: Job) {
     }
     const activities = await fetchActivities(client, accountId, from, to);
     const health = await fetchAnalyse(client, accountId, from, to);
+    const started = await authorizations();
     let sleep: ImportedHealthRecord[] = [];
     let sleepError: string | null = null;
     if (job.kind === 'coros-recent') {
@@ -651,8 +685,9 @@ export async function runCorosJob(job: Job) {
     }
     await transaction(async (tx) => {
       if (!(await holdsLease(tx, job))) return;
+      const sameMcp = (await authorizations(tx)).mcp === started.mcp;
       // Later wins: the MCP figure for today is fresher than the Training Hub's.
-      await persistImports(tx, activities, uniqueHealth([...health, ...sleep]));
+      await persistImports(tx, activities, uniqueHealth([...health, ...(sameMcp ? sleep : [])]));
       const current = await getConfiguration(tx);
       if (current?.generation !== config.generation) return;
       const historyStart = payload.from ?? config.earliestDate;
@@ -666,7 +701,7 @@ export async function runCorosJob(job: Job) {
       });
       if (job.kind === 'coros-recent') {
         const currentSleep = await getSleep(tx);
-        if (currentSleep.encryptedTokens)
+        if (currentSleep.encryptedTokens && sameMcp)
           await saveSetting(tx, 'corosSleep', {
             ...currentSleep,
             lastError: sleepError,
@@ -681,6 +716,9 @@ export async function runCorosJob(job: Job) {
       else
         await tx`update host.jobs set progress=${tx.json({ label })},status='completed',error=null,
           lease_owner=null,lease_until=null,updated_at=now() where id=${job.id}`;
+      // The MCP was connected again during the run: read its data now, not in an hour.
+      if (job.kind === 'coros-recent' && !sameMcp && (await getSleep(tx)).encryptedTokens)
+        await enqueue(tx, PLUGIN, 'coros-recent', { generation: config.generation }, 30);
     });
   } catch (error) {
     const known = error instanceof CorosError ? error : null;

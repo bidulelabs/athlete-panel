@@ -17,6 +17,7 @@ import {
   runCorosJob,
   saveSetting,
   scheduleRecent,
+  sleepAccessToken,
   sleepDisconnect,
   status,
 } from '../../plugins/coros/service';
@@ -66,6 +67,11 @@ const storedWorkouts = async () => {
     select value from host.settings where key='corosWorkouts'`;
   return row ? Object.keys(row.value.workouts) : null;
 };
+const storedOrphans = async () => {
+  const [row] = await connection()<{ value: { orphans: unknown[] } }[]>`
+    select value from host.settings where key='corosWorkouts'`;
+  return row?.value.orphans;
+};
 
 describe('COROS disconnection', () => {
   it('forgets the workouts sent to the account', async () => {
@@ -78,6 +84,7 @@ describe('COROS disconnection', () => {
     await store();
     await sleepDisconnect();
     expect(await storedWorkouts()).toEqual(['b']);
+    expect(await storedOrphans()).toEqual([{ date: '2026-12-20', title: 'Easy run' }]);
   });
 });
 
@@ -414,6 +421,70 @@ describe('Sending workouts to COROS', () => {
     ]);
   });
 
+  /** Runs `change` once, while COROS answers the call that adds the first workout. */
+  const duringFirstSend = (
+    calendar: ReturnType<typeof stubCoros>,
+    change: () => Promise<unknown>,
+  ) => {
+    let done = false;
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const reply = await calendar.fetcher(input, init);
+      if (!done && calendar.entries.size) {
+        done = true;
+        await change();
+      }
+      return reply;
+    });
+  };
+  const threeWorkouts = async () => {
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    for (const [index, id] of ids.entries()) await planWorkout(id, day(index + 2));
+    return ids;
+  };
+
+  it.each([
+    ['pauses COROS', () => pause({ paused: true }), 'paused'],
+    ['turns sending off', () => workoutSettings({ enabled: false }), 'completed'],
+  ])('stops a batch when the owner %s, and remembers what was sent', async (_case, change, end) => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts({ [randomUUID()]: { ...tracked('hub'), date: day(5) } });
+    await threeWorkouts();
+    duringFirstSend(calendar, change);
+    expect((await push())?.status).toBe(end);
+    expect(calendar.entries.size).toBe(1);
+    expect(calendar.removals()).toBe(0);
+    expect(await storedWorkouts()).toHaveLength(2);
+    expect((await workoutSync()).enabled).toBe(end === 'paused');
+  });
+
+  it('sends the rest of a paused batch once resumed, each workout once', async () => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await storeWorkouts();
+    await threeWorkouts();
+    duringFirstSend(calendar, () => pause({ paused: true }));
+    await push();
+    await pause({ paused: false });
+    expect(await queuedJobs()).toBe(1);
+    await push();
+    expect(calendar.dates()).toEqual([2, 3, 4].map((offset) => compact(day(offset))));
+  });
+
+  it('does not restore the MCP workouts when the MCP is disconnected during a batch', async () => {
+    const calendar = stubCoros();
+    await connectLiveMcp();
+    await storeWorkouts();
+    await threeWorkouts();
+    duringFirstSend(calendar, sleepDisconnect);
+    await push();
+    expect(calendar.entries.size).toBe(1);
+    expect(await storedWorkouts()).toEqual([]);
+    expect((await workoutSync()).orphans.map(({ date }) => compact(date))).toEqual(
+      calendar.dates(),
+    );
+  });
+
   it('reports no workout while COROS is off or disconnected', async () => {
     await planWorkout(randomUUID());
     expect(await workoutSync()).toMatchObject({ connected: false, workouts: {} });
@@ -516,6 +587,14 @@ describe('COROS sleep authorization callback', () => {
     expect(tokenRequests).toHaveBeenCalledTimes(1);
   });
 
+  it('forgets the workouts of the previous authorization when connected again', async () => {
+    await store();
+    await pendingSleep();
+    await callback('state=one-time&code=c');
+    expect(await storedWorkouts()).toEqual(['b']);
+    expect(await storedOrphans()).toEqual([{ date: '2026-12-20', title: 'Easy run' }]);
+  });
+
   it('refuses a state older than 15 minutes', async () => {
     await pendingSleep(Date.now() - 16 * 60_000);
     expect(await callback('state=one-time&code=c')).toBe('/coros?sleep=expired');
@@ -572,6 +651,34 @@ describe('COROS with the MCP alone', () => {
     expect(await importRecent()).toEqual({ status: 'completed', error: null });
     expect(await status()).toMatchObject({ connected: false, activities: 0, healthDays: 1 });
     expect((await status()).sleep.lastSync).not.toBeNull();
+  });
+
+  it('drops what it read when the MCP is connected again meanwhile', async () => {
+    const coros = stubCoros();
+    Object.assign(coros.replies, EMPTY);
+    await connectLiveMcp();
+    await scheduleRecent();
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      await connection()`update host.settings set value=value||'{"generation":"next"}'
+        where key='corosSleep'`;
+      return coros.fetcher(input, init);
+    });
+    expect((await importRecent())?.status).toBe('queued');
+    expect((await status()).healthDays).toBe(0);
+    vi.stubGlobal('fetch', coros.fetcher);
+    expect((await importRecent())?.status).toBe('completed');
+    expect((await status()).healthDays).toBe(1);
+  });
+
+  it('does not bring a disconnected account back when its token is renewed', async () => {
+    await connectMcp({ refreshToken: 'synthetic', expiresAt: 0 });
+    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+      const reply = await corosServer(input);
+      await sleepDisconnect();
+      return reply;
+    });
+    expect(await sleepAccessToken()).toBeNull();
+    expect((await status()).sleep.connected).toBe(false);
   });
 
   it('reports a failed import on the sleep section', async () => {

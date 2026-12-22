@@ -16,6 +16,7 @@ import { programFingerprint, toHubProgram, type HubProgram } from './hub-export'
 import { findScheduled, removeScheduled, scheduleProgram } from './hub-schedule';
 import {
   addDays,
+  authorizations,
   getConfiguration,
   holdsLease,
   saveSetting,
@@ -24,6 +25,7 @@ import {
   sql,
   today,
   trainingHubClient,
+  type Authorizations,
   type Sql,
 } from './service';
 import { CorosError, type CorosReader } from './transport';
@@ -298,40 +300,42 @@ class LeaseLost extends Error {}
 export async function runWorkoutJob(job: Job) {
   let label = 'Nothing to send';
   let error: string | null = null;
-  if (await isPaused(sql())) {
-    await transaction(async (tx) => {
-      if (await holdsLease(tx, job))
-        await tx`update host.jobs set status='paused',lease_owner=null,lease_until=null where id=${job.id}`;
-    });
-    return;
-  }
   try {
-    if (!(await getStore(sql())).enabled) label = 'Sending to the watch is off';
-    else {
+    // Read before signing in: an account connected after this point ends the run.
+    const started = await authorizations();
+    const store = await getStore(sql());
+    if (!store.enabled) label = 'Sending to the watch is off';
+    else if (!(await isPaused(sql()))) {
       // The two channels sign in separately: an expired MCP must not stop the Training Hub.
       const token = await sleepAccessToken().catch((caught: unknown) => {
         error = failureMessage(caught);
         return null;
       });
       const hub = await trainingHubClient();
-      if (token || hub) label = await pushAll(job, { token, hub });
+      if (token || hub) label = await pushAll(job, { token, hub }, started);
     }
   } catch (caught) {
     error = failureMessage(caught);
   }
   await transaction(async (tx) => {
     if (!(await holdsLease(tx, job))) return;
-    await tx`update host.jobs set status=${error ? 'failed' : 'completed'},error=${error},
+    // Paused, also during the run: resuming queues the job again for what is left.
+    const status = (await isPaused(tx)) ? 'paused' : error ? 'failed' : 'completed';
+    await tx`update host.jobs set status=${status},error=${error},
       progress=${tx.json({ label })},lease_owner=null,lease_until=null,updated_at=now() where id=${job.id}`;
   });
 }
 
 /**
  * Takes an entry this app sent off the COROS calendar. Only the Training Hub can delete:
- * without it, or when it fails, the entry is listed for removal in the COROS app.
+ * without it, or when it fails, the entry is returned, to be removed in the COROS app.
  */
-async function retire(hub: CorosReader | null, tracked: Tracked, store: Store, start: string) {
-  if (!tracked.idInPlan || !tracked.date || tracked.date < start) return;
+async function retire(
+  hub: CorosReader | null,
+  tracked: Tracked,
+  start: string,
+): Promise<Store['orphans']> {
+  if (!tracked.idInPlan || !tracked.date || tracked.date < start) return [];
   if (hub) {
     try {
       const ref = tracked.hub
@@ -339,12 +343,12 @@ async function retire(hub: CorosReader | null, tracked: Tracked, store: Store, s
         : await findScheduled(hub, tracked.date, tracked.idInPlan);
       // An entry already gone from the calendar needs nothing more.
       if (ref) await removeScheduled(hub, ref);
-      return;
+      return [];
     } catch (caught) {
       if (rejected(caught)) throw caught;
     }
   }
-  store.orphans.push({ date: tracked.date, title: tracked.title });
+  return [{ date: tracked.date, title: tracked.title }];
 }
 
 /** True when the new entry replaced the old one in place (an MCP update on the same day). */
@@ -354,38 +358,58 @@ const updatedInPlace = (tracked: Tracked, sent: Sent, date: string) =>
   tracked.date === date &&
   tracked.idInPlan === sent.idInPlan;
 
-async function pushAll(job: Job, connections: Connections) {
+/**
+ * Whether the run may still write to COROS. It stops when the owner paused, turned sending off,
+ * or connected or disconnected an account since it started.
+ */
+async function mayContinue(tx: Sql, job: Job, started: Authorizations) {
+  if (!(await holdsLease(tx, job))) throw new LeaseLost();
+  const current = await authorizations(tx);
+  const same = current.hub === started.hub && current.mcp === started.mcp;
+  return same && (await getStore(tx)).enabled && !(await isPaused(tx));
+}
+
+async function pushAll(job: Job, connections: Connections, started: Authorizations) {
   const { items, start, kept } = await candidates(sql());
   const store = await getStore(sql());
-  const save = () =>
+  // Asked before each workout. One being replaced is finished: stopping between its new and
+  // its old entry would leave both on the watch.
+  const checkpoint = () => transaction((tx) => mayContinue(tx, job, started));
+  /** Applies one result to the store as it is now, so a change made meanwhile is kept. */
+  const save = (update: (store: Store, sameMcp: boolean) => void) =>
     transaction(async (tx) => {
       // Another worker took over an expired lease: it sends too, so this run must stop
       // before sending anything twice.
       if (!(await holdsLease(tx, job))) throw new LeaseLost();
       const current = await getStore(tx);
-      await saveSetting(tx, 'corosWorkouts', { ...store, enabled: current.enabled });
+      update(current, (await authorizations(tx)).mcp === started.mcp);
+      await saveSetting(tx, 'corosWorkouts', current);
     });
   const hubConnected = !!connections.hub;
   let sent = 0;
+  let stopped = false;
   let refusal: unknown = null;
   for (const item of items) {
     if (sent >= PER_RUN) break;
     if (item.state !== 'ready') continue;
     const tracked = store.workouts[item.workout.id];
     if (!due(item, tracked)) continue;
+    stopped = !(await checkpoint());
+    if (stopped) break;
+    let next: Tracked;
+    let orphans: Store['orphans'] = [];
     try {
       const result = await send(connections, item, tracked);
       if (!result) continue;
-      sent += 1;
       // Sending first and removing after leaves a duplicate on failure, never a gap.
       if (tracked && !updatedInPlace(tracked, result, item.date))
-        await retire(connections.hub, tracked, store, start).catch((caught: unknown) => {
+        orphans = await retire(connections.hub, tracked, start).catch((caught: unknown) => {
           // The new entry is already on COROS: losing track of it would send it again.
           refusal = caught;
           connections.hub = null;
-          store.orphans.push({ date: tracked.date!, title: tracked.title });
+          return [{ date: tracked.date!, title: tracked.title }];
         });
-      store.workouts[item.workout.id] = {
+      next = {
         ...result,
         date: item.date,
         fingerprint: item.fingerprint,
@@ -400,8 +424,7 @@ async function pushAll(job: Job, connections: Connections) {
         else connections.token = null;
         continue;
       }
-      sent += 1;
-      store.workouts[item.workout.id] = {
+      next = {
         channel: tracked?.channel ?? item.payload.channel,
         idInPlan: tracked?.idInPlan ?? null,
         hub: tracked?.hub ?? null,
@@ -411,28 +434,39 @@ async function pushAll(job: Job, connections: Connections) {
         failure: { fingerprint: item.fingerprint, message: failureMessage(caught), at: Date.now() },
       };
     }
-    await save();
+    sent += 1;
+    await save((current, sameMcp) => {
+      current.orphans.push(...orphans);
+      if (next.channel === 'hub' || sameMcp) current.workouts[item.workout.id] = next;
+      // Sent to an account disconnected meanwhile: only its owner can still remove it. A
+      // tracked entry was already listed when the account was disconnected.
+      else if (next.idInPlan && next.date && next.idInPlan !== tracked?.idInPlan)
+        current.orphans.push({ date: next.date, title: next.title });
+    });
   }
-  for (const [id, tracked] of stale(store, kept)) {
-    if (!onCalendar(tracked, start)) {
-      delete store.workouts[id];
-      continue;
-    }
+  for (const [id, tracked] of stopped ? [] : stale(store, kept)) {
+    if (!(await checkpoint())) break;
     // Signed out on the way: entries stay tracked, to be removed once the account is back.
-    if (sent >= PER_RUN || (hubConnected && !connections.hub)) break;
+    if (onCalendar(tracked, start)) {
+      if (sent >= PER_RUN || (hubConnected && !connections.hub)) break;
+      sent += 1;
+    }
+    let orphans: Store['orphans'];
     try {
-      await retire(connections.hub, tracked, store, start);
+      orphans = await retire(connections.hub, tracked, start);
     } catch (caught) {
       refusal = caught;
       break;
     }
-    sent += 1;
-    delete store.workouts[id];
     // Saved one by one: a run cut short must not remove the same entry again.
-    await save();
+    await save((current) => {
+      delete current.workouts[id];
+      current.orphans.push(...orphans);
+    });
   }
-  store.orphans = store.orphans.filter((orphan) => orphan.date >= start);
-  await save();
+  await save((current) => {
+    current.orphans = current.orphans.filter((orphan) => orphan.date >= start);
+  });
   if (refusal) throw refusal;
   return `${sent} workout(s) processed`;
 }

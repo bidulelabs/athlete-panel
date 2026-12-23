@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyGarminSport } from '@athlete-panel/contracts';
+import { classifyGarminSport, hasStoredRoute } from '@athlete-panel/contracts';
 import { localDateFromActivity, readFitFacts, trackGpx } from '../../plugins/igpsport/fit';
 import { fitSportKey, normalizeRide } from '../../plugins/igpsport/normalize';
 import { IgpsportError } from '../../plugins/igpsport/transport';
@@ -105,12 +105,13 @@ describe('the rider’s calendar day', () => {
 
   it('falls back to the athlete timezone and says the date was inferred', () => {
     const ride = { rideId: '7781', title: 'Col ride' };
-    const withOffset = normalizeRide(readFitFacts(rideFit()), ride, 'America/New_York');
+    const withOffset = normalizeRide(readFitFacts(rideFit()), ride, 'America/New_York', true);
     expect(withOffset).toMatchObject({ localDate: '2026-10-24', dateSource: 'provider' });
     const withoutOffset = normalizeRide(
       readFitFacts(rideFit({ startTime: '2026-10-24T02:00:00Z', localWallTime: null })),
       ride,
       'America/New_York',
+      true,
     );
     expect(withoutOffset).toMatchObject({ localDate: '2026-10-23', dateSource: 'inferred' });
   });
@@ -151,7 +152,12 @@ describe('FIT sport and sub-sport mapping', () => {
   });
 
   it('classifies a decoded ride and keeps the device facts beside it', () => {
-    const activity = normalizeRide(readFitFacts(rideFit()), { rideId: '7781', title: '  ' }, 'UTC');
+    const activity = normalizeRide(
+      readFitFacts(rideFit()),
+      { rideId: '7781', title: '  ' },
+      'UTC',
+      true,
+    );
     expect(activity).toMatchObject({
       provider: 'igpsport',
       externalId: '7781',
@@ -170,6 +176,7 @@ describe('FIT sport and sub-sport mapping', () => {
       readFitFacts(rideFit({ sport: 'paddling', subSport: 'generic', points: 0 })),
       { rideId: '7782', title: 'Lake outing' },
       'UTC',
+      false,
     );
     expect(unresolved).toMatchObject({
       title: 'Lake outing',
@@ -187,5 +194,19 @@ describe('the recorded track', () => {
     expect(gpx).toContain('<time>2026-10-24T06:00:00.000Z</time>');
     expect(trackGpx(readFitFacts(rideFit({ points: 1 })).points)).toBeNull();
     expect(trackGpx([])).toBeNull();
+  });
+
+  it('says a route is available only when one was stored, never because one was recorded', () => {
+    // A recording can carry positions whose GPX is still dropped for being oversized.
+    // The flag is what offers the owner a download, so it follows the stored file.
+    const ride = { rideId: '7781', title: 'Col ride' };
+    const facts = readFitFacts(rideFit());
+    expect(facts.points.length).toBeGreaterThan(2);
+    const dropped = normalizeRide(facts, ride, 'UTC', false);
+    expect(dropped.igpsport).toMatchObject({ routeAvailable: false });
+    expect(hasStoredRoute(dropped)).toBe(false);
+    const kept = normalizeRide(facts, ride, 'UTC', true);
+    expect(kept.igpsport).toMatchObject({ routeAvailable: true });
+    expect(hasStoredRoute(kept)).toBe(true);
   });
 });

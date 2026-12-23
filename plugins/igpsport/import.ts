@@ -127,7 +127,10 @@ export async function importRideFile(
     };
 
   const profile = await loadProfile(tx);
-  const normalized = normalizeRide(facts, effective, profile?.timezone ?? 'UTC');
+  // Built before the activity so the stored facts say whether a route was actually
+  // kept: an oversized track is dropped, and nothing downstream may offer it.
+  const gpx = trackGpx(facts.points);
+  const normalized = normalizeRide(facts, effective, profile?.timezone ?? 'UTC', gpx !== null);
   const next = nextActivity(normalized, id, previous);
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const planned = linkedWorkouts(state.workouts).get(id);
@@ -136,7 +139,6 @@ export async function importRideFile(
       `${next.title} on ${next.localDate} changed sport and is linked to “${planned.title}”. Unlink the planned workout, then import the ride again.`,
     );
 
-  const gpx = trackGpx(facts.points);
   const changes: EntityChange[] = [];
   const unchanged = Boolean(before) && canonical(before) === canonical(next);
   if (!unchanged) {

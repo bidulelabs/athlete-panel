@@ -85,6 +85,12 @@ export function normalizeRide(
   facts: FitFacts,
   ride: RideSummary,
   timeZone: string,
+  /**
+   * Whether the ride's GPX was kept. The recording can carry positions whose GPX is
+   * still dropped for being oversized, and the flag is what offers the owner a route
+   * download, so it states what was stored rather than what the device recorded.
+   */
+  routeStored: boolean,
 ): ImportedActivity {
   const classification = classifyGarminSport({
     typeKey: fitSportKey(facts.sport, facts.subSport),
@@ -101,7 +107,7 @@ export function normalizeRide(
       deviceName: facts.deviceName,
       fitSport: facts.sport,
       fitSubSport: facts.subSport,
-      routeAvailable: facts.points.length >= 2,
+      routeAvailable: routeStored,
     },
     startedAt: facts.startedAt,
     localDate: facts.localDate ?? dateInTimezone(facts.startedAt, timeZone),

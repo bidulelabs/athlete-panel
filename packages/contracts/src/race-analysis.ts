@@ -16,6 +16,13 @@ export const hasRunningOrHikingRoute = (activity: Activity) =>
   activity.appleHealth?.routeAvailable === true && isRunningOrHiking(activity);
 export const hasRunningOrHikingGarminRoute = (activity: Activity) =>
   activity.garminRouteAvailable === true && isRunningOrHiking(activity);
+/**
+ * Whether an imported activity has a route of its own to hand back. Apple Health and
+ * iGPSPORT state it in the record they wrote; Garmin's hint names a track held by the
+ * provider, which is not a file this instance can serve.
+ */
+export const hasStoredRoute = (activity: Pick<Activity, 'appleHealth' | 'igpsport'>) =>
+  activity.appleHealth?.routeAvailable === true || activity.igpsport?.routeAvailable === true;
 export const raceFileLimit = 10 * 1024 * 1024;
 export const referenceLimit = 20;
 export const raceCopyActor = 'race-copy';

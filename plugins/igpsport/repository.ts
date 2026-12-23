@@ -240,6 +240,27 @@ export async function outstandingRideCount(tx: Transaction, maxAttempts: number)
 }
 
 /**
+ * Forgets the retry records of rides the account no longer lists, after a pass that
+ * read the listing from its first page to its last. A ride deleted at iGPSPORT before
+ * its attempts ran out would otherwise stay outstanding for good, and every later
+ * recent pass would walk the whole history looking for it. Only unimported rides with
+ * a provider id are forgotten: an imported ride keeps its identity, so it is never
+ * fetched twice, and a ride listed again starts over with its attempts.
+ */
+export async function forgetMissingRides(
+  tx: Transaction,
+  listedRideIds: string[],
+  maxAttempts: number,
+) {
+  const rows = await tx<{ ride_id: string }[]>`delete from igpsport.rides
+    where activity_id is null and attempts>0 and attempts<${maxAttempts}
+      and ride_id ~ '^[1-9][0-9]{0,18}$'
+      and not (ride_id=any(${listedRideIds}::text[]))
+    returning ride_id`;
+  return rows.length;
+}
+
+/**
  * Clears the attempt bound on rides that never produced an activity, so reconnecting
  * retries them. A ride can exhaust its attempts on a fault that was never its own —
  * a download host the allowlist refused, a field the provider renamed — and the

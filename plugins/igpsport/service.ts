@@ -12,6 +12,7 @@ import { importRideFile, RideImportError } from './import';
 import {
   clearConfiguration,
   connectionStatus,
+  forgetMissingRides,
   getConfiguration,
   markConnected,
   outstandingRideCount,
@@ -275,9 +276,13 @@ export async function runIgpsportJob(job: Job) {
   const client = clientFor(config);
   const run = emptyRun();
   const dates: string[] = [];
+  /** Every ride the account listed this run, kept to spot the ones it no longer lists. */
+  const listed: string[] = [];
   let pagesCompleted = 0;
   let pagesRead = 0;
   let reachedEnd = false;
+  /** Set only by reading the listing's last page, which a recent pass can stop short of. */
+  let readLastPage = false;
   let failure: IgpsportError | null = null;
   let abandoned = false;
   try {
@@ -287,6 +292,7 @@ export async function runIgpsportJob(job: Job) {
         await client.listRides(cursor.page + pagesCompleted, RIDE_PAGE_SIZE),
       );
       pagesRead++;
+      listed.push(...page.rides.map((ride) => ride.rideId));
       const lastPage = page.rides.length < RIDE_PAGE_SIZE;
       const settled = await transaction((tx) =>
         settledRideIds(
@@ -308,6 +314,7 @@ export async function runIgpsportJob(job: Job) {
         pagesCompleted++;
         if (lastPage) {
           reachedEnd = true;
+          readLastPage = true;
           break;
         }
         continue;
@@ -330,6 +337,7 @@ export async function runIgpsportJob(job: Job) {
       pagesCompleted++;
       if (lastPage) {
         reachedEnd = true;
+        readLastPage = true;
         break;
       }
     }
@@ -356,6 +364,10 @@ export async function runIgpsportJob(job: Job) {
         dates.at(-1) ?? null,
       );
     await recordError(tx, failure?.message ?? null);
+    // Having read the listing from its first page to its last, this run has seen every
+    // ride the account still holds. A ride it did not list is gone from iGPSPORT, so its
+    // retry record is dropped rather than keeping later passes walking the whole history.
+    if (readLastPage && cursor.page === 1) await forgetMissingRides(tx, listed, MAX_RIDE_ATTEMPTS);
     // A credential the provider refuses will be refused again: pause instead of
     // signing in on every scheduled run, which could lock the account.
     const pausing = Boolean(failure && PAUSING_CODES.has(failure.code));

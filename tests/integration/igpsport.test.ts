@@ -445,6 +445,35 @@ describe('iGPSPORT ride imports', () => {
     expect(await findRide('7781')).toMatchObject({ attempts: 0, issue: null });
   });
 
+  it('forgets a ride the account stops listing, so later passes stop walking the history', async () => {
+    const settled = Array.from({ length: RIDE_PAGE_SIZE }, (_, index) => 9000 + index);
+    provider([{ id: 7781, link: 'broken' }], { pages: [{ rows: settled }, { rows: [7781] }] });
+    await connectAccount();
+    await connection()`insert into igpsport.rides(ride_id,attempts,issue)
+      select id::text,${MAX_RIDE_ATTEMPTS},'synthetic' from unnest(${settled}::int[]) as id`;
+    await runIgpsportJob(await claimSyncJob());
+    expect((await findRide('7781'))?.attempts).toBe(1);
+    // The rider deletes that ride at iGPSPORT before its attempts have run out. This pass
+    // reads the listing to its last page, so the ride is gone rather than outstanding.
+    vi.unstubAllGlobals();
+    const deleted = provider([], { pages: [{ rows: settled }, { rows: [] }] });
+    await connection()`update host.jobs set created_at=now()-interval '48 hours'
+      where plugin_id='igpsport'`;
+    await scheduleSync();
+    await runIgpsportJob(await claimSyncJob());
+    expect(await findRide('7781')).toBeNull();
+    expect(deleted.seen.filter((path) => path.endsWith('queryMyActivity'))).toHaveLength(2);
+    // Nothing waits any more, so the next pass stops at the newest page instead of
+    // reading the whole history on every scheduled run.
+    vi.unstubAllGlobals();
+    const quiet = provider([], { pages: [{ rows: settled }, { rows: [] }] });
+    await connection()`update host.jobs set created_at=now()-interval '48 hours'
+      where plugin_id='igpsport'`;
+    await scheduleSync();
+    await runIgpsportJob(await claimSyncJob());
+    expect(quiet.seen.filter((path) => path.endsWith('queryMyActivity'))).toHaveLength(1);
+  });
+
   it('starts a replacement account at the first page, mid-sync or not', async () => {
     provider([{ id: 7781 }], { pages: [{ rows: [7781] }] });
     await connectAccount();

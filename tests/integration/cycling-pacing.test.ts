@@ -330,3 +330,68 @@ describe('saving the setup', () => {
     expect(value.plan!.seconds).toBeLessThan(reference);
   });
 });
+
+describe('how fast this rider descends', () => {
+  /** A ride that is nothing but a long descent, timed, so the speed can be read back. */
+  const descentRide = (speedKmh: number) =>
+    profileGpx(
+      [
+        [0, 1400],
+        [10, 600],
+      ],
+      { noiseMeters: 0, speedKmh },
+    );
+
+  it("reads the descending speed out of the athlete's own routes", async () => {
+    await uploadCourse();
+    for (let index = 0; index < 3; index++)
+      await importRide(index, {
+        localDate: `2026-11-${String(10 + index).padStart(2, '0')}`,
+        gpx: descentRide(40),
+        durationSeconds: 900,
+      });
+    const value = await pacing({ raceId: cyclingRaceId });
+    const descent = value.plan!.descent;
+    expect(descent.ridesMeasured).toBe(3);
+    expect(descent.bands.length).toBeGreaterThan(0);
+    // An 800 m drop over 10 km is −8%, and it was ridden at 40 km/h.
+    for (const band of descent.bands) expect(band.speedKmh).toBeCloseTo(40, 0);
+    expect(value.plan!.explanations.join(' ')).toContain('3 of your own rides');
+  });
+
+  it('plans a cautious descender slower than a fast one on the same course', async () => {
+    await uploadCourse();
+    const finishAfterRidingAt = async (speedKmh: number) => {
+      await connection()`truncate activity_records.records,activity_records.routes,
+        activity_records.power_streams,activity_records.power_curves cascade`;
+      for (let index = 0; index < 3; index++)
+        await importRide(index, {
+          localDate: `2026-11-${String(10 + index).padStart(2, '0')}`,
+          gpx: descentRide(speedKmh),
+          durationSeconds: 900,
+        });
+      const value = await pacing({ raceId: cyclingRaceId });
+      return value.plan!.seconds;
+    };
+    const cautious = await finishAfterRidingAt(35);
+    const quick = await finishAfterRidingAt(70);
+    expect(cautious).toBeGreaterThan(quick);
+  });
+
+  it('says the speed is assumed when the routes carry no times', async () => {
+    await uploadCourse();
+    // A course drawn in a route planner has elevation but no clock, so it measures nothing.
+    for (let index = 0; index < 3; index++)
+      await importRide(index, {
+        localDate: `2026-11-${String(10 + index).padStart(2, '0')}`,
+        gpx: profileGpx([
+          [0, 1400],
+          [10, 600],
+        ]),
+        durationSeconds: 900,
+      });
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.plan!.descent).toEqual({ bands: [], ridesMeasured: 0 });
+    expect(value.plan!.explanations.join(' ')).toContain('is assumed at');
+  });
+});

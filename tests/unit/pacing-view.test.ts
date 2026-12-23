@@ -28,6 +28,7 @@ const plan = (): CyclingPacingPlan =>
     evidence: {
       profile: powerProfileFixture(),
       holdOut: { ridesReplayed: 4, medianErrorShare: 0.06 },
+      descent: { bands: [], ridesMeasured: 0 },
     },
   }).plan!;
 

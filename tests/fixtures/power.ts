@@ -220,3 +220,95 @@ export function powerProfileFixture({
     explanations: [],
   };
 }
+
+/**
+ * A course built from elevation waypoints given as [kilometre, metres], resampled every 25 m
+ * the way a real profile is, with the section ends given separately in kilometres.
+ *
+ * `pacingTrack` puts one point at each section end, so a section's own profile is whatever
+ * its net gradient says. This one carries the ground itself, which is what lets a test cut
+ * the same course into different sections and compare.
+ */
+export function pacingProfileTrack(
+  waypoints: readonly (readonly [number, number])[],
+  sectionEndKilometres: readonly number[],
+): CourseTrack {
+  const resampleMeters = 25;
+  const totalMeters = waypoints.at(-1)![0] * 1000;
+  const elevationAt = (distanceMeters: number) => {
+    const kilometres = distanceMeters / 1000;
+    for (let index = 1; index < waypoints.length; index++) {
+      const [beforeKm, beforeElevation] = waypoints[index - 1]!;
+      const [afterKm, afterElevation] = waypoints[index]!;
+      if (kilometres <= afterKm || index === waypoints.length - 1) {
+        const span = afterKm - beforeKm;
+        const share = span > 0 ? (kilometres - beforeKm) / span : 0;
+        return beforeElevation + share * (afterElevation - beforeElevation);
+      }
+    }
+    return waypoints[0]![1];
+  };
+  let ascent = 0;
+  let descent = 0;
+  const points: CourseTrack['points'][number][] = [];
+  for (let distance = 0; distance <= totalMeters; distance += resampleMeters) {
+    const elevationMeters = elevationAt(distance);
+    const previous = points.at(-1);
+    if (previous) {
+      const delta = elevationMeters - previous.elevationMeters!;
+      ascent += Math.max(0, delta);
+      descent += Math.max(0, -delta);
+    }
+    points.push({
+      distanceMeters: distance,
+      latitude: 45.9 + distance / 1_000_000,
+      longitude: 6.87 + distance / 1_000_000,
+      elevationMeters,
+      slopePercent: null,
+      segment: 0,
+      ascentSoFarMeters: ascent,
+      descentSoFarMeters: descent,
+    });
+  }
+  const climbBetween = (fromMeters: number, toMeters: number) => {
+    const inside = points.filter(
+      (point) => point.distanceMeters >= fromMeters && point.distanceMeters <= toMeters,
+    );
+    let up = 0;
+    let down = 0;
+    for (let index = 1; index < inside.length; index++) {
+      const delta = inside[index]!.elevationMeters! - inside[index - 1]!.elevationMeters!;
+      up += Math.max(0, delta);
+      down += Math.max(0, -delta);
+    }
+    return { ascentMeters: up, descentMeters: down };
+  };
+  let from = 0;
+  const sections = sectionEndKilometres.map((endKilometre, index) => {
+    const toMeters = endKilometre * 1000;
+    const section = {
+      id: sectionIdFor(index),
+      index,
+      fromMeters: from,
+      toMeters,
+      ...climbBetween(from, toMeters),
+    };
+    from = toMeters;
+    return section;
+  });
+  return {
+    distanceMeters: totalMeters,
+    ascentMeters: ascent,
+    descentMeters: descent,
+    rawAscentMeters: ascent,
+    elevationCoverage: 1,
+    elapsedSeconds: null,
+    movingSeconds: null,
+    pointCount: points.length,
+    hasGaps: false,
+    warnings: [],
+    points,
+    sectionLayout: 'terrain',
+    sections,
+  };
+}

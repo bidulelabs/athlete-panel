@@ -20,13 +20,22 @@ import {
   speedForPower,
   type PacingEvidence,
 } from '../../plugins/race-analysis/pacing';
-import { pacingTrack, powerProfileFixture, type SectionSpec } from '../fixtures/power';
+import {
+  pacingProfileTrack,
+  pacingTrack,
+  powerProfileFixture,
+  type SectionSpec,
+} from '../fixtures/power';
+import type { CourseTrack } from '../../plugins/race-analysis/estimate';
 
 const noHoldOut = { ridesReplayed: 0, medianErrorShare: null } as const;
+/** No descending measured, so the plan falls back to its stated assumption. */
+const assumedDescent: PacingEvidence['descent'] = { bands: [], ridesMeasured: 0 };
 const evidenceFor = (
   profile = powerProfileFixture(),
   holdOut: PacingEvidence['holdOut'] = noHoldOut,
-): PacingEvidence => ({ profile, holdOut });
+  descent: PacingEvidence['descent'] = assumedDescent,
+): PacingEvidence => ({ profile, holdOut, descent });
 
 /** A rolling course with a climb, a descent and flat ground, in that order. */
 const rollingSpecs: SectionSpec[] = [
@@ -38,6 +47,7 @@ const rollingSpecs: SectionSpec[] = [
 
 function plan({
   specs = rollingSpecs,
+  track,
   terrain = 2,
   setup = defaultBikeSetup,
   objective = 'recommended' as PacingObjective,
@@ -46,6 +56,7 @@ function plan({
   sectionTerrain = {} as Record<string, number>,
 }: {
   specs?: SectionSpec[];
+  track?: CourseTrack;
   terrain?: number;
   setup?: BikeSetup;
   objective?: PacingObjective;
@@ -54,7 +65,7 @@ function plan({
   sectionTerrain?: Record<string, number>;
 } = {}) {
   return planCourse({
-    track: pacingTrack(specs),
+    track: track ?? pacingTrack(specs),
     terrain,
     sectionTerrain,
     setup,
@@ -361,6 +372,64 @@ describe('the descent threshold', () => {
     const section = sectionAt(1200);
     expect(section.targetWatts).toBeNull();
     expect(section.speedKmh).toBeCloseTo(descentSpeedCapKmh, 1);
+  });
+});
+
+describe('the ground inside a section', () => {
+  /** Ten kilometres up to 1200 m and ten back down, which nets out to flat. */
+  const upAndDown = [
+    [0, 600],
+    [10, 1200],
+    [20, 600],
+  ] as const;
+
+  it('gives one finish time however the same ground is cut into sections', () => {
+    // Solved on each section's net gradient, these two disagreed by more than half an hour
+    // over 20 km: merged, the climb and the descent cancelled and the plan called it flat.
+    // Sections are merged and split by hand for display, so the finish time followed the
+    // layout rather than the course.
+    const whole = plan({ track: pacingProfileTrack(upAndDown, [20]) }).plan!;
+    const split = plan({ track: pacingProfileTrack(upAndDown, [10, 20]) }).plan!;
+    const quarters = plan({ track: pacingProfileTrack(upAndDown, [5, 10, 15, 20]) }).plan!;
+    for (const [name, made] of Object.entries({ split, quarters }))
+      expect(
+        Math.abs(made.seconds - whole.seconds) / whole.seconds,
+        `${name} differs from one section by ${made.seconds - whole.seconds} s`,
+      ).toBeLessThan(0.01);
+  });
+
+  it('does not call ground flat when a fifth of it climbs and a fifth descends', () => {
+    const whole = plan({ track: pacingProfileTrack(upAndDown, [20]) }).plan!;
+    expect(whole.sections[0]!.kind).toBe('rolling');
+    // The net gradient is still reported as the net gradient; it is the label that changed.
+    expect(whole.sections[0]!.gradePercent).toBeCloseTo(0, 1);
+  });
+
+  it('still calls a climb a climb and a descent a descent', () => {
+    const split = plan({ track: pacingProfileTrack(upAndDown, [10, 20]) }).plan!;
+    expect(split.sections.map((section) => section.kind)).toEqual(['climb', 'descent']);
+  });
+
+  it('charges a rise inside rolling ground what a rise costs', () => {
+    // Twenty flat kilometres against twenty that rise and fall over the same net zero.
+    const flat = plan({
+      track: pacingProfileTrack(
+        [
+          [0, 600],
+          [20, 600],
+        ],
+        [20],
+      ),
+    }).plan!;
+    const rolling = plan({ track: pacingProfileTrack(upAndDown, [20]) }).plan!;
+    expect(rolling.seconds).toBeGreaterThan(flat.seconds * 1.2);
+  });
+
+  it('targets the watts held on the metres pedalled, not an average over the coasting', () => {
+    const rolling = plan({ track: pacingProfileTrack(upAndDown, [20]) }).plan!;
+    const target = rolling.sections[0]!.targetWatts!;
+    // A mean over the whole section would be dragged under critical power by the descent.
+    expect(target.low).toBeGreaterThan(rolling.averageWatts);
   });
 });
 

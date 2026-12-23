@@ -14,6 +14,7 @@ import {
 } from '../activity-records/public/server';
 import { addDays, todayInTimeZone } from '../training/public/shared';
 import { historicalProfile } from '../athlete/public/server';
+import { descentProfileForPlanning } from './descent-profile';
 import { planCourse } from './pacing';
 import { pacingHoldOut } from './pacing-holdout';
 import { readPacing, writePacing } from './pacing-repository';
@@ -51,8 +52,10 @@ export async function pacing(body: unknown) {
       tx,
       todayInTimeZone((await historicalProfile(tx))?.timezone),
     );
+    // Descending speed is read before the hold-out, because the replay descends at it too.
+    const descent = await descentProfileForPlanning(tx);
     const holdOut = profile.model
-      ? await pacingHoldOut(stored.setup, current.terrain, tx)
+      ? await pacingHoldOut(stored.setup, current.terrain, descent, tx)
       : { ridesReplayed: 0, medianErrorShare: null };
     const { plan, reasons } = planCourse({
       track: course && { ...course.analysis, sections },
@@ -61,7 +64,7 @@ export async function pacing(body: unknown) {
       setup: stored.setup,
       objective: stored.objective,
       arriveBySeconds: stored.arriveBySeconds,
-      evidence: { profile, holdOut },
+      evidence: { profile, holdOut, descent },
     });
     return cyclingPacingSchema.parse({
       race: { id: race.id, title: race.title, date: race.date },

@@ -1,7 +1,10 @@
 import {
   climbGradePercent,
+  descentBandEvidenceMeters,
   descentGradePercent,
   descentSpeedCapKmh,
+  gradeBinsPerPercent,
+  rollingShare,
   meteredRidesForCurve,
   objectiveIntensity,
   rollingResistanceByTerrain,
@@ -12,10 +15,13 @@ import {
   type CyclingPacingPlan,
   type PacingObjective,
   type PacingSection,
+  type DescentProfile,
+  type GradeKind,
   type PacingSectionKind,
   type PowerProfile,
 } from '@athlete-panel/contracts';
 import { fadeFactor } from '../activity-records/public/shared';
+import { descentCeilingKmh } from './descent-speed';
 import type { CourseTrack } from './estimate';
 
 const gravity = 9.80665;
@@ -28,11 +34,7 @@ const densityScaleHeightMeters = 8435;
  * descent that is pedalled at all is pedalled at the rolling-flat target; whether it is
  * pedalled is decided by `sectionEffort` from the speeds themselves, not by the grade.
  */
-const kindIntensity: Record<PacingSectionKind, number> = {
-  climb: 1.06,
-  flat: 0.96,
-  descent: 0.96,
-};
+const kindIntensity: Record<GradeKind, number> = { climb: 1.06, flat: 0.96, descent: 0.96 };
 const intensityBounds: { low: number; high: number } = { low: 0.4, high: 1.1 };
 const maxSpeed = 40;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -57,9 +59,73 @@ export const physicsFor = (setup: BikeSetup, density: number): Physics => ({
   density,
 });
 
-export function sectionKind(gradePercent: number): PacingSectionKind {
+export function sectionKind(gradePercent: number): GradeKind {
   if (gradePercent >= climbGradePercent) return 'climb';
   return gradePercent <= descentGradePercent ? 'descent' : 'flat';
+}
+
+export type GradeBin = { gradePercent: number; meters: number };
+
+/**
+ * The metres of one stretch of course at each gradient, binned at a tenth of a point.
+ *
+ * Solving a section's speed from its net gradient let the climbing and descending inside it
+ * cancel: 20 km carrying 600 m of ascent and 600 m of descent came out as flat ground and
+ * finished 24 minutes sooner than the same course split into a climb and a descent. Since
+ * sections are merged and split by hand for display, the finish time moved with the layout.
+ *
+ * Counting the metres themselves removes that. Merging two sections adds their bins, and a
+ * sum over the union is the sum over the parts, so the finish time cannot follow the
+ * carve-up. The bins are what keeps it affordable: the intensity search rides the whole
+ * course dozens of times for one plan, so a 200 km course's 8000 profile points are reduced
+ * to the few hundred distinct gradients they actually hold.
+ */
+export function gradeBins(
+  points: readonly { distanceMeters: number; elevationMeters: number | null }[],
+  fromMeters: number,
+  toMeters: number,
+): GradeBin[] {
+  const meters = new Map<number, number>();
+  for (let index = 1; index < points.length; index++) {
+    const before = points[index - 1]!;
+    const after = points[index]!;
+    const span = after.distanceMeters - before.distanceMeters;
+    const overlap =
+      Math.min(after.distanceMeters, toMeters) - Math.max(before.distanceMeters, fromMeters);
+    if (span <= 0 || overlap <= 0) continue;
+    if (before.elevationMeters === null || after.elevationMeters === null) continue;
+    const key = Math.round(
+      ((100 * (after.elevationMeters - before.elevationMeters)) / span) * gradeBinsPerPercent,
+    );
+    meters.set(key, (meters.get(key) ?? 0) + overlap);
+  }
+  return [...meters]
+    .map(([key, value]) => ({ gradePercent: key / gradeBinsPerPercent, meters: value }))
+    .sort((left, right) => left.gradePercent - right.gradePercent);
+}
+
+/** The share of a stretch that climbs and the share that descends. */
+function gradeShares(bins: readonly GradeBin[]) {
+  const total = bins.reduce((sum, bin) => sum + bin.meters, 0);
+  const share = (kind: GradeKind) =>
+    total > 0
+      ? bins.reduce(
+          (sum, bin) => (sectionKind(bin.gradePercent) === kind ? sum + bin.meters : sum),
+          0,
+        ) / total
+      : 0;
+  return { climb: share('climb'), descent: share('descent') };
+}
+
+/**
+ * What to call a section on screen. A net gradient alone cannot say "rolling", and calling
+ * ground flat when a fifth of it climbs and a fifth descends is the reading that sent an
+ * athlete up a 600 m climb expecting level ground.
+ */
+export function sectionLabel(bins: readonly GradeBin[], netGradePercent: number) {
+  const shares = gradeShares(bins);
+  if (shares.climb >= rollingShare && shares.descent >= rollingShare) return 'rolling' as const;
+  return sectionKind(netGradePercent);
 }
 
 /** Resistance per metre per second of speed: gravity along the slope plus rolling. */
@@ -105,6 +171,8 @@ type SectionShape = {
   terrain: number;
   gradePercent: number;
   kind: PacingSectionKind;
+  /** The metres of this section at each gradient. The speed is summed over these. */
+  grades: GradeBin[];
   lengthMeters: number;
 };
 
@@ -117,6 +185,11 @@ export function pacingSectionShapes(
     const lengthMeters = Math.max(1, section.toMeters - section.fromMeters);
     const rise = (section.ascentMeters ?? 0) - (section.descentMeters ?? 0);
     const gradePercent = (100 * rise) / lengthMeters;
+    const measured = gradeBins(track.points, section.fromMeters, section.toMeters);
+    // A course whose profile does not cover this section leaves it as one stretch at its own
+    // net gradient, which is what the whole plan used to be. It is the weaker reading, and
+    // the elevation-coverage gate in `pacingReasons` is what normally keeps it unreachable.
+    const grades = measured.length ? measured : [{ gradePercent, meters: lengthMeters }];
     return {
       id: section.id,
       index,
@@ -126,7 +199,8 @@ export function pacingSectionShapes(
       descentMeters: section.descentMeters,
       terrain: sectionTerrain[section.id] ?? terrain,
       gradePercent,
-      kind: sectionKind(gradePercent),
+      kind: sectionLabel(grades, gradePercent),
+      grades,
       lengthMeters,
     };
   });
@@ -144,20 +218,21 @@ export function pacingSectionShapes(
  * descent is coasted from that speed upwards and pedalled below it, which meets the flat
  * solve at the threshold and leaves no step.
  *
- * `descentSpeedCapKmh` standing in for one rider's descending speed is the assumption
- * underneath this, and the weakest part of it: it is a constant where the rest of the
- * model is measured.
+ * The speed this plan descends at was a constant, which made every rider descend alike. It
+ * now comes from `descentCeilingKmh`: the rider's own recorded descending at this gradient,
+ * with the constant left as the fallback where their rides say nothing about it.
  */
 export function sectionEffort(
   physics: Physics,
-  shape: Pick<SectionShape, 'gradePercent' | 'terrain' | 'kind'>,
+  shape: { gradePercent: number; terrain: number; kind: GradeKind },
   pedalWatts: number,
+  descentCeilingMetersPerSecond: number,
 ): { watts: number; speed: number } {
   const rollingResistance = rollingResistanceByTerrain[shape.terrain - 1]!;
   const pedal = (watts: number, ceiling: number) =>
     Math.min(speedForPower(physics, shape.gradePercent, rollingResistance, watts), ceiling);
   if (shape.kind !== 'descent') return { watts: pedalWatts, speed: pedal(pedalWatts, maxSpeed) };
-  const cap = descentSpeedCapKmh / 3.6;
+  const cap = descentCeilingMetersPerSecond;
   const coasted = speedForPower(physics, shape.gradePercent, rollingResistance, 0);
   return coasted >= cap
     ? { watts: 0, speed: cap }
@@ -166,11 +241,54 @@ export function sectionEffort(
 
 type Ride = {
   sections: (Omit<PacingSection, 'lowSeconds' | 'highSeconds' | 'targetWatts'> & {
+    /** Mean over the whole section, coasted metres and their zero watts included. */
     watts: number;
+    /** Mean over the metres actually pedalled, which is the figure the rider acts on. */
+    pedalledWatts: number | null;
   })[];
   seconds: number;
   lowestWorkCapacityJoules: number;
 };
+
+/**
+ * Time and watts over one section, summed across its gradients rather than solved once on
+ * its average. Each bin is treated as the ground it is — a climbing bin takes the climbing
+ * target, a descending bin is coasted or pedalled on its own merits — so a rise inside a
+ * rolling section costs what a rise costs.
+ */
+export function rideSection(
+  shape: Pick<SectionShape, 'grades' | 'terrain' | 'lengthMeters'>,
+  physics: Physics,
+  wattsFor: (kind: GradeKind) => number,
+  descent: DescentProfile,
+) {
+  let seconds = 0;
+  let joules = 0;
+  let pedalledSeconds = 0;
+  let pedalledJoules = 0;
+  for (const bin of shape.grades) {
+    const kind = sectionKind(bin.gradePercent);
+    const effort = sectionEffort(
+      physics,
+      { gradePercent: bin.gradePercent, terrain: shape.terrain, kind },
+      wattsFor(kind),
+      descentCeilingKmh(descent, bin.gradePercent) / 3.6,
+    );
+    const binSeconds = bin.meters / Math.max(0.5, effort.speed);
+    seconds += binSeconds;
+    joules += effort.watts * binSeconds;
+    if (effort.watts > 0) {
+      pedalledSeconds += binSeconds;
+      pedalledJoules += effort.watts * binSeconds;
+    }
+  }
+  return {
+    seconds,
+    watts: seconds > 0 ? joules / seconds : 0,
+    pedalledWatts: pedalledSeconds > 0 ? pedalledJoules / pedalledSeconds : null,
+    speed: shape.lengthMeters / Math.max(0.5, seconds),
+  };
+}
 
 /** One pass over the course at a given intensity, carrying time and work capacity forward. */
 function rideCourse(
@@ -178,18 +296,24 @@ function rideCourse(
   physics: Physics,
   model: CriticalPowerModel,
   intensity: number,
+  descent: DescentProfile,
 ): Ride {
   let seconds = 0;
   let workCapacityLeft = model.workCapacityJoules;
   let lowestOverall = workCapacityLeft;
   const sections = shapes.map((shape) => {
     const criticalNow = model.criticalPowerWatts * fadeFactor(model, seconds);
-    const { watts, speed } = sectionEffort(
-      physics,
+    const {
+      seconds: sectionSeconds,
+      watts,
+      pedalledWatts,
+      speed,
+    } = rideSection(
       shape,
-      intensity * kindIntensity[shape.kind] * criticalNow,
+      physics,
+      (kind) => intensity * kindIntensity[kind] * criticalNow,
+      descent,
     );
-    const sectionSeconds = shape.lengthMeters / Math.max(0.5, speed);
     const before = workCapacityLeft;
     if (watts > criticalNow) workCapacityLeft = before - (watts - criticalNow) * sectionSeconds;
     else
@@ -211,6 +335,7 @@ function rideCourse(
       terrain: shape.terrain,
       kind: shape.kind,
       watts,
+      pedalledWatts,
       speedKmh: Number((speed * 3.6).toFixed(2)),
       seconds: sectionSeconds,
       arrivalSeconds: seconds,
@@ -230,15 +355,17 @@ function withinWorkCapacity(
   physics: Physics,
   model: CriticalPowerModel,
   wanted: number,
+  descent: DescentProfile,
 ) {
-  if (rideCourse(shapes, physics, model, wanted).lowestWorkCapacityJoules >= floorJoules(model))
-    return wanted;
+  const holds = (intensity: number) =>
+    rideCourse(shapes, physics, model, intensity, descent).lowestWorkCapacityJoules >=
+    floorJoules(model);
+  if (holds(wanted)) return wanted;
   let low = intensityBounds.low;
   let high = wanted;
   for (let step = 0; step < 24; step++) {
     const middle = (low + high) / 2;
-    if (rideCourse(shapes, physics, model, middle).lowestWorkCapacityJoules >= floorJoules(model))
-      low = middle;
+    if (holds(middle)) low = middle;
     else high = middle;
   }
   return low;
@@ -249,12 +376,13 @@ function intensityForTime(
   physics: Physics,
   model: CriticalPowerModel,
   targetSeconds: number,
+  descent: DescentProfile,
 ) {
   let low = intensityBounds.low;
   let high = intensityBounds.high;
   for (let step = 0; step < 32; step++) {
     const middle = (low + high) / 2;
-    if (rideCourse(shapes, physics, model, middle).seconds > targetSeconds) low = middle;
+    if (rideCourse(shapes, physics, model, middle, descent).seconds > targetSeconds) low = middle;
     else high = middle;
   }
   return high;
@@ -263,7 +391,23 @@ function intensityForTime(
 export type PacingEvidence = {
   profile: PowerProfile;
   holdOut: CyclingPacingPlan['holdOut'];
+  /** How fast this rider descends, measured from their own rides where there is enough. */
+  descent: DescentProfile;
 };
+
+/**
+ * Where the descending speed came from, said plainly. How fast someone descends is a matter
+ * of nerve as much as gravity, so a plan that assumed it is saying something about a rider
+ * it has never seen, and should admit as much.
+ */
+function descentExplanation(descent: DescentProfile) {
+  if (!descent.bands.length)
+    return `Descending speed is assumed at ${descentSpeedCapKmh} km/h, because your rides carry less than ${descentBandEvidenceMeters / 1000} km of descending at any one gradient. This is the one figure here not measured from your own riding: if you brake earlier or later than that, every descent on this plan is wrong by the difference. It is measured instead as soon as enough descending is recorded.`;
+  const measured = descent.bands
+    .map((band) => `${band.gradePercent}% at ${band.speedKmh} km/h`)
+    .join(', ');
+  return `Descending speed comes from ${descent.ridesMeasured} of your own rides, as the speed you hold on four fifths of the metres you descend at each gradient: ${measured}. Gradients between those are read across them; steeper than the steepest measured, the same speed is kept rather than extended, since what limits a descent past that point is you and not gravity. Gradients with less than ${descentBandEvidenceMeters / 1000} km behind them fall back to ${descentSpeedCapKmh} km/h.`;
+}
 
 export function pacingReasons(track: CourseTrack | null, profile: PowerProfile): string[] {
   const reasons: string[] = [];
@@ -313,7 +457,8 @@ function planExplanations({
     `Targets come from your own recorded power: critical power ${Math.round(model.criticalPowerWatts)} W and a work capacity of ${(model.workCapacityJoules / 1000).toFixed(1)} kJ, fitted on ${evidence.profile.meteredRideCount} rides with a power meter. This is a planning range, not a calibrated confidence interval or a guaranteed finish.`,
     `Terrain level 1–5 is read as a rolling-resistance class (${rollingResistanceByTerrain.map((value) => value.toFixed(4)).join(', ')}). It is a product reinterpretation of an editable difficulty field, not a measured surface classification.`,
     `Air density ${density.toFixed(3)} kg/m³ is derived from the average altitude of the course at 15 °C. Weather is not applied.`,
-    `A section is a descent below ${descentGradePercent}% and a climb above ${climbGradePercent}%. A descent is coasted — no power target, no cornering guidance — once gravity alone reaches the ${descentSpeedCapKmh} km/h this plan descends at; a gentler one keeps a target like a rolling flat. That ${descentSpeedCapKmh} km/h is a single assumed figure standing in for your own descending, and it is the one number here that is not measured from your rides.`,
+    `A section is a descent below ${descentGradePercent}% and a climb above ${climbGradePercent}%. A descent is coasted — no power target, no cornering guidance — once gravity alone reaches the speed you descend at; a gentler one keeps a target like a rolling flat.`,
+    descentExplanation(evidence.descent),
     `Climbs are planned at ${Math.round((kindIntensity.climb - 1) * 100)}% above the flat target and rolling flats ${Math.round((1 - kindIntensity.flat) * 100)}% below it. That split, the objective shares and the ${workCapacityRecoverySeconds}-second recovery of the work capacity are product assumptions.`,
     `The plan refuses an intensity that would spend more than ${Math.round((1 - workCapacityFloorShare) * 100)}% of the work capacity before the finish. The reserve is what keeps the early hours honest.`,
     `Total mass ${setup.totalMassKg} kg, CdA ${setup.cdaSquareMeters} m² and ${setup.drivetrainLossPercent}% drivetrain loss are your entries for this race, not measurements.`,
@@ -383,15 +528,16 @@ export function planCourse({
   const physics = physicsFor(setup, density);
   const wanted =
     objective === 'arrive-by' && arriveBySeconds !== null
-      ? intensityForTime(shapes, physics, model, arriveBySeconds)
+      ? intensityForTime(shapes, physics, model, arriveBySeconds, evidence.descent)
       : objectiveIntensity[objective === 'arrive-by' ? 'recommended' : objective];
   const intensity = withinWorkCapacity(
     shapes,
     physics,
     model,
     clamp(wanted, intensityBounds.low, intensityBounds.high),
+    evidence.descent,
   );
-  const ride = rideCourse(shapes, physics, model, intensity);
+  const ride = rideCourse(shapes, physics, model, intensity, evidence.descent);
   const explanations = planExplanations({
     model,
     evidence,
@@ -410,19 +556,25 @@ export function planCourse({
     (ride.sections.reduce((sum, section) => sum + section.watts ** 4 * section.seconds, 0) /
       movingSeconds) **
     0.25;
-  const sections: PacingSection[] = ride.sections.map(({ watts, ...section }) => ({
-    ...section,
-    // Null where the section is actually coasted, which is not every descent: a gentle
-    // one is quicker pedalled, and then it carries a target like a rolling flat.
-    targetWatts:
-      watts > 0
-        ? { low: Math.round(watts * (1 - margin / 2)), high: Math.round(watts * (1 + margin / 2)) }
-        : null,
-    seconds: Math.round(section.seconds),
-    arrivalSeconds: Math.round(section.arrivalSeconds),
-    lowSeconds: Math.round(section.seconds * (1 - margin)),
-    highSeconds: Math.round(section.seconds * (1 + margin)),
-  }));
+  const sections: PacingSection[] = ride.sections.map(
+    ({ watts: _watts, pedalledWatts, ...section }) => ({
+      ...section,
+      // The target is the mean over the metres actually pedalled, not over the section: on
+      // rolling ground the coasted dips would otherwise pull it below anything the rider
+      // should hold on the rises. Null only where nothing in the section is pedalled.
+      targetWatts:
+        pedalledWatts === null
+          ? null
+          : {
+              low: Math.round(pedalledWatts * (1 - margin / 2)),
+              high: Math.round(pedalledWatts * (1 + margin / 2)),
+            },
+      seconds: Math.round(section.seconds),
+      arrivalSeconds: Math.round(section.arrivalSeconds),
+      lowSeconds: Math.round(section.seconds * (1 - margin)),
+      highSeconds: Math.round(section.seconds * (1 + margin)),
+    }),
+  );
   return {
     plan: {
       objective,
@@ -439,6 +591,7 @@ export function planCourse({
       confidence: evidence.profile.confidence,
       meteredRideCount: evidence.profile.meteredRideCount,
       holdOut: evidence.holdOut,
+      descent: evidence.descent,
       airDensityKgPerM3: Number(density.toFixed(3)),
       explanations,
     },

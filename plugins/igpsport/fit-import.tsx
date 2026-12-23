@@ -19,13 +19,14 @@ async function uploadFit(file: File): Promise<string> {
     throw new Error('The server did not answer. Check the iGPSPORT page before importing again.');
   });
   const body: unknown = await response.json().catch(() => null);
-  if (!response.ok || body === null)
-    throw new Error(
-      (body !== null && typeof body === 'object' && 'error' in body
-        ? ((body.error as { message?: string }).message ?? null)
-        : null) ??
-        `This file was refused${responseErrorCode(body) ? ` (${String(responseErrorCode(body))})` : ''}.`,
-    );
+  const refusal =
+    body !== null && typeof body === 'object' && 'error' in body
+      ? (body.error as { message?: string }).message
+      : undefined;
+  if (!response.ok || body === null) {
+    const code = responseErrorCode(body);
+    throw new Error(refusal ?? `This file was refused${code ? ` (${String(code)})` : ''}.`);
+  }
   const parsed = igpsportFileImportSchema.safeParse(body);
   if (!parsed.success) throw new Error('The import result could not be read. Reload the page.');
   const { outcome, title, localDate, routeStored } = parsed.data;

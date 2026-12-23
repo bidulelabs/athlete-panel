@@ -110,6 +110,10 @@
   background: var(--accent);
   opacity: 0.75;
 }
+.pacing-band[data-kind='rolling'] {
+  background: repeating-linear-gradient(90deg, var(--accent) 0 3px, var(--accent-soft) 3px 7px);
+  opacity: 0.75;
+}
 .pacing-band[data-kind='descent'] {
   height: 6px;
   background: repeating-linear-gradient(135deg, var(--line) 0 4px, var(--surface-raised) 4px 8px);

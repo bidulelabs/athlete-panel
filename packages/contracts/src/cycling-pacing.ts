@@ -24,7 +24,11 @@ export const defaultBikeSetup: BikeSetup = {
   drivetrainLossPercent: 2.5,
 };
 
-/** A descent is coasted. No power target and no cornering guidance is produced for one. */
+/**
+ * The speed a descent is planned at where the rider's own rides say nothing about that
+ * gradient. A fallback, not a rule: `descentProfileSchema` carries the measured figures and
+ * this stands in only where there is too little recorded descending to measure.
+ */
 export const descentSpeedCapKmh = 55;
 export const descentGradePercent = -2;
 export const climbGradePercent = 2;
@@ -48,8 +52,29 @@ export const workCapacityFloorShare = 0.25;
 /** Recovery of the work capacity below critical power, in seconds. A product assumption. */
 export const workCapacityRecoverySeconds = 420;
 
-export const pacingSectionKindSchema = z.enum(['climb', 'descent', 'flat']);
+/**
+ * The three gradients the speed solve tells apart. It is applied to a metre of course, not
+ * to a section: a section's own net gradient hides whatever rises and falls inside it.
+ */
+export const gradeKinds = ['climb', 'descent', 'flat'] as const;
+export type GradeKind = (typeof gradeKinds)[number];
+
+/**
+ * What a section is called once its own metres have been counted. `rolling` is the one a
+ * net gradient cannot express: ground that climbs and descends enough of itself that
+ * calling it flat would be a lie.
+ */
+export const pacingSectionKindSchema = z.enum(['climb', 'descent', 'flat', 'rolling']);
 export type PacingSectionKind = z.infer<typeof pacingSectionKindSchema>;
+
+/**
+ * Gradient bins per percent, so a tenth of a point is the resolution the course is
+ * integrated at — finer than the elevation it is derived from, and coarse enough that the
+ * speed solve runs tens of times for a plan rather than thousands.
+ */
+export const gradeBinsPerPercent = 10;
+/** A section is rolling when at least this share of it climbs and this share descends. */
+export const rollingShare = 0.2;
 
 const seconds = z.number().finite().nonnegative();
 const watts = z.number().finite().nonnegative();
@@ -79,6 +104,46 @@ export const pacingSectionSchema = z
   .strict();
 export type PacingSection = z.infer<typeof pacingSectionSchema>;
 
+/**
+ * How fast this rider actually descends, read from their own rides rather than assumed.
+ *
+ * Descending speed is not a physics result. Gravity sets what is possible; what a rider
+ * takes is a matter of cornering, road knowledge and nerve, and two riders on one descent
+ * can differ by 25 km/h. Modelling it from a constant made every descent the same rider's.
+ */
+export const descentSpeedBandSchema = z
+  .object({
+    /** Upper edge of the gradient band, so −6 covers −6% to −7%. */
+    gradePercent: z.number().finite().nonpositive(),
+    /** The speed held on that gradient, as a high percentile of what was recorded. */
+    speedKmh: z.number().positive(),
+    /** Metres of recorded descending at that gradient behind the figure. */
+    meters: z.number().nonnegative(),
+  })
+  .strict();
+export type DescentSpeedBand = z.infer<typeof descentSpeedBandSchema>;
+
+export const descentProfileSchema = z
+  .object({
+    bands: z.array(descentSpeedBandSchema).max(40),
+    ridesMeasured: z.number().int().nonnegative(),
+  })
+  .strict();
+export type DescentProfile = z.infer<typeof descentProfileSchema>;
+
+/** Width of a descending gradient band, in points of gradient. */
+export const descentBandPercent = 1;
+/** Steepest band kept: below this, recorded descending is too rare to say anything. */
+export const descentBandFloorPercent = -20;
+/** The percentile of recorded speed taken as the speed the rider descends at. */
+export const descentSpeedPercentile = 0.85;
+/** Metres of recorded descending a band needs before its figure is used. */
+export const descentBandEvidenceMeters = 2000;
+/** Metres covered before one speed sample is taken, which averages out GPS noise. */
+export const descentSampleMeters = 100;
+/** At most this many rides are read for descending speed, newest first. */
+export const descentRideLimit = 12;
+
 export const pacingHoldOutSchema = z
   .object({
     ridesReplayed: z.number().int().nonnegative(),
@@ -104,6 +169,8 @@ export const cyclingPacingPlanSchema = z
     confidence: powerConfidenceSchema,
     meteredRideCount: z.number().int().nonnegative(),
     holdOut: pacingHoldOutSchema,
+    /** The descending speed the plan used, and where it came from. */
+    descent: descentProfileSchema,
     airDensityKgPerM3: z.number().positive(),
     explanations: z.array(z.string()),
   })

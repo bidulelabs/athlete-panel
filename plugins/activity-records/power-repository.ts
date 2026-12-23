@@ -117,6 +117,20 @@ export async function activityIdsWithPower(tx: Transaction, ids: string[]) {
 }
 
 /**
+ * Recent cycling rides that carry a saved route, whether or not power was recorded. How
+ * fast the athlete descends is read from the route and its timestamps alone, so a ride from
+ * before they owned a power meter still says something about their descending.
+ */
+export async function listCyclingRidesWithRoute(tx: Transaction, take: number) {
+  const rows = await tx<{ id: string }[]>`
+    select r.id from activity_records.visible_records r
+    join activity_records.routes t on t.activity_id=r.id
+    where r.kind='activity' and not r.deleted and r.data->>'sport'='cycling'
+    order by r.data->>'localDate' desc, r.id desc limit ${take}`;
+  return rows.map(({ id }) => ({ id }));
+}
+
+/**
  * Recent cycling rides that carry both a saved route and recorded power: the only rides a
  * pacing plan can be checked against. Bounded, newest first.
  */

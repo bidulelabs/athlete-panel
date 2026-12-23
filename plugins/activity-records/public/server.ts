@@ -9,6 +9,7 @@ export {
   readPowerStream,
   countCyclingRides,
   activityIdsWithPower,
+  listCyclingRidesWithRoute,
   listCyclingRidesWithRouteAndPower,
 } from '../power-repository';
 export { heldPowerBetween, powerCurveModelVersion } from '../power-curve';

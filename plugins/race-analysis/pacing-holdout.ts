@@ -1,4 +1,9 @@
-import { activitySchema, type BikeSetup, type CyclingPacingPlan } from '@athlete-panel/contracts';
+import {
+  activitySchema,
+  type BikeSetup,
+  type CyclingPacingPlan,
+  type DescentProfile,
+} from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import {
   listCyclingRidesWithRouteAndPower,
@@ -7,7 +12,7 @@ import {
 import { analyzeTrack } from './geometry';
 import { parseTrack } from './parse';
 import { withCumulativeElevation, sectionsFromEnds } from './section-layout';
-import { courseAirDensity, pacingSectionShapes, physicsFor, sectionEffort } from './pacing';
+import { courseAirDensity, pacingSectionShapes, physicsFor, rideSection } from './pacing';
 
 /** At most this many rides are replayed, newest first, so one read stays bounded. */
 export const holdOutRideLimit = 8;
@@ -55,12 +60,15 @@ function replaySeconds(
   setup: BikeSetup,
   terrain: number,
   watts: number,
+  descent: DescentProfile,
 ) {
   const physics = physicsFor(setup, courseAirDensity(track.points));
-  return pacingSectionShapes(track, terrain, {}).reduce((sum, shape) => {
-    const { speed } = sectionEffort(physics, shape, watts);
-    return sum + shape.lengthMeters / Math.max(0.5, speed);
-  }, 0);
+  // The ride held one power throughout, so every gradient gets that power — no climb bonus
+  // and no flat discount, which are the plan's intentions rather than this ride's history.
+  return pacingSectionShapes(track, terrain, {}).reduce(
+    (sum, shape) => sum + rideSection(shape, physics, () => watts, descent).seconds,
+    0,
+  );
 }
 
 /**
@@ -69,10 +77,17 @@ function replaySeconds(
  * ride's own. It checks the physics of the plan — mass, CdA, rolling resistance and the
  * speed solve — against real outcomes. No ride is fitted to its own result: the power comes
  * from the recording itself, and the error it produces is what widens the planning range.
+ *
+ * One caveat the figure carries: the replay descends at the measured descending speed, and
+ * that speed was read from rides this window overlaps. The replay and the plan are
+ * therefore the same model, which is what the error is meant to measure, but the error is
+ * optimistic about descending — it is partly checked against its own evidence. Measuring
+ * each ride's descending speed with that ride left out would remove it.
  */
 export async function pacingHoldOut(
   setup: BikeSetup,
   terrain: number,
+  descent: DescentProfile,
   tx: Transaction,
 ): Promise<CyclingPacingPlan['holdOut']> {
   const candidates = await listCyclingRidesWithRouteAndPower(tx, holdOutRideLimit);
@@ -92,7 +107,7 @@ export async function pacingHoldOut(
     const stored = await readActivityRoute(tx, candidate.id);
     const track = stored?.gpx ? replayTrack(stored.gpx) : null;
     if (!track) continue;
-    const predicted = replaySeconds(track, setup, terrain, watts);
+    const predicted = replaySeconds(track, setup, terrain, watts, descent);
     errors.push(Math.abs(predicted - durationSeconds) / durationSeconds);
   }
   return {

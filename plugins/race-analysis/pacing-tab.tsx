@@ -31,7 +31,12 @@ import { finishTime } from './presentation';
 import { useRaceAction } from './use-analysis';
 import './pacing.css';
 
-const kindNames = { climb: 'Climb', descent: 'Descent', flat: 'Flat or rolling' } as const;
+const kindNames = {
+  climb: 'Climb',
+  descent: 'Descent',
+  flat: 'Flat',
+  rolling: 'Rolling',
+} as const;
 const confidenceWords = {
   low: 'low confidence',
   fair: 'fair confidence',

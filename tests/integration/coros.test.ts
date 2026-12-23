@@ -510,6 +510,26 @@ describe('Sending workouts to COROS', () => {
     expect(await storedWorkouts()).toEqual([]);
   });
 
+  it.each([
+    ['without its reference', () => ''],
+    ['with a shortened reference', (overview: string) => overview.slice(0, -4)],
+  ])('lists an MCP entry the Training Hub shows %s', async (_case, shown) => {
+    const calendar = stubCoros();
+    await connectTrainingHub();
+    await connectLiveMcp();
+    await storeWorkouts();
+    const id = randomUUID();
+    await planWorkout(id, day(3), ROAD_RUN);
+    await push();
+    const program = calendar.programs.get('1')!;
+    program.overview = shown(program.overview);
+    await planWorkout(id, day(3), REST);
+    await push();
+    expect(calendar.removals()).toBe(0);
+    expect(calendar.entries.size).toBe(1);
+    expect((await workoutSync()).orphans).toEqual([{ date: day(3), title: 'Easy run' }]);
+  });
+
   it('lists an MCP entry tracked without a code instead of removing it', async () => {
     const calendar = stubCoros();
     await connectTrainingHub();

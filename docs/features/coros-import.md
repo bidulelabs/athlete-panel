@@ -68,5 +68,6 @@ Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plug
 ## Known limits
 
 - The Training Hub API is undocumented and may change without notice.
-- Connect both to the same COROS account: the MCP does not say which account it uses, so the plugin cannot check. With two accounts, workouts sent through the MCP are only listed for removal. How the Training Hub calendar shows a workout sent through the MCP has not been checked on a real account: if it hides or shortens the description, these workouts are always listed instead of removed.
+- Connect both to the same COROS account: the MCP does not say which account it uses, so the plugin cannot check. With two accounts, workouts sent through the MCP are only listed for removal. On 2026-12-23, on a real account, the Training Hub calendar gave back the full description of a workout sent through the MCP, reference included, so the plugin could remove it. If COROS hides or shortens it one day, these workouts are listed instead of removed.
+- COROS keeps one Training Hub session per account: when the plugin signs in, the Training Hub website signs you out, and the reverse. The plugin signs in again by itself.
 - A FIT file's start time has not been compared with the API's `startTime` on a real file yet. Beyond 2 seconds apart, the two would be kept as two activities.

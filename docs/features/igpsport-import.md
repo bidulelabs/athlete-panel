@@ -15,7 +15,7 @@ iGPSPORT publishes no self-service API. The official OpenAPI is granted to a com
 
 ### Connect the account
 
-1. Enable the plugin in `instance/composition.json` and follow the coordinated upgrade. It ships disabled; activating it is the owner's decision. [Coordinated upgrades](../development.md#coordinated-upgrades-and-plugin-activation)
+1. Enable the plugin and follow the coordinated upgrade, which applies its migration. `instance/composition.json` lists it with `enabled: false`, so it appears in **Plugins** without touching an instance that does not use it; set that entry to `true`, or request it in **Plugins** and stage the composition. Activating it is the owner's decision. [Coordinated upgrades](../development.md#coordinated-upgrades-and-plugin-activation)
 2. Choose **Add iGPSPORT** in **Settings → Activity sources**, or **iGPSPORT connection** during welcome setup, then enter the account and its password. The form states that the password stays on the server, encrypted, and the owner must accept that before it will submit. Without that acceptance the operation is refused before any request reaches iGPSPORT.
 3. Keep the worker running. A first pass walks the whole ride history; later passes watch the newest page.
 
@@ -92,7 +92,7 @@ Connecting a different account cancels the run in flight along with the jobs wai
 
 ## Observed implementation
 
-Implemented in `plugins/igpsport`, off by default and absent from `instance/composition.json`, so no running instance is affected until the owner enables it.
+Implemented in `plugins/igpsport`, listed in `instance/composition.json` with `enabled: false`. A disabled deployment-activated entry contributes no page, no server handler, no job and no migration, and leaves the schema signature unchanged, so no running instance is affected until the owner enables it.
 
 - Transport: one origin, an allowlist of the four paths, request spacing, per-request deadlines that also cover reading the body, a bounded response reader, a download-host allowlist that refuses a redirect, and errors that carry no response body, URL or secret. [`transport.ts`](../../plugins/igpsport/transport.ts)
 - Sign-in posts the published `appId` constant with the account and password to `/service/auth/account/login` and reads `data.access_token`. There is no refresh token, so the stored password mints each new session.

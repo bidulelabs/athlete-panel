@@ -311,7 +311,7 @@ function ActiveOnboardingDialog() {
           )}
           {step === 2 && (
             <>
-              <p>Set up either source or both.</p>
+              <p>Enable the sources you use, then set them up. You can also skip this step.</p>
               <ActivitySourceOptions selection={selected} setup={connectionProps} />
               {connection.connected && !connection.verified && !connection.paused && (
                 <p className="muted-text">We'll keep checking in the background.</p>

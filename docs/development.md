@@ -150,6 +150,8 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm registry:generate` | Validates pinned manifests/dependencies and rewrites derived client/server/metadata registries. |
 | `pnpm registry:generate --check` | Rejects drift without writing registry files. |
 | `pnpm plugins stage` | Writes validated desired enable/disable settings from the database into the source composition. It does not activate them. |
+| `pnpm plugin-manager run` | Run the private manager from the installed checkout with `ADMIN_DATABASE_URL` and `APP_DATABASE_ROLE`. Supervised local and standard hosted launches already start it. |
+| `pnpm plugin-manager apply <id>` | Process one pending owner request using the same administrative configuration. See [managed integrations](#managed-integrations). |
 | `pnpm plugin:scaffold activity-report "Activity report"` | Creates a client-only page with live activation and refuses to overwrite an existing plugin. Review the files, pin the generated version in `instance/composition.json` with `enabled: false`, run `pnpm registry:generate`, verify and deploy the build, then enable the page in **Plugins**. |
 | `pnpm skills:sync` | Generates Claude adapters from canonical `.agents/skills` instructions. |
 | `pnpm skills:sync --check` | Checks adapter drift and refuses conflicting user-authored copies. |
@@ -545,21 +547,24 @@ Use the production build above, a fresh test service and free loopback port 3000
   export ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
   export APP_ORIGIN=http://127.0.0.1:3000 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000
   PGPASSWORD=synthetic-test-only createdb -h 127.0.0.1 -p 55439 -U athlete_panel_test athlete_panel_ui_test
-  pnpm db:migrate
+  APP_DATABASE_PASSWORD=$(openssl rand -hex 32) pnpm db:migrate
+  pnpm exec tsx tests/support/seed-browser-providers.ts
   ATHLETE_PANEL_DEMO=true pnpm demo:seed
+  node --import tsx scripts/plugin-manager.ts run &
+  manager=$!
   web=apps/web/.next/standalone/apps/web
   mkdir -p "$web/.next/static" "$web/public"
   cp -R apps/web/.next/static/. "$web/.next/static/"
   cp -R apps/web/public/. "$web/public/"
   HOSTNAME=127.0.0.1 PORT=3000 node "$web/server.js" &
   server=$!
-  trap 'kill "$server" 2>/dev/null || true' EXIT
+  trap 'kill "$server" "$manager" 2>/dev/null || true' EXIT
   curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent "$APP_ORIGIN/api/health"
   pnpm test:e2e --project=desktop --project=mobile --project=offline-iphone
 )
 ```
 
-For the public demo matrix repeat the subshell with `athlete_panel_demo_ui_test` in both `createdb` and the URL, and port 3001 in both origins and `PORT`. Before migration export `ATHLETE_PANEL_DEMO=true ATHLETE_PANEL_PUBLIC_DEMO=true`. Replace the last Playwright command with the following.
+The browser fixture explicitly enables Garmin and Apple Health for connection tests. The managed integration suite uses the remaining providers. For a fresh onboarding rehearsal omit the provider fixture. For the public demo matrix repeat the subshell with `athlete_panel_demo_ui_test` in both `createdb` and the URL, and port 3001 in both origins and `PORT`. Before migration export `ATHLETE_PANEL_DEMO=true ATHLETE_PANEL_PUBLIC_DEMO=true`. Skip the manager and remove `"$manager"` from the cleanup command for this demo. Replace the last Playwright command with the following.
 
 ```sh
 E2E_PUBLIC_DEMO=true pnpm test:e2e tests/e2e/workspace.spec.ts --project=desktop --project=mobile --grep 'create, edit, log completion|public demo'
@@ -656,7 +661,7 @@ docker compose build web
 docker compose up -d --wait db
 docker compose run --rm --no-deps admin pnpm db:migrate
 docker compose run --rm --no-deps -T admin pnpm run owner bootstrap --password-stdin < /secure/owner-password.txt
-docker compose up -d --wait web worker caddy
+docker compose up -d --wait web worker manager caddy
 docker compose --profile backup run --rm --no-deps backup pnpm backup
 # Substitute the exact /backups/... path printed by the preceding command.
 docker compose --profile tools run --rm --no-deps recovery pnpm backup:verify /backups/recorded-archive.fgr
@@ -897,7 +902,7 @@ The command performs the complete deployment in this order:
 1. Lock and reload private state; pull/inspect the pinned candidate (or build custom source), validate platform/configuration, retained migrations, installed plugins, and restricted restore-container access (`/app/package.json`, release metadata and `scripts/restore.ts` under the operator UID with `cap_drop: [ALL]`).
 2. Create a verified preparation snapshot. Restore it to disposable containers with separate storage and an internal network, apply candidate migrations/grants, and check schema, saved data, application health and a paused worker. Normal use stays open during this work.
 3. Verify public access to the current app using the deployment health client, then enable maintenance and drain mutations. Create the **final verified recovery point**. This includes writes accepted during rehearsal; the earlier preparation snapshot is not substituted for it.
-4. Stop web/worker/backup together, apply migrations and refresh runtime grants. PostgreSQL stays running. Caddy keeps its stable configuration mount; explicit ingress changes are reloaded.
+4. Stop web, worker, manager (when present) and backup together, apply migrations and refresh runtime grants. PostgreSQL stays running. Caddy keeps its stable configuration mount; explicit ingress changes are reloaded.
 5. Start the candidate web/worker, verify schema/data/HTTPS and a fresh heartbeat from that image, select the release and reopen normal use.
 6. Start the backup service and observe its matching startup backup. There is no separate controller post-upgrade backup. A failure reports **application deployed, backup failed**; `resume` retries only the backup service while normal use remains open.
 
@@ -1015,6 +1020,18 @@ The example reference is intentionally nonfunctional. The command requires a rea
 
 CI rehearses both source recovery and registry installation with `python3 scripts/rehearse-hosted.py --image athlete-panel:release-check --registry`. The registry is a disposable container bound to loopback, not a public service. Keep old published image digests available for recovery; custom users should retain a saved image as well as source and backups. Registries/base images/dependency availability remain external recovery dependencies.
 
+### Managed integrations
+
+The standard release bundles Garmin, Apple Health, COROS and iGPSPORT. A new database starts with all four off. Choose **Enable** during welcome setup, in **Settings → Activity sources** or in **Plugins**. Once enabled, add a source and pair an account or import files where supported. No rebuild or restart is required for these choices. Source changes and new plugins still require a reviewed build.
+
+**First upgrade.** Use the coordinated procedure with a verified pre-upgrade backup. Host migration 006 adds the activation table. Under the migration lock the host reads the last installed composition before choosing provider SQL. It carries forward enabled providers, even unused ones. Previously off, omitted and newly bundled IDs stay off. Check **Plugins** for enabled integrations and outstanding requests. Choose **Apply request** or **Withdraw**. Check any change in bundle membership before deployment. Local preflight stops if active code would be removed. After reviewing an intentional removal, append `--accept-plugin-removals` to the local migration command. The hosted controller uses its existing `--accept-custom-changes` review. An omitted provider cannot run. Keep every previously applied file in the release at its original path. If the stored composition is missing or invalid, stop and compare with the last known successful deployment and matching backup. Restore a reliable record before retrying. Never derive it from credentials or schemas.
+
+**Operation.** The current hosted controller and `pnpm local` supervise a separate manager. For manual Compose, start it with `docker compose up -d manager` alongside web and worker. If using a previous controller, an adopted topology without the service, or a custom launcher, supervise `pnpm plugin-manager run` against the same immutable checkout and database. Give only that process the administrative URL and the installed runtime role name. It needs no web listener, owner password, provider secrets or plugin download access. Use a restricted runtime account for web and worker. Do not copy the admin environment into them.
+
+**Pending or failed changes.** If the manager is unavailable the request remains pending. With the installed release and administrative environment, run `pnpm plugin-manager apply apple-health` or `docker compose run --rm --no-deps admin pnpm plugin-manager apply apple-health`, replacing the ID with the requested provider. This processes only a confirmed request. Maintenance and backups take precedence. Allow existing work to finish before retrying a disable. Check migration files and database availability for SQL failures, or role grants for permission failures. Correct the cause and choose **Retry**. The journal prevents committed migrations from running twice. Schema and data remain on disk when disabled. Disconnect before disabling to remove credentials. Re-enabling may resume already authorized sync.
+
+**Recovery.** Verify the matching source, ordered migration hashes, active provider schemas and retained files with the release's backup and readiness checks. Rehearse restore offline. Confirm the same choices, paused jobs and connections before reopening web and worker. A disabled provider can be behind and catches up on activation. Older backups without a bundled plan retain their authenticated journal and should be restored with the matching release first. Roll back to the matching pre-upgrade archive and image when old code cannot read new state. There are no automatic down migrations.
+
 ### Advanced manual upgrades and plugin activation
 
 Rehearse the candidate release against a restored isolated backup first. Review public contract compatibility, personal plugin source and version pins, dependency ordering, migrations, unit/integration/build/browser checks, and the recovery path. Applied migration files are immutable and must remain at their recorded paths even if a plugin is disabled or its runtime is removed from composition. Retain its migration artifacts and version provenance with the source release; removing the entire directory would make a matched backup impossible. A disabled plugin's records and migration history remain stored; a later version must remain compatible or provide explicit forward migrations.
@@ -1039,16 +1056,18 @@ docker compose build web
 docker compose run --rm --no-deps web pnpm ops maintenance on
 docker compose --profile backup run --rm --no-deps backup pnpm backup
 docker compose --profile backup stop web worker backup
+# Also stop the manager on releases which include it.
+docker compose config --services | grep -qx manager && docker compose stop manager
 
 # Return to the prepared candidate checkout:
 docker compose run --rm --no-deps admin pnpm db:migrate
 docker compose run --rm --no-deps web pnpm ops verify-schema
-docker compose up -d --wait web worker
+docker compose up -d --wait web worker manager
 docker compose run --rm --no-deps web pnpm ops maintenance off
 docker compose --profile backup up -d backup
 ```
 
-Run `pnpm plugins stage` only when desired plugin changes exist and the candidate host environment can reach the intended database. With the database private inside Docker, use the following before registry generation, substituting the actual installed image tag for `previous-release`. This mounts only the candidate composition file and writes it as the checkout owner while the old image supplies its compatible registry and runtime:
+Run `pnpm plugins stage` only for deployment-based requests and the candidate host environment can reach the intended database. With the database private inside Docker, use the following before registry generation, substituting the actual installed image tag for `previous-release`. This mounts only the candidate composition file and writes it as the checkout owner while the old image supplies its compatible registry and runtime:
 
 ```sh
 ATHLETE_PANEL_RELEASE=previous-release docker compose run --rm --no-deps \
@@ -1116,6 +1135,8 @@ Prefer recovery into a **new database** so the current state remains available f
 
 ```sh
 docker compose --profile backup stop web worker backup
+# Also stop the manager on releases which include it.
+docker compose config --services | grep -qx manager && docker compose stop manager
 docker compose exec db createdb -U athlete_panel athlete_panel_recovery_20261024
 ```
 

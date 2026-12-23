@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { libraryFileSchema, operationContracts, type TrainerRide } from '@athlete-panel/contracts';
@@ -53,6 +54,7 @@ beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
   await migrate();
+  await seedProviders('apple-health');
   enabled = await readRuntimePluginEnabled('trainer-control');
   await setPluginActivation({ id: 'trainer-control', enabled: true });
 });

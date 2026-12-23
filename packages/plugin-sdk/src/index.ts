@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import semver from 'semver';
 
-export const HOST_API_VERSION = '1.11.0';
+export const HOST_API_VERSION = '1.12.0';
 const liveSlotKinds = new Set(['workout-actions', 'plugin-settings']);
 const localPath = z
   .string()
@@ -20,7 +20,7 @@ export const manifestSchema = z
     dependencies: z.record(z.string(), z.string()).default({}),
     optionalDependencies: z.record(z.string(), z.string()).default({}),
     required: z.boolean().default(false),
-    activation: z.enum(['deployment', 'live']).default('deployment'),
+    activation: z.enum(['deployment', 'live', 'managed']).default('deployment'),
     workoutValidator: localPath.optional(),
     client: localPath.optional(),
     server: localPath.optional(),
@@ -74,6 +74,10 @@ export const manifestSchema = z
   })
   .strict()
   .refine(
+    (m) => m.activation !== 'managed' || (!m.required && !!m.server && !m.workoutValidator),
+    'Managed activation requires an optional server plugin without a static workout validator.',
+  )
+  .refine(
     (m) =>
       m.activation !== 'live' ||
       (!!m.client &&
@@ -104,8 +108,10 @@ export function installedPlugin({
   return {
     id: manifest.id,
     version: manifest.version,
-    enabled: enabled || manifest.activation === 'live',
-    ...(manifest.activation === 'live' ? { defaultEnabled: enabled } : {}),
+    enabled: enabled || manifest.activation === 'live' || manifest.activation === 'managed',
+    ...(manifest.activation === 'live' || manifest.activation === 'managed'
+      ? { defaultEnabled: enabled }
+      : {}),
   };
 }
 
@@ -114,12 +120,14 @@ export function sameInstalledComposition(left: unknown, right: unknown) {
   return JSON.stringify(left, fields) === JSON.stringify(right, fields);
 }
 
-/** Deployment requests must also satisfy the dependencies of bundled, initially off pages. */
+/** Deployment requests must also satisfy the dependencies of all bundled plugins. */
 export function validatePluginBuild(manifests: PluginManifest[], enabledIds: string[]) {
   const active = validateComposition(manifests, enabledIds);
-  const offPages = manifests.filter((m) => m.activation === 'live' && !enabledIds.includes(m.id));
-  if (!offPages.length) return active;
-  return validateComposition(manifests, [...enabledIds, ...offPages.map((m) => m.id)]);
+  const initiallyOff = manifests.filter(
+    (m) => m.activation !== 'deployment' && !enabledIds.includes(m.id),
+  );
+  if (!initiallyOff.length) return active;
+  return validateComposition(manifests, [...enabledIds, ...initiallyOff.map((m) => m.id)]);
 }
 
 /** Validates the whole trusted composition before evaluating plugin entry points. */
@@ -130,6 +138,7 @@ export function validateComposition(
   const all = new Map<string, PluginManifest>();
   for (const input of manifests) {
     const m = manifestSchema.parse(input);
+    if (m.id === 'host') throw new Error('Reserved plugin ID: host');
     if (all.has(m.id)) throw new Error(`Duplicate plugin ID: ${m.id}`);
     if (!semver.satisfies(HOST_API_VERSION, m.hostApi))
       throw new Error(`Incompatible host API: ${m.id}`);

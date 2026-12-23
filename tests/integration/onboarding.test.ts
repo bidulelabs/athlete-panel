@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -32,6 +33,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = url;
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  await seedProviders('garmin', 'apple-health');
 });
 beforeEach(async () => {
   const sql = connection();
@@ -105,6 +107,7 @@ it('saves provider choices independently and keeps saved connections visible aft
   ]);
   expect((await workspace()).activitySources).toMatchObject({
     selected: ['garmin', 'apple-health'],
+    connected: ['garmin'],
     appleHealth: { connected: false, testedAt: null, lastUploadAt: null },
   });
   expect(await getConfiguration()).toEqual(beforeConfig);

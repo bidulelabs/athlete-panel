@@ -36,7 +36,12 @@ import './page.css';
 import { syncActive, syncProgress } from './sync-progress';
 import { WatchSyncBadge } from './watch-badge';
 
-export const contributions = { 'watch-sync': WatchSyncBadge };
+function ConnectionGuide() {
+  return (
+    <p>After setup, open COROS import to connect a watch or import FIT files without an account.</p>
+  );
+}
+export const contributions = { 'watch-sync': WatchSyncBadge, connection: ConnectionGuide };
 
 type Request = PluginPageProps['request'];
 

@@ -102,7 +102,9 @@ const operation = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O
 export const operationContracts = {
   host: {
     plugins: operation(
-      z.object({ id: z.string(), enabled: z.boolean() }).strict(),
+      z
+        .object({ id: z.string(), enabled: z.boolean(), expectedOperationId: z.uuid().optional() })
+        .strict(),
       z.object({ pending: z.boolean(), message: z.string() }),
     ),
   },

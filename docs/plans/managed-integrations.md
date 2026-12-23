@@ -1,0 +1,31 @@
+# Managed integrations — issue #485
+
+## Scope
+
+[Issue #485](https://github.com/bidulelabs/athlete-panel/issues/485) covers activation of reviewed server integrations in the standard image. The [plugin specification](../features/plugins.md#managed-server-integrations) defines owner behavior. [Proposed ADR 060](../decisions/060-managed-plugin-activation.md) describes the release and privilege boundaries. The [operator guide](../development.md#managed-integrations) covers migration, manual operation and rollback.
+
+## Implementation
+
+The standard bundle includes Garmin, Apple Health, COROS and iGPSPORT with all four off on a fresh install. Host migration 006 records the previous effective selection before the host chooses provider SQL. The manager applies the pinned migration plan and refreshes grants before publishing an activation. Disabling closes access, drains in-flight work and retains the journal, provider data and shared activity records.
+
+## Verification
+
+Local checks on 2026-12-23 used synthetic data and separate PostgreSQL databases.
+
+The Activity sources screen shows separate controls to add, disable and re-enable a provider. Compare [desktop in light mode](../images/managed-integrations/desktop-light.png) and [phone in dark mode](../images/managed-integrations/phone-dark.png).
+
+| Check | Observed result |
+| --- | --- |
+| Quality and build | `pnpm check` passed including both type checks and 2,557 unit tests. `pnpm build` produced web and worker builds. |
+| Database | All 1,046 integration tests passed across 57 files, including [managed lifecycle tests](../../tests/integration/managed-plugins.test.ts), failed SQL and grants, stale requests, an outstanding handler, retained checksums, custom provider choices, credentials and paused work. |
+| Existing installations | Created databases from `b3344d06` and `df8dc554`. Upgraded each twice. Garmin and Apple Health stayed enabled. COROS and iGPSPORT had no schema or migration entries. |
+| Recovery | Restored an encrypted pre-change archive in isolation and repeated the upgrade. Verified readiness, a retained token hash and paused checkpoint. The integration suite also exercised backup and restore with mixed activation states. |
+| Same image, different owners | Ran two installations from image ID `aefa9fc9c53d` with restricted web and worker roles. Both began with zero provider migrations. Desktop onboarding created only the six Garmin entries in one database. Phone onboarding created only the four Apple Health entries in the other. Both workers stayed healthy. |
+| Manual processing | Stopped the first manager and requested iGPSPORT in the UI. The request stayed queued with zero provider migrations. The operator command applied its one migration. The running web and worker remained ready. |
+| Browser | 20 targeted Chromium checks passed across desktop and phone in both themes. They covered onboarding, switching plugins in another tab, bookmark and upload restrictions, duplicate FIT import without an account, planning, logging and reload. |
+| Operator scripts | 151 Python tests passed and two Linux checks were skipped on macOS. |
+| Guided local install | The [rehearsal](../../scripts/rehearse-local.py) passed with a private temporary directory inside the checkout. The supervised manager activated iGPSPORT alone. The selection survived restart and a forward migration with an authenticated backup. |
+
+Two attempts in the default macOS temporary directory returned HTTP 500 during local development. A diagnostic run showed Next.js could not resolve `@swc/helpers/_/_interop_require_default`, as previously observed in [MVP verification](mvp-execution.md). Both runs under the checkout passed with the same dependencies.
+
+These checks do not cover a live provider account, watch delivery or a private server rollout. The Docker rehearsal used a local development image. Repeat release checks against the final published artifact before deploying.

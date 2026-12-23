@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Help a newly created owner confirm three preferences, choose Garmin, Apple Health, both or neither, and open the calendar. Use one dialog with three short steps. The calendar is ready while connections and imports are pending.
+Help a newly created owner confirm three preferences, choose any combination of bundled activity sources or skip them all, and open the calendar. Use one dialog with three short steps. The calendar is ready while connections and imports are pending.
 
 Password creation belongs to the terminal setup described in [guided local setup](local-setup.md). This flow starts only inside the authenticated application; it does not create accounts, ask for the login password again, or configure infrastructure.
 
@@ -48,7 +48,7 @@ Primary button: **Save and continue**; busy text: **Saving preferences…**. Val
 
 **Add Garmin** and **Add Apple Health** are independent choices. Adding a source saves the choice and opens setup. **Skip for now** opens the next step with no source selected. **Continue** is available as soon as the owner chooses a source, including while entering credentials, testing a connection or waiting for data.
 
-Only enabled providers appear in the chooser. If both sources are selected and Garmin Connect also writes rides into Apple Health, the owner can exclude those copies in **Apple Health → Recording sources**. [Source exclusion](apple-health-import.md#review-and-link-workouts)
+All bundled providers appear in the chooser. **Enable** prepares an integration, leaving source selection and connection for a separate action. **Skip for now** requires no activation. Existing choices survive the [managed integration upgrade](../development.md#managed-integrations). If both sources are selected and Garmin Connect also writes rides into Apple Health, the owner can exclude those copies in **Apple Health → Recording sources**. [Source exclusion](apple-health-import.md#review-and-link-workouts)
 
 #### Garmin
 

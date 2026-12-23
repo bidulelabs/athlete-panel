@@ -17,11 +17,19 @@
   align-items: center;
   gap: 8px 16px;
 }
+.activity-source-actions {
+  display: grid;
+  gap: 6px;
+}
+.source-status {
+  color: var(--muted);
+  font-size: 13px;
+}
 .activity-source-option p {
   margin: 4px 0 0;
   color: var(--muted);
 }
-.activity-source-option > [data-slot='button'] {
+.activity-source-actions > [data-slot='button'] {
   min-height: 44px;
 }
 .onboarding-dialog .activity-source-option p {
@@ -44,7 +52,7 @@
   .activity-source-option {
     grid-template-columns: minmax(0, 1fr);
   }
-  .activity-source-option > [data-slot='button'] {
+  .activity-source-actions > [data-slot='button'] {
     justify-self: start;
     width: min(100%, 10.5rem);
   }

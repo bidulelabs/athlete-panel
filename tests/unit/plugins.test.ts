@@ -63,6 +63,24 @@ describe('trusted plugin composition contract', () => {
     ).toThrow(/Unsatisfied dependency/);
   });
 
+  it('validates managed servers and collisions even when the owner has not enabled them', () => {
+    const managed = plugin('synthetic-import', {
+      activation: 'managed',
+      server: 'server.ts',
+      schema: 'synthetic',
+      migrations: ['001.sql'],
+      routes: [{ path: '/device', title: 'Device', icon: 'Watch' }],
+    });
+    expect(validatePluginBuild([managed], [])).toEqual([managed]);
+    expect(() => plugin('required', { ...managed, required: true })).toThrow(/optional server/);
+    expect(() => plugin('empty', { activation: 'managed' })).toThrow(/optional server/);
+    expect(() =>
+      validatePluginBuild([managed, plugin('peer', { routes: managed.routes })], ['peer']),
+    ).toThrow(/Duplicate route/);
+    expect(() =>
+      validatePluginBuild([{ ...managed, dependencies: { missing: '^1' } }], []),
+    ).toThrow(/Unsatisfied dependency/);
+  });
   it('limits live activation to optional client pages and workout actions without server services', () => {
     const page = {
       activation: 'live' as const,

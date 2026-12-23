@@ -6,6 +6,9 @@ import {
   Button,
   ErrorMessage,
   OnboardingConnectionSlot,
+  ManagedPluginControl,
+  pluginStatusLabel,
+  pluginNextStep,
   useAction,
   useWorkspace,
   type OnboardingConnectionProps,
@@ -47,7 +50,7 @@ export function ActivitySourceOptions({
   const { envelope, request, navigate, publicDemo } = useWorkspace();
   const selected = selection ?? envelope.activitySources.selected;
   const available = sources.filter(({ id }) =>
-    envelope.plugins.some((plugin) => plugin.id === id && plugin.enabled),
+    envelope.plugins.some((plugin) => plugin.id === id && (plugin.enabled || plugin.managed)),
   );
   const [expanded, setExpanded] = useState<ActivityProvider | null>(
     () => (setup ? selected[0] : null) ?? null,
@@ -97,9 +100,10 @@ export function ActivitySourceOptions({
       )}
       <ul className="activity-source-options">
         {available.map((source) => {
+          const plugin = envelope.plugins.find((p) => p.id === source.id)!;
           const name = activityProviderLabel(source.id);
           const chosen = selected.includes(source.id);
-          const open = Boolean(setup && expanded === source.id);
+          const open = Boolean(plugin.enabled && setup && expanded === source.id);
           const label = chosen ? `${setup ? 'Set up' : 'Manage'} ${name}` : `Add ${name}`;
           const id = `${panelId}-${source.id}`;
           const lockedInDemo = publicDemo && (!chosen || Boolean(setup));
@@ -108,18 +112,43 @@ export function ActivitySourceOptions({
               <div className="activity-source-option">
                 <div>
                   <strong>{name}</strong>
+                  {plugin.managed && (
+                    <span className="source-status" role="status">
+                      {' '}
+                      ·{' '}
+                      {plugin.enabled &&
+                      !plugin.pending &&
+                      envelope.activitySources.connected?.includes(source.id)
+                        ? 'Connected'
+                        : pluginStatusLabel(plugin)}
+                    </span>
+                  )}
                   <p>{source.description}</p>
+                  {plugin.managed && (!plugin.enabled || plugin.pending) && (
+                    <p>{pluginNextStep(plugin, envelope.plugins)}</p>
+                  )}
                 </div>
-                <Button
-                  variant="outline"
-                  disabled={action.busy || setup?.busy || lockedInDemo}
-                  aria-expanded={setup ? open : undefined}
-                  aria-controls={open ? id : undefined}
-                  aria-label={open ? `Hide setup for ${name}` : undefined}
-                  onClick={() => openSource(source, chosen)}
-                >
-                  {open ? 'Hide setup' : label}
-                </Button>
+                <div className="activity-source-actions">
+                  {plugin.enabled && (
+                    <Button
+                      variant="outline"
+                      disabled={action.busy || setup?.busy || lockedInDemo}
+                      aria-expanded={setup ? open : undefined}
+                      aria-controls={open ? id : undefined}
+                      aria-label={open ? `Hide setup for ${name}` : undefined}
+                      onClick={() => openSource(source, chosen)}
+                    >
+                      {open ? 'Hide setup' : label}
+                    </Button>
+                  )}
+                  {plugin.managed && (
+                    <ManagedPluginControl
+                      plugin={plugin}
+                      busy={action.busy || setup?.busy}
+                      label={name}
+                    />
+                  )}
+                </div>
               </div>
               {open && setup && (
                 <div

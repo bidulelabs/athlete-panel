@@ -9,6 +9,7 @@ export const activitySourceChoicesSchema = z
 export const activitySourcesSchema = z
   .object({
     selected: activitySourceChoicesSchema,
+    connected: activitySourceChoicesSchema.optional(),
     appleHealth: appleHealthConnectionSchema.nullable(),
   })
   .strict();

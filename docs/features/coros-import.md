@@ -8,11 +8,7 @@ Bring COROS watch activities, sleep and fitness metrics into the same calendar, 
 
 ### Enable
 
-COROS is listed in **Plugins**, switched off. Until it is enabled, its page is absent, no COROS job runs and its migration is not applied. Enabling it takes a deployment:
-
-1. Turn COROS on in **Plugins**. This saves a request for the server operator.
-2. In the source checkout, set `"enabled": true` for `plugins/coros` in `instance/composition.json`, or [stage the request](../development.md#advanced-manual-upgrades-and-plugin-activation). The published image keeps COROS disabled, so a managed installation needs a [custom image](../development.md#custom-images-and-source-upgrades).
-3. Build, run `pnpm db:migrate`, then restart web and worker together.
+Choose **Enable COROS** in **Settings → Activity sources** or welcome setup. When ready, choose **Add COROS**. The same activation is available in **Plugins**. Until enabled, the application blocks callbacks, imports and watch sync. Existing connections, permissions and sync checkpoints survive a disable. Re-enable can resume previously approved exports. See [managed integrations](../development.md#managed-integrations).
 
 ### Connect
 

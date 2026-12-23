@@ -23,12 +23,12 @@
     },
     {
       "path": "plugins/garmin",
-      "enabled": true,
+      "enabled": false,
       "version": "2.11.0"
     },
     {
       "path": "plugins/apple-health",
-      "enabled": true,
+      "enabled": false,
       "version": "1.4.0"
     },
     {

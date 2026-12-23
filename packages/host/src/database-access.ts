@@ -1,5 +1,5 @@
 import { requiredRow } from './rows';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 
 /** Only these controlled messages may appear in migration output. */
 export class RoleProvisioningError extends Error {}
@@ -63,17 +63,24 @@ export async function provisionApplicationRole(
     const schemas =
       await tx`select nspname from pg_namespace where nspname not like 'pg_%' and nspname not in ('information_schema','public')`;
     for (const { nspname } of schemas) {
-      await tx`revoke all on schema ${tx(nspname)} from ${tx(role)}`;
-      await tx`grant usage on schema ${tx(nspname)} to ${tx(role)}`;
-      await tx`revoke all on all tables in schema ${tx(nspname)} from ${tx(role)}`;
-      await tx`grant select, insert, update, delete on all tables in schema ${tx(nspname)} to ${tx(role)}`;
-      await tx`grant usage, select on all sequences in schema ${tx(nspname)} to ${tx(role)}`;
+      await grantSchemaAccess(tx, role, nspname);
     }
     await tx`revoke insert, update, delete on host.owner, host.migrations from ${tx(role)}`;
+    await tx`revoke insert, update, delete on host.plugin_activation from ${tx(role)}`;
+    await tx`grant update(target,operation_id,requested_at,phase) on host.plugin_activation to ${tx(role)}`;
     await tx`grant execute on function host.upgrade_password_hash(text,text) to ${tx(role)}`;
   });
 }
 
 export function useAdministrativeDatabase() {
   if (process.env.ADMIN_DATABASE_URL) process.env.DATABASE_URL = process.env.ADMIN_DATABASE_URL;
+}
+
+/** The manager never creates a login or handles the runtime password. */
+export async function grantSchemaAccess(tx: TransactionSql, role: string, nspname: string) {
+  await tx`revoke all on schema ${tx(nspname)} from ${tx(role)}`;
+  await tx`grant usage on schema ${tx(nspname)} to ${tx(role)}`;
+  await tx`revoke all on all tables in schema ${tx(nspname)} from ${tx(role)}`;
+  await tx`grant select, insert, update, delete on all tables in schema ${tx(nspname)} to ${tx(role)}`;
+  await tx`grant usage, select on all sequences in schema ${tx(nspname)} to ${tx(role)}`;
 }

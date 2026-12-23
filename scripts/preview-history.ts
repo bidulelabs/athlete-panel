@@ -1,3 +1,4 @@
+import { seedProviders } from '../tests/support/providers';
 /** Disposable synthetic preview. Never reads .env or modifies an existing database. */
 import postgres from 'postgres';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -69,6 +70,7 @@ try {
   created = true;
   stage = 'applying migrations';
   await migrate();
+  await seedProviders('garmin');
   stage = 'creating the synthetic owner';
   await bootstrapOwner(env.DEMO_PASSWORD);
   await transaction((tx) => writeOnboarding(tx, initialOnboarding('existing-owner')));

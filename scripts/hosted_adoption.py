@@ -236,6 +236,8 @@ def inspect(inputs, execute=run, test=False, managed=None):
     config = json.loads(execute(command + ['config', '--format', 'json']).stdout)
     unresolved = json.loads(execute(command + ['config', '--format', 'json', '--no-env-resolution']).stdout)
     mappings = {role: inputs.get('roles', {}).get(role, role) for role in ROLES}
+    if 'manager' in config['services'] and 'manager' not in mappings.values(): mappings['manager'] = 'manager'
+    applications = APPLICATION + (('manager',) if 'manager' in mappings else ())
     if inputs['ingress'] == 'caddy': mappings['caddy'] = inputs.get('roles', {}).get('caddy', 'caddy')
     if len(set(mappings.values())) != len(mappings): fail('Each service role must map to a different service.')
     if set(config['services']) != set(mappings.values()):
@@ -253,7 +255,7 @@ def inspect(inputs, execute=run, test=False, managed=None):
         if any(service.get(key) for key in ['privileged', 'devices', 'network_mode', 'pid', 'ipc', 'volumes_from', 'develop', 'deploy', 'scale']):
             fail('Unsupported host namespaces, privileges, replicas or lifecycle customization in role ' + role + '.')
         if service.get('entrypoint'): fail('Custom entrypoints are unsupported. Bake trusted plugins into a protocol-1 image.')
-        if role in APPLICATION:
+        if role in applications:
             if service.get('configs'): fail('Application Compose configs mounts are unsupported. Use environment or file-backed /run/secrets inputs; source must remain in the image.')
             for volume in service.get('volumes', []):
                 target = volume['target']
@@ -265,13 +267,16 @@ def inspect(inputs, execute=run, test=False, managed=None):
             if volume['type'] == 'bind':
                 path = Path(volume['source'])
                 if path.is_symlink() or not path.exists(): fail('A bind mount is missing or a symlink. Restore it before adoption.')
-                if path.is_file(): facts[str(path)] = file_fact(path, role in APPLICATION)
+                if path.is_file(): facts[str(path)] = file_fact(path, role in applications)
     db = services['db']
     db_reference = postgres_reference(db)
     mounts = [item for item in db.get('volumes', []) if item['target'] == '/var/lib/postgresql/data']
     if len(mounts) != 1 or len(db.get('volumes', [])) != 1 or db.get('command'):
         fail('PostgreSQL requires one existing data mount at /var/lib/postgresql/data and its standard command.')
     expected_commands = {'worker': ['node', 'dist/worker/index.js'], 'backup': ['pnpm', 'exec', 'tsx', 'scripts/operations.ts', 'backup-loop']}
+    if 'manager' in mappings:
+        expected_commands['manager'] = ['node', '--import', 'tsx', 'scripts/plugin-manager.ts', 'run']
+        if services['manager'].get('ports'): fail('The plugin manager cannot publish ports.')
     for role, expected in expected_commands.items():
         if services[role].get('command') != expected:
             fail('Unsupported ' + role + ' command. Use the documented worker and sole backup-loop scheduler before adoption.')
@@ -294,8 +299,12 @@ def inspect(inputs, execute=run, test=False, managed=None):
         decoded = base64.b64decode(encryption or '', validate=True)
         if len(decoded) != 32 or base64.b64encode(decoded).decode() != encryption: raise ValueError()
     except ValueError: fail('An existing canonical base64 application encryption key (32 bytes) in resolved environment is required.')
-    for role in APPLICATION:
+    for role in applications:
         env = services[role].get('environment', {})
+        if role == 'manager':
+            if database_url(env.get('DATABASE_URL'), mappings['db']) != admin or env.get('APP_DATABASE_ROLE') != unquote(runtime.username):
+                fail('Plugin manager credentials do not match the selected database and runtime role.')
+            continue
         expected = admin if role in {'admin', 'recovery'} else runtime
         if database_url(env.get('DATABASE_URL'), mappings['db']) != expected or env.get('ENCRYPTION_KEY') != encryption or env.get('APP_ORIGIN') != environment['APP_ORIGIN']:
             fail('Application service credentials, origin or encryption keys disagree. Reconcile the selected Compose files before adoption.')
@@ -362,11 +371,12 @@ def inspect(inputs, execute=run, test=False, managed=None):
             fail('Running service configuration differs from the selected Compose model (or its Compose version). Reconcile the manual installation with these inputs, then preview again.')
         actual[name] = container
     required = {'web', 'worker', 'db', 'backup'} | ({'caddy'} if inputs['ingress'] == 'caddy' else set())
+    if 'manager' in mappings: required.add('manager')
     if set(actual) != {mappings[role] for role in required}: fail('Expected one running container per web/worker/database/backup/optional-Caddy role and no running admin/recovery service.')
     web = actual[mappings['web']]
     image = web['Image']
     if managed and not managed.image_matches(image, managed.record['active']): fail('Reconciliation cannot select a different running release. Use explicit recovery or restore the controller-selected image.')
-    if any(actual[mappings[role]]['Image'] != image for role in ['worker', 'backup']): fail('Web, worker and backup must run the same release before adoption.')
+    if any(actual[mappings[role]]['Image'] != image for role in required - {'web','db','caddy'}): fail('Web, worker and backup must run the same release before adoption.')
     execute_docker = lambda args: execute(docker(inputs['context'], *args[1:]))
     database_container = actual[mappings['db']]
     selected_db = json.loads(execute_docker(['docker', 'image', 'inspect', db_reference]).stdout)[0]
@@ -379,7 +389,7 @@ def inspect(inputs, execute=run, test=False, managed=None):
         reference = 'docker.io/library/postgres@' + db_reference.split('@', 1)[1]
         image_identity.identify(database_container['Image'], execute_docker, reference)
     image_info = json.loads(execute_docker(['docker', 'image', 'inspect', image]).stdout)[0]
-    for role in APPLICATION:
+    for role in applications:
         selected = json.loads(execute_docker(['docker', 'image', 'inspect', services[role]['image']]).stdout)[0]
         if not managed and selected['Id'] != image: fail('A selected application tag has moved or services select different images. Pin the current release in the manual configuration first.')
     for role in required:
@@ -387,7 +397,7 @@ def inspect(inputs, execute=run, test=False, managed=None):
         validate_runtime_mounts(config, service, container)
         env = dict(value.split('=', 1) for value in container['Config'].get('Env', []) if '=' in value)
         expected_env = dict(service.get('environment', {}))
-        if managed and role in APPLICATION:
+        if managed and role in applications:
             old = urlsplit(expected_env['DATABASE_URL'])
             expected_env['DATABASE_URL'] = urlunsplit(old._replace(path='/' + managed.record['active']['database']))
             if role == 'backup':
@@ -431,7 +441,7 @@ def inspect(inputs, execute=run, test=False, managed=None):
     preview = {'version': 1, 'project': inputs['project'], 'context': inputs['context'], 'services': mappings,
                'backupMode': mode, 'backupProtection': 'Off-server copy not configured; archive verification occurs during backup' if mode == 'local' else 'Registered remote storage; archive verification occurs during backup',
                'ingress': inputs['ingress'], 'origin': profile['origin'], 'release': {'version': metadata['version'], 'commit': metadata.get('commit'), 'identity': identity},
-               'database': profile['database'], 'managed': list(APPLICATION), 'preserved': ['database', 'storage', 'networks', 'ingress', 'configuration', 'keys'],
+               'database': profile['database'], 'managed': list(applications), 'preserved': ['database', 'storage', 'networks', 'ingress', 'configuration', 'keys'],
                'filesTracked': len(facts), 'confirmation': token,
                'next': 'Repeat the same command with --confirm ' + token + '. Only private controller state will be written.'}
     return profile, preview
@@ -498,7 +508,7 @@ def deployment(instance, release):
     profile = instance.record['profile']; config = copy.deepcopy(profile['config'])
     db_name = profile['roles']['db']
     config['services'][db_name].update(image=profile['runtime'][db_name]['image'], pull_policy='never')
-    for role in APPLICATION:
+    for role in APPLICATION + (('manager',) if 'manager' in profile['roles'] else ()):
         service = config['services'][profile['roles'][role]]
         service['image'] = release['image']; service.pop('build', None); service['pull_policy'] = 'never'
         env = service['environment']; old = urlsplit(env['DATABASE_URL'])
@@ -527,7 +537,7 @@ def recreatable_roles(pending):
     if pending['kind'] not in {'upgrade', 'recover'}: return set()
     if 'reopen-application' in completed: return {'backup'}
     if pending['kind'] == 'recover' or 'verify-pre-upgrade-backup' in completed:
-        return {'web', 'worker', 'backup'}
+        return {'web', 'worker', 'backup', 'manager'}
     return set()
 
 
@@ -547,7 +557,7 @@ def guard(instance):
         actual = json.loads(instance.run(['docker', 'volume', 'inspect', expected['name']]).stdout)[0]
         if volume_fact(actual) != expected: fail('A persistent Docker volume changed. Restore its recorded identity before continuing.')
     instance.verify_storage()
-    for role in ['web', 'worker', 'backup', 'db'] + (['caddy'] if 'caddy' in profile['roles'] else []):
+    for role in ['web', 'worker', 'backup', 'db'] + (['manager'] if 'manager' in profile['roles'] else []) + (['caddy'] if 'caddy' in profile['roles'] else []):
         name = profile['roles'][role]
         ids = instance.run(['docker', 'ps', '-aq', '--filter', 'label=com.docker.compose.project=' + instance.record['project'],
                             '--filter', 'label=com.docker.compose.service=' + name, '--filter', 'label=com.docker.compose.oneoff=False']).stdout.split()

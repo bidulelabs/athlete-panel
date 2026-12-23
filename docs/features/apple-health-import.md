@@ -10,7 +10,7 @@ The owner approved implementation of the issue plan on 2026-11-27. The plan star
 
 ### Connect the iPhone
 
-1. Select **Add Apple Health** during welcome setup or in **Settings → Activity sources**. Set the instance’s `APP_ORIGIN` to an HTTPS address the iPhone can reach. A localhost or loopback address on the phone points back to the phone itself. Select **Create upload token** and copy the URL and token. After choosing or pairing Apple Health, return through **Settings → Activity sources → Manage Apple Health**.
+1. If needed, choose **Enable Apple Health** and wait for activation. Select **Add Apple Health** during welcome setup or in **Settings → Activity sources**. Set the instance’s `APP_ORIGIN` to an HTTPS address the iPhone can reach. A localhost or loopback address on the phone points back to the phone itself. Select **Create upload token** and copy the URL and token. After choosing or pairing Apple Health, return through **Settings → Activity sources → Manage Apple Health**.
 2. Install Sync for Health on an iPhone with iOS 26 or later. Enter the URL and token in the app’s settings, enable **Workouts**, and run **Test connection**. Athlete Panel displays the connection test and last workout upload separately. [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018)
 3. Run **Sync now** with GPS workout routes off for the initial history upload. Enable GPS workout routes afterward to import routes for new workouts. The iPhone schedules background delivery and can retry after it unlocks.
 

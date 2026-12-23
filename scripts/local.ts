@@ -23,7 +23,7 @@ const require = createRequire(import.meta.url);
 const controller = new AbortController();
 const cancel = () => {
   if (!controller.signal.aborted)
-    console.log('\nStopping web and worker; database data will be retained…');
+    console.log('\nStopping web, worker and plugin manager; database data will be retained…');
   controller.abort();
 };
 process.on('SIGINT', cancel);
@@ -64,7 +64,7 @@ try {
   await verifyRuntime(root, config);
   const env = runtimeEnvironment(config);
   console.log(
-    `Starting Athlete Panel at ${config.values.APP_ORIGIN}\nWeb and worker share this terminal. Press Ctrl+C to stop them; PostgreSQL stays running.`,
+    `Starting Athlete Panel at ${config.values.APP_ORIGIN}\nWeb, worker and plugin manager share this terminal. Press Ctrl+C to stop them; PostgreSQL stays running.`,
   );
   await supervise(
     [
@@ -81,6 +81,17 @@ try {
         ],
         cwd: join(root, 'apps/web'),
         env,
+      },
+      {
+        name: 'Plugin manager',
+        command: process.execPath,
+        args: ['--import', 'tsx', 'scripts/plugin-manager.ts', 'run'],
+        cwd: root,
+        env: {
+          ...systemEnvironment(),
+          ADMIN_DATABASE_URL: config.values.ADMIN_DATABASE_URL,
+          APP_DATABASE_ROLE: config.values.APP_DATABASE_ROLE,
+        },
       },
       {
         name: 'Background worker',

@@ -2,9 +2,9 @@
 
 ## Record
 
-Status: proposed
+Status: accepted for the owner-requested result workflow and Full coaching defaults.
 
-Recorded on 2026-12-23. [Issue #451](https://github.com/bidulelabs/athlete-panel/issues/451) requests a short entry flow and an exception to the owner-only review boundary in [decision 031](031-post-race-review-record.md).
+Recorded on 2026-12-23. The owner directed implementation of [issue #451](https://github.com/bidulelabs/athlete-panel/issues/451), including a single frozen review and owner-confirmed result drafts, then [requested all five permissions for new Full coaching connections](../plans/race-results.md#scope). This extends [decision 031](031-post-race-review-record.md) only for those drafts. [PR #478](https://github.com/bidulelabs/athlete-panel/pull/478) and its [verification record](../plans/race-results.md#local-verification) cover the implementation.
 
 ## Context
 

@@ -27,7 +27,7 @@ The review keeps the race date and the profile timezone it was created with, so 
 
 ## Relationships
 
-[Decision 056](056-race-results.md) proposes scoped result reads and drafts while preserving this snapshot rule.
+[Decision 056](056-race-results.md) covers scoped result reads and drafts while preserving this snapshot rule.
 
 - Keeps [decision 023](023-race-plan-record.md) as it is and builds on [decision 024](024-race-day-in-race-plan.md).
 - Requirements and acceptance: [race preparation](../features/race-preparation.md#post-race-review).

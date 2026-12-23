@@ -403,7 +403,11 @@ export async function readRaceHistory(
             link: access.activities ? linked.get(row.id)?.revision : undefined,
             course: !review ? (courseRevisions.get(row.id) ?? 0) : undefined,
             plan: !review ? facts.planRevisions?.get(row.id) : undefined,
-            recording: recorded.find((a) => a.id === row.activityId)?.revision,
+            // The projected row has no activity ID for excluded or unavailable recordings.
+            recording:
+              row.provider === 'manual'
+                ? facts.workouts.find((w) => w.id === row.activityId)?.revision
+                : recorded.find((a) => a.id === row.activityId)?.revision,
             facts: row.result,
           }),
         );

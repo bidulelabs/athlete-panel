@@ -1152,7 +1152,7 @@ export const raceScenarioSchema = z
 export type RaceScenario = z.infer<typeof raceScenarioSchema>;
 export const RACE_REVIEW_STATION_LIMIT = 60;
 export const RACE_REVIEW_FUELING_LIMIT = 50;
-const raceReviewLessonLimit = 20;
+export const raceReviewLessonLimit = 20;
 const raceReviewTimeRange = z
   .object({
     seconds: nonnegativeSchema,

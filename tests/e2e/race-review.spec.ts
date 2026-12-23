@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import type { RaceAnalysis } from '@athlete-panel/contracts';
 import { syntheticGpx } from '../fixtures/race-analysis';
 import { addReferences, createRace, ownerCommand, signIn, uploadCourse } from './race-helpers';
 
@@ -991,6 +992,57 @@ test('a review without a plan shows the watch time on its own while the total st
   await expect(facts.locator('div', { hasText: 'Elapsed' }).first()).toContainText('Unknown');
 });
 
+test('retrying Record result after a terrain change keeps entries and freezes the new estimate', async ({
+  page,
+  baseURL,
+  context,
+}) => {
+  await signIn(page, 'light');
+  const raceId = await plannedPastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Record result', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Record result' });
+  await dialog.getByRole('radio', { name: 'Finished', exact: true }).check();
+  const official = dialog.getByLabel('Official time', { exact: true });
+  await official.fill('6:42:08');
+  await dialog.getByText('Checkpoints and nutrition').click();
+  const stop = dialog.getByLabel('Les Pins stop (minutes)');
+  await stop.fill('5');
+
+  const other = await context.newPage();
+  await other.goto(`/races?race=${raceId}`);
+  await other.getByRole('tab', { name: 'Course', exact: true }).click();
+  await other
+    .getByRole('group', { name: 'Overall terrain' })
+    .getByRole('button', { name: '4 Rocky' })
+    .click();
+  const changed = other.waitForResponse('**/api/plugins/race-analysis/settings');
+  await other.getByRole('button', { name: 'Save terrain', exact: true }).click();
+  expect((await changed).ok()).toBe(true);
+
+  const save = dialog.getByRole('button', { name: 'Save result' });
+  const first = page.waitForRequest('**/api/plugins/race-analysis/review-start');
+  await save.click();
+  await expect(dialog.getByText(/The course or references changed/)).toBeVisible();
+  const previous = (await first).postDataJSON().command.values.planned;
+  expect(await savedReviews(page, raceId)).toHaveLength(0);
+  const reload = page.waitForResponse('**/api/plugins/race-analysis/analysis');
+  await dialog.getByRole('button', { name: 'Reload saved data' }).click();
+  const refreshed: RaceAnalysis = await (await reload).json();
+  await expect(dialog.getByText(/Saved data reloaded/)).toBeVisible();
+  await expect(official).toHaveValue('6:42:08');
+  await expect(stop).toHaveValue('5');
+  expect(refreshed.course?.id).toBe(previous.courseId);
+  expect(refreshed.estimate!.seconds).not.toBe(previous.estimate.seconds);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  const [saved] = await savedReviews(page, raceId);
+  expect(saved.officialSeconds).toBe(24128);
+  expect(saved.stations[0].stopSeconds).toBe(300);
+  expect(saved.planned.estimate.seconds).toBe(refreshed.estimate!.seconds);
+  expect(saved.planned.stations[0].arrival).not.toEqual(previous.stations[0].arrival);
+});
+
 test('a tab opened before the course was replaced starts nothing', async ({
   page,
   baseURL,
@@ -1199,6 +1251,42 @@ for (const theme of ['light', 'dark']) {
     expect(await fitsWidth(page)).toBe(true);
   });
 }
+
+test('shows the last lesson slot and keeps both entries until the owner chooses one', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  const raceId = await pastRace(page, baseURL!);
+  await openReview(page, raceId);
+  await page.getByRole('button', { name: 'Start the review' }).click();
+  await expect(page.getByRole('button', { name: 'Add lesson' })).toBeVisible();
+  await updateReview(page, baseURL!, raceId, {
+    lessons: Array.from({ length: 19 }, (_, i) => ({
+      id: randomUUID(),
+      kind: 'repeat',
+      text: 'Lesson ' + i,
+    })),
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit result', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/One lesson left/)).toBeVisible();
+  await dialog.getByLabel('Repeat next time').fill('Even start');
+  const change = dialog.getByLabel('Change next time');
+  await change.fill('Carry less');
+  const save = dialog.getByRole('button', { name: 'Save result' });
+  await save.click();
+  await expect(dialog.getByRole('alert')).toContainText('Only one lesson fits');
+  await expect(change).toBeFocused();
+  await expect(dialog.getByLabel('Repeat next time')).toHaveValue('Even start');
+  await change.clear();
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  const [saved] = await savedReviews(page, raceId);
+  expect(saved.lessons).toHaveLength(20);
+  expect(saved.lessons.at(-1).text).toBe('Even start');
+});
 
 test('the lessons work by keyboard on a 320 px screen without overflow', async ({
   page,

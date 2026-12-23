@@ -13,6 +13,7 @@ import {
   distance,
 } from '@athlete-panel/ui';
 import {
+  raceReviewLessonLimit,
   resultFields,
   type Activity,
   type CommandInput,
@@ -23,7 +24,13 @@ import { unitMeters } from './history-filters';
 import { FinishFields, ReflectionFields, WatchSummary } from './result-fields';
 import { DialogActions } from './race-day-dialogs';
 import { changedResult, resultFromForm } from './race-review-form';
-import { outcomeLabels, reachableStations, reviewActivity, watchClocks } from './race-review';
+import {
+  outcomeLabels,
+  reachableStations,
+  refreshedDraftPlan,
+  reviewActivity,
+  watchClocks,
+} from './race-review';
 
 const outcomeChoices: Array<[string, string]> = [['', 'Not set'], ...Object.entries(outcomeLabels)];
 
@@ -72,6 +79,7 @@ function ClockFields({
 }
 
 export function ResultDialog({
+  analysisRevision,
   review,
   activities,
   units,
@@ -81,6 +89,7 @@ export function ResultDialog({
   onSave,
   onClose,
 }: {
+  analysisRevision: number;
   review: RaceReview;
   activities: readonly Activity[];
   units: string;
@@ -91,7 +100,8 @@ export function ResultDialog({
   onClose: () => void;
 }) {
   const action = useAction();
-  const [opened] = useState(review);
+  const [initial] = useState({ review, analysisRevision, creating });
+  const opened = initial.review;
   const [problem, setProblem] = useState<string | null>(null);
   const [outcome, setOutcome] = useState(opened.outcome ?? '');
   const [station, setStation] = useState(opened.outcomeStationId ?? '');
@@ -99,7 +109,12 @@ export function ResultDialog({
   const [showFinishClock, setShowFinishClock] = useState(
     opened.outcome === 'finished' || !!opened.finishedAt,
   );
-  const planned = opened.planned;
+  const snapshot =
+    creating && analysisRevision !== initial.analysisRevision
+      ? refreshedDraftPlan(opened.planned, review.planned)
+      : opened.planned;
+  // Keep the draft visible even when it can no longer be safely submitted.
+  const planned = snapshot === undefined ? opened.planned : snapshot;
   const stations = planned ? reachableStations(planned) : [];
   const linked = opened.activity;
   const linkedIsListed = linked && activities.some((activity) => activity.id === linked.id);
@@ -185,10 +200,22 @@ export function ResultDialog({
             const text = String(fields.get(kind) ?? '').trim();
             return text ? [{ kind, text, id: crypto.randomUUID() }] : [];
           });
+          const remaining = raceReviewLessonLimit - review.lessons.length;
+          if (additions.length > remaining)
+            return invalid(
+              additions[remaining]!.kind,
+              remaining === 0
+                ? 'The review is full. Clear your new lessons to save the other changes.'
+                : 'Only one lesson fits. Keep either Repeat next time or Change next time.',
+            );
           void action.run(async () => {
-            if (!creating && review.id !== opened.id)
+            if (creating !== initial.creating || (!creating && review.id !== opened.id))
               throw new Error(
                 'Another tab saved a different review. Your draft is still here. Compare it with the saved review before editing again.',
+              );
+            if (snapshot === undefined)
+              throw new Error(
+                'The saved plan or products changed. Copy your entries and reopen Record result to review the new plan.',
               );
             const change = changedResult(opened, edited, creating ? opened : review);
             if ('conflict' in change)
@@ -209,7 +236,7 @@ export function ResultDialog({
                   id: opened.id,
                   eventId: opened.eventId,
                   raceDate: opened.raceDate,
-                  planned: opened.planned,
+                  planned: snapshot,
                   activity: edited.activity,
                   ...values,
                 },

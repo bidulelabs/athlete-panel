@@ -105,6 +105,32 @@ export function freezePlan(
   };
 }
 
+// A refreshed estimate changes arrival times and planned servings. Preserve the
+// draft's local line IDs only while the same stations and products are in use.
+export function refreshedDraftPlan(opened: PlannedRace | null, current: PlannedRace | null) {
+  if (!opened || !current) return opened === current ? null : undefined;
+  if (
+    opened.planRevision !== current.planRevision ||
+    opened.courseId !== current.courseId ||
+    opened.stations.length !== current.stations.length ||
+    opened.stations.some((s, i) => s.id !== current.stations[i]?.id) ||
+    opened.fueling.length !== current.fueling.length ||
+    opened.fueling.some((line, i) => {
+      const next = current.fueling[i];
+      return (
+        line.productName !== next?.productName ||
+        line.carbohydrateGrams !== next.carbohydrateGrams ||
+        line.fluidMillilitres !== next.fluidMillilitres
+      );
+    })
+  )
+    return undefined;
+  return {
+    ...current,
+    fueling: current.fueling.map((line, i) => ({ ...line, id: opened.fueling[i]!.id })),
+  };
+}
+
 export const activityImportFailedOn = (
   failedWindows: ReadonlyArray<{ stream: string; from: string; to: string }>,
   date: string,

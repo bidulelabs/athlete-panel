@@ -9,6 +9,7 @@ import {
   emptyRaceReviewFields,
   raceReviewSchema,
   agentCommandSchema,
+  type HistoryScope,
 } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
@@ -26,6 +27,7 @@ import {
   raceMatchesForToken,
 } from '../../plugins/agent-bridge/service';
 import { readRaceHistory } from '../../plugins/race-analysis/race-history';
+import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import { trainingRepository } from '../../plugins/training/repository';
 import { recordsRepository } from '../../plugins/activity-records/repository';
@@ -414,7 +416,11 @@ it('records edition changes in owner history and limits edits to the current rev
   expect((await view()).rows[0]!.edition?.series).toBe('Series');
 });
 
-const resultGrant = (raceId: string, lessons = false, activities = false) =>
+const resultGrant = (
+  raceId: string,
+  lessons = false,
+  categories: HistoryScope['categories'] = [],
+) =>
   createGrant({
     version: 2,
     label: 'Result drafts',
@@ -424,7 +430,7 @@ const resultGrant = (raceId: string, lessons = false, activities = false) =>
       to: end,
       weekStartsOn: 1,
       includeNotes: false,
-      categories: activities ? ['activities'] : [],
+      categories,
       raceHistory: {
         from: start,
         to: end,
@@ -598,7 +604,7 @@ it('keeps hidden fields, a separate watch discrepancy and legacy read rights thr
   await expect(submitProposal(legacy.token, { ...draft, ...key() })).rejects.toMatchObject({
     code: 'forbidden',
   });
-  const watch = await resultGrant(raceId, false, true);
+  const watch = await resultGrant(raceId, false, ['activities']);
   expect((await raceHistoryForToken(watch.token, {})).rows[0]!.result?.watch).toMatchObject({
     durationSeconds: 3600,
     differenceSeconds: -2528,
@@ -620,7 +626,7 @@ it('keeps hidden fields, a separate watch discrepancy and legacy read rights thr
 });
 it('invalidates an acknowledged result if the permitted watch recording is revised', async () => {
   const raceId = ids[0]!;
-  const { token } = await resultGrant(raceId, false, true);
+  const { token } = await resultGrant(raceId, false, ['activities']);
   const { id, digest } = await submitProposal(token, await resultDraft(token, raceId));
   const reviewed = await reviewProposal({ id, digest });
   expect(reviewed.resultWatchSeconds).toBe(3600);
@@ -647,6 +653,113 @@ it('invalidates an acknowledged result if the permitted watch recording is revis
     officialSeconds: null,
     watch: { durationSeconds: 6252 },
   });
+});
+
+it('invalidates results only for grants that can see the revised manual completion', async () => {
+  const raceId = ids[4]!;
+  const workoutId = randomUUID();
+  const date = '2024-02-05';
+  const complete = (expectedRevision: number, durationSeconds: number) => ({
+    action: 'workout.complete',
+    id: workoutId,
+    expectedRevision,
+    values: { performedDate: date, status: 'completed', durationSeconds, distanceMeters: 10000 },
+  });
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          id: workoutId,
+          sport: 'running',
+          title: 'Manual race',
+          schedule: { kind: 'independent', date },
+        },
+      },
+      complete(1, 3600),
+    ],
+  });
+  const [match] = await ownerMatches({ raceIds: [raceId] });
+  const manual = match!.candidates.find((c) => c.id === workoutId)!;
+  await saveMatches({
+    ...key(),
+    commands: [
+      {
+        action: 'raceLink.set',
+        operation: 'link',
+        route: 'none',
+        raceId,
+        matchDigest: match!.matchDigest,
+        expectedRaceRevision: match!.expectedRaceRevision,
+        expectedLinkRevision: match!.expectedLinkRevision,
+        activityId: workoutId,
+        expectedActivityRevision: manual.revision,
+      },
+    ],
+  });
+  const { token } = await resultGrant(raceId, false, ['activities', 'training']);
+  const restricted = await resultGrant(raceId, false, ['activities']);
+  const visible = async (credential: string) =>
+    (await raceHistoryForToken(credential, {})).rows[0]!;
+  const hidden = await visible(restricted.token);
+  expect(hidden).toMatchObject({ activityId: null, timeSeconds: null });
+  expect(await visible(token)).toMatchObject({ provider: 'manual', timeSeconds: 3600 });
+  const input = await resultDraft(token, raceId);
+  const { id, digest } = await submitProposal(token, input);
+  const reviewed = await reviewProposal({ id, digest });
+  expect(reviewed.applicability).toBe('ready');
+  await mutate({ ...key(), commands: [complete(manual.revision, 3900)] });
+  expect(await visible(token)).toMatchObject({ activityId: workoutId, timeSeconds: 3900 });
+  expect(await visible(restricted.token)).toEqual(hidden);
+  await expect(submitProposal(token, { ...input, ...key() })).rejects.toMatchObject({
+    code: 'stale_context',
+  });
+  expect((await reviewProposal({ id, digest })).conflicts[0]?.code).toBe('stale_context');
+  await expect(
+    applyProposal({
+      ...key(),
+      id,
+      digest,
+      confirmedRaceResult: true,
+      reviewedContextDigest: reviewed.currentContextDigest,
+    }),
+  ).rejects.toMatchObject({ code: 'stale_context' });
+  expect((await visible(token)).reviewed).toBe(false);
+  expect(await preflightProposal(token, await resultDraft(token, raceId))).toMatchObject({
+    status: 'checked',
+  });
+});
+
+it('rolls back a result when its grant expires during application', async () => {
+  const raceId = ids[4]!;
+  const { token, grant: access } = await resultGrant(raceId);
+  const { id, digest } = await submitProposal(token, await resultDraft(token, raceId));
+  const reviewed = await reviewProposal({ id, digest });
+  // Expire the locked grant after evaluation begins, without racing a wall-clock delay.
+  const load = services.loadProfile;
+  const hook = vi.spyOn(services, 'loadProfile').mockImplementationOnce(async (tx) => {
+    if (!tx) throw new Error('Expected the application transaction');
+    await tx`update host.grants set expires_at=clock_timestamp()-interval '1 second' where id=${access.id}`;
+    return load(tx);
+  });
+  try {
+    await expect(
+      applyProposal({
+        ...key(),
+        id,
+        digest,
+        confirmedRaceResult: true,
+        reviewedContextDigest: reviewed.currentContextDigest,
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_grant' });
+  } finally {
+    hook.mockRestore();
+  }
+  expect((await services.loadWorkspace()).raceReviews.some((r) => r.eventId === raceId)).toBe(
+    false,
+  );
+  expect((await reviewProposal({ id, digest })).applicability).toBe('ready');
 });
 
 it('blocks rejected, stale, expired and revoked result proposals', async () => {

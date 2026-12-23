@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Field, Input, Textarea, distance, elevation } from '@athlete-panel/ui';
-import type { RaceReview } from '@athlete-panel/contracts';
+import { raceReviewLessonLimit, type RaceReview } from '@athlete-panel/contracts';
 import { clockText, unitMeters } from './history-filters';
 import { watchClocks } from './race-review';
 
@@ -199,8 +199,11 @@ export function ReflectionFields({ review, busy }: { review: RaceReview; busy: b
           readOnly={busy}
         />
       </Field>
-      {review.lessons.length < 20 && (
+      {review.lessons.length < raceReviewLessonLimit && (
         <>
+          {review.lessons.length === raceReviewLessonLimit - 1 && (
+            <p className="race-hint">One lesson left. Choose either Repeat or Change.</p>
+          )}
           <Field label="Repeat next time">
             <Textarea name="repeat" maxLength={500} readOnly={busy} />
           </Field>

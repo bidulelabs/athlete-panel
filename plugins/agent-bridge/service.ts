@@ -37,6 +37,7 @@ import {
   grantScopeSchema,
   readableActivityDates,
   type GrantScope,
+  type EntityChange,
   scopeFromGrant,
   planningScope,
   agentGrantValuesSchema,
@@ -746,19 +747,42 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         ...(confirmedFiles.length ? { deletedFileIds: confirmedFiles } : {}),
       };
       await supersede(tx, proposal);
-      const applied =
-        await tx`update host.proposals set status='applied',decided_at=statement_timestamp(),result=${tx.json(output as never)}
-        where id=${proposal.id} and status='pending' and ${unexpired(tx, true)} returning id`;
-      assert(
-        applied.length === 1,
-        'proposal_expired',
-        'This proposal expired after seven days. Request a replacement.',
-        409,
-      );
+      await markApplied(tx, output, results.length > 0);
       return output;
     });
   });
 }
+
+async function markApplied(
+  tx: Transaction,
+  output: { id: string; proposalId: string; changes: EntityChange[]; deletedFileIds?: string[] },
+  requireLiveGrant: boolean,
+) {
+  // The grant is locked during evaluation, but its expiry can pass while applying.
+  // Check at the final write so a refusal rolls back the result and audit together.
+  const [applied] = await tx<
+    { authorized: boolean }[]
+  >`update host.proposals set status='applied',decided_at=statement_timestamp(),result=${tx.json(output as never)}
+  where id=${output.proposalId} and status='pending' and ${unexpired(tx, true)}
+  returning ${
+    requireLiveGrant
+      ? tx`exists(select 1 from host.grants g where g.id=host.proposals.grant_id and not g.revoked and g.expires_at > clock_timestamp())`
+      : tx`true`
+  } as authorized`;
+  assert(
+    applied,
+    'proposal_expired',
+    'This proposal expired after seven days. Request a replacement.',
+    409,
+  );
+  assert(
+    applied.authorized,
+    'invalid_grant',
+    'Result access expired. Request a new proposal.',
+    403,
+  );
+}
+
 async function rejectActive(tx: Transaction, ids: string[]) {
   // Both rejection and application hold the domain write lock before touching any proposal.
   const changed =

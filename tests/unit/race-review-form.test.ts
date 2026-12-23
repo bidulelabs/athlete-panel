@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { raceReviewSchema, type RaceReview } from '@athlete-panel/contracts';
+import { refreshedDraftPlan } from '../../plugins/race-analysis/race-review';
 import {
   changedLessons,
   changedResult,
@@ -49,6 +50,27 @@ const planned = {
     },
   ],
 };
+it('refreshes forecast quantities while retaining draft product identities only for a compatible plan', () => {
+  const updated = {
+    ...planned,
+    frozenAt: '2026-08-30T08:03:00.000Z',
+    fueling: planned.fueling.map((line, i) => ({ ...line, id: id(90 + i), plannedServings: 7 })),
+  };
+  expect(refreshedDraftPlan(planned, updated)).toEqual({
+    ...updated,
+    fueling: planned.fueling.map((line) => ({ ...line, plannedServings: 7 })),
+  });
+  for (const changed of [
+    { ...updated, courseId: id(88) },
+    { ...updated, planRevision: 2 },
+    { ...updated, fueling: [...updated.fueling].reverse() },
+    { ...updated, stations: updated.stations.slice(1) },
+    null,
+  ])
+    expect(refreshedDraftPlan(planned, changed)).toBeUndefined();
+  expect(refreshedDraftPlan(null, updated)).toBeUndefined();
+  expect(refreshedDraftPlan(null, null)).toBeNull();
+});
 const arrival = (time: string) => ({ dayOffset: 0, time });
 const review = (values: Record<string, unknown> = {}): RaceReview =>
   raceReviewSchema.parse({

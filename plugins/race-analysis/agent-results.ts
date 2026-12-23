@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   historicalScope,
+  raceReviewLessonLimit,
   type EntityChange,
   type GrantScope,
   type RaceResultCommand,
@@ -50,9 +51,9 @@ export async function simulateRaceResult(
   const proposed = prior.find((c) => c.entity === 'raceReview')?.after as RaceReview | undefined;
   const lessons = saved?.lessons ?? [];
   assert(
-    lessons.length + suggestedLessons.length <= 20,
+    lessons.length + suggestedLessons.length <= raceReviewLessonLimit,
     'too_many_lessons',
-    'The review can hold up to 20 lessons.',
+    `The review can hold up to ${raceReviewLessonLimit} lessons.`,
     400,
   );
   const patch = {

@@ -328,6 +328,7 @@ export function RaceReviewTab({
     );
   const dialog = (record || editing) && (review || !link?.activityId || activities.state) && (
     <ResultDialog
+      analysisRevision={revision}
       creating={!review}
       review={
         review ?? {

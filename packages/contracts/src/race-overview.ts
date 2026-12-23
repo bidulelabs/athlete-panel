@@ -27,6 +27,7 @@ export const raceOverviewSchema = z
         startTime: z.string().nullable(),
         openingEffort: z.string().nullable(),
         briefingWritten: z.boolean(),
+        pacingWritten: z.boolean(),
         needsReview: z.boolean(),
         raceCard: z.boolean(),
         packed: z.number().int().nonnegative().optional(),

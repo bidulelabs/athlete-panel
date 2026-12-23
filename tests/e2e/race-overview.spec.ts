@@ -29,6 +29,13 @@ for (const theme of ['light', 'dark']) {
           pacing: [{ fromMeters: 0, toMeters: 5000, effort: '5:05 per km' }],
         },
       });
+      await ownerCommand(page, baseURL!, {
+        action: 'racePlan.create',
+        values: {
+          eventId: other,
+          pacing: [{ fromMeters: 4000, toMeters: 5000, effort: 'Sprint to the finish' }],
+        },
+      });
       await page.route('**/api/workspace?*', async (route) => {
         const response = await route.fetch();
         const body = await response.json();
@@ -40,8 +47,12 @@ for (const theme of ['light', 'dark']) {
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       };
       await page.clock.setFixedTime(new Date('2024-08-02T21:59:00Z'));
-      await page.goto('/races?race=' + id + '&tab=overview');
+      await page.goto('/races?race=' + other + '&tab=overview');
       const panel = page.getByRole('region', { name: 'Race overview' });
+      await expect(panel).toContainText('Pacing saved');
+      await expect(panel).not.toContainText('Opening effort');
+      await expect(panel).not.toContainText('Sprint to the finish');
+      await page.getByRole('combobox', { name: 'Race', exact: true }).selectOption(id);
       const capture = async (state: string) => {
         await expect
           .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))

@@ -315,6 +315,7 @@ for (const drafts of [false, true])
           await page.getByRole('button', { name: 'Review proposal', exact: true }).click();
           const modal = page.getByRole('dialog', { name: 'Review proposed changes' });
           await expect(modal).toContainText('26:03:07');
+          const proposalURL = page.url();
           await expect(modal).toContainText('Assistant suggestion');
           const apply = modal.getByRole('button', { name: /^Apply all/ });
           await expect(apply).toBeDisabled();
@@ -335,6 +336,22 @@ for (const drafts of [false, true])
             state: 'reviewed',
             result: { timeSeconds: 93787, timeSource: 'official' },
           });
+
+          // Revisit the same proposal after the owner has turned off Race analysis.
+          await page.route('**/api/workspace?*', async (route) => {
+            const response = await route.fetch();
+            const body = await response.json();
+            body.plugins = body.plugins.map((plugin: { id: string }) =>
+              plugin.id === 'race-analysis' ? { ...plugin, enabled: false } : plugin,
+            );
+            await route.fulfill({ response, json: body });
+          });
+          await page.goto(proposalURL);
+          await expect(modal).toBeVisible();
+          await page.keyboard.press('Escape');
+          await expect(modal).toHaveCount(0);
+          await expect(back).toHaveCount(0);
+          await page.unroute('**/api/workspace?*');
         }
         await page.goto(results.ownerPath);
         if (drafts) await expect(page.locator('article.rh-row')).toContainText('26:03:07');

@@ -717,7 +717,7 @@ it('invalidates an acknowledged result if the permitted watch recording is revis
   });
 });
 
-it('invalidates results only for grants that can see the revised manual completion', async () => {
+async function linkManualRace(distanceMeters?: number) {
   const raceId = ids[4]!;
   const workoutId = randomUUID();
   const date = '2024-02-05';
@@ -725,7 +725,7 @@ it('invalidates results only for grants that can see the revised manual completi
     action: 'workout.complete',
     id: workoutId,
     expectedRevision,
-    values: { performedDate: date, status: 'completed', durationSeconds, distanceMeters: 10000 },
+    values: { performedDate: date, status: 'completed', durationSeconds, distanceMeters },
   });
   await mutate({
     ...key(),
@@ -760,6 +760,47 @@ it('invalidates results only for grants that can see the revised manual completi
       },
     ],
   });
+  return { raceId, workoutId, date, manual, complete };
+}
+
+it('keeps a reported DNF distance separate from a manual recording without distance', async () => {
+  const { raceId, date } = await linkManualRace();
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'raceReview.create',
+        values: {
+          eventId: raceId,
+          raceDate: date,
+          planned: null,
+          outcome: 'didNotFinish',
+          partialDistanceMeters: 4500,
+        },
+      },
+    ],
+  });
+  const { token } = await resultGrant(raceId, false, ['activities', 'training']);
+  const overview = await raceOverviewForToken(token, { raceId });
+  expect(overview.result).toMatchObject({ status: 'dnf', partialDistanceMeters: 4500 });
+  expect(overview.recording).toMatchObject({
+    source: 'manual',
+    durationSeconds: 3600,
+    distanceMeters: null,
+    paceSecondsPerKm: null,
+  });
+  const history = await raceHistoryForToken(token, {});
+  expect(history.rows[0]).toMatchObject({ distanceMeters: 4500, recordedDistanceMeters: null });
+  expect(history.totals.distanceMeters.value).toBe(4500);
+  const restricted = await resultGrant(raceId, false, ['activities']);
+  expect((await raceHistoryForToken(restricted.token, {})).rows[0]).not.toHaveProperty(
+    'recordedDistanceMeters',
+  );
+  expect((await raceOverviewForToken(restricted.token, { raceId })).recording).toBeUndefined();
+});
+
+it('invalidates results only for grants that can see the revised manual completion', async () => {
+  const { raceId, workoutId, manual, complete } = await linkManualRace(10000);
   const { token } = await resultGrant(raceId, false, ['activities', 'training']);
   const restricted = await resultGrant(raceId, false, ['activities']);
   const visible = async (credential: string) =>
@@ -767,6 +808,7 @@ it('invalidates results only for grants that can see the revised manual completi
   const hidden = await visible(restricted.token);
   expect(hidden).toMatchObject({ activityId: null, timeSeconds: null });
   expect(await visible(token)).toMatchObject({ provider: 'manual', timeSeconds: 3600 });
+  expect((await raceOverviewForToken(token, { raceId })).recording?.distanceMeters).toBe(10000);
   const input = await resultDraft(token, raceId);
   const { id, digest } = await submitProposal(token, input);
   const reviewed = await reviewProposal({ id, digest });

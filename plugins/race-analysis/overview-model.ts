@@ -58,13 +58,15 @@ function preparation(
   planning: Planning,
 ): NonNullable<Overview['preparation']> {
   const { analysis, plan } = planning;
+  const firstSection = plan?.pacing[0];
   const trail = race.raceType !== 'road';
   const needsReview = !!plan && strategyNeedsReview(plan, analysis.course?.id ?? null);
   return {
     daysToStart: daysFrom(today, race.date),
     target: plan?.target ?? '',
     startTime: plan?.startTime ?? null,
-    openingEffort: needsReview ? null : (plan?.pacing[0]?.effort ?? null),
+    openingEffort: !needsReview && firstSection?.fromMeters === 0 ? firstSection.effort : null,
+    pacingWritten: !!firstSection,
     briefingWritten: !!plan?.briefing,
     needsReview,
     raceCard: false,
@@ -129,7 +131,7 @@ function recordingFacts(row: RaceHistoryRow, source: string) {
       : row.timeSource === 'watch' || row.timeSource === 'manual'
         ? row.timeSeconds
         : null,
-    distanceMeters: watch ? watch.distanceMeters : row.distanceMeters,
+    distanceMeters: row.recordedDistanceMeters ?? null,
     ascentMeters: row.ascentMeters,
     paceSecondsPerKm: watch?.paceSecondsPerKm ?? row.paceSecondsPerKm,
     hasRoute: !!row.hasRoute,

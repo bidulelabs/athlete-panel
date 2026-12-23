@@ -235,7 +235,7 @@ function PreparationSummary({
             {view.type === 'road' && (
               <p className="race-hint">
                 {p.briefingWritten ? 'Briefing saved' : 'No briefing yet'} ·{' '}
-                {p.openingEffort ? 'Pacing saved' : 'No pacing yet'}
+                {p.pacingWritten ? 'Pacing saved' : 'No pacing yet'}
               </p>
             )}
           </>

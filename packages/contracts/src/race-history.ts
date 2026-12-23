@@ -100,6 +100,7 @@ const row = race.extend({
   timeSeconds: measurement,
   timeSource: source.nullable(),
   distanceMeters: measurement,
+  recordedDistanceMeters: measurement.optional(),
   ascentMeters: measurement,
   paceSecondsPerKm: measurement,
   edition: raceEditionSchema.nullable(),

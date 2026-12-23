@@ -135,6 +135,8 @@ export function projectRaces(
       activityId: source ? activityId : null,
       provider: source ? (manual ? 'manual' : (watch?.provider ?? 'watch')) : null,
       distanceMeters,
+      // History may count a reported partial distance even when the recording has none.
+      ...(measured && { recordedDistanceMeters: measured.distanceMeters ?? null }),
       ascentMeters,
       timeSeconds,
       timeSource,

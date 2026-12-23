@@ -17,6 +17,8 @@ Requested in [issue #452](https://github.com/bidulelabs/athlete-panel/issues/452
 
 Open **Races**, select a race, or use **Open race** in Season planner or the title in Race history. Existing direct addresses for [specific tabs](race-preparation.md#race-type) keep working. A bare race ID keeps the Calendar shortcut to Course or road Preparation. The overview keeps the Calendar date and applicable plan week available. If only a saved watch snapshot remains, the overview keeps its measurements and offers **Find activity**. Past trail details sit under **Course and preparation**. The saved plan belongs to Review.
 
+**Opening effort** only shows guidance from a current pacing section beginning at zero metres. A plan for a later section still counts as saved pacing. After a DNF, **Partial distance** can come from the athlete. **Recorded distance** requires a distance on the recording itself.
+
 Check a stale plan in Preparation. If the race and saved review dates disagree, check the review before editing. A finish comparison uses elapsed seconds including planned stops from the [frozen plan](race-results.md). A positive difference means a longer finish. After-start and uncertain snapshots have separate labels. A watch duration can differ from official time and cannot supply an elapsed forecast comparison. Performance charts are deferred to [#453](https://github.com/bidulelabs/athlete-panel/issues/453).
 
 ## Acceptance scenarios
@@ -27,7 +29,9 @@ Check a stale plan in Preparation. If the race and saved review dates disagree, 
 | Save a finish, DNF or DNS on race day | Show the outcome immediately on Overview and keep Review reachable. | [Race-day cases](../../tests/e2e/race-overview.spec.ts) |
 | Only a watch duration, or an estimate saved too late | Omit a forecast difference. Keep an authorized watch discrepancy distinct. | [Source checks](../../tests/unit/race-history.test.ts) |
 | Race outside the grant, unavailable plugin, revoked grant or restricted measurements | Deny the read or omit the unshared section and its missing-data prompts. | [Planning grants](../../tests/integration/agent-race-plans.test.ts), [history grants](../../tests/integration/race-history.test.ts) |
-| A proposal awaits a decision | Open the exact proposal, reject or confirm and apply, then return to the same race. Only successful application changes the result. | [Standalone agent and owner](../../tests/e2e/race-history.spec.ts) |
+| Only the final climb has pacing | Show saved pacing and leave the opening effort empty. | [Shared plan checks](../../tests/integration/agent-race-plans.test.ts) |
+| The athlete reports a partial distance and the manual recording has none | Count the reported distance once in history. Leave recorded distance and pace unknown. | [Result and recording checks](../../tests/integration/race-history.test.ts) |
+| A proposal awaits a decision | Open the exact proposal, reject or confirm and apply, then return to the same race. Hide the return link when Race analysis is disabled. Only successful application changes the result. | [Standalone agent and owner](../../tests/e2e/race-history.spec.ts) |
 
 ## Observed implementation
 
@@ -35,6 +39,6 @@ Check a stale plan in Preparation. If the race and saved review dates disagree, 
 
 ## Contracts and constraints
 
-`POST /api/agent/race-overview` takes `{"raceId":"<uuid>"}` and returns the [overview contract](../../packages/contracts/src/race-overview.ts). The response contains one state, permitted sections, owner paths and available proposal families. Omitted sections are unknown. A generic past state without a result section says nothing about a finish. If scenario access is off, the course estimate excludes the private effort and weather adjustments. Read the [agent guide](../ai-agents.md#read-a-race-overview) for proposal prerequisites.
+`POST /api/agent/race-overview` takes `{"raceId":"<uuid>"}` and returns the [overview contract](../../packages/contracts/src/race-overview.ts). The response contains one state, permitted sections, owner paths and available proposal families. Omitted sections are unknown. `preparation.pacingWritten` reports whether any pacing is saved, even when `openingEffort` is null. A generic past state without a result section says nothing about a finish. If scenario access is off, the course estimate excludes the private effort and weather adjustments. Read the [agent guide](../ai-agents.md#read-a-race-overview) for proposal prerequisites.
 
 There is no new permission, persisted overview, proposal command or forecast engine. Follow the [upgrade procedure](../development.md#race-overview-upgrade). See the [verification record](../plans/race-overview.md).

@@ -55274,6 +55274,9 @@
                 "distanceMeters": {
                   "$ref": "#/$defs/__schema5"
                 },
+                "recordedDistanceMeters": {
+                  "$ref": "#/$defs/__schema5"
+                },
                 "ascentMeters": {
                   "$ref": "#/$defs/__schema5"
                 },
@@ -69070,6 +69073,9 @@
           "briefingWritten": {
             "type": "boolean"
           },
+          "pacingWritten": {
+            "type": "boolean"
+          },
           "needsReview": {
             "type": "boolean"
           },
@@ -69159,6 +69165,7 @@
           "startTime",
           "openingEffort",
           "briefingWritten",
+          "pacingWritten",
           "needsReview",
           "raceCard"
         ],
@@ -69819,6 +69826,9 @@
             ]
           },
           "distanceMeters": {
+            "$ref": "#/$defs/__schema5"
+          },
+          "recordedDistanceMeters": {
             "$ref": "#/$defs/__schema5"
           },
           "ascentMeters": {

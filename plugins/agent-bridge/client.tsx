@@ -27,7 +27,10 @@ export default function AgentBridgePage(_: PluginPageProps) {
   const { envelope, proposalFeed = envelope, publicDemo, data, navigate } = useWorkspace();
   const [returnId, setReturnId] = useState<string | null>(null);
   const returnButton = useRef<HTMLButtonElement>(null);
-  const returnRace = data.events.find((event) => event.kind === 'race' && event.id === returnId);
+  const returnRace =
+    returnId && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
+      ? data.events.find((event) => event.kind === 'race' && event.id === returnId)
+      : undefined;
   const [raceId, setRaceId] = useState<string | null>(null);
   const [tab, setTab] = useState('proposals');
   const connectedAgentsTab = useRef<HTMLButtonElement>(null);

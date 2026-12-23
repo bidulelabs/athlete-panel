@@ -9,6 +9,7 @@ import {
 import {
   acceptUploads,
   sharedFileContext,
+  permittedFileLinks,
   clearInactiveFiles,
   fileEdits,
   inspectUploads,
@@ -19,7 +20,12 @@ import {
   type ProposalUpload,
   type UploadInspection,
 } from './proposal-files';
-import { markFileChanges, deleteUnusedOriginal } from '../training/public/server';
+import {
+  markFileChanges,
+  deleteUnusedOriginal,
+  activeLibraryOriginal,
+  activeLibraryPage,
+} from '../training/public/server';
 import { withMemory } from './coaching-memory';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
@@ -30,6 +36,10 @@ import { z } from 'zod';
 import {
   historicalScope,
   agentRaceMatchesSchema,
+  agentLibraryQuerySchema,
+  agentLibraryResultSchema,
+  libraryRevisionSchema,
+  type PlanningScope,
   raceLinkContextSchema,
   raceResultContextSchema,
   proposalSubmissionSchema,
@@ -151,6 +161,50 @@ function matchCapabilities(access: GrantScope) {
             ? 'Track import is off. Propose links without a route.'
             : null,
   };
+}
+
+async function readLibrary<T>(
+  token: string,
+  read: (tx: Transaction, scope: PlanningScope, manage: boolean) => Promise<T>,
+) {
+  const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
+  const grant = await liveGrant();
+  const scope = planningScope(grantScopeSchema.parse(grant.scope));
+  assert(
+    scope && requireFileAccess(scope).library && !scope.logOnly,
+    'forbidden',
+    'Approve full file library access on a private planning connection.',
+    403,
+  );
+  const result = await readSnapshot((tx) => read(tx, scope, scope.workoutFiles?.manage === true));
+  // Check revocation and expiry outside the potentially long-running snapshot.
+  const current = await liveGrant();
+  assert(current.id === grant.id, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
+  return result;
+}
+export async function libraryForToken(token: string, body: unknown) {
+  return readLibrary(token, async (tx, scope, manage) => {
+    const query = agentLibraryQuerySchema.parse(body);
+    assert(
+      !query.includeLinks || manage,
+      'forbidden',
+      'Attachment locations require file management access.',
+      403,
+    );
+    const page = await activeLibraryPage(tx, query, manage);
+    const links = query.includeLinks
+      ? await permittedFileLinks(
+          tx,
+          page.items.map((f) => f.id),
+          scope,
+          await loadWorkspace(tx, planningSelection(scope)),
+        )
+      : undefined;
+    return agentLibraryResultSchema.parse({ ...page, manage, ...(links ? { links } : {}) });
+  });
+}
+export async function libraryDownloadForToken(token: string, body: unknown) {
+  return readLibrary(token, (tx) => activeLibraryOriginal(tx, libraryRevisionSchema.parse(body)));
 }
 
 async function scopedRaceRead<T>(
@@ -331,6 +385,7 @@ async function simulateProposal(
     assert(
       input.commands.length === 1 &&
         !input.attachments &&
+        !input.libraryRevisions &&
         !input.deleteUnusedFileIds &&
         !input.coachingDecision &&
         !input.requirements,
@@ -356,6 +411,7 @@ async function simulateProposal(
     !links.length ||
       (links.length === input.commands.length &&
         !input.attachments &&
+        !input.libraryRevisions &&
         !input.deleteUnusedFileIds &&
         !input.coachingDecision &&
         !input.requirements),
@@ -515,6 +571,7 @@ async function simulateProposal(
     input.attachments,
     uploads,
     input.deleteUnusedFileIds,
+    input.libraryRevisions,
   );
   markFileChanges(before, result.changes, commands, fileEdits(prepared?.files));
   assertBounded(result.changes, before, result.state, scope, commands);
@@ -758,7 +815,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         ...(confirmedFiles.length ? { deletedFileIds: confirmedFiles } : {}),
       };
       await supersede(tx, proposal);
-      await markApplied(tx, output, results.length > 0);
+      await markApplied(tx, output, results.length > 0 || !!workoutFiles?.libraryRevisions);
       return output;
     });
   });
@@ -786,12 +843,7 @@ async function markApplied(
     'This proposal expired after seven days. Request a replacement.',
     409,
   );
-  assert(
-    applied.authorized,
-    'invalid_grant',
-    'Result access expired. Request a new proposal.',
-    403,
-  );
+  assert(applied.authorized, 'invalid_grant', 'Agent access expired. Request a new proposal.', 403);
 }
 
 async function rejectActive(tx: Transaction, ids: string[]) {

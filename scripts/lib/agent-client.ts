@@ -9,6 +9,8 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
   workoutFileLimit,
+  workoutFileTypes,
+  libraryRevisionSchema,
   agentConnectionStartedSchema,
   describeAgentAccess,
   agentConnectionStatusSchema,
@@ -91,6 +93,32 @@ class RequestError extends Error {
   }
 }
 
+// A proxy can omit Content-Length or report the compressed transfer length.
+async function readLibraryBytes(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader || !workoutFileTypes.some((type) => type === response.headers.get('content-type')))
+    throw new Error('Invalid library download.');
+  let size = 0;
+  const chunks: Uint8Array[] = [];
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > workoutFileLimit) {
+      await reader.cancel();
+      throw new Error('Library download exceeds 20 MiB.');
+    }
+    chunks.push(value);
+  }
+  const bytes = Buffer.concat(chunks);
+  if (
+    !size ||
+    createHash('sha256').update(bytes).digest('hex') !== response.headers.get('x-file-sha256')
+  )
+    throw new Error('Incomplete library download.');
+  return bytes;
+}
+
 async function request(
   origin: string,
   path: string,
@@ -99,7 +127,9 @@ async function request(
   let response: Response;
   try {
     const timeout = AbortSignal.timeout(
-      path.startsWith('history-') || path.startsWith('propose') ? 60_000 : 10_000,
+      path.startsWith('history-') || path.startsWith('propose') || path.startsWith('file-')
+        ? 60_000
+        : 10_000,
     );
     response = await fetch(`${origin}/api/agent/${path}`, {
       method: options.body === undefined ? 'GET' : 'POST',
@@ -123,6 +153,7 @@ async function request(
       0,
     );
   }
+  if (response.ok && path === 'file-download') return readLibraryBytes(response);
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     if (body?.error?.code === 'invalid_grant')
@@ -247,6 +278,10 @@ async function connect(
       console.log(
         `\nConnected. Your credential was saved privately.\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.`,
       );
+      if (planningScope(status.grant)?.workoutFiles?.library)
+        console.log(
+          'Use file-library to find active files and file-download to read a specific revision. Include libraryRevisions for existing files in proposals.',
+        );
       if (planningScope(status.grant)?.raceIds || historicalScope(status.grant)?.raceHistory)
         console.log(
           'Use race-overview <race-id> for shared facts and next actions. Omitted fields are not evidence of missing data.',
@@ -331,6 +366,8 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
+      `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
+      `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
@@ -357,6 +394,8 @@ function parseAgentArgs(args: string[]) {
       'token-stdin': { type: 'boolean' },
       out: { type: 'string' },
       file: { type: 'string' },
+      id: { type: 'string' },
+      revision: { type: 'string' },
       attach: { type: 'string', multiple: true },
       help: { type: 'boolean' },
       from: { type: 'string' },
@@ -445,6 +484,8 @@ export async function runAgentCli(args: string[]) {
       'connect',
       release ? 'disconnect' : 'configure',
       'context',
+      'file-library',
+      'file-download',
       'race-history',
       'race-overview',
       'race-matches',
@@ -458,6 +499,8 @@ export async function runAgentCli(args: string[]) {
     (values['log-workout'] !== undefined || values['log-weights'] !== undefined)
   )
     throw new Error(`Use --log-workout or --log-weights with ${command} connect.`);
+  if (action !== 'file-download' && (values.id !== undefined || values.revision !== undefined))
+    throw new Error('Use --id and --revision only with file-download.');
   if (attach && action !== 'propose') throw new Error('Use --attach only with propose.');
   if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
   if (values.batch !== undefined && (action !== 'race-matches' || !isRaceMatchBatch(values.batch)))
@@ -499,6 +542,27 @@ export async function runAgentCli(args: string[]) {
   if (action === 'disconnect') return disconnect(configPath, config);
   if (config.expiresAt && Date.parse(config.expiresAt) <= Date.now())
     throw new Error(`Agent access expired. Run ${command} connect to approve fresh access.`);
+  if (action === 'file-download') {
+    const ref = libraryRevisionSchema.safeParse({
+      id: values.id,
+      revision: Number(values.revision),
+    });
+    if (
+      !ref.success ||
+      !/^[1-9]\d*$/.test(values.revision ?? '') ||
+      !values.out ||
+      values.file ||
+      values.out === '-'
+    )
+      throw new Error('Use file-download --id <uuid> --revision <number> --out <new-file>.');
+    const data = await request(config.url, action, { token: config.token, body: ref.data });
+    if (!Buffer.isBuffer(data)) throw new Error('Expected file bytes.');
+    // Never use a remote filename, overwrite an existing path or print private bytes.
+    const file = resolve(values.out);
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+    await writeFile(file, data, { flag: 'wx', mode: 0o600 });
+    return;
+  }
   if (action === 'history') {
     await runHistoryCli(
       positionals[1],
@@ -519,7 +583,7 @@ export async function runAgentCli(args: string[]) {
   const payload =
     action === 'race-overview'
       ? { raceId: z.uuid().parse(positionals[1]) }
-      : action === 'race-history'
+      : action === 'race-history' || action === 'file-library'
         ? values.file
           ? JSON.parse(await readFile(resolve(values.file), 'utf8'))
           : {}

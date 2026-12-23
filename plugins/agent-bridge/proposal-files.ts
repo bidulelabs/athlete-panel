@@ -4,6 +4,7 @@ import {
   strengthExerciseId,
   workoutFileLimit,
   type PlanningScope,
+  type LibraryRevision,
   type ProposalFiles,
   type FileEdit,
   type WorkspaceState,
@@ -85,8 +86,23 @@ export async function inspectUploads(uploads: ProposalUpload[], drafts: Draft[] 
 }
 export type UploadInspection = Awaited<ReturnType<typeof inspectUploads>>;
 
-async function sharedForLinks(tx: Transaction, access: Selection, ids: string[]) {
-  const refs = access.shared.filter((f) => ids.includes(f.id));
+async function sharedForLinks(
+  tx: Transaction,
+  access: Selection,
+  ids: string[],
+  revisions?: LibraryRevision[],
+) {
+  const needed = new Set(ids);
+  assert(
+    access.library
+      ? (revisions?.length ?? 0) === needed.size &&
+          (revisions ?? []).every((ref) => needed.has(ref.id))
+      : !revisions,
+    'invalid_file_revisions',
+    'For whole library access, include one libraryRevisions entry for each existing file being used.',
+    400,
+  );
+  const refs = access.library ? (revisions ?? []) : access.shared.filter((f) => needed.has(f.id));
   assert(
     ids.every((id) => refs.some((f) => f.id === id)),
     'forbidden',
@@ -111,15 +127,29 @@ export async function sharedFileContext(
   if (!scope.workoutFiles) return {};
   const sharedWorkoutFiles = await selectedFiles(tx, scope.workoutFiles.shared);
   if (!scope.workoutFiles.manage) return { sharedWorkoutFiles };
-  const links = await selectedFileLinks(
+  const sharedWorkoutFileLinks = await permittedFileLinks(
     tx,
     sharedWorkoutFiles.map((f) => f.id),
-  );
-  // The stored log label belongs to the owner review, not the agent's planning read.
-  const sharedWorkoutFileLinks = visibleLinks(links, scope, state).map(
-    ({ fileId, workoutId, exerciseId, usage }) => ({ fileId, workoutId, exerciseId, usage }),
+    scope,
+    state,
   );
   return { sharedWorkoutFiles, sharedWorkoutFileLinks };
+}
+
+export async function permittedFileLinks(
+  tx: Transaction,
+  ids: string[],
+  scope: PlanningScope,
+  state: WorkspaceState,
+) {
+  const links = await selectedFileLinks(tx, ids);
+  // The stored log label belongs to the owner review, not the agent's planning read.
+  return visibleLinks(links, scope, state).map(({ fileId, workoutId, exerciseId, usage }) => ({
+    fileId,
+    workoutId,
+    exerciseId,
+    usage,
+  }));
 }
 
 function visibleLinks(
@@ -147,15 +177,17 @@ export async function prepareFiles(
   drafts: Draft[] | undefined,
   uploads: UploadInspection['inspected'],
   deleteUnusedFileIds?: string[],
+  libraryRevisions?: LibraryRevision[],
 ) {
   if (uploads instanceof AppError) throw uploads;
-  if (!drafts && !uploads.length && !deleteUnusedFileIds) return;
+  if (!drafts && !uploads.length && !deleteUnusedFileIds && !libraryRevisions) return;
   requireFileAccess(scope);
   if (uploads.length) await checkPendingBudget(tx, grantId, uploads);
   const files: ProposalFiles = {
     links: [],
     uploads: [],
     ...(deleteUnusedFileIds ? { deleteUnusedFileIds } : {}),
+    ...(libraryRevisions ? { libraryRevisions } : {}),
   };
   const staged = [];
   for (const { name, bytes, type, thumbnail, digest } of uploads) {
@@ -215,7 +247,7 @@ async function validateFiles(
   assert(
     access.manage || (!removals.size && !cleanup.length),
     'forbidden',
-    'Approve management of selected files first.',
+    'Approve file management first.',
     403,
   );
   assert(
@@ -223,10 +255,15 @@ async function validateFiles(
     'duplicate_attachment',
     'Choose each file once per target.',
   );
-  const shared = await sharedForLinks(tx, access, [
-    ...cleanup,
-    ...edits.map((e) => e.fileId).filter((id) => !files.uploads.some((u) => u.id === id)),
-  ]);
+  const shared = await sharedForLinks(
+    tx,
+    access,
+    [
+      ...cleanup,
+      ...edits.map((e) => e.fileId).filter((id) => !files.uploads.some((u) => u.id === id)),
+    ],
+    files.libraryRevisions,
+  );
   if (!removals.size && !cleanup.length) return { shared };
   const links = await selectedFileLinks(
     tx,

@@ -65,6 +65,10 @@ export async function standaloneAgent(origin: string) {
   expect(schemas.agentRaceMatches.properties.nextBatch).toBeDefined();
   expect(await asset('planning.md')).toContain('race-matches --batch N');
   expect(JSON.stringify(schemas.agentCommands)).toContain('raceLink.set');
+  expect(schemas.agentLibraryQuery.properties.search).toBeDefined();
+  expect(schemas.agentLibraryResult.properties.items).toBeDefined();
+  expect(schemas.agentFileDownload.properties.revision).toBeDefined();
+  expect(schemas.agentProposal.properties.libraryRevisions).toBeDefined();
   expect(schemas.agentProposal.properties.commands).toBeDefined();
   expect(schemas.agentCommands.items).toBeDefined();
   const home = await mkdtemp(join(tmpdir(), 'athlete-panel-standalone-'));

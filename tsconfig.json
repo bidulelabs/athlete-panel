@@ -11,14 +11,13 @@
     "resolveJsonModule": true,
     "noEmit": true,
     "isolatedModules": true,
-    "baseUrl": ".",
     "paths": {
-      "@athlete-panel/contracts": ["packages/contracts/src/index.ts"],
-      "@athlete-panel/host/*": ["packages/host/src/*"],
-      "@athlete-panel/plugin-sdk": ["packages/plugin-sdk/src/index.ts"],
-      "@athlete-panel/ui": ["packages/ui/src/index.ts"],
+      "@athlete-panel/contracts": ["./packages/contracts/src/index.ts"],
+      "@athlete-panel/host/*": ["./packages/host/src/*"],
+      "@athlete-panel/plugin-sdk": ["./packages/plugin-sdk/src/index.ts"],
+      "@athlete-panel/ui": ["./packages/ui/src/index.ts"],
       "@/*": ["./*"],
-      "@athlete-panel/ui/*": ["packages/ui/src/*"]
+      "@athlete-panel/ui/*": ["./packages/ui/src/*"]
     }
   },
   "include": [

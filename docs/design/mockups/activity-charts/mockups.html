@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Activity track charts — mockups</title>
+<style>
+:root{
+  --accent:#e85a0c; --accent-ink:#b74200; --accent-soft:#fdeee3; --accent-line:#f3c8a8;
+  --bg:#fbfbfa; --surface:#ffffff; --raised:#f3f4f2; --text:#172028; --muted:#59636e;
+  --faint:#66717b; --line:#e2e5e3; --success:#356c40; --danger:#bc443a;
+  --speed:#4d7ba6; --hr:#bc443a; --ele:#9aa8a0; --ele-fill:#dfe6e0; --power:#6f63a3; --cad:#a8692e;
+  --grid:#edefed;
+}
+[data-theme="dark"]{
+  --accent:#ff751f; --accent-ink:#ff751f; --accent-soft:#2a1a10; --accent-line:#4a2a14;
+  --bg:#111315; --surface:#1a1d20; --raised:#202428; --text:#f4f3ef; --muted:#939ba5;
+  --faint:#8b949e; --line:#2b3035; --success:#8eaa8e; --danger:#f29187;
+  --speed:#8fb3d9; --hr:#f29187; --ele:#7f8c86; --ele-fill:#2b322e; --power:#b4a8e0; --cad:#e0ab74;
+  --grid:#23282c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;}
+.page{max-width:1240px;margin:0 auto;padding:32px}
+h1{font-size:34px;font-weight:620;line-height:1.15;margin:0 0 4px}
+h2{font-size:19px;font-weight:600;margin:40px 0 6px}
+h3{font-size:15px;font-weight:600;margin:0 0 10px}
+.lede{color:var(--muted);margin:0 0 24px;max-width:70ch}
+.note{color:var(--muted);font-size:13px;line-height:1.7;margin:0 0 16px;max-width:78ch}
+.dialog{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:20px;
+  box-shadow:0 10px 30px rgba(0,0,0,.06)}
+[data-theme="dark"] .dialog{box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+  padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.dialog-title{font-size:19px;font-weight:600;margin:0}
+.eyebrow{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin:0 0 3px}
+.sub{color:var(--muted);font-size:13px;margin:4px 0 0}
+.grid-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin-bottom:18px}
+.metric{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.metric span{display:block;font-size:11px;color:var(--faint)}
+.metric strong{display:block;font-size:16px;font-weight:600;margin-top:2px}
+.metric em{font-style:normal;font-size:13px;color:var(--muted)}
+.section-label{font-size:15px;font-weight:600;margin:0}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.series{display:flex;gap:4px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);
+  border-radius:7px;padding:6px 11px;font-size:12px;font-weight:500;color:var(--text);min-height:32px;cursor:default}
+.chip i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.chip.on{border-color:var(--accent-line);background:var(--accent-soft)}
+.chip.off{color:var(--faint)}
+.chip.off i{opacity:.35}
+.chip.disabled{color:var(--faint);background:var(--raised);border-style:dashed}
+.chip.disabled i{background:var(--line)!important}
+.toggle{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.toggle button{border:0;background:var(--surface);color:var(--muted);font:500 12px/1 inherit;
+  padding:9px 14px;min-height:32px;cursor:default}
+.toggle button[aria-pressed="true"]{background:var(--accent);color:#141515}
+.plot{position:relative;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:12px 12px 6px}
+.plot + .plot{margin-top:10px}
+.plot-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+.plot-head b{font-size:13px;font-weight:600}
+.plot-head .u{color:var(--faint);font-size:11px}
+.plot-head .s{color:var(--muted);font-size:12px}
+.plot-head .s strong{color:var(--text);font-weight:600}
+svg{display:block;width:100%;height:auto;overflow:visible}
+.axis{font-size:10px;fill:var(--faint)}
+.gridline{stroke:var(--grid);stroke-width:1;shape-rendering:crispEdges}
+.readout{position:absolute;background:var(--surface);border:1px solid var(--line);border-radius:6px;
+  padding:8px 10px;font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.12);pointer-events:none;min-width:150px}
+[data-theme="dark"] .readout{box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.readout dl{margin:0;display:grid;grid-template-columns:auto auto;gap:2px 12px}
+.readout dt{color:var(--muted);display:flex;align-items:center;gap:6px}
+.readout dt i{width:8px;height:8px;border-radius:2px}
+.readout dd{margin:0;text-align:right;font-weight:600}
+.readout .when{font-size:11px;color:var(--faint);border-bottom:1px solid var(--line);
+  padding-bottom:5px;margin-bottom:5px}
+.brush{margin-top:10px;display:flex;align-items:center;gap:10px}
+.brush .track{position:relative;flex:1;height:34px;border:1px solid var(--line);border-radius:6px;
+  background:var(--raised);overflow:hidden}
+.brush .track svg{position:absolute;inset:0;height:100%}
+.brush .win{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--accent) 14%,transparent);
+  border-left:2px solid var(--accent);border-right:2px solid var(--accent)}
+.brush .reset{font-size:12px;color:var(--accent-ink);border:0;background:none;padding:6px 2px;cursor:default}
+.linkrow{display:flex;gap:16px;margin-top:12px;font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+th{text-align:left;font-size:11px;font-weight:600;color:var(--faint);text-transform:uppercase;
+  letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid var(--line)}
+tbody tr:nth-child(even){background:var(--raised)}
+td.n{text-align:right}
+.tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{border:0;background:none;font:600 14px/1 inherit;color:var(--muted);padding:0 0 10px;
+  border-bottom:2px solid transparent;cursor:default}
+.tabs button[aria-selected="true"]{color:var(--accent-ink);border-bottom-color:var(--accent)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.panel{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:16px}
+.zone{display:grid;grid-template-columns:28px 1fr 86px 1fr 52px;align-items:center;gap:10px;
+  padding:7px 0;font-size:13px}
+.zone b{font-weight:600}
+.zone .name{color:var(--text)}
+.zone .range{color:var(--muted);font-size:12px;text-align:right}
+.zone .meter{height:9px;border-radius:5px;background:var(--raised);overflow:hidden}
+.zone .meter i{display:block;height:100%;border-radius:5px}
+.zone .pct{text-align:right;color:var(--muted);font-size:12px}
+.empty{border:1px dashed var(--line);border-radius:6px;padding:18px;background:var(--raised);
+  color:var(--muted);font-size:13px;line-height:1.7}
+.empty b{color:var(--text);display:block;font-size:14px;margin-bottom:4px}
+.maprow{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+.map{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--raised)}
+.map .attr{position:absolute;right:6px;bottom:5px;font-size:10px;color:var(--faint);
+  background:color-mix(in srgb,var(--surface) 80%,transparent);padding:2px 6px;border-radius:4px}
+.map .cap{position:absolute;left:8px;top:8px;font-size:11px;color:var(--muted);
+  background:color-mix(in srgb,var(--surface) 85%,transparent);padding:3px 7px;border-radius:4px;border:1px solid var(--line)}
+.phone{width:380px;border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.phone h4{margin:0 0 2px;font-size:20px;font-weight:600}
+.flag{display:inline-block;font-size:11px;color:var(--faint);border:1px solid var(--line);
+  border-radius:4px;padding:2px 6px;margin-left:8px;vertical-align:middle}
+.gap-note{font-size:11px;color:var(--muted);margin:6px 0 0;display:flex;align-items:center;gap:7px}
+.gap-note i{width:22px;height:9px;border-radius:2px;background:repeating-linear-gradient(
+  -45deg,var(--line),var(--line) 3px,transparent 3px,transparent 6px);border:1px solid var(--line)}
+.themebar{display:flex;gap:8px;align-items:center;margin-bottom:28px}
+.themebar button{border:1px solid var(--line);background:var(--surface);color:var(--text);
+  border-radius:7px;padding:8px 13px;font:500 12px/1 inherit;cursor:pointer}
+.legend-inline{font-size:11px;color:var(--faint);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="themebar">
+    <button onclick="document.documentElement.dataset.theme='light'">Light</button>
+    <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+  </div>
+
+  <h1>Activity track charts</h1>
+  <p class="lede">Proposal for the activity detail opened from Calendar or Activities: recorded series drawn
+  against the route, with elevation behind every metric. Synthetic data, Athlete Panel tokens, light and dark.</p>
+
+  <h2>Mockup 1 — Overlay (one plot, elevation behind)</h2>
+  <p class="note">Speed and heart rate share one plot over the elevation backdrop, with their own axes left and right.
+  Up to two metrics at a time keeps the lines readable. The cursor reads every selected series at one instant.</p>
+
+  <div class="dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">Garmin · Running</p>
+        <p class="dialog-title">Sunday long run — Chartreuse loop</p>
+        <p class="sub">Sun 21 Dec 2026, 09:12 · Linked to <u>Endurance 1h15</u></p>
+      </div>
+      <div class="toggle"><button aria-pressed="true">Time</button><button aria-pressed="false">Distance</button></div>
+    </div>
+
+    <div class="grid-metrics">
+      <div class="metric"><span>Recorded time</span><strong>1h 10m</strong></div>
+      <div class="metric"><span>Distance</span><strong><b id="f-dist">14.2</b> <em>km</em></strong></div>
+      <div class="metric"><span>Average pace</span><strong><b id="f-pace">4:57</b> <em>/km</em></strong></div>
+      <div class="metric"><span>Elevation gain</span><strong><b id="f-gain">412</b> <em>m</em></strong></div>
+      <div class="metric"><span>Average HR</span><strong><b id="f-hravg">154</b> <em>bpm</em></strong></div>
+      <div class="metric"><span>Peak HR</span><strong><b id="f-hrmax">178</b> <em>bpm</em></strong></div>
+    </div>
+
+    <div class="bar">
+      <p class="section-label">Track analysis</p>
+      <div class="series">
+        <span class="chip on"><i style="background:var(--speed)"></i>Speed</span>
+        <span class="chip on"><i style="background:var(--hr)"></i>Heart rate</span>
+        <span class="chip on"><i style="background:var(--ele)"></i>Elevation</span>
+        <span class="chip disabled"><i></i>Power · not recorded</span>
+        <span class="chip disabled"><i></i>Cadence · not recorded</span>
+      </div>
+    </div>
+
+    <div class="plot" id="m1plot">
+      <div class="plot-head">
+        <b>Speed</b><span class="u">km/h</span>
+        <span class="s">Average <strong id="f-spavg">12.1</strong></span><span class="s">Max <strong id="f-spmax">17.4</strong></span>
+        <span class="s" style="margin-left:auto">Heart rate <strong id="f-hravg2">154</strong> avg · <strong id="f-hrmax2">178</strong> max bpm</span>
+      </div>
+      <div id="m1svg"></div>
+      <div class="readout" id="m1read" style="left:54%;top:18px">
+        <div class="when" id="c-when">00:38:20 · 7.84 km</div>
+        <dl>
+          <dt><i style="background:var(--speed)"></i>Speed</dt><dd id="c-sp">10.4 km/h</dd>
+          <dt><i style="background:var(--hr)"></i>Heart rate</dt><dd id="c-hr">171 bpm</dd>
+          <dt><i style="background:var(--ele)"></i>Elevation</dt><dd id="c-ele">486 m</dd>
+          <dt><i style="background:var(--ele)"></i>Grade</dt><dd id="c-gr">+7.2 %</dd>
+        </dl>
+      </div>
+      <div class="brush">
+        <div class="track"><div id="m1brush"></div><div class="win" style="left:28%;right:34%"></div></div>
+        <button class="reset">Reset range</button>
+      </div>
+      <p class="legend-inline">Selected range 00:19:36 – 00:46:12 · 5.4 km · the measurements above follow the selection.</p>
+    </div>
+  </div>
+
+  <h2>Mockup 2 — Lanes (one plot per metric, shared cursor)</h2>
+  <p class="note">The iGPSPORT arrangement adapted: each metric keeps its own lane and scale, elevation repeats
+  faintly behind every lane so climbs stay readable, and one cursor crosses all lanes. A sensor dropout is a
+  break in the line with a hatched band, never a zero.</p>
+
+  <div class="dialog">
+    <div class="bar">
+      <p class="section-label">Track analysis</p>
+      <div style="display:flex;gap:10px;align-items:center">
+        <div class="series">
+          <span class="chip on"><i style="background:var(--speed)"></i>Speed</span>
+          <span class="chip on"><i style="background:var(--hr)"></i>Heart rate</span>
+          <span class="chip on"><i style="background:var(--ele)"></i>Elevation</span>
+          <span class="chip off"><i style="background:var(--cad)"></i>Cadence</span>
+        </div>
+        <div class="toggle"><button aria-pressed="true">Time</button><button aria-pressed="false">Distance</button></div>
+      </div>
+    </div>
+    <div id="m2lanes"></div>
+    <p class="gap-note"><i></i>00:24:10 – 00:26:55 · heart rate not recorded (strap dropout). Averages cover the recorded 1h 07m.</p>
+
+    <h3 style="margin-top:24px">Laps</h3>
+    <table>
+      <thead><tr><th>Lap</th><th>Time</th><th>Distance</th><th class="n">Avg / max pace</th>
+        <th class="n">Avg / max HR</th><th class="n">Elevation gain</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>00:04:48</td><td>1.00 km</td><td class="n">4:48 / 4:21 /km</td><td class="n">141 / 152 bpm</td><td class="n">18 m</td></tr>
+        <tr><td>2</td><td>00:05:36</td><td>1.00 km</td><td class="n">5:36 / 4:52 /km</td><td class="n">158 / 166 bpm</td><td class="n">74 m</td></tr>
+        <tr><td>3</td><td>00:06:02</td><td>1.00 km</td><td class="n">6:02 / 5:14 /km</td><td class="n">169 / 178 bpm</td><td class="n">96 m</td></tr>
+        <tr><td>4</td><td>00:04:12</td><td>1.00 km</td><td class="n">4:12 / 3:38 /km</td><td class="n">— / — bpm</td><td class="n">−81 m</td></tr>
+        <tr><td>5</td><td>00:04:31</td><td>1.00 km</td><td class="n">4:31 / 4:02 /km</td><td class="n">151 / 163 bpm</td><td class="n">−44 m</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Mockup 3 — Zone analysis, Power and Cadence only</h2>
+  <p class="note">Shown for a ride or run that recorded power. Heart-rate zones keep their existing place in the
+  activity popup; this section adds the two tabs the recorded streams support. Zone bounds come from the athlete
+  profile, never from the provider.</p>
+
+  <div class="dialog">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">iGPSPORT · Cycling</p>
+        <p class="dialog-title">Col du Granier · power meter</p>
+        <p class="sub">Sat 20 Dec 2026, 08:40 · 2h 15m · 58.4 km</p>
+      </div>
+    </div>
+    <div class="tabs">
+      <button aria-selected="true">Power</button>
+      <button aria-selected="false">Cadence</button>
+    </div>
+    <div class="two">
+      <div class="panel">
+        <h3>Power zones <span class="u" style="color:var(--faint);font-weight:400;font-size:11px">w · FTP 260</span></h3>
+        <div id="zones"></div>
+        <p class="legend-inline">Covered 2h 13m of 2h 15m elapsed · 1m 48s without a power reading.</p>
+      </div>
+      <div class="panel">
+        <div class="plot-head"><b>Zone distribution</b><span class="s" style="margin-left:auto">25 W bins</span></div>
+        <div id="hist"></div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:22px">Cadence tab, and the state without power</h3>
+    <div class="two">
+      <div class="panel">
+        <div class="plot-head"><b>Time in cadence</b><span class="u">rpm · 10 rpm bins</span></div>
+        <div id="cadhist"></div>
+        <p class="legend-inline">Average 84 rpm · coasting (0 rpm) shown separately, 11m 20s.</p>
+      </div>
+      <div class="panel">
+        <h3>No power recorded</h3>
+        <div class="empty"><b>Zone analysis needs recorded power.</b>
+          This ride was imported without a power stream. Connect a power meter, or keep heart-rate zones above.
+          Nothing is estimated from speed or elevation.</div>
+      </div>
+    </div>
+  </div>
+
+  <h2>Mockup 4 — Route map beside the chart, and the phone layout</h2>
+  <p class="note">The map reuses the IGN tiles and route projection already written for race courses
+  (<code>plugins/race-analysis/base-map.ts</code>): no mapping library, no third-party account. Moving the chart
+  cursor moves the dot on the route, and the selected range highlights its stretch.</p>
+
+  <div class="maprow">
+    <div class="map" id="map">
+      <span class="cap">Route · <b id="f-dist2">14.2</b> km</span>
+      <span class="attr">© IGN · Licence Ouverte</span>
+    </div>
+    <div class="dialog" style="box-shadow:none">
+      <div class="plot" style="border:0;padding:0">
+        <div class="plot-head"><b>Elevation</b><span class="u">m</span>
+          <span class="s">Gain <strong id="f-gain2">412</strong></span><span class="s">Loss <strong id="f-loss">408</strong></span></div>
+        <div id="m4svg"></div>
+      </div>
+      <div class="linkrow"><span>Hover the chart to move the dot.</span><span>Select a range to frame it on the map.</span></div>
+    </div>
+  </div>
+
+  <h2 style="margin-top:36px">Phone</h2>
+  <p class="note">One lane at a time with a metric selector, 44px targets, the readout pinned under the plot
+  because there is no hover. The map sits above, collapsed by default.</p>
+  <div class="phone">
+    <p class="eyebrow">Garmin · Running</p>
+    <h4>Chartreuse loop</h4>
+    <p class="sub" style="margin-bottom:12px">Sun 21 Dec · 1h 10m · <b id="f-dist3">14.2</b> km</p>
+    <div class="map" id="pmap" style="height:150px;margin-bottom:12px"><span class="attr">© IGN</span></div>
+    <div class="series" style="margin-bottom:10px">
+      <span class="chip on" style="min-height:44px"><i style="background:var(--speed)"></i>Speed</span>
+      <span class="chip off" style="min-height:44px"><i style="background:var(--hr)"></i>HR</span>
+      <span class="chip off" style="min-height:44px"><i style="background:var(--ele)"></i>Elev.</span>
+    </div>
+    <div class="plot">
+      <div class="plot-head"><b>Speed</b><span class="u">km/h</span><span class="s">Avg <strong id="f-spavg3">12.1</strong></span></div>
+      <div id="psvg"></div>
+    </div>
+    <div class="readout" style="position:static;margin-top:10px;box-shadow:none">
+      <div class="when" id="p-when">00:38:20 · 7.84 km</div>
+      <dl><dt><i style="background:var(--speed)"></i>Speed</dt><dd id="p-sp">10.4 km/h</dd>
+      <dt><i style="background:var(--hr)"></i>Heart rate</dt><dd id="p-hr">171 bpm</dd>
+      <dt><i style="background:var(--ele)"></i>Elevation</dt><dd id="p-ele">486 m</dd></dl>
+    </div>
+  </div>
+</div>
+
+<script>
+const rand=(s)=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+
+/* ---- synthetic run: 70 min, 14.2 km, two climbs ---- */
+function buildRun(){
+  const r=rand(7), n=840, step=5, pts=[]; let dist=0, hr=128, prevEle=null;
+  for(let i=0;i<n;i++){
+    const f=i/(n-1);
+    const ele=120+300*Math.sin(Math.PI*f)+70*Math.sin(f*7.5)+22*Math.sin(f*19)+(r()-.5)*5;
+    const dEle=prevEle===null?0:ele-prevEle; prevEle=ele;
+    let sp=13-1.9*dEle+(r()-.5)*0.7; sp=Math.max(6.8,Math.min(18.2,sp));
+    dist+=sp/3.6*step;
+    const target=108+3.6*sp+9*Math.max(0,dEle)+20*f;
+    hr+=(target-hr)*0.045+(r()-.5)*1.2;
+    const t=i*step;
+    const drop=t>=1450&&t<=1615;           /* strap dropout */
+    pts.push({t,dist,ele,sp,hr:drop?null:hr});
+  }
+  /* devices report a smoothed speed, not a per-sample derivative */
+  const win=(k,w)=>{const v=pts.map(p=>p[k]);return pts.map((p,i)=>{
+    const a=v.slice(Math.max(0,i-w),i+w+1).filter(x=>x!==null);
+    return a.length?a.reduce((x,y)=>x+y,0)/a.length:null});};
+  const sm=win('sp',7);
+  pts.forEach((p,i)=>{p.sp=sm[i]});
+  return pts;
+}
+const run=buildRun();
+const cur=run[Math.round(.52*(run.length-1))];
+const W=1000;
+const ext=(a,k)=>{const v=a.map(p=>p[k]).filter(x=>x!==null);return[Math.min(...v),Math.max(...v)]};
+const pad=(e,m=.08)=>{const d=(e[1]-e[0])*m;return[e[0]-d,e[1]+d]};
+
+function paths(pts,key,H,extent,xk='t'){
+  const [x0,x1]=[pts[0][xk],pts[pts.length-1][xk]], [y0,y1]=extent;
+  const X=v=>(v-x0)/(x1-x0)*W, Y=v=>H-(v-y0)/(y1-y0)*H;
+  let line='',area='',open=false;
+  for(const p of pts){
+    if(p[key]===null){if(open){open=false}continue}
+    const cmd=open?'L':'M'; line+=cmd+X(p[xk]).toFixed(1)+' '+Y(p[key]).toFixed(1);
+    if(!open){area+='M'+X(p[xk]).toFixed(1)+' '+H+'L'+X(p[xk]).toFixed(1)+' '+Y(p[key]).toFixed(1)}
+    else{area+='L'+X(p[xk]).toFixed(1)+' '+Y(p[key]).toFixed(1)}
+    open=true;
+  }
+  area+='L'+X(pts[pts.length-1][xk]).toFixed(1)+' '+H+'Z';
+  return{line,area,X,Y};
+}
+const hhmm=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=Math.floor(s%60);
+  return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')};
+
+function xAxis(H,pts){
+  let out='';
+  for(let i=0;i<=5;i++){
+    const t=pts[0].t+(pts[pts.length-1].t-pts[0].t)*i/5, x=W*i/5;
+    out+='<text class="axis" x="'+x+'" y="'+(H+14)+'" text-anchor="'+(i===0?'start':i===5?'end':'middle')+'">'+hhmm(t)+'</text>';
+  }
+  return out;
+}
+function yTicks(H,extent,fmt,side='left'){
+  let out='';
+  for(let i=0;i<=3;i++){
+    const v=extent[0]+(extent[1]-extent[0])*i/3, y=H-H*i/3;
+    out+='<line class="gridline" x1="0" x2="'+W+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'"/>';
+    out+='<text class="axis" x="'+(side==='left'?-8:W+8)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="'+(side==='left'?'end':'start')+'">'+fmt(v)+'</text>';
+  }
+  return out;
+}
+
+/* mockup 1 — overlay */
+(function(){
+  const H=230, eE=pad(ext(run,'ele'),.05), sE=pad(ext(run,'sp')), hE=pad(ext(run,'hr'));
+  const el=paths(run,'ele',H,eE), sp=paths(run,'sp',H,sE), hr=paths(run,'hr',H,hE);
+  document.getElementById('m1svg').innerHTML=
+   '<svg viewBox="-44 -6 '+(W+96)+' '+(H+28)+'">'
+   +yTicks(H,sE,v=>v.toFixed(0))
+   +yTicks(H,hE,v=>v.toFixed(0)+'',"right").replace(/<line[^>]*>/g,'')
+   +'<path d="'+el.area+'" fill="var(--ele-fill)"/><path d="'+el.line+'" fill="none" stroke="var(--ele)" stroke-width="1" vector-effect="non-scaling-stroke"/>'
+   +'<path d="'+hr.line+'" fill="none" stroke="var(--hr)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>'
+   +'<path d="'+sp.line+'" fill="none" stroke="var(--speed)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>'
+   +'<line x1="'+(W*.52).toFixed(0)+'" x2="'+(W*.52).toFixed(0)+'" y1="0" y2="'+H+'" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+   +'<circle cx="'+(W*.52).toFixed(0)+'" cy="'+sp.Y(cur.sp).toFixed(1)+'" r="4" fill="var(--speed)" stroke="var(--surface)" stroke-width="2"/>'
+   +'<circle cx="'+(W*.52).toFixed(0)+'" cy="'+hr.Y(cur.hr).toFixed(1)+'" r="4" fill="var(--hr)" stroke="var(--surface)" stroke-width="2"/>'
+   +'<text class="axis" x="'+(W+8)+'" y="-10">bpm</text>'
+   +xAxis(H,run)+'</svg>';
+  const b=paths(run,'ele',30,eE);
+  document.getElementById('m1brush').innerHTML='<svg viewBox="0 0 '+W+' 30" preserveAspectRatio="none"><path d="'+b.area+'" fill="var(--ele-fill)"/><path d="'+b.line+'" fill="none" stroke="var(--ele)" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>';
+})();
+
+/* mockup 2 — lanes */
+(function(){
+  const avg=k=>{const v=run.map(p=>p[k]).filter(x=>x!==null);return v.reduce((a,b)=>a+b,0)/v.length};
+  const mx=k=>Math.max(...run.map(p=>p[k]).filter(x=>x!==null));
+  const lanes=[
+    {k:'sp',t:'Speed',u:'km/h',c:'var(--speed)',avg:avg('sp').toFixed(1),max:mx('sp').toFixed(1),f:v=>v.toFixed(0)},
+    {k:'hr',t:'Heart rate',u:'bpm',c:'var(--hr)',avg:avg('hr').toFixed(0),max:mx('hr').toFixed(0),f:v=>v.toFixed(0)},
+    {k:'ele',t:'Elevation',u:'m',c:'var(--ele)',avg:avg('ele').toFixed(0),max:mx('ele').toFixed(0),f:v=>v.toFixed(0)}
+  ];
+  const H=108, eE=pad(ext(run,'ele'),.05);
+  document.getElementById('m2lanes').innerHTML=lanes.map(l=>{
+    const E=pad(ext(run,l.k)), p=paths(run,l.k,H,E), back=paths(run,'ele',H,eE);
+    const fill=l.k==='ele'?'var(--ele-fill)':'none';
+    return '<div class="plot"><div class="plot-head"><b>'+l.t+'</b><span class="u">'+l.u+'</span>'
+      +'<span class="s">Average <strong>'+l.avg+'</strong></span><span class="s">Max <strong>'+l.max+'</strong></span></div>'
+      +'<svg viewBox="-42 -4 '+(W+54)+' '+(H+24)+'">'+yTicks(H,E,l.f)
+      +(l.k==='ele'?'':'<path d="'+back.area+'" fill="var(--ele-fill)" opacity=".55"/>')
+      +'<path d="'+p.area+'" fill="'+fill+'"/>'
+      +'<path d="'+p.line+'" fill="none" stroke="'+l.c+'" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+      +(l.k==='hr'?'<rect x="'+(W*1450/4195).toFixed(1)+'" width="'+(W*165/4195).toFixed(1)+'" y="0" height="'+H+'" fill="url(#hatch)"/>':'')
+      +'<line x1="'+(W*.52).toFixed(0)+'" x2="'+(W*.52).toFixed(0)+'" y1="0" y2="'+H+'" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+      +xAxis(H,run)
+      +'<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+      +'<rect width="6" height="6" fill="var(--raised)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--line)" stroke-width="2"/></pattern></defs>'
+      +'</svg></div>';
+  }).join('');
+})();
+
+/* mockup 3 — power zones + histograms */
+(function(){
+  const z=[['Z1','Active recovery','0–147',26.6],['Z2','Endurance','148–201',28.2],['Z3','Tempo','202–242',19.0],
+           ['Z4','Threshold','243–282',14.6],['Z5','VO₂ max','283–323',7.6],['Z6','Anaerobic','324–471',4.0],
+           ['Z7','Neuromuscular','≥472',0]];
+  const col=['#5aa9c9','#4d7ba6','#5c9166','#b89b3c','#c9793a','#bc443a','#6f63a3'];
+  const secs=p=>{const s=Math.round(8100*p/100);return Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s'};
+  document.getElementById('zones').innerHTML=z.map((e,i)=>
+    '<div class="zone"><b>'+e[0]+'</b><span class="name">'+e[1]+'</span><span class="range">'+e[2]+'</span>'
+    +'<span class="meter"><i style="width:'+(e[3]/29*100).toFixed(1)+'%;background:'+col[i]+'"></i></span>'
+    +'<span class="pct">'+(e[3]?secs(e[3]):'0s')+'</span></div>').join('');
+
+  function hist(id,bins,labels,color,unit){
+    const WD=520,H=250,bw=WD/bins.length,mx=Math.max(...bins);
+    let s='<svg viewBox="-30 -6 '+(WD+44)+' '+(H+22)+'">';
+    for(let i=0;i<=3;i++){const y=H-H*i/3;
+      s+='<line class="gridline" x1="0" x2="'+WD+'" y1="'+y+'" y2="'+y+'"/>'
+       +'<text class="axis" x="-6" y="'+(y+3)+'" text-anchor="end">'+Math.round(mx*i/3)+'m</text>'}
+    bins.forEach((v,i)=>{const h=v/mx*H;
+      s+='<rect x="'+(i*bw+1.2).toFixed(1)+'" width="'+(bw-2.4).toFixed(1)+'" y="'+(H-h).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="2" fill="'+color+'"/>'});
+    labels.forEach(l=>{s+='<text class="axis" x="'+(l.p*WD).toFixed(1)+'" y="'+(H+14)+'" text-anchor="middle">'+l.t+'</text>'});
+    s+='<text class="axis" x="'+(WD+5)+'" y="'+(H+14)+'">'+unit+'</text></svg>';
+    document.getElementById(id).innerHTML=s;
+  }
+  const pb=[]; for(let i=0;i<29;i++){const c=i*25+12; pb.push(i===0?78:Math.max(0,96*Math.exp(-Math.pow((c-205)/78,2))))}
+  hist('hist',pb,[{p:0,t:'0'},{p:.17,t:'125'},{p:.345,t:'250'},{p:.52,t:'375'},{p:.69,t:'500'},{p:.87,t:'625'}],'var(--power)','w');
+  const cb=[68,4,6,9,14,28,52,76,61,24,7,2];
+  hist('cadhist',cb,[{p:.04,t:'0'},{p:.21,t:'30'},{p:.46,t:'60'},{p:.71,t:'90'},{p:.96,t:'120'}],'var(--cad)','rpm');
+})();
+
+/* mockup 4 — map + elevation */
+(function(){
+  const H=170, eE=pad(ext(run,'ele'),.05), p=paths(run,'ele',H,eE);
+  document.getElementById('m4svg').innerHTML='<svg viewBox="-40 -6 '+(W+50)+' '+(H+24)+'">'
+    +yTicks(H,eE,v=>v.toFixed(0))
+    +'<path d="'+p.area+'" fill="var(--ele-fill)"/><path d="'+p.line+'" fill="none" stroke="var(--ele)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+    +'<rect x="'+(W*.28)+'" width="'+(W*.38)+'" y="0" height="'+H+'" fill="var(--accent)" opacity=".10"/>'
+    +'<line x1="'+(W*.52)+'" x2="'+(W*.52)+'" y1="0" y2="'+H+'" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>'
+    +'<circle cx="'+(W*.52)+'" cy="'+p.Y(cur.ele).toFixed(1)+'" r="4.5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>'
+    +xAxis(H,run)+'</svg>';
+
+  /* a plausible looped route */
+  function route(w,h,seed){
+    const r=rand(seed); let d=''; const N=260,cx=w/2,cy=h/2;
+    for(let i=0;i<N;i++){const a=i/N*Math.PI*2;
+      const rad=Math.min(w,h)*(.30+.10*Math.sin(a*3+.6)+.05*Math.sin(a*7)+.02*(r()-.5));
+      const x=cx+rad*Math.cos(a)*1.25, y=cy+rad*Math.sin(a);
+      d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}
+    return d+'Z';
+  }
+  function tiles(w,h,seed){
+    const r=rand(seed); let s='';
+    for(let i=0;i<70;i++){const x=r()*w,y=r()*h,ww=12+r()*60,hh=10+r()*40;
+      s+='<rect x="'+x.toFixed(0)+'" y="'+y.toFixed(0)+'" width="'+ww.toFixed(0)+'" height="'+hh.toFixed(0)+'" fill="var(--line)" opacity="'+(.25+r()*.4).toFixed(2)+'" rx="2"/>'}
+    for(let i=0;i<14;i++){const y=r()*h;
+      s+='<line x1="0" y1="'+y.toFixed(0)+'" x2="'+w+'" y2="'+(y+(r()-.5)*90).toFixed(0)+'" stroke="var(--line)" stroke-width="'+(1+r()*2).toFixed(1)+'"/>'}
+    return s;
+  }
+  function draw(id,w,h,seed,dot){
+    const d=route(w,h,seed);
+    document.getElementById(id).insertAdjacentHTML('afterbegin',
+      '<svg viewBox="0 0 '+w+' '+h+'" style="height:'+h+'px">'
+      +'<rect width="'+w+'" height="'+h+'" fill="var(--raised)"/>'+tiles(w,h,seed+3)
+      +'<path d="'+d+'" fill="none" stroke="var(--surface)" stroke-width="6" stroke-linejoin="round"/>'
+      +'<path d="'+d+'" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round"/>'
+      +(dot?'<circle cx="'+(w*.74).toFixed(0)+'" cy="'+(h*.33).toFixed(0)+'" r="6" fill="var(--accent)" stroke="var(--surface)" stroke-width="2.5"/>':'')
+      +'</svg>');
+  }
+  draw('map',320,260,11,true); draw('pmap',352,150,11,true);
+})();
+
+/* figures taken from the same synthetic recording */
+(function(){
+  const last=run[run.length-1], km=last.dist/1000;
+  let gain=0,loss=0;  /* 10-point window, as a device filters barometric noise */
+  for(let i=10;i<run.length;i+=10){const d=run[i].ele-run[i-10].ele;
+    if(d>1)gain+=d; else if(d<-1)loss-=d}
+  const hrs=run.map(p=>p.hr).filter(x=>x!==null), sps=run.map(p=>p.sp);
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  const paceSec=Math.round(last.t/km), set=(id,v)=>{const e=document.getElementById(id); if(e)e.textContent=v};
+  set('f-dist',km.toFixed(1)); set('f-dist2',km.toFixed(1)); set('f-dist3',km.toFixed(1));
+  set('f-pace',Math.floor(paceSec/60)+':'+String(paceSec%60).padStart(2,'0'));
+  set('f-gain',Math.round(gain)); set('f-gain2',Math.round(gain)); set('f-loss',Math.round(loss));
+  set('f-hravg',Math.round(mean(hrs))); set('f-hravg2',Math.round(mean(hrs)));
+  set('f-hrmax',Math.round(Math.max(...hrs))); set('f-hrmax2',Math.round(Math.max(...hrs)));
+  set('f-spavg',mean(sps).toFixed(1)); set('f-spavg3',mean(sps).toFixed(1));
+  set('f-spmax',Math.max(...sps).toFixed(1));
+  const i=run.indexOf(cur), a=run[Math.max(0,i-6)], b=run[Math.min(run.length-1,i+6)];
+  const grade=(b.ele-a.ele)/Math.max(1,b.dist-a.dist)*100;
+  const when=hhmm(cur.t)+' · '+(cur.dist/1000).toFixed(2)+' km';
+  set('c-when',when); set('p-when',when);
+  set('c-sp',cur.sp.toFixed(1)+' km/h'); set('p-sp',cur.sp.toFixed(1)+' km/h');
+  set('c-hr',Math.round(cur.hr)+' bpm'); set('p-hr',Math.round(cur.hr)+' bpm');
+  set('c-ele',Math.round(cur.ele)+' m'); set('p-ele',Math.round(cur.ele)+' m');
+  set('c-gr',(grade>=0?'+':'')+grade.toFixed(1)+' %');
+})();
+
+/* phone */
+(function(){
+  const H=120,E=pad(ext(run,'sp')),eE=pad(ext(run,'ele'),.05);
+  const p=paths(run,'sp',H,E),b=paths(run,'ele',H,eE);
+  document.getElementById('psvg').innerHTML='<svg viewBox="-34 -4 '+(W+44)+' '+(H+22)+'">'
+    +yTicks(H,E,v=>v.toFixed(0))
+    +'<path d="'+b.area+'" fill="var(--ele-fill)" opacity=".55"/>'
+    +'<path d="'+p.line+'" fill="none" stroke="var(--speed)" stroke-width="2" vector-effect="non-scaling-stroke"/>'
+    +'<line x1="'+(W*.52)+'" x2="'+(W*.52)+'" y1="0" y2="'+H+'" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>'
+    +xAxis(H,run)+'</svg>';
+})();
+</script>
+</body></html>

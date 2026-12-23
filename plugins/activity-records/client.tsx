@@ -90,6 +90,8 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
   const imports = [
     { id: 'garmin', path: '/garmin', label: 'Garmin import' },
     { id: 'apple-health', path: '/apple-health', label: 'Apple Health' },
+    { id: 'coros', path: '/coros', label: 'COROS import' },
+    { id: 'igpsport', path: '/igpsport', label: 'iGPSPORT import' },
   ].filter(({ id }) => envelope.plugins.some((plugin) => plugin.id === id && plugin.enabled));
   const [chosenSport, setSport] = useAddressValue('sport', 'all');
   const [chosenSubgroup, setSubgroup] = useAddressValue('subgroup', '');

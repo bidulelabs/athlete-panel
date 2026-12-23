@@ -1,6 +1,6 @@
 import { healthMetricSchema, type HealthRecord, type Profile } from '../../packages/contracts/src';
 import { addDays } from '../training/public/shared';
-import { latestDailyHealth } from '../activity-records/public/shared';
+import { latestDailyHealth, mostRecordedHealthProvider } from '../activity-records/public/shared';
 import { resolveWeekStartsOn, startOfWeek } from '../../packages/ui/src/calendar-dates';
 
 const earlierDate = (a: string, b: string) => (a < b ? a : b);
@@ -11,7 +11,10 @@ function weeklyAverages(records: HealthRecord[]) {
   const latestRecords = latestDailyHealth(records);
   return Object.fromEntries(
     healthMetricSchema.options.map((metric) => {
-      const recordsWithValue = latestRecords.filter((r) => r.metric === metric && r.value !== null);
+      const measured = latestRecords.filter((r) => r.metric === metric && r.value !== null);
+      // Two watches measure differently: a week is averaged from one of them only.
+      const provider = mostRecordedHealthProvider(measured);
+      const recordsWithValue = measured.filter((r) => r.provider === provider);
       const values = recordsWithValue
         .filter(
           (r) => recordsWithValue.filter((other) => other.localDate === r.localDate).length === 1,
@@ -20,7 +23,7 @@ function weeklyAverages(records: HealthRecord[]) {
       const average = values.length
         ? Math.round(values.reduce((total, value) => total + value, 0) / values.length)
         : null;
-      return [metric, { average, days: values.length }];
+      return [metric, { average, days: values.length, provider }];
     }),
   );
 }

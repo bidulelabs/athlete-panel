@@ -11,6 +11,7 @@ const stageDefinitions = [
 export interface SleepNight {
   id: string;
   date: string;
+  provider: HealthRecord['provider'];
   durationSeconds: number | null;
   score: number | null;
   hrvMilliseconds: number | null;
@@ -35,6 +36,7 @@ export function sleepNights(records: readonly HealthRecord[]): SleepNight[] {
   }
   const nights: SleepNight[] = [];
   for (const [id, metrics] of groups) {
+    const { localDate, provider } = metrics.values().next().value!;
     if (
       ![...metrics.values()].some(
         (record) => record.metric.startsWith('sleep') && record.value !== null,
@@ -57,7 +59,8 @@ export function sleepNights(records: readonly HealthRecord[]): SleepNight[] {
         stageTotal !== null && stageTotal > 0 ? (stage.seconds! / stageTotal) * 100 : null;
     nights.push({
       id,
-      date: metrics.values().next().value!.localDate,
+      date: localDate,
+      provider,
       durationSeconds: value('sleepDurationSeconds'),
       score: value('sleepScore'),
       hrvMilliseconds: value('hrvMilliseconds'),

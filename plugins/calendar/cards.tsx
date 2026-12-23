@@ -67,9 +67,10 @@ export function WorkoutCard({
   dropEdge?: 'before' | 'after';
   linkTarget?: boolean;
 }) {
+  const review = reviewWorkout(workout);
   return (
     <ReviewCard
-      workout={reviewWorkout(workout)}
+      workout={review}
       completion={workout.completion}
       onDragStart={onPickup ? (event) => onPickup(event, workout) : undefined}
       dropEdge={dropEdge}
@@ -79,10 +80,17 @@ export function WorkoutCard({
       selected={selected}
       units={units}
       onClick={onClick}
+      badge={
+        !actual &&
+        review.status === 'planned' && (
+          <ExtensionSlot kind="workout-badge" selection={{ kind: 'workout', id: workout.id }} />
+        )
+      }
     />
   );
 }
 
+/** Also drawn by the offline reader, outside the workspace: no workspace hook in here. */
 export function ReviewCard({
   workout,
   completion,
@@ -94,6 +102,7 @@ export function ReviewCard({
   onDragStart,
   dropEdge,
   linkTarget,
+  badge,
 }: {
   workout: WorkoutReview;
   completion?: Workout['completion'];
@@ -105,6 +114,7 @@ export function ReviewCard({
   onDragStart?: (event: DragEvent) => void;
   dropEdge?: 'before' | 'after';
   linkTarget?: boolean;
+  badge?: ReactNode;
 }) {
   const description = useId();
 
@@ -128,6 +138,7 @@ export function ReviewCard({
       <span className="calendar-session-sport">
         <SportIcon sport={workout.sportKey} size={16} />
         {workout.status === 'rest' ? 'Rest day' : workout.sport}
+        {badge}
       </span>
       <strong>{workout.title}</strong>
       <span id={description} className="calendar-session-details">
@@ -221,15 +232,26 @@ function CalendarCard({
   );
 }
 
-export function SleepCard({ night, onClick }: { night: SleepNight; onClick: () => void }) {
+export function SleepCard({
+  night,
+  showWatch,
+  onClick,
+}: {
+  night: SleepNight;
+  /** Set when several watches measured the night, so that their cards can be told apart. */
+  showWatch: boolean;
+  onClick: () => void;
+}) {
+  const watch = activityProviderLabel(night.provider);
   return (
     <CalendarCard
       tone="sleep"
       icon={<Moon size={16} />}
       title={night.durationSeconds === null ? 'Sleep' : `${duration(night.durationSeconds)} sleep`}
-      label={`Open sleep details for ${fullDate(night.date)}`}
+      label={`Open sleep details for ${fullDate(night.date)}${showWatch ? `, ${watch}` : ''}`}
       onClick={onClick}
     >
+      {showWatch && <span>{watch}</span>}
       <span>Score {night.score === null ? 'unavailable' : `${Math.round(night.score)} / 100`}</span>
       {night.hrvMilliseconds !== null && <span>HRV {Math.round(night.hrvMilliseconds)} ms</span>}
     </CalendarCard>
@@ -425,7 +447,7 @@ export function SleepDetails({ night, onClose }: { night: SleepNight; onClose: (
           <p className="form-footnote">Stage data is incomplete. Percentages are unavailable.</p>
         ) : night.stageTotal === 0 ? (
           <p className="form-footnote">
-            Garmin reported zero stage durations. Percentages are unavailable.
+            The watch reported zero stage durations. Percentages are unavailable.
           </p>
         ) : (
           <p className="form-footnote">
@@ -434,11 +456,13 @@ export function SleepDetails({ night, onClose }: { night: SleepNight; onClose: (
           </p>
         )}
         <p className="form-footnote">
-          Total sleep is Garmin’s reported value and excludes awake time. Missing measurements stay
-          unavailable.
+          Total sleep is the watch’s reported value and excludes awake time. Missing measurements
+          stay unavailable.
         </p>
       </section>
-      <p className="calendar-detail-source">Imported from Garmin · {dateLabel(night.date)}</p>
+      <p className="calendar-detail-source">
+        Imported from {activityProviderLabel(night.provider)} · {dateLabel(night.date)}
+      </p>
       <CloseButton onClose={onClose} />
     </Detail>
   );

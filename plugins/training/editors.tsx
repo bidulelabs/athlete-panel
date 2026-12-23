@@ -97,6 +97,7 @@ function withoutDefaultsStoredAsAbsent(values: Record<string, unknown>, stored: 
 const importPages: Record<ImportProvider, { path: string; label: string }> = {
   garmin: { path: '/garmin', label: 'Open Garmin import' },
   'apple-health': { path: '/apple-health', label: 'Open Apple Health' },
+  coros: { path: '/coros', label: 'Open COROS import' },
   igpsport: { path: '/igpsport', label: 'Open iGPSPORT import' },
 };
 

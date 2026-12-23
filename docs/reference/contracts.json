@@ -970,6 +970,7 @@
                         "enum": [
                           "garmin",
                           "apple-health",
+                          "coros",
                           "igpsport",
                           "manual",
                           "trainer"
@@ -1424,6 +1425,7 @@
                     "enum": [
                       "garmin",
                       "apple-health",
+                      "coros",
                       "igpsport",
                       "trainer"
                     ]
@@ -1672,7 +1674,10 @@
                   },
                   "provider": {
                     "type": "string",
-                    "const": "garmin"
+                    "enum": [
+                      "garmin",
+                      "coros"
+                    ]
                   },
                   "externalId": {
                     "type": "string",
@@ -1692,7 +1697,14 @@
                       "hrvMilliseconds",
                       "bodyBattery",
                       "steps",
-                      "stress"
+                      "stress",
+                      "recoveryPercent",
+                      "vo2max",
+                      "thresholdHeartRateBpm",
+                      "thresholdPaceSecondsPerKilometer",
+                      "trainingLoadAcute",
+                      "trainingLoadChronic",
+                      "trainingLoadRatioPercent"
                     ]
                   },
                   "localDate": {
@@ -1820,7 +1832,7 @@
           "type": "object",
           "properties": {
             "selected": {
-              "maxItems": 3,
+              "maxItems": 4,
               "type": "array",
               "items": {
                 "$ref": "#/$defs/__schema177"
@@ -4148,6 +4160,7 @@
             "manual",
             "garmin",
             "apple-health",
+            "coros",
             "igpsport",
             "trainer"
           ]
@@ -5144,6 +5157,7 @@
           "enum": [
             "garmin",
             "apple-health",
+            "coros",
             "igpsport"
           ]
         },
@@ -6017,7 +6031,7 @@
           "type": "object",
           "properties": {
             "selected": {
-              "maxItems": 3,
+              "maxItems": 4,
               "type": "array",
               "items": {
                 "$ref": "#/$defs/__schema3"
@@ -6170,6 +6184,7 @@
           "enum": [
             "garmin",
             "apple-health",
+            "coros",
             "igpsport"
           ]
         },
@@ -6409,6 +6424,7 @@
               "enum": [
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport"
               ]
             }
@@ -6427,6 +6443,7 @@
               "enum": [
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport"
               ]
             }
@@ -14449,6 +14466,7 @@
                 "manual",
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -15636,6 +15654,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -16372,6 +16391,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -16657,7 +16677,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -16677,7 +16700,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -19237,6 +19267,7 @@
                 "manual",
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -20424,6 +20455,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -21160,6 +21192,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -21445,7 +21478,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -21465,7 +21501,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -24053,6 +24096,7 @@
                 "manual",
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -25240,6 +25284,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -25976,6 +26021,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -26261,7 +26307,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -26281,7 +26330,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -27931,6 +27987,1365 @@
         }
       }
     },
+    "coros": {
+      "status": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "configure": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string",
+              "maxLength": 320,
+              "format": "email",
+              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            },
+            "password": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "region": {
+              "type": "string",
+              "enum": [
+                "eu",
+                "us",
+                "cn"
+              ]
+            },
+            "earliestDate": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "required": [
+            "email",
+            "password",
+            "region"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "sync": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "default": "recent",
+              "type": "string",
+              "enum": [
+                "recent",
+                "history"
+              ]
+            },
+            "from": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "to": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "pause": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "paused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "paused"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "disconnect": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "sleep-authorize": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "sleep-disconnect": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "region": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eu",
+                    "us",
+                    "cn"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "earliestDate": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lastSync": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "lastError": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "historyDone": {
+              "type": "boolean"
+            },
+            "sleep": {
+              "type": "object",
+              "properties": {
+                "connected": {
+                  "type": "boolean"
+                },
+                "lastSync": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connected",
+                "lastSync",
+                "lastError"
+              ],
+              "additionalProperties": false
+            },
+            "activities": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "healthDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "job": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "status",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "email",
+            "region",
+            "paused",
+            "earliestDate",
+            "lastSync",
+            "lastError",
+            "historyDone",
+            "sleep",
+            "activities",
+            "healthDays",
+            "job"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "workout-sync": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "workouts": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "synced",
+                      "pending",
+                      "error",
+                      "unsupported",
+                      "later"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "orphans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "date",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "connected",
+            "enabled",
+            "workouts",
+            "orphans"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "push-workouts": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "workouts": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "synced",
+                      "pending",
+                      "error",
+                      "unsupported",
+                      "later"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "orphans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "date",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "connected",
+            "enabled",
+            "workouts",
+            "orphans"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "workout-settings": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "workouts": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "synced",
+                      "pending",
+                      "error",
+                      "unsupported",
+                      "later"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "orphans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "date",
+                  "title"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "connected",
+            "enabled",
+            "workouts",
+            "orphans"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "profile-suggestion": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "thresholdHeartRateBpm": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "coros": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "profile": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "thresholdHeartRateBpm",
+            "coros",
+            "profile"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "object",
+              "properties": {
+                "restingHeartRateBpm": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "runningZones": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                }
+              },
+              "required": [
+                "restingHeartRateBpm",
+                "runningZones"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "apply-profile": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "thresholdHeartRateBpm": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "coros": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "profile": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "thresholdHeartRateBpm",
+            "coros",
+            "profile"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "object",
+              "properties": {
+                "restingHeartRateBpm": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "runningZones": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                }
+              },
+              "required": [
+                "restingHeartRateBpm",
+                "runningZones"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
     "igpsport": {
       "status": {
         "input": {
@@ -28704,6 +30119,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -28965,6 +30381,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -32375,6 +33792,7 @@
                 "manual",
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -33562,6 +34980,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -34298,6 +35717,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -34583,7 +36003,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -34603,7 +36026,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -39792,6 +41222,7 @@
                 "manual",
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -40979,6 +42410,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -41715,6 +43147,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -42000,7 +43433,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -42020,7 +43456,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -45086,6 +46529,7 @@
                 "manual",
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -46273,6 +47717,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -47009,6 +48454,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -47294,7 +48740,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -47314,7 +48763,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -50106,6 +51562,7 @@
                 "manual",
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -51293,6 +52750,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -52029,6 +53487,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -52314,7 +53773,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -52334,7 +53796,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -55078,6 +56547,22 @@
                 "additionalProperties": false
               }
             },
+            "nightSources": {
+              "type": "object",
+              "properties": {
+                "restingHeartRateBpm": {
+                  "$ref": "#/$defs/__schema5"
+                },
+                "hrvMilliseconds": {
+                  "$ref": "#/$defs/__schema5"
+                }
+              },
+              "required": [
+                "restingHeartRateBpm",
+                "hrvMilliseconds"
+              ],
+              "additionalProperties": false
+            },
             "trainingLoadSessions": {
               "type": "array",
               "items": {
@@ -55125,7 +56610,7 @@
                         "maxItems": 5,
                         "type": "array",
                         "items": {
-                          "$ref": "#/$defs/__schema5"
+                          "$ref": "#/$defs/__schema7"
                         }
                       },
                       "activitiesWithZones": {
@@ -55160,6 +56645,7 @@
             "volume",
             "races",
             "nights",
+            "nightSources",
             "trainingLoadSessions",
             "heartRateZoneWeeks"
           ],
@@ -55346,6 +56832,39 @@
               "additionalProperties": false
             },
             "__schema5": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "$ref": "#/$defs/__schema6"
+                    },
+                    "leftOut": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema6"
+                      }
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "leftOut"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema6": {
+              "type": "string",
+              "enum": [
+                "garmin",
+                "coros"
+              ]
+            },
+            "__schema7": {
               "type": "number"
             }
           }
@@ -56942,6 +58461,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -61182,6 +62702,7 @@
                 "manual",
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -62369,6 +63890,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "coros",
                         "igpsport",
                         "manual",
                         "trainer"
@@ -63105,6 +64627,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "trainer"
                   ]
@@ -63390,7 +64913,10 @@
                 },
                 "provider": {
                   "type": "string",
-                  "const": "garmin"
+                  "enum": [
+                    "garmin",
+                    "coros"
+                  ]
                 },
                 "externalId": {
                   "type": "string",
@@ -63410,7 +64936,14 @@
                     "hrvMilliseconds",
                     "bodyBattery",
                     "steps",
-                    "stress"
+                    "stress",
+                    "recoveryPercent",
+                    "vo2max",
+                    "thresholdHeartRateBpm",
+                    "thresholdPaceSecondsPerKilometer",
+                    "trainingLoadAcute",
+                    "trainingLoadChronic",
+                    "trainingLoadRatioPercent"
                   ]
                 },
                 "localDate": {
@@ -71298,6 +72831,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "manual",
                     "trainer"
@@ -80310,6 +81844,7 @@
                   "enum": [
                     "garmin",
                     "apple-health",
+                    "coros",
                     "igpsport",
                     "manual",
                     "trainer"
@@ -80764,6 +82299,7 @@
               "enum": [
                 "garmin",
                 "apple-health",
+                "coros",
                 "igpsport",
                 "trainer"
               ]
@@ -81012,7 +82548,10 @@
             },
             "provider": {
               "type": "string",
-              "const": "garmin"
+              "enum": [
+                "garmin",
+                "coros"
+              ]
             },
             "externalId": {
               "type": "string",
@@ -81032,7 +82571,14 @@
                 "hrvMilliseconds",
                 "bodyBattery",
                 "steps",
-                "stress"
+                "stress",
+                "recoveryPercent",
+                "vo2max",
+                "thresholdHeartRateBpm",
+                "thresholdPaceSecondsPerKilometer",
+                "trainingLoadAcute",
+                "trainingLoadChronic",
+                "trainingLoadRatioPercent"
               ]
             },
             "localDate": {
@@ -82359,6 +83905,7 @@
           "manual",
           "garmin",
           "apple-health",
+          "coros",
           "igpsport",
           "trainer"
         ]
@@ -83560,6 +85107,7 @@
                 "calendar-header",
                 "inspector",
                 "workout-actions",
+                "workout-badge",
                 "dashboard",
                 "workspace",
                 "onboarding",
@@ -84263,7 +85811,14 @@
             "hrvMilliseconds",
             "bodyBattery",
             "steps",
-            "stress"
+            "stress",
+            "recoveryPercent",
+            "vo2max",
+            "thresholdHeartRateBpm",
+            "thresholdPaceSecondsPerKilometer",
+            "trainingLoadAcute",
+            "trainingLoadChronic",
+            "trainingLoadRatioPercent"
           ]
         },
         "period": {
@@ -85025,7 +86580,14 @@
             "hrvMilliseconds",
             "bodyBattery",
             "steps",
-            "stress"
+            "stress",
+            "recoveryPercent",
+            "vo2max",
+            "thresholdHeartRateBpm",
+            "thresholdPaceSecondsPerKilometer",
+            "trainingLoadAcute",
+            "trainingLoadChronic",
+            "trainingLoadRatioPercent"
           ]
         },
         "__schema26": {

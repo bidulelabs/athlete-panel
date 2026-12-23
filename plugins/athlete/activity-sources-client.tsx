@@ -25,6 +25,11 @@ const sources = [
     description: 'Apple Watch workouts and optional routes from Sync for Health on iPhone.',
   },
   {
+    id: 'coros',
+    path: '/coros',
+    description: 'Activities, resting heart rate, HRV and sleep from a COROS watch.',
+  },
+  {
     id: 'igpsport',
     path: '/igpsport',
     description:

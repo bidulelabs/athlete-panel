@@ -222,6 +222,26 @@ for (const theme of ['dark', 'light']) {
   });
 }
 
+test('Health shows one watch at a time when Garmin and COROS both measured', async ({ page }) => {
+  const { state } = await preview(page);
+  const coros = (id: number, date: string, value: number) => ({
+    ...health(id, date, 'sleepDurationSeconds', value),
+    provider: 'coros' as const,
+  });
+  state.health.push(coros(3000, '2026-11-01', 5 * 3600), coros(3001, '2026-11-02', 6 * 3600));
+  await navigate(page, 'Health', true);
+  const watch = page.getByLabel('Watch', { exact: true });
+  await expect(watch.locator('option')).toHaveText(['Garmin', 'COROS']);
+  await expect(watch).toHaveValue('garmin');
+  await expect(page.locator('.health-hero-value')).toHaveText('7h 29m');
+  await expect(page.locator('.health-hero-label')).toHaveText('26 of 30 nights recorded');
+  await watch.selectOption('coros');
+  await expect(page.locator('.health-hero-value')).toHaveText('5h 30m');
+  await expect(page.locator('.health-hero-label')).toHaveText('2 of 30 nights recorded');
+  await expect(page.locator('.health-metric > strong').first()).toHaveText('—');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('Health points to Charts for resting heart rate and HRV when Charts is enabled', async ({
   page,
 }) => {

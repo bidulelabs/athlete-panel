@@ -16,13 +16,14 @@ import { validSportSelection, isRest } from './sports';
 
 export const sportSchema = z.string().min(1).max(100);
 export type Sport = z.infer<typeof sportSchema>;
-export const importProviderSchema = z.enum(['garmin', 'apple-health', 'igpsport']);
+export const importProviderSchema = z.enum(['garmin', 'apple-health', 'coros', 'igpsport']);
 export type ImportProvider = z.infer<typeof importProviderSchema>;
 export const activityProviderSchema = z.enum([...importProviderSchema.options, 'trainer']);
 export type ActivityProvider = z.infer<typeof activityProviderSchema>;
 const activityProviderLabels: Record<ActivityProvider, string> = {
   garmin: 'Garmin',
   'apple-health': 'Apple Health',
+  coros: 'COROS',
   igpsport: 'iGPSPORT',
   trainer: 'Trainer',
 };
@@ -1532,11 +1533,20 @@ export const healthMetricSchema = z.enum([
   'bodyBattery',
   'steps',
   'stress',
+  'recoveryPercent',
+  'vo2max',
+  'thresholdHeartRateBpm',
+  'thresholdPaceSecondsPerKilometer',
+  'trainingLoadAcute',
+  'trainingLoadChronic',
+  'trainingLoadRatioPercent',
 ]);
+export const healthProviderSchema = z.enum(['garmin', 'coros']);
+export type HealthProvider = z.infer<typeof healthProviderSchema>;
 export const healthRecordSchema = z
   .object({
     ...base,
-    provider: z.literal('garmin'),
+    provider: healthProviderSchema,
     externalId: z.string().min(1).max(512),
     metric: healthMetricSchema,
     localDate: dateSchema,

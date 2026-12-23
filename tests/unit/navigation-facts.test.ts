@@ -114,6 +114,20 @@ describe('fact under Health', () => {
     expect(lastNightFact([sleep('2030-01-10', 26400)], '2030-01-10')).toBe('Last night 7h 20m');
   });
 
+  it('names the watch once two of them recorded sleep, the usual one first', () => {
+    const coros = (date: string, value: number) => ({
+      ...sleep(date, value),
+      provider: 'coros' as const,
+    });
+    const garmin = sleep('2030-01-10', 26400);
+    const both = [coros('2030-01-10', 21600), garmin];
+    expect(lastNightFact(both, '2030-01-10')).toBe('Last night 7h 20m (Garmin)');
+    expect(lastNightFact([...both].reverse(), '2030-01-10')).toBe('Last night 7h 20m (Garmin)');
+    expect(
+      lastNightFact([sleep('2030-01-09', 26400), coros('2030-01-10', 21600)], '2030-01-10'),
+    ).toBe('Last night 6h (COROS)');
+  });
+
   it('says nothing for another night or an unrecorded one', () => {
     expect(lastNightFact([sleep('2030-01-09', 26400)], '2030-01-10')).toBeNull();
     expect(lastNightFact([sleep('2030-01-10', null)], '2030-01-10')).toBeNull();

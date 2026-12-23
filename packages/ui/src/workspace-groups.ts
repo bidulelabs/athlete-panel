@@ -6,7 +6,7 @@ export interface NavigationPage {
 }
 
 /** Import pages live under Settings and return there, wherever they are listed. */
-export const importPagePaths = ['/garmin', '/apple-health', '/igpsport'];
+export const importPagePaths = ['/garmin', '/apple-health', '/coros', '/igpsport'];
 
 const destinations = [
   { title: 'Calendar', icon: 'calendar', paths: ['/calendar', '/activities'] },

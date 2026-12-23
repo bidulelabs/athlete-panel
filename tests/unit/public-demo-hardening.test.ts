@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { operationContract } from '@athlete-panel/contracts';
+import { operationContract, operationContracts } from '@athlete-panel/contracts';
 import {
   PUBLIC_DEMO_MUTATION_BUDGET,
   requireDemoOperationAllowed,
@@ -148,6 +148,15 @@ describe('public demo restricted & read-only operations', () => {
     'apple-health/issue-token',
     'apple-health/disconnect',
     'apple-health/set-source',
+    'coros/configure',
+    'coros/sync',
+    'coros/pause',
+    'coros/disconnect',
+    'coros/sleep-authorize',
+    'coros/sleep-disconnect',
+    'coros/push-workouts',
+    'coros/workout-settings',
+    'coros/apply-profile',
     'igpsport/connect',
     'igpsport/sync',
     'igpsport/pause',
@@ -162,6 +171,15 @@ describe('public demo restricted & read-only operations', () => {
       const [plugin, operation] = key.split('/');
       expect(operationContract(plugin!, operation!), key).toBeDefined();
     }
+  });
+
+  it('restricts every COROS operation that is not read-only, and FIT uploads', () => {
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+    for (const [operation, contract] of Object.entries(operationContracts.coros))
+      expect(restrictedDemoOperations.has(`coros/${operation}`), operation).toBe(
+        !('readOnly' in contract && contract.readOnly),
+      );
+    expect(() => requireDemoUploadAllowed('coros', 'fit')).toThrow(/public demo/);
   });
 
   it('refuses recording uploads that would expose a visitor on the shared demo', () => {

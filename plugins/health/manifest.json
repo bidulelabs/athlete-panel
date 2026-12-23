@@ -2,10 +2,10 @@
   "id": "health",
   "name": "Health history",
   "description": "Sleep, steps, stress and Body Battery by day",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "hostApi": "^1.10.0",
   "dependencies": {
-    "activity-records": "^2.0.0"
+    "activity-records": "^2.15.0"
   },
   "required": false,
   "routes": [

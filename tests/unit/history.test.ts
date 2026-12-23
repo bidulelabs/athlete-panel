@@ -227,6 +227,28 @@ it('hides the elevation gain of a completion performed outside the granted dates
   expect(record('2024-01-10').data).toMatchObject({ actualElevationGainMeters: 600 });
   expect(record('2023-12-10').data).not.toHaveProperty('actualElevationGainMeters');
 });
+it.each(['garmin', 'coros'])(
+  'hides what a %s recording measured from a grant without activities',
+  (completionSource) => {
+    const read = (categories: HistoryScope['categories']) =>
+      sanitizeHistoryRecord(
+        historicalRecord('workouts', 'w', '2024-01-10', {
+          performedDate: '2024-01-10',
+          completionStatus: 'completed',
+          completionSource,
+          activityId: 'a',
+          actualDurationSeconds: 100,
+          actualDistanceMeters: 1000,
+        }),
+        { ...scope, categories },
+      ).data;
+    const measured = { activityId: 'a', actualDurationSeconds: 100, actualDistanceMeters: 1000 };
+    expect(read(['training', 'activities'])).toMatchObject(measured);
+    const hidden = read(['training']);
+    expect(hidden).toMatchObject({ completionStatus: 'completed', completionSource });
+    for (const field of Object.keys(measured)) expect(hidden).not.toHaveProperty(field);
+  },
+);
 it('allows 1500 agent commands while manual commands remain capped at 200', () => {
   const commands = Array.from({ length: 1500 }, () => ({
     action: 'plan.create',

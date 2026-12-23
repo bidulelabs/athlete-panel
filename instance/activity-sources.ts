@@ -36,6 +36,13 @@ async function readAppleHealth(tx?: Transaction) {
   return readAppleHealthConnection(tx);
 }
 
+async function corosConnected(sql: Transaction | ReturnType<typeof connection> = connection()) {
+  if (!isDeployedPluginEnabled('coros')) return false;
+  const [row] = await sql<{ connected: boolean }[]>`
+    select exists(select 1 from host.settings where key='coros') as connected`;
+  return row?.connected ?? false;
+}
+
 async function readIgpsport(tx?: Transaction) {
   if (!isDeployedPluginEnabled('igpsport')) return null;
   const { readIgpsportConnection } = await import('../plugins/igpsport/public/server');
@@ -46,14 +53,16 @@ export async function readActivitySources(
   garminConnected: boolean,
   tx?: Transaction,
 ): Promise<ActivitySources> {
-  const [saved, appleHealth, igpsport] = await Promise.all([
+  const [saved, appleHealth, coros, igpsport] = await Promise.all([
     savedSourceChoices(tx),
     readAppleHealth(tx),
+    corosConnected(tx),
     readIgpsport(tx),
   ]);
   const selected = new Set(saved);
   if (garminConnected) selected.add('garmin');
   if (appleHealth?.connected) selected.add('apple-health');
+  if (coros) selected.add('coros');
   if (igpsport?.connected) selected.add('igpsport');
   return {
     selected: importProviderSchema.options.filter(

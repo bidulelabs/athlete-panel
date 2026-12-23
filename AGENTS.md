@@ -12,6 +12,7 @@ For UI work, read [product context](PRODUCT.md) and the [design system](DESIGN.m
 - Feature code belongs in plugins. Public runtime schemas/types belong in `packages/contracts`; host services contain no training rules. Plugins are trusted code, not sandboxes.
 - Keep client entry points free of server imports/secrets. Use domain services for training edits; no agent SQL workflow.
 - Garmin is Personal API import only. Use synthetic fixtures for routine tests; never production credentials/data by default.
+- For every new Agent Workspace permission, enable it by default on new **Full coaching** approvals when available, including after profile selection and reset. Respect plugin, demo, date and owner selection limits. Preserve opt-outs, existing grants, narrower presets and owner confirmation. Update the [preset](packages/contracts/src/coaching-access.ts), approval summary, receipt and [permission tests](tests/unit/coaching-access.test.ts). See [Full coaching defaults](docs/features/adaptive-coaching.md#intended-behavior).
 - Coordinate changes to manifests, contracts, registry and migrations with the integration owner. Do not rewrite applied migrations.
 
 ## Documentation and verification

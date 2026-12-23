@@ -22,6 +22,8 @@ export const injuryActions = {
   resolve: 'Mark resolved',
   delete: 'Delete injuries',
 };
+// Every available permission starts on for a new Full coaching approval.
+// Only the approved scope authorizes access, including for older connections.
 export function recommendedPermissions(
   profile: AssistantProfile,
   publicDemo = false,
@@ -50,6 +52,7 @@ export function recommendedPermissions(
     historyNotes: full,
     planningNotes: full,
     workoutFiles: full && !publicDemo,
+    manageFiles: full && !publicDemo,
     includeRaceLessons: full,
     allowNutritionChanges: full,
     allowRaceScenarios: full,
@@ -116,7 +119,7 @@ export function assistantAccess({
   today,
   injuries,
   sharedFiles,
-  manageFiles,
+  manageFiles = r.manageFiles,
   logOnly,
   races,
 }: AccessOptions): Extract<GrantScope, { version: 2 }> {

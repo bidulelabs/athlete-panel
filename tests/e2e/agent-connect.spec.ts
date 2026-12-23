@@ -220,21 +220,50 @@ for (const theme of ['light', 'dark']) {
         await page.getByText('Training and workout permissions', { exact: true }).click();
         const files = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
         await expect(files).toBeChecked();
-        await page.getByRole('button', { name: 'Choose library files' }).click();
-        const picker = page.getByRole('dialog', { name: 'File library' });
-        await picker.getByLabel('Search files').fill(image.name);
-        await picker
-          .locator('.file-item')
-          .filter({ hasText: image.name })
-          .first()
-          .getByRole('button', { name: 'Attach' })
-          .click();
         const manage = page.getByRole('checkbox', { name: 'Allow management of selected files' });
+        const summary = page.getByRole('region', { name: 'Access summary' });
+        const management =
+          'Can propose replacement, detaching and deletion of unused selected files.';
+        const selectImage = async () => {
+          await page.getByRole('button', { name: 'Choose library files' }).click();
+          const picker = page.getByRole('dialog', { name: 'File library' });
+          await picker.getByLabel('Search files').fill(image.name);
+          await picker
+            .locator('.file-item')
+            .filter({ hasText: image.name })
+            .first()
+            .getByRole('button', { name: 'Attach' })
+            .click();
+        };
+        await expect(manage).toHaveCount(0);
+        await expect(summary).not.toContainText(management);
+        await selectImage();
+        await expect(manage).toBeChecked();
+        await expect(summary).toContainText(management);
+        await manage.uncheck();
+        await expect(summary).not.toContainText(management);
+        await page.getByRole('button', { name: 'Remove ' + image.name, exact: true }).click();
+        await expect(manage).toHaveCount(0);
+        await selectImage();
+        await expect(manage).not.toBeChecked();
+        await page.getByRole('radio', { name: /^Plan/ }).check();
+        await expect(files).not.toBeChecked();
+        await files.check();
+        await selectImage();
         await expect(manage).not.toBeChecked();
         await manage.check();
-        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-          '1 library',
-        );
+        await page.getByRole('button', { name: 'Remove ' + image.name, exact: true }).click();
+        await selectImage();
+        await expect(manage).not.toBeChecked();
+        await page.getByRole('radio', { name: /^Full coaching/ }).check();
+        await selectImage();
+        await expect(manage).toBeChecked();
+        await manage.uncheck();
+        await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+        await expect(summary).toContainText('No library files shared.');
+        await selectImage();
+        await expect(manage).toBeChecked();
+        await expect(summary).toContainText('1 library');
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
         await expect(
           page.getByText(

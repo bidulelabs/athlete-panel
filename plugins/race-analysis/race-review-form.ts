@@ -1,4 +1,4 @@
-import type { RaceReview } from '@athlete-panel/contracts';
+import { resultFields, type RaceReview } from '@athlete-panel/contracts';
 import { cutoffFromForm } from './race-plan-form';
 import { reachableStations, type PlannedRace } from './race-review';
 
@@ -16,6 +16,9 @@ export type ResultValues = Pick<
   | 'finishedAt'
   | 'stations'
   | 'fueling'
+  | keyof typeof resultFields
+  | 'perceivedEffort'
+  | 'satisfaction'
   | 'explanation'
 >;
 export type RaceReviewValues = Partial<ResultValues>;
@@ -27,6 +30,15 @@ const scalarFields = [
   'outcomeStationId',
   'startedAt',
   'finishedAt',
+  'officialSeconds',
+  'overallRank',
+  'categoryRank',
+  'overallFieldSize',
+  'categoryFieldSize',
+  'partialDistanceMeters',
+  'resultsUrl',
+  'perceivedEffort',
+  'satisfaction',
   'explanation',
 ] as const;
 const outcomesWithStation: Array<Outcome | null> = ['stoppedAtStation', 'missedCutoff'];
@@ -39,13 +51,31 @@ export function resultFromForm(
   form: FormData,
   planned: PlannedRace | null,
   chosenActivity: (id: string) => RaceReview['activity'],
+  metersPerUnit = 1000,
 ): ResultValues {
   const outcome = (String(form.get('outcome')) || null) as Outcome | null;
   const arrivalDays = form.getAll('stationArrivalDay');
   const arrivalTimes = form.getAll('stationArrivalTime');
   const stopMinutes = form.getAll('stopMinutes');
   const taken = form.getAll('takenServings');
+  const rawTime = String(form.get('officialSeconds') ?? '').trim();
+  const parts = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(rawTime);
+  const number = (field: string) => typedNumber(form.get(field) ?? undefined);
+  const partial = number('partialDistanceMeters');
   return {
+    officialSeconds: !rawTime
+      ? null
+      : parts
+        ? Number(parts[1]) * 3600 + Number(parts[2]) * 60 + Number(parts[3])
+        : NaN,
+    overallRank: number('overallRank'),
+    categoryRank: number('categoryRank'),
+    overallFieldSize: number('overallFieldSize'),
+    categoryFieldSize: number('categoryFieldSize'),
+    satisfaction: number('satisfaction'),
+    perceivedEffort: number('perceivedEffort'),
+    partialDistanceMeters: partial == null ? null : partial * metersPerUnit,
+    resultsUrl: String(form.get('resultsUrl') ?? '').trim() || null,
     activity: chosenActivity(String(form.get('activity'))),
     outcome,
     outcomeStationId: outcomesWithStation.includes(outcome)
@@ -97,7 +127,19 @@ export function changedResult(
 ): ResultChange {
   const values: RaceReviewValues = {};
   for (const field of scalarFields) {
-    if (sameValue(edited[field], opened[field]) || sameValue(edited[field], saved[field])) continue;
+    // Converting display units back to metres can introduce floating-point noise.
+    if (
+      field === 'partialDistanceMeters' &&
+      edited[field] != null &&
+      opened[field] != null &&
+      Math.abs(edited[field] - opened[field]) < 1e-8
+    )
+      continue;
+    if (
+      sameValue(edited[field] ?? null, opened[field] ?? null) ||
+      sameValue(edited[field] ?? null, saved[field] ?? null)
+    )
+      continue;
     if (!sameValue(saved[field], opened[field]))
       return { conflict: 'The result changed in another tab.' };
     (values as Record<string, unknown>)[field] = edited[field];

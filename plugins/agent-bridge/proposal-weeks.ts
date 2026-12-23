@@ -37,6 +37,11 @@ export function withPlanScheduleDates(changes: ProposalDetails['changes']) {
 
 export function recordDates(change: ReviewEntityChange): ReviewDates {
   if (change.scheduledDates) return change.scheduledDates;
+  if (change.entity === 'raceReview')
+    return {
+      before: change.before && 'raceDate' in change.before ? change.before.raceDate : null,
+      after: change.after && 'raceDate' in change.after ? change.after.raceDate : null,
+    };
   if (change.entity === 'event' || change.entity === 'raceLink')
     return {
       before: change.before && 'date' in change.before ? change.before.date : null,

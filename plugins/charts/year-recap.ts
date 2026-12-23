@@ -194,7 +194,7 @@ export function chartsYearRecap(
       .map(({ id, date, title }) => {
         const review = state.raceReviews.find((r) => r.eventId === id && r.raceDate === date);
         const finishedActivity = raceStatus(review) === 'finished' ? review?.activity : null;
-        const elapsed = reviewedRaceSeconds(review);
+        const elapsed = review?.officialSeconds ?? reviewedRaceSeconds(review);
         return {
           id,
           date,
@@ -202,6 +202,7 @@ export function chartsYearRecap(
           result:
             finishedActivity || elapsed !== null
               ? {
+                  ...(review?.officialSeconds ? { official: true as const } : {}),
                   durationSeconds: elapsed ?? finishedActivity?.durationSeconds ?? null,
                   distanceMeters: finishedActivity?.distanceMeters ?? null,
                   elevationMeters: finishedActivity?.elevationGainMeters ?? null,

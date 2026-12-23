@@ -13,6 +13,12 @@ import {
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
 const selector = (page: Page) => page.getByRole('combobox', { name: 'Race', exact: true });
+async function openCourseAfterSwitch(page: Page, raceId: string) {
+  await expect(selector(page)).toHaveValue(raceId);
+  await expect(tab(page, 'Overview')).toHaveAttribute('aria-selected', 'true');
+  await tab(page, 'Course').click();
+}
+
 const capture = (page: Page, name: string) =>
   page.screenshot({
     path: `.runtime/browser/races-${name}-${test.info().project.name}.png`,
@@ -85,6 +91,7 @@ for (const theme of ['light', 'dark']) {
     await button(page, 'Discard changes').click();
     await expect(button(page, '4 Rocky')).toHaveAttribute('aria-pressed', 'true');
     await selector(page).selectOption(other);
+    await openCourseAfterSwitch(page, other);
     await expect(button(page, 'Upload GPX')).toBeVisible();
   });
 
@@ -211,8 +218,10 @@ test('one race switch confirms both drafts and discards them only on approval', 
   await expect(button(page, '4 Rocky')).toHaveAttribute('aria-pressed', 'true');
   await selector(page).selectOption(other);
   await button(page, 'Discard changes').click();
+  await openCourseAfterSwitch(page, other);
   await expect(button(page, 'Upload GPX')).toBeVisible();
   await selector(page).selectOption(id);
+  await openCourseAfterSwitch(page, id);
   await expect(button(page, '4 Rocky')).toHaveAttribute('aria-pressed', 'false');
   await tab(page, 'Preparation').click();
   await expect(target).toHaveValue('');

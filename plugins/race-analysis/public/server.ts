@@ -6,6 +6,7 @@ import { readAsset, readCourse, readReferences } from '../repository';
 import { scenarioReviewOutcome } from '../scenario-review';
 import { sectionsFromEnds } from '../section-layout';
 
+export { readAgentOverview } from '../agent-overview';
 export { scenarioBasedOn } from '../scenarios';
 
 export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
@@ -95,5 +96,6 @@ export async function readRaceScenarioOutcomes(
 export { recordingGpx } from '../parse';
 export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
 
+export { simulateRaceResult } from '../agent-results';
 export { readRaceHistory } from '../race-history';
 export { agentMatches, simulateRaceLinks, storeRecordedRoutes } from '../race-links';

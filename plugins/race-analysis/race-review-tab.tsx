@@ -17,6 +17,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import {
+  emptyRaceReviewFields,
   activityProviderLabel,
   coveragePageSchema,
   workspaceEnvelopeSchema,
@@ -27,6 +28,7 @@ import {
 } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
 import { ResultDialog } from './race-review-dialog';
+import { WatchSummary, watchDifferenceText } from './result-fields';
 import { withAnalysisReload } from './use-analysis';
 import { RaceLessons } from './race-review-lessons';
 import { ReviewComparisonView } from './race-review-comparison-view';
@@ -218,8 +220,12 @@ function StartPanel({
         </p>
       )}
       <ErrorMessage error={action.error} />
-      <Button type="submit" disabled={action.busy || (!!matchedId && activities.state === null)}>
-        {action.busy ? 'Starting…' : planned ? 'Start the review' : 'Record result only'}
+      <Button
+        type="submit"
+        variant="outline"
+        disabled={action.busy || (!!matchedId && activities.state === null)}
+      >
+        {action.busy ? 'Starting…' : 'Start the review'}
       </Button>
       {planned && (
         <p className="race-hint">
@@ -231,6 +237,8 @@ function StartPanel({
 }
 
 export function RaceReviewTab({
+  record,
+  onRecordChange,
   race,
   course,
   sections,
@@ -244,6 +252,8 @@ export function RaceReviewTab({
 }: Pick<PluginPageProps, 'data' | 'request' | 'refresh'> &
   Pick<RaceAnalysis, 'race' | 'course' | 'sections' | 'estimate' | 'revision'> & {
     reloadAnalysis: () => Promise<unknown>;
+    record: boolean;
+    onRecordChange: (v: boolean) => void;
     onOpenTab: (tab: 'preparation') => void;
   }) {
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
@@ -253,14 +263,24 @@ export function RaceReviewTab({
   const activities = useRaceDayRead(raceDate, link?.activityId ?? null);
   const [editing, setEditing] = useState<false | 'result' | 'activity'>(false);
   const currentCourseId = course?.id ?? null;
+  const needsPlanReview = !review && racePlan && writtenForEarlierCourse(racePlan, currentCourseId);
+  const close = () => {
+    setEditing(false);
+    onRecordChange(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('record')) {
+      url.searchParams.delete('record');
+      window.history.replaceState(window.history.state, '', url);
+    }
+  };
   const header = (
     <PageHeader
       title="Review"
       description={dateLabel(raceDate, longDate)}
       actions={
-        review && (
-          <Button variant="outline" onClick={() => setEditing('result')}>
-            Edit result
+        !needsPlanReview && (
+          <Button variant={review ? 'outline' : 'default'} onClick={() => onRecordChange(true)}>
+            {review ? 'Edit result' : 'Record result'}
           </Button>
         )
       }
@@ -286,27 +306,19 @@ export function RaceReviewTab({
         )
       : null;
   const send = (command: CommandInput) => mutate(request, [command]);
-  const start = async (planned: PlannedRace | null, activity: RaceReview['activity']) => {
+  const start = async (command: CommandInput) => {
+    if (command.action !== 'raceReview.create') throw new Error('Expected a new review.');
     try {
       return await request('race-analysis', 'review-start', {
         expectedRevision: revision,
         idempotencyKey: crypto.randomUUID(),
-        command: {
-          action: 'raceReview.create',
-          values: {
-            id: crypto.randomUUID(),
-            eventId: race.id,
-            raceDate: race.date,
-            planned,
-            activity,
-          },
-        },
+        command,
       });
     } catch (error) {
       throw withAnalysisReload(error, reloadAnalysis);
     }
   };
-  if (!review && racePlan && writtenForEarlierCourse(racePlan, currentCourseId))
+  if (needsPlanReview)
     return message(
       racePlan.writtenFor.courseId
         ? 'Plan written for an earlier course'
@@ -314,32 +326,90 @@ export function RaceReviewTab({
       'Check the plan in Preparation and choose Mark as reviewed before starting the race review.',
       <Button onClick={() => onOpenTab('preparation')}>Open Preparation</Button>,
     );
+  const dialog = (record || editing) && (review || !link?.activityId || activities.state) && (
+    <ResultDialog
+      analysisRevision={revision}
+      creating={!review}
+      review={
+        review ?? {
+          ...emptyRaceReviewFields,
+          id: crypto.randomUUID(),
+          revision: 1,
+          eventId: race.id,
+          raceDate,
+          timezone: data.profile?.timezone ?? 'UTC',
+          planned: freeze(),
+          activity:
+            activities.state?.activities
+              .filter((a) => a.id === link?.activityId)
+              .map(reviewActivity)[0] ?? null,
+        }
+      }
+      activities={activities.state?.activities ?? []}
+      units={data.profile?.units ?? 'metric'}
+      refresh={refresh}
+      linkingActivity={editing === 'activity'}
+      onSave={review ? send : start}
+      onClose={close}
+    />
+  );
   if (!review)
     return (
       <div className="race-analysis">
         {header}
+        {dialog}
         <StartPanel
           matchedId={link?.activityId}
           race={race}
           planned={freeze()}
           courseName={course?.filename}
           activities={activities}
-          onStart={(activity) => start(freeze(), activity)}
+          onStart={(activity) =>
+            start({
+              action: 'raceReview.create',
+              values: {
+                id: crypto.randomUUID(),
+                eventId: race.id,
+                raceDate,
+                planned: freeze(),
+                activity,
+              },
+            })
+          }
         />
       </div>
     );
   const linkedActivity = activities.state?.activities.find(
     (activity) => activity.id === review.activity?.id,
   );
+  const currentWatch = activities.state?.activities.find(
+    (activity) => activity.id === link?.activityId,
+  );
   const provider = linkedActivity ? activityProviderLabel(linkedActivity.provider) : null;
   return (
     <div className="race-analysis">
       {header}
+      {dialog}
       {link && link.activityId !== (review.activity?.id ?? null) && (
-        <p role="status">
-          The current race recording differs from this saved review. Edit the result to change the
-          review’s watch activity.
-        </p>
+        <div role="status">
+          <p>
+            The current race recording differs from this saved review. Edit the result to change the
+            review’s watch activity.
+          </p>
+          {currentWatch && (
+            <WatchSummary
+              watch={reviewActivity(currentWatch)}
+              review={review}
+              units={data.profile?.units ?? 'metric'}
+            />
+          )}
+          {currentWatch?.durationSeconds != null && review.officialSeconds != null && (
+            <p>
+              Current watch vs official ·{' '}
+              {watchDifferenceText(currentWatch.durationSeconds - review.officialSeconds)}
+            </p>
+          )}
+        </div>
       )}
       <ReviewComparisonView
         review={review}
@@ -377,17 +447,6 @@ export function RaceReviewTab({
         }
       />
       <RaceLessons review={review} refresh={refresh} onSave={send} />
-      {editing && (
-        <ResultDialog
-          review={review}
-          activities={activities.state?.activities ?? []}
-          units={data.profile?.units ?? 'metric'}
-          refresh={refresh}
-          linkingActivity={editing === 'activity'}
-          onSave={send}
-          onClose={() => setEditing(false)}
-        />
-      )}
     </div>
   );
 }

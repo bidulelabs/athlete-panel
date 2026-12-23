@@ -2482,3 +2482,66 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+.race-result-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.race-result-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.race-result-form summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 12px 0;
+  min-height: 44px;
+}
+.race-result-form details {
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.race-result-form .race-outcomes {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 4px 12px;
+}
+.race-outcomes input {
+  accent-color: var(--accent);
+}
+.race-outcomes label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.race-watch-summary {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.race-watch-summary span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.race-result-form [hidden] {
+  display: none;
+}
+.race-result-form [aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.race-finish-fields > details {
+  margin-top: 12px;
+}
+@media (max-width: 600px) {
+  .race-outcomes label {
+    min-height: 44px;
+  }
+  .race-result-form .race-outcomes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

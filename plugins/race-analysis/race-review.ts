@@ -6,7 +6,7 @@ import type {
   RacePlan,
   RaceReview,
 } from '@athlete-panel/contracts';
-import { addDays, localDate } from '@athlete-panel/ui';
+import { addDays, localDate } from '@athlete-panel/ui/calendar-dates';
 import { adjustedEstimate, stationArrivals } from './race-day';
 import { plannedItems } from './rehearsal';
 
@@ -14,6 +14,7 @@ export type PlannedRace = NonNullable<RaceReview['planned']>;
 
 export const outcomeLabels = {
   finished: 'Finished',
+  didNotFinish: 'Did not finish (DNF)',
   stoppedAtStation: 'Stopped at a station',
   missedCutoff: 'Missed a cutoff',
   didNotStart: 'Did not start',
@@ -101,6 +102,32 @@ export function freezePlan(
     fueling: plannedItems(plan.nutrition.schedule, products, planned?.seconds ?? null).map(
       (item) => ({ id: crypto.randomUUID(), ...item }),
     ),
+  };
+}
+
+// A refreshed estimate changes arrival times and planned servings. Preserve the
+// draft's local line IDs only while the same stations and products are in use.
+export function refreshedDraftPlan(opened: PlannedRace | null, current: PlannedRace | null) {
+  if (!opened || !current) return opened === current ? null : undefined;
+  if (
+    opened.planRevision !== current.planRevision ||
+    opened.courseId !== current.courseId ||
+    opened.stations.length !== current.stations.length ||
+    opened.stations.some((s, i) => s.id !== current.stations[i]?.id) ||
+    opened.fueling.length !== current.fueling.length ||
+    opened.fueling.some((line, i) => {
+      const next = current.fueling[i];
+      return (
+        line.productName !== next?.productName ||
+        line.carbohydrateGrams !== next.carbohydrateGrams ||
+        line.fluidMillilitres !== next.fluidMillilitres
+      );
+    })
+  )
+    return undefined;
+  return {
+    ...current,
+    fueling: current.fueling.map((line, i) => ({ ...line, id: opened.fueling[i]!.id })),
   };
 }
 

@@ -136,6 +136,8 @@ for (const theme of ['light', 'dark']) {
       const approval = page.getByRole('region', { name: 'Access summary' });
       await expect(approval).toContainText('Full coaching');
       await expect(approval).not.toContainText('Past race matching');
+      await expect(approval).not.toContainText('Can search and download');
+      await expect(page.getByLabel('Read the full file library')).toHaveCount(0);
       await expect(page.getByText('Match past races', { exact: true })).toHaveCount(0);
       await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
       await expect(
@@ -143,6 +145,10 @@ for (const theme of ['light', 'dark']) {
       ).toBeVisible();
       expect(await command.done).toBe(0);
       expect(command.output()).not.toContain('Use race-matches');
+      expect(command.output()).not.toContain('Use file-library');
+      const denied = agent.invoke('file-library');
+      expect(await denied.done).toBe(1);
+      expect(denied.output()).toContain('private planning');
       await agent.propose('Demo ride');
       await agent.propose('Alternative ride');
       await page.goto('/agent');

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { it, expect } from 'vitest';
 import {
   emptyRaceReviewFields,
+  describeAgentAccess,
+  grantScopeSchema,
   eventSchema,
   raceReviewSchema,
   raceHistoryFromSearch,
@@ -9,11 +11,40 @@ import {
   type RaceReview,
   type RaceHistoryRow,
 } from '@athlete-panel/contracts';
+import { raceOverview } from '../../plugins/race-analysis/overview-model';
 import { projectRaces, raceHistoryPage } from '../../plugins/race-analysis/race-history';
 import { asMeters, clockText } from '../../plugins/race-analysis/history-filters';
 import { reviewedRaceSeconds } from '../../plugins/training/race-result';
 
 const access = { raceHistory: true, raceResults: true, activities: true, manual: true } as const;
+it.each([false, true])(
+  'describes result drafts consistently alongside matching access %s',
+  (matching) => {
+    const dates = { from: '2025-01-01', to: '2025-12-31' };
+    const grant = grantScopeSchema.parse({
+      version: 2,
+      planning: null,
+      history: {
+        ...dates,
+        weekStartsOn: 1,
+        includeNotes: false,
+        categories: matching ? ['activities'] : [],
+        ...(matching && { raceMatching: { raceIds: 'all', propose: true, importRoutes: false } }),
+        raceHistory: {
+          ...dates,
+          read: true,
+          raceIds: 'all',
+          raceResults: { read: true, structured: true, propose: true },
+        },
+      },
+    });
+    const description = describeAgentAccess(grant).join(' ');
+    expect(description).toContain('Result proposals allowed');
+    expect(description).not.toMatch(
+      /Only race recording proposals|Proposal submission is not permitted/,
+    );
+  },
+);
 function fixture() {
   const events = ['2024-12-31', '2025-01-01', '2025-01-02', '2025-01-03', '2025-01-04'].map(
     (date, i) =>
@@ -54,6 +85,46 @@ function fixture() {
   return { events, reviews, links: [], workouts: [] };
 }
 const rows = () => projectRaces(fixture(), [], access);
+it('moves from preparation to race day to past without inferring an outcome from a recording', () => {
+  const facts = fixture();
+  const race = facts.events[0]!;
+  facts.reviews[0]!.outcome = null;
+  const history = raceHistoryPage(projectRaces(facts, [], access), {}, access);
+  expect(raceOverview({ race, today: '2024-12-30' }).state).toBe('upcoming');
+  const day = raceOverview({ race, today: race.date, history });
+  expect(day.state).toBe('raceDay');
+  expect(day.actions.map((a) => a.label)).toEqual(['Record result', 'Find activity']);
+  expect(raceOverview({ race, today: '2025-01-01', history }).state).toBe('past');
+  history.rows.find((r) => r.id === race.id)!.status = 'finished';
+  expect(raceOverview({ race, today: race.date, history }).state).toBe('reviewed');
+  const conflict = raceOverview({ race, today: race.date, history, conflict: true });
+  expect(conflict.actions.map((a) => a.label)).toEqual(['Check saved review']);
+  expect(conflict.result).toBeUndefined();
+});
+
+it('compares only a pre-start elapsed forecast to an official or elapsed finish', () => {
+  const facts = fixture();
+  const race = facts.events[0]!;
+  facts.reviews[0]!.officialSeconds = 3590;
+  const rights = { ...access, structured: true };
+  const history = raceHistoryPage(projectRaces(facts, [], rights), {}, rights);
+  const row = history.rows.find((r) => r.id === race.id)!;
+  const result = () => raceOverview({ race, today: race.date, history }).result;
+  row.result!.snapshot = 'beforeStart';
+  row.result!.forecastSeconds = 3605;
+  expect(result()).toMatchObject({ forecastDifferenceSeconds: -15, watchDifferenceSeconds: 10 });
+  for (const timeSource of ['watch', 'manual'] as const) {
+    row.timeSource = timeSource;
+    expect(result()?.forecastDifferenceSeconds).toBeUndefined();
+  }
+  row.timeSource = 'owner';
+  expect(result()?.forecastDifferenceSeconds).toBe(-15);
+  for (const snapshot of ['afterStart', 'unknown', null] as const) {
+    row.result!.snapshot = snapshot;
+    expect(result()?.forecastDifferenceSeconds).toBeUndefined();
+  }
+});
+
 it('counts results and unique recordings across pages, including partial DNFs and zero ascent', () => {
   const all = rows();
   const { totals, pages, rows: page } = raceHistoryPage(all, { limit: 2 }, access);
@@ -176,4 +247,31 @@ it('does not turn a redacted recording into a missing one or count it in coverag
       raceIds: 'all',
     }).success,
   ).toBe(false);
+});
+
+it('separates official results from recorded pace and includes partial DNF distance without a watch', () => {
+  const facts = fixture();
+  const first = facts.reviews[0]!;
+  first.officialSeconds = 6128;
+  first.activity!.durationSeconds = 6252;
+  const partial = facts.reviews[2]!;
+  partial.outcome = 'didNotFinish';
+  partial.activity = null;
+  partial.partialDistanceMeters = 0;
+  const allowed = { ...access, structured: true };
+  const rows = projectRaces(facts, [], allowed);
+  expect(rows[0]).toMatchObject({
+    timeSource: 'official',
+    timeSeconds: 6128,
+    paceSecondsPerKm: 625.2,
+    result: { watch: { durationSeconds: 6252, differenceSeconds: 124 } },
+  });
+  expect(rows[2]).toMatchObject({ status: 'dnf', distanceMeters: 0, timeSeconds: null });
+  const page = raceHistoryPage(rows, { status: 'dnf' }, allowed);
+  expect(page.totals.distanceMeters).toEqual({ count: 1, value: 0 });
+  expect(page.seasonTotals.times.official).toEqual({ count: 1, value: 6128 });
+  expect(projectRaces(facts, [], access)[0]).toMatchObject({
+    timeSeconds: 6252,
+    timeSource: 'watch',
+  });
 });

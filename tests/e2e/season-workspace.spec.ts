@@ -196,6 +196,7 @@ for (const theme of ['dark', 'light']) {
       });
       await page.reload();
       await tab('Overview').click();
+      await page.getByText('Course and preparation', { exact: true }).click();
       await expect(page.locator('.race-home')).toContainText('Run steadily');
       await expect(page.locator('.season-stats dd').last()).toContainText(':');
       await checkWidth();

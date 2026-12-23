@@ -150,6 +150,7 @@ export const inboxQuerySchema = z
     before: z.uuid().optional(),
     search: z.string().trim().max(120).optional(),
     ids: z.array(z.uuid()).min(1).max(100).optional(),
+    raceId: z.uuid().optional(),
     filter: z.enum(['all', 'revisions', 'originals']).optional(),
   })
   .strict();

@@ -18,4 +18,4 @@ The projection reads eligible historical facts on each query. A single-athlete h
 
 ## Relationships
 
-This complements [race recording decisions](051-race-recordings.md) and [Full coaching matching](054-full-coaching-race-matching.md). The new read permissions remain opt-in for all presets. See [race history](../features/race-history.md).
+This complements [race recording decisions](051-race-recordings.md) and [Full coaching matching](054-full-coaching-race-matching.md). The original opt-in defaults change for new private Full coaching connections under [decision 056](056-race-results.md). See [race history](../features/race-history.md).

@@ -20,7 +20,7 @@ async function reviewedPastRace(page: Page, baseURL: string, lessons: string[]) 
   const pastRaceId = await createRaceOn(page, baseURL, title, date);
   await page.goto(`/races?race=${pastRaceId}`);
   await page.getByRole('tab', { name: 'Review', exact: true }).click();
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await expect(page.getByRole('heading', { name: 'Lessons for the next race' })).toBeVisible();
   const response = await page.request.get(`/api/workspace?from=${date}&to=${date}`);
   const review = (await response.json()).state.raceReviews.find(

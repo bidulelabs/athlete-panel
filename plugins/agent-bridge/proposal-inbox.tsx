@@ -446,7 +446,9 @@ export function ProposalInbox({ onApplied }: { onApplied: (receipt: ProposalRece
             (grant) =>
               !grant.revoked &&
               Date.parse(grant.expiresAt) > Date.now() &&
-              (planningScope(grant) || historicalScope(grant)?.raceMatching?.propose),
+              (planningScope(grant) ||
+                historicalScope(grant)?.raceMatching?.propose ||
+                historicalScope(grant)?.raceHistory?.raceResults?.propose),
           )
             ? 'Ask your agent to propose a training adjustment.'
             : 'Connect an agent with proposal access to suggest training changes.'}

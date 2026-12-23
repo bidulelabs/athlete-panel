@@ -14,6 +14,7 @@ import {
   importedActivitiesById,
   preserveSportCorrection,
   reconcileTrainerMatches,
+  removeActivityRoutes,
   saveActivityRoute,
   type StoredImportedActivity,
 } from '../activity-records/public/server';
@@ -151,7 +152,11 @@ export async function importRideFile(
     await persistChanges(changes, tx);
     await reconcileTrainerMatches(tx, [id]);
   }
+  // A replacement recording without a usable track takes the old one away: race
+  // matching and past efforts read the saved row itself, so leaving it there would
+  // offer a track this ride no longer has while its details hide the download.
   if (gpx) await saveActivityRoute(tx, id, gpx);
+  else await removeActivityRoutes(tx, [id]);
   if (existing && existing.ride_id !== rideKey) await forgetRideId(tx, existing.ride_id);
   await saveRideIdentity(tx, {
     ride_id: rideKey,

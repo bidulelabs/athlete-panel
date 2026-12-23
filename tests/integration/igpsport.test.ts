@@ -20,7 +20,7 @@ import {
 } from '../../plugins/igpsport/repository';
 import igpsport from '../../plugins/igpsport/server';
 import { connect, disconnect, runIgpsportJob, scheduleSync } from '../../plugins/igpsport/service';
-import { MAX_RIDE_ATTEMPTS, RIDE_PAGE_SIZE } from '../../plugins/igpsport/sync';
+import { MAX_PAGES_PER_RUN, MAX_RIDE_ATTEMPTS, RIDE_PAGE_SIZE } from '../../plugins/igpsport/sync';
 import { mutate } from '../../plugins/training/service';
 import {
   igpsportLogin,
@@ -141,6 +141,11 @@ const jobRow = () =>
     { status: string; attempts: number; error: string | null; next_run_at: Date }[]
   >`select status,attempts,error,next_run_at from host.jobs where plugin_id='igpsport'`;
 
+const latestSync = () =>
+  connection()<{ status: string; payload: { cursor?: unknown } }[]>`
+    select status,payload from host.jobs where plugin_id='igpsport' and kind='igpsport-sync'
+    order by created_at desc limit 1`;
+
 const syncState = () =>
   connection()<{ status: string; payload: { cursor?: unknown } }[]>`
     select status,payload from host.jobs where plugin_id='igpsport' and kind='igpsport-sync'`;
@@ -149,6 +154,10 @@ const importUsb = (bytes: Uint8Array) =>
   transaction((tx) => importRideFile(tx, { ride: { rideId: null, title: null }, bytes }));
 const findRide = (rideId: string) => transaction((tx) => rideIdentity(tx, rideId));
 const recordingKey = 'file:device:3456789012:2026-10-24T05:59:00.000Z';
+const savedRouteIds = async () =>
+  (
+    await connection()<{ activity_id: string }[]>`select activity_id from activity_records.routes`
+  ).map((row) => row.activity_id);
 
 describe('iGPSPORT ride imports', () => {
   beforeAll(async () => {
@@ -407,7 +416,13 @@ describe('iGPSPORT ride imports', () => {
     await scheduleSync();
     const [queued] = await connection()<{ payload: { cursor?: unknown } }[]>`
       select payload from host.jobs where plugin_id='igpsport' and status='queued'`;
-    expect(queued?.payload.cursor).toEqual({ page: 2, mode: 'history' });
+    // The pass of the interrupted walk is carried with it, so the rides it has already
+    // listed stay known until it reaches the last page.
+    expect(queued?.payload.cursor).toEqual({
+      page: 2,
+      mode: 'history',
+      pass: expect.any(String),
+    });
   });
 
   it("treats a refused ride file as that ride's problem and imports the rest", async () => {
@@ -472,6 +487,68 @@ describe('iGPSPORT ride imports', () => {
     await scheduleSync();
     await runIgpsportJob(await claimSyncJob());
     expect(quiet.seen.filter((path) => path.endsWith('queryMyActivity'))).toHaveLength(1);
+  });
+
+  it('forgets a delisted ride when the walk over the history spans several runs', async () => {
+    // More rides than one run may read, so the listing's last page is only ever reached
+    // by a later run: the pass, not the run, is what has seen the whole account.
+    const older = Array.from(
+      { length: MAX_PAGES_PER_RUN * RIDE_PAGE_SIZE },
+      (_, index) => 9000 + index,
+    );
+    const pagesEndingWith = (last: number[]) => [
+      ...Array.from({ length: MAX_PAGES_PER_RUN }, (_, page) => ({
+        rows: older.slice(page * RIDE_PAGE_SIZE, (page + 1) * RIDE_PAGE_SIZE),
+      })),
+      { rows: last },
+    ];
+    provider([{ id: 7781, link: 'broken' }], { pages: pagesEndingWith([7781]) });
+    await connectAccount();
+    await connection()`insert into igpsport.rides(ride_id,attempts,issue)
+      select id::text,${MAX_RIDE_ATTEMPTS},'synthetic' from unnest(${older}::int[]) as id`;
+    await runIgpsportJob(await claimSyncJob());
+    await runIgpsportJob(await claimSyncJob());
+    expect((await findRide('7781'))?.attempts).toBe(1);
+
+    // The rider deletes that ride at iGPSPORT while it still holds retries.
+    vi.unstubAllGlobals();
+    provider([], { pages: pagesEndingWith([]) });
+    await connection()`update host.jobs set created_at=now()-interval '48 hours'
+      where plugin_id='igpsport'`;
+    await scheduleSync();
+    await runIgpsportJob(await claimSyncJob());
+    // This run spent its page budget without reaching the last page, so the walk is not
+    // over and the ride is still waiting rather than written off.
+    expect((await findRide('7781'))?.attempts).toBe(1);
+    const [midway] = await latestSync();
+    expect(midway).toMatchObject({
+      status: 'queued',
+      payload: { cursor: { page: MAX_PAGES_PER_RUN + 1, pass: expect.any(String) } },
+    });
+
+    // The next run continues the same pass and reads the last page, which ends the walk.
+    await runIgpsportJob(await claimSyncJob());
+    expect(await findRide('7781')).toBeNull();
+    expect((await latestSync())[0]).toMatchObject({
+      status: 'done',
+      payload: { cursor: { page: 1, mode: 'recent' } },
+    });
+  });
+
+  it('takes away the saved track when a replacement recording carries none', async () => {
+    const imported = await importUsb(rideFit());
+    expect(imported).toMatchObject({ outcome: 'imported', routeStored: true });
+    expect(await savedRouteIds()).toEqual([imported.activityId]);
+    // The same recording again, this time without a usable track: race matching and past
+    // efforts read the saved row itself, so the obsolete one must go with it.
+    const replaced = await importUsb(rideFit({ points: 0 }));
+    expect(replaced).toMatchObject({ outcome: 'updated', activityId: imported.activityId });
+    expect(await savedRouteIds()).toEqual([]);
+    const [activity] = (await loadWorkspace()).activities;
+    expect(activity).toMatchObject({ igpsport: { routeAvailable: false } });
+    await expect(
+      records.operations['download-gpx']({ id: imported.activityId }, owner),
+    ).rejects.toMatchObject({ code: 'route_unavailable' });
   });
 
   it('starts a replacement account at the first page, mid-sync or not', async () => {

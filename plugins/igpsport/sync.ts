@@ -25,6 +25,12 @@ export const cursorSchema = z
     page: z.number().int().min(1).max(10_000).default(1),
     /** A first pass walks all history; later runs only look at the newest pages. */
     mode: z.enum(['history', 'recent']).default('history'),
+    /**
+     * The walk this cursor belongs to, so the rides one pass listed stay known across
+     * every run it spans. A pass that reaches the last page has seen the whole account,
+     * however many runs that took.
+     */
+    pass: z.string().uuid().optional(),
   })
   .strict();
 export type SyncCursor = z.infer<typeof cursorSchema>;
@@ -170,6 +176,7 @@ export function nextCursor(
   pagesCompleted: number,
   reachedEnd: boolean,
 ): SyncCursor {
+  // The end of a walk ends its pass: the next one identifies its own rides.
   if (reachedEnd) return { page: 1, mode: 'recent' };
   return { ...cursor, page: cursor.page + pagesCompleted };
 }

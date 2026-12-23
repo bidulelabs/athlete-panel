@@ -28,7 +28,11 @@ CREATE TABLE igpsport.rides (
   local_date date,
   imported_at timestamptz NOT NULL DEFAULT now(),
   attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-  issue text
+  issue text,
+  -- The walk over the ride list that last saw this ride. A history larger than one
+  -- run can read holds its last page in a later run than its first, so the pass is
+  -- what tells a ride the account still lists from one it has deleted.
+  listed_pass uuid
 );
 CREATE INDEX igpsport_rides_local_date ON igpsport.rides (local_date);
 CREATE UNIQUE INDEX igpsport_rides_fit_identity ON igpsport.rides (fit_identity)

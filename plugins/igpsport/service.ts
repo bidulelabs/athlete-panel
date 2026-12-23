@@ -15,6 +15,7 @@ import {
   forgetMissingRides,
   getConfiguration,
   markConnected,
+  markRidesListed,
   outstandingRideCount,
   readStoredPassword,
   readStoredSession,
@@ -187,6 +188,7 @@ async function importOneRide(
   ride: RideRow,
   run: Omit<IgpsportRun, 'finishedAt'>,
   dates: string[],
+  pass: string,
 ) {
   try {
     const bytes = await client.downloadFit(await rideFitLink(client, ride.rideId));
@@ -209,7 +211,7 @@ async function importOneRide(
         : 'This ride could not be imported. Import its FIT file over USB.';
     if (run.issues.length < 10) run.issues.push(`${rideLabel(ride)}: ${message}`.slice(0, 400));
     // Counting the attempt keeps a permanently broken ride from blocking the history.
-    await transaction((tx) => recordRideFailure(tx, ride.rideId, message.slice(0, 400)));
+    await transaction((tx) => recordRideFailure(tx, ride.rideId, message.slice(0, 400), pass));
   }
 }
 
@@ -269,15 +271,16 @@ export async function runIgpsportJob(job: Job) {
   // A job enqueued for an account that has since been replaced carries a checkpoint
   // into history that is not this account's. Start that one over from page one.
   const enqueuedFor = job.payload?.generation;
-  const cursor =
+  const resumed =
     typeof enqueuedFor === 'string' && enqueuedFor !== config.generation
       ? { page: 1, mode: 'history' as const }
       : parseSyncCursor(job.payload?.cursor);
+  // A walk that spans several runs keeps one pass, so the rides it has listed stay
+  // known until it reaches the last page.
+  const cursor = { ...resumed, pass: resumed.pass ?? randomUUID() };
   const client = clientFor(config);
   const run = emptyRun();
   const dates: string[] = [];
-  /** Every ride the account listed this run, kept to spot the ones it no longer lists. */
-  const listed: string[] = [];
   let pagesCompleted = 0;
   let pagesRead = 0;
   let reachedEnd = false;
@@ -292,15 +295,12 @@ export async function runIgpsportJob(job: Job) {
         await client.listRides(cursor.page + pagesCompleted, RIDE_PAGE_SIZE),
       );
       pagesRead++;
-      listed.push(...page.rides.map((ride) => ride.rideId));
       const lastPage = page.rides.length < RIDE_PAGE_SIZE;
-      const settled = await transaction((tx) =>
-        settledRideIds(
-          tx,
-          page.rides.map((ride) => ride.rideId),
-          MAX_RIDE_ATTEMPTS,
-        ),
-      );
+      const listed = page.rides.map((ride) => ride.rideId);
+      const settled = await transaction(async (tx) => {
+        await markRidesListed(tx, listed, cursor.pass);
+        return settledRideIds(tx, listed, MAX_RIDE_ATTEMPTS);
+      });
       const pending = page.rides.filter((ride) => !settled.has(ride.rideId));
       // A recent pass stops at the first page that needs nothing; history keeps
       // walking. A ride that failed on an older page still holds retries, so the pass
@@ -328,7 +328,7 @@ export async function runIgpsportJob(job: Job) {
           abandoned = true;
           break;
         }
-        await importOneRide(client, ride, run, dates);
+        await importOneRide(client, ride, run, dates, cursor.pass);
         attempted++;
       }
       if (abandoned) return;
@@ -364,10 +364,11 @@ export async function runIgpsportJob(job: Job) {
         dates.at(-1) ?? null,
       );
     await recordError(tx, failure?.message ?? null);
-    // Having read the listing from its first page to its last, this run has seen every
-    // ride the account still holds. A ride it did not list is gone from iGPSPORT, so its
-    // retry record is dropped rather than keeping later passes walking the whole history.
-    if (readLastPage && cursor.page === 1) await forgetMissingRides(tx, listed, MAX_RIDE_ATTEMPTS);
+    // This pass has now read the listing's last page, so it has seen every ride the
+    // account still holds, however many runs the walk took. A ride it never listed is
+    // gone from iGPSPORT: its retry record is dropped rather than keeping later passes
+    // walking the whole history.
+    if (readLastPage) await forgetMissingRides(tx, cursor.pass, MAX_RIDE_ATTEMPTS);
     // A credential the provider refuses will be refused again: pause instead of
     // signing in on every scheduled run, which could lock the account.
     const pausing = Boolean(failure && PAUSING_CODES.has(failure.code));

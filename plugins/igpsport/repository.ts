@@ -216,10 +216,27 @@ export async function saveRideIdentity(
 }
 
 /** Counts one spent attempt and keeps the reason, so the page can name the ride. */
-export async function recordRideFailure(tx: Transaction, rideId: string, issue: string) {
-  await tx`insert into igpsport.rides(ride_id,attempts,issue)
-    values(${rideId},1,${issue})
-    on conflict(ride_id) do update set attempts=igpsport.rides.attempts+1,issue=excluded.issue`;
+export async function recordRideFailure(
+  tx: Transaction,
+  rideId: string,
+  issue: string,
+  pass: string,
+) {
+  await tx`insert into igpsport.rides(ride_id,attempts,issue,listed_pass)
+    values(${rideId},1,${issue},${pass})
+    on conflict(ride_id) do update set attempts=igpsport.rides.attempts+1,issue=excluded.issue,
+      listed_pass=excluded.listed_pass`;
+}
+
+/**
+ * Records that this walk over the ride list saw these rides. Only rows already known
+ * are stamped: a ride the account lists and sync imports or refuses writes its own row,
+ * and counting every listed ride as known would misreport what is waiting to import.
+ */
+export async function markRidesListed(tx: Transaction, rideIds: string[], pass: string) {
+  if (!rideIds.length) return;
+  await tx`update igpsport.rides set listed_pass=${pass}
+    where ride_id=any(${rideIds}::text[])`;
 }
 
 /** Re-keys a ride that was imported over USB before sync learned its provider id. */
@@ -240,22 +257,19 @@ export async function outstandingRideCount(tx: Transaction, maxAttempts: number)
 }
 
 /**
- * Forgets the retry records of rides the account no longer lists, after a pass that
- * read the listing from its first page to its last. A ride deleted at iGPSPORT before
- * its attempts ran out would otherwise stay outstanding for good, and every later
- * recent pass would walk the whole history looking for it. Only unimported rides with
- * a provider id are forgotten: an imported ride keeps its identity, so it is never
- * fetched twice, and a ride listed again starts over with its attempts.
+ * Forgets the retry records of rides this pass did not list, called once it has read
+ * the listing's last page and so has seen every ride the account still holds — across
+ * as many runs as that walk took. A ride deleted at iGPSPORT before its attempts ran
+ * out would otherwise stay outstanding for good, and every later recent pass would walk
+ * the whole history looking for it. Only unimported rides with a provider id are
+ * forgotten: an imported ride keeps its identity, so it is never fetched twice, and a
+ * ride listed again starts over with its attempts.
  */
-export async function forgetMissingRides(
-  tx: Transaction,
-  listedRideIds: string[],
-  maxAttempts: number,
-) {
+export async function forgetMissingRides(tx: Transaction, pass: string, maxAttempts: number) {
   const rows = await tx<{ ride_id: string }[]>`delete from igpsport.rides
     where activity_id is null and attempts>0 and attempts<${maxAttempts}
       and ride_id ~ '^[1-9][0-9]{0,18}$'
-      and not (ride_id=any(${listedRideIds}::text[]))
+      and (listed_pass is null or listed_pass<>${pass})
     returning ride_id`;
   return rows.length;
 }

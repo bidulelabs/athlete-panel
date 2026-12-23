@@ -277,7 +277,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       : current
         ? 'Recording unavailable'
         : link?.sampleId
-          ? 'Uploaded FIT without GPS'
+          ? 'Uploaded FIT'
           : null;
     const row = {
       raceId: race.id,
@@ -288,6 +288,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       activityId: active?.id ?? null,
       recording,
       route: link?.route?.source ?? null,
+      ...(!history && link?.sampleId && { hasFitWithoutRoute: true as const }),
       ...(!history &&
       active &&
       link?.route?.source === 'garmin' &&

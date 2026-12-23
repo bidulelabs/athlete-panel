@@ -14,6 +14,16 @@ Used isolated synthetic PostgreSQL databases, a production web build, the standa
 - Inspected synthetic mobile and desktop screenshots for the Full coaching controls and the FIT summary. The latter shows six samples and a recorded 90-second pause without a map button.
 - `pnpm test:integration` passed all 1,037 tests, including private payload round-trip, exact Garmin track matching, undo, failed replacement, missing sensor access, expiration, revocation and an overnight recording extending beyond the approved dates.
 
+## PR review fixes
+
+Five new tests reproduced both review findings before the fixes. Relinking the same activity detached the separate FIT, and stationary or 50 m GPS tracks caused valid timed samples to be rejected.
+
+- Preserved the measurement binding on owner and agent refreshes. Tested a no-op, activity revision changes, a switch, undo and explicit unlinking. Both review screens identify when measurements will be detached.
+- Applied the existing 100 m map threshold to the serialized FIT coordinates. Verified that timed measurements and pause evidence survive without creating a map.
+- Made duplicate payload inserts safe on a digest conflict. Retained prior versions for undo and cache reuse under the existing storage limit.
+- Passed 32 focused tests, the production build, `pnpm check` with 2,563 unit tests and all 1,040 integration tests using synthetic data.
+- After correcting the route dropdown selector, all 16 race matching browser checks passed on desktop and phone in light and dark themes. Inspected the before and after text in the owner approval dialog for agent proposals.
+
 ## Release
 
 Follow the [coordinated upgrade](../development.md#race-recording-upgrade) before using new approvals or saving measurements. Review the retained data limits in the [feature specification](../features/race-recording-data.md#contracts-and-constraints).

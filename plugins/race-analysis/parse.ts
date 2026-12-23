@@ -1,3 +1,4 @@
+import { groundDistance, minimumTrackMeters } from './geometry';
 import { RecordingBuilder } from './recording-data';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { Decoder, Stream } from '@garmin/fitsdk';
@@ -384,11 +385,33 @@ export function parseTrack(file: UploadedFile, purpose: 'course' | 'reference') 
   return parse(file, purpose);
 }
 
+const coordinate = (degrees: number) => degrees.toFixed(8);
+
+// Apply the same distance floor as analyzeTrack to the coordinates the GPX
+// will actually store. Device distance can increase while the GPS stays still.
+function hasFitRoute(points: SourcePoint[]) {
+  let distance = 0;
+  let previous: SourcePoint | undefined;
+  for (const point of points) {
+    const current = {
+      ...point,
+      latitude: Number(coordinate(point.latitude)),
+      longitude: Number(coordinate(point.longitude)),
+    };
+    if (previous && previous.segment === current.segment) {
+      distance += groundDistance(previous, current);
+      if (distance >= minimumTrackMeters) return true;
+    }
+    previous = current;
+  }
+  return false;
+}
+
 export function decodeRecording(file: UploadedFile) {
   const builder = new RecordingBuilder();
   const track = parse(file, 'reference', builder);
   const normalized = builder.finish(track.format);
-  const hasRoute = track.points.length >= 2;
+  const hasRoute = track.format === 'gpx' || hasFitRoute(track.points);
   const { series, elapsedSeconds } = normalized.coverage;
   assert(
     hasRoute ||
@@ -415,7 +438,7 @@ function geometryGpx(points: SourcePoint[]) {
       xml.push('</trkseg><trkseg>');
       segment = point.segment;
     }
-    xml.push(`<trkpt lat="${point.latitude.toFixed(8)}" lon="${point.longitude.toFixed(8)}">`);
+    xml.push(`<trkpt lat="${coordinate(point.latitude)}" lon="${coordinate(point.longitude)}">`);
     if (point.elevation !== null) xml.push(`<ele>${point.elevation.toFixed(3)}</ele>`);
     if (point.time !== null) xml.push(`<time>${new Date(point.time).toISOString()}</time>`);
     xml.push('</trkpt>');

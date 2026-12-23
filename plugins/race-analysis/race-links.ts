@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import {
   historicalScope,
+  retainsAttachedFit,
   RACE_MATCH_BATCH_SIZE,
   type HistoryScope,
   saveMatchesSchema,
@@ -230,6 +231,11 @@ export async function simulateRaceLinks(
     )?.after as RaceLink | undefined;
     const timeOnly = samplesOnly && c.route === 'manual';
     const route = timeOnly ? null : await resolveRoute(tx, c, candidate, existing, proposed);
+    const sampleId = timeOnly
+      ? randomUUID()
+      : retainsAttachedFit(existing?.activityId, c.activityId, c.route)
+        ? existing?.sampleId
+        : undefined;
     const value: RaceLink = {
       id: existing?.id ?? proposed?.id ?? randomUUID(),
       revision: existing?.revision ?? 1,
@@ -242,9 +248,9 @@ export async function simulateRaceLinks(
       recording: candidate
         ? recordingLabel(candidate, state.profile?.timezone ?? 'UTC')
         : timeOnly
-          ? 'Uploaded FIT without GPS'
+          ? 'Uploaded FIT'
           : null,
-      ...(timeOnly ? { sampleId: randomUUID() } : {}),
+      ...(sampleId ? { sampleId } : {}),
       route,
     };
     if (candidate)

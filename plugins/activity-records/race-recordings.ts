@@ -53,7 +53,8 @@ export async function bindRecording(
         'Race recording storage is full. Review retained recordings before importing more.',
       );
       await tx`insert into activity_records.recording_data(digest,payload,coverage,first_ms,last_ms)
-        values (${digest},${payload},${tx.json(coverage)},${first},${last})`;
+        values (${digest},${payload},${tx.json(coverage)},${first},${last})
+        on conflict (digest) do nothing`;
     }
   }
   await tx`insert into activity_records.race_recordings(recording_id,digest,garmin_key) values (${id},${digest},${garminKey})`;

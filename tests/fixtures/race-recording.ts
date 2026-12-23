@@ -1,6 +1,6 @@
 import { Encoder, Profile, type FileIdMesg, type EventMesg, type RecordMesg } from '@garmin/fitsdk';
 
-export function recordedFit(gps = true, date = '2024-06-02') {
+export function recordedFit(gps: boolean | 'stationary' | 'short' = true, date = '2024-06-02') {
   const encoder = new Encoder();
   const time = (seconds: number) => new Date(Date.parse(date + 'T07:00:00Z') + seconds * 1000);
   const identity: FileIdMesg = { type: 'activity', timeCreated: time(0) };
@@ -16,6 +16,7 @@ export function recordedFit(gps = true, date = '2024-06-02') {
       timer(150, 'start');
     }
     const distance = i < 3 ? i * 100 : (i - 1) * 100;
+    const gpsMeters = gps === 'stationary' ? 0 : gps === 'short' ? distance / 8 : distance;
     const record: RecordMesg = {
       timestamp: time(t),
       distance,
@@ -23,7 +24,7 @@ export function recordedFit(gps = true, date = '2024-06-02') {
       cadence: i === 3 ? 0 : 80,
       ...(i !== 2 && { heartRate: 130 + i }),
       ...(gps && {
-        positionLat: Math.round(((45 + distance / 111195) * 2 ** 31) / 180),
+        positionLat: Math.round(((45 + gpsMeters / 111195) * 2 ** 31) / 180),
         positionLong: Math.round((6 * 2 ** 31) / 180),
       }),
     };

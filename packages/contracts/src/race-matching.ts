@@ -31,7 +31,11 @@ const revision = z.number().int().positive();
 const measurement = z.number().finite().nullable();
 const provider = z.enum(['garmin', 'apple-health', 'coros', 'igpsport', 'manual', 'trainer']);
 const source = z.enum(['garmin', 'apple-health', 'igpsport', 'manual', 'course']);
-export function recordedRouteLabel(value: z.infer<typeof source> | null | undefined) {
+export function recordedRouteLabel(
+  value: z.infer<typeof source> | null | undefined,
+  hasFitWithoutRoute = false,
+) {
+  if (hasFitWithoutRoute) return 'FIT measurements without a route';
   switch (value) {
     case 'manual':
       return 'Uploaded recording';
@@ -79,7 +83,7 @@ export const raceLinkCommandSchema = z
     route: z
       .enum(['none', 'provider', 'keep'])
       .describe(
-        'Import a recorded provider track, keep the same activity’s existing track, or link without a track.',
+        'Import a recorded provider track, keep the same activity’s existing track, or link without a track. Linking the same activity without a track retains any separate FIT measurements.',
       ),
   })
   .strict();
@@ -91,6 +95,15 @@ export const ownerMatchCommandSchema = z
   })
   .strict();
 export type OwnerMatchCommand = z.infer<typeof ownerMatchCommandSchema>;
+// A link-only refresh of the current activity must retain a separate FIT.
+export function retainsAttachedFit(
+  current: string | null | undefined,
+  selected: string | null,
+  route: OwnerMatchCommand['route'],
+) {
+  return route === 'none' && current != null && selected === current;
+}
+
 export const saveMatchesSchema = z
   .object({
     idempotencyKey: z.uuid(),
@@ -126,6 +139,7 @@ export const matchRowSchema = z
     recording: z.string().nullable(),
     route: source.nullable(),
     canEnrich: z.literal(true).optional(),
+    hasFitWithoutRoute: z.literal(true).optional(),
     hasCourse: z.boolean(),
     hasReview: z.boolean(),
     ambiguous: z.boolean(),

@@ -11,6 +11,18 @@ import { decodeRecording } from '../../plugins/race-analysis/parse';
 import { recordedFit } from '../fixtures/race-recording';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
+it.each(['stationary', 'short'] as const)(
+  'retains the timed samples independently of %s FIT positions',
+  (mode) => {
+    const recording = decodeRecording(recordedFit(mode));
+    expect(recording.gpx).toBeNull();
+    expect(recording.normalized.coverage).toMatchObject({
+      timestampedSamples: 6,
+      elapsedSeconds: 210,
+      series: { position: { samples: 6 }, heartRate: { samples: 5 } },
+    });
+  },
+);
 const gpx = (xml: string) => decodeRecording({ name: 'watch.gpx', bytes: Buffer.from(xml) });
 it.each([true, false])('keeps elapsed time and a 90 s recorded pause, GPS %s', (gps) => {
   const { normalized, gpx } = decodeRecording(recordedFit(gps));

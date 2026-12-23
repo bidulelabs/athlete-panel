@@ -14,7 +14,7 @@ Store a compressed, versioned array of normalized measurements in Activity Recor
 
 ## Consequences
 
-Replacement and undo select a complete version atomically. Old measurements remain in private backups and count against a separate 512 MiB limit. No generic cleanup deletes measurements that an undo might restore. A future retention change must account for prior revisions. New processing that needs discarded fields requires another owner decision. The [Full coaching rule](050-full-coaching-defaults.md) applies to new approvals only.
+Replacement and undo select a complete version atomically. Old measurements remain in private backups and count against a separate 512 MiB limit. Unlinking or deleting a race retains the immutable binding and payload for undo and reuse. Any future cleanup must account for prior revisions, undo history and cache references before removing measurements. New processing that needs discarded fields requires another owner decision. The [Full coaching rule](050-full-coaching-defaults.md) applies to new approvals only.
 
 ## Alternatives
 

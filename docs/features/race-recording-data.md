@@ -6,7 +6,9 @@ A race summary can tell you your finishing time. To check whether your watch cap
 
 ## Intended behavior
 
-Open a past race and choose **Find matching activities**. Confirm a provider track or select one race and upload a GPX or FIT. A file can stand alone. For a timestamped upload, check that the first sample falls on the race date in the profile time zone. A FIT containing measurements without a usable GPS route can be saved without a map. The race shows sample count, measured series, gaps and available recorded pause duration. A route without timestamps stays usable as a map. A summary or a copy of the planned course supplies no measured series.
+Open a past race and choose **Find matching activities**. Confirm a provider track or select one race and upload a GPX or FIT. A file can stand alone. For a timestamped upload, check that the first sample falls on the race date in the profile time zone. A FIT containing timed measurements without a usable GPS route can be saved without a map. Fewer than two fixes, stationary coordinates and GPS trails shorter than 100 m use this fallback. Device distance alone cannot qualify a route. Available position samples remain in the private recording. Invalid files still fail validation. The race shows sample count, measured series, gaps and available recorded pause duration. A route without timestamps stays usable as a map. A summary or a copy of the planned course supplies no measured series.
+
+Reselecting the same activity without importing a route preserves its separate FIT measurements. If the activity is unchanged, choose **Skip this race**. Changing activities, explicitly unlinking or importing a replacement detaches the previous measurements. Both the owner's confirmation and the proposal review show the effect before saving. Undo restores the previous association when its revisions still match.
 
 [Matching](race-matching.md) uses local history. Only confirmed race imports or owner application of an authorized route proposal may retrieve missing Garmin tracks. For a previously saved Garmin track, select the current activity and choose **Enrich recording from Garmin** if available. Review and confirm the download. The original must reproduce the exact saved GPX and add measurements. A rejected file, missing original, changed activity, revoked proposal, rate limit or failed parse leaves the existing link, course and review intact. Subsequent imports reuse the same confirmed original locally. Apple Health and iGPSPORT use existing activity tracks only. No background fetch or automatic historical backfill runs.
 
@@ -31,6 +33,8 @@ The agent may explain available evidence. It cannot request a provider download,
 | --- | --- |
 | Synthetic FIT with a 90-second stop, stationary distance and sensor dropout | 210 elapsed seconds include 90 recorded pause seconds. Five heart rate readings survive across six timestamps. |
 | FIT without position, untimed GPX or summary only | The FIT retains valid measurements. The GPX has a map only. A summary supplies no samples. |
+| Timed FIT with stationary or 50 m GPS geometry | Save measurements and pause evidence without a route. Keep the 100 m minimum for maps. |
+| Owner or agent refreshes the same linked activity | Preserve the separate FIT. Review shows detachment on an unlink or replacement. |
 | Legacy Garmin original differs, followed by a matching retry | First attempt preserves the previous version. The retry saves the new data. Undo restores the previous association. |
 | Missing grant, expired or revoked token, excluded race or invalid query | Access fails before delivery. No provider request runs. |
 | Sensor opt-out and a long recording | The bounded response omits sensor fields and all raw data. |

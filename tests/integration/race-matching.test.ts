@@ -13,6 +13,7 @@ import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import {
   saveActivityRoute,
+  readActivityRoute,
   recordedMeasurements,
 } from '../../plugins/activity-records/public/server';
 import { mutate, undoChange } from '../../plugins/training/service';
@@ -914,6 +915,112 @@ describe('race recording measurements', () => {
     });
     expect(provider).not.toHaveBeenCalled();
   });
+
+  it('keeps standalone FIT measurements on same-activity owner and agent relinks until an explicit change', async () => {
+    const row = await match();
+    const activityId = row.candidates[0]!.id;
+    const upload = { ...choice(row), route: 'manual' };
+    await saveMatches({ ...key(), commands: [upload] }, recordedFit(false));
+    const { sampleId } = (await loadWorkspace()).raceLinks[0]!;
+    expect(sampleId).toBeTruthy();
+    const refreshSource = () =>
+      transaction(async (tx) => {
+        const { activity } = (await readActivityRoute(tx, activityId))!;
+        await recordsRepository.save(
+          'activity',
+          { ...activity, revision: activity.revision + 1 },
+          tx,
+        );
+      });
+    const same = choice(await match());
+    await expect(saveMatches({ ...key(), commands: [same] })).rejects.toMatchObject({
+      code: 'unchanged_match',
+    });
+    await refreshSource();
+    await saveMatches({ ...key(), commands: [choice(await match())] });
+    expect((await loadWorkspace()).raceLinks[0]).toMatchObject({
+      activityId,
+      sampleId,
+      activityRevision: 2,
+    });
+    const { token } = await authorize(true, false, [first]);
+    await refreshSource();
+    const snapshot = await raceMatchesForToken(token);
+    expect(JSON.stringify(snapshot)).not.toContain(sampleId!);
+    const input = {
+      ...key(),
+      commands: [choice(snapshot.races[0]!)],
+      contextDigest: snapshot.contextDigest,
+      summary: 'Refresh the existing recording',
+    };
+    const { id, digest } = await submitProposal(token, input);
+    const review = await reviewProposal({ id, digest });
+    expect(review.conflicts).toEqual([]);
+    await applyProposal({
+      ...key(),
+      id,
+      digest,
+      reviewedContextDigest: review.currentContextDigest,
+    });
+    expect((await loadWorkspace()).raceLinks[0]).toMatchObject({
+      activityId,
+      sampleId,
+      activityRevision: 3,
+    });
+    const current = await match();
+    const other = current.candidates.find((c) => c.id !== activityId)!;
+    const replace = await saveMatches({
+      ...key(),
+      commands: [
+        { ...choice(current), activityId: other.id, expectedActivityRevision: other.revision },
+      ],
+    });
+    expect((await loadWorkspace()).raceLinks[0]?.sampleId).toBeUndefined();
+    await undoChange({ ...key(), id: replace.id });
+    expect((await loadWorkspace()).raceLinks[0]?.sampleId).toBe(sampleId);
+    await saveMatches({
+      ...key(),
+      commands: [
+        {
+          ...choice(await match()),
+          operation: 'unlink',
+          activityId: null,
+          expectedActivityRevision: null,
+        },
+      ],
+    });
+    expect((await loadWorkspace()).raceLinks[0]?.sampleId).toBeUndefined();
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it.each(['stationary', 'short'] as const)(
+    'saves a timed FIT with %s GPS without creating a route',
+    async (mode) => {
+      const row = await match();
+      await saveMatches(
+        {
+          ...key(),
+          commands: [
+            { ...choice(row), route: 'manual', activityId: null, expectedActivityRevision: null },
+          ],
+        },
+        recordedFit(mode),
+      );
+      const link = (await loadWorkspace()).raceLinks[0]!;
+      expect(link.route).toBeNull();
+      expect(link.sampleId).toBeTruthy();
+      expect(await connection()`select id from race_analysis.assets`).toHaveLength(0);
+      const { token } = await read(true);
+      expect(await raceRecordingForToken(token, request)).toMatchObject({
+        status: 'recorded',
+        coverage: {
+          recordedPauses: { seconds: 90 },
+          series: { position: { samples: 6 }, heartRate: { samples: 5 } },
+        },
+      });
+      expect(provider).not.toHaveBeenCalled();
+    },
+  );
 
   it('supports FIT without GPS and preserves a valid version on failed replacement', async () => {
     const { token } = await read(true);

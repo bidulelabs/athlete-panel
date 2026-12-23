@@ -5,6 +5,7 @@ import {
   matchesSavedSchema,
   raceFileLimit,
   recordedRouteLabel,
+  retainsAttachedFit,
   responseError,
   type MatchCandidate,
   type MatchRow,
@@ -44,6 +45,30 @@ const startTime = (instant: string | null, timezone?: string) =>
 
 type Choice = { id: string; route: OwnerMatchCommand['route'] };
 const skip: Choice = { id: 'skip', route: 'none' };
+function routeDecision(
+  row: MatchRow,
+  choice: Choice,
+  selected: MatchCandidate | undefined,
+  file?: File,
+) {
+  if (
+    row.hasFitWithoutRoute &&
+    retainsAttachedFit(row.activityId, selected?.id ?? null, choice.route)
+  )
+    return 'Keep FIT measurements without a route';
+  const actions = {
+    none: 'No recorded route',
+    manual: file?.name ?? 'Upload recording',
+    enrich: 'Enrich recording from Garmin and keep this route',
+    provider: selected ? 'Import ' + providerName(selected.provider) + ' track' : 'Import track',
+    keep: 'Keep route',
+    course: 'Use course copy',
+  };
+  return (
+    actions[choice.route] + (row.hasFitWithoutRoute ? ' · Detach previous FIT measurements' : '')
+  );
+}
+
 function command(row: MatchRow, choice: Choice): OwnerMatchCommand {
   const selected = row.candidates.find((c) => c.id === choice.id);
   return {
@@ -101,7 +126,8 @@ function CandidateList({
         {row.title} · {raceDate(row.date)}
       </legend>
       <p>
-        Current · {row.recording ?? 'No activity'} · {recordedRouteLabel(row.route)}
+        Current · {row.recording ?? 'No activity'} ·{' '}
+        {recordedRouteLabel(row.route, row.hasFitWithoutRoute)}
       </p>
       {row.hasReview && <p>The saved review keeps its own watch snapshot.</p>}
       {row.candidates.length === 0 ? (
@@ -157,7 +183,11 @@ function CandidateList({
               choose({ ...choice, route: event.target.value as Choice['route'] })
             }
           >
-            <option value="none">Link only, no route</option>
+            <option value="none">
+              {row.hasFitWithoutRoute && row.activityId === selected.id
+                ? 'Keep FIT measurements without a route'
+                : 'Link only, no route'}
+            </option>
             {row.activityId === selected.id && row.route && (
               <option value="keep">Keep saved recording route</option>
             )}
@@ -299,7 +329,8 @@ export function MatchDialog({
                     ) : (
                       <>
                         <p>
-                          Before · {r.recording ?? 'No activity'} · {recordedRouteLabel(r.route)}
+                          Before · {r.recording ?? 'No activity'} ·{' '}
+                          {recordedRouteLabel(r.route, r.hasFitWithoutRoute)}
                         </p>
                         <p>
                           After ·{' '}
@@ -310,18 +341,7 @@ export function MatchDialog({
                                 distance(selected.distanceMeters, units),
                               ].join(' · ')
                             : 'No activity'}{' '}
-                          ·{' '}
-                          {choice.route === 'none'
-                            ? 'No recorded route'
-                            : choice.route === 'manual'
-                              ? file?.name
-                              : choice.route === 'enrich'
-                                ? 'Enrich recording from Garmin and keep this route'
-                                : choice.route === 'provider'
-                                  ? 'Import ' + providerName(selected!.provider) + ' track'
-                                  : choice.route === 'keep'
-                                    ? 'Keep route'
-                                    : 'Use course copy'}
+                          · {routeDecision(r, choice, selected, file)}
                         </p>
                       </>
                     )}

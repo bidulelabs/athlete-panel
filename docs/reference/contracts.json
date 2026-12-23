@@ -59029,6 +59029,10 @@
                 "type": "boolean",
                 "const": true
               },
+              "hasFitWithoutRoute": {
+                "type": "boolean",
+                "const": true
+              },
               "hasCourse": {
                 "type": "boolean"
               },
@@ -73708,6 +73712,10 @@
             "type": "boolean",
             "const": true
           },
+          "hasFitWithoutRoute": {
+            "type": "boolean",
+            "const": true
+          },
           "hasCourse": {
             "type": "boolean"
           },
@@ -75519,7 +75527,7 @@
                   "provider",
                   "keep"
                 ],
-                "description": "Import a recorded provider track, keep the same activity’s existing track, or link without a track."
+                "description": "Import a recorded provider track, keep the same activity’s existing track, or link without a track. Linking the same activity without a track retains any separate FIT measurements."
               }
             },
             "required": [
@@ -79565,7 +79573,7 @@
                   "provider",
                   "keep"
                 ],
-                "description": "Import a recorded provider track, keep the same activity’s existing track, or link without a track."
+                "description": "Import a recorded provider track, keep the same activity’s existing track, or link without a track. Linking the same activity without a track retains any separate FIT measurements."
               }
             },
             "required": [

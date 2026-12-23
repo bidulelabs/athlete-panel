@@ -92,7 +92,7 @@ Connecting a different account cancels the run in flight along with the jobs wai
 
 ## Observed implementation
 
-Implemented in `plugins/igpsport`, listed in `instance/composition.json` with `enabled: false`. A disabled deployment-activated entry contributes no page, no server handler, no job and no migration, and leaves the schema signature unchanged, so no running instance is affected until the owner enables it.
+Implemented in `plugins/igpsport`, listed in `instance/composition.json` with `enabled: false`. A disabled deployment-activated entry contributes no page, no server handler, no job and no migration, and leaves the schema signature unchanged. Startup does compare the whole installed composition, disabled entries included, so an upgrade refreshes it through the `pnpm db:migrate` step it already runs; no SQL migration is applied and nothing an athlete or an operator sees changes until the owner enables the plugin.
 
 - Transport: one origin, an allowlist of the four paths, request spacing, per-request deadlines that also cover reading the body, a bounded response reader, a download-host allowlist that refuses a redirect, and errors that carry no response body, URL or secret. [`transport.ts`](../../plugins/igpsport/transport.ts)
 - Sign-in posts the published `appId` constant with the account and password to `/service/auth/account/login` and reads `data.access_token`. There is no refresh token, so the stored password mints each new session.

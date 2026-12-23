@@ -2,6 +2,7 @@
 
 import {
   activityProviderLabel,
+  hasStoredRoute,
   sportSelectionLabel,
   type Activity,
   type Workout,
@@ -96,7 +97,7 @@ export function ImportedActivityDetails({
           units={data.profile?.units}
           timeZone={data.profile?.timezone}
         />
-        {activity.appleHealth?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
+        {hasStoredRoute(activity) && <DownloadActivityRoute id={activity.id} />}
         {activity.dateSource === 'inferred' && (
           <p className="form-footnote">The activity’s calendar date was inferred during import.</p>
         )}

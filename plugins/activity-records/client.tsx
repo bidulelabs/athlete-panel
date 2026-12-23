@@ -13,6 +13,7 @@ import { historyRange, type HistoryPeriod } from '@athlete-panel/ui/history-rang
 import { useId, useMemo, useState } from 'react';
 import {
   activityProviderLabel,
+  hasStoredRoute,
   isUnresolvedActivitySport,
   sportGroups,
   sportSubgroups,
@@ -90,6 +91,7 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
     { id: 'garmin', path: '/garmin', label: 'Garmin import' },
     { id: 'apple-health', path: '/apple-health', label: 'Apple Health' },
     { id: 'coros', path: '/coros', label: 'COROS import' },
+    { id: 'igpsport', path: '/igpsport', label: 'iGPSPORT import' },
   ].filter(({ id }) => envelope.plugins.some((plugin) => plugin.id === id && plugin.enabled));
   const [chosenSport, setSport] = useAddressValue('sport', 'all');
   const [chosenSubgroup, setSubgroup] = useAddressValue('subgroup', '');
@@ -547,7 +549,6 @@ function ActivityDetail({
   const [linking, setLinking] = useState(false);
   const linked = data.workouts.find((workout) => workout.completion?.activityId === activity.id);
   const source = activityProviderLabel(activity.provider);
-  const apple = activity.appleHealth;
   return (
     <>
       <Modal
@@ -563,7 +564,7 @@ function ActivityDetail({
             units={data.profile?.units}
             timeZone={data.profile?.timezone}
           />
-          {apple?.routeAvailable && <DownloadActivityRoute id={activity.id} />}
+          {hasStoredRoute(activity) && <DownloadActivityRoute id={activity.id} />}
           <div className="form-divider" />
           {linked ? (
             <>

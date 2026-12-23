@@ -68,7 +68,9 @@ async function planCreate(command: CreateCommand, access: GrantScope, tx: Transa
     'Past efforts come from running or hiking activities. Choose another activity.',
   );
   assert(
-    (activity.appleHealth?.routeAvailable === true || activity.provider === 'garmin') &&
+    (activity.appleHealth?.routeAvailable === true ||
+      activity.provider === 'garmin' ||
+      activity.provider === 'igpsport') &&
       gpx !== null,
     'no_route',
     'This activity has no route. Choose an activity listed in routeActivities.',

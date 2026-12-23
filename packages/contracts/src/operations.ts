@@ -58,6 +58,7 @@ import {
   appleHeartRateZonesSchema,
   appleRecordingSourceSchema,
 } from './apple-health';
+import { igpsportAccountSchema, igpsportPasswordSchema, igpsportStatusSchema } from './igpsport';
 import {
   raceFileLimit,
   raceAnalysisSchema,
@@ -256,6 +257,24 @@ export const operationContracts = {
       readOnly: true,
     },
     'apply-profile': operation(z.object({}).strict(), corosProfileSuggestionSchema),
+  },
+  igpsport: {
+    status: { ...operation(z.object({}).strict(), igpsportStatusSchema), readOnly: true },
+    connect: operation(
+      z
+        .object({
+          account: igpsportAccountSchema,
+          password: igpsportPasswordSchema,
+          // The account route issues no refresh token, so connecting always keeps the
+          // password at rest. The owner states that acceptance on every connect.
+          allowStoredPassword: z.boolean(),
+        })
+        .strict(),
+      igpsportStatusSchema,
+    ),
+    sync: operation(z.object({}).strict(), z.object({ id: z.uuid(), status: z.string() })),
+    pause: operation(z.object({ paused: z.boolean() }).strict(), z.object({ paused: z.boolean() })),
+    disconnect: operation(z.object({}).strict(), igpsportStatusSchema),
   },
   'activity-records': {
     'save-ride': operation(

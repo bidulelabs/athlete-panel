@@ -157,6 +157,10 @@ describe('public demo restricted & read-only operations', () => {
     'coros/push-workouts',
     'coros/workout-settings',
     'coros/apply-profile',
+    'igpsport/connect',
+    'igpsport/sync',
+    'igpsport/pause',
+    'igpsport/disconnect',
     'agent-bridge/grant',
     'agent-bridge/decision-visibility',
   ];
@@ -176,6 +180,15 @@ describe('public demo restricted & read-only operations', () => {
         !('readOnly' in contract && contract.readOnly),
       );
     expect(() => requireDemoUploadAllowed('coros', 'fit')).toThrow(/public demo/);
+  });
+
+  it('refuses recording uploads that would expose a visitor on the shared demo', () => {
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+    // A FIT carries the rider's GPS track, and everyone shares this instance.
+    expect(() => requireDemoUploadAllowed('igpsport', 'fit')).toThrow(/public demo/i);
+    expect(() => requireDemoUploadAllowed('race-analysis', 'track')).toThrow(/public demo/i);
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'false');
+    expect(() => requireDemoUploadAllowed('igpsport', 'fit')).not.toThrow();
   });
 
   it('dispatches browser-approved actions to Agent Bridge for per-session checks', () => {

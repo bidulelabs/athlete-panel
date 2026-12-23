@@ -12,6 +12,7 @@ import {
   type WorkoutFeedback,
   type WorkoutStep,
   type WorkoutIssue,
+  type ImportProvider,
 } from '@athlete-panel/contracts';
 import {
   Button,
@@ -93,10 +94,11 @@ function withoutDefaultsStoredAsAbsent(values: Record<string, unknown>, stored: 
   );
 }
 
-const importPages = {
+const importPages: Record<ImportProvider, { path: string; label: string }> = {
   garmin: { path: '/garmin', label: 'Open Garmin import' },
   'apple-health': { path: '/apple-health', label: 'Open Apple Health' },
   coros: { path: '/coros', label: 'Open COROS import' },
+  igpsport: { path: '/igpsport', label: 'Open iGPSPORT import' },
 };
 
 const blankStep = (): Exclude<WorkoutStep, { kind: 'repeat' }> => ({

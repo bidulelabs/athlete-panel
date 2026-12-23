@@ -251,8 +251,10 @@ export function AnalysisView({
           title="See what the course asks of you"
           action={<Button onClick={() => setUpload('course')}>Choose a GPX file</Button>}
         >
-          Upload the race route to see distance, climbing and its elevation profile. Add past
-          efforts when you are ready for a personal estimate.
+          Upload the race route to see distance, climbing and its elevation profile.{' '}
+          {pacing
+            ? 'Pacing then works out the power to hold on each section, and the finish time it implies.'
+            : 'Add past efforts when you are ready for a personal estimate.'}
         </EmptyState>
       ) : (
         <>
@@ -495,16 +497,20 @@ export function AnalysisView({
           <ErrorMessage error={error} />
         </>
       )}
+      {/* For a cycling race the references are not the way in: an empty list is the normal
+          state, so it neither opens this by itself nor asks for efforts that would do nothing. */}
       <details
         className="race-disclosure race-method"
-        open={!track || value.references.length === 0}
+        open={!track || (!pacing && value.references.length === 0)}
       >
         <summary>
           <span>How we worked this out</span>
           <small>
             {value.references.length
               ? `${value.references.length} past ${value.references.length === 1 ? 'effort' : 'efforts'} and model assumptions`
-              : 'Add reference efforts for a personal estimate'}
+              : pacing
+                ? 'Model assumptions'
+                : 'Add reference efforts for a personal estimate'}
           </small>
         </summary>
         <div className="race-disclosure-body">

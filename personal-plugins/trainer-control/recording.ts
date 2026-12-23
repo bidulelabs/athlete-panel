@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { maxTrainerSamples, type TrainerRide, type Workout } from '@athlete-panel/contracts';
+import {
+  maxPowerWatts,
+  maxTrainerSamples,
+  type TrainerRide,
+  type Workout,
+} from '@athlete-panel/contracts';
 import { localDate, requestId, useWorkspace } from '@athlete-panel/ui';
 import {
   submitTrainerRide,
@@ -121,14 +126,23 @@ export class RideSamples {
       this.powerSum += power.watts;
       this.powerCount++;
       this.lastPowerAt = power.at;
-      const second = Math.floor(elapsedMs / 1000);
-      const last = this.powerReadings.at(-1);
-      if (!last || second - last[0] >= this.powerStride) {
-        if (this.powerReadings.length === maxTrainerSamples) {
-          this.powerReadings = this.powerReadings.filter((_, i) => i % 2 === 0);
-          this.powerStride *= 2;
+      const watts = Math.round(power.watts);
+      // A reading the power store will not take is left out of the series, which leaves a gap
+      // where it would have sat. FTMS reports a signed 16-bit value, so a sensor spike can run
+      // far past `maxPowerWatts`, and one of those would otherwise make the whole ride
+      // unsubmittable — losing its heart series and its summary with it, and losing them for
+      // good, since the offline queue retries the same payload. Dropped rather than clamped:
+      // clamping would record 2500 W as something the rider actually held.
+      if (watts <= maxPowerWatts) {
+        const second = Math.floor(elapsedMs / 1000);
+        const last = this.powerReadings.at(-1);
+        if (!last || second - last[0] >= this.powerStride) {
+          if (this.powerReadings.length === maxTrainerSamples) {
+            this.powerReadings = this.powerReadings.filter((_, i) => i % 2 === 0);
+            this.powerStride *= 2;
+          }
+          this.powerReadings.push([second, watts]);
         }
-        this.powerReadings.push([second, Math.round(power.watts)]);
       }
     }
     if (!heart || heart.at < since || heart.at < this.lastHeartAt) return;

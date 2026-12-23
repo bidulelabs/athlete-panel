@@ -148,10 +148,30 @@ export function saveRide(body: unknown, context: OperationContext) {
   requireOwner(context);
   const ride = contracts['save-ride'].input.parse(body);
   return transaction((tx) =>
-    idempotent(tx, ride.idempotencyKey, { operation: 'trainer.save', ride }, () =>
-      storeRide(tx, ride),
+    idempotent(
+      tx,
+      ride.idempotencyKey,
+      { operation: 'trainer.save', ride: fingerprinted(ride) },
+      () => storeRide(tx, ride),
     ),
   );
+}
+
+/**
+ * The ride as the idempotency fingerprint sees it.
+ *
+ * A ride with no recorded watts is fingerprinted without the `powerSamples` key at all, which
+ * is the shape every ride had before this version. The queued copy of a finished ride is
+ * retried with the same key until the server acknowledges it, so a ride that committed just
+ * before an upgrade and lost its acknowledgement is retried just after one. Letting the parsed
+ * default put an empty array into the payload would change the fingerprint and answer that
+ * retry with a permanent 409, stranding a ride that is already saved. A ride that does carry
+ * watts is new by definition and is fingerprinted whole.
+ */
+function fingerprinted(ride: TrainerRide) {
+  if (ride.powerSamples.length) return ride;
+  const { powerSamples: _omitted, ...legacy } = ride;
+  return legacy;
 }
 
 export function rideCardio(body: unknown, context: OperationContext) {

@@ -117,4 +117,25 @@ describe('the past-effort upload on Course', () => {
     // and never reads a reference, so the upload here could only waste the athlete's time.
     expect(courseTab(true)).not.toContain('No past efforts yet');
   });
+
+  it('asks for no efforts anywhere else on a cycling Course either', () => {
+    // Removing the upload while leaving the invitations behind is worse than leaving both:
+    // the race asks for something it then gives no way to provide.
+    const html = courseTab(true);
+    expect(html).not.toContain('Add reference efforts');
+    expect(html).not.toContain('Add past efforts');
+    expect(html).toContain('Model assumptions');
+  });
+
+  it('still asks a trail race for them, in both places', () => {
+    const html = courseTab(false);
+    expect(html).toContain('Add reference efforts for a personal estimate');
+  });
+
+  it('does not open the method disclosure just because a cyclist has no efforts', () => {
+    // An empty reference list is the normal, permanent state of a cycling race, so opening the
+    // disclosure on it would leave every cycling course with a panel hanging open for good.
+    expect(courseTab(true)).not.toMatch(/<details[^>]*\sopen=""/);
+    expect(courseTab(false)).toMatch(/<details[^>]*\sopen=""/);
+  });
 });

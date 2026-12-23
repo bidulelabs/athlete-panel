@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-A race summary can tell you your finishing time. To check whether your watch captured a stop, you need its timer events. This first part of [issue #453](https://github.com/bidulelabs/athlete-panel/issues/453) saves measured data for one confirmed recording and shows what can be analyzed. Synchronized charts, interval comparisons, selection links and lesson evidence are separate follow-ups.
+A race summary can tell you your finishing time. To check whether your watch captured a stop, you need its timer events. [Issue #453](https://github.com/bidulelabs/athlete-panel/issues/453) saves measured data for one confirmed recording. The Analysis prototype lets the owner explore those measurements. Interval comparisons, selection links and lesson evidence remain follow-ups.
 
 ## Intended behavior
 
@@ -18,6 +18,15 @@ Reselecting the same activity without importing a route preserves its separate F
 - Store available position in degrees, altitude in metres, cumulative device distance in metres, heart rate in beats per minute and cadence in recorded cycles per minute. GPX reads point-level TrackPointExtension hr and cad. FIT reads record messages and timer events from one activity. No interpolation, cadence doubling, smoothing, merging of separate sensors or reconstruction from averages occurs.
 - Missing readings remain null. Untimed points count toward missing timestamps and may still supply route geometry. A segment boundary, intervening untimed point or interval over 60 seconds starts a break in the measured sequence. Future calculations must exclude unsupported spans. Position dropout also precludes calculating a distance between separated GPS points.
 - Count recorded FIT timer stops paired with restarts, clipped to the sampled interval. A stopped clock and a sample gap can overlap. Do not subtract both. With no timer evidence or an unresolved stop, recorded pause duration is unknown. A gap alone cannot establish that the athlete stopped.
+
+### Analysis tab prototype
+
+Open **Analysis** for a past race, or use the recording link in its overview or history. **Recorded** identifies the source. Summary-only and unlinked races explain how to add a timestamped recording. The course and official results remain separate. The tab reads saved data and makes no provider request. The map uses the same optional IGN layers, browser preference and location disclosure as Course.
+
+- Hover, tap or drag on a plot or route. The marker, metric values, chart dots and sample table follow the same recorded point. The slider and arrow keys step through points in their original order, including repeated times and distances. Replay advances by sample order. Switching between distance and elapsed time preserves the selection.
+- **Charts** lists elevation, pace, heart rate, cadence, gradient and vertical speed. Unavailable series stay disabled. Missing readings leave breaks. The table shows seven nearby points and the selected coordinates when present. An indoor file can show readings without a map.
+- Distance accumulates nonnegative device deltas, falling back to distances between adjacent valid fixes within a continuous run. Unsupported distance is omitted and the total is marked partial. Pace in seconds per kilometre, gradient in percent and vertical speed in metres per hour use changes over the preceding 30 seconds or less. Gradient requires 10 metres. Breaks and timer stops reset the calculation window. Heart rate, cadence and elevation are unsmoothed. Display units follow the profile.
+- Jump to a pause or gap to switch to elapsed time. Stripes indicate gaps and orange shading indicates recorded pauses. A timer stop and an overlapping sample gap share one pause shortcut. Neither is subtracted from elapsed time.
 
 ### Agent Workspace
 
@@ -39,10 +48,15 @@ The agent may explain available evidence. It cannot request a provider download,
 | Missing grant, expired or revoked token, excluded race or invalid query | Access fails before delivery. No provider request runs. |
 | Sensor opt-out and a long recording | The bounded response omits sensor fields and all raw data. |
 | New profile, reset, narrower preset or existing grant | Full coaching selects both available grants. Explicit opt-outs and existing narrower access remain effective. |
+| Switch axis at a recorded pause | The selected point stays selected. Arrow keys reach the next point at the same distance. |
+| Missing position or sensor reading | No straight line bridges disconnected GPS fixes. Available measurements remain readable. |
+| New owner chart read with existing agent grant | Only the owner receives chart points. Agent reads still return coverage. |
 
 ## Observed implementation
 
 The [decoder](../../plugins/race-analysis/parse.ts) and [normalizer](../../plugins/race-analysis/recording-data.ts) feed the [Activity Records store](../../plugins/activity-records/race-recordings.ts). The [coverage projection](../../plugins/race-analysis/recording-coverage.ts) reads metadata only. Agent Bridge checks grant liveness before and after the read. The [owner view](../../plugins/race-analysis/match-dialog.tsx) retries failed reads and discards results for a replaced link.
+
+The session-gated `recording-traces` operation uses the same selected link and a [chart projection](../../plugins/race-analysis/trace-projection.ts) with relative time, coordinates and available readings. No raw file, UTC timestamp, sensor stream identifier or original timer message is returned. The [Analysis tab](../../plugins/race-analysis/recording-analysis.tsx) discards stale reads. The [projection tests](../../tests/unit/trace-projection.test.ts) cover stationary distance, sensor loss and gaps.
 
 ## Contracts and constraints
 

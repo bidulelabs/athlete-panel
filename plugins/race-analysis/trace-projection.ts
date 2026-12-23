@@ -1,0 +1,98 @@
+import type {
+  RecordingData,
+  RecordingTraces,
+  TracePoint,
+  RecordingSample,
+} from '@athlete-panel/contracts';
+import { groundDistance } from '../activity-records/public/shared';
+import { timerWindows } from './recording-data';
+
+type Fix = TracePoint['position'];
+function fix([, lat, lon]: RecordingSample): Fix {
+  return lat === null || lon === null ? null : [lat, lon];
+}
+
+function interruption(
+  sample: RecordingSample,
+  previous: RecordingSample,
+  stopped: boolean,
+): TracePoint['breakBefore'] {
+  if (stopped) return 'pause';
+  if (sample[7] || Boolean(fix(previous)) !== Boolean(fix(sample))) return 'gap';
+  if (sample[4] !== null && previous[4] !== null && sample[4] < previous[4]) return 'reset';
+  return null;
+}
+
+// A watch can measure distance even when the map drops out. GPS can only
+// supply a distance between adjacent fixes in one uninterrupted segment.
+function distanceDelta(sample: RecordingSample, previous: RecordingSample, interrupted: boolean) {
+  if (sample[4] !== null && previous[4] !== null && sample[4] >= previous[4])
+    return sample[4] - previous[4];
+  const a = fix(previous),
+    b = fix(sample);
+  if (!a || !b || interrupted) return null;
+  return groundDistance({ latitude: a[0], longitude: a[1] }, { latitude: b[0], longitude: b[1] });
+}
+
+function rates(point: TracePoint, base: TracePoint, prior?: TracePoint) {
+  const elapsed = point.seconds - base.seconds;
+  const distance = point.meters - base.meters;
+  if (distance > 0 && elapsed > 0) point.pace = (elapsed * 1000) / distance;
+  if (
+    point.elevation === null ||
+    !prior ||
+    prior.elevation === null ||
+    point.seconds <= prior.seconds
+  )
+    return;
+  const rise = point.elevation - prior.elevation;
+  if (point.meters - prior.meters >= 10)
+    point.gradient = (100 * rise) / (point.meters - prior.meters);
+  point.vertical = (3600 * rise) / (point.seconds - prior.seconds);
+}
+
+export function projectTraces(data: RecordingData | null): Omit<RecordingTraces, 'recording'> {
+  const points: TracePoint[] = [];
+  if (!data?.samples.length) return { points, pauses: [], partialDistance: false };
+  const { samples, timers } = data;
+  const first = samples[0]![0];
+  const pauses = timerWindows(timers, first, samples.at(-1)![0]) ?? [];
+  let meters = 0,
+    partialDistance = false,
+    pause = 0,
+    start = 0,
+    elevationStart = 0;
+  for (const [i, sample] of samples.entries()) {
+    const [time, , , elevation, , heartRate, cadence] = sample;
+    const seconds = (time - first) / 1000;
+    const previous = samples[i - 1];
+    let breakBefore: TracePoint['breakBefore'] = null;
+    if (previous) {
+      while (pauses[pause] && pauses[pause]!.end <= points[i - 1]!.seconds) pause++;
+      const stopped = pause < pauses.length && pauses[pause]!.start < seconds;
+      breakBefore = interruption(sample, previous, stopped);
+      const delta = distanceDelta(sample, previous, !!breakBefore);
+      if (delta === null) partialDistance = true;
+      else meters += delta;
+      if (breakBefore || delta === null) start = i;
+    }
+    const p: TracePoint = {
+      seconds,
+      meters,
+      position: fix(sample),
+      elevation,
+      heartRate,
+      cadence,
+      breakBefore,
+      pace: null,
+      gradient: null,
+      vertical: null,
+    };
+    points.push(p);
+    // Trailing 30 s, bounded by the most recent interruption or missing altitude.
+    while (start < i && seconds - points[start]!.seconds > 30) start++;
+    elevationStart = elevation === null ? i + 1 : Math.max(elevationStart, start);
+    rates(p, points[start]!, points[elevationStart]);
+  }
+  return { points, pauses, partialDistance };
+}

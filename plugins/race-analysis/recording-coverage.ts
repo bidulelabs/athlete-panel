@@ -10,7 +10,12 @@ import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { loadProfile } from '../../instance/services';
-import { recordingMetadata, visibleRaceActivities } from '../activity-records/public/server';
+import { projectTraces } from './trace-projection';
+import {
+  recordedMeasurements,
+  recordingMetadata,
+  visibleRaceActivities,
+} from '../activity-records/public/server';
 import { raceHistoryFacts } from '../training/public/server';
 import { formatDateInTimeZone, todayInTimeZone } from '../training/public/shared';
 
@@ -91,11 +96,7 @@ function projectRecording(
   return { source, provenance, status, sensorsShared, coverage };
 }
 
-export async function readRecordingCoverage(
-  tx: Transaction,
-  body: unknown,
-  access: GrantScope | null,
-) {
+async function loadRecording(tx: Transaction, body: unknown, access: GrantScope | null) {
   const { raceId } = raceSelectionSchema.parse(body);
   const zone = (await loadProfile(tx))?.timezone ?? 'UTC';
   const { from, to, manual, sensorsShared } = recordingWindow(
@@ -117,9 +118,24 @@ export async function readRecordingCoverage(
     requireInScope(formatDateInTimeZone(new Date(metadata.first), zone) === race.date);
     requireInScope(formatDateInTimeZone(new Date(metadata.last), zone) <= to);
   }
-  return raceRecordingSchema.parse({
+  const recording = raceRecordingSchema.parse({
     raceId,
     recordingRevision: link?.revision ?? null,
     ...projectRecording(source, metadata, !!activityId, sensorsShared),
   });
+  return { recording, id };
+}
+
+export async function readRecordingCoverage(
+  tx: Transaction,
+  body: unknown,
+  access: GrantScope | null,
+) {
+  return (await loadRecording(tx, body, access)).recording;
+}
+
+export async function readOwnerTraces(tx: Transaction, body: unknown) {
+  const { recording, id } = await loadRecording(tx, body, null);
+  const data = id && recording.status === 'recorded' ? await recordedMeasurements(tx, id) : null;
+  return { recording, ...projectTraces(data) };
 }

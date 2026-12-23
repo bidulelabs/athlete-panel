@@ -140,6 +140,19 @@ for (const theme of ['light', 'dark']) {
     await summary.screenshot({
       path: '.runtime/browser/race-fit-' + info.project.name + '-' + theme + '.png',
     });
+    await page.getByRole('tab', { name: 'Analysis', exact: true }).click();
+    await expect(page.getByText('No recorded GPS track')).toBeVisible();
+    await page.getByRole('button', { name: /Pause ·/ }).click();
+    const slider = page.getByRole('slider', { name: 'Recording point' });
+    await expect(slider).toHaveValue('2');
+    await page.getByRole('button', { name: 'Distance', exact: true }).click();
+    await slider.press('ArrowRight');
+    await expect(slider).toHaveValue('3');
+    await expect(slider).toHaveAttribute('aria-valuetext', /2:30/);
+    await page.getByRole('button', { name: 'Charts', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Cadence' }).uncheck();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.trace-lane[data-series="cadence"]')).toHaveCount(0);
   });
 
   test('match GPX and approve an agent unlink in ' + theme, async ({ page, baseURL }, info) => {

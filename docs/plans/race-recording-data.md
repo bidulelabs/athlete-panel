@@ -24,6 +24,14 @@ Five new tests reproduced both review findings before the fixes. Relinking the s
 - Passed 32 focused tests, the production build, `pnpm check` with 2,563 unit tests and all 1,040 integration tests using synthetic data.
 - After correcting the route dropdown selector, all 16 race matching browser checks passed on desktop and phone in light and dark themes. Inspected the before and after text in the owner approval dialog for agent proposals.
 
+## Part 2 local Analysis prototype
+
+The [interactive tab](../features/race-recording-data.md#analysis-tab-prototype) uses the Part 1 store. Its chart request requires an owner session. No new agent permission, migration or provider download is involved. The prototype covers a single recording. Selection sharing, comparison and lesson proposals remain out of scope.
+
+- Built the web app and worker. The project checks passed with 2,566 unit tests and non-blocking lint warnings. The full integration suite passed 1,037 tests. The [race matching integration test](../../tests/integration/race-matching.test.ts) distinguishes projected chart data from agent coverage.
+- The [indoor FIT browser workflow](../../tests/e2e/race-matching.spec.ts) passed on desktop and phone in both themes. A synthetic trail with 1,402 samples exercised pointer, touch, keyboard, replay, zoom, chart selection and jumps to a 90-second pause and a separate 92-second gap. No external tile request ran with map layers off.
+- Inspected synthetic captures in both themes. A steady GPX revealed over-amplified rounding noise. The [scale regression test](../../tests/unit/trace-projection.test.ts) checks a minimum 30-second pace range. A summary outside the loaded calendar now uses the same recorded distance, time and ascent as Overview. Verified history navigation and the empty recording state. Live provider and opt-in external map calls were excluded from the local rehearsal.
+
 ## Release
 
 Follow the [coordinated upgrade](../development.md#race-recording-upgrade) before using new approvals or saving measurements. Review the retained data limits in the [feature specification](../features/race-recording-data.md#contracts-and-constraints).

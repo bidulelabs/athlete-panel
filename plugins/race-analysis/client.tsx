@@ -58,6 +58,7 @@ import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
 import { adjustedEstimate, stationArrivals } from './race-day';
 import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
 import { PlanRace, RaceDateLinks, RaceOverview, Stops, arrivalText } from './race-overview';
+import { RecordingAnalysis } from './recording-analysis';
 import { OverviewPanel } from './overview-panel';
 import { daysToRaceText } from './race-season';
 import { MatchDialog, RecordingSummary } from './match-dialog';
@@ -556,12 +557,24 @@ function SelectedRace({
   const [landing] = useState(
     () => typeof window === 'undefined' || !new URLSearchParams(window.location.search).has('race'),
   );
+  const canAnalyze = selectedRace.date <= today;
+  const link = props.data.raceLinks.find((l) => l.eventId === raceId);
   const tabs = useMemo(
     () =>
       landing
-        ? (['overview', ...raceTabs, 'season'] as const)
-        : ([...raceTabs, 'overview', 'season'] as const),
-    [raceTabs, landing],
+        ? ([
+            'overview',
+            ...(canAnalyze ? ['analysis' as const] : []),
+            ...raceTabs,
+            'season',
+          ] as const)
+        : ([
+            ...raceTabs,
+            'overview',
+            ...(canAnalyze ? ['analysis' as const] : []),
+            'season',
+          ] as const),
+    [raceTabs, landing, canAnalyze],
   );
   const [chosenTab, setTab] = useTabInAddress(tabs, renamedRaceTabs);
   const tab = tabs.some((t) => t === chosenTab) ? chosenTab : tabs[0];
@@ -616,6 +629,7 @@ function SelectedRace({
         selectedRace.date <= today &&
         tab !== 'season' &&
         tab !== 'review' &&
+        tab !== 'analysis' &&
         tab !== 'overview' && (
           <Button
             variant="outline"
@@ -628,7 +642,7 @@ function SelectedRace({
             {hasReview ? 'Edit result' : 'Record result'}
           </Button>
         )}
-      {value && !roadRace && tab !== 'season' && tab !== 'overview' && (
+      {value && !roadRace && tab !== 'season' && tab !== 'analysis' && tab !== 'overview' && (
         <Button aria-label="Race card" disabled={undoing.busy} onClick={() => go('race-card')}>
           <FileText size={16} />
           <span>Race card</span>
@@ -666,9 +680,10 @@ function SelectedRace({
   return (
     <>
       {hero}
-      {selectedRace.date <= today && tab !== 'season' && tab !== 'overview' && (
-        <RecordingSummary raceId={raceId} />
-      )}
+      {selectedRace.date <= today &&
+        tab !== 'season' &&
+        tab !== 'analysis' &&
+        tab !== 'overview' && <RecordingSummary raceId={raceId} />}
       <Tabs
         value={tab}
         onValueChange={(next) => {
@@ -683,6 +698,11 @@ function SelectedRace({
             <TabsTrigger value="overview" disabled={undoing.busy}>
               Overview
             </TabsTrigger>
+            {canAnalyze && (
+              <TabsTrigger value="analysis" disabled={undoing.busy}>
+                Analysis
+              </TabsTrigger>
+            )}
             {!roadRace && (
               <TabsTrigger value="course" disabled={undoing.busy}>
                 Course
@@ -719,6 +739,13 @@ function SelectedRace({
           </TabsList>
         </div>
         <TabsContent value={tab}>
+          {tab === 'analysis' && (
+            <RecordingAnalysis
+              key={[raceId, link?.id, link?.revision].join('-')}
+              raceId={raceId}
+              onMatch={onMatch}
+            />
+          )}
           {tab === 'overview' && (
             <OverviewPanel
               race={selectedRace}
@@ -961,11 +988,14 @@ function RaceDetails({
       return;
     undoing.setError(null);
     setSavedEvent(null);
+    const stayOnAnalysis =
+      new URLSearchParams(location.search).get('tab') === 'analysis' &&
+      races.some((r) => r.id === chosenRaceId && r.date <= today);
     setRaceId(chosenRaceId);
     window.history.replaceState(
       window.history.state,
       '',
-      `/races?race=${chosenRaceId}&tab=${season ? 'season' : 'overview'}`,
+      `/races?race=${chosenRaceId}&tab=${season ? 'season' : stayOnAnalysis ? 'analysis' : 'overview'}`,
     );
   };
   const renderSelector = (dateLinks: React.ReactNode) =>

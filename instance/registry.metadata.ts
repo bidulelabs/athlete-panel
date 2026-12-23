@@ -436,12 +436,12 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.37.0",
+    "version": "1.38.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.37.0",
+      "version": "1.38.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.16.0",

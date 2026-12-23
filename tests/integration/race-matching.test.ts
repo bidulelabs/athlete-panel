@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   activitySchema,
+  recordingTracesSchema,
   type MatchRow,
   type RaceLinkCommand,
   type RaceReview,
@@ -33,6 +34,7 @@ import {
 import { freezePlan, reviewActivity } from '../../plugins/race-analysis/race-review';
 import { analysis, upload } from '../../plugins/race-analysis/service';
 import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
+import { readOwnerTraces } from '../../plugins/race-analysis/recording-coverage';
 import { recordedFit } from '../fixtures/race-recording';
 import { recordingGpx } from '../../plugins/race-analysis/parse';
 import { syntheticGpx } from '../fixtures/race-analysis';
@@ -838,7 +840,21 @@ describe('race recording measurements', () => {
     expect(stored?.samples).toHaveLength(6);
     expect(stored?.timers).toHaveLength(4);
     expect(stored?.samples[2]?.[5]).toBeNull();
+    const owner = recordingTracesSchema.parse(
+      await transaction((tx) => readOwnerTraces(tx, request)),
+    );
+    expect(owner.pauses).toEqual([{ start: 60, end: 150 }]);
+    expect(owner.points[3]).toMatchObject({
+      seconds: 150,
+      meters: 200,
+      breakBefore: 'pause',
+      pace: null,
+    });
+    expect(JSON.stringify(owner)).not.toMatch(
+      /timers|assetId|private-source|personal-watch|T07:|samples":\[/,
+    );
     const shared = await raceRecordingForToken(full.token, request);
+    expect(shared).not.toHaveProperty('points');
     expect(shared.provenance).toBe('provider-original');
     expect(shared.coverage?.series).toMatchObject({
       heartRate: { unit: 'bpm', samples: 5 },

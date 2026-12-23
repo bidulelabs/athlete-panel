@@ -58341,6 +58341,466 @@
           }
         }
       },
+      "recording-traces": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "raceId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "raceId"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "recording": {
+              "type": "object",
+              "properties": {
+                "raceId": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "recordingRevision": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "source": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "provenance": {
+                  "$ref": "#/$defs/__schema3"
+                },
+                "status": {
+                  "$ref": "#/$defs/__schema4"
+                },
+                "sensorsShared": {
+                  "$ref": "#/$defs/__schema5"
+                },
+                "coverage": {
+                  "$ref": "#/$defs/__schema6"
+                }
+              },
+              "required": [
+                "raceId",
+                "recordingRevision",
+                "source",
+                "provenance",
+                "status",
+                "sensorsShared",
+                "coverage"
+              ],
+              "additionalProperties": false
+            },
+            "points": {
+              "maxItems": 100000,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema8"
+              }
+            },
+            "pauses": {
+              "maxItems": 100000,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema9"
+              }
+            },
+            "partialDistance": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "recording",
+            "points",
+            "pauses",
+            "partialDistance"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "__schema1": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema2": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "manual",
+                    "garmin",
+                    "apple-health",
+                    "igpsport"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema3": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "owner-upload",
+                    "provider-original",
+                    "stored-track"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema4": {
+              "type": "string",
+              "enum": [
+                "unlinked",
+                "summary-only",
+                "route-only",
+                "recorded"
+              ]
+            },
+            "__schema5": {
+              "type": "boolean"
+            },
+            "__schema6": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "processingVersion": {
+                      "type": "number",
+                      "const": 1
+                    },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "fit",
+                        "gpx"
+                      ]
+                    },
+                    "timing": {
+                      "type": "string",
+                      "const": "elapsed"
+                    },
+                    "elapsedSeconds": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 2592000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "timestampedSamples": {
+                      "$ref": "#/$defs/__schema7"
+                    },
+                    "missingTimestamps": {
+                      "$ref": "#/$defs/__schema7"
+                    },
+                    "duplicateTimestamps": {
+                      "$ref": "#/$defs/__schema7"
+                    },
+                    "gaps": {
+                      "$ref": "#/$defs/__schema7"
+                    },
+                    "recordedPauses": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "count": {
+                              "$ref": "#/$defs/__schema7"
+                            },
+                            "seconds": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "count",
+                            "seconds"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "series": {
+                      "type": "object",
+                      "properties": {
+                        "position": {
+                          "type": "object",
+                          "properties": {
+                            "unit": {
+                              "type": "string",
+                              "const": "degrees"
+                            },
+                            "samples": {
+                              "$ref": "#/$defs/__schema7"
+                            }
+                          },
+                          "required": [
+                            "unit",
+                            "samples"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "elevation": {
+                          "type": "object",
+                          "properties": {
+                            "unit": {
+                              "type": "string",
+                              "const": "m"
+                            },
+                            "samples": {
+                              "$ref": "#/$defs/__schema7"
+                            }
+                          },
+                          "required": [
+                            "unit",
+                            "samples"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "distance": {
+                          "type": "object",
+                          "properties": {
+                            "unit": {
+                              "type": "string",
+                              "const": "m"
+                            },
+                            "samples": {
+                              "$ref": "#/$defs/__schema7"
+                            }
+                          },
+                          "required": [
+                            "unit",
+                            "samples"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "heartRate": {
+                          "type": "object",
+                          "properties": {
+                            "unit": {
+                              "type": "string",
+                              "const": "bpm"
+                            },
+                            "samples": {
+                              "$ref": "#/$defs/__schema7"
+                            }
+                          },
+                          "required": [
+                            "unit",
+                            "samples"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "cadence": {
+                          "type": "object",
+                          "properties": {
+                            "unit": {
+                              "type": "string",
+                              "const": "cycles/min"
+                            },
+                            "samples": {
+                              "$ref": "#/$defs/__schema7"
+                            }
+                          },
+                          "required": [
+                            "unit",
+                            "samples"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "processingVersion",
+                    "format",
+                    "timing",
+                    "elapsedSeconds",
+                    "timestampedSamples",
+                    "missingTimestamps",
+                    "duplicateTimestamps",
+                    "gaps",
+                    "recordedPauses",
+                    "series"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "__schema7": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "__schema8": {
+              "type": "object",
+              "properties": {
+                "seconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "meters": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "position": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2,
+                      "maxItems": 2
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "elevation": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "pace": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "heartRate": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "cadence": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "gradient": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "vertical": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "breakBefore": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "gap",
+                        "pause",
+                        "reset"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "seconds",
+                "meters",
+                "position",
+                "elevation",
+                "pace",
+                "heartRate",
+                "cadence",
+                "gradient",
+                "vertical",
+                "breakBefore"
+              ],
+              "additionalProperties": false
+            },
+            "__schema9": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
       "race-recording": {
         "input": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",

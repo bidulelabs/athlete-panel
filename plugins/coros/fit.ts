@@ -78,9 +78,15 @@ function epochSeconds(value: unknown): number | null {
   return null;
 }
 
+/** UTC offset of the watch, to the quarter hour. Null when missing or beyond any time zone. */
+function utcOffsetSeconds(utc: number | null, local: number | null) {
+  if (utc === null || local === null) return null;
+  const offset = Math.round((local - utc) / 900) * 900;
+  return Math.abs(offset) <= 14 * 3600 ? offset : null;
+}
+
 function offsetTimestamp(start: number, offsetSeconds: number | null) {
-  if (offsetSeconds === null || Math.abs(offsetSeconds) > 14 * 3600 || offsetSeconds % 900 !== 0)
-    return new Date(start * 1000).toISOString();
+  if (offsetSeconds === null) return new Date(start * 1000).toISOString();
   const local = new Date((start + offsetSeconds) * 1000).toISOString().slice(0, 19);
   const minutes = Math.abs(offsetSeconds / 60);
   const sign = offsetSeconds < 0 ? '-' : '+';
@@ -114,9 +120,10 @@ export function parseFitActivity(
   assert(start, 'invalid_fit', 'This FIT file has no start time.');
   const activity = (messages.activityMesgs ?? [])[0] as
     { timestamp?: unknown; localTimestamp?: unknown } | undefined;
-  const utc = epochSeconds(activity?.timestamp);
-  const local = epochSeconds(activity?.localTimestamp);
-  const offset = utc !== null && local !== null ? Math.round((local - utc) / 900) * 900 : null;
+  const offset = utcOffsetSeconds(
+    epochSeconds(activity?.timestamp),
+    epochSeconds(activity?.localTimestamp),
+  );
   const startedAt = offsetTimestamp(start, offset);
   const localDate = dateSchema.parse(
     offset === null

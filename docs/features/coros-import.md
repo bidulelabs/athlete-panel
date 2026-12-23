@@ -20,7 +20,7 @@ Open **COROS import** in the sidebar.
 
 - **Connection and sync**: enter the COROS account email, password and region (**Europe**, **Americas and rest of world** or **China**), and the earliest date to import (one year back by default). The password is encrypted with the instance key and removed on **Disconnect**, which also forgets the workouts sent to the watch and keeps imported history.
 - **Sleep, steps and stress**: **Connect** opens COROS's own sign-in (OAuth). The link is valid for 15 minutes and works once. **Disconnect** removes the tokens. Disconnecting or connecting again also forgets the workouts sent through this connection, since the next one may be another account; the page lists those still ahead, to delete in the COROS app. It works without the COROS password: the last 7 days are then imported every hour and workouts can be sent, but there are no activities, no older history and no profile values.
-- **Import FIT files**: upload FIT files exported from the watch or COROS app, up to 25 MiB each. No account is needed.
+- **Import FIT files**: upload FIT files exported from the watch or COROS app, up to 25 MiB each. No account is needed. The activity is dated with the watch's UTC offset, or in the profile's time zone when the file has none or an impossible one.
 
 ### Sync
 

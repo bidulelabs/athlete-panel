@@ -542,6 +542,10 @@ Dates are inclusive calendar dates. The [access contract](../../packages/contrac
 
 Legacy grants, saved CLI credentials and proposal snapshots retain their original meaning. New annual snapshots have version 3. Agent proposals support up to 1,500 commands and 4 MiB, while owner mutation requests retain their existing limits. An oversized annual proposal fails clearly without changing training or silently shortening/splitting the requested program. List responses carry required counts/date bounds and no `changes` field; opening a proposal returns a separate details contract with the exact diff, with large reviews collapsed by month and week. Seven-day proposal lifetime, revocation, stale-context review, idempotency, atomic apply and whole-batch undo remain unchanged.
 
+### Race history read
+
+The [race history query](race-history.md) is a separate, optional grant under history. It authorizes status, completeness and filtered analysis by date or selected ID. Reviewed metrics and confirmed series need the extra results switch. Recorded metrics follow the activity and manual training gates. The owner can leave general categories empty for a race-only connection. The [agent guide](../ai-agents.md#read-race-history) describes the command and links. Existing grants and presets receive no additional rights.
+
 ### Historical read protocol
 
 Apple workouts in planning and historical responses use the Athlete Panel activity ID for both `id` and `externalId`. The watch’s recording-source name and original HealthKit UUID stay in the owner’s import records. This also applies to reads under existing grants and newly saved planning snapshots. Refresh a pre-upgrade planning read containing old Apple identifiers before submitting a new proposal. Previously submitted proposals retain their original digest and remain reviewable. A historical review covering activities must restart after the upgrade so that every page uses the same identifiers. The same grant can start the new review. [Apple Health import](apple-health-import.md)

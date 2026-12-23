@@ -9,7 +9,7 @@ import {
   type RacePlan,
   type TrainingEvent,
 } from '@athlete-panel/contracts';
-import { RaceProfile, RaceWeek } from './race-overview';
+import { RaceProfile, RaceDateLinks } from './race-overview';
 import { elevationLabel } from './presentation';
 import { isRoadRace } from './race-tabs';
 import { SeasonTimeline } from '../training/public/client';
@@ -134,6 +134,11 @@ function SeasonBlock({
               ),
             )}
           </div>
+          {filter === 'Past' && (
+            <Button asChild variant="outline">
+              <a href="/races?history=1&year=all">Open race history</a>
+            </Button>
+          )}
           {!shown.length && <p className="race-hint">No races in this group.</p>}
           <ol className="race-season-races" aria-label="Races of the season">
             {shown.map((race, index) => {
@@ -237,7 +242,7 @@ export function SeasonPlanner({
         </header>
         <div className="season-meta">
           <span>{dateLabel(selectedRace.date, dateWithYear)}</span>
-          <RaceWeek data={data} date={selectedRace.date} />
+          <RaceDateLinks data={data} date={selectedRace.date} />
         </div>
         {!roadRace && course && (
           <>

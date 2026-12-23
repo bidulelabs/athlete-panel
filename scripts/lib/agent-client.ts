@@ -247,6 +247,10 @@ async function connect(
       console.log(
         `\nConnected. Your credential was saved privately.\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.`,
       );
+      if (historicalScope(status.grant)?.raceHistory)
+        console.log(
+          'Use race-history with a raceHistoryQuery JSON file for filtered results, totals and a link for the owner.',
+        );
       if (requestedLog) {
         const scope = planningScope(status.grant);
         const permitted =
@@ -315,6 +319,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
+      `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       `${command} propose [--check] --file <file> [--attach <path> ...]`,
       `${command} history --out <overview.json> (monthly overview, all pages with automatic review tracking)`,
@@ -423,6 +428,7 @@ export async function runAgentCli(args: string[]) {
       'connect',
       release ? 'disconnect' : 'configure',
       'context',
+      'race-history',
       'race-matches',
       'propose',
       'history',
@@ -493,7 +499,13 @@ export async function runAgentCli(args: string[]) {
   if (action === 'propose' && !values.file)
     throw new Error(`Use ${command} propose --file <proposal.json>.`);
   const payload =
-    action === 'propose' ? JSON.parse(await readFile(resolve(values.file!), 'utf8')) : undefined;
+    action === 'race-history'
+      ? values.file
+        ? JSON.parse(await readFile(resolve(values.file), 'utf8'))
+        : {}
+      : action === 'propose'
+        ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
+        : undefined;
   const path = values.batch
     ? `race-matches?batch=${values.batch}`
     : values.check

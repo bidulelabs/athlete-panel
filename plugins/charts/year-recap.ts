@@ -6,7 +6,13 @@ import {
   type SportSelection,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
-import { addDays, mondayOf, summarizeRange } from '../training/public/shared';
+import {
+  addDays,
+  mondayOf,
+  summarizeRange,
+  raceStatus,
+  reviewedRaceSeconds,
+} from '../training/public/shared';
 
 type RecordedSession = {
   date: string;
@@ -186,20 +192,21 @@ export function chartsYearRecap(
       .filter((event) => event.kind === 'race' && event.date >= firstDay && event.date <= lastDay)
       .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
       .map(({ id, date, title }) => {
-        const finishedActivity = state.raceReviews.find(
-          (review) => review.eventId === id && review.outcome === 'finished',
-        )?.activity;
+        const review = state.raceReviews.find((r) => r.eventId === id && r.raceDate === date);
+        const finishedActivity = raceStatus(review) === 'finished' ? review?.activity : null;
+        const elapsed = reviewedRaceSeconds(review);
         return {
           id,
           date,
           title,
-          result: finishedActivity
-            ? {
-                durationSeconds: finishedActivity.durationSeconds,
-                distanceMeters: finishedActivity.distanceMeters,
-                elevationMeters: finishedActivity.elevationGainMeters,
-              }
-            : null,
+          result:
+            finishedActivity || elapsed !== null
+              ? {
+                  durationSeconds: elapsed ?? finishedActivity?.durationSeconds ?? null,
+                  distanceMeters: finishedActivity?.distanceMeters ?? null,
+                  elevationMeters: finishedActivity?.elevationGainMeters ?? null,
+                }
+              : null,
         };
       }),
   };

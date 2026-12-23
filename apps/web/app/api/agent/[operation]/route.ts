@@ -1,6 +1,7 @@
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
 import {
   raceMatchesForToken,
+  raceHistoryForToken,
   contextForToken,
   grantForToken,
   preflightProposal,
@@ -72,11 +73,14 @@ async function dispatch(request: Request, operation: string) {
     // Validate before spending the shared demo budget or reading the request body.
     if (
       isPublicDemo() &&
-      (history || ['context', 'race-matches', 'propose-check', 'propose'].includes(operation))
+      (history ||
+        ['context', 'race-history', 'race-matches', 'propose-check', 'propose'].includes(operation))
     ) {
       await grantForToken(token);
       await consumeRequestBudget(PUBLIC_DEMO_MUTATION_BUDGET, loginClient(request));
     }
+    if (operation === 'race-history' && request.method === 'POST')
+      return json(await raceHistoryForToken(token, await readJson(request)));
     if (history)
       return json(
         await readHistory(

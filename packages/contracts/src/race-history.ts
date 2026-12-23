@@ -1,0 +1,141 @@
+import { z } from 'zod';
+
+export const raceEditionSchema = z
+  .object({
+    series: z.string().trim().min(1).max(100),
+    variant: z.string().trim().min(1).max(100),
+    distanceMeters: z.number().int().positive().max(2000000),
+  })
+  .strict();
+
+const ids = z
+  .array(z.uuid())
+  .min(1)
+  .max(100)
+  .refine((a) => new Set(a).size === a.length, 'Choose each race once.');
+export const raceHistoryGrantSchema = z
+  .object({
+    read: z.literal(true),
+    from: z.iso.date(),
+    to: z.iso.date(),
+    raceIds: z.union([z.literal('all'), ids]),
+    raceResults: z
+      .object({ read: z.literal(true) })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine((v) => v.from <= v.to, 'Choose an ordered race history period.');
+export type RaceHistoryGrant = z.infer<typeof raceHistoryGrantSchema>;
+
+const status = z.enum(['finished', 'dnf', 'dns', 'unknown']);
+const measurement = z.number().nonnegative().nullable();
+const source = z.enum(['official', 'owner', 'watch', 'manual']);
+export const raceHistoryQuerySchema = z
+  .object({
+    scopeFrom: z.iso.date().optional(),
+    scopeTo: z.iso.date().optional(),
+    year: z.union([z.number().int().min(1000).max(9999), z.literal('all')]).optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    raceIds: z.array(z.uuid()).max(100).optional(),
+    hideActivities: z.boolean().optional(),
+    hideManual: z.boolean().optional(),
+    hideResults: z.boolean().optional(),
+    search: z.string().trim().max(160).optional(),
+    type: z.enum(['trail', 'road']).optional(),
+    status: status.optional(),
+    minMeters: z.number().nonnegative().optional(),
+    maxMeters: z.number().nonnegative().optional(),
+    missing: z.enum(['result', 'activity', 'review', 'route', 'any']).optional(),
+    bestOnly: z.boolean().optional(),
+    sort: z.enum(['date', 'time', 'distance']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    page: z.number().int().min(1).max(100000).optional(),
+    limit: z.number().int().min(1).max(50).optional(),
+  })
+  .strict()
+  .refine((q) => !q.from || !q.to || q.from <= q.to, 'Check the date range.')
+  .refine(
+    (q) => q.minMeters === undefined || q.maxMeters === undefined || q.minMeters <= q.maxMeters,
+    'Check the distance range.',
+  );
+export type RaceHistoryQuery = z.infer<typeof raceHistoryQuerySchema>;
+const race = z.object({ id: z.uuid(), date: z.iso.date(), title: z.string() }).strict();
+const row = race.extend({
+  type: z.enum(['trail', 'road']),
+  status,
+  reviewed: z.boolean(),
+  hasActivity: z.boolean().nullable(),
+  hasRoute: z.boolean().nullable(),
+  activityId: z.uuid().nullable(),
+  provider: z.string().nullable(),
+  timeSeconds: measurement,
+  timeSource: source.nullable(),
+  distanceMeters: measurement,
+  ascentMeters: measurement,
+  paceSecondsPerKm: measurement,
+  edition: raceEditionSchema.nullable(),
+  comparable: z.boolean(),
+  best: z.boolean(),
+  comparison: z.string(),
+  editions: z.array(race).max(10),
+  suggestions: z.array(race).max(10),
+});
+export type RaceHistoryRow = z.infer<typeof row>;
+const total = z.object({ count: z.number().int().nonnegative(), value: measurement }).strict();
+const raceTotals = z
+  .object({
+    events: z.number(),
+    starts: z.number(),
+    finished: z.number(),
+    dnf: z.number(),
+    dns: z.number(),
+    unknown: z.number(),
+    distanceMeters: total,
+    ascentMeters: total,
+    times: z.object({ official: total, owner: total, watch: total, manual: total }).strict(),
+  })
+  .strict();
+export const raceHistoryResultSchema = z
+  .object({
+    rows: z.array(row).max(50),
+    page: z.number().int().positive(),
+    pages: z.number().int().nonnegative(),
+    totals: raceTotals,
+    seasonTotals: raceTotals,
+    proposals: z
+      .object({ linkRaceIds: z.array(z.uuid()).max(50), results: z.literal(false) })
+      .strict()
+      .optional(),
+    access: z
+      .object({
+        raceHistory: z.literal(true),
+        raceResults: z.boolean(),
+        activities: z.boolean(),
+        manual: z.boolean(),
+      })
+      .strict(),
+    ownerPath: z.string().startsWith('/races?history=1'),
+  })
+  .strict();
+export type RaceHistoryResult = z.infer<typeof raceHistoryResultSchema>;
+
+export function raceHistoryPath(query: RaceHistoryQuery) {
+  const params = new URLSearchParams({ history: '1' });
+  for (const [key, value] of Object.entries(query))
+    if (value !== undefined) params.set(key, String(value));
+  return '/races?' + params.toString();
+}
+export function raceHistoryFromSearch(search: string): RaceHistoryQuery {
+  const params = new URLSearchParams(search);
+  params.delete('history');
+  const raw: Record<string, unknown> = Object.fromEntries(params);
+  for (const key of ['year', 'minMeters', 'maxMeters', 'limit', 'page'])
+    if (params.has(key) && !(key === 'year' && raw.year === 'all')) raw[key] = Number(raw[key]);
+  if (params.has('raceIds')) raw.raceIds = params.get('raceIds')!.split(',').filter(Boolean);
+  for (const field of ['hideActivities', 'hideManual', 'hideResults'])
+    if (params.has(field)) raw[field] = raw[field] === 'true';
+  if (params.has('bestOnly')) raw.bestOnly = raw.bestOnly === 'true';
+  return raceHistoryQuerySchema.parse(raw);
+}

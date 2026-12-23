@@ -1,13 +1,22 @@
-import { eventSchema } from '@athlete-panel/contracts';
+import {
+  eventSchema,
+  raceLinkSchema,
+  raceReviewSchema,
+  workoutSchema,
+} from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { trainingRepository } from './repository';
+
+function eligibleRaces(tx: Transaction, from: string | null, to: string) {
+  return tx`kind='event' and not deleted and data->>'kind'='race'
+    and data->>'date' <= ${to} ${from ? tx`and data->>'date' >= ${from}` : tx``}`;
+}
 
 /** Project only identifiers, with stable ordering for races on the same day. */
 export async function raceIdsInPeriod(tx: Transaction, from: string | null, to: string) {
   const rows = await tx<{ id: string }[]>`
     select id from training.records
-    where kind='event' and not deleted and data->>'kind'='race'
-      and data->>'date' <= ${to} ${from ? tx`and data->>'date' >= ${from}` : tx``}
+    where ${eligibleRaces(tx, from, to)}
     order by data->>'date' desc, id`;
   return rows.map(({ id }) => id);
 }
@@ -19,4 +28,38 @@ export async function findRaceEvent(id: string, tx?: Transaction) {
   return event?.kind === 'race'
     ? { id: event.id, title: event.title, date: event.date, revision: event.revision }
     : null;
+}
+
+/** Read only eligible event IDs and their associated records for history. */
+export async function raceHistoryFacts(
+  tx: Transaction,
+  from: string | null,
+  to: string,
+  selection: readonly string[] | undefined,
+  manual: boolean,
+) {
+  // Apply every restriction to the event version being read, including an empty selection.
+  const rows = await tx<{ data: unknown }[]>`
+    select data from training.records where ${eligibleRaces(tx, from, to)}
+    ${selection ? tx`and id=any(${[...selection]}::text[])` : tx``}`;
+  const events = rows.map(({ data }) => eventSchema.parse(data));
+  const ids = events.map((event) => event.id);
+  const records = ids.length
+    ? await tx<{ kind: string; data: unknown }[]>`
+    select kind,data from training.records where not deleted and kind in ('raceReview','raceLink')
+    and data->>'eventId'=any(${ids}::text[])`
+    : [];
+  const reviews = records
+    .filter((r) => r.kind === 'raceReview')
+    .map((r) => raceReviewSchema.parse(r.data));
+  const links = records
+    .filter((r) => r.kind === 'raceLink')
+    .map((r) => raceLinkSchema.parse(r.data));
+  const workoutIds = manual
+    ? links.flatMap((l) => (l.provider === 'manual' && l.activityId ? [l.activityId] : []))
+    : [];
+  const workouts = (await trainingRepository.select('workout', { ids: workoutIds }, tx)).map((w) =>
+    workoutSchema.parse(w),
+  );
+  return { events, reviews, links, workouts };
 }

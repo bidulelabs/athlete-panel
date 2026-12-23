@@ -11,7 +11,20 @@ test('Open calendar on Races opens the week of the race', async ({ page, baseURL
 
   await page.goto(`/races?race=${raceId}`);
   await expect(page.locator(calendarDay(raceDay))).toHaveCount(0);
-  await page.getByRole('link', { name: 'Open calendar', exact: true }).click();
+  const calendar = page.getByRole('link', { name: 'Open calendar', exact: true });
+  const toolbar = page.locator('.season-tools');
+  await expect(toolbar.getByRole('button', { name: 'Race history', exact: true })).toBeVisible();
+  await expect(toolbar.getByRole('link', { name: /calendar/i })).toHaveCount(0);
+  await expect(
+    page.locator('.race-selector').getByRole('link', { name: 'Open calendar', exact: true }),
+  ).toBeVisible();
+  await expect(calendar).toHaveAttribute('href', '/calendar?date=' + raceDay);
+  await page.getByRole('tab', { name: 'Season planner', exact: true }).click();
+  await expect(
+    page.locator('.season-preview').getByRole('link', { name: 'Open calendar', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Open calendar/ })).toHaveCount(1);
+  await calendar.click();
   await expect(page).toHaveURL(new RegExp(`/calendar\\?date=${raceDay}$`));
   await expect(page.locator(calendarDay(raceDay))).toBeVisible();
 });

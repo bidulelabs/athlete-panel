@@ -316,6 +316,7 @@ export function PacingTab({
   onOpenCourse,
   pacing,
   reloadAll,
+  courseRevision,
 }: {
   raceId: string;
   request: PluginPageProps['request'];
@@ -329,12 +330,22 @@ export function PacingTab({
    * its next save refused as stale.
    */
   reloadAll: () => Promise<unknown>;
+  /**
+   * The revision the course analysis is on. A plan is solved for one revision, and a failed
+   * plan reload keeps the previous answer in the hook, so without this the tab would show
+   * targets for ground that has since been replaced and would then submit their revision.
+   */
+  courseRevision: number;
 }) {
   const { value, loadError, loading, reload, clearDraftOnReload } = pacing;
   const [draft, setDraft] = useState<Draft | null>(null);
   clearDraftOnReload(() => setDraft(null));
   const { busy, error, setError, run } = useRaceAction(reload);
   useDraftNavigation(() => draft !== null, busy);
+  // A plan the course has moved past is worse than no plan: its watts and its finish read
+  // as current. Saving against it would be refused anyway, so the tab says what happened
+  // and asks for a reload rather than letting the athlete act on it.
+  const stale = !!value && value.revision !== courseRevision;
   if (loading && !value) return <Skeleton className="race-loading" />;
   if (!value)
     return (
@@ -373,10 +384,19 @@ export function PacingTab({
       </p>
       <PacingControls current={current} busy={busy} onChange={change} />
       <SetupNotice setupSource={value.setupSource} edited={draft !== null} />
+      {stale && (
+        <p className="pacing-problem" role="status">
+          This course has changed since the plan was worked out, so the targets below are out of
+          date. Reload to see the plan for the course as it stands.
+        </p>
+      )}
       {problem && <p className="pacing-problem">{problem}</p>}
       <ErrorMessage error={error} />
+      {/* A reload that failed leaves the previous plan in place, so its error has to be
+          said here and not only on the empty state, which this never reaches. */}
+      <ErrorMessage error={stale ? loadError : null} />
       <div className="pacing-actions">
-        <Button onClick={save} disabled={busy || !!problem}>
+        <Button onClick={save} disabled={busy || !!problem || stale}>
           {busy ? 'Saving…' : 'Save pacing plan'}
         </Button>
         {draft && (
@@ -390,7 +410,13 @@ export function PacingTab({
           The plan below is the saved one. Save to recompute it with these entries.
         </p>
       )}
-      {value.plan ? (
+      {stale ? (
+        <div className="pacing-actions">
+          <Button variant="outline" disabled={busy} onClick={() => void reloadAll()}>
+            Reload the plan
+          </Button>
+        </div>
+      ) : value.plan ? (
         <PacingPlanView plan={value.plan} units={units} />
       ) : (
         <EmptyState

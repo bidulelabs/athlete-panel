@@ -3,14 +3,20 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   defaultBikeSetup,
+  type CourseEstimate,
   type CyclingPacing,
   type CyclingPacingPlan,
 } from '@athlete-panel/contracts';
 import { planCourse } from '../../plugins/race-analysis/pacing';
-import { estimateFromPlan, planForRevision } from '../../plugins/race-analysis/estimate';
+import {
+  analysisWithPacingEstimate,
+  estimateFromPlan,
+  planForRevision,
+} from '../../plugins/race-analysis/estimate';
 import {
   type Draft,
   PacingPlanView,
+  PacingTab,
   SetupNotice,
   draftProblem,
   hoursFieldSeconds,
@@ -221,5 +227,117 @@ describe('a plan against the course it was solved for', () => {
   it('has nothing to show for a race with no plan at all', () => {
     expect(planForRevision(pacingFor(7, null), 7)).toBeNull();
     expect(planForRevision(null, 7)).toBeNull();
+  });
+});
+
+describe('the analysis a cycling race shows everywhere', () => {
+  const made = plan();
+  const analysis: {
+    revision: number;
+    estimate: CourseEstimate | null;
+    estimateReasons: string[];
+    course: { analysis: { distanceMeters: number } } | null;
+  } = {
+    revision: 7,
+    estimate: null,
+    estimateReasons: ['Add a past running or hiking effort to estimate your finish.'],
+    course: { analysis: { distanceMeters: 18000 } },
+  };
+  const pacingFor = (revision: number, reasons: string[] = []) =>
+    ({
+      race: { id: '00000000-0000-4000-8000-000000000001', title: 'Test race', date: '2027-06-12' },
+      revision,
+      setup: defaultBikeSetup,
+      setupSource: 'race',
+      objective: 'recommended',
+      arriveBySeconds: null,
+      plan: made,
+      reasons,
+    }) as CyclingPacing;
+
+  it('puts the plan finish and the plan reasons in place of the running ones', () => {
+    const shown = analysisWithPacingEstimate(analysis, pacingFor(7));
+    expect(shown.estimate?.source).toBe('pacing-plan');
+    expect(shown.estimate?.seconds).toBe(made.seconds);
+    // The running prompt a cycling race can never satisfy is gone rather than shown beside it.
+    expect(shown.estimateReasons).toEqual([]);
+    expect(shown.revision).toBe(7);
+  });
+
+  it('carries the plan reasons when there is no plan to show', () => {
+    const shown = analysisWithPacingEstimate(
+      analysis,
+      pacingFor(7, ['Record more rides with power.']),
+    );
+    expect(shown.estimateReasons).toEqual(['Record more rides with power.']);
+  });
+
+  it('shows no finish at all when the course has moved past the plan', () => {
+    // A reload answers with this, and the scenarios recompute their preview from it, so a
+    // stale plan reaching it would put out-of-date targets behind an Apply dialog.
+    expect(analysisWithPacingEstimate(analysis, pacingFor(6)).estimate).toBeNull();
+  });
+
+  it('shows no finish for a race whose plan has not loaded', () => {
+    expect(analysisWithPacingEstimate(analysis, null).estimate).toBeNull();
+  });
+});
+
+describe('the Pacing tab against a course that has moved on', () => {
+  const tab = (planRevision: number, courseRevision: number, loadError: string | null = null) =>
+    renderToStaticMarkup(
+      createElement(PacingTab, {
+        raceId: '00000000-0000-4000-8000-000000000001',
+        request: (() => {
+          throw new Error('no request in this render');
+        }) as never,
+        units: 'metric',
+        onOpenCourse: () => {},
+        reloadAll: async () => null,
+        courseRevision,
+        pacing: {
+          value: {
+            race: {
+              id: '00000000-0000-4000-8000-000000000001',
+              title: 'Test race',
+              date: '2027-06-12',
+            },
+            revision: planRevision,
+            setup: defaultBikeSetup,
+            setupSource: 'race',
+            objective: 'recommended',
+            arriveBySeconds: null,
+            plan: plan(),
+            reasons: [],
+          } as CyclingPacing,
+          loadError,
+          loading: false,
+          reload: async () => null,
+          clearDraftOnReload: () => {},
+        },
+      }),
+    );
+
+  it('shows the targets while the plan and the course agree', () => {
+    const html = tab(7, 7);
+    expect(html).toContain('Section by section');
+    expect(html).not.toContain('out of date');
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it('withholds the targets and the save once the course has moved past them', () => {
+    // A failed plan reload keeps the previous answer in the hook, so without this the tab
+    // showed watts for ground that had been replaced and then submitted their revision.
+    const html = tab(6, 7);
+    expect(html).toContain('out of date');
+    expect(html).not.toContain('Section by section');
+    expect(html).toContain('disabled=""');
+    expect(html).toContain('Reload the plan');
+  });
+
+  it('says why the plan is old when its reload is what failed', () => {
+    expect(tab(6, 7, 'Unable to load this pacing plan.')).toContain(
+      'Unable to load this pacing plan.',
+    );
   });
 });

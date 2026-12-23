@@ -60,7 +60,12 @@ import { HistoryPage } from './history-page';
 import { useAddressValue, useWorkspace } from '@athlete-panel/ui';
 import { SeasonPlanner } from './season-block';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
-import { estimateCourse, estimateFromPlan, planForRevision } from './estimate';
+import {
+  analysisWithPacingEstimate,
+  estimateCourse,
+  estimateFromPlan,
+  planForRevision,
+} from './estimate';
 import { useCyclingPacing } from './use-cycling-pacing';
 import { SectionList } from './section-list';
 import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
@@ -612,9 +617,14 @@ function SelectedRace({
   // with, because that is what the callers read.
   const reloadPacing = pacingState.reload;
   const reloadAll = useCallback(async () => {
-    const [analysis] = await Promise.all([reload(), reloadPacing()]);
-    return analysis;
-  }, [reload, reloadPacing]);
+    const [analysis, plan] = await Promise.all([reload(), reloadPacing()]);
+    if (!analysis || !cyclingRace) return analysis;
+    // Callers read the finish off what this returns — the scenarios recompute their
+    // replacement preview from it — so it carries the cycling projection too. Returning the
+    // stored analysis alone handed them an estimate of null after every reload, which is
+    // the running answer a cycling race cannot have.
+    return analysisWithPacingEstimate(analysis, plan);
+  }, [reload, reloadPacing, cyclingRace]);
   const hasReview = props.data.raceReviews.some((review) => review.eventId === raceId);
   const reviewIsOpen = reviewTabIsOpen(selectedRace.date, today, hasReview);
   const [cursor, onCursor] = useState<CourseCursor>({ index: 0 });
@@ -731,17 +741,12 @@ function SelectedRace({
   // tab saved, or one of the two fetches landed either side of a save — the targets belong
   // to a course that no longer exists, so the race shows no finish rather than a wrong one.
   const pacingPlan = planForRevision(pacing?.value, value.revision);
-  const raceEstimate = pacing
-    ? estimateFromPlan(pacingPlan, value.course?.analysis ?? null)
-    : value.estimate;
   // Overview, Scenarios, Race day and Review read the finish and its reasons off the
   // analysis. For a cycling race that analysis carries no estimate at all and reasons that
   // ask for running or hiking efforts, which no cyclist can supply — so they are given the
   // plan's finish and the plan's own reasons instead of two different answers for one race.
-  const effectiveAnalysis = pacing
-    ? { ...value, estimate: raceEstimate, estimateReasons: pacing.value?.reasons ?? [] }
-    : value;
-  const estimateWithEffortAndWeather = adjustedEstimate(raceEstimate, {
+  const effectiveAnalysis = pacing ? analysisWithPacingEstimate(value, pacing.value) : value;
+  const estimateWithEffortAndWeather = adjustedEstimate(effectiveAnalysis.estimate, {
     effortPercent: racePlan?.effortPercent ?? 0,
     weatherPercent: racePlan?.weatherPercent ?? 0,
   });
@@ -885,6 +890,7 @@ function SelectedRace({
               onOpenCourse={() => go('course')}
               pacing={pacingState}
               reloadAll={reloadAll}
+              courseRevision={value.revision}
             />
           )}
           {tab === 'race-day' ? (

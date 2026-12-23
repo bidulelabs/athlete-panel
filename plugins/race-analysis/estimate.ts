@@ -281,3 +281,32 @@ export function planForRevision(
   if (!pacing || pacing.revision !== revision) return null;
   return pacing.plan;
 }
+
+/**
+ * The analysis as a cycling race's own readers should see it.
+ *
+ * A cycling race is planned in watts, so the stored analysis carries no estimate at all and
+ * reasons that ask for running or hiking efforts — a reference above 30 km/h is refused, so
+ * no cyclist can ever supply one. Overview, Scenarios, Race day and Review all read the
+ * finish and its reasons off the analysis, which left a cycling race either silent about its
+ * arrival outside Pacing or contradicting it. They read this instead, so there is one answer
+ * for one race. Written once because it is needed both for the loaded analysis and for the
+ * one a reload answers with, and two copies of it drifted apart once already.
+ */
+export function analysisWithPacingEstimate<
+  T extends {
+    revision: number;
+    estimate: CourseEstimate | null;
+    estimateReasons: string[];
+    course: { analysis: Pick<TrackAnalysis, 'distanceMeters'> } | null;
+  },
+>(analysis: T, pacing: CyclingPacing | null | undefined): T {
+  return {
+    ...analysis,
+    estimate: estimateFromPlan(
+      planForRevision(pacing, analysis.revision),
+      analysis.course?.analysis ?? null,
+    ),
+    estimateReasons: pacing?.reasons ?? [],
+  };
+}

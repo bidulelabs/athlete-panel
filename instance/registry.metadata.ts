@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.18.0",
+    "version": "2.19.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.18.0",
+      "version": "2.19.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -152,7 +152,8 @@ export const registry = [
         "migrations/007-trainer.sql",
         "migrations/008-automatic-ride-links.sql",
         "migrations/009-race-recordings.sql",
-        "migrations/010-power.sql"
+        "migrations/010-power.sql",
+        "migrations/011-activity-streams.sql"
       ],
       "services": [],
       "jobs": [],
@@ -752,4 +753,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="43b2064167e1e9de9496e09e866c7f2b7200263d5b1bbfa79960ceae66bb1f17";
+export const schemaSignature="1c88014492b6fa3a6129584a5fea95feb9d4d38fd4e76247e087523a05f88521";

@@ -49,6 +49,7 @@
 | [Your year recap](features/year-recap.md) | A recap of the year on the Calendar in December and January: totals, sports, every day, highlights and races |
 | [Race course analysis](features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |
 | [Cycling race pacing](features/cycling-race-pacing.md) | Power targets per course section for a cycling race, from your own recorded power |
+| [Activity track charts](features/activity-track-charts.md) | Draft: the recording behind one activity — speed, heart rate, cadence, power and laps per sample, stored at import |
 | [Adaptive coaching](features/adaptive-coaching.md) | Connection profiles, injury progress and workout feedback |
 | [Reviewed agent training](features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
 | [Printable training week](features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |

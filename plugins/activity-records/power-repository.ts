@@ -4,20 +4,27 @@ import {
   powerCurveSchema,
   powerStreamInputSchema,
   type PowerCurve,
-  type PowerStreamInput,
+  type PowerStreamSubmission,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { derivePowerCurve, powerCurveModelVersion, normalizePowerStream } from './power-curve';
 
 /**
- * Store one recording's power and derive its mean-maximal table in the same write, so a
- * stored stream never exists without the table every read uses. Replaying an import
+ * Store one recording and derive its mean-maximal table in the same write, so a stored stream
+ * that measured power never exists without the table every read uses. Replaying an import
  * replaces both. The caller supplies the rider's calendar day for the recording.
+ *
+ * Since [ADR 062](../../docs/decisions/062-recorded-activity-streams.md) the store also takes
+ * recordings with no power meter at all, for the sake of their heart rate, speed and cadence.
+ * Those get a stream row and no curve: a ride nobody measured watts on must not be read back as
+ * a ride on which the athlete held nought, nor counted among the metered rides a critical-power
+ * fit draws its confidence from. A recording that loses its power meter on a re-import loses its
+ * curve with it, rather than leaving yesterday's table behind to be read as today's.
  */
 export async function savePowerStream(
   tx: Transaction,
-  input: PowerStreamInput & { localDate: string },
+  input: PowerStreamSubmission & { localDate: string },
 ) {
   const { localDate, ...recording } = input;
   const stream = powerStreamInputSchema.parse(recording);
@@ -28,17 +35,38 @@ export async function savePowerStream(
     'That recording is longer than the stored power stream can hold, even thinned.',
   );
   const curve = derivePowerCurve(stream);
-  await tx`insert into activity_records.power_streams(activity_id,started_at,sample_seconds,watts,distance_meters)
-    values(${stream.activityId},${stream.startedAt},${normalized.sampleSeconds},${tx.json(normalized.watts)},${normalized.distanceMeters ? tx.json(normalized.distanceMeters) : null})
+  const measuredPower = stream.watts.some((value) => value !== null);
+  // Null column, not an empty array, for a series the recording never carried: a reader has to
+  // tell "no sensor" from "the sensor said nothing", and only the absent column says the first.
+  const series = (values: readonly (number | null)[] | null) => (values ? tx.json(values) : null);
+  await tx`insert into activity_records.power_streams(activity_id,started_at,sample_seconds,watts,
+      distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,lap_index)
+    values(${stream.activityId},${stream.startedAt},${normalized.sampleSeconds},${tx.json(normalized.watts)},
+      ${series(normalized.distanceMeters)},${series(normalized.heartRateBpm)},
+      ${series(normalized.cadenceRpm)},${series(normalized.speedMps)},${series(normalized.lapIndex)})
     on conflict(activity_id) do update set started_at=excluded.started_at,
-      sample_seconds=excluded.sample_seconds,watts=excluded.watts,distance_meters=excluded.distance_meters`;
+      sample_seconds=excluded.sample_seconds,watts=excluded.watts,distance_meters=excluded.distance_meters,
+      heart_rate_bpm=excluded.heart_rate_bpm,cadence_rpm=excluded.cadence_rpm,
+      speed_mps=excluded.speed_mps,lap_index=excluded.lap_index`;
+  if (!measuredPower) {
+    await tx`delete from activity_records.power_curves where activity_id=${stream.activityId}`;
+    return {
+      durationSeconds: curve.durationSeconds,
+      sampleSeconds: curve.sampleSeconds,
+      curve: false,
+    };
+  }
   await tx`insert into activity_records.power_curves(activity_id,local_date,duration_seconds,sample_seconds,mean_max,late_mean_max,has_distance,model_version)
     values(${stream.activityId},${localDate},${curve.durationSeconds},${curve.sampleSeconds},${tx.json(curve.meanMax)},${curve.lateMeanMax ? tx.json(curve.lateMeanMax) : null},${curve.hasDistance},${powerCurveModelVersion})
     on conflict(activity_id) do update set local_date=excluded.local_date,
       duration_seconds=excluded.duration_seconds,sample_seconds=excluded.sample_seconds,
       mean_max=excluded.mean_max,late_mean_max=excluded.late_mean_max,
       has_distance=excluded.has_distance,model_version=excluded.model_version`;
-  return { durationSeconds: curve.durationSeconds, sampleSeconds: curve.sampleSeconds };
+  return {
+    durationSeconds: curve.durationSeconds,
+    sampleSeconds: curve.sampleSeconds,
+    curve: true,
+  };
 }
 
 export async function removePowerRecordings(tx: Transaction, ids: string[]) {
@@ -94,18 +122,36 @@ export async function countCyclingRides(tx: Transaction, range: { from: string; 
   return row?.count ?? 0;
 }
 
-/** The stored samples of one recording. Read only to compare a plan with the ride. */
+/**
+ * The stored samples of one recording: the watts a plan is compared against, and the series
+ * recorded beside them for reading the shape of the session.
+ * [ADR 062](../../docs/decisions/062-recorded-activity-streams.md)
+ */
 export async function readPowerStream(tx: Transaction, activityId: string) {
   const [row] = await tx<
-    { started_at: string; sample_seconds: number; watts: unknown; distance_meters: unknown }[]
-  >`select started_at,sample_seconds,watts,distance_meters
+    {
+      started_at: string;
+      sample_seconds: number;
+      watts: unknown;
+      distance_meters: unknown;
+      heart_rate_bpm: unknown;
+      cadence_rpm: unknown;
+      speed_mps: unknown;
+      lap_index: unknown;
+    }[]
+  >`select started_at,sample_seconds,watts,distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,lap_index
     from activity_records.power_streams where activity_id=${activityId}`;
   if (!row) return null;
+  const series = (value: unknown) => (value as (number | null)[] | null) ?? null;
   return {
     startedAt: row.started_at,
     sampleSeconds: row.sample_seconds,
     watts: row.watts as number[],
     distanceMeters: (row.distance_meters as number[] | null) ?? null,
+    heartRateBpm: series(row.heart_rate_bpm),
+    cadenceRpm: series(row.cadence_rpm),
+    speedMps: series(row.speed_mps),
+    lapIndex: series(row.lap_index),
   };
 }
 

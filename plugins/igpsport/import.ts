@@ -15,6 +15,8 @@ import {
   preserveSportCorrection,
   reconcileTrainerMatches,
   removeActivityRoutes,
+  removePowerRecordings,
+  savePowerStream,
   saveActivityRoute,
   type StoredImportedActivity,
 } from '../activity-records/public/server';
@@ -157,6 +159,18 @@ export async function importRideFile(
   // offer a track this ride no longer has while its details hide the download.
   if (gpx) await saveActivityRoute(tx, id, gpx);
   else await removeActivityRoutes(tx, [id]);
+  // The recording itself. This is the first importer to fill the stream store, which until now
+  // only ever heard from a trainer ride, so an outdoor ride's watts reach the power curve and
+  // the pacing plan from here. A recording that carries no readings at all, or one replaced by
+  // a file that carries none, leaves nothing behind to be read as this ride's shape.
+  if (facts.samples)
+    await savePowerStream(tx, {
+      activityId: id,
+      startedAt: next.startedAt,
+      localDate: next.localDate,
+      ...facts.samples,
+    });
+  else await removePowerRecordings(tx, [id]);
   if (existing && existing.ride_id !== rideKey) await forgetRideId(tx, existing.ride_id);
   await saveRideIdentity(tx, {
     ride_id: rideKey,

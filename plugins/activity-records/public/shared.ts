@@ -4,6 +4,7 @@ import {
   type HealthRecord,
 } from '@athlete-panel/contracts';
 export { earthRadiusMeters, groundDistance, smoothTrackElevation } from '../track-elevation';
+export { commonGap } from '../recording-cadence';
 export {
   assumedFadePerHour,
   bestEfforts,

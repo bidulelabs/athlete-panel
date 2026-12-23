@@ -10,6 +10,7 @@ import type { Job } from '../../packages/host/src/jobs';
 import {
   importedActivitiesById,
   listActivitiesWithRoute,
+  readPowerStream,
 } from '../../plugins/activity-records/public/server';
 import records from '../../plugins/activity-records/server';
 import { importRideFile } from '../../plugins/igpsport/import';
@@ -158,6 +159,12 @@ const savedRouteIds = async () =>
   (
     await connection()<{ activity_id: string }[]>`select activity_id from activity_records.routes`
   ).map((row) => row.activity_id);
+const storedStream = (activityId: string) => transaction((tx) => readPowerStream(tx, activityId));
+const storedCurveIds = async () =>
+  (
+    await connection()<{ activity_id: string }[]>`
+      select activity_id from activity_records.power_curves`
+  ).map((row) => row.activity_id);
 
 describe('iGPSPORT ride imports', () => {
   beforeAll(async () => {
@@ -174,6 +181,7 @@ describe('iGPSPORT ride imports', () => {
   beforeEach(async () => {
     const sql = connection();
     await sql`truncate igpsport.rides,activity_records.routes,activity_records.records,
+      activity_records.power_streams,activity_records.power_curves,
       training.records,athlete.records,host.idempotency,host.changes`;
     await sql`update igpsport.connection set account_label=null,paused=false,last_sync_at=null,
       imported_from=null,imported_to=null,last_run=null,last_error=null where singleton`;
@@ -641,5 +649,59 @@ describe('iGPSPORT ride imports', () => {
       importedActivitiesById(tx, 'igpsport', [before.activities[0]!.id]),
     );
     expect(stillImported.size).toBe(1);
+  });
+  describe('the recording behind the ride', () => {
+    it('stores every series the device recorded, and derives the power curve from it', async () => {
+      const imported = await importUsb(rideFit({ laps: 3 }));
+      const stream = await storedStream(imported.activityId);
+      expect(stream).toMatchObject({ sampleSeconds: 1 });
+      expect(stream!.watts).toHaveLength(30);
+      expect(stream!.heartRateBpm!.slice(0, 3)).toEqual([140, 141, 142]);
+      expect(stream!.cadenceRpm![0]).toBe(86);
+      expect(stream!.speedMps!.slice(0, 2)).toEqual([8, 8.5]);
+      expect(stream!.distanceMeters!.slice(0, 3)).toEqual([0, 8, 16]);
+      expect(stream!.lapIndex![29]).toBe(2);
+      // The ride measured watts, so the mean-maximal table a pacing plan reads exists too.
+      // Until this importer existed, only a trainer ride ever reached that table.
+      expect(await storedCurveIds()).toEqual([imported.activityId]);
+    });
+
+    it('keeps a ride with no power meter out of the power curve', async () => {
+      const imported = await importUsb(rideFit({ power: false }));
+      const stream = await storedStream(imported.activityId);
+      // The session is stored for its heart rate and speed.
+      expect(stream!.heartRateBpm!.slice(0, 2)).toEqual([140, 141]);
+      expect(stream!.watts.every((value) => value === 0)).toBe(true);
+      // But nobody measured watts on it, so it must not be read back as a ride held at nought,
+      // nor counted among the metered rides a critical-power fit takes its confidence from.
+      expect(await storedCurveIds()).toEqual([]);
+    });
+
+    it('replaces the stored recording when the same ride is imported again', async () => {
+      const first = await importUsb(rideFit());
+      expect((await storedStream(first.activityId))!.watts).toHaveLength(30);
+      // A longer export of the same recording: same device, same creation moment, same ride.
+      const again = await importUsb(rideFit({ points: 50 }));
+      expect(again.activityId).toBe(first.activityId);
+      const stream = await storedStream(first.activityId);
+      expect(stream!.watts).toHaveLength(50);
+      expect(stream!.heartRateBpm).toHaveLength(50);
+      const rows = await connection()`select activity_id from activity_records.power_streams`;
+      expect(rows).toHaveLength(1);
+    });
+
+    it('drops a stale curve when the replacement ride carries no power', async () => {
+      const first = await importUsb(rideFit());
+      expect(await storedCurveIds()).toEqual([first.activityId]);
+      // The owner re-exports the ride from a head unit that had no power meter paired.
+      await importUsb(rideFit({ power: false }));
+      // Yesterday's table must not be left behind to be read as this ride's.
+      expect(await storedCurveIds()).toEqual([]);
+    });
+
+    it('stores nothing for a file that holds too few records to have a shape', async () => {
+      const imported = await importUsb(rideFit({ points: 1 }));
+      expect(await storedStream(imported.activityId)).toBeNull();
+    });
   });
 });

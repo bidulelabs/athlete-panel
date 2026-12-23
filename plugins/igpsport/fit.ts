@@ -1,5 +1,15 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
-import { raceFileLimit } from '@athlete-panel/contracts';
+import {
+  maxCadenceRpm,
+  maxHeartRateBpm,
+  maxLapCount,
+  maxPowerWatts,
+  maxRecordedSamples,
+  maxSpeedMps,
+  powerSampleSecondsSteps,
+  raceFileLimit,
+} from '@athlete-panel/contracts';
+import { commonGap } from '../activity-records/public/shared';
 import { IgpsportError } from './transport';
 
 /** A ride at 1 Hz stays well inside this; longer recordings are thinned, never refused. */
@@ -21,6 +31,22 @@ export type FitTrackPoint = {
   elevation: number | null;
   time: string | null;
 };
+/**
+ * The recording itself, on an even grid of `sampleSeconds` from the session start. Every series
+ * is one value per slot, or null when the device recorded nothing of that kind at all; a null
+ * *inside* a series is a slot the sensor said nothing about, which a reader draws as a break.
+ * [ADR 062](../../docs/decisions/062-recorded-activity-streams.md)
+ */
+export type FitSampleStream = {
+  sampleSeconds: number;
+  watts: (number | null)[];
+  distanceMeters: (number | null)[] | null;
+  heartRateBpm: (number | null)[] | null;
+  cadenceRpm: (number | null)[] | null;
+  speedMps: (number | null)[] | null;
+  lapIndex: (number | null)[] | null;
+};
+
 export type FitFacts = {
   startedAt: string;
   /** Present when the device recorded its own UTC offset, so the calendar day is the rider's. */
@@ -41,6 +67,8 @@ export type FitFacts = {
   /** Identity of the recording, used to detect the same ride arriving by the other route. */
   fileIdentity: string;
   points: FitTrackPoint[];
+  /** Null when the recording holds too few readings to say anything about the session. */
+  samples: FitSampleStream | null;
 };
 
 const object = (value: unknown): Record<string, unknown> =>
@@ -169,6 +197,139 @@ function routePoints(records: unknown[]): FitTrackPoint[] {
   return thinned;
 }
 
+/**
+ * A reading the device actually took, or null. The SDK leaves an invalid field undefined, and
+ * an absent field is a sensor that said nothing — never a zero. Heart rate starts at one beat
+ * for that reason: a head unit writes nought when the strap drops out, and nought beats is not
+ * a measurement. Cadence and speed do start at nought, which is a rider coasting or stopped.
+ */
+function reading(value: unknown, maximum: number, minimum = 0): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return value >= minimum && value <= maximum ? value : null;
+}
+
+/** The moment each lap ended, in order, so a record can be told which lap it fell in. */
+function lapEnds(laps: readonly unknown[]): number[] {
+  const ends = laps
+    .map((raw) => instant(object(raw).timestamp)?.getTime())
+    .filter((value): value is number => value !== undefined)
+    .sort((a, b) => a - b);
+  return ends.slice(0, maxLapCount);
+}
+
+type RecordReading = {
+  second: number;
+  watts: number | null;
+  distanceMeters: number | null;
+  heartRateBpm: number | null;
+  cadenceRpm: number | null;
+  speedMps: number | null;
+  lapIndex: number | null;
+};
+
+function recordReading(
+  raw: unknown,
+  startedAt: Date,
+  ends: readonly number[],
+): RecordReading | null {
+  const record = object(raw);
+  const time = instant(record.timestamp);
+  if (!time) return null;
+  const second = Math.round((time.getTime() - startedAt.getTime()) / 1000);
+  // A record stamped before the session started belongs to no slot of this recording.
+  if (second < 0) return null;
+  const at = time.getTime();
+  let lap = 0;
+  while (lap < ends.length && at > ends[lap]!) lap++;
+  return {
+    second,
+    watts: reading(record.power, maxPowerWatts),
+    distanceMeters: reading(record.distance, 100_000_000),
+    // A dropped strap reads as nought on the wire, which is not a heart rate.
+    heartRateBpm: reading(record.heartRate, maxHeartRateBpm, 1),
+    cadenceRpm: reading(record.cadence, maxCadenceRpm),
+    speedMps: reading(
+      typeof record.enhancedSpeed === 'number' ? record.enhancedSpeed : record.speed,
+      maxSpeedMps,
+    ),
+    // A record written after the last lap closed still belongs to it: there is no later lap
+    // for it to name, and inventing one would put a sample in a lap that never ran.
+    lapIndex: ends.length ? Math.min(lap, ends.length - 1) : null,
+  };
+}
+
+/**
+ * The recording as even slots from the session start. The slot width is the finest of the
+ * supported steps that keeps the whole session inside what the stream store accepts, so a very
+ * long ride is laid out coarsely here rather than refused; the store thins it again if needed.
+ *
+ * A series that holds no reading at all is returned as null — the device carried no such sensor
+ * — which is a different thing from a series of nulls, where the sensor was there and dropped
+ * out. Only the watts are required: a ride recorded without a power meter still has a shape
+ * worth drawing, so the stream is kept as long as any series says something.
+ */
+export function sampleStream(
+  records: readonly unknown[],
+  startedAt: Date,
+  laps: readonly unknown[],
+): FitSampleStream | null {
+  const ends = lapEnds(laps);
+  const readings: RecordReading[] = [];
+  for (const raw of records) {
+    const entry = recordReading(raw, startedAt, ends);
+    if (entry) readings.push(entry);
+  }
+  if (readings.length < 2) return null;
+  const span = readings.reduce((last, entry) => Math.max(last, entry.second), 0);
+  // The widest supported step the records actually sit at, and never so fine that the grid
+  // outgrows what the store accepts. A head unit sampling every four seconds must not be laid
+  // out on a grid of one: see `commonGap`.
+  const cadence = commonGap(readings.map((entry) => entry.second));
+  const sampleSeconds =
+    [...powerSampleSecondsSteps]
+      .reverse()
+      .find((step) => step <= cadence && Math.floor(span / step) + 1 <= maxRecordedSamples) ??
+    powerSampleSecondsSteps.find((step) => Math.floor(span / step) + 1 <= maxRecordedSamples) ??
+    powerSampleSecondsSteps.at(-1)!;
+  const slots = Math.min(maxRecordedSamples, Math.floor(span / sampleSeconds) + 1);
+  if (slots < 2) return null;
+  const blank = () => Array.from({ length: slots }, () => null as number | null);
+  const watts = blank();
+  const distanceMeters = blank();
+  const heartRateBpm = blank();
+  const cadenceRpm = blank();
+  const speedMps = blank();
+  const lapIndex = blank();
+  for (const entry of readings) {
+    const slot = Math.round(entry.second / sampleSeconds);
+    if (slot < 0 || slot >= slots) continue;
+    watts[slot] = entry.watts;
+    distanceMeters[slot] = entry.distanceMeters;
+    heartRateBpm[slot] = entry.heartRateBpm;
+    cadenceRpm[slot] = entry.cadenceRpm;
+    speedMps[slot] = entry.speedMps;
+    lapIndex[slot] = entry.lapIndex;
+  }
+  const measured = (series: (number | null)[]) =>
+    series.some((value) => value !== null) ? series : null;
+  const stream: FitSampleStream = {
+    sampleSeconds,
+    watts,
+    distanceMeters: measured(distanceMeters),
+    heartRateBpm: measured(heartRateBpm),
+    cadenceRpm: measured(cadenceRpm),
+    speedMps: measured(speedMps),
+    lapIndex: measured(lapIndex),
+  };
+  const anything =
+    stream.distanceMeters ??
+    stream.heartRateBpm ??
+    stream.cadenceRpm ??
+    stream.speedMps ??
+    measured(watts);
+  return anything ? stream : null;
+}
+
 export function trackGpx(points: readonly FitTrackPoint[]): string | null {
   if (points.length < 2) return null;
   const xml = [
@@ -252,5 +413,10 @@ export function readFitFacts(bytes: Uint8Array): FitFacts {
     deviceName: deviceLabel(fileId),
     fileIdentity: fileIdentity(fileId, startedAt),
     points: routePoints(records),
+    samples: sampleStream(
+      records,
+      startedAt,
+      Array.isArray(messages.lapMesgs) ? messages.lapMesgs : [],
+    ),
   };
 }

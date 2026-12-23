@@ -4,6 +4,7 @@ import {
   Utils,
   type ActivityMesg,
   type FileIdMesg,
+  type LapMesg,
   type RecordMesg,
   type SessionMesg,
   type Types,
@@ -32,6 +33,21 @@ export type RideFixture = {
   sessions?: number;
   manufacturer?: Types.Manufacturer;
   productName?: string;
+  /** Whether the records carry a heart rate at all, for a ride recorded without a strap. */
+  heartRate?: boolean;
+  cadence?: boolean;
+  speed?: boolean;
+  /** Cumulative distance on each record, which is what places a sample on a course. */
+  distance?: boolean;
+  /** Laps of equal length marked over the recording. None by default. */
+  laps?: number;
+  /**
+   * A stretch of records, from this index to the next five, where the strap says nothing: the
+   * device writes nought beats, which is a dropout and must never be read back as a reading.
+   */
+  heartRateDropoutFrom?: number | null;
+  /** Seconds between records. One is a normal recording. */
+  recordSeconds?: number;
 };
 
 /**
@@ -51,6 +67,13 @@ export function rideFit(options: RideFixture = {}): Uint8Array {
     sessions = 1,
     manufacturer = 'igpsport',
     productName = 'iGS630',
+    heartRate = true,
+    cadence = true,
+    speed = true,
+    distance = true,
+    laps = 0,
+    heartRateDropoutFrom = null,
+    recordSeconds = 1,
   } = options;
   const encoder = new Encoder();
   const fileId: FileIdMesg = {
@@ -62,17 +85,34 @@ export function rideFit(options: RideFixture = {}): Uint8Array {
   };
   encoder.onMesg(Profile.MesgNum.FILE_ID, fileId);
   const start = Date.parse(startTime);
+  const dropped = (index: number) =>
+    heartRateDropoutFrom !== null &&
+    index >= heartRateDropoutFrom &&
+    index < heartRateDropoutFrom + 5;
   for (let index = 0; index < points; index++) {
     const record: RecordMesg = {
-      timestamp: new Date(start + index * 1000),
+      timestamp: new Date(start + index * recordSeconds * 1000),
       positionLat: Math.round(((45.1 + index * 0.0005) * 2 ** 31) / 180),
       positionLong: Math.round(((6.2 + index * 0.0003) * 2 ** 31) / 180),
       altitude: 900 + index * 2,
-      heartRate: 140 + (index % 7),
-      cadence: 86,
+      // Nought beats is what a head unit writes when the strap drops out, not a heart rate.
+      ...(heartRate ? { heartRate: dropped(index) ? 0 : 140 + (index % 7) } : {}),
+      ...(cadence ? { cadence: 86 } : {}),
+      ...(speed ? { enhancedSpeed: 8 + (index % 3) * 0.5 } : {}),
+      ...(distance ? { distance: index * recordSeconds * 8 } : {}),
       ...(power ? { power: 205 + (index % 11) } : {}),
     };
     encoder.onMesg(Profile.MesgNum.RECORD, record);
+  }
+  // Laps of equal length over the recording, each message stamped at the lap's end.
+  for (let index = 0; index < laps; index++) {
+    const spanSeconds = (points * recordSeconds) / laps;
+    const lap: LapMesg = {
+      timestamp: new Date(start + (index + 1) * spanSeconds * 1000 - 1000),
+      startTime: new Date(start + index * spanSeconds * 1000),
+      totalElapsedTime: spanSeconds,
+    };
+    encoder.onMesg(Profile.MesgNum.LAP, lap);
   }
   const end = start + 7200_000;
   for (let index = 0; index < sessions; index++) {

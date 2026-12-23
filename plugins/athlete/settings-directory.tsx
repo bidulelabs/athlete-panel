@@ -79,6 +79,7 @@ export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement
     ['garmin', 'Garmin'],
     ['apple-health', 'Apple Health'],
     ['coros', 'COROS'],
+    ['igpsport', 'iGPSPORT'],
   ]
     .filter(([id]) => envelope.plugins.some((plugin) => plugin.id === id && plugin.enabled))
     .map(([, name]) => name);

@@ -29,6 +29,12 @@ const sources = [
     path: '/coros',
     description: 'Activities, resting heart rate, HRV and sleep from a COROS watch.',
   },
+  {
+    id: 'igpsport',
+    path: '/igpsport',
+    description:
+      'Rides from an iGPSPORT bike computer, by account sync or from original FIT files over USB.',
+  },
 ] satisfies { id: ActivityProvider; path: string; description: string }[];
 
 export function ActivitySourceOptions({
@@ -142,6 +148,13 @@ export function ActivitySourceOptions({
         <p className="form-footnote">
           If Garmin Connect also writes rides to Apple Health, exclude Garmin Connect under Apple
           Health → Recording sources to count each ride once.
+        </p>
+      )}
+      {selected.includes('igpsport') && selected.length > 1 && (
+        <p className="form-footnote">
+          A ride recorded on the iGPSPORT computer and on a watch at the same time arrives as two
+          activities and counts twice in weekly totals: copies are matched within iGPSPORT, never
+          between sources. Import such a ride from one source only.
         </p>
       )}
     </div>

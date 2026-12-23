@@ -29,8 +29,8 @@ export const raceLinkContextSchema = z
   .strict();
 const revision = z.number().int().positive();
 const measurement = z.number().finite().nullable();
-const provider = z.enum(['garmin', 'apple-health', 'coros', 'manual', 'trainer']);
-const source = z.enum(['garmin', 'apple-health', 'manual', 'course']);
+const provider = z.enum(['garmin', 'apple-health', 'coros', 'igpsport', 'manual', 'trainer']);
+const source = z.enum(['garmin', 'apple-health', 'igpsport', 'manual', 'course']);
 export function recordedRouteLabel(value: z.infer<typeof source> | null | undefined) {
   switch (value) {
     case 'manual':
@@ -41,6 +41,8 @@ export function recordedRouteLabel(value: z.infer<typeof source> | null | undefi
       return 'Garmin track';
     case 'apple-health':
       return 'Apple Health track';
+    case 'igpsport':
+      return 'iGPSPORT track';
     default:
       return 'No recorded route';
   }

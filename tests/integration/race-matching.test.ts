@@ -47,7 +47,7 @@ const originalFile = { name: 'original.gpx', bytes: Buffer.from(track) };
 const cacheRows = () => connection()`select activity_id,gpx from activity_records.routes`;
 async function recording(
   time: string,
-  provider: 'apple-health' | 'garmin' = 'garmin',
+  provider: 'apple-health' | 'garmin' | 'igpsport' = 'garmin',
   distance = 12000,
 ) {
   const id = randomUUID(),
@@ -65,20 +65,32 @@ async function recording(
       distanceMeters: distance,
       elevationMeters: null,
       averageHeartRateBpm: null,
-      ...(provider === 'garmin'
-        ? { garminRouteAvailable: true }
-        : {
+      ...(provider === 'garmin' ? { garminRouteAvailable: true } : {}),
+      ...(provider === 'apple-health'
+        ? {
             appleHealth: {
               recordingSource: 'Watch',
               workoutType: 'running',
               routeAvailable: true,
               estimatedElevationMeters: null,
             },
-          }),
+          }
+        : {}),
+      ...(provider === 'igpsport'
+        ? {
+            igpsport: {
+              deviceName: 'iGPSPORT iGS630',
+              fitSport: 'running',
+              fitSubSport: 'generic',
+              routeAvailable: true,
+            },
+          }
+        : {}),
     });
   await transaction(async (tx) => {
     await recordsRepository.save('activity', a, tx);
-    if (provider === 'apple-health') await saveActivityRoute(tx, id, track);
+    // Only the locally saved GPX makes a track reusable, for iGPSPORT as for Garmin.
+    if (provider !== 'garmin') await saveActivityRoute(tx, id, track);
   });
   return id;
 }
@@ -492,6 +504,29 @@ describe('race recording links', () => {
     });
     expect(provider).not.toHaveBeenCalled();
   });
+  it('offers an iGPSPORT recording with its own saved track as a provider route', async () => {
+    const id = await recording('07:02', 'igpsport');
+    const row = (await ownerMatches({ raceIds: [first] }))[0]!;
+    const candidate = row.candidates.find((c) => c.id === id)!;
+    expect(candidate.routeAvailable).toBe(true);
+    await saveMatches({
+      ...key(),
+      commands: [
+        {
+          ...choice(row, 'provider'),
+          activityId: id,
+          expectedActivityRevision: candidate.revision,
+        },
+      ],
+    });
+    expect((await loadWorkspace()).raceLinks[0]).toMatchObject({
+      provider: 'igpsport',
+      activityId: id,
+      route: { source: 'igpsport' },
+    });
+    expect(provider).not.toHaveBeenCalled();
+  });
+
   it('keeps old grants unchanged and distinguishes grant expiry from a pending proposal deadline', async () => {
     const old = await createGrant({
       version: 2,

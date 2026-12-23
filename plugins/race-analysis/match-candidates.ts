@@ -171,7 +171,9 @@ async function candidatesForRace(
       conflict,
       saved ? await nearby(tx, activity, track) : undefined,
     );
-    if (activity.provider === 'garmin' && saved) candidate.routeAvailable = true;
+    // Garmin and iGPSPORT record the track locally; the saved GPX is the only proof.
+    if ((activity.provider === 'garmin' || activity.provider === 'igpsport') && saved)
+      candidate.routeAvailable = true;
     candidates.push(candidate);
   }
   candidates.sort(

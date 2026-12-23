@@ -11,6 +11,7 @@ export const workoutScopes: Record<string, WorkspaceWorkoutScope> = {
   '/garmin': 'calendar',
   '/apple-health': 'calendar',
   '/coros': 'calendar',
+  '/igpsport': 'calendar',
   '/agent': 'all',
   '/settings': 'calendar',
 };

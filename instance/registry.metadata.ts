@@ -578,6 +578,60 @@ export const registry = [
     }
   },
   {
+    "path": "plugins/igpsport",
+    "enabled": false,
+    "version": "1.0.0",
+    "manifest": {
+      "id": "igpsport",
+      "name": "iGPSPORT import",
+      "description": "Rides and original FIT files from an iGPSPORT bike computer",
+      "version": "1.0.0",
+      "hostApi": "^1.10.0",
+      "dependencies": {
+        "activity-records": "^2.7.0",
+        "training": "^2.14.0"
+      },
+      "optionalDependencies": {},
+      "required": false,
+      "activation": "deployment",
+      "client": "client.tsx",
+      "server": "server.ts",
+      "public": {
+        "server": "public/server.ts"
+      },
+      "routes": [
+        {
+          "path": "/igpsport",
+          "title": "iGPSPORT",
+          "icon": "Bike"
+        }
+      ],
+      "slots": [
+        {
+          "id": "connection",
+          "kind": "onboarding",
+          "title": "iGPSPORT connection"
+        }
+      ],
+      "schema": "igpsport",
+      "migrations": [
+        "migrations/001-initial.sql"
+      ],
+      "services": [],
+      "jobs": [
+        "igpsport-sync"
+      ],
+      "capabilities": [
+        "network:prod.en.igpsport.com",
+        "network:*.igpsport.com",
+        "network:*.aliyuncs.com",
+        "network:*.myqcloud.com",
+        "secret:igpsport-account-password"
+      ],
+      "configuration": {}
+    }
+  },
+  {
     "path": "personal-plugins/printable-training-week",
     "enabled": false,
     "version": "1.1.0",

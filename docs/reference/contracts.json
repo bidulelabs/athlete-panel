@@ -971,6 +971,7 @@
                           "garmin",
                           "apple-health",
                           "coros",
+                          "igpsport",
                           "manual",
                           "trainer"
                         ]
@@ -1001,6 +1002,7 @@
                             "enum": [
                               "garmin",
                               "apple-health",
+                              "igpsport",
                               "manual",
                               "course"
                             ]
@@ -1424,6 +1426,7 @@
                       "garmin",
                       "apple-health",
                       "coros",
+                      "igpsport",
                       "trainer"
                     ]
                   },
@@ -1522,6 +1525,53 @@
                       "workoutType",
                       "routeAvailable",
                       "estimatedElevationMeters"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "igpsport": {
+                    "type": "object",
+                    "properties": {
+                      "deviceName": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/__schema0"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fitSport": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fitSubSport": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "routeAvailable": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "deviceName",
+                      "fitSport",
+                      "fitSubSport",
+                      "routeAvailable"
                     ],
                     "additionalProperties": false
                   },
@@ -1782,7 +1832,7 @@
           "type": "object",
           "properties": {
             "selected": {
-              "maxItems": 3,
+              "maxItems": 4,
               "type": "array",
               "items": {
                 "$ref": "#/$defs/__schema177"
@@ -4111,6 +4161,7 @@
             "garmin",
             "apple-health",
             "coros",
+            "igpsport",
             "trainer"
           ]
         },
@@ -5107,7 +5158,8 @@
           "enum": [
             "garmin",
             "apple-health",
-            "coros"
+            "coros",
+            "igpsport"
           ]
         },
         "__schema178": {
@@ -5980,7 +6032,7 @@
           "type": "object",
           "properties": {
             "selected": {
-              "maxItems": 3,
+              "maxItems": 4,
               "type": "array",
               "items": {
                 "$ref": "#/$defs/__schema3"
@@ -6133,7 +6185,8 @@
           "enum": [
             "garmin",
             "apple-health",
-            "coros"
+            "coros",
+            "igpsport"
           ]
         },
         "__schema4": {
@@ -6372,7 +6425,8 @@
               "enum": [
                 "garmin",
                 "apple-health",
-                "coros"
+                "coros",
+                "igpsport"
               ]
             }
           },
@@ -6390,7 +6444,8 @@
               "enum": [
                 "garmin",
                 "apple-health",
-                "coros"
+                "coros",
+                "igpsport"
               ]
             }
           },
@@ -14414,6 +14469,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -15602,6 +15658,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -15632,6 +15689,7 @@
                           "enum": [
                             "garmin",
                             "apple-health",
+                            "igpsport",
                             "manual",
                             "course"
                           ]
@@ -16337,6 +16395,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -16435,6 +16494,53 @@
                     "workoutType",
                     "routeAvailable",
                     "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
                   ],
                   "additionalProperties": false
                 },
@@ -19165,6 +19271,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -20353,6 +20460,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -20383,6 +20491,7 @@
                           "enum": [
                             "garmin",
                             "apple-health",
+                            "igpsport",
                             "manual",
                             "course"
                           ]
@@ -21088,6 +21197,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -21186,6 +21296,53 @@
                     "workoutType",
                     "routeAvailable",
                     "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
                   ],
                   "additionalProperties": false
                 },
@@ -23944,6 +24101,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -25132,6 +25290,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -25162,6 +25321,7 @@
                           "enum": [
                             "garmin",
                             "apple-health",
+                            "igpsport",
                             "manual",
                             "course"
                           ]
@@ -25867,6 +26027,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -25965,6 +26126,53 @@
                     "workoutType",
                     "routeAvailable",
                     "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
                   ],
                   "additionalProperties": false
                 },
@@ -29143,6 +29351,556 @@
         }
       }
     },
+    "igpsport": {
+      "status": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "accountLabel": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "lastSyncAt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema0"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "importedFrom": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema1"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "importedTo": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema1"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "knownRides": {
+              "$ref": "#/$defs/__schema2"
+            },
+            "unimportedRides": {
+              "$ref": "#/$defs/__schema2"
+            },
+            "syncing": {
+              "type": "boolean"
+            },
+            "lastRun": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "imported": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "updated": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "skipped": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "failed": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "issues": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema3"
+                      }
+                    },
+                    "finishedAt": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  },
+                  "required": [
+                    "imported",
+                    "updated",
+                    "skipped",
+                    "failed",
+                    "issues",
+                    "finishedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "accountLabel",
+            "paused",
+            "lastSyncAt",
+            "importedFrom",
+            "importedTo",
+            "knownRides",
+            "unimportedRides",
+            "syncing",
+            "lastRun",
+            "error"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "__schema1": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "__schema2": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "__schema3": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        }
+      },
+      "connect": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 255
+            },
+            "password": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "allowStoredPassword": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "account",
+            "password",
+            "allowStoredPassword"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "accountLabel": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "lastSyncAt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema0"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "importedFrom": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema1"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "importedTo": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema1"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "knownRides": {
+              "$ref": "#/$defs/__schema2"
+            },
+            "unimportedRides": {
+              "$ref": "#/$defs/__schema2"
+            },
+            "syncing": {
+              "type": "boolean"
+            },
+            "lastRun": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "imported": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "updated": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "skipped": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "failed": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "issues": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema3"
+                      }
+                    },
+                    "finishedAt": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  },
+                  "required": [
+                    "imported",
+                    "updated",
+                    "skipped",
+                    "failed",
+                    "issues",
+                    "finishedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "accountLabel",
+            "paused",
+            "lastSyncAt",
+            "importedFrom",
+            "importedTo",
+            "knownRides",
+            "unimportedRides",
+            "syncing",
+            "lastRun",
+            "error"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "__schema1": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "__schema2": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "__schema3": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        }
+      },
+      "sync": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "pause": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "paused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "paused"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "paused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "paused"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "disconnect": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "connected": {
+              "type": "boolean"
+            },
+            "accountLabel": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paused": {
+              "type": "boolean"
+            },
+            "lastSyncAt": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema0"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "importedFrom": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema1"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "importedTo": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema1"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "knownRides": {
+              "$ref": "#/$defs/__schema2"
+            },
+            "unimportedRides": {
+              "$ref": "#/$defs/__schema2"
+            },
+            "syncing": {
+              "type": "boolean"
+            },
+            "lastRun": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "imported": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "updated": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "skipped": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "failed": {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    "issues": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema3"
+                      }
+                    },
+                    "finishedAt": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  },
+                  "required": [
+                    "imported",
+                    "updated",
+                    "skipped",
+                    "failed",
+                    "issues",
+                    "finishedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "connected",
+            "accountLabel",
+            "paused",
+            "lastSyncAt",
+            "importedFrom",
+            "importedTo",
+            "knownRides",
+            "unimportedRides",
+            "syncing",
+            "lastRun",
+            "error"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "__schema1": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "__schema2": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "__schema3": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        }
+      }
+    },
     "activity-records": {
       "save-ride": {
         "input": {
@@ -29397,6 +30155,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -29658,6 +30417,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -29739,9 +30499,7 @@
                   "type": "object",
                   "properties": {
                     "recordingSource": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 255
+                      "$ref": "#/$defs/__schema4"
                     },
                     "workoutType": {
                       "$ref": "#/$defs/__schema1"
@@ -29750,7 +30508,7 @@
                       "type": "boolean"
                     },
                     "estimatedElevationMeters": {
-                      "$ref": "#/$defs/__schema4"
+                      "$ref": "#/$defs/__schema5"
                     }
                   },
                   "required": [
@@ -29761,8 +30519,55 @@
                   ],
                   "additionalProperties": false
                 },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema4"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
+                  ],
+                  "additionalProperties": false
+                },
                 "averagePowerWatts": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "trainerPartial": {
                   "type": "boolean"
@@ -29771,13 +30576,13 @@
                   "type": "boolean"
                 },
                 "trainingStressScore": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "intensityFactor": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "normalizedPowerWatts": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "startedAt": {
                   "type": "string",
@@ -29796,22 +30601,22 @@
                   ]
                 },
                 "durationSeconds": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "distanceMeters": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "elevationMeters": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "elevationLossMeters": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "averageHeartRateBpm": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "maxHeartRateBpm": {
-                  "$ref": "#/$defs/__schema4"
+                  "$ref": "#/$defs/__schema5"
                 },
                 "heartRateZoneSeconds": {
                   "anyOf": [
@@ -29820,7 +30625,7 @@
                       "maxItems": 5,
                       "type": "array",
                       "items": {
-                        "$ref": "#/$defs/__schema4"
+                        "$ref": "#/$defs/__schema5"
                       }
                     },
                     {
@@ -29892,6 +30697,11 @@
               ]
             },
             "__schema4": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "__schema5": {
               "anyOf": [
                 {
                   "type": "number",
@@ -33018,6 +33828,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -34206,6 +35017,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -34236,6 +35048,7 @@
                           "enum": [
                             "garmin",
                             "apple-health",
+                            "igpsport",
                             "manual",
                             "course"
                           ]
@@ -34941,6 +35754,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -35039,6 +35853,53 @@
                     "workoutType",
                     "routeAvailable",
                     "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema6"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
                   ],
                   "additionalProperties": false
                 },
@@ -40398,6 +41259,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -41586,6 +42448,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -41616,6 +42479,7 @@
                           "enum": [
                             "garmin",
                             "apple-health",
+                            "igpsport",
                             "manual",
                             "course"
                           ]
@@ -42321,6 +43185,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -42419,6 +43284,53 @@
                     "workoutType",
                     "routeAvailable",
                     "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
                   ],
                   "additionalProperties": false
                 },
@@ -45655,6 +46567,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -46843,6 +47756,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -46873,6 +47787,7 @@
                           "enum": [
                             "garmin",
                             "apple-health",
+                            "igpsport",
                             "manual",
                             "course"
                           ]
@@ -47578,6 +48493,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -47676,6 +48592,53 @@
                     "workoutType",
                     "routeAvailable",
                     "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
                   ],
                   "additionalProperties": false
                 },
@@ -50638,6 +51601,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -51826,6 +52790,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -51856,6 +52821,7 @@
                           "enum": [
                             "garmin",
                             "apple-health",
+                            "igpsport",
                             "manual",
                             "course"
                           ]
@@ -52561,6 +53527,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -52659,6 +53626,53 @@
                     "workoutType",
                     "routeAvailable",
                     "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
                   ],
                   "additionalProperties": false
                 },
@@ -57448,6 +58462,7 @@
                     "enum": [
                       "garmin",
                       "apple-health",
+                      "igpsport",
                       "manual",
                       "course"
                     ]
@@ -57490,6 +58505,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -61752,6 +62768,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -62940,6 +63957,7 @@
                         "garmin",
                         "apple-health",
                         "coros",
+                        "igpsport",
                         "manual",
                         "trainer"
                       ]
@@ -62970,6 +63988,7 @@
                           "enum": [
                             "garmin",
                             "apple-health",
+                            "igpsport",
                             "manual",
                             "course"
                           ]
@@ -63675,6 +64694,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "trainer"
                   ]
                 },
@@ -63773,6 +64793,53 @@
                     "workoutType",
                     "routeAvailable",
                     "estimatedElevationMeters"
+                  ],
+                  "additionalProperties": false
+                },
+                "igpsport": {
+                  "type": "object",
+                  "properties": {
+                    "deviceName": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fitSubSport": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "routeAvailable": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "deviceName",
+                    "fitSport",
+                    "fitSubSport",
+                    "routeAvailable"
                   ],
                   "additionalProperties": false
                 },
@@ -72395,6 +73462,7 @@
                 "enum": [
                   "garmin",
                   "apple-health",
+                  "igpsport",
                   "manual",
                   "course"
                 ]
@@ -72437,6 +73505,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "manual",
                     "trainer"
                   ]
@@ -81451,6 +82520,7 @@
                     "garmin",
                     "apple-health",
                     "coros",
+                    "igpsport",
                     "manual",
                     "trainer"
                   ]
@@ -81481,6 +82551,7 @@
                       "enum": [
                         "garmin",
                         "apple-health",
+                        "igpsport",
                         "manual",
                         "course"
                       ]
@@ -81904,6 +82975,7 @@
                 "garmin",
                 "apple-health",
                 "coros",
+                "igpsport",
                 "trainer"
               ]
             },
@@ -82002,6 +83074,53 @@
                 "workoutType",
                 "routeAvailable",
                 "estimatedElevationMeters"
+              ],
+              "additionalProperties": false
+            },
+            "igpsport": {
+              "type": "object",
+              "properties": {
+                "deviceName": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "fitSport": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "fitSubSport": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "routeAvailable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "deviceName",
+                "fitSport",
+                "fitSubSport",
+                "routeAvailable"
               ],
               "additionalProperties": false
             },
@@ -83462,6 +84581,7 @@
           "garmin",
           "apple-health",
           "coros",
+          "igpsport",
           "trainer"
         ]
       },

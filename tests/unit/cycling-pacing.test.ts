@@ -27,6 +27,7 @@ import {
   type SectionSpec,
 } from '../fixtures/power';
 import type { CourseTrack } from '../../plugins/race-analysis/estimate';
+import { predictPower } from '../../plugins/activity-records/public/shared';
 
 const noHoldOut = { ridesReplayed: 0, medianErrorShare: null } as const;
 /** No descending measured, so the plan falls back to its stated assumption. */
@@ -372,6 +373,72 @@ describe('the descent threshold', () => {
     const section = sectionAt(1200);
     expect(section.targetWatts).toBeNull();
     expect(section.speedKmh).toBeCloseTo(descentSpeedCapKmh, 1);
+  });
+});
+
+describe('a target the race is too long for', () => {
+  /** A long course: about 90 km with 1800 m of climbing, several hours of riding. */
+  const longSpecs: SectionSpec[] = [
+    { lengthMeters: 30000 },
+    { lengthMeters: 30000, ascentMeters: 1800 },
+    { lengthMeters: 30000, descentMeters: 1800 },
+  ];
+  /**
+   * A rider who has ridden this long, but never hard: the best they have averaged over four
+   * and six hours is 150 W, well under what a share of a 260 W critical power asks for.
+   */
+  const riddenLongButEasy = powerProfileFixture({
+    curve: [
+      { durationSeconds: 300, watts: 320 },
+      { durationSeconds: 3600, watts: 220 },
+      { durationSeconds: 14400, watts: 150 },
+      { durationSeconds: 21600, watts: 148 },
+    ],
+    longestMeasuredSeconds: 21600,
+  });
+
+  it('holds the plan to the most the rider has actually averaged for that long', () => {
+    // The objective shares know nothing about race duration, so a long day opened at the
+    // same fraction of critical power as a short one and nothing but the fade pulled it down.
+    const held = plan({ specs: longSpecs, evidence: evidenceFor(riddenLongButEasy) }).plan!;
+    expect(held.averageWatts).toBeLessThanOrEqual(151);
+    expect(held.explanations.join(' ')).toContain('held to');
+  });
+
+  it('does not hold back a plan already inside what the rider has held', () => {
+    const strong = powerProfileFixture({
+      curve: [
+        { durationSeconds: 300, watts: 380 },
+        { durationSeconds: 3600, watts: 300 },
+        { durationSeconds: 14400, watts: 260 },
+        { durationSeconds: 21600, watts: 250 },
+      ],
+      longestMeasuredSeconds: 21600,
+    });
+    const free = plan({ specs: longSpecs, evidence: evidenceFor(strong) }).plan!;
+    expect(free.explanations.join(' ')).not.toContain('held to');
+    expect(free.averageWatts).toBeGreaterThan(151);
+  });
+
+  it('says plainly that nothing holds the target when no ride reaches the distance', () => {
+    // With no ride this long there is no figure to hold it to, and inventing a second
+    // duration curve on top of the fade would be two assumptions where there was one. The
+    // plan says so instead of implying the target is supported.
+    const short = powerProfileFixture({ longestMeasuredSeconds: 3600 });
+    const made = plan({ specs: longSpecs, evidence: evidenceFor(short) }).plan!;
+    const said = made.explanations.join(' ');
+    expect(said).not.toContain('held to');
+    expect(said).toContain('rests on the assumed fade');
+    expect(said).toContain('most likely to ask too much of you');
+  });
+
+  it('settles the cap and the duration together rather than reading one stale', () => {
+    // Holding the target back lengthens the ride, which lowers the cap a little; the two are
+    // solved together, so the plan it lands on must satisfy the cap at its own duration.
+    const held = plan({ specs: longSpecs, evidence: evidenceFor(riddenLongButEasy) }).plan!;
+    const atOwnDuration = predictPower(riddenLongButEasy, held.seconds)!;
+    expect(atOwnDuration.basis).toBe('measured');
+    expect(held.averageWatts).toBeLessThanOrEqual(atOwnDuration.watts * 1.01);
   });
 });
 

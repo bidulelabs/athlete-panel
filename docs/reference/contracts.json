@@ -53555,6 +53555,13 @@
                 {
                   "type": "object",
                   "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "past-efforts",
+                        "pacing-plan"
+                      ]
+                    },
                     "seconds": {
                       "$ref": "#/$defs/__schema1"
                     },
@@ -53569,12 +53576,26 @@
                       "exclusiveMinimum": 0
                     },
                     "climbSecondsPer100m": {
-                      "type": "number",
-                      "minimum": 0
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "fatiguePerHour": {
-                      "type": "number",
-                      "minimum": 0
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "referenceCount": {
                       "type": "integer",
@@ -53607,6 +53628,7 @@
                     }
                   },
                   "required": [
+                    "source",
                     "seconds",
                     "lowSeconds",
                     "highSeconds",

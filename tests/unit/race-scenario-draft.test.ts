@@ -149,6 +149,7 @@ describe('storing a draft as the scenario an owner would save', () => {
 
   it('writes what the scenario was made from the same way the Scenarios tab does', () => {
     const estimate = {
+      source: 'past-efforts' as const,
       seconds: 21000,
       lowSeconds: 19000,
       highSeconds: 23000,

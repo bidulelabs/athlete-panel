@@ -20,7 +20,7 @@ import {
   type PacingSectionKind,
   type PowerProfile,
 } from '@athlete-panel/contracts';
-import { fadeFactor } from '../activity-records/public/shared';
+import { assumedFadePerHour, fadeFactor, predictPower } from '../activity-records/public/shared';
 import { descentCeilingKmh } from './descent-speed';
 import type { CourseTrack } from './estimate';
 
@@ -438,6 +438,38 @@ type Narrative = {
 };
 
 /** How far the planned finish reaches past the longest effort actually recorded. */
+/** Time-weighted mean power over the whole ride, coasting and its zero watts included. */
+function rideAverageWatts(ride: Ride) {
+  const seconds = ride.sections.reduce((sum, section) => sum + section.seconds, 0);
+  return seconds > 0
+    ? ride.sections.reduce((sum, section) => sum + section.watts * section.seconds, 0) / seconds
+    : 0;
+}
+
+/**
+ * The most the plan may ask for over a ride of this length: the best the athlete has
+ * actually averaged for that long, where they have ridden that long at all.
+ *
+ * The objective shares are a share of critical power and know nothing about how long the
+ * race is, so a 250 km day opened at the same fraction as a 60 km one — 182 W on the flat
+ * off a 215 W critical power for 7h52, which nobody finishes. Only the fade pulled it down,
+ * and a fade of 2% an hour starting after the first cannot carry an eight-hour event.
+ *
+ * `predictPower` already answers a duration from the athlete's own table and says whether
+ * the answer was read or extrapolated. Only a read answer is used here: then the athlete has
+ * genuinely ridden this long and the figure means something. Where they have not, there is
+ * no cap and the explanation says the target rests on the assumed fade instead — inventing a
+ * second duration curve on top of the fade would be two assumptions where there was one.
+ *
+ * It can be conservative: a rider whose only eight-hour ride was an easy tour is held to that
+ * tour's average. That is the right direction to be wrong in on a long race, the plan says
+ * which ride it is holding them to, and one hard long ride raises it.
+ */
+function durabilityCapWatts(profile: PowerProfile, seconds: number): number | null {
+  const prediction = predictPower(profile, seconds);
+  return prediction?.basis === 'measured' ? prediction.watts : null;
+}
+
 const beyondLongestRide = (evidence: PacingEvidence, seconds: number) =>
   evidence.profile.longestMeasuredSeconds > 0
     ? seconds / evidence.profile.longestMeasuredSeconds
@@ -452,7 +484,8 @@ function planExplanations({
   objective,
   arriveBySeconds,
   seconds,
-}: Narrative) {
+  durabilityCap,
+}: Narrative & { durabilityCap: number | null }) {
   const explanations = [
     model.source === 'profile-ftp'
       ? `Targets come from the ${Math.round(model.criticalPowerWatts)} W FTP you typed into your profile, not from your rides: none of your recorded efforts between 2 and 20 minutes was ridden hard enough to fit a critical power, so this plan leans on a figure you entered and on an assumed ${(model.workCapacityJoules / 1000).toFixed(1)} kJ of work capacity above it. Both are stated assumptions. The range below is wider for it, and one hard 5 to 20 minute effort replaces both with your own numbers.`
@@ -473,9 +506,13 @@ function planExplanations({
     explanations.push(
       'Arriving by that time would spend more of the work capacity than the plan allows. This is the fastest ride it will stand behind.',
     );
+  if (durabilityCap !== null)
+    explanations.push(
+      `This plan is held to ${Math.round(durabilityCap)} W on average, which is the most you have actually averaged over ${Math.round(seconds / 3600)} hours of riding. The objective you chose asked for more; a share of critical power knows nothing about how long a race is, and over a day this long that is the figure worth trusting instead. One hard long ride raises it.`,
+    );
   if (beyondLongestRide(evidence, seconds) > 1.25)
     explanations.push(
-      'This course is longer than anything you have ridden with power, so the range is wider and the later sections are extrapolation.',
+      `This course is longer than anything you have ridden with power, so nothing of yours holds the target down to the distance: it rests on the assumed fade of ${Math.round(assumedFadePerHour * 1000) / 10}% an hour past the first. The range is wider for it and the later sections are extrapolation. Of everything here this is the part most likely to ask too much of you.`,
     );
   explanations.push(
     evidence.holdOut.ridesReplayed > 0
@@ -535,14 +572,30 @@ export function planCourse({
     objective === 'arrive-by' && arriveBySeconds !== null
       ? intensityForTime(shapes, physics, model, arriveBySeconds, evidence.descent)
       : objectiveIntensity[objective === 'arrive-by' ? 'recommended' : objective];
-  const intensity = withinWorkCapacity(
+  const capped = withinWorkCapacity(
     shapes,
     physics,
     model,
     clamp(wanted, intensityBounds.low, intensityBounds.high),
     evidence.descent,
   );
-  const ride = rideCourse(shapes, physics, model, intensity, evidence.descent);
+  // The cap is read at the duration the plan produces and the duration moves when the plan
+  // is held back, so the two are settled together. Lowering the target lengthens the ride and
+  // lowers the cap a little with it, which converges from above in a handful of passes.
+  let intensity = capped;
+  let ride = rideCourse(shapes, physics, model, intensity, evidence.descent);
+  let durabilityCap: number | null = null;
+  for (let step = 0; step < 6; step++) {
+    const cap = durabilityCapWatts(evidence.profile, ride.seconds);
+    const average = rideAverageWatts(ride);
+    if (cap === null || average <= cap * 1.001) {
+      durabilityCap = cap !== null && average > cap * 0.999 ? cap : null;
+      break;
+    }
+    durabilityCap = cap;
+    intensity = Math.max(intensityBounds.low, intensity * (cap / average));
+    ride = rideCourse(shapes, physics, model, intensity, evidence.descent);
+  }
   const explanations = planExplanations({
     model,
     evidence,
@@ -550,13 +603,12 @@ export function planCourse({
     density,
     objective,
     arriveBySeconds,
+    durabilityCap,
     seconds: ride.seconds,
   });
   const margin = planMargin({ model, evidence, seconds: ride.seconds });
   const movingSeconds = ride.sections.reduce((sum, section) => sum + section.seconds, 0);
-  const averageWatts =
-    ride.sections.reduce((sum, section) => sum + section.watts * section.seconds, 0) /
-    movingSeconds;
+  const averageWatts = rideAverageWatts(ride);
   const normalizedWatts =
     (ride.sections.reduce((sum, section) => sum + section.watts ** 4 * section.seconds, 0) /
       movingSeconds) **

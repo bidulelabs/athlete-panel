@@ -180,6 +180,7 @@ export function powerProfileFixture({
   longestMeasuredSeconds = 18000,
   model = true,
   reasons = [],
+  curve = null,
 }: {
   criticalPowerWatts?: number;
   workCapacityJoules?: number;
@@ -190,6 +191,8 @@ export function powerProfileFixture({
   longestMeasuredSeconds?: number;
   model?: boolean;
   reasons?: string[];
+  /** Mean-maximal points, newest-best, when a test needs a curve spanning a duration. */
+  curve?: { durationSeconds: number; watts: number }[] | null;
 } = {}): PowerProfile {
   return {
     from: '2026-07-11',
@@ -199,14 +202,13 @@ export function powerProfileFixture({
     durabilityRideCount: 4,
     confidence,
     longestMeasuredSeconds,
-    curve: [
-      {
-        durationSeconds: 300,
-        watts: criticalPowerWatts + workCapacityJoules / 300,
-        activityId: activityIdFor(0),
-        localDate: '2027-03-14',
-      },
-    ],
+    curve: (
+      curve ?? [{ durationSeconds: 300, watts: criticalPowerWatts + workCapacityJoules / 300 }]
+    ).map((point) => ({
+      ...point,
+      activityId: activityIdFor(0),
+      localDate: '2027-03-14',
+    })),
     model: model
       ? {
           criticalPowerWatts,

@@ -1,5 +1,7 @@
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
 import {
+  libraryForToken,
+  libraryDownloadForToken,
   raceMatchesForToken,
   raceHistoryForToken,
   contextForToken,
@@ -78,6 +80,20 @@ async function dispatch(request: Request, operation: string) {
     ) {
       await grantForToken(token);
       await consumeRequestBudget(PUBLIC_DEMO_MUTATION_BUDGET, loginClient(request));
+    }
+    if (operation === 'file-library' && request.method === 'POST')
+      return json(await libraryForToken(token, await readJson(request, 4096)));
+    if (operation === 'file-download' && request.method === 'POST') {
+      const file = await libraryDownloadForToken(token, await readJson(request, 4096));
+      return new Response(new Uint8Array(file.bytes), {
+        headers: {
+          'Content-Type': file.type,
+          'X-File-SHA256': file.digest,
+          'Content-Disposition': 'attachment',
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
     }
     if (operation === 'race-history' && request.method === 'POST')
       return json(await raceHistoryForToken(token, await readJson(request)));

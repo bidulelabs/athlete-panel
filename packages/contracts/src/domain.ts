@@ -2329,9 +2329,10 @@ export const planningScopeSchema = z
     allowRaceScenarios: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
-    // Absent on every existing grant. An empty selection permits uploads only.
+    // Only an explicit library grant covers active originals outside the pinned selection.
     workoutFiles: z
       .object({
+        library: z.literal(true).optional(),
         manage: z.literal(true).optional(),
         shared: z
           .array(z.object({ id: z.uuid(), revision: z.number().int().positive() }).strict())
@@ -2355,11 +2356,19 @@ export const planningScopeSchema = z
   .strict()
   .superRefine((scope, ctx) => {
     orderedDates(scope, ctx);
-    if (scope.workoutFiles?.manage && (scope.logOnly || !scope.workoutFiles.shared.length))
+    const files = scope.workoutFiles;
+    if (files?.library && (scope.logOnly || files.shared.length))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['workoutFiles', 'library'],
+        message: 'Whole library access requires general planning and cannot include a selection.',
+      });
+    if (files?.manage && (scope.logOnly || (!files.library && !files.shared.length)))
       ctx.addIssue({
         code: 'custom',
         path: ['workoutFiles', 'manage'],
-        message: 'File management requires selected files and general planning access.',
+        message:
+          'File management requires library access or selected files and general planning access.',
       });
     if (scope.logOnly) {
       if (scope.to === null)
@@ -2655,7 +2664,12 @@ export function describeAgentAccess(
           `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
           ...(planning.workoutFiles
             ? [
-                `Workout file proposals permitted. Shared library files: ${planning.workoutFiles.shared.length}. ${planning.workoutFiles.manage ? 'Shares metadata and approved attachment locations. May propose replacements, detaching and confirmed deletion of unused selected files.' : 'Only their metadata is shared.'}`,
+                planning.workoutFiles.library
+                  ? 'Can search and download all active workout PDFs and images, including future additions. Can propose attachments.' +
+                    (planning.workoutFiles.manage
+                      ? ' Can see permitted attachment locations and propose replacements, removals and separately confirmed deletion of unused originals.'
+                      : '')
+                  : `Workout file proposals permitted. Shared library files: ${planning.workoutFiles.shared.length}. ${planning.workoutFiles.manage ? 'Shares metadata and approved attachment locations. May propose replacements, detaching and confirmed deletion of unused selected files.' : 'Only their metadata is shared.'}`,
               ]
             : []),
           `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)' : 'not shared, and none can be proposed'}.`,

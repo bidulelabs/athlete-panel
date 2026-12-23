@@ -25,3 +25,5 @@ Rejection leaves the library unchanged. Expired uploads require periodic cleanup
 [ADR 050](050-full-coaching-defaults.md) supersedes the disabled file proposal default for Full coaching.
 
 [Private workout files](047-workout-files.md) · [Agent training](../features/agent-training.md#workout-file-proposals) · [Upgrade](../development.md#workout-files-upgrade)
+
+[Decision 057](057-agent-file-library.md) extends access to the full active library on new private Full coaching approvals. Selected-only access remains available.

@@ -1,4 +1,6 @@
 export {
+  activeLibraryPage,
+  activeLibraryOriginal,
   inspectFile,
   selectedFiles,
   selectedFileLinks,

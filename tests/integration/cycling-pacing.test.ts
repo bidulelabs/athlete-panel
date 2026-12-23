@@ -14,7 +14,7 @@ import { athleteRepository } from '../../plugins/athlete/repository';
 import { saveActivityRoute } from '../../plugins/activity-records/imported-activities';
 import { powerCurveModelVersion } from '../../plugins/activity-records/power-curve';
 import { savePowerStream } from '../../plugins/activity-records/power-repository';
-import { analysis, upload } from '../../plugins/race-analysis/service';
+import { analysis, settings, upload } from '../../plugins/race-analysis/service';
 import { pacing, savePacingSettings } from '../../plugins/race-analysis/pacing-service';
 import { courseRace, courseRaceId, profileGpx } from '../fixtures/race-analysis';
 import {
@@ -471,5 +471,43 @@ describe('a plan when no effort was ridden hard enough to fit', () => {
     // Without the seeded model's own contribution this lands at 0.60: the base range, low
     // confidence and the assumed fade. The figure below is what that contribution adds.
     expect(spread(seeded.plan!)).toBeGreaterThan(0.75);
+  });
+});
+
+describe('what a cycling course starts at', () => {
+  it('starts a cycling course at terrain 2, not the trail default of 3', async () => {
+    // Level 3 is 0.0075 against a road tyre's 0.004, so every cycling race was planned about
+    // twice as slow as it should be until the owner touched the field.
+    await uploadCourse();
+    const value = await analysis({ raceId: cyclingRaceId });
+    expect(value.terrain).toBe(2);
+  });
+
+  it('leaves a trail course where it was', async () => {
+    await upload(
+      { name: 'trail.gpx', bytes: Buffer.from(profileGpx(coursePoints)) },
+      {
+        raceId: courseRaceId,
+        purpose: 'course',
+        expectedRevision: 0,
+        idempotencyKey: randomUUID(),
+      },
+    );
+    const value = await analysis({ raceId: courseRaceId });
+    expect(value.terrain).toBe(3);
+  });
+
+  it('keeps a terrain the owner saved, whatever the default became', async () => {
+    await uploadCourse();
+    const { revision, sections } = await analysis({ raceId: cyclingRaceId });
+    await settings({
+      raceId: cyclingRaceId,
+      expectedRevision: revision,
+      idempotencyKey: randomUUID(),
+      terrain: 4,
+      sections: sections.map((section) => ({ id: section.id, toMeters: section.toMeters })),
+      sectionTerrain: {},
+    });
+    expect((await analysis({ raceId: cyclingRaceId })).terrain).toBe(4);
   });
 });

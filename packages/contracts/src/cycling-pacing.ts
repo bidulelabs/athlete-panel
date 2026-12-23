@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateSchema, terrainLevelSchema } from './domain';
+import { dateSchema, terrainLevelSchema, type RaceType } from './domain';
 import { criticalPowerModelSchema, powerConfidenceSchema } from './power';
 
 /**
@@ -130,6 +130,22 @@ export const descentProfileSchema = z
   })
   .strict();
 export type DescentProfile = z.infer<typeof descentProfileSchema>;
+
+/**
+ * The terrain level a course starts at, read as a rolling-resistance class.
+ *
+ * Level 3 is 0.0075, roughly twice a road tyre's 0.004, which is right for a trail race run
+ * on foot and wrong for a bike: every cycling race opened about twice as slow as it should
+ * until the owner touched the field. A cycling race therefore starts at 2 — between a fast
+ * road tyre and gravel — because most cycling races on a GPX course are ridden on tarmac.
+ * A mountain-bike event is still served badly by it, which is why the field stays editable
+ * and the plan states the resistance it is using.
+ *
+ * Only a course with no stored row takes this. A race whose terrain was saved keeps what
+ * was saved, including the 3 that earlier cycling races were given: changing a figure the
+ * owner can see, and may have chosen, is not something a default may do behind them.
+ */
+export const defaultTerrainFor = (raceType: RaceType | null) => (raceType === 'cycling' ? 2 : 3);
 
 /** Width of a descending gradient band, in points of gradient. */
 export const descentBandPercent = 1;

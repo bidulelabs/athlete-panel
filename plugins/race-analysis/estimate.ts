@@ -1,6 +1,7 @@
 import type {
   CourseEstimate,
   CourseSection,
+  CyclingPacingPlan,
   ReferenceEffort,
   TrackAnalysis,
 } from '@athlete-panel/contracts';
@@ -210,6 +211,7 @@ export function estimateCourse(
     );
   return {
     estimate: {
+      source: 'past-efforts' as const,
       seconds,
       lowSeconds: seconds * (1 - margin),
       highSeconds: seconds * (1 + margin),
@@ -227,5 +229,37 @@ export function estimateCourse(
     },
     estimateReasons: [],
     references: compared,
+  };
+}
+
+/**
+ * The finish time of a cycling race, taken from its pacing plan.
+ *
+ * A cycling race has no usable past efforts to fit — `referenceTimeProblem` rejects a
+ * reference above 30 km/h, which no cyclist can satisfy — so every tab outside Pacing had no
+ * finish time at all, and the Course tab asked for running or hiking efforts. Nutrition was
+ * scheduled over no duration and the cutoff margins had nothing to compare against, while
+ * Pacing next door held a finish to the minute. One number, from the plan, fixes both.
+ *
+ * `climbSecondsPer100m` and `fatiguePerHour` are null rather than zero: the watts model fits
+ * neither, and a zero would be displayed as a measurement of zero.
+ */
+export function estimateFromPlan(
+  plan: CyclingPacingPlan | null,
+  track: Pick<CourseTrack, 'distanceMeters'> | null,
+): CourseEstimate | null {
+  if (!plan || !track || track.distanceMeters <= 0 || plan.seconds <= 0) return null;
+  return {
+    source: 'pacing-plan',
+    seconds: plan.seconds,
+    lowSeconds: plan.lowSeconds,
+    highSeconds: plan.highSeconds,
+    paceSecondsPerKm: plan.seconds / (track.distanceMeters / 1000),
+    climbSecondsPer100m: null,
+    fatiguePerHour: null,
+    referenceCount: 0,
+    harderTerrainSeconds: null,
+    sectionSeconds: plan.sections.map((section): number => section.seconds),
+    explanations: plan.explanations,
   };
 }

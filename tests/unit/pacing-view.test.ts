@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { defaultBikeSetup, type CyclingPacingPlan } from '@athlete-panel/contracts';
 import { planCourse } from '../../plugins/race-analysis/pacing';
+import { estimateFromPlan } from '../../plugins/race-analysis/estimate';
 import {
   type Draft,
   PacingPlanView,
@@ -126,5 +127,64 @@ describe('where an unsaved setup came from', () => {
   it('says nothing once the setup belongs to this race or is being edited', () => {
     expect(render(createElement(SetupNotice, { setupSource: 'race', edited: false }))).toBe('');
     expect(render(createElement(SetupNotice, { setupSource: 'default', edited: true }))).toBe('');
+  });
+});
+
+describe('the finish time a cycling race is planned around', () => {
+  const track = { distanceMeters: 20000 };
+
+  it('comes from the pacing plan, not from past running efforts', () => {
+    const made = plan();
+    const estimate = estimateFromPlan(made, track)!;
+    expect(estimate.source).toBe('pacing-plan');
+    expect(estimate.seconds).toBe(made.seconds);
+    expect(estimate.lowSeconds).toBe(made.lowSeconds);
+    expect(estimate.highSeconds).toBe(made.highSeconds);
+    // What the nutrition schedule and the cutoff margins were missing entirely.
+    expect(estimate.seconds).toBeGreaterThan(0);
+  });
+
+  it('carries a pace and the time of each section, which race day needs', () => {
+    const made = plan();
+    const estimate = estimateFromPlan(made, track)!;
+    expect(estimate.paceSecondsPerKm).toBeCloseTo(made.seconds / 20, 1);
+    expect(estimate.sectionSeconds).toEqual(made.sections.map((section) => section.seconds));
+  });
+
+  it('leaves the two figures a watts plan does not fit as null, never as zero', () => {
+    // Shown as zero they would read as a measurement of zero climbing cost and no slowdown.
+    const estimate = estimateFromPlan(plan(), track)!;
+    expect(estimate.climbSecondsPer100m).toBeNull();
+    expect(estimate.fatiguePerHour).toBeNull();
+    expect(estimate.referenceCount).toBe(0);
+  });
+
+  it('answers nothing when there is no plan or no course to measure it over', () => {
+    expect(estimateFromPlan(null, track)).toBeNull();
+    expect(estimateFromPlan(plan(), null)).toBeNull();
+    expect(estimateFromPlan(plan(), { distanceMeters: 0 })).toBeNull();
+  });
+});
+
+describe('what the plan says it was built on', () => {
+  it('counts the rides with power behind a measured model', () => {
+    const html = render(createElement(PacingPlanView, { plan: plan(), units: 'metric' }));
+    expect(html).toContain('40 rides');
+    expect(html).toContain('with power · good confidence');
+  });
+
+  it('names the FTP instead of counting rides that gave the model nothing', () => {
+    // The cell read "N rides with power · good confidence" over two figures typed by hand.
+    const seeded = plan();
+    const html = render(
+      createElement(PacingPlanView, {
+        plan: { ...seeded, model: { ...seeded.model, source: 'profile-ftp' as const } },
+        units: 'metric',
+      }),
+    );
+    expect(html).toContain('Your FTP');
+    expect(html).toContain('typed, not measured');
+    // The cell no longer credits the rides with power, which gave a seeded model nothing.
+    expect(html).not.toContain('with power · ');
   });
 });

@@ -45,7 +45,7 @@ export async function pacing(body: unknown) {
       'not_a_cycling_race',
       'Pacing in watts is prepared for a cycling race. Change the race type to Cycling first.',
     );
-    const current = await readCourse(raceId, tx);
+    const current = await readCourse(raceId, tx, race.raceType);
     const course = current.assetId ? await readAsset(current.assetId, tx) : null;
     const sections = course ? sectionsFromEnds(course.analysis.points, current.sections) : [];
     const stored = await readPacing(raceId, tx);

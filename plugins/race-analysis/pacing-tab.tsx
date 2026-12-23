@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Bike } from 'lucide-react';
 import {
   Button,
@@ -29,6 +29,7 @@ import {
 import { PacingProfile, WorkCapacityTrace } from './pacing-figure';
 import { finishTime } from './presentation';
 import { useRaceAction } from './use-analysis';
+import type { useCyclingPacing } from './use-cycling-pacing';
 import './pacing.css';
 
 const kindNames = {
@@ -281,43 +282,6 @@ function PacingControls({
 }
 
 /** Loads the saved plan for one race and keeps a stale response from a previous race out. */
-function useCyclingPacing(raceId: string, request: PluginPageProps['request']) {
-  const [value, setValue] = useState<CyclingPacing | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const sequence = useRef(0);
-  const reset = useRef<(() => void) | null>(null);
-  const reload = useCallback(async () => {
-    const token = ++sequence.current;
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const result = await request('race-analysis', 'pacing', { raceId });
-      if (token !== sequence.current) return result;
-      setValue(result);
-      reset.current?.();
-      return result;
-    } catch (cause) {
-      if (token === sequence.current)
-        setLoadError(cause instanceof Error ? cause.message : 'Unable to load this pacing plan.');
-      return null;
-    } finally {
-      if (token === sequence.current) setLoading(false);
-    }
-  }, [raceId, request]);
-  useEffect(() => {
-    setValue(null);
-    void reload();
-    return () => {
-      sequence.current++;
-    };
-  }, [reload]);
-  const clearDraftOnReload = (clear: () => void) => {
-    reset.current = clear;
-  };
-  return { value, loadError, loading, reload, clearDraftOnReload };
-}
-
 /** What stops the entries being saved, in one sentence, or null when they are usable. */
 export function draftProblem(current: Draft, arriveBySeconds: number | null) {
   if (!bikeSetupSchema.safeParse(current.setup).success)
@@ -350,16 +314,16 @@ export function PacingTab({
   request,
   units,
   onOpenCourse,
+  pacing,
 }: {
   raceId: string;
   request: PluginPageProps['request'];
   units: string;
   onOpenCourse: () => void;
+  /** Loaded by the race view, so every tab reads the same plan. */
+  pacing: ReturnType<typeof useCyclingPacing>;
 }) {
-  const { value, loadError, loading, reload, clearDraftOnReload } = useCyclingPacing(
-    raceId,
-    request,
-  );
+  const { value, loadError, loading, reload, clearDraftOnReload } = pacing;
   const [draft, setDraft] = useState<Draft | null>(null);
   clearDraftOnReload(() => setDraft(null));
   const { busy, error, setError, run } = useRaceAction(reload);

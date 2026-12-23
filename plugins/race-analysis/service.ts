@@ -34,8 +34,8 @@ export async function requireRace(raceId: string, tx: Transaction) {
   return race;
 }
 async function currentForWrite(raceId: string, expectedRevision: number, tx: Transaction) {
-  await requireRace(raceId, tx);
-  const current = await readCourse(raceId, tx);
+  const race = await requireRace(raceId, tx);
+  const current = await readCourse(raceId, tx, race.raceType ?? null);
   assert(
     current.revision === expectedRevision,
     'STALE_REVISION',
@@ -76,7 +76,7 @@ export async function analysis(body: unknown) {
 }
 export async function analysisInTransaction(raceId: string, tx: Transaction) {
   const race = await requireRace(raceId, tx),
-    current = await readCourse(raceId, tx);
+    current = await readCourse(raceId, tx, race.raceType ?? null);
   const course = current.assetId ? await readAsset(current.assetId, tx) : null;
   const references = await readReferences(raceId, tx);
   const sections = course ? sectionsFromEnds(course.analysis.points, current.sections) : [];
@@ -99,7 +99,7 @@ export async function courseWaypoints(body: unknown) {
   const { raceId } = raceSelectionSchema.parse(body);
   return connection().begin('isolation level repeatable read read only', async (tx) => {
     await requireRace(raceId, tx);
-    const { assetId } = await readCourse(raceId, tx);
+    const { assetId } = await readCourse(raceId, tx, null);
     return courseWaypointsSchema.parse({
       waypoints: assetId ? waypointsOnRoute(await parseKeptFile(assetId, 'course', tx)) : [],
     });

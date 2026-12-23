@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assumedWorkCapacityJoules,
   maxPredictionRange,
   meanMaxDurationsSeconds,
   meteredRidesForCurve,
@@ -286,5 +287,68 @@ describe('the athlete-facing profile', () => {
         600,
       ),
     ).toBeNull();
+  });
+});
+
+describe('a critical power seeded from the profile FTP', () => {
+  /** Three long steady rides: enough power recorded, no effort ridden to the limit. */
+  const steadyRides = [
+    steadyCurve({ index: 21, watts: 150, longestSeconds: 4 * 3600 }),
+    steadyCurve({ index: 22, watts: 150, longestSeconds: 4 * 3600, localDate: '2027-04-03' }),
+    steadyCurve({ index: 23, watts: 152, longestSeconds: 4 * 3600, localDate: '2027-04-04' }),
+  ];
+  const seeded = (ftpWatts: number | null) =>
+    powerProfileFrom({
+      curves: steadyRides,
+      rideCount: 40,
+      from: '2027-01-01',
+      to: '2027-12-31',
+      ftpWatts,
+    });
+
+  it('answers nothing at all when the profile carries no FTP', () => {
+    expect(seeded(null).model).toBeNull();
+  });
+
+  it('stands in for a refused fit, and says the figures are not measured', () => {
+    const profile = seeded(260);
+    expect(profile.model).not.toBeNull();
+    expect(profile.model!.criticalPowerWatts).toBe(260);
+    expect(profile.model!.source).toBe('profile-ftp');
+    // An FTP is one number; the second is a population figure and must read as one.
+    expect(profile.model!.workCapacityJoules).toBe(assumedWorkCapacityJoules);
+    expect(profile.model!.fittedDurationsSeconds).toEqual([]);
+    const said = profile.explanations.join(' ');
+    expect(said).toContain('the 260 W you typed into your profile');
+    expect(said).toContain('assumed');
+  });
+
+  it('does not stand in where there are too few rides with power to say anything', () => {
+    // The fallback answers a refused fit, not an absence of recorded riding: with one ride
+    // there is no curve either, and a plan from the FTP alone would be a plan from nothing.
+    const thin = powerProfileFrom({
+      curves: steadyRides.slice(0, 1),
+      rideCount: 40,
+      from: '2027-01-01',
+      to: '2027-12-31',
+      ftpWatts: 260,
+    });
+    expect(thin.model).toBeNull();
+  });
+
+  it('keeps telling the athlete what would replace it', () => {
+    expect(seeded(260).reasons.join(' ')).toContain('the FTP you typed');
+  });
+
+  it('leaves a fit that succeeded alone', () => {
+    const measured = powerProfileFrom({
+      curves: threeRides,
+      rideCount: 9,
+      from: '2027-01-01',
+      to: '2027-12-31',
+      ftpWatts: 400,
+    });
+    expect(measured.model!.source).toBe('measured');
+    expect(measured.model!.criticalPowerWatts).not.toBe(400);
   });
 });

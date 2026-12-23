@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activitySchema, cyclingPacingSchema, defaultBikeSetup } from '@athlete-panel/contracts';
+import {
+  activitySchema,
+  cyclingPacingSchema,
+  defaultBikeSetup,
+  profileSchema,
+} from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
+import { athleteRepository } from '../../plugins/athlete/repository';
 import { saveActivityRoute } from '../../plugins/activity-records/imported-activities';
 import { powerCurveModelVersion } from '../../plugins/activity-records/power-curve';
 import { savePowerStream } from '../../plugins/activity-records/power-repository';
@@ -75,6 +81,10 @@ async function importRide(
     durationSeconds?: number;
     averagePowerWatts?: number | null;
     normalizedPowerWatts?: number | null;
+    /** The power held throughout, and the surge on top of it. A surge of no seconds is a
+     *  ride with nothing ridden to the limit, which is what the fit must refuse. */
+    baseWatts?: number;
+    surgeSeconds?: number;
   } = {},
 ) {
   const {
@@ -83,6 +93,8 @@ async function importRide(
     gpx = null,
     averagePowerWatts = 213,
     normalizedPowerWatts = 230,
+    baseWatts = 200,
+    surgeSeconds = 120,
   } = options;
   const durationSeconds = options.durationSeconds ?? seconds;
   const id = activityIdFor(index);
@@ -95,9 +107,9 @@ async function importRide(
       ...steadyRideStream({
         activityId: id,
         seconds,
-        baseWatts: 200,
+        baseWatts,
         surgeWatts: 400,
-        surgeSeconds: 120,
+        surgeSeconds,
         surgeAtSecond: 300,
         startedAt: `${localDate}T07:00:00.000Z`,
       }),
@@ -393,5 +405,71 @@ describe('how fast this rider descends', () => {
     const value = await pacing({ raceId: cyclingRaceId });
     expect(value.plan!.descent).toEqual({ bands: [], ridesMeasured: 0 });
     expect(value.plan!.explanations.join(' ')).toContain('is assumed at');
+  });
+});
+
+describe('a plan when no effort was ridden hard enough to fit', () => {
+  /** Puts an FTP in the athlete profile, which is the only place this plan may read one. */
+  const setProfileFtp = async (ftpWatts: number | null) => {
+    await connection()`delete from athlete.records where kind='profile'`;
+    if (ftpWatts === null) return;
+    await transaction(async (tx) => {
+      await athleteRepository.save(
+        'profile',
+        profileSchema.parse({
+          id: 'owner',
+          revision: 1,
+          displayName: 'Synthetic athlete',
+          units: 'metric',
+          ftpWatts,
+        }),
+        tx,
+      );
+    });
+  };
+
+  /** Three long rides at one steady power: power recorded, nothing ridden to the limit. */
+  const importSteadyRides = async () => {
+    for (let index = 0; index < 3; index++)
+      await importRide(index, {
+        localDate: `2026-11-${String(10 + index).padStart(2, '0')}`,
+        seconds: 7200,
+        baseWatts: 150,
+        surgeSeconds: 0,
+        averagePowerWatts: 150,
+        normalizedPowerWatts: 150,
+      });
+  };
+
+  it('withholds the plan when the profile carries no FTP either', async () => {
+    await uploadCourse();
+    await setProfileFtp(null);
+    await importSteadyRides();
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.plan).toBeNull();
+    expect(value.reasons.join(' ')).toContain('no effort between 2 and 20 minutes');
+  });
+
+  it('plans from the typed FTP and says the figures are not measured', async () => {
+    await uploadCourse();
+    await setProfileFtp(260);
+    await importSteadyRides();
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.plan).not.toBeNull();
+    expect(value.plan!.model.source).toBe('profile-ftp');
+    expect(value.plan!.model.criticalPowerWatts).toBe(260);
+    expect(value.plan!.explanations.join(' ')).toContain('FTP you typed into your profile');
+  });
+
+  it('states a wider planning range for a plan built on a typed figure', async () => {
+    await uploadCourse();
+    await setProfileFtp(260);
+    await importSteadyRides();
+    const seeded = await pacing({ raceId: cyclingRaceId });
+    const spread = (plan: NonNullable<typeof seeded.plan>) =>
+      (plan.highSeconds - plan.lowSeconds) / plan.seconds;
+    // Without the seeded model's own contribution this lands at 0.60: the base range, low
+    // confidence and the assumed fade. The figure below is what that contribution adds.
+    expect(spread(seeded.plan!)).toBeGreaterThan(0.75);
   });
 });

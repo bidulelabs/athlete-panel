@@ -1,4 +1,5 @@
 import {
+  assumedWorkCapacityJoules,
   criticalPowerBoundsWatts,
   criticalPowerFitFromSeconds,
   criticalPowerFitToSeconds,
@@ -148,6 +149,7 @@ export function fitCriticalPower(curves: readonly PowerCurve[]): CriticalPowerFi
       criticalPowerWatts: Number(criticalPowerWatts.toFixed(1)),
       workCapacityJoules: Math.round(workCapacityJoules),
       fittedDurationsSeconds: times,
+      source: 'measured',
       ...fadeFrom(curves),
     },
     refusal: null,
@@ -219,16 +221,42 @@ export function predictPower(profile: PowerProfile, seconds: number): PowerPredi
   };
 }
 
+/**
+ * A model from the FTP typed into the athlete profile, for when the fit is refused.
+ *
+ * Refusing a fit that steady riding produced is right, and it leaves an athlete who has
+ * ridden a year of long steady rides with no plan at all — which is the athlete this
+ * feature exists for. The FTP they typed is evidence of a kind, so the plan uses it and says
+ * so, rather than treating silence as the safer answer. No conversion factor: the literature
+ * puts critical power a few percent either side of FTP depending on the protocol behind it,
+ * and this FTP arrived by hand from an unknown one, so a factor would add precision the
+ * input has not got. The work capacity cannot be derived from it at all and is assumed.
+ *
+ * Recorded in [ADR 057](../../docs/decisions/057-critical-power-from-profile-ftp.md).
+ */
+function modelFromFtp(ftpWatts: number, curves: readonly PowerCurve[]): CriticalPowerModel {
+  return {
+    criticalPowerWatts: ftpWatts,
+    workCapacityJoules: assumedWorkCapacityJoules,
+    fittedDurationsSeconds: [],
+    source: 'profile-ftp',
+    ...fadeFrom(curves),
+  };
+}
+
 export function powerProfileFrom({
   curves,
   rideCount,
   from,
   to,
+  ftpWatts = null,
 }: {
   curves: readonly PowerCurve[];
   rideCount: number;
   from: string;
   to: string;
+  /** The FTP in the athlete profile, used only where the fit is refused. */
+  ftpWatts?: number | null;
 }): PowerProfile {
   const curve = bestEfforts(curves);
   const meteredRideCount = curves.length;
@@ -239,7 +267,10 @@ export function powerProfileFrom({
     meteredRideCount >= meteredRidesForCurve
       ? fitCriticalPower(curves)
       : { model: null, refusal: null };
-  const model = fit.model;
+  // Where the fit is refused for want of a maximal effort — not for want of rides with power
+  // at all — a typed FTP stands in for it. `source` is what keeps the two apart downstream.
+  const seeded = fit.model === null && fit.refusal !== null && ftpWatts !== null;
+  const model = fit.model ?? (seeded ? modelFromFtp(ftpWatts!, curves) : null);
   const reasons: string[] = [];
   if (meteredRideCount === 0)
     reasons.push(
@@ -251,16 +282,18 @@ export function powerProfileFrom({
     );
   else if (fit.refusal === 'window')
     reasons.push(
-      'These rides carry no effort between 2 and 20 minutes, which is the window the critical-power fit needs. Ride a hard effort in that range.',
+      `These rides carry no effort between 2 and 20 minutes, which is the window the critical-power fit needs. Ride a hard effort in that range${seeded ? ', and the figures below stop leaning on the FTP you typed' : ''}.`,
     );
   else if (fit.refusal === 'not-maximal')
     reasons.push(
-      'Your 2 to 20 minute efforts read as steady riding rather than as efforts ridden to the limit, so a critical power fitted on them would say more than they support. Ride one of them hard — 5 to 20 minutes, as hard as you can hold — and this page fills itself in.',
+      `Your 2 to 20 minute efforts read as steady riding rather than as efforts ridden to the limit, so a critical power fitted on them would say more than they support. Ride one of them hard — 5 to 20 minutes, as hard as you can hold — and ${seeded ? 'these figures come from your own riding instead of the FTP you typed' : 'this page fills itself in'}.`,
     );
   const explanations = [
     'The range around a predicted power is a planning range, not a calibrated confidence interval.',
     `Critical power and the work capacity are fitted over ${criticalPowerFitFromSeconds / 60}–${criticalPowerFitToSeconds / 60} minutes, and the fit assumes your best efforts in that window were ridden to the limit — nothing in a recording can say whether they were. A fit landing outside ${criticalPowerBoundsWatts.min}–${criticalPowerBoundsWatts.max} W of critical power or ${workCapacityBoundsJoules.min / 1000}–${workCapacityBoundsJoules.max / 1000} kJ of work capacity is refused rather than pulled back to the bound, because that is the shape steady riding produces. The window and the bounds are product assumptions, not established values.`,
-    'Critical power is not FTP. Nothing on this page reads or writes the FTP in your profile.',
+    seeded
+      ? `Critical power is not FTP, and these two are not measured. The fit was refused, so the critical power here is the ${ftpWatts} W you typed into your profile and the work capacity is an assumed ${assumedWorkCapacityJoules / 1000} kJ — a population figure for a trained cyclist, because an FTP is one number and this model needs two. Nothing here writes to your profile.`
+      : 'Critical power is not FTP. Where a fit can be made it is made from your own efforts, and nothing on this page writes to the FTP in your profile.',
     'A coasting sample and a recording gap both count as zero watts, the way a power meter reports them.',
   ];
   if (model?.fadeSource === 'measured')

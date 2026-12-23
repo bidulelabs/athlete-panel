@@ -179,8 +179,21 @@ function PlanSummary({ plan }: { plan: CyclingPacingPlan }) {
       </div>
       <div className="pacing-figure-cell">
         <span className="pacing-figure-label">Built on</span>
-        <strong className="pacing-figure-value">{plan.meteredRideCount} rides</strong>
-        <span className="pacing-figure-note">with power · {confidenceWords[plan.confidence]}</span>
+        {/* A seeded model owes nothing to the rides with power, so it must not count them:
+            the cell used to read "12 rides · good confidence" over a figure typed by hand. */}
+        {plan.model.source === 'profile-ftp' ? (
+          <>
+            <strong className="pacing-figure-value">Your FTP</strong>
+            <span className="pacing-figure-note">typed, not measured</span>
+          </>
+        ) : (
+          <>
+            <strong className="pacing-figure-value">{plan.meteredRideCount} rides</strong>
+            <span className="pacing-figure-note">
+              with power · {confidenceWords[plan.confidence]}
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

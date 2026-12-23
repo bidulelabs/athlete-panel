@@ -26,13 +26,14 @@ import { bumpCourseRevision, requireRace, writeCourse } from './service';
 export async function powerProfileForPlanning(
   tx: Transaction,
   lastDay: string,
+  ftpWatts: number | null,
 ): Promise<PowerProfile> {
   const range = { from: addDays(lastDay, 1 - powerProfileLookbackDays), to: lastDay };
   const [curves, rideCount] = await Promise.all([
     readPowerCurves(tx, range),
     countCyclingRides(tx, range),
   ]);
-  return powerProfileFrom({ curves, rideCount, from: range.from, to: range.to });
+  return powerProfileFrom({ curves, rideCount, from: range.from, to: range.to, ftpWatts });
 }
 
 export async function pacing(body: unknown) {
@@ -48,9 +49,11 @@ export async function pacing(body: unknown) {
     const course = current.assetId ? await readAsset(current.assetId, tx) : null;
     const sections = course ? sectionsFromEnds(course.analysis.points, current.sections) : [];
     const stored = await readPacing(raceId, tx);
+    const athlete = await historicalProfile(tx);
     const profile = await powerProfileForPlanning(
       tx,
-      todayInTimeZone((await historicalProfile(tx))?.timezone),
+      todayInTimeZone(athlete?.timezone),
+      athlete?.ftpWatts ?? null,
     );
     // Descending speed is read before the hold-out, because the replay descends at it too.
     const descent = await descentProfileForPlanning(tx);

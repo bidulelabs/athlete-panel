@@ -121,9 +121,22 @@ export const criticalPowerModelSchema = z
     /** Share of critical power lost per hour of riding, measured when possible. */
     fadePerHour: z.number().min(0).max(0.2),
     fadeSource: z.enum(['measured', 'assumed']),
+    /**
+     * Where the two numbers came from. `profile-ftp` means the fit was refused and the
+     * critical power is the FTP typed into the athlete profile, with an assumed work
+     * capacity under it: a stated assumption, not a measurement, and readers must say so.
+     */
+    source: z.enum(['measured', 'profile-ftp']),
   })
   .strict();
 export type CriticalPowerModel = z.infer<typeof criticalPowerModelSchema>;
+
+/**
+ * The work capacity assumed when the critical power comes from a typed FTP. A population
+ * figure for a trained cyclist, not a measurement: an FTP is one number and this model needs
+ * two, and no defensible relation derives the second from the first.
+ */
+export const assumedWorkCapacityJoules = 20000;
 
 export const powerProfileSchema = z
   .object({

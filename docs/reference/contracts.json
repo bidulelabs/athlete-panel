@@ -60393,6 +60393,13 @@
                             "measured",
                             "assumed"
                           ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "measured",
+                            "profile-ftp"
+                          ]
                         }
                       },
                       "required": [
@@ -60400,7 +60407,8 @@
                         "workCapacityJoules",
                         "fittedDurationsSeconds",
                         "fadePerHour",
-                        "fadeSource"
+                        "fadeSource",
+                        "source"
                       ],
                       "additionalProperties": false
                     },

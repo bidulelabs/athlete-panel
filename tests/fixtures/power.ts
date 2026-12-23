@@ -212,6 +212,7 @@ export function powerProfileFixture({
           criticalPowerWatts,
           workCapacityJoules,
           fittedDurationsSeconds: [120, 300, 720, 1200],
+          source: 'measured' as const,
           fadePerHour,
           fadeSource,
         }

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { igpsportData, IgpsportError, type IgpsportClient } from './transport';
+import {
+  CONNECTION_FAULT_CODES,
+  igpsportData,
+  IgpsportError,
+  type IgpsportClient,
+} from './transport';
 
 /** The provider caps a page at 20 rows and ignores anything larger. */
 export const RIDE_PAGE_SIZE = 20;
@@ -141,7 +146,16 @@ export async function rideFitLink(
     const href = parseFitUrl(await client.rideDetail(id));
     if (href !== null) return href;
   } catch (error) {
-    if (!(error instanceof IgpsportError) || error.retryable || error.code === 'rate_limited')
+    // Only a shape the detail endpoint no longer answers, or a fault of this ride,
+    // is worth a second endpoint. A refused credential, a denied request or a
+    // cancelled run must not be retried here: the sign-in has already been retried
+    // once, and asking again would spend another attempt against the account.
+    if (
+      !(error instanceof IgpsportError) ||
+      error.retryable ||
+      error.code === 'rate_limited' ||
+      CONNECTION_FAULT_CODES.has(error.code)
+    )
       throw error;
   }
   return parseDownloadUrl(await client.downloadLink(id));

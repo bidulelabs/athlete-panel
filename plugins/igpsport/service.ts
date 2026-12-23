@@ -14,6 +14,7 @@ import {
   connectionStatus,
   getConfiguration,
   markConnected,
+  outstandingRideCount,
   readStoredPassword,
   readStoredSession,
   recordError,
@@ -42,7 +43,12 @@ import {
   SYNC_WAIT_HOURS_BY_FAILURES,
   type RideRow,
 } from './sync';
-import { createIgpsportClient, IgpsportError, type IgpsportClient } from './transport';
+import {
+  CONNECTION_FAULT_CODES,
+  createIgpsportClient,
+  IgpsportError,
+  type IgpsportClient,
+} from './transport';
 
 function clientFor(config: Configuration, signal?: AbortSignal): IgpsportClient {
   return createIgpsportClient({
@@ -101,8 +107,10 @@ export async function connect(body: unknown) {
     // Rides left unimported by a fault that was never theirs get their attempts back.
     await resetRideAttempts(tx);
     // Ride identities are preserved, so reconnecting never re-imports known rides.
+    // A running job is cancelled as well: host enqueue would otherwise hand back that
+    // job with the previous account's cursor, and this one would start mid-history.
     await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null
-      where plugin_id='igpsport' and status in ('queued','paused','disabled')`;
+      where plugin_id='igpsport' and status in ('queued','running','paused','disabled')`;
     await enqueue(
       tx,
       'igpsport',
@@ -166,20 +174,6 @@ function emptyRun(): Omit<IgpsportRun, 'finishedAt'> {
 
 /** Spacing between a run and the one that carries on with the next page. */
 const CONTINUE_DELAY_MS = 5000;
-
-/**
- * Failures that say the connection or the integration is wrong, never that this one
- * ride is. They would repeat for every ride, so they stop the run instead of spending
- * a ride's attempts: the bound exists for a ride the provider cannot hand over, not
- * for a renamed field or a download host the allowlist refuses.
- */
-const CONNECTION_FAULT_CODES: ReadonlySet<string> = new Set([
-  'credentials_rejected',
-  'credentials_missing',
-  'forbidden',
-  'download_host_rejected',
-  'invalid_configuration',
-]);
 
 /** A refused credential stops the schedule, as a refused Garmin key does. */
 const PAUSING_CODES: ReadonlySet<string> = new Set(['credentials_rejected', 'credentials_missing']);
@@ -271,7 +265,13 @@ export async function runIgpsportJob(job: Job) {
     });
     return;
   }
-  const cursor = parseSyncCursor(job.payload?.cursor);
+  // A job enqueued for an account that has since been replaced carries a checkpoint
+  // into history that is not this account's. Start that one over from page one.
+  const enqueuedFor = job.payload?.generation;
+  const cursor =
+    typeof enqueuedFor === 'string' && enqueuedFor !== config.generation
+      ? { page: 1, mode: 'history' as const }
+      : parseSyncCursor(job.payload?.cursor);
   const client = clientFor(config);
   const run = emptyRun();
   const dates: string[] = [];
@@ -296,10 +296,21 @@ export async function runIgpsportJob(job: Job) {
         ),
       );
       const pending = page.rides.filter((ride) => !settled.has(ride.rideId));
-      // A recent pass stops at the first page that needs nothing; history keeps walking.
+      // A recent pass stops at the first page that needs nothing; history keeps
+      // walking. A ride that failed on an older page still holds retries, so the pass
+      // reads on until it is reached or its attempts are spent.
       if (cursor.mode === 'recent' && !pending.length) {
-        reachedEnd = true;
-        break;
+        const waiting = await transaction((tx) => outstandingRideCount(tx, MAX_RIDE_ATTEMPTS));
+        if (!waiting) {
+          reachedEnd = true;
+          break;
+        }
+        pagesCompleted++;
+        if (lastPage) {
+          reachedEnd = true;
+          break;
+        }
+        continue;
       }
       let attempted = 0;
       for (const ride of pending) {
@@ -389,7 +400,11 @@ export async function scheduleSync() {
     // so starting over in recent mode would silently abandon the rest of the history.
     // An unreadable payload falls back to a full history walk, which re-reads pages
     // but imports nothing already known, rather than skipping the history.
-    const cursor = parseSyncCursor((latest?.payload as { cursor?: unknown } | null)?.cursor);
+    const payload = latest?.payload as { cursor?: unknown; generation?: unknown } | null;
+    const cursor =
+      payload?.generation === config.generation
+        ? parseSyncCursor(payload.cursor)
+        : { page: 1, mode: 'history' as const };
     await enqueue(tx, 'igpsport', 'igpsport-sync', { cursor, generation: config.generation }, 15);
   });
 }

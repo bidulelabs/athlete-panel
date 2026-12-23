@@ -228,6 +228,18 @@ export async function forgetRideId(tx: Transaction, rideId: string) {
 }
 
 /**
+ * How many rides still have retries left: unimported, attempted at least once and not
+ * yet at the bound. While any exists, a recent pass keeps reading pages instead of
+ * stopping at the first one that needs nothing, so a ride that failed on an older
+ * page is reached again before its attempts lapse.
+ */
+export async function outstandingRideCount(tx: Transaction, maxAttempts: number) {
+  const [row] = await tx<{ count: string }[]>`select count(*) from igpsport.rides
+    where activity_id is null and attempts>0 and attempts<${maxAttempts}`;
+  return Number(row?.count ?? 0);
+}
+
+/**
  * Clears the attempt bound on rides that never produced an activity, so reconnecting
  * retries them. A ride can exhaust its attempts on a fault that was never its own —
  * a download host the allowlist refused, a field the provider renamed — and the

@@ -103,6 +103,26 @@ describe('the iGPSPORT account login', () => {
     });
   });
 
+  it('reads 400 as a refused sign-in only on the login route', async () => {
+    const refused = client([() => json({ message: 'bad credentials' }, 400)]);
+    await expect(refused.api.signIn(password)).rejects.toMatchObject({
+      code: 'credentials_rejected',
+      status: 400,
+    });
+    // An authenticated call answering 400 is a request this plugin got wrong or an
+    // endpoint that moved, not a password to enter again.
+    const listed = client([
+      () => json(igpsportLogin('synthetic-access-token-0123456789')),
+      () => json({ message: 'bad request' }, 400),
+    ]);
+    await expect(listed.api.listRides(1, RIDE_PAGE_SIZE)).rejects.toMatchObject({
+      code: 'upstream_error',
+      status: 400,
+    });
+    // One sign-in, then the failing call: no extra attempt against the account.
+    expect(listed.calls).toHaveLength(2);
+  });
+
   it('renews once when the provider rejects a token it previously issued', async () => {
     const answers = [
       () => json(igpsportLogin('first-synthetic-token-00000')),
@@ -277,6 +297,19 @@ describe('the original file link', () => {
     });
   });
 
+  it('does not ask the second endpoint after a refused credential or a denied request', async () => {
+    const downloadLink = vi.fn(async () => igpsportEnvelope('https://fit.igpsport.com/c.fit'));
+    for (const code of ['credentials_rejected', 'forbidden', 'aborted'] as const) {
+      const refused = vi.fn(async () => {
+        throw new IgpsportError(code, 'iGPSPORT refused this request.');
+      });
+      await expect(
+        rideFitLink({ rideDetail: refused, downloadLink }, '7781'),
+      ).rejects.toMatchObject({ code });
+    }
+    expect(downloadLink).not.toHaveBeenCalled();
+  });
+
   it('reads the link bare or wrapped, and refuses an answer without one', () => {
     expect(parseDownloadUrl(igpsportEnvelope('https://fit.igpsport.com/a.fit'))).toBe(
       'https://fit.igpsport.com/a.fit',
@@ -327,6 +360,19 @@ describe('the original file download', () => {
     await expect(api.downloadFit('https://download.igpsport.com/a.fit')).rejects.toMatchObject({
       code: 'download_host_rejected',
     });
+  });
+
+  it('keeps the file host from speaking for the account', async () => {
+    // No credential is sent here, so an expired or withdrawn link answers about the
+    // link. Reading it as a refused password would pause the whole account.
+    for (const status of [400, 401, 403]) {
+      const { api } = client([() => json({ message: 'AccessDenied' }, status)]);
+      await expect(api.downloadFit('https://download.igpsport.com/a.fit')).rejects.toMatchObject({
+        code: 'upstream_error',
+        status,
+        retryable: false,
+      });
+    }
   });
 
   it('stops reading a body larger than the import limit', async () => {

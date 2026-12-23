@@ -60,7 +60,7 @@ type ProviderHooks = {
 };
 
 function provider(
-  rides: { id: number; bytes?: Uint8Array; link?: 'none' | 'broken' | 'offsite' }[],
+  rides: { id: number; bytes?: Uint8Array; link?: 'none' | 'broken' | 'denied' | 'offsite' }[],
   hooks: ProviderHooks = {},
 ) {
   const seen: string[] = [];
@@ -109,6 +109,8 @@ function provider(
     const id = Number(url.pathname.split('/').at(-1)?.replace('.fit', ''));
     const ride = rides.find((entry) => entry.id === id);
     if (!ride || ride.link === 'broken') return json({ code: 40_004 }, 404);
+    // What an expired presigned link answers: about the link, not about the account.
+    if (ride.link === 'denied') return json({ message: 'AccessDenied' }, 403);
     await hooks.beforeDownload?.(id);
     return fitResponse(ride.bytes ?? rideFit({ serialNumber: 1_000_000 + id }));
   });
@@ -406,6 +408,63 @@ describe('iGPSPORT ride imports', () => {
     const [queued] = await connection()<{ payload: { cursor?: unknown } }[]>`
       select payload from host.jobs where plugin_id='igpsport' and status='queued'`;
     expect(queued?.payload.cursor).toEqual({ page: 2, mode: 'history' });
+  });
+
+  it("treats a refused ride file as that ride's problem and imports the rest", async () => {
+    provider([{ id: 7781, link: 'denied' }, { id: 7782 }]);
+    await connectAccount();
+    await runIgpsportJob(await claimSyncJob());
+    // One ride failed, the other arrived, and the account was never put in doubt.
+    expect((await loadWorkspace()).activities).toHaveLength(1);
+    expect((await findRide('7781'))?.attempts).toBe(1);
+    expect(await igpsport.operations.status()).toMatchObject({ paused: false, connected: true });
+    const [job] = await jobRow();
+    expect(job).toMatchObject({ status: 'done', attempts: 0, error: null });
+  });
+
+  it('reaches a ride that failed on an older page before its attempts lapse', async () => {
+    const settled = Array.from({ length: RIDE_PAGE_SIZE }, (_, index) => 9000 + index);
+    provider([{ id: 7781, link: 'broken' }], { pages: [{ rows: settled }, { rows: [7781] }] });
+    await connectAccount();
+    // The newest page holds nothing to do: these rides were written off earlier.
+    await connection()`insert into igpsport.rides(ride_id,attempts,issue)
+      select id::text,${MAX_RIDE_ATTEMPTS},'synthetic' from unnest(${settled}::int[]) as id`;
+    await runIgpsportJob(await claimSyncJob());
+    expect((await findRide('7781'))?.attempts).toBe(1);
+    expect(await syncState()).toMatchObject([
+      { status: 'done', payload: { cursor: { page: 1, mode: 'recent' } } },
+    ]);
+    // The ride still has retries, so the next recent pass reads past the quiet page.
+    vi.unstubAllGlobals();
+    provider([{ id: 7781 }], { pages: [{ rows: settled }, { rows: [7781] }] });
+    await connection()`update host.jobs set created_at=now()-interval '48 hours'
+      where plugin_id='igpsport'`;
+    await scheduleSync();
+    await runIgpsportJob(await claimSyncJob());
+    expect((await loadWorkspace()).activities).toHaveLength(1);
+    expect(await findRide('7781')).toMatchObject({ attempts: 0, issue: null });
+  });
+
+  it('starts a replacement account at the first page, mid-sync or not', async () => {
+    provider([{ id: 7781 }], { pages: [{ rows: [7781] }] });
+    await connectAccount();
+    const running = await claimSyncJob();
+    // The owner connects a different account while that job holds its lease.
+    await connect({ account: 'other@example.test', password, allowStoredPassword: true });
+    const [stale] = await connection()<{ status: string }[]>`
+      select status from host.jobs where id=${running.id}`;
+    expect(stale?.status).toBe('cancelled');
+    expect(await syncState()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'queued',
+          payload: expect.objectContaining({ cursor: { page: 1, mode: 'history' } }),
+        }),
+      ]),
+    );
+    // The worker that still held the old claim writes nothing for the new account.
+    await runIgpsportJob(running);
+    expect((await loadWorkspace()).activities).toHaveLength(0);
   });
 
   it('pauses the import when iGPSPORT refuses the stored credential', async () => {

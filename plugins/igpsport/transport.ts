@@ -35,6 +35,19 @@ export type IgpsportErrorCode =
   | 'download_host_rejected'
   | 'download_too_large';
 
+/**
+ * Codes that describe the connection or this plugin rather than one ride. They would
+ * repeat for every ride, so a run stops on them instead of blaming the ride it was on.
+ */
+export const CONNECTION_FAULT_CODES: ReadonlySet<IgpsportErrorCode> = new Set([
+  'credentials_rejected',
+  'credentials_missing',
+  'forbidden',
+  'download_host_rejected',
+  'invalid_configuration',
+  'aborted',
+]);
+
 /** Never carries a response body, a URL with parameters, a token or a password. */
 export class IgpsportError extends Error {
   constructor(
@@ -153,6 +166,8 @@ export async function readBoundedBytes(response: Response, limit: number): Promi
   }
 }
 
+const LOGIN_PATH = '/service/auth/account/login';
+
 /** Paths this plugin may call. Anything else is a programming error, not a provider change. */
 const rideId = String.raw`[1-9][0-9]{0,18}`;
 export const allowedPaths = new RegExp(
@@ -181,11 +196,19 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
     timeoutMs?: number;
   };
 
+  /**
+   * What a response's status is allowed to say. The sign-in route speaks for the
+   * password; an authenticated call speaks for the session; the file host is handed a
+   * URL with no credentials at all, so nothing it answers is about the account.
+   */
+  type RequestKind = 'login' | 'api' | 'download';
+
   /** Spaces requests, then reads the body while the request deadline is still armed. */
   async function perform<T>(
     url: URL,
     init: RequestInput,
     read: (response: Response) => Promise<T>,
+    kind: RequestKind,
   ): Promise<T> {
     if (options.signal?.aborted)
       throw new IgpsportError('aborted', 'iGPSPORT request was cancelled.');
@@ -206,7 +229,7 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
         ...request,
         signal: controller.signal,
       });
-      if (!response.ok) throw failure(response);
+      if (!response.ok) throw failure(response, kind);
       return await read(response);
     } catch (error) {
       if (error instanceof IgpsportError) throw error;
@@ -224,24 +247,29 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
     }
   }
 
-  function failure(response: Response): IgpsportError {
+  function failure(response: Response, kind: RequestKind): IgpsportError {
     const { status } = response;
     // Only the file download allows a redirect to surface; following it would leave
     // the allowed hosts behind, so it is reported instead.
-    if (status >= 300 && status < 400)
+    if (status >= 300 && status < 400 && kind === 'download')
       return new IgpsportError(
         'download_host_rejected',
         'The iGPSPORT ride file moved to another host. Import the FIT file over USB.',
         status,
       );
-    if (status === 400 || status === 401)
-      return new IgpsportError(
-        'credentials_rejected',
-        'iGPSPORT rejected the sign-in. Enter the account and password again.',
-        status,
-      );
-    if (status === 403)
-      return new IgpsportError('forbidden', 'iGPSPORT denied access to this data.', 403);
+    // The file host is sent no account and no token: an expired or withdrawn link
+    // answers 400, 401 or 403 about that link, never about the password, so it is
+    // reported as this ride's problem and the rest of the run carries on.
+    if (kind !== 'download') {
+      if (status === 401 || (status === 400 && kind === 'login'))
+        return new IgpsportError(
+          'credentials_rejected',
+          'iGPSPORT rejected the sign-in. Enter the account and password again.',
+          status,
+        );
+      if (status === 403)
+        return new IgpsportError('forbidden', 'iGPSPORT denied access to this data.', 403);
+    }
     if (status === 429)
       return new IgpsportError(
         'rate_limited',
@@ -252,7 +280,9 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
       );
     return new IgpsportError(
       'upstream_error',
-      'iGPSPORT could not complete this request.',
+      kind === 'download'
+        ? 'iGPSPORT would not share this ride file. Import the FIT file over USB.'
+        : 'iGPSPORT could not complete this request.',
       status,
       null,
       status >= 500,
@@ -274,16 +304,21 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
     const url = new URL(path, IGPSPORT_API_ORIGIN);
     for (const [key, value] of Object.entries(query ?? {}))
       url.searchParams.set(key, String(value));
-    return perform(url, init, async (response) => {
-      const payload = parseIgpsportJson(await response.text());
-      if (bearer && envelopeStatus(payload) === 401)
-        throw new IgpsportError(
-          'credentials_rejected',
-          'iGPSPORT no longer accepts this session.',
-          401,
-        );
-      return payload;
-    });
+    return perform(
+      url,
+      init,
+      async (response) => {
+        const payload = parseIgpsportJson(await response.text());
+        if (bearer && envelopeStatus(payload) === 401)
+          throw new IgpsportError(
+            'credentials_rejected',
+            'iGPSPORT no longer accepts this session.',
+            401,
+          );
+        return payload;
+      },
+      path === LOGIN_PATH ? 'login' : 'api',
+    );
   }
 
   function readSession(payload: unknown): IgpsportSession {
@@ -314,7 +349,7 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
    * this is the only way to mint a session and it runs again whenever one expires.
    */
   async function signIn(password: string): Promise<IgpsportSession> {
-    const payload = await send('/service/auth/account/login', {
+    const payload = await send(LOGIN_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ appId: IGPSPORT_APP_ID, username: account, password }),
@@ -427,6 +462,7 @@ export function createIgpsportClient(options: IgpsportClientOptions) {
           timeoutMs: downloadTimeoutMs,
         },
         (response) => readBoundedBytes(response, raceFileLimit),
+        'download',
       );
     },
   };

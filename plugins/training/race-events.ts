@@ -1,6 +1,7 @@
 import {
   eventSchema,
   raceLinkSchema,
+  racePlanSchema,
   raceReviewSchema,
   workoutSchema,
 } from '@athlete-panel/contracts';
@@ -34,6 +35,26 @@ export async function findRaceEvent(id: string, tx?: Transaction) {
         raceType: event.raceType,
       }
     : null;
+}
+
+// A selected planning race never brings along a review, recording or another plan.
+export async function racePreparationInPeriod(
+  tx: Transaction,
+  id: string,
+  from: string,
+  to: string,
+) {
+  const [event] = await tx<
+    { data: unknown }[]
+  >`select data from training.records where id=${id} and ${eligibleRaces(tx, from, to)}`;
+  if (!event) return null;
+  const [plan] = await tx<
+    { data: unknown }[]
+  >`select data from training.records where not deleted and kind='racePlan' and data->>'eventId'=${id}`;
+  return {
+    race: eventSchema.parse(event.data),
+    plan: plan ? racePlanSchema.parse(plan.data) : undefined,
+  };
 }
 
 /** Read only eligible event IDs and their associated records for history. */

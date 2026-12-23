@@ -173,10 +173,14 @@ export function PermissionReceipt({
                 )}
                 {planning?.workoutFiles && (
                   <span className="permission-receipt-caption">
-                    Workout file proposals · {planning.workoutFiles.shared.length} selected library{' '}
-                    {planning.workoutFiles.shared.length === 1 ? 'file' : 'files'}
+                    Workout file proposals ·{' '}
+                    {planning.workoutFiles.library
+                      ? 'Can search and download all active PDFs and images, including future additions'
+                      : `${planning.workoutFiles.shared.length} selected library ${planning.workoutFiles.shared.length === 1 ? 'file' : 'files'}`}
                     {planning.workoutFiles.manage &&
-                      ' · Can propose replacement, detaching and deletion of unused selected files'}
+                      (planning.workoutFiles.library
+                        ? ' · Can propose replacements and removals. Each permanent deletion needs separate approval.'
+                        : ' · Can propose replacement, detaching and deletion of unused selected files')}
                   </span>
                 )}
                 {planning && (

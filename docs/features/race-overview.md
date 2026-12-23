@@ -1,0 +1,44 @@
+# Race overview
+
+## Purpose and scope
+
+Show what the athlete can do next for one race. The owner and an authorized assistant use the same date, outcome and comparison rules. This page does not track the runner live or fetch data from a provider.
+
+## Intended behavior
+
+Requested in [issue #452](https://github.com/bidulelabs/athlete-panel/issues/452). This implementation is for review. The athlete's profile timezone determines the calendar day. Opening a race does not change it.
+
+| State | What comes first |
+| --- | --- |
+| Upcoming | Countdown, target, opening effort and a preparation action. Trail races can show a course profile, finish range including stops, stations and packing progress. Road races need no course. |
+| Race day | Start, opening effort, first on-course station when available, race card when prepared, and **Record result**. A recording alone does not establish an outcome. |
+| Past with no outcome | **Record result** and **Find activity** or the linked recording. An overnight event stays unconfirmed until the owner records an outcome. |
+| Reviewed | Outcome and available official time, including on race day. Identify owner elapsed time, watch duration or manual time when used instead. A DNF retains partial facts. DNS omits finish and recording metrics. |
+
+Open **Races**, select a race, or use **Open race** in Season planner or the title in Race history. Existing direct addresses for [specific tabs](race-preparation.md#race-type) keep working. A bare race ID keeps the Calendar shortcut to Course or road Preparation. The overview keeps the Calendar date and applicable plan week available. If only a saved watch snapshot remains, the overview keeps its measurements and offers **Find activity**. Past trail details sit under **Course and preparation**. The saved plan belongs to Review.
+
+**Opening effort** only shows guidance from a current pacing section beginning at zero metres. A plan for a later section still counts as saved pacing. After a DNF, **Partial distance** can come from the athlete. **Recorded distance** requires a distance on the recording itself.
+
+Check a stale plan in Preparation. If the race and saved review dates disagree, check the review before editing. A finish comparison uses elapsed seconds including planned stops from the [frozen plan](race-results.md). A positive difference means a longer finish. After-start and uncertain snapshots have separate labels. A watch duration can differ from official time and cannot supply an elapsed forecast comparison. Performance charts are deferred to [#453](https://github.com/bidulelabs/athlete-panel/issues/453).
+
+## Acceptance scenarios
+
+| Case | Expected | Evidence |
+| --- | --- | --- |
+| Cross midnight twice in Paris with a road race open | The action changes without a write. A failed read can be retried. Declining a race switch retains the target draft. | [Browser checks](../../tests/e2e/race-overview.spec.ts) |
+| Save a finish, DNF or DNS on race day | Show the outcome immediately on Overview and keep Review reachable. | [Race-day cases](../../tests/e2e/race-overview.spec.ts) |
+| Only a watch duration, or an estimate saved too late | Omit a forecast difference. Keep an authorized watch discrepancy distinct. | [Source checks](../../tests/unit/race-history.test.ts) |
+| Race outside the grant, unavailable plugin, revoked grant or restricted measurements | Deny the read or omit the unshared section and its missing-data prompts. | [Planning grants](../../tests/integration/agent-race-plans.test.ts), [history grants](../../tests/integration/race-history.test.ts) |
+| Only the final climb has pacing | Show saved pacing and leave the opening effort empty. | [Shared plan checks](../../tests/integration/agent-race-plans.test.ts) |
+| The athlete reports a partial distance and the manual recording has none | Count the reported distance once in history. Leave recorded distance and pace unknown. | [Result and recording checks](../../tests/integration/race-history.test.ts) |
+| A proposal awaits a decision | Open the exact proposal, reject or confirm and apply, then return to the same race. Hide the return link when Race analysis is disabled. Only successful application changes the result. | [Standalone agent and owner](../../tests/e2e/race-history.spec.ts) |
+
+## Observed implementation
+
+[Race analysis](../../plugins/race-analysis/overview-model.ts) derives a view from the selected race, saved preparation and permitted [history](race-history.md). [Agent Bridge](../../plugins/agent-bridge/workspace-lists.ts) filters the owner's session-visible proposal list by the event on the evaluated plan, link or review change before pagination. A proposal can include more than one change. Review the entire diff. Rejection, expiry, stale-data checks, audit and undo retain the [proposal rules](agent-training.md).
+
+## Contracts and constraints
+
+`POST /api/agent/race-overview` takes `{"raceId":"<uuid>"}` and returns the [overview contract](../../packages/contracts/src/race-overview.ts). The response contains one state, permitted sections, owner paths and available proposal families. Omitted sections are unknown. `preparation.pacingWritten` reports whether any pacing is saved, even when `openingEffort` is null. A generic past state without a result section says nothing about a finish. If scenario access is off, the course estimate excludes the private effort and weather adjustments. Read the [agent guide](../ai-agents.md#read-a-race-overview) for proposal prerequisites.
+
+There is no new permission, persisted overview, proposal command or forecast engine. Follow the [upgrade procedure](../development.md#race-overview-upgrade). See the [verification record](../plans/race-overview.md).

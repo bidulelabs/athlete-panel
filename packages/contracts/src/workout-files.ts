@@ -28,6 +28,34 @@ export const fileTargetSchema = z
     usage: z.enum(['preparation', 'log']),
   })
   .strict();
+export const libraryRevisionSchema = libraryFileSchema.pick({ id: true, revision: true });
+export type LibraryRevision = z.infer<typeof libraryRevisionSchema>;
+
+export const agentLibraryQuerySchema = z
+  .object({
+    search: z.string().max(255).default(''),
+    format: z.enum(['all', 'images', 'pdf', 'gif']).default('all'),
+    offset: z.number().int().min(0).max(2147483647).default(0),
+    includeLinks: z.boolean().default(false),
+  })
+  .strict();
+export type AgentLibraryQuery = z.infer<typeof agentLibraryQuerySchema>;
+export const agentLibraryResultSchema = z
+  .object({
+    items: z
+      .array(
+        libraryFileSchema.extend({
+          sha256: z.string().length(64),
+          unused: z.boolean().optional(),
+        }),
+      )
+      .max(24),
+    nextOffset: z.number().int().nonnegative().nullable(),
+    manage: z.boolean(),
+    links: z.array(fileTargetSchema.extend({ fileId: z.uuid() })).optional(),
+  })
+  .strict();
+
 export const attachmentSchema = fileTargetSchema.extend({
   file: libraryFileSchema,
   exerciseName: z.string().nullable(),

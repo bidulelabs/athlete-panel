@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   activityProviderLabel,
   matchesSavedSchema,
@@ -399,24 +399,31 @@ function RecordedRoute({ link }: { link: RaceLink }) {
     [point, setPoint] = useState(0),
     [error, setError] = useState('');
   const units = data.profile?.units ?? 'metric';
+  const routeButton = useRef<HTMLButtonElement>(null);
+  const showRoute = useCallback(async () => {
+    try {
+      setError('');
+      setAsset(await request('race-analysis', 'recorded-route', { raceId: link.eventId }));
+    } catch {
+      setError('Could not load the recording. Try again.');
+    }
+  }, [request, link.eventId]);
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.get('route') !== '1' || !routeButton.current) return;
+    url.searchParams.delete('route');
+    history.replaceState(history.state, '', url);
+    routeButton.current.focus();
+    void showRoute();
+  }, [showRoute]);
   return (
     <section className="race-analysis match-summary">
       <strong>Recorded · {link.recording ?? 'GPX'}</strong>
       {link.route && (
         <Button
+          ref={routeButton}
           variant="link"
-          onClick={async () => {
-            if (asset) {
-              setAsset(null);
-              return;
-            }
-            try {
-              setError('');
-              setAsset(await request('race-analysis', 'recorded-route', { raceId: link.eventId }));
-            } catch {
-              setError('Could not load the recording. Try again.');
-            }
-          }}
+          onClick={() => (asset ? setAsset(null) : void showRoute())}
         >
           {asset ? 'Hide recorded route' : 'View recorded route'}
         </Button>

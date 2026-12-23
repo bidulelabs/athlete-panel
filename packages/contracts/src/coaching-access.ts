@@ -22,6 +22,8 @@ export const injuryActions = {
   resolve: 'Mark resolved',
   delete: 'Delete injuries',
 };
+// Every available permission starts on for a new Full coaching approval.
+// Only the approved scope authorizes access, including for older connections.
 export function recommendedPermissions(
   profile: AssistantProfile,
   publicDemo = false,
@@ -50,6 +52,8 @@ export function recommendedPermissions(
     historyNotes: full,
     planningNotes: full,
     workoutFiles: full && !publicDemo,
+    manageFiles: full && !publicDemo,
+    fileLibrary: full && !publicDemo,
     includeRaceLessons: full,
     allowNutritionChanges: full,
     allowRaceScenarios: full,
@@ -116,7 +120,7 @@ export function assistantAccess({
   today,
   injuries,
   sharedFiles,
-  manageFiles,
+  manageFiles = r.manageFiles,
   logOnly,
   races,
 }: AccessOptions): Extract<GrantScope, { version: 2 }> {
@@ -135,6 +139,7 @@ export function assistantAccess({
           : {}),
       },
     };
+  const library = r.fileLibrary && !sharedFiles?.length;
   const start = history && injuryStart(history);
   const raceMatching: HistoryScope['raceMatching'] =
     categories.includes('activities') && (r.allPastRaces || pastRaceIds.length)
@@ -185,7 +190,10 @@ export function assistantAccess({
               ? {
                   workoutFiles: {
                     shared: sharedFiles ?? [],
-                    ...(manageFiles && sharedFiles?.length ? { manage: true as const } : {}),
+                    ...(library ? { library: true as const } : {}),
+                    ...(manageFiles && (library || sharedFiles?.length)
+                      ? { manage: true as const }
+                      : {}),
                   },
                 }
               : {}),
@@ -262,7 +270,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   return fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&
-    (publicDemo ? !p.workoutFiles : p.workoutFiles?.shared.length === 0) &&
+    (publicDemo ? !p.workoutFiles : p.workoutFiles?.library && p.workoutFiles.manage) &&
     (!p.raceIds ||
       (p.includeRehearsals &&
         p.includeRaceLessons &&

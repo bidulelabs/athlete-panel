@@ -17,6 +17,14 @@ Local checks used synthetic data in a temporary PostgreSQL 17 instance because t
 - All 52 initial desktop and phone browser cases passed, covering setup, planning, file proposals, race approvals, workout review and logging in both themes. Six public demo checks passed.
 - A follow-up run passed 25 of 26 cases and caught receipt overflow at 200% zoom. The footer link now wraps. Eight desktop and phone checks passed after the fix, including legacy grants and the stricter receipt width check. Three additional desktop repetitions passed.
 
+## Ongoing permission rule
+
+The owner asked for all available permissions to start enabled in Full coaching, including management proposals for individually chosen library files. The owner requested design advice only for simplifying the screen. The layout and the reviewed proposal workflow stay unchanged.
+
+The [contributor rule](../../AGENTS.md#boundaries) and [approval specification](../features/adaptive-coaching.md#intended-behavior) cover new permissions. The [regression test](../../tests/unit/coaching-access.test.ts) checks the preset and the resulting grant with a race and a selected file. Before the fix it identified the missing `planning.workoutFiles.manage` permission. File selection stays empty by default. The [browser checks](../../tests/e2e/agent-connect.spec.ts) cover opt-outs, switching profiles, reset and the saved receipt.
+
+For this update, `pnpm check` passed with 2,440 unit tests and lint warnings only. All 914 integration tests and the production build passed. On isolated synthetic instances, 60 desktop and phone cases passed across connection approval, history, race planning and logging in both themes. All 26 connection cases passed again after covering the Plan opt-in when its last file is removed.
+
 ## Deployment
 
 No live deployment or private athlete data access. Rebuild and restart using the [development guide](../development.md#updating-a-local-checkout). This change needs no composition change, schema migration or data rewrite. Rolling back the code restores the previous defaults. It leaves already approved permissions in place.

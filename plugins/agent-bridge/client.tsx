@@ -24,7 +24,13 @@ import './review.css';
 import './workspace.css';
 
 export default function AgentBridgePage(_: PluginPageProps) {
-  const { envelope, proposalFeed = envelope, publicDemo } = useWorkspace();
+  const { envelope, proposalFeed = envelope, publicDemo, data, navigate } = useWorkspace();
+  const [returnId, setReturnId] = useState<string | null>(null);
+  const returnButton = useRef<HTMLButtonElement>(null);
+  const returnRace =
+    returnId && envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled)
+      ? data.events.find((event) => event.kind === 'race' && event.id === returnId)
+      : undefined;
   const [raceId, setRaceId] = useState<string | null>(null);
   const [tab, setTab] = useState('proposals');
   const connectedAgentsTab = useRef<HTMLButtonElement>(null);
@@ -37,6 +43,7 @@ export default function AgentBridgePage(_: PluginPageProps) {
     const address = new URLSearchParams(window.location.search);
     setConnectionId(address.get('connect'));
     setDecisionId(address.get('proposal'));
+    if (address.has('proposal')) setReturnId(address.get('returnRace'));
     const race = address.get('race');
     setRaceId(race);
     if (race) setConnectOpen(true);
@@ -64,6 +71,7 @@ export default function AgentBridgePage(_: PluginPageProps) {
           onApplied={setReceipt}
           onClose={() => {
             setDecisionId(null);
+            requestAnimationFrame(() => returnButton.current?.focus());
             window.history.replaceState(window.history.state, '', '/agent');
           }}
         />
@@ -87,6 +95,15 @@ export default function AgentBridgePage(_: PluginPageProps) {
           </>
         }
       />
+      {returnRace && (
+        <Button
+          variant="outline"
+          ref={returnButton}
+          onClick={() => navigate('/races?race=' + returnRace.id + '&tab=overview&fromAgent=1')}
+        >
+          Back to {returnRace.title} · {returnRace.date}
+        </Button>
+      )}
       {publicDemo && (
         <Alert role="status" className="callout">
           You can apply or reject your agent’s proposals in this browser session. Everyone can see

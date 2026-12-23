@@ -124,6 +124,44 @@ describe('agent CLI server errors', () => {
     }
   }
 
+  it('requires an explicit output file and rejects invalid library downloads before writing anything', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-download-'));
+    const config = join(directory, 'agent.json'),
+      file = join(directory, 'copy.pdf');
+    await savePrivateFile(
+      config,
+      JSON.stringify({ url: 'http://127.0.0.1:3000', token: 'A'.repeat(43) }),
+    );
+    vi.stubEnv('ATHLETE_PANEL_AGENT_CONFIG', config);
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const args = ['file-download', '--id', workoutId, '--revision', '1'];
+    try {
+      await expect(runAgentCli(args)).rejects.toThrow('--out');
+      await expect(runAgentCli([...args, '--out', '-'])).rejects.toThrow('--out');
+      expect(fetch).not.toHaveBeenCalled();
+      const headers = { 'Content-Type': 'application/pdf', 'X-File-SHA256': '0'.repeat(64) };
+      fetch
+        .mockResolvedValueOnce(new Response('broken', { headers }))
+        .mockResolvedValueOnce(
+          new Response('not a file', { headers: { 'Content-Type': 'text/html' } }),
+        )
+        .mockResolvedValueOnce(new Response(new Uint8Array(20 * 1024 * 1024 + 1), { headers }));
+      for (const message of [
+        'Incomplete library download',
+        'Invalid library download',
+        'exceeds 20 MiB',
+      ]) {
+        await expect(runAgentCli([...args, '--out', file])).rejects.toThrow(message);
+        await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('prints the path and message of each validation issue', async () => {
     const { thrown } = await proposeWithServerError({
       code: 'validation',

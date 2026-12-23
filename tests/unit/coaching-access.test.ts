@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   assistantAccess,
   recommendedPermissions,
   effectiveProfile,
   agentAccessSchema,
+  historyCategorySchema,
   emptyEquipmentPreferences,
   emptyWorkspace,
   workoutSchema,
@@ -35,6 +37,81 @@ function options(profile: AssistantProfile) {
     weekStartsOn: 1 as const,
   };
 }
+it('enables every available permission on a new private Full coaching connection', () => {
+  const full = options('Full coaching');
+  for (const [name, enabled] of Object.entries(full.rights)) expect(enabled, name).toBe(true);
+
+  // Exercise conditional permissions too. A new field must be wired into the
+  // preset explicitly. Saved grants are never expanded from this schema.
+  const scope = agentAccessSchema.parse(
+    assistantAccess({
+      ...full,
+      races: { raceIds: [randomUUID()] },
+    }),
+  );
+  expect(scope.history?.categories).toEqual(historyCategorySchema.options);
+  function checkPermissions(schema: z.core.JSONSchema.JSONSchema, path: string[]) {
+    if (schema.type === 'boolean') expect(scope).toHaveProperty(path, true);
+    for (const [key, value] of Object.entries(schema.properties ?? {})) {
+      if (typeof value === 'object') checkPermissions(value, [...path, key]);
+    }
+    for (const branch of schema.anyOf ?? []) checkPermissions(branch, path);
+  }
+  checkPermissions(z.toJSONSchema(agentAccessSchema), []);
+});
+it('limits management to selected files and respects opt-outs and existing grants', () => {
+  const full = options('Full coaching');
+  const sharedFiles = [{ id: randomUUID(), revision: 2 }];
+  const withFiles = { ...full, sharedFiles };
+  expect(assistantAccess(withFiles).planning?.workoutFiles).toEqual({
+    shared: sharedFiles,
+    manage: true,
+  });
+  expect(assistantAccess(full).planning?.workoutFiles).toEqual({
+    shared: [],
+    library: true,
+    manage: true,
+  });
+  const optedOut = assistantAccess({ ...withFiles, manageFiles: false });
+  expect(optedOut.planning?.workoutFiles).toEqual({ shared: sharedFiles });
+  expect(agentAccessSchema.parse(optedOut)).toEqual(optedOut);
+  const plan = options('Plan');
+  expect(
+    assistantAccess({ ...plan, sharedFiles, rights: { ...plan.rights, workoutFiles: true } })
+      .planning?.workoutFiles,
+  ).toEqual({ shared: sharedFiles });
+  expect(
+    assistantAccess({ ...withFiles, logOnly: 'workout.complete' }).planning?.workoutFiles,
+  ).toEqual({ shared: sharedFiles });
+  expect(
+    assistantAccess({ ...withFiles, rights: recommendedPermissions('Full coaching', true) })
+      .planning?.workoutFiles,
+  ).toBeUndefined();
+});
+it('never upgrades earlier grants or broadens a file opt-out or a logging connection', () => {
+  const full = options('Full coaching');
+  const narrow = assistantAccess({ ...full, rights: { ...full.rights, fileLibrary: false } });
+  expect(narrow.planning?.workoutFiles).toEqual({ shared: [] });
+  expect(agentAccessSchema.parse(narrow)).toEqual(narrow);
+  expect(effectiveProfile(narrow)).toBe('Customized');
+  const read = assistantAccess({ ...full, manageFiles: false });
+  expect(read.planning?.workoutFiles).toEqual({ library: true, shared: [] });
+  expect(effectiveProfile(read)).toBe('Customized');
+  const log = assistantAccess({ ...full, logOnly: 'workout.complete', sharedFiles: [] });
+  expect(log.planning?.workoutFiles).toEqual({ shared: [] });
+  for (const [scope, workoutFiles] of [
+    [log, { shared: [], library: true }],
+    [narrow, { shared: [], manage: true }],
+    [narrow, { shared: [{ id: randomUUID(), revision: 1 }], library: true }],
+  ] as const) {
+    expect(
+      agentAccessSchema.safeParse({ ...scope, planning: { ...scope.planning, workoutFiles } })
+        .success,
+    ).toBe(false);
+  }
+  expect(recommendedPermissions('Full coaching', true).fileLibrary).toBe(false);
+  expect(recommendedPermissions('Plan').fileLibrary).toBe(false);
+});
 it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
   'expands and recognizes the recommended %s permissions',
   (profile) => {
@@ -57,7 +134,9 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
     );
     expect(scope.history?.includeNotes).toBe(full);
     expect(scope.planning?.includeNotes).toBe(profile === 'Analyse' ? undefined : full);
-    expect(scope.planning?.workoutFiles).toEqual(full ? { shared: [] } : undefined);
+    expect(scope.planning?.workoutFiles).toEqual(
+      full ? { shared: [], library: true, manage: true } : undefined,
+    );
     for (const key of [
       'raceIds',
       'includeRaceLessons',

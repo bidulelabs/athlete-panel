@@ -140,7 +140,6 @@ export function ConnectionAccess({
   const [special, setSpecial] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
   const [files, setFiles] = useState<LibraryFile[]>([]);
-  const [manageFiles, setManageFiles] = useState(false);
   const [rights, setRights] = useState(() =>
     recommendedPermissions(profile, publicDemo, raceAnalysis),
   );
@@ -172,7 +171,6 @@ export function ConnectionAccess({
     setHistoryRead(undefined);
     setRights(recommendedPermissions(next, publicDemo, raceAnalysis));
     setFiles([]);
-    setManageFiles(false);
     setSelected(Object.keys(categories) as Category[]);
     setRaceIds(defaultRaces(next));
     setInjuries(injuryPeriod(next));
@@ -181,12 +179,30 @@ export function ConnectionAccess({
   const fileAccess = !publicDemo && (
     <FileAccess
       files={rights.workoutFiles ? files : undefined}
-      manage={!special && manageFiles}
-      onManage={special ? undefined : setManageFiles}
+      library={!special && rights.fileLibrary}
+      onLibrary={
+        special
+          ? undefined
+          : (fileLibrary) => {
+              setFiles([]);
+              setRights({
+                ...rights,
+                fileLibrary,
+                manageFiles: profile === 'Full coaching' && rights.manageFiles,
+              });
+            }
+      }
+      manage={!special && rights.manageFiles}
+      onManage={special ? undefined : (manageFiles) => setRights({ ...rights, manageFiles })}
       onChange={(selection) => {
-        if (!selection?.length) setManageFiles(false);
         setFiles(selection ?? []);
-        setRights({ ...rights, workoutFiles: !!selection });
+        setRights({
+          ...rights,
+          workoutFiles: !!selection,
+          fileLibrary: false,
+          // A Plan opt-in ends when its last file is removed. Keep Full coaching opt-outs.
+          manageFiles: rights.manageFiles && (profile === 'Full coaching' || !!selection?.length),
+        });
       }}
     />
   );
@@ -201,7 +217,6 @@ export function ConnectionAccess({
     weekStartsOn,
     today,
     injuries,
-    manageFiles: !special && manageFiles,
     sharedFiles: files.map(({ id, revision }) => ({ id, revision })),
     logOnly: special ? requestedLog?.action : undefined,
     races: { raceIds: chosenRaces.map((race) => race.id) },
@@ -840,11 +855,15 @@ export function ConnectionAccess({
         {p?.workoutFiles && (
           <p>
             PDF and image proposals allowed.{' '}
-            {p.workoutFiles.shared.length
-              ? `${p.workoutFiles.shared.length} library ${p.workoutFiles.shared.length === 1 ? 'file' : 'files'} shared for linking.`
-              : 'No library files shared.'}
+            {p.workoutFiles.library
+              ? 'Can search and download all active PDFs and images, including future additions and files outside the workout dates.'
+              : p.workoutFiles.shared.length
+                ? `${p.workoutFiles.shared.length} library ${p.workoutFiles.shared.length === 1 ? 'file' : 'files'} shared for linking.`
+                : 'No library files shared.'}
             {p.workoutFiles.manage &&
-              ' Can propose replacement, detaching and deletion of unused selected files.'}
+              (p.workoutFiles.library
+                ? ' Can propose replacements and removals. You approve changes and confirm each permanent deletion separately.'
+                : ' Can propose replacement, detaching and deletion of unused selected files.')}
           </p>
         )}
         {h?.raceHistory && (

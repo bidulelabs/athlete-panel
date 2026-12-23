@@ -35,7 +35,7 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 On the approval page, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. General connections share all available history through the approval day. Plan and Full coaching can read plans and propose changes from that day onward, with no end date. **Access duration** controls how long the agent can connect. It defaults to one week on a private instance. Earlier connections keep their approved dates. Reconnect to use the new permissions.
 
-**Full coaching** starts selected for general connections. It includes private notes in history and planning, a separate injury management period covering the past year, [workout file proposals](#workout-attachments) on private instances and [race preparation](#prepare-a-race-with-an-assistant) for up to five upcoming races. With Race analysis on a private instance it also includes [matching all past races in shared history](#match-past-races), recording link proposals and imports on approval. It also preselects [race history](#read-race-history), result metrics, official results, [result proposals](#draft-a-race-result) and lesson suggestions for the current year through the approval date. Review the summary before you connect.
+**Full coaching** starts selected for general connections. It includes private notes in history and planning, a separate injury management period covering the past year, [full library downloads and file proposals](#workout-attachments) on private instances and [race preparation](#prepare-a-race-with-an-assistant) for up to five upcoming races. With Race analysis on a private instance it also includes [matching all past races in shared history](#match-past-races), recording link proposals and imports on approval. It also preselects [race history](#read-race-history), result metrics, official results, [result proposals](#draft-a-race-result) and lesson suggestions for the current year through the approval date. Review the summary before you connect.
 
 Under **Customize permissions**, turn either set of private notes off, change injury dates or adjust workout permissions. **Shared data** lets you choose history categories or turn off history for a planning connection. Analyse and Plan start with private notes off. A specific logging request starts with the requested day and action.
 
@@ -121,15 +121,19 @@ Give the proposal a short `title` (up to 100 characters). When explicitly revisi
 
 ### Workout attachments
 
-On a private instance, **Allow PDF and image proposals** starts on for **Full coaching** and off for **Plan**. You can change it under **Customize permissions → Training and workout permissions**. To reuse files, select **Choose library files** and attach the ones you want the agent to be able to reference. Leave the list empty to allow new uploads only. To attach a file to a workout log, include workout logging access and the performed date. When connecting for a single workout with `--log-workout`, select **Allow PDF and image proposals** directly on the approval screen.
+On a private instance, new **Full coaching** connections can search and download all active workout PDFs and images. That includes files added during the connection and files outside the workout dates. Archived files and pending uploads are excluded. Restoring an archived file makes it available again under a new revision. Files can contain personal details. Your assistant may retain downloads or share them with its model provider.
 
-For example, ask your agent to propose a strength workout with a new circuit PDF and the selected image of a squat. It can use the names, types, sizes and IDs of selected files. It cannot fetch the contents. In **Agent workspace**, open the proposal, select a thumbnail or PDF to preview it and check the destination. Confirm the files and the edits, then apply. Rejecting a proposal discards the pending uploads. Archiving a shared file withdraws it from that connection, even after restoration.
+Under **Customize permissions → Training and workout permissions** you can narrow access before connecting.
 
-To replace or remove a file, start a general planning connection, choose the original and check **Allow management of selected files**. Select the replacement too if it already exists in your library. The assistant can see where those files are attached within the approved dates. Ask it to replace a guide on one workout or detach a specific exercise image. In **Agent workspace**, check both previews and the destination. Other workouts keep their copies.
+- Turn off **Read the full file library** to share only the names, types, sizes and IDs of files you select under **Choose library files**. The assistant can link those files without downloading them. Archiving invalidates that selection even if you restore the file. Leave the selection empty for new uploads only.
+- Leave management enabled to share attachment locations within the approved dates and allow replacement, detachment and cleanup proposals. With full library access the assistant can also check whether each file is unused. Turn management off to keep locations private and restrict proposals to adding attachments.
+- Turn off **Allow PDF and image proposals** to exclude all file access. **Plan** requires opting in. A single workout log can use uploads or selected files only. Existing connections keep their approved access.
+
+Try asking “Find duplicate strength guides and suggest replacing the old version in next week’s workouts.” In **Agent workspace**, check both previews and each workout or exercise. Confirm the attachments and apply the proposal. Other workouts keep their copies. Rejecting discards pending uploads.
 
 **Delete unused originals** is optional. Leave the boxes empty to keep the files. If you permanently delete even one file, you cannot undo that proposal. To keep the option to restore a file, archive it later under **Training plans → File library**. A file still used anywhere, including on an undated plan, cannot be deleted.
 
-For CLI use, include `attachments` alongside the commands. Replace labels in angle brackets with IDs from this workout, its exercises and the current `sharedWorkoutFiles` list.
+For CLI use, include `attachments` alongside the commands. Replace labels in angle brackets with IDs from this workout, its exercises and the approved files. For selected-file access, use `sharedWorkoutFiles` from context. With full access, use [file-library](development.md#agent-file-library) and include top-level `libraryRevisions` in the proposal with one `{"id":"<file-id>","revision":1}` per existing original referenced. Copy the actual revision from the result.
 
 ```json
 [
@@ -139,6 +143,12 @@ For CLI use, include `attachments` alongside the commands. Replace labels in ang
 ```
 
 Add `--attach circuit.pdf` to both `propose --check` and `propose`. Each path must be explicitly supplied to the CLI. One upload can serve multiple targets. See [workout file proposals](features/agent-training.md#workout-file-proposals) for limits and permissions.
+
+## Read a race overview
+
+For “What is left to prepare for Saturday?” or “What can I review from last weekend?”, use `pnpm agent race-overview <race-id>` or `node athlete-panel.mjs --url https://training.example race-overview <race-id>` on the approved origin. Get the exact ID from the planning context or shared history. Check the [returned facts and actions](features/race-overview.md#contracts-and-constraints), then give the athlete an owner link on that origin. Omitted sections are unknown. Do not infer a finish from a watch activity.
+
+The overview never writes. For a requested edit, use fresh planning context for a briefing or pacing change, `race-matches` for a link or `race-history` for an official result. Check the relevant permissions and use that read’s digest. A suggested lesson needs its own permission. Leave goals, packing and station confirmation to the owner. The owner can open the proposal from the race, review the complete diff, reject or confirm and apply it, then return to the race.
 
 ## Read race history
 

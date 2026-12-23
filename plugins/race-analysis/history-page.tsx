@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   raceHistoryFromSearch,
   raceHistoryPath,
+  raceTypeLabels,
   type RaceHistoryQuery,
   type RaceHistoryRow,
   type RaceHistoryResult,
@@ -437,7 +438,7 @@ function HistoryRow({
         </button>
         <small>
           {dateLabel(r.date, { day: 'numeric', month: 'short', year: 'numeric' })} ·{' '}
-          {r.type === 'road' ? 'Road' : 'Trail'}
+          {raceTypeLabels[r.type]}
         </small>
       </div>
       <div className="rh-status" data-status={r.status}>

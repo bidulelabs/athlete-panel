@@ -25,7 +25,7 @@ const average = (values: readonly number[]) =>
 /**
  * One second a sample up to twelve hours. A longer recording is averaged into wider
  * buckets until it fits, so a twenty-four hour ride still stores one row.
- * [ADR 055](../../docs/decisions/055-recorded-power-streams.md)
+ * [ADR 057](../../docs/decisions/057-recorded-power-streams.md)
  */
 export function normalizePowerStream(stream: PowerStreamInput): NormalizedPowerStream {
   const gaps = stream.watts.filter((value) => value === null).length;

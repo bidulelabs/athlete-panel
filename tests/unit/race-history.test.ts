@@ -234,3 +234,19 @@ it('separates official results from recorded pace and includes partial DNF dista
     timeSource: 'watch',
   });
 });
+
+it('carries a cycling race through the history as cycling, not as a trail race', () => {
+  // The projection declared its own trail-or-road pair beside the canonical list, so a
+  // cycling race reached the history typed as something it is not, was labelled Trail and
+  // could not be filtered for.
+  const facts = fixture();
+  const events = facts.events.map((event, i) =>
+    eventSchema.parse({ ...event, raceType: i === 0 ? 'cycling' : event.raceType }),
+  );
+  const projected = projectRaces({ ...facts, events }, [], access);
+  const cycling = projected.find((row) => row.id === events[0]!.id)!;
+  expect(cycling.type).toBe('cycling');
+  expect(raceHistoryPage(projected, { type: 'cycling' }, access).rows.map((r) => r.type)).toEqual([
+    'cycling',
+  ]);
+});

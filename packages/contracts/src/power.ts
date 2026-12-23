@@ -20,7 +20,7 @@ export const durabilityFromSeconds = 3 * 3600;
 /**
  * Stored power samples per activity. One second a sample up to twelve hours; past
  * that the stream is averaged into wider buckets so a twenty-four hour ride still
- * fits one row. [ADR 055](../../../docs/decisions/055-recorded-power-streams.md)
+ * fits one row. [ADR 057](../../../docs/decisions/057-recorded-power-streams.md)
  */
 export const maxPowerSamples = 43200;
 /**

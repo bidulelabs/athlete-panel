@@ -1,4 +1,5 @@
 export * from './race-matching';
+export * from './race-type';
 export * from './race-history';
 export * from './race-results';
 export * from './domain';

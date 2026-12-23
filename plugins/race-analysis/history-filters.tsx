@@ -1,5 +1,10 @@
 import { Button, Input, NativeSelect } from '@athlete-panel/ui';
-import { raceHistoryQuerySchema, type RaceHistoryQuery } from '@athlete-panel/contracts';
+import {
+  raceHistoryQuerySchema,
+  raceTypeLabels,
+  raceTypes,
+  type RaceHistoryQuery,
+} from '@athlete-panel/contracts';
 import { useState, type FormEvent } from 'react';
 
 export const resultNames = { finished: 'Finished', dnf: 'DNF', dns: 'DNS', unknown: 'No result' };
@@ -87,8 +92,11 @@ export function HistoryFilters({
         Race type
         <NativeSelect name="type" defaultValue={query.type}>
           <option value="">All types</option>
-          <option value="trail">Trail</option>
-          <option value="road">Road</option>
+          {raceTypes.map((type) => (
+            <option key={type} value={type}>
+              {raceTypeLabels[type]}
+            </option>
+          ))}
         </NativeSelect>
       </label>
       <label>

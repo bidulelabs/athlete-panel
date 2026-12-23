@@ -440,9 +440,9 @@ async function fetchSleep(accountId: string, endDate: string): Promise<ImportedH
   });
   const daily = await callTool(token, 'queryDailyHealthData', { days: MCP_DAYS });
   // Fitness and recovery are today's values only: their history builds up one day at a time.
-  const fitness = await callTool(token, 'queryFitnessAssessmentOverview', {});
-  const recovery = await callTool(token, 'queryRecoveryStatus', {});
-  const load = await callTool(token, 'queryTrainingLoadAssessment', { days: MCP_DAYS });
+  const fitness = await callTool(token, 'queryEvoLab', { section: 'overview' });
+  const recovery = await callTool(token, 'queryEvoLab', { section: 'recovery' });
+  const load = await callTool(token, 'queryEvoLab', { section: 'trainingLoad', days: MCP_DAYS });
   return [
     ...readMcpReply(
       overview,

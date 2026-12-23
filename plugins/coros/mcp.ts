@@ -354,7 +354,7 @@ const number = (text: string, pattern: RegExp) => {
   return match === undefined ? null : Number(match);
 };
 
-/** `queryFitnessAssessmentOverview`: today's VO2max and threshold pace. */
+/** `queryEvoLab`, section `overview`: today's VO2max and threshold pace. */
 export function parseFitness(text: string, today: string, accountId: string) {
   const pace = /Threshold Pace:\s*(\d+):(\d{2})\s*\/km/.exec(text);
   return [
@@ -368,7 +368,7 @@ export function parseFitness(text: string, today: string, accountId: string) {
   ];
 }
 
-/** `queryRecoveryStatus`: today's recovery percentage. */
+/** `queryEvoLab`, section `recovery`: today's recovery percentage. */
 export function parseRecovery(text: string, today: string, accountId: string) {
   return record(
     'recoveryPercent',
@@ -378,7 +378,7 @@ export function parseRecovery(text: string, today: string, accountId: string) {
   );
 }
 
-/** `queryTrainingLoadAssessment`: short and long-term load and their ratio per day. */
+/** `queryEvoLab`, section `trainingLoad`: short and long-term load and their ratio per day. */
 export function parseTrainingLoad(text: string, accountId: string): ImportedHealthRecord[] {
   return blocks(text, /^(\d{4}-\d{2}-\d{2})$/).flatMap(({ date, body }) => {
     const ratio = number(body, /Load Ratio:\s*(\d+(?:\.\d+)?)/);

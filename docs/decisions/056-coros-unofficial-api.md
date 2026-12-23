@@ -29,7 +29,7 @@ The password is encrypted with the instance key, never logged, and removed on **
 
 - COROS may change or close the Training Hub API without notice. Imports then fail visibly; FIT upload and the MCP keep working.
 - The instance holds a third-party password. This is the main reason the decision needs the owner's approval.
-- MCP parsing depends on wording. Tests pin the replies seen on 2026-12-16 and 2026-12-22; a change to the labels fails the import until the parser follows.
+- MCP parsing depends on wording. Tests pin the replies seen on 2026-12-16 and 2026-12-22; a change to the labels fails the import until the parser follows. Tools change too: on 2026-12-23 `queryEvoLab` had replaced the fitness, recovery and training load tools.
 - Revisit if COROS publishes a personal API or an MCP tool that lists activities.
 
 ## Relationships

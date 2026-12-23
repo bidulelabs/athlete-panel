@@ -161,6 +161,15 @@ const connectLiveMcp = () =>
 const connectExpiredMcp = () => connectMcp({ refreshToken: null, expiresAt: 0 });
 
 const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+/** The tools the plugin may call, as COROS listed them on 2026-12-23. It refuses any other name. */
+const MCP_TOOLS = [
+  'createScheduledWorkout',
+  'queryDailyHealthData',
+  'queryEvoLab',
+  'queryScheduledWorkoutDetails',
+  'querySleepOverview',
+  'updateScheduledWorkout',
+];
 /** A COROS calendar, written through the Training Hub or the MCP. */
 function corosCalendar() {
   const entries = new Map<string, string>();
@@ -195,21 +204,25 @@ function corosCalendar() {
   const mcp = (message: any) => {
     if (message.method !== 'tools/call') return {};
     mcpCalls.push(message.params.name);
-    const { date, idInPlan, course } = message.params.arguments;
+    const { date, idInPlan, course, section } = message.params.arguments;
     if (message.params.name === 'createScheduledWorkout') entries.set(String(++last), date);
     if (course)
       programs.set(idInPlan ?? String(last), {
         name: course.courseName,
         overview: course.courseDescription,
       });
-    const text = replies[message.params.name] ?? `idInPlan: ${last}`;
+    const text = replies[section ?? message.params.name] ?? `idInPlan: ${last}`;
     return { content: [{ type: 'text', text }] };
   };
   const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     const body = init?.body ? JSON.parse(String(init.body)) : null;
-    if (url.hostname.startsWith('mcp'))
-      return answer({ jsonrpc: '2.0', id: body.id, result: mcp(body) });
+    if (url.hostname.startsWith('mcp')) {
+      const reply = { jsonrpc: '2.0', id: body.id };
+      if (body.method === 'tools/call' && !MCP_TOOLS.includes(body.params.name))
+        return answer({ ...reply, error: { code: -32602, message: 'Unknown tool' } });
+      return answer({ ...reply, result: mcp(body) });
+    }
     const remove = body?.versionObjects?.some((entry: { status: number }) => entry.status === 3);
     if (failing && url.pathname !== '/account/login' && (failing === 'all' || remove))
       return answer({ result: failing === 'all' ? '1019' : '5000' });
@@ -1036,9 +1049,9 @@ describe('COROS with the MCP alone', () => {
   const EMPTY = {
     querySleepOverview: 'No sleep overview data found.',
     queryDailyHealthData: `--- ${compact(day(0))} ---\nAverage Stress: 17`,
-    queryFitnessAssessmentOverview: 'No fitness data found.',
-    queryRecoveryStatus: 'No recovery data found.',
-    queryTrainingLoadAssessment: 'No training load data found.',
+    overview: 'No fitness data found.',
+    recovery: 'No recovery data found.',
+    trainingLoad: 'No training load data found.',
   };
 
   it('imports health every hour without the Training Hub', async () => {

@@ -76,3 +76,10 @@ export async function readActivityRoute(tx: Transaction, id: string) {
     from activity_records.records where kind='activity' and id=${id} and not deleted`;
   return row ? { activity: activitySchema.parse(row.data), gpx: row.gpx } : null;
 }
+
+export async function visibleRaceActivities(tx: Transaction, ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await tx<{ data: unknown }[]>`select data from activity_records.visible_records
+    where kind='activity' and not deleted and id=any(${ids})`;
+  return rows.map(({ data }) => activitySchema.parse(data));
+}

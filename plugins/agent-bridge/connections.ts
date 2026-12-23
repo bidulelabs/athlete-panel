@@ -122,6 +122,31 @@ export async function inspectConnection(body: unknown, context?: OperationContex
 export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
+  if (h?.raceHistory) {
+    const read = h.raceHistory;
+    const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+    assert(
+      !isPublicDemo() &&
+        isRaceAnalysisEnabled() &&
+        !planningScope(scope)?.logOnly &&
+        (!h.from || read.from >= h.from) &&
+        read.to <= h.to &&
+        read.to <= today,
+      'invalid_scope',
+      'Choose dates within the shared past in a private Race analysis connection.',
+      400,
+    );
+    if (read.raceIds !== 'all')
+      for (const id of read.raceIds) {
+        const event = await findRaceEvent(id, tx);
+        assert(
+          event && event.date >= read.from && event.date <= read.to,
+          'invalid_race',
+          'Choose races within the approved history dates.',
+          400,
+        );
+      }
+  }
   if (!h || !rights) return;
   assert(
     h.categories.includes('activities') &&

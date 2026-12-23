@@ -34,6 +34,7 @@
 | [Workout files](features/workout-files.md) | Private library, exercise attachments, workout logs and offline PDF and image review |
 | [Offline calendar](features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
 | [Plan phases](features/plan-phases.md) | Phases inside training plans, with a focus and optional weekly hours, distance and climbing targets |
+| [Race history](features/race-history.md) | Search results, confirm comparable editions and share a scoped read with an assistant |
 | [Race recordings](features/race-matching.md) | Match past races to recordings, compare suggestions and keep the recorded GPX separate from the course |
 | [Race preparation](features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
 | [Garmin import and health](features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |

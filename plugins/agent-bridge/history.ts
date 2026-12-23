@@ -46,6 +46,12 @@ export async function readHistory(
     const session = await openHistorySession(tx, token, candidate.id, operation, input);
     const { scope, q, review, reviewToken, query, cursor } = session;
     const permitted = historicalCategories(scope);
+    assert(
+      scope.categories.length > 0,
+      'forbidden',
+      'This grant only allows the race-history command.',
+      403,
+    );
     let computed: HistorySummary[] | undefined;
     const response: HistoryResponse = {
       version: 1,

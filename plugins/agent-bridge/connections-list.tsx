@@ -68,7 +68,7 @@ function ConnectionRow({
       </div>
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
-        {history && (
+        {!!history?.categories.length && (
           <span>
             {history.from === null
               ? agentDateLabel(history)
@@ -79,6 +79,12 @@ function ConnectionRow({
           <span>
             Planning ·{' '}
             {planning.to === null ? agentDateLabel(planning) : `${planning.from} – ${planning.to}`}
+          </span>
+        )}
+        {history?.raceHistory && (
+          <span>
+            Race history · {history.raceHistory.from} – {history.raceHistory.to} ·{' '}
+            {history.raceHistory.raceResults ? 'Results shared' : 'Result metrics off'}
           </span>
         )}
         <span>

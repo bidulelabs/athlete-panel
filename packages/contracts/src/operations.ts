@@ -4,6 +4,7 @@ import {
   saveMatchesSchema,
   matchesSavedSchema,
 } from './race-matching';
+import { raceHistoryQuerySchema, raceHistoryResultSchema } from './race-history';
 import {
   proposalApplyInputSchema,
   proposalReviewRequestSchema,
@@ -308,6 +309,10 @@ export const operationContracts = {
     },
   },
   'race-analysis': {
+    'race-history': {
+      ...operation(raceHistoryQuerySchema, raceHistoryResultSchema),
+      readOnly: true,
+    },
     'recorded-route': {
       ...operation(raceSelectionSchema, raceAssetSchema.nullable()),
       readOnly: true,

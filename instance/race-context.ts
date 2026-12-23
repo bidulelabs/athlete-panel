@@ -11,6 +11,7 @@ import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
 import {
   applyRaceEfforts,
   agentMatches,
+  readRaceHistory,
   simulateRaceLinks,
   storeRecordedRoutes,
   checkRaceEfforts,
@@ -96,6 +97,10 @@ export const applyRaceEffortsOrRefuse = async (
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');
 
+export function queryRaceHistory(...args: Parameters<typeof readRaceHistory>) {
+  assertRaceAnalysisEnabled();
+  return readRaceHistory(...args);
+}
 export function readRaceMatches(...args: Parameters<typeof agentMatches>) {
   assertRaceAnalysisEnabled();
   return agentMatches(...args);

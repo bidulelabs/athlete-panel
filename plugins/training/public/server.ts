@@ -27,4 +27,4 @@ export {
 export { recentChanges } from '../history-read';
 export { autoLinkImportedActivities, eligibleImportedActivityIds } from '../automatic-linking';
 export { relinkRide, reconcileImportedCompletion } from '../imported-completion';
-export { findRaceEvent, raceIdsInPeriod } from '../race-events';
+export { findRaceEvent, raceIdsInPeriod, raceHistoryFacts } from '../race-events';

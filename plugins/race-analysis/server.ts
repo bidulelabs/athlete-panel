@@ -1,3 +1,4 @@
+import { readRaceHistory } from './race-history';
 import { ownerMatches, saveMatches, readRecordedAsset } from './race-links';
 import { readSnapshot } from '../../packages/host/src/db';
 import { raceSelectionSchema, raceFileLimit } from '@athlete-panel/contracts';
@@ -27,6 +28,7 @@ const ownerOperation =
   };
 export default {
   operations: {
+    'race-history': ownerOperation((body) => readSnapshot((tx) => readRaceHistory(tx, body))),
     'match-candidates': ownerOperation(ownerMatches),
     'save-matches': ownerOperation(saveMatches),
     'recorded-route': ownerOperation((body) =>

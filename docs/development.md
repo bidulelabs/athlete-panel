@@ -341,6 +341,10 @@ pnpm agent propose --file /secure/links.json
 pnpm agent race-matches --out /secure/decisions.json
 ```
 
+#### Race history upgrade
+
+Upgrade Training 2.43, Activity Records 2.14, Race analysis 1.34, Charts 2.7 and Agent Bridge 2.42 with contracts 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout). Back up first. Refresh composition with `pnpm db:migrate`, rebuild, restart web and worker together and refresh the standalone CLI. No SQL migration or backfill is required. Existing grants are unchanged. Reconnect for the [optional history read](ai-agents.md#read-race-history). After storing edition metadata or new grants, a downgrade requires restoring the matching backup.
+
 #### Race gear upgrade
 
 Race plans gain `gear`, a packing list of up to 60 items (name, place, mandatory, packed), released in Race analysis 1.24, Training 2.28 and Agent Bridge 2.20 with contracts 2.37. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin versions in the stored composition; no new SQL migration. Stored plans are read with an empty list. A planning context limited to a race includes `gear`, ticks included, in the race plan row of a plan that has gear; a plan with no gear has no `gear` in the context, so no context digest changes at the upgrade and a context read before it stays valid until the owner adds gear. Ticks are the owner's: an assistant cannot write `packed`, and a tick changes the plan revision like any save, so a proposal waiting for that plan asks for a replacement. Older parsers reject a race plan holding `gear`, so roll back only with the matching pre-upgrade backup.

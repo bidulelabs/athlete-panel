@@ -87,7 +87,7 @@ jobs:
       matrix:
         project: [desktop, mobile]
         composition: [default]
-        shard: ['1/3', '2/3', '3/3']
+        shard: ['1/4', '2/4', '3/4', '4/4']
         include:
           - project: desktop
             composition: without-printable-week
@@ -151,7 +151,7 @@ jobs:
         if: matrix.composition == 'default'
         run: pnpm test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}
       - name: Verify public demo entry and workout logging
-        if: matrix.composition == 'default' && matrix.shard == '1/3'
+        if: matrix.composition == 'default' && matrix.shard == '1/4'
         env:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_demo_ui_test
           ATHLETE_PANEL_DEMO: 'true'

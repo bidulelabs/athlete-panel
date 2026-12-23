@@ -6,6 +6,8 @@ import {
   workoutFileLimit,
   libraryFileSchema,
   type LibraryFile,
+  type AgentLibraryQuery,
+  type LibraryRevision,
   type FileEdit,
 } from '@athlete-panel/contracts';
 import { transaction, readTransaction, type Transaction } from '../../packages/host/src/db';
@@ -84,7 +86,37 @@ export async function inspectFile(name: string, bytes: Uint8Array) {
     );
   }
 }
-// Agent Bridge passes only the exact references chosen by the owner.
+// The caller checks the library grant. Only active originals can leave Training.
+export async function activeLibraryPage(
+  tx: Transaction,
+  { search, format, offset }: AgentLibraryQuery,
+  manage: boolean,
+) {
+  const rows = await tx<(LibraryFile & { sha256: string; unused?: boolean })[]>`
+    select id,name,media_type as type,size,archived,revision,digest as sha256
+    ${manage ? tx`,not exists(select 1 from training.workout_files l where l.file_id=f.id) as unused` : tx``}
+    from training.files f where not archived and strpos(lower(name),lower(${search}))>0
+    ${formatFilter(tx, format)}
+    order by created_at desc,id limit 25 offset ${offset}`;
+  return { items: rows.slice(0, 24), nextOffset: rows.length > 24 ? offset + 24 : null };
+}
+function formatFilter(tx: Transaction, format: AgentLibraryQuery['format']) {
+  return format === 'all'
+    ? tx``
+    : format === 'images'
+      ? tx`and media_type like 'image/%'`
+      : tx`and media_type=${format === 'pdf' ? 'application/pdf' : 'image/gif'}`;
+}
+
+export async function activeLibraryOriginal(tx: Transaction, { id, revision }: LibraryRevision) {
+  const [file] = await tx<{ bytes: Buffer; type: LibraryFile['type']; digest: string }[]>`
+    select original as bytes,media_type as type,digest from training.files
+    where id=${id} and revision=${revision} and not archived`;
+  assert(file, 'unavailable_file', 'File unavailable or changed. Search the library again.', 409);
+  return file;
+}
+
+// Resolve only the exact revisions approved for selected access or pinned by a proposal.
 export async function selectedFiles(tx: Transaction, refs: { id: string; revision: number }[]) {
   if (!refs.length) return [];
   const rows = await tx<LibraryFile[]>`select id,name,media_type as type,size,archived,revision
@@ -181,7 +213,7 @@ export const libraryOperations = {
       const rows =
         await tx`select id,name,media_type as type,size,archived,revision from training.files
  where archived=${archived} and strpos(lower(name),lower(${search}))>0
- ${format === 'all' ? tx`` : format === 'images' ? tx`and media_type like 'image/%'` : tx`and media_type=${format === 'pdf' ? 'application/pdf' : 'image/gif'}`}
+ ${formatFilter(tx, format)}
  order by created_at desc,id limit 25 offset ${offset}`;
       return { items: rows.slice(0, 24), more: rows.length > 24 };
     });

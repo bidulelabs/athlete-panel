@@ -274,6 +274,13 @@ export async function evaluateProposal(
   );
   verifyContent({ ...proposal, context });
   const workoutFiles = 'workoutFiles' in context ? context.workoutFiles : undefined;
+  if (workoutFiles?.libraryRevisions && proposal.grantExpired)
+    return blocked(
+      'expired',
+      'invalid_grant',
+      'Library access expired. Request a new proposal.',
+      403,
+    );
   const before = await loadWorkspace(tx, planningSelection(context.scope));
   const { context: current } = await withMemory(
     tx,

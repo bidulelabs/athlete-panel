@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-An athlete can take a circuit PDF to the gym, check a movement from a picture or animated GIF, and save a photo of the result. One file can appear in several workouts. The library belongs to the owner of the private instance. The owner can authorize [agent proposals](agent-training.md#workout-file-proposals) with new uploads or selected library files. Public links, video, offline editing and agent downloads remain outside the scope.
+An athlete can take a circuit PDF to the gym, check a movement from a picture or animated GIF, and save a photo of the result. One file can appear in several workouts. The library belongs to the owner of the private instance. The owner can authorize [agent proposals](agent-training.md#workout-file-proposals) with new uploads, selected files or [full library access](agent-training.md#full-file-library). Public links, video and offline editing remain outside the scope.
 
 ## Intended behavior
 
@@ -15,7 +15,7 @@ An athlete can take a circuit PDF to the gym, check a movement from a picture or
 - Reversing a training change restores the prior links. A permanently deleted original can block an undo. The whole undo then fails together.
 - The [offline calendar](offline-calendar.md) prepares the five weeks of scheduled workouts, including those the athlete has never opened. Only preparation files are saved. A file used in both places appears offline with its preparation link.
 
-On private instances, new Full coaching connections allow file proposals by default. Plan and single-workout logging connections require the owner to enable the permission. The owner can select up to 24 active library items when approving the connection. The assistant sees their metadata and can suggest links to workouts or exercises. New files stay private to the pending proposal until approval. The owner sees the origin, preview, workout, date, exercise position and use before confirming all file placements. Undo detaches the new links and leaves accepted originals in the library.
+On private instances, new Full coaching connections allow file proposals and downloads of all active originals by default. Archiving a file hides it from library searches and downloads until restoration. Plan requires opting in. Single-workout logging can only use selected metadata and uploads. With full library access disabled, the owner can select up to 24 active library items when approving the connection. The assistant sees their metadata and can suggest links to workouts or exercises. New files stay private to the pending proposal until approval. The owner sees the origin, preview, workout, date, exercise position and use before confirming all file placements. Undo detaches the new links and leaves accepted originals in the library.
 
 For [managed files](agent-training.md#managing-selected-files), the owner can authorize replacement or detachment on a single workout or exercise. During review, the owner can independently approve permanent deletion of each unused original. Deleting any original disables undo for that proposal. Archive in the library to keep a reversible copy.
 
@@ -31,11 +31,15 @@ For [managed files](agent-training.md#managing-selected-files), the owner can au
 | Match or unmatch a recording and request an agent context | Linking retains files. Unlinking detaches log files. Without explicit file access, the context contains no library identifiers or filenames. | [Recording tests](../../tests/integration/agent-strength-logs.test.ts) |
 | Open an unseen workout offline | Read a two-page PDF, zoom and operate a GIF. Recover missing downloads after interrupted storage. | [Offline tests](../../tests/e2e/offline-calendar.spec.ts) |
 | Try an unauthenticated download or use files in the public demo | Access denied. The shared demo has no library controls. | [Workspace tests](../../tests/e2e/workspace.spec.ts) |
+| Search for an image and download a PDF after connection | Full library access covers newly added active originals. Selected-only, archived, stale, expired and revoked reads fail. | [Agent file tests](../../tests/integration/agent-files.test.ts) |
+| Use an old library revision to replace or delete a file | Owner review and application refuse the change. Every deletion requires its own confirmation. | [Proposal tests](../../tests/integration/agent-files.test.ts) |
 | Propose a circuit PDF and a shared squat image | The owner previews both. Applying requires explicit confirmation. Rejecting discards the pending upload. | [Browser tests](../../tests/e2e/agent-connect.spec.ts) · [Integration tests](../../tests/integration/agent-files.test.ts) |
 | Replace a shared image, detach a log or delete an unused PDF | Other uses remain. Review and application block deletion if a use remains. Only a separate owner confirmation can delete an original. | [Management tests](../../tests/integration/agent-files.test.ts) |
 | Restore a matched encrypted backup | Workout, archived original, thumbnail and links match the source. | [Operations tests](../../tests/integration/operations.test.ts) |
 
 ## Observed implementation
+
+[Agent Bridge](../../plugins/agent-bridge/service.ts) checks library grants for each read. [File proposals](../../plugins/agent-bridge/proposal-files.ts) check the existing file revisions and the [owner review](../../plugins/agent-bridge/proposal-review.ts) repeats the checks. See [the implementation record](../plans/agent-file-library.md).
 
 [Training](../../plugins/training/file-library.ts) verifies the file type against the filename and decoded content. An immutable library item has one ID, digest, original and optional static WebP thumbnail. The [link service](../../plugins/training/file-links.ts) validates the exercise identity in the workout transaction and stores link history separately from the training records. Changes to links alone advance the workout revision. The history sheet flags an attachment edit without listing private filenames.
 

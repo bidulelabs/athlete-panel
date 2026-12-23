@@ -5558,6 +5558,10 @@
         "__schema229": {
           "type": "object",
           "properties": {
+            "library": {
+              "type": "boolean",
+              "const": true
+            },
             "manage": {
               "type": "boolean",
               "const": true
@@ -34362,6 +34366,10 @@
             "__schema47": {
               "type": "object",
               "properties": {
+                "library": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "manage": {
                   "type": "boolean",
                   "const": true
@@ -35370,6 +35378,10 @@
             "__schema51": {
               "type": "object",
               "properties": {
+                "library": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "manage": {
                   "type": "boolean",
                   "const": true
@@ -35976,6 +35988,10 @@
             "__schema46": {
               "type": "object",
               "properties": {
+                "library": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "manage": {
                   "type": "boolean",
                   "const": true
@@ -51940,6 +51956,10 @@
             "__schema49": {
               "type": "object",
               "properties": {
+                "library": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "manage": {
                   "type": "boolean",
                   "const": true
@@ -52533,6 +52553,10 @@
             "__schema48": {
               "type": "object",
               "properties": {
+                "library": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "manage": {
                   "type": "boolean",
                   "const": true
@@ -53182,6 +53206,10 @@
             "__schema49": {
               "type": "object",
               "properties": {
+                "library": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "manage": {
                   "type": "boolean",
                   "const": true
@@ -53839,6 +53867,10 @@
             "__schema49": {
               "type": "object",
               "properties": {
+                "library": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "manage": {
                   "type": "boolean",
                   "const": true
@@ -68714,6 +68746,209 @@
       }
     }
   },
+  "agentLibraryQuery": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "search": {
+        "default": "",
+        "type": "string",
+        "maxLength": 255
+      },
+      "format": {
+        "default": "all",
+        "type": "string",
+        "enum": [
+          "all",
+          "images",
+          "pdf",
+          "gif"
+        ]
+      },
+      "offset": {
+        "default": 0,
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 2147483647
+      },
+      "includeLinks": {
+        "default": false,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "search",
+      "format",
+      "offset",
+      "includeLinks"
+    ],
+    "additionalProperties": false
+  },
+  "agentLibraryResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "items": {
+        "maxItems": 24,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema0"
+        }
+      },
+      "nextOffset": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "manage": {
+        "type": "boolean"
+      },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "workoutId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "exerciseId": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^slot-(?:[1-9]\\d?|100)$"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "usage": {
+              "type": "string",
+              "enum": [
+                "preparation",
+                "log"
+              ]
+            },
+            "fileId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "workoutId",
+            "exerciseId",
+            "usage",
+            "fileId"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items",
+      "nextOffset",
+      "manage"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "__schema0": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 20971520
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "unused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "size",
+          "archived",
+          "revision",
+          "sha256"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "agentFileDownload": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "revision": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "id",
+      "revision"
+    ],
+    "additionalProperties": false
+  },
   "raceHistoryQuery": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -69775,29 +70010,32 @@
       "commands": {
         "$ref": "#/$defs/__schema4"
       },
-      "deleteUnusedFileIds": {
+      "libraryRevisions": {
         "$ref": "#/$defs/__schema226"
       },
-      "attachments": {
+      "deleteUnusedFileIds": {
         "$ref": "#/$defs/__schema228"
       },
+      "attachments": {
+        "$ref": "#/$defs/__schema230"
+      },
       "summary": {
-        "$ref": "#/$defs/__schema234"
-      },
-      "title": {
-        "$ref": "#/$defs/__schema235"
-      },
-      "replaces": {
         "$ref": "#/$defs/__schema236"
       },
-      "contextDigest": {
+      "title": {
+        "$ref": "#/$defs/__schema237"
+      },
+      "replaces": {
         "$ref": "#/$defs/__schema238"
       },
+      "contextDigest": {
+        "$ref": "#/$defs/__schema240"
+      },
       "idempotencyKey": {
-        "$ref": "#/$defs/__schema239"
+        "$ref": "#/$defs/__schema241"
       },
       "requirements": {
-        "$ref": "#/$defs/__schema240"
+        "$ref": "#/$defs/__schema242"
       }
     },
     "required": [
@@ -73666,38 +73904,66 @@
       },
       "__schema226": {
         "minItems": 1,
-        "maxItems": 24,
+        "maxItems": 224,
         "type": "array",
         "items": {
           "$ref": "#/$defs/__schema227"
         }
       },
       "__schema227": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "additionalProperties": false
       },
       "__schema228": {
         "minItems": 1,
-        "maxItems": 100,
+        "maxItems": 24,
         "type": "array",
         "items": {
           "$ref": "#/$defs/__schema229"
         }
       },
       "__schema229": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "__schema230": {
+        "minItems": 1,
+        "maxItems": 100,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema231"
+        }
+      },
+      "__schema231": {
         "anyOf": [
           {
             "type": "object",
             "properties": {
               "workoutId": {
-                "$ref": "#/$defs/__schema230"
+                "$ref": "#/$defs/__schema232"
               },
               "exerciseId": {
-                "$ref": "#/$defs/__schema231"
+                "$ref": "#/$defs/__schema233"
               },
               "usage": {
-                "$ref": "#/$defs/__schema232"
+                "$ref": "#/$defs/__schema234"
               },
               "fileId": {
                 "type": "string",
@@ -73722,13 +73988,13 @@
             "type": "object",
             "properties": {
               "workoutId": {
-                "$ref": "#/$defs/__schema230"
+                "$ref": "#/$defs/__schema232"
               },
               "exerciseId": {
-                "$ref": "#/$defs/__schema231"
+                "$ref": "#/$defs/__schema233"
               },
               "usage": {
-                "$ref": "#/$defs/__schema232"
+                "$ref": "#/$defs/__schema234"
               },
               "fileId": {
                 "type": "string",
@@ -73736,7 +74002,7 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "replacesFileId": {
-                "$ref": "#/$defs/__schema233"
+                "$ref": "#/$defs/__schema235"
               }
             },
             "required": [
@@ -73751,13 +74017,13 @@
             "type": "object",
             "properties": {
               "workoutId": {
-                "$ref": "#/$defs/__schema230"
+                "$ref": "#/$defs/__schema232"
               },
               "exerciseId": {
-                "$ref": "#/$defs/__schema231"
+                "$ref": "#/$defs/__schema233"
               },
               "usage": {
-                "$ref": "#/$defs/__schema232"
+                "$ref": "#/$defs/__schema234"
               },
               "upload": {
                 "type": "string",
@@ -73765,7 +74031,7 @@
                 "maxLength": 255
               },
               "replacesFileId": {
-                "$ref": "#/$defs/__schema233"
+                "$ref": "#/$defs/__schema235"
               }
             },
             "required": [
@@ -73778,12 +74044,12 @@
           }
         ]
       },
-      "__schema230": {
+      "__schema232": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema231": {
+      "__schema233": {
         "anyOf": [
           {
             "$ref": "#/$defs/__schema95"
@@ -73793,45 +74059,35 @@
           }
         ]
       },
-      "__schema232": {
+      "__schema234": {
         "type": "string",
         "enum": [
           "preparation",
           "log"
         ]
       },
-      "__schema233": {
+      "__schema235": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema234": {
+      "__schema236": {
         "type": "string",
         "minLength": 1,
         "maxLength": 500
       },
-      "__schema235": {
+      "__schema237": {
         "type": "string",
         "minLength": 1,
         "maxLength": 100
       },
-      "__schema236": {
+      "__schema238": {
         "minItems": 1,
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema237"
+          "$ref": "#/$defs/__schema239"
         }
-      },
-      "__schema237": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "__schema238": {
-        "type": "string",
-        "minLength": 64,
-        "maxLength": 64
       },
       "__schema239": {
         "type": "string",
@@ -73839,6 +74095,16 @@
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "__schema240": {
+        "type": "string",
+        "minLength": 64,
+        "maxLength": 64
+      },
+      "__schema241": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "__schema242": {
         "type": "object",
         "properties": {
           "zwiftWorkoutIds": {
@@ -73846,7 +74112,7 @@
             "maxItems": 1500,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema241"
+              "$ref": "#/$defs/__schema243"
             }
           }
         },
@@ -73855,7 +74121,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema241": {
+      "__schema243": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -82426,6 +82692,10 @@
       "__schema51": {
         "type": "object",
         "properties": {
+          "library": {
+            "type": "boolean",
+            "const": true
+          },
           "manage": {
             "type": "boolean",
             "const": true
@@ -84854,6 +85124,10 @@
         "__schema48": {
           "type": "object",
           "properties": {
+            "library": {
+              "type": "boolean",
+              "const": true
+            },
             "manage": {
               "type": "boolean",
               "const": true
@@ -85503,6 +85777,10 @@
         "__schema49": {
           "type": "object",
           "properties": {
+            "library": {
+              "type": "boolean",
+              "const": true
+            },
             "manage": {
               "type": "boolean",
               "const": true

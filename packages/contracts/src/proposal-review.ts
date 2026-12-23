@@ -12,7 +12,12 @@ import {
   sharedWorkoutSchema,
   workspaceStateSchema,
 } from './domain';
-import { attachmentSchema, fileTargetSchema, libraryFileSchema } from './workout-files';
+import {
+  attachmentSchema,
+  fileTargetSchema,
+  libraryFileSchema,
+  libraryRevisionSchema,
+} from './workout-files';
 import { contextChangeSchema } from './responses';
 
 export const PROPOSAL_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -66,6 +71,15 @@ export const proposedAttachmentSchema = z.union([
   fileTargetSchema.extend({ fileId: z.uuid(), ...replace }),
   fileTargetSchema.extend({ upload: uploadName, ...replace }),
 ]);
+// At most two existing originals per link, plus standalone cleanup.
+const libraryRevisions = z
+  .array(libraryRevisionSchema)
+  .min(1)
+  .max(224)
+  .refine(
+    (refs) => new Set(refs.map((ref) => ref.id)).size === refs.length,
+    'List each library file once.',
+  );
 const proposalFilesSchema = z
   .object({
     links: z
@@ -77,6 +91,7 @@ const proposalFilesSchema = z
         }),
       )
       .max(100),
+    libraryRevisions: libraryRevisions.optional(),
     deleteUnusedFileIds: cleanupIds.optional(),
     uploads: z
       .array(
@@ -92,6 +107,7 @@ export const proposalSubmissionSchema = z
   .object({
     coachingDecision: coachingDecisionSchema.optional(),
     commands: submissionCommandList,
+    libraryRevisions: libraryRevisions.optional(),
     deleteUnusedFileIds: cleanupIds.optional(),
     attachments: z.array(proposedAttachmentSchema).min(1).max(100).optional(),
     summary: z.string().min(1).max(500),

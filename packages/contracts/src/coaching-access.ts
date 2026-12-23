@@ -53,6 +53,7 @@ export function recommendedPermissions(
     planningNotes: full,
     workoutFiles: full && !publicDemo,
     manageFiles: full && !publicDemo,
+    fileLibrary: full && !publicDemo,
     includeRaceLessons: full,
     allowNutritionChanges: full,
     allowRaceScenarios: full,
@@ -138,6 +139,7 @@ export function assistantAccess({
           : {}),
       },
     };
+  const library = r.fileLibrary && !sharedFiles?.length;
   const start = history && injuryStart(history);
   const raceMatching: HistoryScope['raceMatching'] =
     categories.includes('activities') && (r.allPastRaces || pastRaceIds.length)
@@ -188,7 +190,10 @@ export function assistantAccess({
               ? {
                   workoutFiles: {
                     shared: sharedFiles ?? [],
-                    ...(manageFiles && sharedFiles?.length ? { manage: true as const } : {}),
+                    ...(library ? { library: true as const } : {}),
+                    ...(manageFiles && (library || sharedFiles?.length)
+                      ? { manage: true as const }
+                      : {}),
                   },
                 }
               : {}),
@@ -265,7 +270,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   return fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&
-    (publicDemo ? !p.workoutFiles : p.workoutFiles?.shared.length === 0) &&
+    (publicDemo ? !p.workoutFiles : p.workoutFiles?.library && p.workoutFiles.manage) &&
     (!p.raceIds ||
       (p.includeRehearsals &&
         p.includeRaceLessons &&

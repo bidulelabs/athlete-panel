@@ -27,9 +27,10 @@ import {
   checkRetainedDemoWorkspace,
   raceIdsInPeriod,
 } from '../training/public/server';
-import { todayInTimeZone } from '../training/public/shared';
+import { todayInTimeZone, formatDateInTimeZone } from '../training/public/shared';
 import { matchCandidates, recordingLabel } from './match-candidates';
-import { parseTrack } from './parse';
+import { bindRecording } from '../activity-records/public/server';
+import { parseTrack, decodeRecording } from './parse';
 import { analyzeTrack } from './geometry';
 import { readCourse, readAsset } from './repository';
 import { storeAsset } from './service';
@@ -130,6 +131,8 @@ async function resolveRoute(
     }
     case 'manual':
       return { assetId: randomUUID(), source: 'manual' };
+    case 'enrich':
+      return { assetId: randomUUID(), source: 'garmin' };
     case 'provider':
       assert(
         candidate?.routeAvailable &&
@@ -149,6 +152,7 @@ export async function simulateRaceLinks(
   commands: readonly OwnerMatchCommand[],
   access: GrantScope | null,
   prior: EntityChange[] = [],
+  samplesOnly = false,
 ) {
   const history = access ? requireMatching(access) : undefined;
   if (history)
@@ -158,6 +162,7 @@ export async function simulateRaceLinks(
           (c) =>
             (history.raceMatching?.raceIds === 'all' ||
               history.raceMatching?.raceIds.includes(c.raceId)) &&
+            c.route !== 'enrich' &&
             c.route !== 'manual' &&
             c.route !== 'course' &&
             (c.route !== 'provider' || history.raceMatching?.importRoutes),
@@ -209,11 +214,22 @@ export async function simulateRaceLinks(
     );
     const existing = state.raceLinks.find((l) => l.eventId === c.raceId);
     const candidate = checkedCandidate(c, row);
+    if (c.route === 'enrich')
+      assert(
+        !access &&
+          row.canEnrich &&
+          existing?.activityId === candidate?.id &&
+          candidate?.provider === 'garmin',
+        'invalid_enrichment',
+        'Choose the current Garmin recording that needs measurements.',
+        409,
+      );
     if (access) checkAgentSelection(c, row);
     const proposed = prior.find(
       (v) => v.entity === 'raceLink' && (v.after as RaceLink)?.eventId === c.raceId,
     )?.after as RaceLink | undefined;
-    const route = await resolveRoute(tx, c, candidate, existing, proposed);
+    const timeOnly = samplesOnly && c.route === 'manual';
+    const route = timeOnly ? null : await resolveRoute(tx, c, candidate, existing, proposed);
     const value: RaceLink = {
       id: existing?.id ?? proposed?.id ?? randomUUID(),
       revision: existing?.revision ?? 1,
@@ -223,7 +239,12 @@ export async function simulateRaceLinks(
       activityId: c.activityId,
       activityRevision: c.expectedActivityRevision,
       provider: candidate?.provider ?? null,
-      recording: candidate ? recordingLabel(candidate, state.profile?.timezone ?? 'UTC') : null,
+      recording: candidate
+        ? recordingLabel(candidate, state.profile?.timezone ?? 'UTC')
+        : timeOnly
+          ? 'Uploaded FIT without GPS'
+          : null,
+      ...(timeOnly ? { sampleId: randomUUID() } : {}),
       route,
     };
     if (candidate)
@@ -254,20 +275,30 @@ export async function storeRecordedRoutes(
   commands: readonly OwnerMatchCommand[],
   changes: EntityChange[],
   downloaded: DownloadedRoutes,
-  manual?: UploadedFile,
+  manual?: ReturnType<typeof decodeRecording>,
 ) {
   const tracks = await recordedRoutes(tx, commands, downloaded);
   for (const command of commands) {
-    if (command.route !== 'provider' && command.route !== 'manual') continue;
+    if (command.route !== 'provider' && command.route !== 'manual' && command.route !== 'enrich')
+      continue;
     const link = changes.find(
       (c) => c.entity === 'raceLink' && (c.after as RaceLink)?.eventId === command.raceId,
     )?.after as RaceLink;
-    let file = manual;
-    if (command.route === 'provider') {
-      const gpx = tracks.get(command.activityId!)!;
-      file = { name: 'recorded.gpx', bytes: Buffer.from(gpx) };
+    const source = manual
+      ? { gpx: manual.gpx, measurements: manual.normalized, garminKey: null }
+      : tracks.get(command.activityId!)!;
+    const { gpx, measurements, garminKey } = source;
+    if (manual?.normalized.first != null) {
+      const zone = (await loadProfile(tx))?.timezone ?? 'UTC';
+      assert(
+        formatDateInTimeZone(new Date(manual.normalized.first), zone) === link.date,
+        'recording_date',
+        'Choose a recording starting on this race date in your profile time zone.',
+      );
     }
-    assert(file, 'no_route', 'Choose a GPX file.', 400);
+    await bindRecording(tx, link.sampleId ?? link.route!.assetId, measurements, garminKey);
+    if (!gpx) continue;
+    const file = { name: 'recorded.gpx', bytes: Buffer.from(gpx) };
     const parsed = parseTrack(file, 'course');
     const track = analyzeTrack(parsed);
     await storeAsset(
@@ -285,7 +316,7 @@ export function saveMatches(body: unknown, manual?: UploadedFile) {
       ? input.commands.length === 1 && input.commands[0]?.route === 'manual'
       : input.commands.every((c) => c.route !== 'manual'),
     'invalid_file',
-    'Submit a GPX with exactly one race.',
+    'Submit a GPX or FIT with exactly one race.',
     400,
   );
   return withRecordedRoutes((tx, downloaded) =>
@@ -294,8 +325,15 @@ export function saveMatches(body: unknown, manual?: UploadedFile) {
       input.idempotencyKey,
       { operation: 'save-race-links', input, hash: manual ? sha(manual) : null },
       async () => {
-        const result = await simulateRaceLinks(tx, input.commands, null);
-        await storeRecordedRoutes(tx, input.commands, result.changes, downloaded, manual);
+        const recording = manual ? decodeRecording(manual) : undefined;
+        const result = await simulateRaceLinks(
+          tx,
+          input.commands,
+          null,
+          [],
+          recording?.gpx === null,
+        );
+        await storeRecordedRoutes(tx, input.commands, result.changes, downloaded, recording);
         const id = await persistAndAudit(tx, result.changes, 'Update race recordings');
         await checkRetainedDemoWorkspace(tx);
         return { id };

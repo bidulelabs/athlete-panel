@@ -23,3 +23,4 @@ export * from './history';
 export * from './charts';
 export * from './race-analysis';
 export * from './workout-validator';
+export * from './race-recording';

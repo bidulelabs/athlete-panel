@@ -11,7 +11,10 @@ import { GET } from '../../apps/web/app/api/agent/[operation]/route';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
-import { saveActivityRoute } from '../../plugins/activity-records/public/server';
+import {
+  saveActivityRoute,
+  recordedMeasurements,
+} from '../../plugins/activity-records/public/server';
 import { mutate, undoChange } from '../../plugins/training/service';
 import { loadWorkspace } from '../../instance/services';
 import {
@@ -22,12 +25,15 @@ import {
   reviewProposal,
   submitProposal,
   raceMatchesForToken,
+  raceRecordingForToken,
   revokeGrant,
   rejectProposal,
 } from '../../plugins/agent-bridge/service';
 import { freezePlan, reviewActivity } from '../../plugins/race-analysis/race-review';
 import { analysis, upload } from '../../plugins/race-analysis/service';
 import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
+import { recordedFit } from '../fixtures/race-recording';
+import { recordingGpx } from '../../plugins/race-analysis/parse';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
 const provider = vi.hoisted(() =>
@@ -146,7 +152,7 @@ beforeAll(async () => {
 afterAll(closeDatabase);
 beforeEach(async () => {
   provider.mockReset().mockResolvedValue(originalFile);
-  await connection()`truncate race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
+  await connection()`truncate activity_records.recording_data,activity_records.race_recordings,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
   for (const [i, id] of races.entries()) {
     await mutate({
       ...key(),
@@ -767,5 +773,179 @@ describe('race recording links', () => {
     expect(await analysis({ raceId: first })).toEqual(course);
     expect(after.racePlans).toEqual(before.racePlans);
     expect(after.raceLinks[0]!.eventId).not.toBe(second);
+  });
+});
+
+describe('race recording measurements', () => {
+  const read = (sensors = false, analysis = true) =>
+    createGrant({
+      version: 2,
+      label: 'Recording availability',
+      planning: null,
+      history: {
+        from: date,
+        to: date,
+        weekStartsOn: 1,
+        includeNotes: false,
+        categories: ['activities'],
+        raceHistory: {
+          from: date,
+          to: date,
+          read: true,
+          raceIds: [first],
+          ...(analysis && { raceAnalysis: { read: true } }),
+          ...(sensors && { raceSensors: { read: true } }),
+        },
+      },
+    });
+  const match = async () => (await ownerMatches({ raceIds: [first] }))[0]!;
+  const request = { raceId: first };
+  it('caches a confirmed original, enforces both read grants and never returns raw telemetry', async () => {
+    provider.mockResolvedValue(recordedFit());
+    const minimal = await read(),
+      full = await read(true);
+    await expect(
+      raceRecordingForToken((await read(false, false)).token, request),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(raceRecordingForToken(full.token, { raceId: second })).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    await expect(raceRecordingForToken(full.token, { ...request, raw: true })).rejects.toThrow();
+    expect((await raceRecordingForToken(minimal.token, request)).status).toBe('unlinked');
+    await saveMatches({ ...key(), commands: [choice(await match())] });
+    expect((await raceRecordingForToken(minimal.token, request)).status).toBe('summary-only');
+    expect(provider).not.toHaveBeenCalled();
+    const input = { ...key(), commands: [choice(await match(), 'provider')] };
+    const original = await saveMatches(input);
+    expect(await saveMatches(input)).toEqual(original);
+    const limited = await raceRecordingForToken(minimal.token, request);
+    expect(limited).toMatchObject({
+      sensorsShared: false,
+      source: 'garmin',
+      status: 'recorded',
+      coverage: {
+        format: 'fit',
+        recordedPauses: { seconds: 90, count: 1 },
+        series: { position: { samples: 6 } },
+      },
+    });
+    expect(JSON.stringify(limited)).not.toMatch(
+      /heartRate|cadence|latitude|longitude|externalId|private-source|personal-watch|T07:|assetId|timers/,
+    );
+    const assetId = (await loadWorkspace()).raceLinks[0]!.route!.assetId;
+    const stored = await transaction((tx) => recordedMeasurements(tx, assetId));
+    expect(stored?.samples).toHaveLength(6);
+    expect(stored?.timers).toHaveLength(4);
+    expect(stored?.samples[2]?.[5]).toBeNull();
+    const shared = await raceRecordingForToken(full.token, request);
+    expect(shared.provenance).toBe('provider-original');
+    expect(shared.coverage?.series).toMatchObject({
+      heartRate: { unit: 'bpm', samples: 5 },
+      cadence: { unit: 'cycles/min', samples: 6 },
+    });
+    expect(JSON.stringify(shared)).not.toMatch(
+      /latitude|longitude|private-source|personal-watch|\.fit|\.gpx/,
+    );
+    expect((await match()).canEnrich).toBeUndefined();
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const relink = await raceRecordingForToken(full.token, request);
+    expect(relink.coverage).toEqual(shared.coverage);
+    expect(relink.recordingRevision).not.toBe(shared.recordingRevision);
+    expect(await connection()`select digest from activity_records.recording_data`).toHaveLength(1);
+    expect(provider).toHaveBeenCalledOnce();
+    await revokeGrant({ id: full.grant.id });
+    await expect(raceRecordingForToken(full.token, request)).rejects.toThrow();
+    await connection()`update host.grants set expires_at=now() where id=${minimal.grant.id}`;
+    await expect(raceRecordingForToken(minimal.token, request)).rejects.toThrow();
+  });
+
+  it('requires explicit owner enrichment of a legacy Garmin track and rejects different or failed originals', async () => {
+    const row = await match();
+    const id = row.candidates[0]!.id;
+    const file = recordedFit();
+    await transaction((tx) => saveActivityRoute(tx, id, recordingGpx(file)));
+    await saveMatches({ ...key(), commands: [choice(row, 'provider')] });
+    const old = await match();
+    expect(old.canEnrich).toBe(true);
+    const { token } = await read(true);
+    const before = await raceRecordingForToken(token, request);
+    expect(before.coverage?.series.heartRate).toBeUndefined();
+    expect(provider).not.toHaveBeenCalled();
+    const input = { ...key(), commands: [{ ...choice(old), route: 'enrich' }] };
+    provider
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(recordedFit(true, '2024-06-03'))
+      .mockResolvedValueOnce(file);
+    await expect(saveMatches(input)).rejects.toMatchObject({ code: 'no_route' });
+    await expect(saveMatches(input)).rejects.toMatchObject({ code: 'no_enrichment' });
+    expect(await raceRecordingForToken(token, request)).toEqual(before);
+    const enriched = await saveMatches(input);
+    expect((await raceRecordingForToken(token, request)).coverage?.series.heartRate).toBeDefined();
+    expect((await match()).canEnrich).toBeUndefined();
+    await undoChange({ ...key(), id: enriched.id });
+    expect((await raceRecordingForToken(token, request)).coverage).toEqual(before.coverage);
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    expect((await raceRecordingForToken(token, request)).coverage?.format).toBe('fit');
+    expect(provider).toHaveBeenCalledTimes(3);
+  });
+
+  it('denies a race-day-only grant when the recording runs into the next day', async () => {
+    const row = await match();
+    const file = {
+      name: 'night.gpx',
+      bytes: Buffer.from(
+        syntheticGpx({ count: 125, km: 5, seconds: 3600 })
+          .replaceAll('2027-06-01T07:', '2024-06-02T23:')
+          .replaceAll('2027-06-01T08:', '2024-06-03T00:'),
+      ),
+    };
+    await saveMatches(
+      {
+        ...key(),
+        commands: [
+          { ...choice(row), route: 'manual', activityId: null, expectedActivityRevision: null },
+        ],
+      },
+      file,
+    );
+    const limited = await read(true);
+    await expect(raceRecordingForToken(limited.token, request)).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it('supports FIT without GPS and preserves a valid version on failed replacement', async () => {
+    const { token } = await read(true);
+    const manual = async () => {
+      const row = await match();
+      return {
+        ...key(),
+        commands: [
+          { ...choice(row), activityId: null, expectedActivityRevision: null, route: 'manual' },
+        ],
+      };
+    };
+    await saveMatches(await manual(), recordedFit(false));
+    const before = await raceRecordingForToken(token, request);
+    expect(before).toMatchObject({
+      source: 'manual',
+      status: 'recorded',
+      coverage: { elapsedSeconds: 210 },
+    });
+    expect(before.coverage?.series.position).toBeUndefined();
+    expect((await loadWorkspace()).raceLinks[0]!.route).toBeNull();
+    await expect(
+      saveMatches(await manual(), recordedFit(false, '2024-06-03')),
+    ).rejects.toMatchObject({ code: 'recording_date' });
+    await expect(
+      saveMatches(await manual(), { name: 'bad.fit', bytes: Buffer.from('bad') }),
+    ).rejects.toThrow();
+    expect(await raceRecordingForToken(token, request)).toEqual(before);
+    await saveMatches(await manual(), recordedFit());
+    const after = await raceRecordingForToken(token, request);
+    expect(after.coverage?.series.position).toBeDefined();
+    expect(after.recordingRevision).not.toBe(before.recordingRevision);
+    expect(provider).not.toHaveBeenCalled();
   });
 });

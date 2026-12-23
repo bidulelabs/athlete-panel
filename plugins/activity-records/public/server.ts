@@ -32,3 +32,10 @@ export function appleActivitiesForSource(tx: Transaction, source: string) {
     source,
   );
 }
+export {
+  bindRecording,
+  cachedGarminRecording,
+  recordingMetadata,
+  recordedMeasurements,
+  garminRecordingKey,
+} from '../race-recordings';

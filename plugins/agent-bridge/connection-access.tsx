@@ -500,6 +500,37 @@ export function ConnectionAccess({
                           })}
                       </>
                     )}
+                    {selected.includes('activities') && (
+                      <>
+                        <label className="checkbox-row">
+                          <Checkbox
+                            checked={!!historyRead.raceAnalysis}
+                            onCheckedChange={(v) =>
+                              setHistoryRead({
+                                ...historyRead,
+                                raceAnalysis: v === true ? { read: true } : undefined,
+                                raceSensors: undefined,
+                              })
+                            }
+                          />
+                          Read recording coverage, timing, gaps and pauses
+                        </label>
+                        {historyRead.raceAnalysis && (
+                          <label className="checkbox-row">
+                            <Checkbox
+                              checked={!!historyRead.raceSensors}
+                              onCheckedChange={(v) =>
+                                setHistoryRead({
+                                  ...historyRead,
+                                  raceSensors: v === true ? { read: true } : undefined,
+                                })
+                              }
+                            />
+                            Include heart rate and cadence coverage
+                          </label>
+                        )}
+                      </>
+                    )}
                     <label className="checkbox-row">
                       <Checkbox
                         checked={!!historyRead.raceResults}

@@ -34,7 +34,7 @@ const source = z.enum(['garmin', 'apple-health', 'igpsport', 'manual', 'course']
 export function recordedRouteLabel(value: z.infer<typeof source> | null | undefined) {
   switch (value) {
     case 'manual':
-      return 'Uploaded GPX';
+      return 'Uploaded recording';
     case 'course':
       return 'Copy of saved course';
     case 'garmin':
@@ -58,6 +58,7 @@ export const raceLinkSchema = z
     activityRevision: revision.nullable(),
     provider: provider.nullable().default(null),
     recording: z.string().nullable(),
+    sampleId: z.uuid().optional(),
     route: z.object({ assetId: z.uuid(), source }).strict().nullable(),
   })
   .strict();
@@ -84,7 +85,10 @@ export const raceLinkCommandSchema = z
   .strict();
 export type RaceLinkCommand = z.infer<typeof raceLinkCommandSchema>;
 export const ownerMatchCommandSchema = z
-  .object({ ...raceLinkFields, route: z.enum(['none', 'provider', 'keep', 'manual', 'course']) })
+  .object({
+    ...raceLinkFields,
+    route: z.enum(['none', 'provider', 'keep', 'manual', 'course', 'enrich']),
+  })
   .strict();
 export type OwnerMatchCommand = z.infer<typeof ownerMatchCommandSchema>;
 export const saveMatchesSchema = z
@@ -121,6 +125,7 @@ export const matchRowSchema = z
     activityId: z.uuid().nullable(),
     recording: z.string().nullable(),
     route: source.nullable(),
+    canEnrich: z.literal(true).optional(),
     hasCourse: z.boolean(),
     hasReview: z.boolean(),
     ambiguous: z.boolean(),

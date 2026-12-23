@@ -470,7 +470,8 @@ export function ProposalDialog({
                     c.entity === 'raceLink' &&
                     c.after?.route &&
                     c.after.route.assetId !== c.before?.route?.assetId,
-                ) && ' If a track import fails, request a link-only proposal.'}
+                ) &&
+                  ' Import keeps available GPS, timing, elevation, distance, heart rate and cadence data on your server. If a track import fails, request a link-only proposal.'}
               </p>
             </section>
           ) : (

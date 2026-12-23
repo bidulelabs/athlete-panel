@@ -11,6 +11,7 @@ import {
   type OwnerMatchCommand,
   type RaceAsset,
   type RaceLink,
+  type RaceRecording,
   type TrainingEvent,
 } from '@athlete-panel/contracts';
 import {
@@ -91,7 +92,7 @@ function CandidateList({
     ...(row.recording || row.route
       ? [{ id: 'unlink', label: 'Unlink recording and detach its route' }]
       : []),
-    ...(allowUpload ? [{ id: 'manual', label: 'GPX without a watch activity' }] : []),
+    ...(allowUpload ? [{ id: 'manual', label: 'GPX or FIT without a watch activity' }] : []),
     ...(row.hasCourse ? [{ id: 'course', label: 'Use a recorded copy of the saved course' }] : []),
   ];
   return (
@@ -104,7 +105,7 @@ function CandidateList({
       </p>
       {row.hasReview && <p>The saved review keeps its own watch snapshot.</p>}
       {row.candidates.length === 0 ? (
-        <p>No compatible recording found. Check the activity import or add a GPX.</p>
+        <p>No compatible recording found. Check the activity import or add a GPX or FIT.</p>
       ) : (
         row.ambiguous && <p>Check the time and distance. There is no clear match.</p>
       )}
@@ -160,19 +161,32 @@ function CandidateList({
             {row.activityId === selected.id && row.route && (
               <option value="keep">Keep saved recording route</option>
             )}
+            {row.canEnrich && row.activityId === selected.id && (
+              <option value="enrich">Enrich recording from Garmin</option>
+            )}
             {selected.routeAvailable && (
               <option value="provider">Import from {providerName(selected.provider)}</option>
             )}
-            {allowUpload && <option value="manual">Upload GPX</option>}
+            {allowUpload && <option value="manual">Upload GPX or FIT</option>}
             {row.hasCourse && (
               <option value="course">Use a recorded copy of the saved course</option>
             )}
           </NativeSelect>
         </Field>
       )}
+      {choice.route === 'enrich' && (
+        <p>
+          Download the original once to recover available measurements. Only an exact match to this
+          track can be saved.
+        </p>
+      )}
       {choice.route === 'manual' && (
-        <Field label="Recorded GPX file">
-          <Input type="file" accept=".gpx" onChange={(e) => setFile(e.currentTarget.files?.[0])} />
+        <Field label="Recorded GPX or FIT file">
+          <Input
+            type="file"
+            accept=".gpx,.fit"
+            onChange={(e) => setFile(e.currentTarget.files?.[0])}
+          />
         </Field>
       )}
     </fieldset>
@@ -246,7 +260,7 @@ export function MatchDialog({
       description={
         preview
           ? 'Check each recording and route before saving. Skipped races stay unchanged.'
-          : 'Find runs and hikes on the race date. Select one race to upload a GPX.'
+          : 'Find runs and hikes on the race date. Select one race to upload a GPX or FIT.'
       }
     >
       <div className="dialog-body race-form">
@@ -301,17 +315,25 @@ export function MatchDialog({
                             ? 'No recorded route'
                             : choice.route === 'manual'
                               ? file?.name
-                              : choice.route === 'provider'
-                                ? 'Import ' + providerName(selected!.provider) + ' track'
-                                : choice.route === 'keep'
-                                  ? 'Keep route'
-                                  : 'Use course copy'}
+                              : choice.route === 'enrich'
+                                ? 'Enrich recording from Garmin and keep this route'
+                                : choice.route === 'provider'
+                                  ? 'Import ' + providerName(selected!.provider) + ' track'
+                                  : choice.route === 'keep'
+                                    ? 'Keep route'
+                                    : 'Use course copy'}
                         </p>
                       </>
                     )}
                   </section>
                 );
               })}
+              {commands.some((c) => ['provider', 'manual', 'enrich'].includes(c.route)) && (
+                <p>
+                  Saving a recording keeps available GPS, elevation, timing, distance, heart rate
+                  and cadence data on your server.
+                </p>
+              )}
               <p>
                 Your course, activity, plan, review and result stay unchanged. You can undo
                 recording changes in History.
@@ -379,7 +401,7 @@ export function MatchDialog({
           )}
         </div>
         {manual && file && (!file.size || file.size > raceFileLimit) && (
-          <p role="alert">Choose a non-empty GPX up to 10 MiB.</p>
+          <p role="alert">Choose a non-empty GPX or FIT up to 10 MiB.</p>
         )}
       </div>
     </Modal>
@@ -391,6 +413,72 @@ export function RecordingSummary({ raceId }: { raceId: string }) {
   const link = data.raceLinks.find((l) => l.eventId === raceId);
   if (!link || (!link.recording && !link.route)) return null;
   return <RecordedRoute key={link.id + '-' + link.revision} link={link} />;
+}
+
+function MeasurementSummary({ link }: { link: RaceLink }) {
+  const { request } = useWorkspace();
+  const [result, setResult] = useState<RaceRecording>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void request('race-analysis', 'race-recording', { raceId: link.eventId })
+      .then((value) => {
+        if (current && value.recordingRevision === link.revision) setResult(value);
+      })
+      .catch(() => {
+        if (current) setFailed(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [request, link.eventId, link.revision, attempt]);
+  if (failed)
+    return (
+      <p>
+        Measurements unavailable.{' '}
+        <Button
+          variant="link"
+          onClick={() => {
+            setFailed(false);
+            retry(attempt + 1);
+          }}
+        >
+          Retry
+        </Button>
+      </p>
+    );
+  if (!result) return null;
+  const c = result.coverage;
+  if (!c?.timestampedSamples)
+    return (
+      <p>
+        {result.status === 'route-only' ? 'Route only.' : 'Summary only.'}{' '}
+        {result.source === 'garmin'
+          ? 'In Find matching activities, select the current Garmin activity and choose Enrich recording if available.'
+          : 'Choose a timestamped FIT or GPX in Find matching activities to add measurements.'}
+      </p>
+    );
+  const labels = [
+    c.series.position && 'GPS',
+    c.series.elevation && 'elevation',
+    c.series.distance && 'distance',
+    c.series.heartRate && 'heart rate',
+    c.series.cadence && 'cadence',
+  ].filter(Boolean);
+  return (
+    <p>
+      {c.format.toUpperCase()} · {c.timestampedSamples.toLocaleString('en')} timestamped samples
+      {labels.length > 0 && ' · ' + labels.join(', ')}
+      {c.gaps > 0 && ' · ' + c.gaps + (c.gaps === 1 ? ' gap' : ' gaps')}
+      {result.source === 'garmin' &&
+        result.provenance === 'stored-track' &&
+        !c.series.heartRate &&
+        !c.series.cadence &&
+        ' · Select this activity in Find matching activities to check for enrichment.'}
+      {c.recordedPauses && ' · Recorded pauses ' + c.recordedPauses.seconds + ' s'}
+    </p>
+  );
 }
 
 function RecordedRoute({ link }: { link: RaceLink }) {
@@ -418,7 +506,8 @@ function RecordedRoute({ link }: { link: RaceLink }) {
   }, [showRoute]);
   return (
     <section className="race-analysis match-summary">
-      <strong>Recorded · {link.recording ?? 'GPX'}</strong>
+      <strong>Recorded · {link.recording ?? recordedRouteLabel(link.route?.source)}</strong>
+      {link.route?.source !== 'course' && <MeasurementSummary link={link} />}
       {link.route && (
         <Button
           ref={routeButton}

@@ -1,0 +1,49 @@
+# Recorded race measurements
+
+## Purpose and scope
+
+A race summary can tell you your finishing time. To check whether your watch captured a stop, you need its timer events. This first part of [issue #453](https://github.com/bidulelabs/athlete-panel/issues/453) saves measured data for one confirmed recording and shows what can be analyzed. Synchronized charts, interval comparisons, selection links and lesson evidence are separate follow-ups.
+
+## Intended behavior
+
+Open a past race and choose **Find matching activities**. Confirm a provider track or select one race and upload a GPX or FIT. A file can stand alone. For a timestamped upload, check that the first sample falls on the race date in the profile time zone. A FIT containing measurements without a usable GPS route can be saved without a map. The race shows sample count, measured series, gaps and available recorded pause duration. A route without timestamps stays usable as a map. A summary or a copy of the planned course supplies no measured series.
+
+[Matching](race-matching.md) uses local history. Only confirmed race imports or owner application of an authorized route proposal may retrieve missing Garmin tracks. For a previously saved Garmin track, select the current activity and choose **Enrich recording from Garmin** if available. Review and confirm the download. The original must reproduce the exact saved GPX and add measurements. A rejected file, missing original, changed activity, revoked proposal, rate limit or failed parse leaves the existing link, course and review intact. Subsequent imports reuse the same confirmed original locally. Apple Health and iGPSPORT use existing activity tracks only. No background fetch or automatic historical backfill runs.
+
+### Measurements and quality
+
+- Processing version 1 keeps ordered UTC timestamps in milliseconds. Elapsed seconds span the first through last sample, including gaps and pauses. Equal times retain input order. Backward clocks and spans over 30 days are rejected.
+- Store available position in degrees, altitude in metres, cumulative device distance in metres, heart rate in beats per minute and cadence in recorded cycles per minute. GPX reads point-level TrackPointExtension hr and cad. FIT reads record messages and timer events from one activity. No interpolation, cadence doubling, smoothing, merging of separate sensors or reconstruction from averages occurs.
+- Missing readings remain null. Untimed points count toward missing timestamps and may still supply route geometry. A segment boundary, intervening untimed point or interval over 60 seconds starts a break in the measured sequence. Future calculations must exclude unsupported spans. Position dropout also precludes calculating a distance between separated GPS points.
+- Count recorded FIT timer stops paired with restarts, clipped to the sampled interval. A stopped clock and a sample gap can overlap. Do not subtract both. With no timer evidence or an unresolved stop, recorded pause duration is unknown. A gap alone cannot establish that the athlete stopped.
+
+### Agent Workspace
+
+For “Did my watch record heart rate for this race?”, use [the recording command](../ai-agents.md#check-a-race-recording). The read requires a private instance with Race analysis, activity history, `raceHistory.read` and `raceHistory.raceAnalysis.read`. The selection and dates must cover the race and the recording. Linked manual workouts also require training history. `raceHistory.raceSensors.read` independently controls whether heart rate and cadence series names, units and counts are returned. Both options follow [Full coaching defaults](../decisions/050-full-coaching-defaults.md). Review the selections, dates and expiry at approval, on the receipt and in Connected agents. Existing grants and narrower presets gain no permissions.
+
+The query accepts one race ID. Its bounded result includes recording revision, source, provenance, status, processing version, timing basis and per-series coverage when available. Sensor fields are omitted without their grant. No samples, coordinates, absolute times, filenames, account keys or credentials are returned. These controls cover the new analysis read. Existing activity summaries and official result permissions retain their original scope.
+
+The agent may explain available evidence. It cannot request a provider download, enrich a recording, upload a file, change telemetry, save selections, edit the course or change results via this read. Use the existing [reviewed link proposal](race-matching.md#agent-workspace) or [result and lesson workflow](race-results.md) for a separate authorized change. The owner reviews the diff and can reject or explicitly apply it. Stale decisions require a fresh read. History undo rechecks the affected revisions.
+
+## Acceptance scenarios
+
+| Scenario | Expected result |
+| --- | --- |
+| Synthetic FIT with a 90-second stop, stationary distance and sensor dropout | 210 elapsed seconds include 90 recorded pause seconds. Five heart rate readings survive across six timestamps. |
+| FIT without position, untimed GPX or summary only | The FIT retains valid measurements. The GPX has a map only. A summary supplies no samples. |
+| Legacy Garmin original differs, followed by a matching retry | First attempt preserves the previous version. The retry saves the new data. Undo restores the previous association. |
+| Missing grant, expired or revoked token, excluded race or invalid query | Access fails before delivery. No provider request runs. |
+| Sensor opt-out and a long recording | The bounded response omits sensor fields and all raw data. |
+| New profile, reset, narrower preset or existing grant | Full coaching selects both available grants. Explicit opt-outs and existing narrower access remain effective. |
+
+## Observed implementation
+
+The [decoder](../../plugins/race-analysis/parse.ts) and [normalizer](../../plugins/race-analysis/recording-data.ts) feed the [Activity Records store](../../plugins/activity-records/race-recordings.ts). The [coverage projection](../../plugins/race-analysis/recording-coverage.ts) reads metadata only. Agent Bridge checks grant liveness before and after the read. The [owner view](../../plugins/race-analysis/match-dialog.tsx) retries failed reads and discards results for a replaced link.
+
+## Contracts and constraints
+
+See [public schemas](../../packages/contracts/src/race-recording.ts), [generated reference](../reference/contracts.json), [storage decision](../decisions/060-race-recording-data.md) and [upgrade](../development.md#race-recording-upgrade). Files are limited to 10 MiB, 100,000 samples and 100,000 timer events. The FIT decoder limits total messages to 300,000. The separate compressed recording store allows 16 MiB per payload and 512 MiB total. Existing race asset limits apply to the map. Retained versions support undo. Removing a link does not purge the underlying data.
+
+## Verification and release details
+
+See the [implementation record](../plans/race-recording-data.md), [parser tests](../../tests/unit/race-recording.test.ts), [transaction tests](../../tests/integration/race-matching.test.ts), [permission tests](../../tests/unit/coaching-access.test.ts) and [browser tests](../../tests/e2e/race-matching.spec.ts). Verification uses synthetic files and simulated provider responses.

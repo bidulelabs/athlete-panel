@@ -150,6 +150,12 @@ For “What is left to prepare for Saturday?” or “What can I review from las
 
 The overview never writes. For a requested edit, use fresh planning context for a briefing or pacing change, `race-matches` for a link or `race-history` for an official result. Check the relevant permissions and use that read’s digest. A suggested lesson needs its own permission. Leave goals, packing and station confirmation to the owner. The owner can open the proposal from the race, review the complete diff, reject or confirm and apply it, then return to the race.
 
+## Check a race recording
+
+Use `pnpm agent race-recording <race-id>` with an ID from shared history to check [recording coverage](features/race-recording-data.md). The standalone command takes the same arguments. Approval must include recorded activities, race history and recording analysis for the selected race and dates. To share heart rate and cadence coverage, select that additional option. Full coaching preselects both for eligible private connections. Existing connections require a new approval.
+
+Read the revision, units, timing and gap counts. If `sensorsShared` is false, sensor availability is unknown. A gap cannot confirm a stop. The read gives no raw samples, route coordinates or interval statistics and triggers no download. For a missing recording use the [separate matching workflow](#match-past-races). The owner can enrich a saved Garmin recording or supply a FIT or GPX.
+
 ## Read race history
 
 Ask “Which trail races did I finish last season, and which races still need a result?” Under **Customize permissions → Shared data**, check **Read race history** and choose the dates or individual races. For last season, move the first date back before connecting. New private Full coaching connections with Race analysis start on January 1 of the current year and end on the approval date. Later additions within those dates are included if you leave all races selected. You can turn off **Read result metrics and confirmed editions** independently. For race history alone choose Analyse and clear the other history categories. The receipt and Connected agents show the scope and expiry.

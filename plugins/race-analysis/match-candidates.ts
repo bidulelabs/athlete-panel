@@ -11,13 +11,20 @@ import {
   type TrackAnalysis,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
+import { createHash } from 'node:crypto';
+import { isDeployedPluginEnabled } from '../../packages/host/src/plugins';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { findRaceEvent } from '../training/public/server';
 import { loadProfile, loadWorkspace } from '../../instance/services';
 import { todayInTimeZone } from '../training/public/shared';
-import { readActivityRoute, savedActivityRouteIds } from '../activity-records/public/server';
+import {
+  readActivityRoute,
+  savedActivityRouteIds,
+  cachedGarminRecording,
+  garminRecordingKey,
+} from '../activity-records/public/server';
 import { readAsset, readCourse } from './repository';
 import { parseTrack } from './parse';
 import { groundDistance } from './geometry';
@@ -195,6 +202,17 @@ function isAmbiguous([first, second]: MatchCandidate[]) {
   );
 }
 
+async function canEnrich(tx: Transaction, activityId: string, assetId: string) {
+  if (!isDeployedPluginEnabled('garmin')) return false;
+  const record = await readActivityRoute(tx, activityId);
+  if (!record?.gpx || record.activity.provider !== 'garmin') return false;
+  const [asset] = await tx<
+    { sha256: string }[]
+  >`select sha256 from race_analysis.assets where id=${assetId}`;
+  if (asset?.sha256 !== createHash('sha256').update(record.gpx).digest('hex')) return false;
+  return !(await cachedGarminRecording(tx, garminRecordingKey(activityId, record.gpx)));
+}
+
 export async function matchCandidates(tx: Transaction, body: unknown, history?: HistoryScope) {
   const { raceIds } = raceSelectionForMatches.parse(body);
   const permitted = history?.raceMatching;
@@ -258,7 +276,9 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       ? recordingLabel(active, zone)
       : current
         ? 'Recording unavailable'
-        : null;
+        : link?.sampleId
+          ? 'Uploaded FIT without GPS'
+          : null;
     const row = {
       raceId: race.id,
       title: race.title,
@@ -268,6 +288,12 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       activityId: active?.id ?? null,
       recording,
       route: link?.route?.source ?? null,
+      ...(!history &&
+      active &&
+      link?.route?.source === 'garmin' &&
+      (await canEnrich(tx, active.id, link.route.assetId))
+        ? { canEnrich: true as const }
+        : {}),
       hasCourse: !!course.assetId,
       hasReview: !!review,
       ambiguous: isAmbiguous(candidates),

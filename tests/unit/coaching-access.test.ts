@@ -129,6 +129,8 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
             raceIds: 'all',
             raceResults: { read: true, structured: true, propose: true },
             raceLessons: { propose: true },
+            raceAnalysis: { read: true },
+            raceSensors: { read: true },
           }
         : undefined,
     );
@@ -199,12 +201,28 @@ it('bounds result defaults by the approval year and preserves narrower or older 
   const read = { ...history, read: true, raceIds: 'all' } as const;
   const results = { ...read, raceResults: { read: true, structured: true } } as const;
   const recommended = assistantAccess(full).history!.raceHistory!;
+  const restricted = assistantAccess({ ...full, categories: ['training'] });
+  expect(restricted.history?.raceHistory?.raceAnalysis).toBeUndefined();
+  expect(restricted.history?.raceHistory?.raceSensors).toBeUndefined();
+  expect(() =>
+    agentAccessSchema.parse({
+      ...restricted,
+      history: { ...restricted.history, raceHistory: recommended },
+    }),
+  ).toThrow();
+  expect(() =>
+    agentAccessSchema.parse(
+      assistantAccess({ ...full, raceHistory: { ...recommended, raceAnalysis: undefined } }),
+    ),
+  ).toThrow();
   for (const raceHistory of [
     null,
     read,
     { ...read, raceResults: { read: true } } as const,
     results,
     { ...results, raceResults: recommended.raceResults },
+    { ...recommended, raceSensors: undefined },
+    { ...recommended, raceAnalysis: undefined, raceSensors: undefined },
     { ...recommended, raceIds: [randomUUID()] },
     { ...recommended, from: '2025-01-02' },
     { ...recommended, to: '2025-01-28' },

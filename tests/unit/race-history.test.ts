@@ -11,6 +11,7 @@ import {
   type RaceReview,
   type RaceHistoryRow,
 } from '@athlete-panel/contracts';
+import { raceOverview } from '../../plugins/race-analysis/overview-model';
 import { projectRaces, raceHistoryPage } from '../../plugins/race-analysis/race-history';
 import { asMeters, clockText } from '../../plugins/race-analysis/history-filters';
 import { reviewedRaceSeconds } from '../../plugins/training/race-result';
@@ -84,6 +85,46 @@ function fixture() {
   return { events, reviews, links: [], workouts: [] };
 }
 const rows = () => projectRaces(fixture(), [], access);
+it('moves from preparation to race day to past without inferring an outcome from a recording', () => {
+  const facts = fixture();
+  const race = facts.events[0]!;
+  facts.reviews[0]!.outcome = null;
+  const history = raceHistoryPage(projectRaces(facts, [], access), {}, access);
+  expect(raceOverview({ race, today: '2024-12-30' }).state).toBe('upcoming');
+  const day = raceOverview({ race, today: race.date, history });
+  expect(day.state).toBe('raceDay');
+  expect(day.actions.map((a) => a.label)).toEqual(['Record result', 'Find activity']);
+  expect(raceOverview({ race, today: '2025-01-01', history }).state).toBe('past');
+  history.rows.find((r) => r.id === race.id)!.status = 'finished';
+  expect(raceOverview({ race, today: race.date, history }).state).toBe('reviewed');
+  const conflict = raceOverview({ race, today: race.date, history, conflict: true });
+  expect(conflict.actions.map((a) => a.label)).toEqual(['Check saved review']);
+  expect(conflict.result).toBeUndefined();
+});
+
+it('compares only a pre-start elapsed forecast to an official or elapsed finish', () => {
+  const facts = fixture();
+  const race = facts.events[0]!;
+  facts.reviews[0]!.officialSeconds = 3590;
+  const rights = { ...access, structured: true };
+  const history = raceHistoryPage(projectRaces(facts, [], rights), {}, rights);
+  const row = history.rows.find((r) => r.id === race.id)!;
+  const result = () => raceOverview({ race, today: race.date, history }).result;
+  row.result!.snapshot = 'beforeStart';
+  row.result!.forecastSeconds = 3605;
+  expect(result()).toMatchObject({ forecastDifferenceSeconds: -15, watchDifferenceSeconds: 10 });
+  for (const timeSource of ['watch', 'manual'] as const) {
+    row.timeSource = timeSource;
+    expect(result()?.forecastDifferenceSeconds).toBeUndefined();
+  }
+  row.timeSource = 'owner';
+  expect(result()?.forecastDifferenceSeconds).toBe(-15);
+  for (const snapshot of ['afterStart', 'unknown', null] as const) {
+    row.result!.snapshot = snapshot;
+    expect(result()?.forecastDifferenceSeconds).toBeUndefined();
+  }
+});
+
 it('counts results and unique recordings across pages, including partial DNFs and zero ascent', () => {
   const all = rows();
   const { totals, pages, rows: page } = raceHistoryPage(all, { limit: 2 }, access);

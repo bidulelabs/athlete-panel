@@ -36193,6 +36193,11 @@
                 "$ref": "#/$defs/__schema0"
               }
             },
+            "raceId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
             "filter": {
               "type": "string",
               "enum": [
@@ -55046,6 +55051,10 @@
                 "reviewed": {
                   "type": "boolean"
                 },
+                "dateConflict": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "hasActivity": {
                   "type": [
                     "boolean",
@@ -55263,6 +55272,9 @@
                   ]
                 },
                 "distanceMeters": {
+                  "$ref": "#/$defs/__schema5"
+                },
+                "recordedDistanceMeters": {
                   "$ref": "#/$defs/__schema5"
                 },
                 "ascentMeters": {
@@ -68949,6 +68961,329 @@
     ],
     "additionalProperties": false
   },
+  "raceOverviewQuery": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "raceId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      }
+    },
+    "required": [
+      "raceId"
+    ],
+    "additionalProperties": false
+  },
+  "raceOverview": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "raceId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "title": {
+        "type": "string"
+      },
+      "date": {
+        "type": "string",
+        "format": "date",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "road",
+          "trail"
+        ]
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "upcoming",
+          "raceDay",
+          "past",
+          "reviewed"
+        ]
+      },
+      "ownerPath": {
+        "$ref": "#/$defs/__schema0"
+      },
+      "dateConflict": {
+        "type": "boolean",
+        "const": true
+      },
+      "actions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "path": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "required": [
+            "label",
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "proposals": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "racePlan",
+            "raceLink",
+            "raceResult",
+            "raceLessons"
+          ]
+        }
+      },
+      "preparation": {
+        "type": "object",
+        "properties": {
+          "daysToStart": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "target": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openingEffort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "briefingWritten": {
+            "type": "boolean"
+          },
+          "pacingWritten": {
+            "type": "boolean"
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "raceCard": {
+            "type": "boolean"
+          },
+          "packed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "gearCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "estimateBasis": {
+            "type": "string",
+            "enum": [
+              "course",
+              "plan"
+            ]
+          },
+          "course": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "distanceMeters": {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  "ascentMeters": {
+                    "$ref": "#/$defs/__schema1"
+                  }
+                },
+                "required": [
+                  "distanceMeters",
+                  "ascentMeters"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finish": {
+            "type": "object",
+            "properties": {
+              "seconds": {
+                "$ref": "#/$defs/__schema1"
+              },
+              "lowSeconds": {
+                "$ref": "#/$defs/__schema1"
+              },
+              "highSeconds": {
+                "$ref": "#/$defs/__schema1"
+              }
+            },
+            "required": [
+              "seconds",
+              "lowSeconds",
+              "highSeconds"
+            ],
+            "additionalProperties": false
+          },
+          "firstStation": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "distanceMeters": {
+                "$ref": "#/$defs/__schema1"
+              }
+            },
+            "required": [
+              "name",
+              "distanceMeters"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "daysToStart",
+          "target",
+          "startTime",
+          "openingEffort",
+          "briefingWritten",
+          "pacingWritten",
+          "needsReview",
+          "raceCard"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "finished",
+              "dnf",
+              "dns",
+              "unknown"
+            ]
+          },
+          "timeSeconds": {
+            "$ref": "#/$defs/__schema1"
+          },
+          "timeSource": {
+            "type": "string",
+            "enum": [
+              "official",
+              "owner",
+              "watch",
+              "manual"
+            ]
+          },
+          "partialDistanceMeters": {
+            "$ref": "#/$defs/__schema1"
+          },
+          "snapshot": {
+            "type": "string",
+            "enum": [
+              "beforeStart",
+              "afterStart",
+              "unknown"
+            ]
+          },
+          "forecastSeconds": {
+            "$ref": "#/$defs/__schema1"
+          },
+          "forecastDifferenceSeconds": {
+            "type": "number"
+          },
+          "watchDifferenceSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "recording": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "durationSeconds": {
+            "$ref": "#/$defs/__schema1"
+          },
+          "distanceMeters": {
+            "$ref": "#/$defs/__schema1"
+          },
+          "ascentMeters": {
+            "$ref": "#/$defs/__schema1"
+          },
+          "paceSecondsPerKm": {
+            "$ref": "#/$defs/__schema1"
+          },
+          "hasRoute": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "durationSeconds",
+          "distanceMeters",
+          "ascentMeters",
+          "paceSecondsPerKm",
+          "hasRoute"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "raceId",
+      "title",
+      "date",
+      "type",
+      "state",
+      "ownerPath",
+      "actions",
+      "proposals"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "__schema0": {
+        "type": "string",
+        "format": "starts_with",
+        "pattern": "^\\/races\\?race=.*"
+      },
+      "__schema1": {
+        "anyOf": [
+          {
+            "type": "number",
+            "minimum": 0
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
   "raceHistoryQuery": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -69270,6 +69605,10 @@
           "reviewed": {
             "type": "boolean"
           },
+          "dateConflict": {
+            "type": "boolean",
+            "const": true
+          },
           "hasActivity": {
             "type": [
               "boolean",
@@ -69487,6 +69826,9 @@
             ]
           },
           "distanceMeters": {
+            "$ref": "#/$defs/__schema5"
+          },
+          "recordedDistanceMeters": {
             "$ref": "#/$defs/__schema5"
           },
           "ascentMeters": {

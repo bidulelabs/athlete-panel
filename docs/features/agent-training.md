@@ -553,6 +553,12 @@ Dates are inclusive calendar dates. The [access contract](../../packages/contrac
 
 Legacy grants, saved CLI credentials and proposal snapshots retain their original meaning. New annual snapshots have version 3. Agent proposals support up to 1,500 commands and 4 MiB, while owner mutation requests retain their existing limits. An oversized annual proposal fails clearly without changing training or silently shortening/splitting the requested program. List responses carry required counts/date bounds and no `changes` field; opening a proposal returns a separate details contract with the exact diff, with large reviews collapsed by month and week. Seven-day proposal lifetime, revocation, stale-context review, idempotency, atomic apply and whole-batch undo remain unchanged.
 
+### Race overview read
+
+The [overview](race-overview.md) combines authorized projections for one race. Upcoming preparation requires the selected race in the planning period. On race day, planning and historical rights can apply independently. Past events require Race history and the event must be within both historical periods and any ID selection. Result facts require result access, official fields and snapshot comparison require structured access, watch data requires activity access and manual recordings require training too. The response omits unavailable actions. No owner decision is implied by a read.
+
+The session-visible owner inbox accepts an optional `raceId` filter. Use the specific proposal link for the complete diff, including changes to other races. Returning to Overview preserves the selected event. A successful application updates its facts and a rejection removes the pending item without editing the race.
+
 ### Race history read
 
 The [race history query](race-history.md) is a separate, optional grant under history. It authorizes status, completeness and filtered analysis by date or selected ID. Reviewed metrics and confirmed series need the extra results switch. Recorded metrics follow the activity and manual training gates. The owner can leave general categories empty for a race-only connection. The [agent guide](../ai-agents.md#read-race-history) describes the command and links. Existing grants keep their original rights.

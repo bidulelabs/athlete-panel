@@ -415,3 +415,73 @@ button.stop-line:hover,
   flex: 1 0 100%;
   min-width: 0;
 }
+
+.race-overview {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.race-overview .overview-lead,
+.overview-proposals > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.overview-lead > div:first-child {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.overview-lead h2 {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.overview-lead p,
+.race-overview > p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.overview-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.overview-proposals > div {
+  padding: 12px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.overview-proposals span {
+  flex: 1 1 220px;
+}
+.race-overview .overview-actuals {
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+}
+.overview-plan {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.overview-plan summary {
+  padding-block: 14px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+@media (max-width: 650px) {
+  .overview-actions,
+  .overview-proposals button {
+    width: 100%;
+  }
+  .overview-actions button,
+  .overview-proposals button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+  .race-overview .overview-actuals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -17,6 +17,7 @@ import { migrate } from '../../packages/host/src/migrations';
 import {
   createGrant,
   raceHistoryForToken,
+  raceOverviewForToken,
   submitProposal,
   rejectProposal,
   preflightProposal,
@@ -26,6 +27,7 @@ import {
   revokeGrant,
   raceMatchesForToken,
 } from '../../plugins/agent-bridge/service';
+import { inboxPage } from '../../plugins/agent-bridge/workspace-lists';
 import { readRaceHistory } from '../../plugins/race-analysis/race-history';
 import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
 import { readHistory } from '../../plugins/agent-bridge/history';
@@ -390,6 +392,9 @@ it('denies existing, expired, revoked and out-of-scope grants', async () => {
   await expect(grant([randomUUID()])).rejects.toMatchObject({ code: 'invalid_race' });
   const expired = await grant();
   await connection()`update host.grants set expires_at=now()-interval '1 hour' where id=${expired.grant.id}`;
+  await expect(raceOverviewForToken(expired.token, { raceId: ids[0] })).rejects.toMatchObject({
+    status: 401,
+  });
   await expect(raceHistoryForToken(expired.token, {})).rejects.toMatchObject({
     code: 'invalid_grant',
   });
@@ -463,6 +468,63 @@ async function resultDraft(token: string, raceId: string) {
     ],
   };
 }
+it('does not turn a restricted result or recording into a missing-data prompt', async () => {
+  const hidden = await grant([ids[0]!], false, []);
+  const raceId = ids[0]!;
+  const read = () => raceOverviewForToken(hidden.token, { raceId });
+  const overview = await read();
+  expect(overview.actions).toEqual([]);
+  expect(overview.result).toBeUndefined();
+  expect(overview.recording).toBeUndefined();
+  expect(JSON.stringify(overview)).not.toMatch(
+    /Personal|finished|watch|official|Record result|Find activity/,
+  );
+  await expect(raceOverviewForToken(hidden.token, { raceId: ids[1] })).rejects.toMatchObject({
+    status: 403,
+  });
+  await revokeGrant({ id: hidden.grant.id });
+  await expect(read()).rejects.toMatchObject({ status: 401 });
+  const visible = await grant('all');
+  expect(await raceOverviewForToken(visible.token, { raceId })).toMatchObject({
+    state: 'reviewed',
+    recording: { distanceMeters: 10000, ascentMeters: 0 },
+    result: { status: 'finished', timeSource: 'watch' },
+  });
+  const dns = await raceOverviewForToken(visible.token, { raceId: ids[3] });
+  expect(dns.result).toEqual({ status: 'dns' });
+  expect(dns.recording).toBeUndefined();
+  expect(dns.actions.map((a) => a.label)).toEqual(['Open review']);
+  const dnf = await raceOverviewForToken(visible.token, { raceId: ids[2] });
+  expect(dnf).toMatchObject({ result: { status: 'dnf' }, recording: { distanceMeters: 5000 } });
+});
+
+it('offers a new match when only a stored watch snapshot survives', async () => {
+  const { token } = await grant('all');
+  const view = await raceOverviewForToken(token, { raceId: ids[2] });
+  expect(view.recording?.source).not.toBe('watch');
+  await connection()`update activity_records.records set deleted=true where kind='activity'`;
+  const saved = await raceOverviewForToken(token, { raceId: ids[2] });
+  expect(saved.recording).toMatchObject({ source: 'watch', distanceMeters: 5000 });
+  expect(saved.actions.map((a) => a.label)).toEqual(['Open review', 'Find activity']);
+});
+
+it('filters pending proposals by the exact race and leaves a rejected overview unchanged', async () => {
+  const raceId = ids[4]!;
+  const { token } = await resultGrant(raceId, true);
+  const read = () => raceOverviewForToken(token, { raceId });
+  const before = await read();
+  expect(before).toMatchObject({ state: 'past', proposals: ['raceResult', 'raceLessons'] });
+  const { id } = await submitProposal(token, await resultDraft(token, raceId));
+  const pending = async (id: string) =>
+    (await inboxPage({ raceId: id, section: 'pending' })).items.map((item) => item.id);
+  expect(await pending(raceId)).toEqual([id]);
+  expect(await pending(ids[0]!)).toEqual([]);
+  expect(await read()).toEqual(before);
+  await rejectProposal({ id });
+  expect(await pending(raceId)).toEqual([]);
+  expect(await read()).toEqual(before);
+});
+
 it('lets a new Full coaching grant draft results and lessons without extending a prior read grant', async () => {
   const legacy = await grant('all');
   const { token } = await createGrant({
@@ -655,7 +717,7 @@ it('invalidates an acknowledged result if the permitted watch recording is revis
   });
 });
 
-it('invalidates results only for grants that can see the revised manual completion', async () => {
+async function linkManualRace(distanceMeters?: number) {
   const raceId = ids[4]!;
   const workoutId = randomUUID();
   const date = '2024-02-05';
@@ -663,7 +725,7 @@ it('invalidates results only for grants that can see the revised manual completi
     action: 'workout.complete',
     id: workoutId,
     expectedRevision,
-    values: { performedDate: date, status: 'completed', durationSeconds, distanceMeters: 10000 },
+    values: { performedDate: date, status: 'completed', durationSeconds, distanceMeters },
   });
   await mutate({
     ...key(),
@@ -698,6 +760,47 @@ it('invalidates results only for grants that can see the revised manual completi
       },
     ],
   });
+  return { raceId, workoutId, date, manual, complete };
+}
+
+it('keeps a reported DNF distance separate from a manual recording without distance', async () => {
+  const { raceId, date } = await linkManualRace();
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'raceReview.create',
+        values: {
+          eventId: raceId,
+          raceDate: date,
+          planned: null,
+          outcome: 'didNotFinish',
+          partialDistanceMeters: 4500,
+        },
+      },
+    ],
+  });
+  const { token } = await resultGrant(raceId, false, ['activities', 'training']);
+  const overview = await raceOverviewForToken(token, { raceId });
+  expect(overview.result).toMatchObject({ status: 'dnf', partialDistanceMeters: 4500 });
+  expect(overview.recording).toMatchObject({
+    source: 'manual',
+    durationSeconds: 3600,
+    distanceMeters: null,
+    paceSecondsPerKm: null,
+  });
+  const history = await raceHistoryForToken(token, {});
+  expect(history.rows[0]).toMatchObject({ distanceMeters: 4500, recordedDistanceMeters: null });
+  expect(history.totals.distanceMeters.value).toBe(4500);
+  const restricted = await resultGrant(raceId, false, ['activities']);
+  expect((await raceHistoryForToken(restricted.token, {})).rows[0]).not.toHaveProperty(
+    'recordedDistanceMeters',
+  );
+  expect((await raceOverviewForToken(restricted.token, { raceId })).recording).toBeUndefined();
+});
+
+it('invalidates results only for grants that can see the revised manual completion', async () => {
+  const { raceId, workoutId, manual, complete } = await linkManualRace(10000);
   const { token } = await resultGrant(raceId, false, ['activities', 'training']);
   const restricted = await resultGrant(raceId, false, ['activities']);
   const visible = async (credential: string) =>
@@ -705,6 +808,7 @@ it('invalidates results only for grants that can see the revised manual completi
   const hidden = await visible(restricted.token);
   expect(hidden).toMatchObject({ activityId: null, timeSeconds: null });
   expect(await visible(token)).toMatchObject({ provider: 'manual', timeSeconds: 3600 });
+  expect((await raceOverviewForToken(token, { raceId })).recording?.distanceMeters).toBe(10000);
   const input = await resultDraft(token, raceId);
   const { id, digest } = await submitProposal(token, input);
   const reviewed = await reviewProposal({ id, digest });

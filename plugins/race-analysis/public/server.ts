@@ -6,6 +6,7 @@ import { readAsset, readCourse, readReferences } from '../repository';
 import { scenarioReviewOutcome } from '../scenario-review';
 import { sectionsFromEnds } from '../section-layout';
 
+export { readAgentOverview } from '../agent-overview';
 export { scenarioBasedOn } from '../scenarios';
 
 export async function readRaceCourseSummary(raceId: string, tx: Transaction) {

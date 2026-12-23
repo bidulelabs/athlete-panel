@@ -12,6 +12,7 @@ import {
   applyRaceEfforts,
   agentMatches,
   readRaceHistory,
+  readAgentOverview,
   simulateRaceLinks,
   simulateRaceResult,
   storeRecordedRoutes,
@@ -98,6 +99,10 @@ export const applyRaceEffortsOrRefuse = async (
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');
 
+export function queryRaceOverview(...args: Parameters<typeof readAgentOverview>) {
+  assertRaceAnalysisEnabled();
+  return readAgentOverview(...args);
+}
 export function queryRaceHistory(...args: Parameters<typeof readRaceHistory>) {
   assertRaceAnalysisEnabled();
   return readRaceHistory(...args);

@@ -144,6 +144,12 @@ For CLI use, include `attachments` alongside the commands. Replace labels in ang
 
 Add `--attach circuit.pdf` to both `propose --check` and `propose`. Each path must be explicitly supplied to the CLI. One upload can serve multiple targets. See [workout file proposals](features/agent-training.md#workout-file-proposals) for limits and permissions.
 
+## Read a race overview
+
+For “What is left to prepare for Saturday?” or “What can I review from last weekend?”, use `pnpm agent race-overview <race-id>` or `node athlete-panel.mjs --url https://training.example race-overview <race-id>` on the approved origin. Get the exact ID from the planning context or shared history. Check the [returned facts and actions](features/race-overview.md#contracts-and-constraints), then give the athlete an owner link on that origin. Omitted sections are unknown. Do not infer a finish from a watch activity.
+
+The overview never writes. For a requested edit, use fresh planning context for a briefing or pacing change, `race-matches` for a link or `race-history` for an official result. Check the relevant permissions and use that read’s digest. A suggested lesson needs its own permission. Leave goals, packing and station confirmation to the owner. The owner can open the proposal from the race, review the complete diff, reject or confirm and apply it, then return to the race.
+
 ## Read race history
 
 Ask “Which trail races did I finish last season, and which races still need a result?” Under **Customize permissions → Shared data**, check **Read race history** and choose the dates or individual races. For last season, move the first date back before connecting. New private Full coaching connections with Race analysis start on January 1 of the current year and end on the approval date. Later additions within those dates are included if you leave all races selected. You can turn off **Read result metrics and confirmed editions** independently. For race history alone choose Analyse and clear the other history categories. The receipt and Connected agents show the scope and expiry.

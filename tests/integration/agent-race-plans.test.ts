@@ -12,6 +12,7 @@ import { mutate } from '../../plugins/training/service';
 import {
   applyProposal,
   contextForToken,
+  raceOverviewForToken,
   createGrant,
   preflightProposal,
   proposalDetails,
@@ -129,6 +130,54 @@ const createOwnerRacePlan = async (eventId: string, target: string) => {
   await owner([{ action: 'racePlan.create', values: { id, eventId, target } }]);
   return id;
 };
+it('limits the overview to selected in-period planning races and never returns private course data', async () => {
+  const { token } = await grantWithRace({ raceIds: [raceId, raceAfterRangeId, pastRaceId] });
+  await createOwnerRacePlan(raceId, 'Even effort');
+  const overview = await raceOverviewForToken(token, { raceId });
+  expect(overview).toMatchObject({
+    raceId,
+    state: 'upcoming',
+    preparation: { target: 'Even effort', course: { distanceMeters: expect.any(Number) } },
+    proposals: ['racePlan'],
+  });
+  expect(overview).not.toHaveProperty('result');
+  expect(JSON.stringify(overview)).not.toMatch(
+    /PRIVATE_WAYPOINT|recording|longitude|latitude|weatherNote/,
+  );
+  for (const id of [raceAfterRangeId, pastRaceId, otherRaceId, randomUUID()]) {
+    await expect(raceOverviewForToken(token, { raceId: id })).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+  }
+  raceAnalysis.enabled = false;
+  await expect(raceOverviewForToken(token, { raceId })).rejects.toMatchObject({
+    code: 'forbidden',
+  });
+});
+
+it('uses only pacing from the start as opening effort in the shared overview', async () => {
+  const { token } = await grantWithRace({ raceIds: [raceId, otherRaceId] });
+  await owner([
+    {
+      action: 'racePlan.create',
+      values: {
+        eventId: raceId,
+        courseId,
+        pacing: [{ fromMeters: 4000, toMeters: 5000, effort: 'Push on the final climb' }],
+      },
+    },
+    { action: 'racePlan.create', values: { eventId: otherRaceId, ...agentWrites(null) } },
+  ]);
+  const later = await raceOverviewForToken(token, { raceId });
+  expect(later.preparation).toMatchObject({
+    needsReview: false,
+    openingEffort: null,
+    pacingWritten: true,
+  });
+  const start = await raceOverviewForToken(token, { raceId: otherRaceId });
+  expect(start.preparation?.openingEffort).toBe('Easy');
+});
+
 const addReferences = async () => {
   let expectedRevision = 1;
   for (const reference of courseReferences)

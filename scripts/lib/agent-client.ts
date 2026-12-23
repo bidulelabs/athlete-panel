@@ -282,6 +282,10 @@ async function connect(
         console.log(
           'Use file-library to find active files and file-download to read a specific revision. Include libraryRevisions for existing files in proposals.',
         );
+      if (planningScope(status.grant)?.raceIds || historicalScope(status.grant)?.raceHistory)
+        console.log(
+          'Use race-overview <race-id> for shared facts and next actions. Omitted fields are not evidence of missing data.',
+        );
       if (historicalScope(status.grant)?.raceHistory)
         console.log(
           'Use race-history with a raceHistoryQuery JSON file for filtered results, totals and a link for the owner.',
@@ -364,6 +368,7 @@ function printHelp() {
       `${command} context --out <file>`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
+      `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       `${command} propose [--check] --file <file> [--attach <path> ...]`,
@@ -470,7 +475,11 @@ export async function runAgentCli(args: string[]) {
   const action = positionals[0];
   if (values.help || !action) return printHelp();
   if (
-    (action === 'history' ? positionals.length > 2 : positionals.length !== 1) ||
+    (action === 'history'
+      ? positionals.length > 2
+      : action === 'race-overview'
+        ? positionals.length !== 2
+        : positionals.length !== 1) ||
     ![
       'connect',
       release ? 'disconnect' : 'configure',
@@ -478,6 +487,7 @@ export async function runAgentCli(args: string[]) {
       'file-library',
       'file-download',
       'race-history',
+      'race-overview',
       'race-matches',
       'propose',
       'history',
@@ -571,13 +581,15 @@ export async function runAgentCli(args: string[]) {
   if (action === 'propose' && !values.file)
     throw new Error(`Use ${command} propose --file <proposal.json>.`);
   const payload =
-    action === 'race-history' || action === 'file-library'
-      ? values.file
-        ? JSON.parse(await readFile(resolve(values.file), 'utf8'))
-        : {}
-      : action === 'propose'
-        ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
-        : undefined;
+    action === 'race-overview'
+      ? { raceId: z.uuid().parse(positionals[1]) }
+      : action === 'race-history' || action === 'file-library'
+        ? values.file
+          ? JSON.parse(await readFile(resolve(values.file), 'utf8'))
+          : {}
+        : action === 'propose'
+          ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
+          : undefined;
   const path = values.batch
     ? `race-matches?batch=${values.batch}`
     : values.check

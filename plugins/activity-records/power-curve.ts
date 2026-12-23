@@ -26,6 +26,7 @@ export type NormalizedPowerStream = {
   cadenceRpm: (number | null)[] | null;
   speedMps: (number | null)[] | null;
   lapIndex: (number | null)[] | null;
+  elevationMeters: (number | null)[] | null;
   gapShare: number;
 };
 
@@ -71,6 +72,7 @@ export function normalizePowerStream(stream: PowerStreamSubmission): NormalizedP
     cadenceRpm: stream.cadenceRpm ? [...stream.cadenceRpm] : null,
     speedMps: stream.speedMps ? [...stream.speedMps] : null,
     lapIndex: stream.lapIndex ? [...stream.lapIndex] : null,
+    elevationMeters: stream.elevationMeters ? [...stream.elevationMeters] : null,
   };
   while (state.watts.length > maxPowerSamples) state = thinOnce(state);
   const aligned = <T>(series: T[] | null) =>
@@ -83,6 +85,7 @@ export function normalizePowerStream(stream: PowerStreamSubmission): NormalizedP
     cadenceRpm: aligned(state.cadenceRpm),
     speedMps: aligned(state.speedMps),
     lapIndex: aligned(state.lapIndex),
+    elevationMeters: aligned(state.elevationMeters),
     gapShare: gaps / Math.max(1, stream.watts.length),
   };
 }
@@ -95,6 +98,7 @@ type ThinningState = {
   cadenceRpm: (number | null)[] | null;
   speedMps: (number | null)[] | null;
   lapIndex: (number | null)[] | null;
+  elevationMeters: (number | null)[] | null;
 };
 
 /** One widening of the sample step, carrying every series of the recording with it. */
@@ -118,6 +122,7 @@ function thinOnce(state: ThinningState): ThinningState {
     heartRateBpm: state.heartRateBpm && thinSeries(state.heartRateBpm, buckets, factor, 0),
     cadenceRpm: state.cadenceRpm && thinSeries(state.cadenceRpm, buckets, factor, 0),
     speedMps: state.speedMps && thinSeries(state.speedMps, buckets, factor, 2),
+    elevationMeters: state.elevationMeters && thinSeries(state.elevationMeters, buckets, factor, 1),
     // A lap is a label, not a quantity: averaging two of them names a lap that never ran. A
     // bucket straddling a lap boundary is attributed to the lap it started in.
     lapIndex:

@@ -6,6 +6,22 @@ import {
 export { earthRadiusMeters, groundDistance, smoothTrackElevation } from '../track-elevation';
 export { commonGap } from '../recording-cadence';
 export {
+  baseMapHost,
+  baseMapLayer,
+  baseMapTiles,
+  maximumTilesPerSide,
+  maximumTileZoom,
+  mercatorY,
+  projectRoute,
+  reliefLayer,
+  routeCoordinates,
+  routeViewSize,
+  tilePixels,
+  tileUrl,
+  type BaseMapTile,
+  type MapPoint,
+} from '../base-map';
+export {
   assumedFadePerHour,
   bestEfforts,
   fadeFactor,

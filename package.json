@@ -34,6 +34,7 @@
     "skills:sync": "tsx scripts/sync-skills.ts",
     "demo:reset": "tsx scripts/reset-demo-db.ts",
     "demo:seed": "tsx scripts/seed-demo.ts",
+    "seed:recorded-ride": "tsx scripts/seed-recorded-ride.ts",
     "test:db:start": "docker compose -f compose.test.yml up -d --wait",
     "test:db:stop": "docker compose -f compose.test.yml down -v",
     "contracts:generate": "tsx scripts/contracts.ts",

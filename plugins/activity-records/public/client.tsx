@@ -25,6 +25,13 @@ export { ActivityMetrics, HeartRateZones } from '../activity-metrics';
 export { ActivitySportControl };
 export { TrainerMatches } from '../trainer-matches';
 export { submitTrainerRide, onTrainerRideSaved } from '../trainer-sync';
+export {
+  BaseMapControl,
+  BaseMapCredit,
+  BaseMapTiles,
+  useBaseMap,
+  type BaseMap,
+} from '../base-map-view';
 
 export function DownloadActivityRoute({ id }: { id: string }) {
   const { request } = useWorkspace();

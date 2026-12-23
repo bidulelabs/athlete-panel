@@ -661,6 +661,7 @@ describe('iGPSPORT ride imports', () => {
       expect(stream!.speedMps!.slice(0, 2)).toEqual([8, 8.5]);
       expect(stream!.distanceMeters!.slice(0, 3)).toEqual([0, 8, 16]);
       expect(stream!.lapIndex![29]).toBe(2);
+      expect(stream!.elevationMeters!.slice(0, 3)).toEqual([900, 902, 904]);
       // The ride measured watts, so the mean-maximal table a pacing plan reads exists too.
       // Until this importer existed, only a trainer ride ever reached that table.
       expect(await storedCurveIds()).toEqual([imported.activityId]);
@@ -688,6 +689,45 @@ describe('iGPSPORT ride imports', () => {
       expect(stream!.heartRateBpm).toHaveLength(50);
       const rows = await connection()`select activity_id from activity_records.power_streams`;
       expect(rows).toHaveLength(1);
+    });
+
+    it('reads the stored recording back as one chart, with the route beside it', async () => {
+      await save({
+        action: 'profile.set',
+        expectedRevision: null,
+        values: { displayName: 'Synthetic athlete', units: 'metric', ftpWatts: 250 },
+      });
+      const imported = await importUsb(rideFit({ laps: 3 }));
+      const track = await records.operations['activity-track']!({ id: imported.activityId }, owner);
+      expect(track).toMatchObject({ activityId: imported.activityId, sampleSeconds: 1 });
+      expect(track!.series.map((series: { key: string }) => series.key).sort()).toEqual([
+        'cadence',
+        'elevation',
+        'heartRate',
+        'power',
+        'speed',
+      ]);
+      // The route written at import is what places the cursor on the map.
+      expect(track!.route!.length).toBeGreaterThan(1);
+      expect(track!.laps).toHaveLength(3);
+      // Zone bounds come from the athlete's profile, never from the device.
+      expect(track!.powerZones).toMatchObject({ ftpWatts: 250 });
+      expect(track!.cadence).toMatchObject({ averageRpm: 86 });
+    });
+
+    it('offers no chart for an activity that has no recording', async () => {
+      const imported = await importUsb(rideFit());
+      await connection()`delete from activity_records.power_streams`;
+      expect(
+        await records.operations['activity-track']!({ id: imported.activityId }, owner),
+      ).toBeNull();
+    });
+
+    it('keeps a recording away from anyone but the owner', async () => {
+      const imported = await importUsb(rideFit());
+      expect(() =>
+        records.operations['activity-track']!({ id: imported.activityId }, { actor: 'agent' }),
+      ).toThrow(/private/i);
     });
 
     it('drops a stale curve when the replacement ride carries no power', async () => {

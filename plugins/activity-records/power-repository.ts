@@ -40,14 +40,16 @@ export async function savePowerStream(
   // tell "no sensor" from "the sensor said nothing", and only the absent column says the first.
   const series = (values: readonly (number | null)[] | null) => (values ? tx.json(values) : null);
   await tx`insert into activity_records.power_streams(activity_id,started_at,sample_seconds,watts,
-      distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,lap_index)
+      distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,lap_index,elevation_meters)
     values(${stream.activityId},${stream.startedAt},${normalized.sampleSeconds},${tx.json(normalized.watts)},
       ${series(normalized.distanceMeters)},${series(normalized.heartRateBpm)},
-      ${series(normalized.cadenceRpm)},${series(normalized.speedMps)},${series(normalized.lapIndex)})
+      ${series(normalized.cadenceRpm)},${series(normalized.speedMps)},${series(normalized.lapIndex)},
+      ${series(normalized.elevationMeters)})
     on conflict(activity_id) do update set started_at=excluded.started_at,
       sample_seconds=excluded.sample_seconds,watts=excluded.watts,distance_meters=excluded.distance_meters,
       heart_rate_bpm=excluded.heart_rate_bpm,cadence_rpm=excluded.cadence_rpm,
-      speed_mps=excluded.speed_mps,lap_index=excluded.lap_index`;
+      speed_mps=excluded.speed_mps,lap_index=excluded.lap_index,
+      elevation_meters=excluded.elevation_meters`;
   if (!measuredPower) {
     await tx`delete from activity_records.power_curves where activity_id=${stream.activityId}`;
     return {
@@ -138,8 +140,10 @@ export async function readPowerStream(tx: Transaction, activityId: string) {
       cadence_rpm: unknown;
       speed_mps: unknown;
       lap_index: unknown;
+      elevation_meters: unknown;
     }[]
-  >`select started_at,sample_seconds,watts,distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,lap_index
+  >`select started_at,sample_seconds,watts,distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,
+      lap_index,elevation_meters
     from activity_records.power_streams where activity_id=${activityId}`;
   if (!row) return null;
   const series = (value: unknown) => (value as (number | null)[] | null) ?? null;
@@ -152,6 +156,7 @@ export async function readPowerStream(tx: Transaction, activityId: string) {
     cadenceRpm: series(row.cadence_rpm),
     speedMps: series(row.speed_mps),
     lapIndex: series(row.lap_index),
+    elevationMeters: series(row.elevation_meters),
   };
 }
 

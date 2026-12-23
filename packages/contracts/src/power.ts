@@ -39,6 +39,8 @@ export const maxCadenceRpm = 255;
 /** Metres per second over the ground. Well past a downhill sprint, short of nonsense. */
 export const maxSpeedMps = 60;
 export const maxLapCount = 1000;
+/** Metres above sea level, between the Dead Sea shore and well above any road. */
+export const elevationBoundsMeters = { min: -500, max: 9000 } as const;
 
 /**
  * The series a recording may carry beside its watts, each one value per sample.
@@ -60,6 +62,7 @@ export const streamSeriesKeys = [
   'cadenceRpm',
   'speedMps',
   'lapIndex',
+  'elevationMeters',
 ] as const;
 export type StreamSeriesKey = (typeof streamSeriesKeys)[number];
 const seriesLabels: Record<StreamSeriesKey, string> = {
@@ -68,6 +71,7 @@ const seriesLabels: Record<StreamSeriesKey, string> = {
   cadenceRpm: 'Cadence',
   speedMps: 'Speed',
   lapIndex: 'Lap index',
+  elevationMeters: 'Elevation',
 };
 
 export const powerStreamInputSchema = z
@@ -95,6 +99,10 @@ export const powerStreamInputSchema = z
         .int()
         .min(0)
         .max(maxLapCount - 1),
+    ).default(null),
+    /** Metres above sea level, for reading a climb against the other series. */
+    elevationMeters: sampleSeries(
+      z.number().finite().min(elevationBoundsMeters.min).max(elevationBoundsMeters.max),
     ).default(null),
   })
   .strict()

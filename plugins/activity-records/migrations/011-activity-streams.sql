@@ -21,3 +21,7 @@ ALTER TABLE activity_records.power_streams
   -- Which lap each sample falls in, counted from zero, for a lap table beside the chart.
   -- Null for a recording the device marked no laps in.
   ADD COLUMN lap_index jsonb;
+-- Metres above sea level at each sample. The stored route carries elevation too, but on points
+-- of its own; this one sits on the sample grid, which is what lets a climb be read against the
+-- speed and the heart rate at the same instant. Positions stay in activity_records.routes.
+ALTER TABLE activity_records.power_streams ADD COLUMN elevation_meters jsonb;

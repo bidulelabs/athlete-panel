@@ -45,6 +45,7 @@ export type FitSampleStream = {
   cadenceRpm: (number | null)[] | null;
   speedMps: (number | null)[] | null;
   lapIndex: (number | null)[] | null;
+  elevationMeters: (number | null)[] | null;
 };
 
 export type FitFacts = {
@@ -225,6 +226,7 @@ type RecordReading = {
   cadenceRpm: number | null;
   speedMps: number | null;
   lapIndex: number | null;
+  elevationMeters: number | null;
 };
 
 function recordReading(
@@ -255,11 +257,20 @@ function recordReading(
     // A record written after the last lap closed still belongs to it: there is no later lap
     // for it to name, and inventing one would put a sample in a lap that never ran.
     lapIndex: ends.length ? Math.min(lap, ends.length - 1) : null,
+    // The altimeter reading, bounded the same way the route's own elevation is.
+    elevationMeters: elevationOf(record),
   };
 }
 
 /** The continuous series of a recording, in the order the grid below fills them. */
-const seriesOrder = ['watts', 'distanceMeters', 'heartRateBpm', 'cadenceRpm', 'speedMps'] as const;
+const seriesOrder = [
+  'watts',
+  'distanceMeters',
+  'heartRateBpm',
+  'cadenceRpm',
+  'speedMps',
+  'elevationMeters',
+] as const;
 type SeriesKey = (typeof seriesOrder)[number];
 
 /**
@@ -437,13 +448,19 @@ export function sampleStream(
     heartRateBpm: seriesFrom(buckets, 'heartRateBpm', 0, dropoutSlots),
     cadenceRpm: seriesFrom(buckets, 'cadenceRpm', 0, dropoutSlots),
     speedMps: seriesFrom(buckets, 'speedMps', 2, dropoutSlots),
+    elevationMeters: seriesFrom(buckets, 'elevationMeters', 1, dropoutSlots),
     // A lap covers every slot until the next one begins, so it is carried the whole way.
     lapIndex: buckets.lap.some((value) => value !== null)
       ? carryForward(buckets.lap, [], slots)
       : null,
   };
   const anything =
-    watts ?? stream.distanceMeters ?? stream.heartRateBpm ?? stream.cadenceRpm ?? stream.speedMps;
+    watts ??
+    stream.distanceMeters ??
+    stream.heartRateBpm ??
+    stream.cadenceRpm ??
+    stream.speedMps ??
+    stream.elevationMeters;
   return anything ? stream : null;
 }
 

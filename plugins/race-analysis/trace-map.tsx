@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Layers, Maximize, Minus, Plus } from 'lucide-react';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@athlete-panel/ui';
-import type { RacePoint, TracePoint } from '@athlete-panel/contracts';
+import type { RaceInterval, RacePoint, TracePoint } from '@athlete-panel/contracts';
 import { BaseMapControl, BaseMapTiles, useBaseMap } from './base-map-view';
 import { routeCoordinates, routeViewSize } from './presentation';
 import type { TraceUnits } from './trace-display';
@@ -48,12 +48,29 @@ function track(points: TracePoint[], units: TraceUnits) {
   return { fixes, coords, path, marks, first: locations[0]!, last: locations.at(-1)! };
 }
 
+function selectedPath(points: TracePoint[], coords: Map<number, XY>, range?: RaceInterval) {
+  if (!range) return '';
+  const { axis, from, to } = range;
+  let path = '',
+    previous = -2;
+  for (const [i, { x, y }] of coords) {
+    const p = points[i]!;
+    if (p[axis] < from) continue;
+    if (p[axis] > to) break;
+    path += (previous === i - 1 && !p.breakBefore ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2);
+    previous = i;
+  }
+  return path;
+}
+
 export function TraceMap({
+  range,
   points,
   units,
   index,
   select,
 }: {
+  range: RaceInterval | undefined;
   points: TracePoint[];
   units: TraceUnits;
   index: number;
@@ -63,6 +80,7 @@ export function TraceMap({
     () => track(points, units),
     [points, units],
   );
+  const selected = useMemo(() => selectedPath(points, coords, range), [points, coords, range]);
   const baseMap = useBaseMap(fixes);
   const [viewport, view] = useState({ scale: 1, x: 0, y: 0, index });
   const { scale } = viewport;
@@ -91,7 +109,7 @@ export function TraceMap({
       at = -1;
     for (const [i, c] of coords) {
       const d = (c.x - pt.x) ** 2 + (c.y - pt.y) ** 2;
-      if (d < best) {
+      if (d < best || (d === best && Math.abs(index - i) < Math.abs(index - at))) {
         best = d;
         at = i;
       }
@@ -137,7 +155,7 @@ export function TraceMap({
         }}
       >
         <BaseMapTiles baseMap={baseMap} />
-        <RoutePath {...{ path, marks, first, last, scale, cursor }} />
+        <RoutePath {...{ selected, path, marks, first, last, scale, cursor }} />
       </svg>
       <MapTools {...{ baseMap, scale, zoom, cursor, units }} />
     </section>
@@ -145,6 +163,7 @@ export function TraceMap({
 }
 
 function RoutePath({
+  selected,
   path,
   marks,
   first,
@@ -152,6 +171,7 @@ function RoutePath({
   scale,
   cursor,
 }: Pick<ReturnType<typeof track>, 'path' | 'marks' | 'first' | 'last'> & {
+  selected: string;
   scale: number;
   cursor: XY | undefined;
 }) {
@@ -162,6 +182,14 @@ function RoutePath({
       <g fill="none" strokeLinejoin="round" strokeLinecap="round">
         <path d={path} stroke="var(--trace-halo)" strokeWidth={6 / scale} />
         <path d={path} stroke="var(--trace-route)" strokeWidth={3.3 / scale} />
+        {selected && (
+          <path
+            className="trace-selected-route"
+            d={selected}
+            stroke="var(--accent)"
+            strokeWidth={4 / scale}
+          />
+        )}
       </g>
       {marks.map((m) => (
         <g key={m.label} transform={'translate(' + m.x + ' ' + m.y + ') scale(' + 1 / scale + ')'}>

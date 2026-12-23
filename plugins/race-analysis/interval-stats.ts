@@ -1,0 +1,152 @@
+import type {
+  IntervalStats,
+  RaceInterval,
+  RecordingTraces,
+  TracePoint,
+} from '@athlete-panel/contracts';
+
+type Series = Pick<RecordingTraces, 'points' | 'pauses'>;
+const round = (x: number) => Math.round(x * 1000) / 1000;
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+
+// A stationary stretch belongs to the interval beginning at its distance.
+// Include any final stop in the last interval. Never interpolate a time inside a gap.
+function fractions(a: TracePoint, b: TracePoint, { axis, from, to }: RaceInterval, total: number) {
+  const lo = a[axis],
+    hi = b[axis];
+  if (lo === hi)
+    return lo >= from && (lo < to || (lo === total && to === total)) ? ([0, 1] as const) : null;
+  if (hi <= from || lo >= to) return null;
+  return [clamp((from - lo) / (hi - lo)), clamp((to - lo) / (hi - lo))] as const;
+}
+
+function sensor() {
+  let integral = 0,
+    seconds = 0,
+    segments = 0;
+  return {
+    add(a: number | null, b: number | null, left: number, right: number, dt: number) {
+      if (a === null || b === null || dt <= 0) return;
+      // Integrate the linear edge, including fractional interval boundaries.
+      integral += (a + ((b - a) * (left + right)) / 2) * dt;
+      seconds += dt;
+      segments++;
+    },
+    summary: () => ({
+      coveredSeconds: round(seconds),
+      mean: seconds >= 30 && segments >= 3 ? round(integral / seconds) : null,
+    }),
+  };
+}
+
+function pauseOverlap(pauses: Series['pauses']) {
+  let cursor = 0;
+  return (start: number, end: number) => {
+    while (pauses[cursor] && pauses[cursor]!.end <= start) cursor++;
+    let seconds = 0;
+    for (let j = cursor; j < pauses.length && pauses[j]!.start < end; j++) {
+      const w = pauses[j]!;
+      seconds += Math.max(0, Math.min(end, w.end) - Math.max(start, w.start));
+    }
+    return seconds;
+  };
+}
+
+// Detect whole stationary runs before clipping. Never infer a stop from missing distance.
+function stationary(points: TracePoint[]) {
+  const held = new Set<number>();
+  let start = 0;
+  for (let i = 1; i <= points.length; i++) {
+    const p = points[i],
+      previous = points[i - 1]!;
+    if (p && p.distanceKnown && !p.breakBefore && p.meters === previous.meters) continue;
+    if (previous.seconds - points[start]!.seconds >= 10)
+      for (let j = start + 1; j < i; j++) held.add(j);
+    start = i;
+  }
+  return held;
+}
+
+export function intervalStats(
+  { points, pauses }: Series,
+  interval: RaceInterval,
+  timerKnown: boolean,
+  includeSensors: boolean,
+): IntervalStats | null {
+  const { axis, from, to } = interval;
+  const total = points.at(-1)?.[axis] ?? 0;
+  if (from < 0 || to <= from || to > total || !Number.isFinite(from + to)) return null;
+  const overlap = pauseOverlap(pauses);
+  const detected = timerKnown ? null : stationary(points);
+  const hr = sensor(),
+    cadence = sensor();
+  let elapsed = 0,
+    paused = 0,
+    detectedTime = 0,
+    excluded = 0,
+    gaps = 0,
+    distance = 0,
+    up = 0,
+    down = 0,
+    elevationTime = 0,
+    paceTime = 0;
+  let hasDistance = false,
+    hasElevation = false,
+    unknownMotion = false;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!,
+      b = points[i]!;
+    const part = fractions(a, b, interval, total);
+    if (!part) continue;
+    const [left, right] = part;
+    const dt = b.seconds - a.seconds;
+    const seconds = (right - left) * dt;
+    elapsed += seconds;
+    const stopped = overlap(a.seconds + dt * left, a.seconds + dt * right);
+    paused += stopped;
+    if (b.breakBefore || stopped > 0) {
+      if (axis === 'meters' && (left > 0 || right < 1)) return null;
+      const missing = Math.max(0, seconds - stopped);
+      if (missing > 1e-6 || b.breakBefore === 'gap' || b.breakBefore === 'reset') gaps++;
+      excluded += missing;
+      continue;
+    }
+    if (detected?.has(i)) detectedTime += seconds;
+    if (b.distanceKnown) {
+      distance += (right - left) * (b.meters - a.meters);
+      paceTime += seconds;
+      hasDistance = true;
+    } else if (!timerKnown) unknownMotion = true;
+    if (a.elevation !== null && b.elevation !== null) {
+      const delta = (right - left) * (b.elevation - a.elevation);
+      if (delta > 0) up += delta;
+      else down -= delta;
+      hasElevation = true;
+      elevationTime += seconds;
+    }
+    if (includeSensors) {
+      hr.add(a.heartRate, b.heartRate, left, right, seconds);
+      cadence.add(a.cadence, b.cadence, left, right, seconds);
+    }
+  }
+  const stopped = timerKnown ? paused : detectedTime;
+  const complete = !gaps && !unknownMotion;
+  return {
+    elapsedSeconds: round(elapsed),
+    movingSeconds: complete ? round(Math.max(0, elapsed - stopped)) : null,
+    stoppedSeconds: complete ? round(stopped) : null,
+    recordedPauseSeconds: timerKnown ? round(paused) : null,
+    detectedPauseSeconds:
+      !timerKnown && !unknownMotion && paceTime > 0 ? round(detectedTime) : null,
+    gaps,
+    excludedSeconds: round(excluded),
+    distanceMeters: hasDistance ? round(distance) : null,
+    ascentMeters: hasElevation ? round(up) : null,
+    descentMeters: hasElevation ? round(down) : null,
+    elevationCoverageSeconds: round(elevationTime),
+    paceSecondsPerKm: distance > 0 && paceTime > 0 ? round((paceTime * 1000) / distance) : null,
+    ...(includeSensors && {
+      sensors: { heartRateBpm: hr.summary(), cadenceCyclesPerMinute: cadence.summary() },
+    }),
+  };
+}

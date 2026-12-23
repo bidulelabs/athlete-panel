@@ -1,4 +1,4 @@
-import type { RaceReview } from '@athlete-panel/contracts';
+import { intervalLabel, intervalPath, type RaceReview } from '@athlete-panel/contracts';
 import { snapshotTiming } from '../training/public/shared';
 
 const labels = {
@@ -91,6 +91,14 @@ export function ProposalRaceResult({
           <strong>Assistant suggestion · {l.kind === 'repeat' ? 'Repeat' : 'Change'}</strong>
           <br />
           Add “{l.text}”
+          {l.evidence && (
+            <>
+              <br />
+              <a href={intervalPath(after.eventId, l.evidence)} target="_blank" rel="noreferrer">
+                Inspect {intervalLabel(l.evidence)}
+              </a>
+            </>
+          )}
         </p>
       ))}
       <p>Reject and request a revision if any fact or suggestion needs changing.</p>

@@ -2,7 +2,7 @@
 
 ## Scope
 
-Part 1 of [issue #453](https://github.com/bidulelabs/athlete-panel/issues/453) delivers the [recording contract](../features/race-recording-data.md), scoped reads, private storage and owner-approved imports. Review the [proposed storage decision](../decisions/060-race-recording-data.md) alongside the new migration. Charts and interval workflows remain open.
+Part 1 of [issue #453](https://github.com/bidulelabs/athlete-panel/issues/453) delivers the [recording contract](../features/race-recording-data.md), scoped reads, private storage and owner-approved imports. Review the [proposed storage decision](../decisions/060-race-recording-data.md) alongside the new migration. Part 2 covers the Analysis tab, interval calculations and reviewed lesson evidence.
 
 ## Local verification
 
@@ -26,11 +26,20 @@ Five new tests reproduced both review findings before the fixes. Relinking the s
 
 ## Part 2 local Analysis prototype
 
-The [interactive tab](../features/race-recording-data.md#analysis-tab-prototype) uses the Part 1 store. Its chart request requires an owner session. No new agent permission, migration or provider download is involved. The prototype covers a single recording. Selection sharing, comparison and lesson proposals remain out of scope.
+The [interactive tab](../features/race-recording-data.md#analysis-tab) uses the Part 1 store. Its chart request requires an owner session. No new agent permission, migration or provider download is involved. The prototype covered a single recording. The review branch below adds selection links, comparison and lesson proposals.
 
 - Built the web app and worker. The project checks passed with 2,566 unit tests and non-blocking lint warnings. The full integration suite passed 1,037 tests. The [race matching integration test](../../tests/integration/race-matching.test.ts) distinguishes projected chart data from agent coverage.
 - The [indoor FIT browser workflow](../../tests/e2e/race-matching.spec.ts) passed on desktop and phone in both themes. A synthetic trail with 1,402 samples exercised pointer, touch, keyboard, replay, zoom, chart selection and jumps to a 90-second pause and a separate 92-second gap. No external tile request ran with map layers off.
 - Inspected synthetic captures in both themes. A steady GPX revealed over-amplified rounding noise. The [scale regression test](../../tests/unit/trace-projection.test.ts) checks a minimum 30-second pace range. A summary outside the loaded calendar now uses the same recorded distance, time and ascent as Overview. Verified history navigation and the empty recording state. Live provider and opt-in external map calls were excluded from the local rehearsal.
+
+## Part 2 review branch
+
+Based on the FIT relink and short-track fixes from PR #490. The owner and scoped interval reads share [one implementation](../../plugins/race-analysis/interval-stats.ts). Interval and sensor average permissions are explicit, with no change to existing grants. The accepted lesson includes a validated recording reference. No new database migration or provider integration was needed.
+
+- `pnpm check` passed with 2,575 unit tests, non-blocking lint warnings and 205 documentation files checked. All 1,042 integration tests passed on the isolated database. After tightening final-stop handling, the 62 focused unit and integration cases passed again.
+- The production build passed. All 18 targeted desktop and phone browser cases passed across connection approval and race matching, including standalone interval requests, owner selection links, upload, read retry, comparison and chart controls.
+- Rechecked interval links and drag comparisons on synthetic recordings at 390 and 1,440 px in both themes. Replaying a link with an incorrect revision shows the stale selection warning. The browser recorded no external requests with tiles disabled.
+- The [domain tests](../../tests/unit/race-intervals.test.ts) exercise stationary boundaries, partial edges, 100,000 points and time-weighted readings. The [integration tests](../../tests/integration/race-matching.test.ts) check access, expiry, replacement, lesson approval and undo.
 
 ## Release
 

@@ -66,12 +66,14 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
     const [time, , , elevation, , heartRate, cadence] = sample;
     const seconds = (time - first) / 1000;
     const previous = samples[i - 1];
+    let distanceKnown = false;
     let breakBefore: TracePoint['breakBefore'] = null;
     if (previous) {
       while (pauses[pause] && pauses[pause]!.end <= points[i - 1]!.seconds) pause++;
       const stopped = pause < pauses.length && pauses[pause]!.start < seconds;
       breakBefore = interruption(sample, previous, stopped);
       const delta = distanceDelta(sample, previous, !!breakBefore);
+      distanceKnown = delta !== null;
       if (delta === null) partialDistance = true;
       else meters += delta;
       if (breakBefore || delta === null) start = i;
@@ -79,6 +81,7 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
     const p: TracePoint = {
       seconds,
       meters,
+      distanceKnown,
       position: fix(sample),
       elevation,
       heartRate,

@@ -79,10 +79,17 @@ export function projectRoute(points: RacePoint[]) {
     if (i) longitude += ((p.longitude - points[i - 1]!.longitude + 540) % 360) - 180;
     return { x: longitude, y: -mercatorY(p.latitude) };
   });
-  const minX = Math.min(...projected.map((p) => p.x)),
-    maxX = Math.max(...projected.map((p) => p.x));
-  const minY = Math.min(...projected.map((p) => p.y)),
-    maxY = Math.max(...projected.map((p) => p.y));
+  // Some engines cannot spread 100,000 fixes into a single Math.min call.
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  for (const { x, y } of projected) {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
   return {
     projected,
     centerX: (minX + maxX) / 2,

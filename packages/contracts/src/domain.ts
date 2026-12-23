@@ -1,3 +1,4 @@
+import { intervalEvidenceSchema } from './race-intervals';
 import {
   raceLinkSchema,
   raceLinkCommandSchema,
@@ -1265,6 +1266,7 @@ const raceReviewFields = {
         .object({
           id: idSchema,
           kind: z.enum(['repeat', 'change']),
+          evidence: intervalEvidenceSchema.optional(),
           text: z.string().trim().min(1).max(500).refine(withoutHalfCharacters),
         })
         .strict(),
@@ -2619,7 +2621,7 @@ export function describeRaceHistory(
   categories: HistoryScope['categories'],
   raceTitles: Readonly<Record<string, string>>,
 ) {
-  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. ${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + ' No raw samples or GPS coordinates.' : 'Recording analysis excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'No changes through this read.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
+  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. ${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + ' No raw samples or GPS coordinates.' : 'Recording analysis excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'No changes through this read.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
 }
 export function describeAgentAccess(
   scope: GrantScope,

@@ -6,6 +6,8 @@ Help the owner understand an existing race's route, elevation, terrain and likel
 
 Outside scope: AI preparation, training-plan generation, scenario comparison and post-race learning (issues 121 to 124; the post-race review is stored by Training and described in [race preparation](race-preparation.md#post-race-review)), map zoom or pan, live navigation, watch export and automatic Garmin GPS/FIT ingestion.
 
+For the measured route, synchronized cursor and interval comparisons, see [recorded race analysis](race-recording-data.md#analysis-tab). The Course view remains the planned route.
+
 ## Intended behavior
 
 Specification status: approved for the course-analysis scope. Requirement source: [issue 113](https://github.com/bidulelabs/athlete-panel/issues/113), its [mockups and design decisions](https://github.com/bidulelabs/athlete-panel/issues/113#issuecomment-6795362295), and the owner's 2026-11-12 request to implement that scope in this development conversation. Numerical limits and estimation constants below are implementation assumptions, not validated physiological prescriptions or separately approved scientific models.

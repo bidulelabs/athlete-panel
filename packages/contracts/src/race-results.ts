@@ -1,3 +1,4 @@
+import { intervalEvidenceSchema } from './race-intervals';
 import { z } from 'zod';
 
 export const raceReviewOutcomes = [
@@ -38,6 +39,7 @@ export const raceResultCommandSchema = z
         z
           .object({
             kind: z.enum(['repeat', 'change']),
+            evidence: intervalEvidenceSchema.optional(),
             text: z.string().trim().min(1).max(500),
           })
           .strict(),

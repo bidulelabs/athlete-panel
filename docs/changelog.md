@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Explore a past race in the [Analysis tab prototype](features/race-recording-data.md#analysis-tab-prototype). Move through a saved recording to see the same point on the route and charts, including stops and gaps. Only the owner can open these charts. Run `pnpm db:migrate` to refresh the composition, then rebuild and restart web and worker together.
+- [Analyze a recorded race](features/race-recording-data.md#analysis-tab). Follow the route and charts together, compare sections and open the interval behind a proposed lesson. New eligible Full coaching connections preselect interval comparisons and optional sensor averages. Existing approvals stay unchanged. Follow the [coordinated upgrade](development.md#race-recording-upgrade) to refresh the composition, web, worker and standalone agent.
 
 - **[Recorded race measurements](features/race-recording-data.md)**. Confirm a race import or upload a FIT or GPX to see available signals, gaps and recorded pauses. FIT files with stationary or short GPS tracks keep their timed measurements. Refreshing the same linked activity preserves a separate FIT attachment. Older Garmin tracks can be enriched on request. New private Full coaching approvals include recording and sensor coverage when available. Existing connections keep their permissions. Back up, run `pnpm db:migrate` for Activity Records migration 009, rebuild and restart web and worker together, then refresh the standalone agent [as described in the upgrade guide](development.md#race-recording-upgrade).
 

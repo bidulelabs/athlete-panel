@@ -544,7 +544,7 @@
     padding-right: 5px;
     font-size: 9px;
   }
-  .trace-grid > span:nth-child(even) span {
+  .trace-grid > span:nth-of-type(even) span {
     display: none;
   }
   .trace-player input {
@@ -569,5 +569,85 @@
   }
   .trace-events > span:first-child {
     flex-basis: 100%;
+  }
+}
+.trace-highlight {
+  position: absolute;
+  height: 100%;
+  border-inline: 1px solid var(--accent);
+  background: var(--accent-soft);
+  min-width: 2px;
+}
+.trace-section {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.trace-bounds {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.trace-bounds strong {
+  margin-right: 5px;
+}
+.trace-bounds a {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--accent-ink);
+  margin-left: auto;
+}
+.trace-bounds span,
+.interval-row dt,
+.trace-section p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.interval-row {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.interval-row h4 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.interval-row dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 9px 0;
+}
+.interval-row dd {
+  margin: 0;
+  font-weight: 550;
+  font-size: 14px;
+}
+.trace-section p {
+  margin: 6px 0 0;
+}
+.trace-section [role='alert'] {
+  color: var(--accent-ink);
+}
+.trace-section a:hover,
+.race-lessons a:hover {
+  text-decoration: underline;
+}
+@container (max-width:980px) {
+  .interval-row dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width:580px) {
+  .interval-row dl {
+    grid-template-columns: 1fr 1fr;
+  }
+  .trace-bounds span {
+    flex-basis: 100%;
+  }
+  .trace-bounds a {
+    margin-left: 0;
   }
 }

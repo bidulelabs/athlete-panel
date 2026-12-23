@@ -130,6 +130,8 @@ export function TraceCharts({
   axis,
   visible,
   events,
+  extent,
+  choose,
 }: {
   points: TracePoint[];
   units: TraceUnits;
@@ -138,8 +140,11 @@ export function TraceCharts({
   axis: Axis;
   visible: Metric[];
   events: TraceEvent[];
+  extent?: { from: number; to: number };
+  choose: (from: number, to: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ start: number; x: number } | null>(null);
   const total = points.at(-1)![axis] || 1;
   const sample = points[index]!;
   const x = (sample[axis] / total) * 100;
@@ -154,7 +159,9 @@ export function TraceCharts({
     if (fraction < 0 || fraction > 1) {
       if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     }
-    select(nearest(points, axis, total * Math.max(0, Math.min(fraction, 1))));
+    const at = nearest(points, axis, total * Math.max(0, Math.min(fraction, 1)));
+    select(at);
+    return points[at]![axis];
   }
   if (!visible.length)
     return (
@@ -170,14 +177,35 @@ export function TraceCharts({
       onPointerDown={(e) => {
         if (e.clientX >= ref.current!.getBoundingClientRect().left - 5) {
           e.currentTarget.setPointerCapture(e.pointerId);
-          seek(e);
+          const start = seek(e);
+          if (start !== undefined) drag.current = { start, x: e.clientX };
         }
+      }}
+      onPointerUp={(e) => {
+        if (!drag.current) return;
+        const { start, x } = drag.current;
+        drag.current = null;
+        if (Math.abs(x - e.clientX) < 5) return;
+        const end = seek(e);
+        if (end !== undefined) choose(Math.min(start, end), Math.max(start, end));
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
       }}
       onPointerMove={(e) => {
         if (e.pointerType === 'mouse' || e.currentTarget.hasPointerCapture(e.pointerId)) seek(e);
       }}
     >
       <div className="trace-grid" aria-hidden="true" ref={ref}>
+        {extent && (
+          <div
+            className="trace-highlight"
+            style={{
+              left: (extent.from / total) * 100 + '%',
+              width: ((extent.to - extent.from) / total) * 100 + '%',
+            }}
+          />
+        )}
         {ticks(total, axis, units).map((t) => (
           <span key={t.label} style={{ left: t.left }}>
             <span>{t.label}</span>

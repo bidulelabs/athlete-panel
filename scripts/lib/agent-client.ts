@@ -286,6 +286,10 @@ async function connect(
         console.log(
           'Use race-overview <race-id> for shared facts and next actions. Omitted fields are not evidence of missing data.',
         );
+      if (historicalScope(status.grant)?.raceHistory?.raceAnalysis?.intervals)
+        console.log(
+          'Use race-intervals --file <intervals.json> with raceId, stamp from race-recording intervalAccess, and intervals [{axis: "seconds" or "meters", from, to}]. Only request includeSensors with interval sensor approval. Return the ownerPath for each section.',
+        );
       if (historicalScope(status.grant)?.raceHistory?.raceAnalysis)
         console.log(
           'Use race-recording <race-id> to check timing, gaps and available series. Hidden sensors are unknown.',
@@ -372,6 +376,7 @@ function printHelp() {
       `${command} context --out <file>`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
+      `${command} race-intervals --file <intervals.json> [--out <file>] (raceIntervalsQuery, up to 4 sections in seconds or meters, use intervalAccess.stamp from race-recording)`,
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1)`,
@@ -494,6 +499,7 @@ export async function runAgentCli(args: string[]) {
       'race-history',
       'race-overview',
       'race-recording',
+      'race-intervals',
       'race-matches',
       'propose',
       'history',
@@ -584,12 +590,14 @@ export async function runAgentCli(args: string[]) {
     );
     return;
   }
+  if (action === 'race-intervals' && !values.file)
+    throw new Error(`Use ${command} race-intervals --file <intervals.json>.`);
   if (action === 'propose' && !values.file)
     throw new Error(`Use ${command} propose --file <proposal.json>.`);
   const payload =
     action === 'race-overview' || action === 'race-recording'
       ? { raceId: z.uuid().parse(positionals[1]) }
-      : action === 'race-history' || action === 'file-library'
+      : action === 'race-history' || action === 'race-intervals' || action === 'file-library'
         ? values.file
           ? JSON.parse(await readFile(resolve(values.file), 'utf8'))
           : {}

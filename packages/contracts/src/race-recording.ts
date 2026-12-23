@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordingStampSchema } from './race-intervals';
 import { racePointLimit } from './race-analysis';
 
 const count = z.int().min(0).max(racePointLimit);
@@ -58,7 +59,7 @@ export const recordingCoverageSchema = z
   .strict();
 export type RecordingCoverage = z.infer<typeof recordingCoverageSchema>;
 
-// The only Agent Workspace analysis result. No track identifiers, provider keys, absolute times or samples.
+// Agent Workspace recording coverage. No track identifiers, provider keys, absolute times or samples.
 export const raceRecordingSchema = z
   .object({
     raceId: z.uuid(),
@@ -67,6 +68,10 @@ export const raceRecordingSchema = z
     provenance: z.enum(['owner-upload', 'provider-original', 'stored-track']).nullable(),
     status: z.enum(['unlinked', 'summary-only', 'route-only', 'recorded']),
     sensorsShared: z.boolean(),
+    intervalAccess: z
+      .object({ stamp: recordingStampSchema, sensors: z.boolean() })
+      .strict()
+      .optional(),
     coverage: recordingCoverageSchema.nullable(),
   })
   .strict()
@@ -81,6 +86,7 @@ const tracePointSchema = z
   .object({
     seconds: z.number().nonnegative(),
     meters: z.number().nonnegative(),
+    distanceKnown: z.boolean(),
     position: z.tuple([z.number(), z.number()]).nullable(),
     elevation: z.number().nullable(),
     pace: z.number().positive().nullable(),

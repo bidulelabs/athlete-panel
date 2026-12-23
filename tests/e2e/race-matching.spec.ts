@@ -140,7 +140,11 @@ for (const theme of ['light', 'dark']) {
     await summary.screenshot({
       path: '.runtime/browser/race-fit-' + info.project.name + '-' + theme + '.png',
     });
+    await page.route('**/api/plugins/race-analysis/recording-traces', (route) => route.abort(), {
+      times: 1,
+    });
     await page.getByRole('tab', { name: 'Analysis', exact: true }).click();
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(page.getByText('No recorded GPS track')).toBeVisible();
     await page.getByRole('button', { name: /Pause ·/ }).click();
     const slider = page.getByRole('slider', { name: 'Recording point' });
@@ -149,6 +153,22 @@ for (const theme of ['light', 'dark']) {
     await slider.press('ArrowRight');
     await expect(slider).toHaveValue('3');
     await expect(slider).toHaveAttribute('aria-valuetext', /2:30/);
+    await page.getByRole('button', { name: 'Elapsed time', exact: true }).click();
+    await slider.press('Home');
+    await page.getByRole('button', { name: 'Set start' }).click();
+    await slider.press('End');
+    await page.getByRole('button', { name: 'Set end' }).click();
+    const row = page.locator('.interval-row');
+    await expect(row).toContainText('Recorded stop1:30');
+    await expect(row).toContainText('Moving2:00');
+    await page.getByRole('link', { name: 'Interval link' }).click();
+    await expect(row).toContainText('Recorded stop1:30');
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await slider.press('Home');
+    await page.getByRole('button', { name: 'Set start' }).click();
+    await slider.press('ArrowRight');
+    await page.getByRole('button', { name: 'Set end' }).click();
+    await expect(row).toHaveCount(2);
     await page.getByRole('button', { name: 'Charts', exact: true }).click();
     await page.getByRole('checkbox', { name: 'Cadence' }).uncheck();
     await page.keyboard.press('Escape');
@@ -213,6 +233,35 @@ for (const theme of ['light', 'dark']) {
     await expect
       .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(1);
+
+    await page.goto('/races?race=' + id + '&tab=analysis');
+    const plot = page.locator('.trace-plot').first();
+    await plot.scrollIntoViewIfNeeded();
+    const { x, y, width } = (await plot.boundingBox())!;
+    if (info.project.name === 'mobile') {
+      await page.touchscreen.tap(x + width * 0.2, y + 8);
+      await page.getByRole('button', { name: 'Set start' }).click();
+      await plot.scrollIntoViewIfNeeded();
+      const bounds = (await plot.boundingBox())!;
+      await page.touchscreen.tap(bounds.x + bounds.width * 0.7, bounds.y + 8);
+      await page.getByRole('button', { name: 'Set end' }).click();
+    } else {
+      await page.mouse.move(x + width * 0.2, y + 8);
+      await page.mouse.down();
+      await page.mouse.move(x + width * 0.7, y + 8, { steps: 6 });
+      await page.mouse.up();
+    }
+    await expect(page.locator('.trace-highlight')).toBeVisible();
+    await expect(page.locator('.trace-selected-route')).toHaveAttribute('d', /^M.+L/);
+    await expect(page.locator('.trace-lane[data-series="heartRate"]')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Interval link' }).click();
+    await expect(page.locator('.trace-selected-route')).toBeVisible();
+    await page
+      .getByRole('region', { name: 'Interval analysis' })
+      .getByRole('button', { name: 'Clear' })
+      .click();
+    await expect(page).not.toHaveURL(/recording=/);
+    await expect(page.locator('.trace-highlight, .trace-selected-route')).toHaveCount(0);
 
     await approveUnlink(page, baseURL!, info, { id, title, date }, 'gpx');
   });
@@ -293,6 +342,7 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('checkbox', { name: 'Read race history', exact: true }).check();
       await page.getByLabel('First race date').fill(date);
       await page.getByRole('checkbox', { name: /Read recording coverage/ }).check();
+      await page.getByRole('checkbox', { name: /Compare recording intervals/ }).check();
       const access = page.getByRole('group', { name: 'Match past races' });
       await access.getByRole('checkbox', { name: title }).check();
       await access.getByRole('checkbox', { name: /Allow link/ }).check();
@@ -312,6 +362,24 @@ for (const theme of ['light', 'dark']) {
         sensorsShared: false,
         coverage: { timestampedSamples: format === 'fit' ? 6 : 125, format },
       });
+      expect(coverage.intervalAccess.sensors).toBe(false);
+      if (format === 'fit') {
+        const file = join(agent.home, 'sections.json');
+        await writeFile(
+          file,
+          JSON.stringify({
+            raceId: id,
+            stamp: coverage.intervalAccess.stamp,
+            intervals: [{ axis: 'seconds', from: 0, to: 210 }],
+          }),
+        );
+        const result = JSON.parse(await agent.success('race-intervals', '--file', file));
+        const [section] = result.sections;
+        expect(section.stats.recordedPauseSeconds).toBe(90);
+        expect(section.stats).not.toHaveProperty('sensors');
+        await page.goto(section.ownerPath);
+        await expect(page.locator('.interval-row')).toContainText('Recorded stop1:30');
+      }
       const summary = 'Unlink ' + format.toUpperCase() + ' for ' + title;
       const proposal = await proposeUnlink(agent, id, summary);
       await page.goto('/agent');

@@ -24,12 +24,14 @@ import {
   displayUnits,
   metricNames,
   metrics,
+  nearest,
   traceEvents,
   type Axis,
   type Metric,
   type TraceUnits,
 } from './trace-display';
 import { recordingFacts } from './overview-model';
+import { IntervalPanel, useSelection, openingInterval } from './interval-selection';
 import { TraceMap } from './trace-map';
 import { TraceCharts } from './trace-charts';
 import './recording-analysis.css';
@@ -217,7 +219,10 @@ function TraceEvents({
           Pauses come from the watch timer. A break in recording does not prove a stop. Blank
           readings stay blank. Distance uses device changes or adjacent GPS fixes. Pace, gradient
           and vertical speed use up to 30 uninterrupted seconds. Gradient needs at least 10 m.
-          Cadence stays in recorded cycles per minute.
+          Cadence stays in recorded cycles per minute. Interval pace includes measured stationary
+          time but omits gaps and timer stops. Without timer evidence, at least ten seconds of
+          unchanged distance counts as a detected stop. Sensor averages are weighted by covered
+          time.
         </p>
       </details>
     </div>
@@ -236,8 +241,16 @@ function initialPoint(points: TracePoint[]) {
 function Explorer({ trace, units }: { trace: RecordingTraces; units: TraceUnits }) {
   const { points, recording } = trace;
   const total = points.at(-1)!;
-  const [index, setIndex] = useState(() => initialPoint(points));
-  const [axis, setAxis] = useState<Axis>(total.meters ? 'meters' : 'seconds');
+  const [opening] = useState(() => openingInterval(trace));
+  const [index, setIndex] = useState(() =>
+    opening.selection
+      ? nearest(points, opening.selection.axis, opening.selection.from)
+      : initialPoint(points),
+  );
+  const [axis, setAxis] = useState<Axis>(
+    opening.selection?.axis ?? (total.meters ? 'meters' : 'seconds'),
+  );
+  const selection = useSelection(trace, opening, axis);
   const [playing, setPlaying] = useState(false);
 
   const events = useMemo(() => traceEvents(trace), [trace]);
@@ -274,8 +287,17 @@ function Explorer({ trace, units }: { trace: RecordingTraces; units: TraceUnits 
       <TraceHeader {...{ trace, units, axis, setAxis, available, visible, show }} />
       <div className="trace-instrument">
         <div className="trace-main" data-map={hasMap}>
-          {hasMap && <TraceMap {...{ points, units, index, select }} />}
-          <TraceCharts {...{ points, units, index, select, axis, visible, events }} />
+          {hasMap && (
+            <TraceMap
+              range={selection.stats ? selection.range : undefined}
+              {...{ points, units, index, select }}
+            />
+          )}
+          <TraceCharts
+            {...{ points, units, index, select, axis, visible, events }}
+            extent={selection.extent}
+            choose={selection.select}
+          />
         </div>
         <div className="trace-player">
           <div>
@@ -325,6 +347,7 @@ function Explorer({ trace, units }: { trace: RecordingTraces; units: TraceUnits 
           </div>
         </div>
       </div>
+      <IntervalPanel {...{ trace, units, axis, index, selection }} stop={() => setPlaying(false)} />
       <TraceEvents {...{ events, hasMap, axis, index, jump }} />
       <Readings {...{ points, units, visible, index, select }} />
     </section>
@@ -385,6 +408,9 @@ export function RecordingAnalysis({ raceId, onMatch }: { raceId: string; onMatch
   return (
     <section className="trace-empty">
       <Activity size={24} />
+      {new URLSearchParams(location.search).has('recording') && (
+        <p role="status">This interval belongs to an earlier recording.</p>
+      )}
       <h2>
         {status === 'route-only'
           ? 'Route without timestamps'

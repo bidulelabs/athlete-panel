@@ -110,6 +110,17 @@ const stationLine = (
 });
 
 describe('reading the result form', () => {
+  it('preserves fractional metres in an untouched partial distance when editing another field', () => {
+    const opened = review({ outcome: 'didNotFinish', partialDistanceMeters: 5142.25 });
+    const form = blankForm([
+      ['outcome', 'didNotFinish'],
+      ['partialDistanceMeters', String(5142.25 / 1609.344)],
+      ['satisfaction', '0'],
+    ]);
+    const edited = resultFromForm(form, opened.planned, noActivity, 1609.344);
+    expect(changedResult(opened, edited, opened)).toEqual({ values: { satisfaction: 0 } });
+  });
+
   it('lists only the stations on the course, in plan order, and keeps empty fields unknown', () => {
     const edited = typed(review(), blankForm());
     expect(edited.stations.map((line) => line.stationId)).toEqual([pins, combe]);

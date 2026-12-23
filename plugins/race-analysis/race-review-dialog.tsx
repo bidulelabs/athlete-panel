@@ -8,12 +8,19 @@ import {
   Modal,
   NativeSelect,
   ReloadableRequestError,
-  Textarea,
   useAction,
   duration,
   distance,
 } from '@athlete-panel/ui';
-import type { Activity, CommandInput, RaceReview } from '@athlete-panel/contracts';
+import {
+  resultFields,
+  type Activity,
+  type CommandInput,
+  type RaceReview,
+} from '@athlete-panel/contracts';
+import { resultProblem } from '../training/public/shared';
+import { unitMeters } from './history-filters';
+import { FinishFields, ReflectionFields, WatchSummary } from './result-fields';
 import { DialogActions } from './race-day-dialogs';
 import { changedResult, resultFromForm } from './race-review-form';
 import { outcomeLabels, reachableStations, reviewActivity, watchClocks } from './race-review';
@@ -70,6 +77,7 @@ export function ResultDialog({
   units,
   refresh,
   linkingActivity,
+  creating = false,
   onSave,
   onClose,
 }: {
@@ -78,12 +86,19 @@ export function ResultDialog({
   units: string;
   refresh: () => Promise<unknown>;
   linkingActivity: boolean;
+  creating?: boolean;
   onSave: (command: CommandInput) => Promise<unknown>;
   onClose: () => void;
 }) {
   const action = useAction();
   const [opened] = useState(review);
+  const [problem, setProblem] = useState<string | null>(null);
   const [outcome, setOutcome] = useState(opened.outcome ?? '');
+  const [station, setStation] = useState(opened.outcomeStationId ?? '');
+  // Keep the finish clock mounted once offered. A change of outcome must not erase a draft.
+  const [showFinishClock, setShowFinishClock] = useState(
+    opened.outcome === 'finished' || !!opened.finishedAt,
+  );
   const planned = opened.planned;
   const stations = planned ? reachableStations(planned) : [];
   const linked = opened.activity;
@@ -109,7 +124,7 @@ export function ResultDialog({
     <Modal
       open
       onClose={() => !action.busy && onClose()}
-      title={linkingActivity ? 'Link activity' : 'Edit result'}
+      title={creating ? 'Record result' : linkingActivity ? 'Link activity' : 'Edit result'}
       description={
         linkingActivity
           ? 'Choose the watch activity of the race. The times you entered stay as they are unless you use the watch times.'
@@ -118,49 +133,127 @@ export function ResultDialog({
       className="race-dialog"
     >
       <form
-        className="dialog-body race-form"
+        className="dialog-body race-form race-result-form"
+        onInvalidCapture={(event) => {
+          const el = event.target as HTMLElement;
+          const section = el.closest('details');
+          if (section) section.open = true;
+        }}
+        onChange={(event) => {
+          setProblem(null);
+          event.currentTarget
+            .querySelectorAll('[aria-describedby="race-field-error"]')
+            .forEach((el) => {
+              el.removeAttribute('aria-invalid');
+              el.removeAttribute('aria-describedby');
+            });
+        }}
         onSubmit={(event) => {
           event.preventDefault();
-          const edited = resultFromForm(new FormData(event.currentTarget), planned, chosenActivity);
+          const form = event.currentTarget;
+          const fields = new FormData(form);
+          const edited = resultFromForm(fields, planned, chosenActivity, unitMeters(units));
+          const invalid = (field: string, message: string) => {
+            const el = form.elements.namedItem(field);
+            if (el instanceof HTMLElement) {
+              const hidden = el.closest<HTMLElement>('[hidden]');
+              if (hidden) hidden.hidden = false;
+              const parent = el.closest('details');
+              if (parent) parent.open = true;
+              el.setAttribute('aria-invalid', 'true');
+              el.setAttribute('aria-describedby', 'race-field-error');
+              el.focus();
+            }
+            setProblem(message);
+          };
+          for (const [name, schema] of Object.entries(resultFields)) {
+            if (!schema.safeParse(edited[name as keyof typeof resultFields]).success)
+              return invalid(
+                name,
+                name === 'officialSeconds'
+                  ? 'Enter a positive official time as H:MM:SS.'
+                  : name === 'resultsUrl'
+                    ? 'Enter a complete HTTP or HTTPS results URL.'
+                    : 'Enter a valid measurement or placing.',
+              );
+          }
+          if (outcome !== 'finished' && fields.get('finishedAtTime'))
+            return invalid('finishedAtTime', 'Clear the finish clock before changing the outcome.');
+          const error = resultProblem(edited);
+          if (error) return invalid(error.field, error.message);
+          const additions = (['repeat', 'change'] as const).flatMap((kind) => {
+            const text = String(fields.get(kind) ?? '').trim();
+            return text ? [{ kind, text, id: crypto.randomUUID() }] : [];
+          });
           void action.run(async () => {
-            const change = changedResult(opened, edited, review);
+            if (!creating && review.id !== opened.id)
+              throw new Error(
+                'Another tab saved a different review. Your draft is still here. Compare it with the saved review before editing again.',
+              );
+            const change = changedResult(opened, edited, creating ? opened : review);
             if ('conflict' in change)
               throw new ReloadableRequestError(
                 `${change.conflict} Use Reload saved data to review the saved version. Your draft will stay open.`,
                 async () => void (await refresh()),
               );
-            if (Object.keys(change.values).length === 0) return;
+            const values = {
+              ...change.values,
+              ...(additions.length && {
+                lessons: [...(creating ? [] : review.lessons), ...additions],
+              }),
+            };
+            if (creating) {
+              await onSave({
+                action: 'raceReview.create',
+                values: {
+                  id: opened.id,
+                  eventId: opened.eventId,
+                  raceDate: opened.raceDate,
+                  planned: opened.planned,
+                  activity: edited.activity,
+                  ...values,
+                },
+              });
+              return;
+            }
+            if (Object.keys(values).length === 0) return;
             await onSave({
               action: 'raceReview.update',
               id: review.id,
               expectedRevision: review.revision,
-              values: change.values,
+              values,
             });
           }, onClose);
         }}
       >
-        <fieldset className="race-dialog-group">
+        <fieldset className="race-dialog-group race-outcomes">
           <legend>Outcome</legend>
-          {outcomeChoices.map(([value, label]) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="outcome"
-                value={value}
-                checked={outcome === value}
-                onChange={() => setOutcome(value)}
-                disabled={action.busy}
-              />{' '}
-              {label}
-            </label>
-          ))}
+          {outcomeChoices
+            .filter(([value]) => value !== 'stoppedAtStation' || stations.length > 0)
+            .map(([value, label]) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="outcome"
+                  value={value}
+                  checked={outcome === value}
+                  onChange={() => {
+                    if (value === 'finished') setShowFinishClock(true);
+                    setOutcome(value);
+                  }}
+                  disabled={action.busy}
+                />{' '}
+                {label}
+              </label>
+            ))}
         </fieldset>
         {(outcome === 'stoppedAtStation' || outcome === 'missedCutoff') && (
           <Field label="Station">
             <NativeSelect
               name="outcomeStationId"
               required={outcome === 'stoppedAtStation'}
-              defaultValue={opened.outcomeStationId ?? ''}
+              value={station}
+              onChange={(e) => setStation(e.target.value)}
               disabled={action.busy}
             >
               <option value="">Not set</option>
@@ -172,164 +265,187 @@ export function ResultDialog({
             </NativeSelect>
           </Field>
         )}
-        <Field label="Watch activity">
-          <NativeSelect
-            name="activity"
-            value={activityId}
-            onChange={(event) => setPickedActivityId(event.target.value)}
-            disabled={action.busy}
-          >
-            <option value="">No activity</option>
-            {linked && !linkedIsListed && (
-              <option value={linked.id}>
-                Linked activity · {clockOf(linked.startedAt, review.timezone)} ·{' '}
-                {duration(linked.durationSeconds)}
-              </option>
-            )}
-            {activities.map((activity) => (
-              <option key={activity.id} value={activity.id}>
-                {activity.title} · {clockOf(activity.startedAt, review.timezone)} ·{' '}
-                {duration(activity.durationSeconds)} · {distance(activity.distanceMeters, units)}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
+        <FinishFields review={opened} outcome={outcome} units={units} busy={action.busy} />
+        {creating && planned && (
+          <p className="race-hint">
+            Saving this result keeps a copy of the current plan for comparison.
+          </p>
+        )}
         {chosenActivity(activityId) && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={action.busy}
-            onClick={() => {
-              const watchClock = watchClocks(
-                chosenActivity(activityId)!,
-                review.raceDate,
-                review.timezone,
-              );
-              setWatchTimes({
-                ...watchClock,
-                appliedCount: (watchTimes?.appliedCount ?? 0) + 1,
-                finishAppliedCount:
-                  (watchTimes?.finishAppliedCount ?? 0) + (watchClock.finishedAt ? 1 : 0),
-              });
-            }}
-          >
-            Use the watch times
-          </Button>
+          <WatchSummary watch={chosenActivity(activityId)!} review={opened} units={units} />
         )}
-        <Field label="Start time" hint="The time you actually started. Empty stays unknown.">
-          <Input
-            key={watchTimes?.appliedCount ?? 0}
-            type="time"
-            name="startedAt"
-            placeholder={planned?.startTime ?? undefined}
-            defaultValue={watchTimes?.startedAt ?? opened.startedAt ?? ''}
-            readOnly={action.busy}
-          />
-        </Field>
-        {outcome === 'finished' && (
-          <Field label="Finish time">
-            <ClockFields
-              name="finishedAt"
-              label="Finish"
-              clock={watchTimes?.finishedAt ?? opened.finishedAt}
-              readOnly={action.busy}
-              key={watchTimes?.finishAppliedCount ?? 0}
-            />
-          </Field>
-        )}
-        {stations.length > 0 && (
-          <table className="race-stations race-review-stations">
-            <thead>
-              <tr>
-                <th scope="col">Station</th>
-                <th scope="col">Arrival</th>
-                <th scope="col">Stop</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stations.map((station) => (
-                <tr key={station.id}>
-                  <th scope="row">
-                    {station.name} · {distance(station.distanceMeters, units)}
-                  </th>
-                  <td data-label="Arrival">
-                    <ClockFields
-                      name="stationArrival"
-                      label={`${station.name} arrival`}
-                      clock={entered(station.id)?.arrivedAt ?? null}
-                      readOnly={action.busy}
-                    />
-                  </td>
-                  <td data-label="Stop">
-                    <span className="race-rehearsal-amount">
-                      <Input
-                        type="number"
-                        name="stopMinutes"
-                        min={0}
-                        max={1440}
-                        step="any"
-                        inputMode="decimal"
-                        aria-label={`${station.name} stop (minutes)`}
-                        defaultValue={
-                          entered(station.id)?.stopSeconds == null
-                            ? ''
-                            : entered(station.id)!.stopSeconds! / 60
-                        }
-                        readOnly={action.busy}
-                      />
-                      min
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {planned && planned.fueling.length > 0 && (
-          <fieldset className="race-dialog-group">
-            <legend>Fueling taken</legend>
-            {planned.fueling.map((line) => (
-              <Field
-                key={line.id}
-                label={line.productName}
-                hint={
-                  line.plannedServings === null
-                    ? undefined
-                    : `Planned ${Math.round(line.plannedServings * 10) / 10}`
-                }
+        <details open={!creating || !!linked || linkingActivity}>
+          <summary>Watch and race clocks</summary>
+          <div className="race-form">
+            <Field label="Watch activity">
+              <NativeSelect
+                name="activity"
+                value={activityId}
+                onChange={(event) => setPickedActivityId(event.target.value)}
+                disabled={action.busy}
               >
-                <Input
-                  type="number"
-                  name="takenServings"
-                  min={0}
-                  max={100}
-                  step={0.5}
-                  inputMode="decimal"
-                  defaultValue={
-                    opened.fueling.find((taken) => taken.fuelingId === line.id)?.takenServings ?? ''
-                  }
+                <option value="">No activity</option>
+                {linked && !linkedIsListed && (
+                  <option value={linked.id}>
+                    Linked activity · {clockOf(linked.startedAt, review.timezone)} ·{' '}
+                    {duration(linked.durationSeconds)}
+                  </option>
+                )}
+                {activities.map((activity) => (
+                  <option key={activity.id} value={activity.id}>
+                    {activity.title} · {clockOf(activity.startedAt, review.timezone)} ·{' '}
+                    {duration(activity.durationSeconds)} ·{' '}
+                    {distance(activity.distanceMeters, units)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            {chosenActivity(activityId) && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={action.busy}
+                onClick={() => {
+                  const watchClock = watchClocks(
+                    chosenActivity(activityId)!,
+                    review.raceDate,
+                    review.timezone,
+                  );
+                  setWatchTimes({
+                    ...watchClock,
+                    appliedCount: (watchTimes?.appliedCount ?? 0) + 1,
+                    finishAppliedCount:
+                      (watchTimes?.finishAppliedCount ?? 0) + (watchClock.finishedAt ? 1 : 0),
+                  });
+                }}
+              >
+                Use the watch times
+              </Button>
+            )}
+            <Field label="Start time" hint="The time you actually started. Empty stays unknown.">
+              <Input
+                key={watchTimes?.appliedCount ?? 0}
+                type="time"
+                name="startedAt"
+                placeholder={planned?.startTime ?? undefined}
+                defaultValue={watchTimes?.startedAt ?? opened.startedAt ?? ''}
+                readOnly={action.busy}
+              />
+            </Field>
+            {showFinishClock && (
+              <Field label="Finish time">
+                <ClockFields
+                  name="finishedAt"
+                  label="Finish"
+                  clock={watchTimes?.finishedAt ?? opened.finishedAt}
                   readOnly={action.busy}
+                  key={watchTimes?.finishAppliedCount ?? 0}
                 />
               </Field>
-            ))}
-          </fieldset>
+            )}
+          </div>
+        </details>
+        <details open={!creating}>
+          <summary>Results link, effort and lessons</summary>
+          <div className="race-form">
+            <ReflectionFields review={opened} busy={action.busy} />
+          </div>
+        </details>
+        {(stations.length > 0 || !!planned?.fueling.length) && (
+          <details open={!creating}>
+            <summary>Checkpoints and nutrition</summary>
+            {stations.length > 0 && (
+              <table className="race-stations race-review-stations">
+                <thead>
+                  <tr>
+                    <th scope="col">Station</th>
+                    <th scope="col">Arrival</th>
+                    <th scope="col">Stop</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stations.map((station) => (
+                    <tr key={station.id}>
+                      <th scope="row">
+                        {station.name} · {distance(station.distanceMeters, units)}
+                      </th>
+                      <td data-label="Arrival">
+                        <ClockFields
+                          name="stationArrival"
+                          label={`${station.name} arrival`}
+                          clock={entered(station.id)?.arrivedAt ?? null}
+                          readOnly={action.busy}
+                        />
+                      </td>
+                      <td data-label="Stop">
+                        <span className="race-rehearsal-amount">
+                          <Input
+                            type="number"
+                            name="stopMinutes"
+                            min={0}
+                            max={1440}
+                            step="any"
+                            inputMode="decimal"
+                            aria-label={`${station.name} stop (minutes)`}
+                            defaultValue={
+                              entered(station.id)?.stopSeconds == null
+                                ? ''
+                                : entered(station.id)!.stopSeconds! / 60
+                            }
+                            readOnly={action.busy}
+                          />
+                          min
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {planned && planned.fueling.length > 0 && (
+              <fieldset className="race-dialog-group">
+                <legend>Fueling taken</legend>
+                {planned.fueling.map((line) => (
+                  <Field
+                    key={line.id}
+                    label={line.productName}
+                    hint={
+                      line.plannedServings === null
+                        ? undefined
+                        : `Planned ${Math.round(line.plannedServings * 10) / 10}`
+                    }
+                  >
+                    <Input
+                      type="number"
+                      name="takenServings"
+                      min={0}
+                      max={100}
+                      step={0.5}
+                      inputMode="decimal"
+                      defaultValue={
+                        opened.fueling.find((taken) => taken.fuelingId === line.id)
+                          ?.takenServings ?? ''
+                      }
+                      readOnly={action.busy}
+                    />
+                  </Field>
+                ))}
+              </fieldset>
+            )}
+          </details>
         )}
-        <Field
-          label="Your explanation"
-          hint="Pacing, terrain, conditions, equipment, stomach: what you think happened."
-        >
-          <Textarea
-            name="explanation"
-            maxLength={4000}
-            defaultValue={opened.explanation}
-            readOnly={action.busy}
-          />
-        </Field>
-        <p className="race-hint">
-          {opened.planned
-            ? 'The plan and the watch activity do not change.'
-            : 'The watch activity does not change.'}
-        </p>
+        {problem && (
+          <p role="alert" id="race-field-error">
+            {problem}
+          </p>
+        )}
+        {(opened.planned || activityId) && (
+          <p className="race-hint">
+            {opened.planned ? 'The saved plan stays unchanged. ' : ''}
+            {activityId &&
+              'Watch times fill the race clocks only. Your official time stays separate.'}
+          </p>
+        )}
         <DialogActions
           action={action}
           onClose={onClose}

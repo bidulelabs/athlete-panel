@@ -6,7 +6,7 @@ import type {
   RacePlan,
   RaceReview,
 } from '@athlete-panel/contracts';
-import { addDays, localDate } from '@athlete-panel/ui';
+import { addDays, localDate } from '@athlete-panel/ui/calendar-dates';
 import { adjustedEstimate, stationArrivals } from './race-day';
 import { plannedItems } from './rehearsal';
 
@@ -14,6 +14,7 @@ export type PlannedRace = NonNullable<RaceReview['planned']>;
 
 export const outcomeLabels = {
   finished: 'Finished',
+  didNotFinish: 'Did not finish (DNF)',
   stoppedAtStation: 'Stopped at a station',
   missedCutoff: 'Missed a cutoff',
   didNotStart: 'Did not start',

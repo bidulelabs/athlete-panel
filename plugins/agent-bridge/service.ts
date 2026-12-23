@@ -31,6 +31,7 @@ import {
   historicalScope,
   agentRaceMatchesSchema,
   raceLinkContextSchema,
+  raceResultContextSchema,
   proposalSubmissionSchema,
   rejectProposalsSchema,
   grantScopeSchema,
@@ -72,6 +73,7 @@ import {
   readRaceCourseIfEnabled,
   readRaceCoursesInDateOrder,
   checkRaceLinks,
+  checkRaceResult,
   readRaceMatches,
   queryRaceHistory,
   writeRecordedRoutes,
@@ -161,7 +163,7 @@ export async function raceHistoryForToken(token: string, body: unknown) {
     'Approve Race history in Agent workspace.',
     403,
   );
-  const result = await readSnapshot((tx) => queryRaceHistory(tx, body, scope));
+  const result = await readSnapshot((tx) => queryRaceHistory(tx, body, scope, grant.id));
   const current = await liveGrant();
   assert(current.id === grant.id, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
   return result;
@@ -310,7 +312,34 @@ async function simulateProposal(
   input: Submission,
   uploads: UploadInspection['inspected'],
 ) {
-  const { trainingCommands, raceEffortCommands, links } = splitRaceEffortCommands(input.commands);
+  const { trainingCommands, raceEffortCommands, links, results } = splitRaceEffortCommands(
+    input.commands,
+  );
+  if (results.length) {
+    assert(
+      input.commands.length === 1 &&
+        !input.attachments &&
+        !input.deleteUnusedFileIds &&
+        !input.coachingDecision &&
+        !input.requirements,
+      'mixed_race_results',
+      'Submit one race result per proposal, with no other changes.',
+      400,
+    );
+    const result = await checkRaceResult(tx, grantId, access, results[0]!, input.contextDigest);
+    const raceContext = raceResultContextSchema.parse({
+      kind: 'raceResult',
+      scope: historicalScope(access)?.raceHistory,
+      digest: input.contextDigest,
+    });
+    return {
+      result,
+      raceContext,
+      commands: results,
+      raceScenarioOutcomes: [],
+      raceEffortOutcomes: [],
+    };
+  }
   assert(
     !links.length ||
       (links.length === input.commands.length &&
@@ -325,14 +354,14 @@ async function simulateProposal(
   if (links.length) {
     const result = await checkRaceLinks(tx, links, access);
     assertMatchContext(grantId, result.rows, input.contextDigest);
-    const linkContext = raceLinkContextSchema.parse({
+    const raceContext = raceLinkContextSchema.parse({
       kind: 'raceLinks',
       scope: historicalScope(access)?.raceMatching,
       digest: input.contextDigest,
     });
     return {
       result,
-      linkContext,
+      raceContext,
       commands: links,
       raceScenarioOutcomes: [],
       raceEffortOutcomes: [],
@@ -512,7 +541,7 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
-  const { links } = splitRaceEffortCommands(input.commands);
+  const { links, results } = splitRaceEffortCommands(input.commands);
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
@@ -521,7 +550,9 @@ async function withProposal<T>(
       access = grantScopeSchema.parse(grant.scope),
       scope = planningScope(access);
     assert(
-      scope || (links.length && historicalScope(access)?.raceMatching?.propose),
+      scope ||
+        (links.length && historicalScope(access)?.raceMatching?.propose) ||
+        (results.length && historicalScope(access)?.raceHistory?.raceResults?.propose),
       'forbidden',
       'This connection has no permission to submit these proposals.',
       403,
@@ -571,7 +602,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
       },
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
-        const { result, snapshot, commands, prepared, linkContext } = await simulate();
+        const { result, snapshot, commands, prepared, raceContext } = await simulate();
         const requirements = {
           ...(prepared ? { workoutFiles: prepared.files } : {}),
           ...(input.requirements ? { requirements: input.requirements } : {}),
@@ -590,7 +621,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
             summary: input.summary,
           }),
         );
-        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json(linkContext ?? ({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never))},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json(raceContext ?? ({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never))},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
         if (prepared) await stageFiles(tx, id, prepared.staged);
         if (input.coachingDecision)
           await tx`insert into agent_bridge.coaching_decisions(proposal_id,decision) values(${id},${tx.json(input.coachingDecision)})`;
@@ -657,9 +688,19 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         'Confirm the deletion of each injury in the proposal.',
         400,
       );
-      const { raceEffortCommands, links } = splitRaceEffortCommands(
+      const { raceEffortCommands, links, results } = splitRaceEffortCommands(
         storedProposalCommands(proposal),
       );
+      if (results.length) {
+        assert(
+          input.confirmedRaceResult &&
+            input.reviewedContextDigest &&
+            input.reviewedContextDigest === review.currentContextDigest,
+          'confirmation_required',
+          'Review and confirm the result and any suggestions before applying.',
+          409,
+        );
+      }
       if (links.length) {
         assert(
           input.reviewedContextDigest &&

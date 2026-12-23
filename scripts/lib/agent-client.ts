@@ -272,7 +272,15 @@ async function connect(
         console.log(
           'Use race-matches to inspect approved past races, permissions and decisions. Follow nextBatch with --batch N. Use each batch’s contextDigest for a separate raceLink.set proposal. On stale_context, read the batch again and rebuild the proposal.',
         );
-      if (planningScope(status.grant) || historicalScope(status.grant)?.raceMatching)
+      if (historicalScope(status.grant)?.raceHistory?.raceResults?.propose)
+        console.log(
+          'Use the selected race-history row’s result.contextDigest to propose one raceResult.patch. Confirm differences with the athlete first.',
+        );
+      if (
+        planningScope(status.grant) ||
+        historicalScope(status.grant)?.raceMatching ||
+        historicalScope(status.grant)?.raceHistory?.raceResults?.propose
+      )
         console.log(
           release
             ? `Read ${origin}/agent-setup/planning.md before proposing changes. Use --url ${origin} for every command.`

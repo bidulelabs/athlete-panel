@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { signIn, ownerCommand } from './race-helpers';
@@ -133,7 +135,8 @@ for (const theme of ['light', 'dark']) {
       );
       await page.getByText('Open race history', { exact: true }).click();
       await page.getByRole('button', { name: 'Retry', exact: true }).click();
-      await expect(page.getByRole('button', { name: title })).toBeVisible();
+      // Other tests can populate several pages of more recent results.
+      await expect(page.locator('article.rh-row').first()).toBeVisible();
       if (info.project.name === 'mobile')
         await page
           .locator('summary')
@@ -145,6 +148,7 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Apply filters' }).press('Enter');
       const row = page.locator('article.rh-row');
       await expect(row).toHaveCount(1);
+      await expect(row.getByRole('button', { name: title })).toBeVisible();
       await expect(row).toContainText('No result');
       await row.getByRole('button', { name: 'Link activity' }).click();
       const chooser = page.getByRole('dialog', { name: 'Find matching activities' });
@@ -166,8 +170,10 @@ for (const theme of ['light', 'dark']) {
       await period.click();
       await expect(page.getByRole('region', { name: 'Period totals' })).toBeVisible();
       await period.click();
-      const review = row.getByRole('button', { name: 'Add review' });
+      const review = row.getByRole('button', { name: 'Record result' });
       await review.press('Enter');
+      await expect(page.getByRole('dialog', { name: 'Record result' })).toBeVisible();
+      await page.keyboard.press('Escape');
       await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
         'aria-selected',
         'true',
@@ -195,69 +201,119 @@ for (const theme of ['light', 'dark']) {
     },
   );
 }
-test('owner opts in and standalone agent reads only the selected race', async ({
-  page,
-  baseURL,
-}) => {
-  await signIn(page, 'light');
-  const id = randomUUID(),
-    title = 'Bridge Run ' + id.slice(0, 6);
-  await ownerCommand(page, baseURL!, {
-    action: 'event.create',
-    values: { id, date: '2024-07-14', title, kind: 'race' },
-  });
-  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-  try {
-    await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-  } finally {
-    await sql.end();
-  }
-  const agent = await standaloneAgent(baseURL!);
-  const pairing = agent.invoke('connect', '--no-open', '--label', 'Race history browser');
-  let connected = false;
-  try {
-    await expect.poll(pairing.output).toContain('Approval code:');
-    await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    const read = page.getByRole('checkbox', { name: 'Read race history', exact: true });
-    await expect(read).not.toBeChecked();
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await read.check();
-    for (const label of [
-      'Recorded activities',
-      'Health measurements',
-      'Plans, workouts and completion',
-      'Current profile, goals, events and injuries',
-    ])
-      await page.getByRole('checkbox', { name: label, exact: true }).uncheck();
-    await page.getByLabel('First race date').fill('2024-01-01');
-    await page.getByLabel('Last race date').fill('2024-12-31');
-    await page.getByRole('checkbox', { name: /All races in these dates/ }).uncheck();
-    await page
-      .getByRole('group', { name: 'Race history', exact: true })
-      .getByRole('checkbox', { name: title })
-      .check();
-    await page.getByRole('checkbox', { name: /Read result metrics/ }).check();
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
-    expect(await pairing.done).toBe(0);
-    connected = true;
-    await expect(page.locator('.permission-receipt')).toContainText(title);
-    expect(pairing.output()).toContain('race-history');
-    const results = JSON.parse(await agent.success('race-history'));
-    expect(results.access).toEqual({
-      raceHistory: true,
-      raceResults: true,
-      activities: false,
-      manual: false,
-    });
-    expect(results.rows.map((r: { id: string }) => r.id)).toEqual([id]);
-    await page.goto(results.ownerPath);
-    await expect(page.locator('article.rh-row')).toHaveCount(1);
-    await expect(page.locator('article.rh-row')).toContainText(title);
-  } finally {
-    if (connected) await agent.success('disconnect');
-    else pairing.child.kill();
-    await agent.dispose();
-  }
-});
+for (const drafts of [false, true])
+  test(
+    drafts
+      ? 'owner reviews and applies a scoped race result from the standalone agent'
+      : 'owner opts in and standalone agent reads only the selected race',
+    async ({ page, baseURL }) => {
+      await signIn(page, drafts ? 'dark' : 'light');
+      const id = randomUUID(),
+        title = 'Bridge Run ' + id.slice(0, 6);
+      await ownerCommand(page, baseURL!, {
+        action: 'event.create',
+        values: { id, date: '2024-07-14', title, kind: 'race' },
+      });
+      const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
+      try {
+        await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
+      } finally {
+        await sql.end();
+      }
+      const agent = await standaloneAgent(baseURL!);
+      const pairing = agent.invoke('connect', '--no-open', '--label', 'Race history browser');
+      let connected = false;
+      try {
+        await expect.poll(pairing.output).toContain('Approval code:');
+        await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
+        await page.getByText('Customize permissions', { exact: true }).click();
+        await page.getByText('Shared data', { exact: true }).click();
+        const read = page.getByRole('checkbox', { name: 'Read race history', exact: true });
+        await expect(read).toBeChecked();
+        await page.getByRole('radio', { name: /^Analyse/ }).check();
+        await expect(read).not.toBeChecked();
+        await read.check();
+        for (const label of [
+          'Recorded activities',
+          'Health measurements',
+          'Plans, workouts and completion',
+          'Current profile, goals, events and injuries',
+        ])
+          await page.getByRole('checkbox', { name: label, exact: true }).uncheck();
+        await page.getByLabel('First race date').fill('2024-01-01');
+        await page.getByLabel('Last race date').fill('2024-12-31');
+        await page.getByRole('checkbox', { name: /All races in these dates/ }).uncheck();
+        await page
+          .getByRole('group', { name: 'Race history', exact: true })
+          .getByRole('checkbox', { name: title })
+          .check();
+        await page.getByRole('checkbox', { name: /Read result metrics/ }).check();
+        if (drafts) {
+          await page.getByRole('checkbox', { name: /Share official results/ }).check();
+          const propose = page.getByRole('checkbox', { name: /Allow result proposals/ });
+          await expect(propose).not.toBeChecked();
+          await propose.check();
+          await page.getByRole('checkbox', { name: 'Allow suggested lessons' }).check();
+        }
+        await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+        expect(await pairing.done).toBe(0);
+        connected = true;
+        await expect(page.locator('.permission-receipt')).toContainText(title);
+        expect(pairing.output()).toContain('race-history');
+        const results = JSON.parse(await agent.success('race-history'));
+        expect(results.access).toEqual({
+          raceHistory: true,
+          raceResults: true,
+          ...(drafts && { structured: true }),
+          activities: false,
+          manual: false,
+        });
+        expect(results.rows.map((r: { id: string }) => r.id)).toEqual([id]);
+        if (drafts) {
+          expect(results.proposals).toMatchObject({ results: true, lessons: true });
+          const summary = 'Record the reported finish for ' + title;
+          await writeFile(
+            join(agent.home, 'result.json'),
+            JSON.stringify({
+              summary,
+              idempotencyKey: randomUUID(),
+              contextDigest: results.rows[0].result.contextDigest,
+              commands: [
+                {
+                  action: 'raceResult.patch',
+                  raceId: id,
+                  source: 'owner',
+                  values: { outcome: 'finished', officialSeconds: 93787 },
+                  suggestedLessons: [{ kind: 'repeat', text: 'Keep the opening pace steady.' }],
+                },
+              ],
+            }),
+          );
+          await agent.success('propose', '--check', '--file', 'result.json');
+          await agent.success('propose', '--file', 'result.json');
+          await page.goto('/agent');
+          await page
+            .locator('.proposal-row')
+            .filter({ hasText: summary })
+            .getByRole('button', { name: /^Review / })
+            .click();
+          const modal = page.getByRole('dialog', { name: 'Review proposed changes' });
+          await expect(modal).toContainText('26:03:07');
+          await expect(modal).toContainText('Assistant suggestion');
+          const apply = modal.getByRole('button', { name: /^Apply all/ });
+          await expect(apply).toBeDisabled();
+          await modal.getByRole('checkbox', { name: /I confirm the official facts/ }).check();
+          await apply.click();
+          await expect(modal).toHaveCount(0);
+        }
+        await page.goto(results.ownerPath);
+        if (drafts) await expect(page.locator('article.rh-row')).toContainText('26:03:07');
+        await expect(page.locator('article.rh-row')).toHaveCount(1);
+        await expect(page.locator('article.rh-row')).toContainText(title);
+      } finally {
+        if (connected) await agent.success('disconnect');
+        else pairing.child.kill();
+        await agent.dispose();
+      }
+    },
+  );

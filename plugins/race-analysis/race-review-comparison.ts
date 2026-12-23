@@ -1,4 +1,5 @@
 import type { Activity, RaceReview } from '@athlete-panel/contracts';
+import { snapshotTiming } from '../training/public/shared';
 import { cutoffToSeconds, secondsAfterMidnight } from './race-day';
 import {
   instantAtLocalTime,
@@ -176,6 +177,11 @@ export function reviewComparison(review: RaceReview, raceDayActivities: readonly
 
   return {
     timezone,
+    snapshot: snapshotTiming(review),
+    officialDifference:
+      review.officialSeconds != null && watch?.durationSeconds != null
+        ? watch.durationSeconds - review.officialSeconds
+        : null,
     stations,
     finish: {
       reached: outcome === null || outcome === 'finished',

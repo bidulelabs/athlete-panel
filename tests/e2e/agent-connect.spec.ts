@@ -480,6 +480,36 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await customize.click();
     const shared = page.getByText('Shared data', { exact: true });
     await shared.click();
+    const raceHistory = page.getByRole('group', { name: 'Race history', exact: true });
+    const readHistory = raceHistory.getByRole('checkbox', { name: 'Read race history' });
+    const metrics = raceHistory.getByRole('checkbox', { name: /Read result metrics/ });
+    const structured = raceHistory.getByRole('checkbox', { name: /Share official results/ });
+    const drafts = raceHistory.getByRole('checkbox', { name: /Allow result proposals/ });
+    const lessons = raceHistory.getByRole('checkbox', { name: 'Allow suggested lessons' });
+    const firstRaceDate = today.slice(0, 4) + '-01-01';
+    const resultPermissions = 'Result proposals allowed. Lesson suggestions allowed.';
+    for (const control of [readHistory, metrics, structured, drafts, lessons])
+      await expect(control).toBeChecked();
+    await expect(raceHistory.getByLabel('First race date')).toHaveValue(firstRaceDate);
+    await expect(raceHistory.getByLabel('Last race date')).toHaveValue(today);
+    await expect(summary).toContainText(resultPermissions);
+    await raceHistory.screenshot({
+      path: `.runtime/browser/agent-race-defaults-${info.project.name}.png`,
+      animations: 'disabled',
+      scale: 'css',
+    });
+    await lessons.uncheck();
+    await expect(summary).toContainText('Customized');
+    await expect(summary).not.toContainText('Lesson suggestions allowed.');
+    await expect(drafts).toBeChecked();
+    await structured.uncheck();
+    await expect(drafts).toHaveCount(0);
+    await expect(lessons).toHaveCount(0);
+    await expect(summary).not.toContainText('Result proposals allowed.');
+    await readHistory.uncheck();
+    await expect(summary).not.toContainText('Race history ·');
+    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+    await expect(lessons).toBeChecked();
     const matching = page.getByRole('group', { name: 'Match past races' });
     const allPast = matching.getByRole('checkbox', { name: /All past races/ });
     const links = matching.getByRole('checkbox', { name: /Allow link/ });
@@ -495,7 +525,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Past race matching for');
     await page.getByRole('radio', { name: /^Plan/ }).check();
     await expect(allPast).not.toBeChecked();
+    await expect(readHistory).not.toBeChecked();
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
+    await expect(lessons).toBeChecked();
     await expect(routes).toBeChecked();
     await page.getByRole('checkbox', { name: 'Recorded activities', exact: true }).uncheck();
     await expect(matching).toHaveCount(0);
@@ -560,6 +592,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.locator('.permission-receipt')).toContainText(
       'Past race matching for all past races in shared history',
     );
+    await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
     expect(await process.done).toBe(0);
     expect(process.output()).toContain('Connected. Your credential was saved privately.');
     const saved = JSON.parse(await readFile(config, 'utf8'));
@@ -576,6 +609,14 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ]);
     expect(await context.done).toBe(0);
     const exported = JSON.parse(await readFile(join(directory, 'context.json'), 'utf8'));
+    expect(exported.capabilities.raceHistory).toEqual({
+      from: firstRaceDate,
+      to: today,
+      raceIds: 'all',
+      read: true,
+      raceResults: { read: true, structured: true, propose: true },
+      raceLessons: { propose: true },
+    });
     expect(exported.capabilities.raceMatching).toMatchObject({
       read: true,
       propose: true,

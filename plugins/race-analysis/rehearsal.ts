@@ -1,4 +1,4 @@
-import { addDays } from '@athlete-panel/ui';
+import { addDays } from '@athlete-panel/ui/calendar-dates';
 import type { NutritionProduct, RacePlan, Rehearsal, Workout } from '@athlete-panel/contracts';
 import { intakesBy } from './carry';
 

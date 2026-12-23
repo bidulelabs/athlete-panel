@@ -60,7 +60,7 @@ for (const theme of ['light', 'dark']) {
       await expect(watch).toHaveValue('');
       await change(/24(?:\.0+)?\s*km/);
       await expect(watch).toHaveValue(second);
-      await page.getByRole('button', { name: 'Record result only' }).click();
+      await page.getByRole('button', { name: 'Start the review' }).click();
       await expect(page.getByRole('button', { name: 'Edit result' })).toBeVisible();
       await change(/12(?:\.0+)?\s*km/);
       await expect(page.getByText(/current race recording differs/)).toBeVisible();

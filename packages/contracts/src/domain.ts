@@ -5,6 +5,7 @@ import {
   type RaceLink,
 } from './race-matching';
 import { z } from 'zod';
+import { raceReviewOutcomes, resultFields, raceResultCommandSchema } from './race-results';
 import { raceEditionSchema, raceHistoryGrantSchema } from './race-history';
 import {
   equipmentPreferencesSchema,
@@ -1208,13 +1209,11 @@ const raceReviewPlannedSchema = z
   })
   .strict()
   .nullable();
-export const raceReviewOutcomes = [
-  'finished',
-  'stoppedAtStation',
-  'missedCutoff',
-  'didNotStart',
-] as const;
+
 const raceReviewFields = {
+  ...z.object(resultFields).partial().shape,
+  perceivedEffort: z.number().int().min(0).max(10).nullable().optional(),
+  satisfaction: z.number().int().min(0).max(10).nullable().optional(),
   activity: z
     .object({
       id: idSchema,
@@ -1264,9 +1263,8 @@ const raceReviewFields = {
     )
     .max(raceReviewLessonLimit),
 };
-export const emptyRaceReviewFields: {
-  [Field in keyof typeof raceReviewFields]: z.infer<(typeof raceReviewFields)[Field]>;
-} = {
+const reviewValuesSchema = z.object(raceReviewFields);
+export const emptyRaceReviewFields: z.infer<typeof reviewValuesSchema> = {
   activity: null,
   outcome: null,
   outcomeStationId: null,
@@ -2039,6 +2037,7 @@ export const submissionCommandList = z
       ...agentCommandSchema.options,
       ...raceEffortCommandSchema.options,
       raceLinkCommandSchema,
+      raceResultCommandSchema,
     ]),
   )
   .max(
@@ -2052,6 +2051,7 @@ export const storedAgentProposalCommandsSchema = z
       ...storedAgentCommandSchema.options,
       ...raceEffortCommandSchema.options,
       raceLinkCommandSchema,
+      raceResultCommandSchema,
     ]),
   )
   .min(1)
@@ -2059,8 +2059,7 @@ export const storedAgentProposalCommandsSchema = z
 export const raceReviewCreateCommandSchema = z
   .object({
     action: z.literal('raceReview.create'),
-    values: z
-      .object(raceReviewFields)
+    values: reviewValuesSchema
       .partial()
       .extend({ ...createId, ...raceReviewIdentityFields })
       .strict(),
@@ -2183,7 +2182,7 @@ export const commandSchema = z.discriminatedUnion('action', [
     .object({
       action: z.literal('raceReview.update'),
       ...existing,
-      values: nonemptyPatch(z.object(raceReviewFields).strict()),
+      values: nonemptyPatch(reviewValuesSchema.strict()),
     })
     .strict(),
   z.object({ action: z.literal('raceReview.delete'), ...existing }).strict(),
@@ -2580,7 +2579,7 @@ export function describeRaceHistory(
   categories: HistoryScope['categories'],
   raceTitles: Readonly<Record<string, string>>,
 ) {
-  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. No changes through this read.`;
+  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'No changes through this read.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
 }
 export function describeAgentAccess(
   scope: GrantScope,
@@ -2661,9 +2660,11 @@ export function describeAgentAccess(
             : []),
           `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)' : 'not shared, and none can be proposed'}.`,
         ]
-      : history?.raceMatching?.propose
-        ? ['Only race recording proposals are permitted.']
-        : ['Proposal submission is not permitted.']),
+      : history?.raceHistory?.raceResults?.propose
+        ? ['Result drafts require your confirmation of the official facts before you apply them.']
+        : history?.raceMatching?.propose
+          ? ['Only race recording proposals are permitted.']
+          : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',
   ];
 }

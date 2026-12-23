@@ -184,3 +184,77 @@ it('shares no review with an assistant and refuses its proposal to write one', a
   ).rejects.toThrow('No matching discriminator');
   expect(await connection()`select id from host.proposals`).toHaveLength(0);
 });
+
+it('saves a manual ultra and accepts explicit clearing when changing to a stationless DNF', async () => {
+  await raceWithoutPlan();
+  await run({
+    action: 'raceReview.create',
+    values: {
+      eventId: raceId,
+      raceDate,
+      planned: null,
+      outcome: 'finished',
+      officialSeconds: 93787,
+      overallRank: 54,
+      overallFieldSize: 310,
+      categoryRank: 4,
+      categoryFieldSize: 5,
+      resultsUrl: 'https://example.test/finish',
+      perceivedEffort: 0,
+      satisfaction: 0,
+    },
+  });
+  const current = async () =>
+    (await loadWorkspace()).raceReviews.find((r) => r.eventId === raceId)!;
+  const saved = await current();
+  expect(saved).toMatchObject({
+    officialSeconds: 93787,
+    satisfaction: 0,
+    planned: null,
+    activity: null,
+  });
+  const update = {
+    action: 'raceReview.update' as const,
+    id: saved.id,
+    expectedRevision: saved.revision,
+  };
+  for (const values of [
+    { overallRank: 0 },
+    { overallFieldSize: 50 },
+    { categoryRank: 6 },
+    { officialSeconds: 1.2 },
+    { resultsUrl: 'javascript:void(0)' },
+    { outcome: 'didNotFinish' as const },
+  ]) {
+    await expect(run({ ...update, values })).rejects.toThrow();
+  }
+  const clear = {
+    officialSeconds: null,
+    overallRank: null,
+    overallFieldSize: null,
+    categoryRank: null,
+    categoryFieldSize: null,
+  };
+  await expect(
+    run({
+      ...update,
+      values: { ...clear, outcome: 'didNotStart', finishedAt: { dayOffset: 0, time: '11:00' } },
+    }),
+  ).rejects.toThrow();
+  await expect(
+    run({ ...update, values: { ...clear, outcome: 'didNotStart', startedAt: '10:00' } }),
+  ).rejects.toThrow();
+  await run({
+    ...update,
+    values: { ...clear, outcome: 'didNotFinish', partialDistanceMeters: 5130 },
+  });
+  expect(await current()).toMatchObject({
+    outcome: 'didNotFinish',
+    officialSeconds: null,
+    partialDistanceMeters: 5130,
+    perceivedEffort: 0,
+  });
+  await expect(run({ ...update, values: { explanation: 'stale' } })).rejects.toMatchObject({
+    code: 'STALE_REVISION',
+  });
+});

@@ -9,14 +9,17 @@ import {
   type Activity,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
+import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadProfile } from '../../instance/services';
+
 import { raceHistoryFacts } from '../training/public/server';
 import {
   formatDateInTimeZone,
   todayInTimeZone,
   reviewedRaceSeconds,
   raceStatus,
+  resultSummary,
 } from '../training/public/shared';
 import { visibleRaceActivities } from '../activity-records/public/server';
 
@@ -73,17 +76,53 @@ export function projectRaces(
         : null;
     const source = manual ?? watch ?? snapshot;
     const measured = status === 'dns' ? null : source;
-    const distanceMeters = measured?.distanceMeters ?? null;
+    const result = access.structured ? resultSummary(review) : undefined;
+    const distanceMeters = measured?.distanceMeters ?? result?.partialDistanceMeters ?? null;
     const ascentMeters = measured
       ? (('elevationMeters' in measured
           ? measured.elevationMeters
           : measured.elevationGainMeters) ?? null)
       : null;
     const elapsed = access.raceResults ? reviewedRaceSeconds(review) : null;
-    const timeSeconds = elapsed ?? measured?.durationSeconds ?? null;
+    const timeSeconds = result?.officialSeconds ?? elapsed ?? measured?.durationSeconds ?? null;
     const timeSource =
-      timeSeconds === null ? null : elapsed !== null ? 'owner' : manual ? 'manual' : 'watch';
+      timeSeconds === null
+        ? null
+        : result?.officialSeconds != null
+          ? 'official'
+          : elapsed !== null
+            ? 'owner'
+            : manual
+              ? 'manual'
+              : 'watch';
+    const recorded = status === 'dns' ? null : (watch ?? snapshot);
+    const pace =
+      measured?.durationSeconds != null && measured.distanceMeters
+        ? (measured.durationSeconds * 1000) / measured.distanceMeters
+        : null;
     return {
+      ...(result && {
+        result: {
+          ...result,
+          ...(recorded && {
+            watch: {
+              startedAt: recorded.startedAt,
+              durationSeconds: recorded.durationSeconds,
+              distanceMeters: recorded.distanceMeters,
+              ascentMeters,
+              paceSecondsPerKm: pace,
+              averageHeartRate:
+                'averageHeartRateBpm' in recorded
+                  ? recorded.averageHeartRateBpm
+                  : recorded.averageHeartRate,
+              differenceSeconds:
+                recorded.durationSeconds != null && result.officialSeconds != null
+                  ? recorded.durationSeconds - result.officialSeconds
+                  : null,
+            },
+          }),
+        },
+      }),
       id,
       title,
       date,
@@ -98,10 +137,7 @@ export function projectRaces(
       ascentMeters,
       timeSeconds,
       timeSource,
-      paceSecondsPerKm:
-        timeSource !== 'owner' && timeSeconds !== null && distanceMeters
-          ? (timeSeconds * 1000) / distanceMeters
-          : null,
+      paceSecondsPerKm: timeSource === 'owner' ? null : pace,
       edition: access.raceResults ? (event.raceEdition ?? null) : null,
       best: false,
       comparable: false,
@@ -156,7 +192,11 @@ function compareEditions(rows: RaceHistoryRow[], access: Access) {
           r.timeSeconds,
       );
       row.comparable =
-        new Set(comparable.map((r) => (r.timeSource === 'owner' ? r.id : r.activityId))).size > 1;
+        new Set(
+          comparable.map((r) =>
+            r.timeSource === 'owner' || r.timeSource === 'official' ? r.id : r.activityId,
+          ),
+        ).size > 1;
       row.best = row.comparable && comparable.every((r) => r.timeSeconds! >= row.timeSeconds!);
       row.comparison = row.comparable
         ? 'Same series, course, distance and time source'
@@ -204,8 +244,10 @@ function sumRecordings(
   const values = new Map<string, number>();
   for (const row of rows) {
     const value = row[field];
-    if (row.activityId && row.status !== 'dns' && value !== null && !values.has(row.activityId))
-      values.set(row.activityId, value);
+    const key =
+      row.activityId ??
+      (field === 'distanceMeters' && row.result?.partialDistanceMeters != null ? row.id : null);
+    if (key && row.status !== 'dns' && value !== null && !values.has(key)) values.set(key, value);
   }
   return sum([...values.values()]);
 }
@@ -268,7 +310,12 @@ export function raceHistoryPage(rows: RaceHistoryRow[], query: RaceHistoryQuery,
   });
 }
 
-export async function readRaceHistory(tx: Transaction, body: unknown, history?: HistoryScope) {
+export async function readRaceHistory(
+  tx: Transaction,
+  body: unknown,
+  history?: HistoryScope,
+  grantId?: string,
+) {
   const q = raceHistoryQuerySchema.parse(body);
   const grant = history?.raceHistory;
   assert(!history || grant?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
@@ -287,11 +334,21 @@ export async function readRaceHistory(tx: Transaction, body: unknown, history?: 
   const activities = !q.hideActivities && (!history || history.categories.includes('activities'));
   const access: Access = {
     raceHistory: true,
+    ...(!q.hideResults &&
+      !q.hideStructured &&
+      (!history || grant?.raceResults?.structured) && { structured: true }),
     raceResults: !q.hideResults && (!history || !!grant?.raceResults),
     activities,
     manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
   };
-  const facts = await raceHistoryFacts(tx, from, to, ids, access.manual);
+  const facts = await raceHistoryFacts(
+    tx,
+    from,
+    to,
+    ids,
+    access.manual,
+    !!grant?.raceResults?.propose,
+  );
   const linked = new Map(facts.links.map((l) => [l.eventId, l]));
   const recorded = activities
     ? await visibleRaceActivities(tx, [
@@ -308,6 +365,7 @@ export async function readRaceHistory(tx: Transaction, body: unknown, history?: 
     ...q,
     year,
     raceIds: ids,
+    hideStructured: !access.structured || undefined,
     hideResults: !access.raceResults || undefined,
     hideActivities: !activities || undefined,
     hideManual: !access.manual || undefined,
@@ -321,8 +379,36 @@ export async function readRaceHistory(tx: Transaction, body: unknown, history?: 
             .filter((r) => matching.raceIds === 'all' || matching.raceIds.includes(r.id))
             .map((r) => r.id)
         : [],
-      results: false,
+      results: !!(access.structured && grant.raceResults?.propose),
+      ...(access.structured && grant.raceLessons?.propose && { lessons: true }),
     };
+    if (result.proposals.results && grantId) {
+      // Only a scoped race and its recording can supply the baseline for this proposal.
+      const courseRevisions = new Map(
+        (
+          await tx<{ race_id: string; revision: number }[]>`
+        select race_id,revision from race_analysis.courses where race_id=any(${result.rows.map((row) => row.id)}::uuid[])`
+        ).map((course) => [course.race_id, course.revision]),
+      );
+      for (const row of result.rows) {
+        const review = facts.reviews.find((r) => r.eventId === row.id);
+        if (!row.result || (review && review.raceDate !== row.date)) continue;
+        row.result.contextDigest = digest(
+          canonical({
+            grantId,
+            race: row.id,
+            date: row.date,
+            event: facts.events.find((e) => e.id === row.id)?.revision,
+            review: review && [review.id, review.revision],
+            link: access.activities ? linked.get(row.id)?.revision : undefined,
+            course: !review ? (courseRevisions.get(row.id) ?? 0) : undefined,
+            plan: !review ? facts.planRevisions?.get(row.id) : undefined,
+            recording: recorded.find((a) => a.id === row.activityId)?.revision,
+            facts: row.result,
+          }),
+        );
+      }
+    }
     const visible = new Set(facts.events.map((e) => e.id));
     result.ownerPath = raceHistoryPath({
       ...query,

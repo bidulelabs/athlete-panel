@@ -312,7 +312,7 @@ for (const theme of ['light', 'dark']) {
 
     const planlessRaceId = await pastRace(page, baseURL!);
     await openReview(page, planlessRaceId);
-    await page.getByRole('button', { name: 'Record result only' }).click();
+    await page.getByRole('button', { name: 'Start the review' }).click();
     await expect(page.getByText('This review has no plan to compare with.')).toBeVisible();
     await expect(page.getByLabel('Race result', { exact: true })).not.toContainText('Watch time');
     expect((await savedReviews(page, planlessRaceId))[0]).toMatchObject({
@@ -666,7 +666,7 @@ test('says the Garmin import failed only for a window that covers the race day',
   const raceId = await pastRace(page, baseURL!);
   await serveFailedImports(page, [{ from: '2026-01-09', to: '2026-01-11' }]);
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await expect(page.getByText('The Garmin import failed for 10 Jan')).toBeVisible();
   await expect(page.getByText('No watch activity on 10 Jan')).toHaveCount(0);
   await expect(page.getByText('Your change was saved')).toHaveCount(0);
@@ -689,7 +689,7 @@ test('a missing Garmin plugin is no failed import, a failing coverage read is a 
     route.fulfill({ status: 404, json: { code: 'plugin_disabled' } }),
   );
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await expect(page.getByText('No watch activity on 10 Jan')).toBeVisible();
   await expect(page.getByText('The activities of race day could not be loaded')).toHaveCount(0);
 
@@ -712,7 +712,7 @@ test('keeps the activities of race day when only the Garmin coverage read fails'
   await serveRaceDay(page);
   const raceId = await pastRace(page, baseURL!);
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await expect(page.getByText('No activity linked')).toBeVisible();
 
   await page.route('**/api/plugins/garmin/coverage', (route) =>
@@ -735,7 +735,7 @@ test('shows a failed Garmin import for the race day even when another activity w
   const raceId = await pastRace(page, baseURL!);
   await serveFailedImports(page, [{ from: '2026-01-09', to: '2026-01-11' }]);
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await expect(page.getByText('The Garmin import failed for 10 Jan')).toBeVisible();
   await expect(page.getByText('No activity linked')).toBeVisible();
 
@@ -773,7 +773,7 @@ test('tells no activity linked from no activity on the day', async ({ page, base
   const server = await serveRaceDay(page);
   const raceId = await pastRace(page, baseURL!);
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await expect(page.getByText('No activity linked')).toBeVisible();
   await expect(
     page.getByText('An activity was recorded on 10 Jan, and none is linked.'),
@@ -795,7 +795,7 @@ test('Link an activity names its window and chooses the only activity of the day
   const server = await serveRaceDay(page);
   const raceId = await pastRace(page, baseURL!);
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   const watchChoice = page.getByRole('dialog').locator('select[name="activity"]');
 
   await page.getByRole('button', { name: 'Edit result', exact: true }).click();
@@ -836,7 +836,7 @@ test('Use the watch times fills the start and the finish of the chosen activity'
   const server = await serveRaceDay(page);
   const raceId = await pastRace(page, baseURL!);
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await page.getByRole('button', { name: 'Edit result', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit result', exact: true });
   const watchTimes = dialog.getByRole('button', { name: 'Use the watch times' });
@@ -883,7 +883,7 @@ test('"Use the watch times" keeps the finish you typed when the activity has no 
   server.durationSeconds = null;
   const raceId = await pastRace(page, baseURL!);
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await page.getByRole('button', { name: 'Edit result', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit result', exact: true });
   await dialog.getByRole('radio', { name: 'Finished' }).check();
@@ -913,7 +913,7 @@ test('says a missed cutoff is unknown when the station has none, and offers stat
   await serveRaceDay(page);
   const planlessRaceId = await pastRace(page, baseURL!);
   await openReview(page, planlessRaceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await expect(page.getByText('This review has no plan to compare with.')).toBeVisible();
   const [planless] = await savedReviews(page, planlessRaceId);
   await ownerCommand(page, baseURL!, {
@@ -984,7 +984,7 @@ test('a review without a plan shows the watch time on its own while the total st
   const raceId = await pastRace(page, baseURL!);
   await openReview(page, raceId);
   await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   const facts = page.getByLabel('Race result', { exact: true });
   await expect(facts).toContainText('Watch time');
   await expect(facts).toContainText('6h 52m');
@@ -1146,7 +1146,7 @@ for (const theme of ['light', 'dark']) {
     await signIn(page, theme);
     const raceId = await pastRace(page, baseURL!);
     await openReview(page, raceId);
-    await page.getByRole('button', { name: 'Record result only' }).click();
+    await page.getByRole('button', { name: 'Start the review' }).click();
     await expect(page.getByRole('heading', { name: 'Lessons for the next race' })).toBeVisible();
     await expect(page.getByText('No lesson yet.')).toBeVisible();
 
@@ -1208,7 +1208,7 @@ test('the lessons work by keyboard on a 320 px screen without overflow', async (
   const raceId = await pastRace(page, baseURL!);
   await page.setViewportSize({ width: 320, height: 700 });
   await openReview(page, raceId);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await page.getByRole('button', { name: 'Add lesson' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Kind')).toBeFocused();
@@ -1224,6 +1224,40 @@ test('the lessons work by keyboard on a 320 px screen without overflow', async (
   expect((await savedReviews(page, raceId))[0].lessons).toHaveLength(1);
 });
 
+test('switching outcomes preserves draft clocks and allows explicitly clearing them for a DNF', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const id = await pastRace(page, baseURL!);
+  await page.goto('/races?race=' + id);
+  await page.getByRole('button', { name: 'Record result', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Record result' });
+  const finish = dialog.getByLabel('Finish time', { exact: true });
+  const save = dialog.getByRole('button', { name: 'Save result' });
+  await dialog.getByRole('radio', { name: 'Finished', exact: true }).check();
+  await dialog.getByText('Watch and race clocks').click();
+  await finish.fill('09:32');
+  await dialog.getByRole('radio', { name: 'Did not start' }).check();
+  await save.click();
+  await expect(finish).toBeFocused();
+  await expect(finish).toHaveValue('09:32');
+  await expect(dialog.getByRole('alert')).toContainText('Clear the finish clock');
+  await finish.fill('');
+  await dialog.getByRole('radio', { name: /Did not finish/ }).check();
+  await dialog.getByLabel(/Partial distance/).fill('3.75');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel('Race result', { exact: true })).toContainText('Did not finish');
+  expect((await savedReviews(page, id))[0]).toMatchObject({
+    outcome: 'didNotFinish',
+    partialDistanceMeters: 3750,
+    finishedAt: null,
+    planned: null,
+  });
+});
+
 test('result-only review shows entered times without a fictional comparison', async ({
   page,
   baseURL,
@@ -1233,7 +1267,7 @@ test('result-only review shows entered times without a fictional comparison', as
   server.pendingProposals = 1;
   const id = await pastRace(page, baseURL!);
   await openReview(page, id);
-  await page.getByRole('button', { name: 'Record result only' }).click();
+  await page.getByRole('button', { name: 'Start the review' }).click();
   await page.getByRole('button', { name: 'Edit result' }).click();
   await page.getByRole('radio', { name: 'Did not start' }).check();
   await page.getByRole('button', { name: 'Save result' }).click();
@@ -1252,3 +1286,70 @@ test('result-only review shows entered times without a fictional comparison', as
   await expect(page.getByText('An assistant proposal is waiting')).toBeVisible();
   await expect(page.getByText(/frozen copy of the plan/)).toHaveCount(0);
 });
+
+for (const theme of ['light', 'dark']) {
+  test(
+    'quick race result · ' + theme + ' · validation, retry, watch clocks and history',
+    async ({ page, baseURL }, info) => {
+      await signIn(page, theme);
+      const id = await pastRace(page, baseURL!);
+      const server = await serveRaceDay(page);
+      server.durationSeconds = 6252;
+      await page.goto('/races?history=1&year=all&raceIds=' + id);
+      await page.getByRole('button', { name: 'Record result', exact: true }).press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'Record result' });
+      await dialog.getByRole('radio', { name: 'Finished', exact: true }).check();
+      await dialog.getByLabel('Official time', { exact: true }).fill('1:42:08');
+      await dialog.getByText('Placing and field sizes').click();
+      await dialog.getByLabel('Overall place').fill('54');
+      await dialog.getByLabel('Overall field size').fill('50');
+      const save = dialog.getByRole('button', { name: 'Save result' });
+      await save.click();
+      await expect(dialog.getByRole('alert')).toContainText('field size');
+      await dialog.getByLabel('Overall field size').fill('310');
+      await expect
+        .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+      await page.screenshot({
+        path: '.runtime/browser/result-' + info.project.name + '-' + theme + '.png',
+        scale: 'css',
+      });
+      await dialog.getByText('Results link, effort and lessons').click();
+      await dialog.getByLabel('Satisfaction').fill('0');
+      await dialog.getByLabel('Repeat next time').fill('Even start');
+      await page.route(
+        '**/api/plugins/race-analysis/review-start',
+        (route) =>
+          route.fulfill({
+            status: 503,
+            json: { error: 'unavailable', message: 'Try saving again.' },
+          }),
+        { times: 1 },
+      );
+      await save.click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await expect(dialog.getByLabel('Official time', { exact: true })).toHaveValue('1:42:08');
+      await save.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByText('Even start', { exact: true })).toBeVisible();
+      await page.reload();
+      const facts = page.getByLabel('Race result', { exact: true });
+      await expect(facts).toContainText('1:42:08');
+      await expect(facts).toContainText('54 of 310');
+      await expect(facts).toContainText('0/10');
+      await page.getByRole('button', { name: 'Edit result', exact: true }).click();
+      const edit = page.getByRole('dialog');
+      await edit
+        .getByRole('combobox', { name: 'Watch activity', exact: true })
+        .selectOption(watchActivityId);
+      await edit.getByRole('button', { name: 'Use the watch times' }).click();
+      await expect(edit.getByLabel('Official time', { exact: true })).toHaveValue('1:42:08');
+      await edit.getByRole('button', { name: 'Save result' }).click();
+      await expect(facts).toContainText('1:44:12');
+      await expect(facts).toContainText('2:04 longer');
+      await page.goto('/races?history=1&year=all&raceIds=' + id);
+      await expect(page.locator('article.rh-row')).toContainText('1:42:08');
+      await expect(page.locator('article.rh-row')).toContainText('Official');
+    },
+  );
+}

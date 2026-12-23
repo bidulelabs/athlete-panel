@@ -37,6 +37,7 @@ export async function raceHistoryFacts(
   to: string,
   selection: readonly string[] | undefined,
   manual: boolean,
+  includePlans = false,
 ) {
   // Apply every restriction to the event version being read, including an empty selection.
   const rows = await tx<{ data: unknown }[]>`
@@ -61,5 +62,14 @@ export async function raceHistoryFacts(
   const workouts = (await trainingRepository.select('workout', { ids: workoutIds }, tx)).map((w) =>
     workoutSchema.parse(w),
   );
-  return { events, reviews, links, workouts };
+  const planRevisions = includePlans
+    ? new Map(
+        (
+          await tx<{ event: string; revision: number }[]>`
+    select data->>'eventId' as event,(data->>'revision')::int as revision from training.records
+    where not deleted and kind='racePlan' and data->>'eventId'=any(${ids}::text[])`
+        ).map((p) => [p.event, p.revision]),
+      )
+    : undefined;
+  return { events, reviews, links, workouts, ...(planRevisions && { planRevisions }) };
 }

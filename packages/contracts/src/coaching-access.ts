@@ -29,11 +29,12 @@ export function recommendedPermissions(
 ) {
   const planning = profile !== 'Analyse';
   const full = profile === 'Full coaching';
-  const matchRaces = full && !publicDemo && raceAnalysis;
+  const shareRaces = full && !publicDemo && raceAnalysis;
   return {
-    allPastRaces: matchRaces,
-    raceLinks: matchRaces,
-    recordedRoutes: matchRaces,
+    allPastRaces: shareRaces,
+    raceLinks: shareRaces,
+    recordedRoutes: shareRaces,
+    fullRaceHistory: shareRaces,
     performed: true,
     memory: full,
     remember: full,
@@ -69,6 +70,8 @@ export type AccessOptions = {
   categories: HistoryScope['categories'];
   weekStartsOn: 0 | 1;
   pastRaceIds?: string[];
+  // Omitted uses the preset. An explicit null opts out, including on Full coaching.
+  raceHistory?: HistoryScope['raceHistory'] | null;
   planning: Pick<PlanningScope, 'from' | 'to'>;
   today: string;
   injuries?: Range;
@@ -84,6 +87,10 @@ export type AccessOptions = {
     | 'allowNutritionChanges'
   >;
 };
+function raceHistoryStart(history: Pick<HistoryScope, 'from' | 'to'>) {
+  const january = history.to.slice(0, 4) + '-01-01';
+  return history.from && history.from > january ? history.from : january;
+}
 // Reading all history must not extend past injury edit permissions.
 function injuryStart(history: Pick<HistoryScope, 'from' | 'to'>) {
   return history.from ?? yearBeforeInclusive(history.to);
@@ -95,6 +102,16 @@ export function assistantAccess({
   categories,
   weekStartsOn,
   pastRaceIds = [],
+  raceHistory = history && r.fullRaceHistory
+    ? {
+        read: true,
+        from: raceHistoryStart(history),
+        to: history.to,
+        raceIds: 'all',
+        raceResults: { read: true, structured: true, propose: true },
+        raceLessons: { propose: true },
+      }
+    : null,
   planning,
   today,
   injuries,
@@ -137,6 +154,7 @@ export function assistantAccess({
     history: history
       ? {
           ...history,
+          ...(raceHistory ? { raceHistory } : {}),
           ...(raceMatching ? { raceMatching } : {}),
           weekStartsOn,
           categories,
@@ -201,12 +219,15 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   const h = historicalScope(scope),
     p = planningScope(scope);
   if (p?.logOnly) return 'Workout logging';
-  if (h?.raceHistory) return 'Customized';
   if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
-  if (!p) return h.raceMatching || h.includeFollowUp || h.includeNotes ? 'Customized' : 'Analyse';
+  if (!p)
+    return h.raceHistory || h.raceMatching || h.includeFollowUp || h.includeNotes
+      ? 'Customized'
+      : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';
   if (
+    !h.raceHistory &&
     !h.raceMatching &&
     !h.includeNotes &&
     !p.includeNotes &&
@@ -223,11 +244,22 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
     return 'Plan';
   const range = p.injuryManagement;
   const matching = h.raceMatching;
-  const fullMatching =
+  const raceHistory = h.raceHistory;
+  const fullRaceAccess =
     publicDemo || !raceAnalysis
-      ? !matching
-      : matching?.raceIds === 'all' && matching.propose && matching.importRoutes;
-  return fullMatching &&
+      ? !matching && !raceHistory
+      : matching?.raceIds === 'all' &&
+        matching.propose &&
+        matching.importRoutes &&
+        raceHistory?.raceIds === 'all' &&
+        raceHistory.from === raceHistoryStart(h) &&
+        raceHistory.to === h.to &&
+        raceHistory.read &&
+        raceHistory.raceResults?.read &&
+        raceHistory.raceResults.structured &&
+        raceHistory.raceResults.propose &&
+        raceHistory.raceLessons?.propose;
+  return fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&
     (publicDemo ? !p.workoutFiles : p.workoutFiles?.shared.length === 0) &&

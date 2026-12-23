@@ -11,6 +11,8 @@ import {
   useAction,
 } from '@athlete-panel/ui';
 import type { RaceReview } from '@athlete-panel/contracts';
+import { clockText } from './history-filters';
+import { watchDifferenceText } from './result-fields';
 import { clockTime, cutoffMarginText } from './presentation';
 import { outcomeLabels } from './race-review';
 import type { ReviewComparison } from './race-review-comparison';
@@ -489,7 +491,12 @@ export function ReviewComparisonView({
       {frozenOn && (
         <p className="race-hint">
           Compared with the plan as it was when you started this review ({frozenOn}). Editing the
-          plan now does not change it. Times in {comparison.timezone}.
+          plan now does not change it. Times in {comparison.timezone}.{' '}
+          {comparison.snapshot === 'beforeStart'
+            ? 'Pre-race snapshot.'
+            : comparison.snapshot === 'afterStart'
+              ? 'Snapshot saved after the start.'
+              : 'Snapshot timing relative to the start is unknown.'}
         </p>
       )}
       <Notices
@@ -515,6 +522,38 @@ export function ReviewComparisonView({
         >
           {review.outcome ? outcomeLabels[review.outcome] : 'Unknown'}
         </Fact>
+        {review.officialSeconds != null && (
+          <Fact label="Official time">{clockText(review.officialSeconds)}</Fact>
+        )}
+        {comparison.officialDifference != null && (
+          <Fact label="Watch vs official">
+            {watchDifferenceText(comparison.officialDifference)}
+          </Fact>
+        )}
+        {(review.overallRank != null || review.overallFieldSize != null) && (
+          <Fact label="Overall">
+            {review.overallRank ?? '—'} of {review.overallFieldSize ?? '—'}
+          </Fact>
+        )}
+        {(review.categoryRank != null || review.categoryFieldSize != null) && (
+          <Fact label="Category">
+            {review.categoryRank ?? '—'} of {review.categoryFieldSize ?? '—'}
+          </Fact>
+        )}
+        {review.partialDistanceMeters != null && (
+          <Fact label="Partial distance">{distance(review.partialDistanceMeters, units)}</Fact>
+        )}
+        {review.resultsUrl && (
+          <Fact label="Results">
+            <a href={review.resultsUrl} rel="noreferrer" target="_blank">
+              Official results
+            </a>
+          </Fact>
+        )}
+        {review.perceivedEffort != null && (
+          <Fact label="Perceived effort">{review.perceivedEffort}/10</Fact>
+        )}
+        {review.satisfaction != null && <Fact label="Satisfaction">{review.satisfaction}/10</Fact>}
         <Fact
           label="Finish"
           note={
@@ -554,7 +593,8 @@ export function ReviewComparisonView({
         </Fact>
         {review.activity?.durationSeconds != null && (
           <Fact label="Watch time" note="linked activity, recorded duration">
-            {duration(review.activity.durationSeconds)}
+            {clockText(review.activity.durationSeconds)}{' '}
+            <small>{duration(review.activity.durationSeconds)}</small>
           </Fact>
         )}
         {review.planned && (

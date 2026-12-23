@@ -35,6 +35,8 @@ node athlete-panel.mjs --url ORIGIN propose --check --file proposal.json
 node athlete-panel.mjs --url ORIGIN propose --file proposal.json
 ```
 
+For a [race overview](planning.md#race-overview), use `node athlete-panel.mjs --url ORIGIN race-overview <race-id>`. Read `raceOverview` for authorized facts, owner paths and proposal options. A missing section may be private. A separate fresh context and the owner's decision are required for changes.
+
 For [race history](planning.md#race-history), use `node athlete-panel.mjs --url ORIGIN race-history --file filters.json` with a `raceHistoryQuery`. The `raceHistoryResult` includes permitted totals, coverage and an owner path. Check independent read and result permissions. Searching never grants permission to propose changes.
 
 For [result drafts](planning.md#race-results), check the separate structured read and proposal permissions in `race-history`. Use the selected row's `result.contextDigest` with one `raceResult.patch`. Confirm discrepancies with the athlete. Lesson suggestions need their own permission. The owner decides in Agent workspace.

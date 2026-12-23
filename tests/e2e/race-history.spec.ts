@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
@@ -206,7 +206,7 @@ for (const drafts of [false, true])
     drafts
       ? 'owner reviews and applies a scoped race result from the standalone agent'
       : 'owner opts in and standalone agent reads only the selected race',
-    async ({ page, baseURL }) => {
+    async ({ page, baseURL }, info) => {
       await signIn(page, drafts ? 'dark' : 'light');
       const id = randomUUID(),
         title = 'Bridge Run ' + id.slice(0, 6);
@@ -261,6 +261,14 @@ for (const drafts of [false, true])
         await expect(page.locator('.permission-receipt')).toContainText(title);
         expect(pairing.output()).toContain('race-history');
         const results = JSON.parse(await agent.success('race-history'));
+        const overview = JSON.parse(await agent.success('race-overview', id));
+        expect(overview).toMatchObject({
+          raceId: id,
+          state: 'past',
+          ownerPath: '/races?race=' + id + '&tab=overview',
+        });
+        expect(overview.recording).toBeUndefined();
+        expect(overview.actions.map((a: { label: string }) => a.label)).toEqual(['Record result']);
         expect(results.access).toEqual({
           raceHistory: true,
           raceResults: true,
@@ -291,12 +299,20 @@ for (const drafts of [false, true])
           );
           await agent.success('propose', '--check', '--file', 'result.json');
           await agent.success('propose', '--file', 'result.json');
-          await page.goto('/agent');
-          await page
-            .locator('.proposal-row')
-            .filter({ hasText: summary })
-            .getByRole('button', { name: /^Review / })
-            .click();
+          await page.goto(overview.ownerPath);
+          await page.getByRole('button', { name: 'Review proposal', exact: true }).click();
+          await page.getByRole('button', { name: 'Reject proposal', exact: true }).click();
+          await page.getByRole('button', { name: 'Confirm rejection' }).click();
+          await page.getByRole('button', { name: 'Back to ' + title + ' · 2024-07-14' }).click();
+          await expect(page.getByRole('heading', { name: 'Awaiting result' })).toBeVisible();
+          const replacement = JSON.parse(await readFile(join(agent.home, 'result.json'), 'utf8'));
+          await writeFile(
+            join(agent.home, 'result.json'),
+            JSON.stringify({ ...replacement, idempotencyKey: randomUUID() }),
+          );
+          await agent.success('propose', '--file', 'result.json');
+          await page.goto(overview.ownerPath);
+          await page.getByRole('button', { name: 'Review proposal', exact: true }).click();
           const modal = page.getByRole('dialog', { name: 'Review proposed changes' });
           await expect(modal).toContainText('26:03:07');
           await expect(modal).toContainText('Assistant suggestion');
@@ -305,6 +321,20 @@ for (const drafts of [false, true])
           await modal.getByRole('checkbox', { name: /I confirm the official facts/ }).check();
           await apply.click();
           await expect(modal).toHaveCount(0);
+          const back = page.getByRole('button', { name: 'Back to ' + title + ' · 2024-07-14' });
+          await expect(back).toBeFocused();
+          await back.press('Enter');
+          const panel = page.getByRole('region', { name: 'Race overview' });
+          await expect(panel).toBeFocused();
+          await expect(panel).toContainText('26:03:07');
+          await page.screenshot({
+            path: '.runtime/browser/overview-finish-dark-' + info.project.name + '.png',
+          });
+          await expect(panel.getByText('Review proposal')).toHaveCount(0);
+          expect(JSON.parse(await agent.success('race-overview', id))).toMatchObject({
+            state: 'reviewed',
+            result: { timeSeconds: 93787, timeSource: 'official' },
+          });
         }
         await page.goto(results.ownerPath);
         if (drafts) await expect(page.locator('article.rh-row')).toContainText('26:03:07');

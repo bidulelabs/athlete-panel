@@ -19,7 +19,7 @@ const deleteEvent = async (page: Page, baseURL: string, id: string, date: string
 const tabNames = (page: Page) => page.getByRole('tablist', { name: 'Race views' }).getByRole('tab');
 
 for (const theme of ['light', 'dark']) {
-  test(`a road race added from Races shows Preparation only (${theme})`, async ({
+  test(`a road race added from Races opens on Overview with road preparation (${theme})`, async ({
     page,
     baseURL,
   }, info) => {
@@ -46,10 +46,16 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByRole('button', { name: 'Add event', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
-      await expect(tabNames(page)).toHaveText(['Preparation', 'Season planner']);
+      await expect(tabNames(page)).toHaveText(['Overview', 'Preparation', 'Season planner']);
       await expect(page.getByRole('tab', { name: 'Course', exact: true })).toHaveCount(0);
       await expect(page.getByRole('tab', { name: 'Race day', exact: true })).toHaveCount(0);
       await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await expect(page.getByText('Explore the course')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Set a goal', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Preparation', exact: true })).toBeVisible();
       await expect(page.getByLabel('Target')).toBeVisible();
       await expect(page.getByLabel('Briefing')).toBeVisible();
@@ -180,7 +186,7 @@ test('a road race shows its plan and sends the addresses of absent tabs to Prepa
     });
 
     await page.goto(`/races?race=${id}`);
-    await expect(tabNames(page)).toHaveText(['Preparation', 'Season planner']);
+    await expect(tabNames(page)).toHaveText(['Overview', 'Preparation', 'Season planner']);
     await expect(page.getByLabel('Target')).toHaveValue('Under 50 minutes');
     await expect(page.getByLabel('Briefing')).toHaveValue(
       'Hold 5:00 per km and push the last 2 km.',
@@ -238,7 +244,12 @@ test('a road race gets the Review tab once its date has come, and only then', as
       values: { id: pastId, title: pastTitle, date: pastDate, kind: 'race', raceType: 'road' },
     });
     await page.goto(`/races?race=${pastId}`);
-    await expect(tabNames(page)).toHaveText(['Preparation', 'Review', 'Season planner']);
+    await expect(tabNames(page)).toHaveText([
+      'Overview',
+      'Preparation',
+      'Review',
+      'Season planner',
+    ]);
     await page.getByRole('tab', { name: 'Review', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
       'aria-selected',

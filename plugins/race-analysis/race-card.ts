@@ -12,7 +12,6 @@ import {
   finishTime,
   signedPercent,
 } from './presentation';
-import { nutritionIsWritten } from './race-plan-form';
 import type { RaceDayTiming, StopArrival } from './race-day';
 
 type Carry = ReturnType<typeof carryPlan>;
@@ -34,10 +33,7 @@ export type RaceCardStop = {
 const joinNonEmpty = (parts: readonly (string | null | false)[], separator: string) =>
   parts.filter(Boolean).join(separator);
 
-export const raceCardHasContent = (racePlan: RacePlan) =>
-  racePlan.stations.length > 0 ||
-  nutritionIsWritten(racePlan.nutrition) ||
-  racePlan.gear.length > 0;
+export { raceCardHasContent } from './plan-status';
 
 const cutoffOf = (arrival: StopArrival) =>
   arrival.cutoffSeconds === null

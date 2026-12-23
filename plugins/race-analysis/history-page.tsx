@@ -107,7 +107,7 @@ function sharedSelection(query: RaceHistoryQuery) {
     .join(' · ');
 }
 
-function useRaceRecording(setNotice: (message: string) => void) {
+export function useRaceRecording(setNotice: (message: string) => void) {
   const { read, readRange } = useWorkspace();
   const [selected, select] = useState<{ id: string; date: string }>();
   const [recording, setRecording] = useState<{
@@ -219,7 +219,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     );
     setQuery(next);
   }
-  function open(id: string, focus: string, review: boolean | 'record' = false) {
+  function open(id: string, focus: string, review: boolean | 'record' | 'route' = false) {
     window.history.replaceState(
       {
         ...window.history.state,
@@ -232,7 +232,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     navigate(
       '/races?race=' +
         id +
-        (review ? '&tab=review' : '') +
+        (review === 'route' ? '&tab=overview&route=1' : review ? '&tab=review' : '&tab=overview') +
         (review === 'record' ? '&record=1' : '') +
         '&fromHistory=1',
     );
@@ -422,7 +422,7 @@ function HistoryRow({
   r: RaceHistoryRow;
   event: TrainingEvent | undefined;
   units: string;
-  open: (id: string, focus: string, review?: boolean | 'record') => void;
+  open: (id: string, focus: string, review?: boolean | 'record' | 'route') => void;
   setMatching: (id: string) => void;
   showActivity: (race: RaceHistoryRow) => void;
   setEdition: (event: TrainingEvent) => void;
@@ -486,7 +486,7 @@ function HistoryRow({
         {r.hasRoute === null ? (
           <span>Route not shared</span>
         ) : r.hasRoute ? (
-          <button type="button" onClick={() => open(r.id, focus)}>
+          <button type="button" onClick={() => open(r.id, focus, 'route')}>
             View route
           </button>
         ) : (

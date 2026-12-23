@@ -12,6 +12,7 @@ import { mutate } from '../../plugins/training/service';
 import {
   applyProposal,
   contextForToken,
+  raceOverviewForToken,
   createGrant,
   preflightProposal,
   proposalDetails,
@@ -129,6 +130,31 @@ const createOwnerRacePlan = async (eventId: string, target: string) => {
   await owner([{ action: 'racePlan.create', values: { id, eventId, target } }]);
   return id;
 };
+it('limits the overview to selected in-period planning races and never returns private course data', async () => {
+  const { token } = await grantWithRace({ raceIds: [raceId, raceAfterRangeId, pastRaceId] });
+  await createOwnerRacePlan(raceId, 'Even effort');
+  const overview = await raceOverviewForToken(token, { raceId });
+  expect(overview).toMatchObject({
+    raceId,
+    state: 'upcoming',
+    preparation: { target: 'Even effort', course: { distanceMeters: expect.any(Number) } },
+    proposals: ['racePlan'],
+  });
+  expect(overview).not.toHaveProperty('result');
+  expect(JSON.stringify(overview)).not.toMatch(
+    /PRIVATE_WAYPOINT|recording|longitude|latitude|weatherNote/,
+  );
+  for (const id of [raceAfterRangeId, pastRaceId, otherRaceId, randomUUID()]) {
+    await expect(raceOverviewForToken(token, { raceId: id })).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+  }
+  raceAnalysis.enabled = false;
+  await expect(raceOverviewForToken(token, { raceId })).rejects.toMatchObject({
+    code: 'forbidden',
+  });
+});
+
 const addReferences = async () => {
   let expectedRevision = 1;
   for (const reference of courseReferences)

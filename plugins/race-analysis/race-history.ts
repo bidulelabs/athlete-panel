@@ -129,6 +129,7 @@ export function projectRaces(
       type: event.raceType ?? 'trail',
       status,
       reviewed: !!review,
+      ...(access.raceResults && candidate && !review && { dateConflict: true as const }),
       hasActivity: permitted ? !!source : null,
       hasRoute: access.activities ? !!link?.route : null,
       activityId: source ? activityId : null,

@@ -58,6 +58,7 @@ import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
 import { adjustedEstimate, stationArrivals } from './race-day';
 import { effortAndWeatherText, finishTime, elevationLabel, terrainNames } from './presentation';
 import { PlanRace, RaceDateLinks, RaceOverview, Stops, arrivalText } from './race-overview';
+import { OverviewPanel } from './overview-panel';
 import { daysToRaceText } from './race-season';
 import { MatchDialog, RecordingSummary } from './match-dialog';
 import './race-analysis.css';
@@ -514,6 +515,8 @@ function AnalysisView({
   );
 }
 function SelectedRace({
+  today,
+  onMatch,
   renderSelector,
   chooseRace,
   switchingDisabled,
@@ -524,6 +527,8 @@ function SelectedRace({
   undoing,
   ...props
 }: PluginPageProps & {
+  today: string;
+  onMatch: () => void;
   renderSelector: (dateLinks: React.ReactNode) => React.ReactNode;
   chooseRace: (id: string, season?: boolean) => Promise<void>;
   switchingDisabled: boolean;
@@ -543,12 +548,7 @@ function SelectedRace({
   const selectedRace = props.data.events.find((event) => event.id === raceId)!;
   const roadRace = isRoadRace(selectedRace);
   const hasReview = props.data.raceReviews.some((review) => review.eventId === raceId);
-  const reviewIsOpen = reviewTabIsOpen(
-    selectedRace.date,
-    todayInTimeZone(props.data.profile?.timezone),
-    hasReview,
-  );
-  const today = todayInTimeZone(props.data.profile?.timezone);
+  const reviewIsOpen = reviewTabIsOpen(selectedRace.date, today, hasReview);
   const [cursor, onCursor] = useState<CourseCursor>({ index: 0 });
   const [station, setStation] = useState<string>();
   const raceTabs = raceTabsFor(selectedRace, reviewIsOpen);
@@ -558,12 +558,10 @@ function SelectedRace({
   );
   const tabs = useMemo(
     () =>
-      roadRace
-        ? ([...raceTabs, 'season'] as const)
-        : landing
-          ? (['overview', ...raceTabs, 'season'] as const)
-          : ([...raceTabs, 'overview', 'season'] as const),
-    [roadRace, raceTabs, landing],
+      landing
+        ? (['overview', ...raceTabs, 'season'] as const)
+        : ([...raceTabs, 'overview', 'season'] as const),
+    [raceTabs, landing],
   );
   const [chosenTab, setTab] = useTabInAddress(tabs, renamedRaceTabs);
   const tab = tabs.some((t) => t === chosenTab) ? chosenTab : tabs[0];
@@ -614,19 +612,23 @@ function SelectedRace({
           <RaceDateLinks data={props.data} date={selectedRace.date} />
         ),
       )}
-      {value && selectedRace.date <= today && tab !== 'season' && tab !== 'review' && (
-        <Button
-          variant="outline"
-          disabled={undoing.busy}
-          onClick={() => {
-            setRecord(true);
-            go('review');
-          }}
-        >
-          {hasReview ? 'Edit result' : 'Record result'}
-        </Button>
-      )}
-      {value && !roadRace && tab !== 'season' && (
+      {value &&
+        selectedRace.date <= today &&
+        tab !== 'season' &&
+        tab !== 'review' &&
+        tab !== 'overview' && (
+          <Button
+            variant="outline"
+            disabled={undoing.busy}
+            onClick={() => {
+              setRecord(true);
+              go('review');
+            }}
+          >
+            {hasReview ? 'Edit result' : 'Record result'}
+          </Button>
+        )}
+      {value && !roadRace && tab !== 'season' && tab !== 'overview' && (
         <Button aria-label="Race card" disabled={undoing.busy} onClick={() => go('race-card')}>
           <FileText size={16} />
           <span>Race card</span>
@@ -664,7 +666,9 @@ function SelectedRace({
   return (
     <>
       {hero}
-      {selectedRace.date <= today && tab !== 'season' && <RecordingSummary raceId={raceId} />}
+      {selectedRace.date <= today && tab !== 'season' && tab !== 'overview' && (
+        <RecordingSummary raceId={raceId} />
+      )}
       <Tabs
         value={tab}
         onValueChange={(next) => {
@@ -676,11 +680,9 @@ function SelectedRace({
       >
         <div className="season-nav">
           <TabsList className="workspace-tabs race-tabs" aria-label="Race views">
-            {!roadRace && (
-              <TabsTrigger value="overview" disabled={undoing.busy}>
-                Overview
-              </TabsTrigger>
-            )}
+            <TabsTrigger value="overview" disabled={undoing.busy}>
+              Overview
+            </TabsTrigger>
             {!roadRace && (
               <TabsTrigger value="course" disabled={undoing.busy}>
                 Course
@@ -718,22 +720,35 @@ function SelectedRace({
         </div>
         <TabsContent value={tab}>
           {tab === 'overview' && (
-            <RaceOverview
-              value={value}
+            <OverviewPanel
+              race={selectedRace}
+              today={today}
               plan={racePlan}
-              units={props.data.profile?.units ?? 'metric'}
+              analysis={value}
               onOpen={go}
-              onGear={() => {
-                go('race-day');
-                requestAnimationFrame(() =>
-                  document.getElementById('race-gear-title')?.scrollIntoView({ block: 'center' }),
-                );
+              onRecord={() => {
+                setRecord(true);
+                go('review');
               }}
-              onCourse={(meters) => {
-                onCursor({ meters });
-                go('course');
-              }}
-            />
+              onMatch={onMatch}
+            >
+              <RaceOverview
+                value={value}
+                plan={racePlan}
+                units={props.data.profile?.units ?? 'metric'}
+                onOpen={go}
+                onGear={() => {
+                  go('race-day');
+                  requestAnimationFrame(() =>
+                    document.getElementById('race-gear-title')?.scrollIntoView({ block: 'center' }),
+                  );
+                }}
+                onCourse={(meters) => {
+                  onCursor({ meters });
+                  go('course');
+                }}
+              />
+            </OverviewPanel>
           )}
           {tab === 'season' && (
             <SeasonPlanner
@@ -881,15 +896,36 @@ export default function RacePage(props: PluginPageProps) {
     return <HistoryPage today={todayInTimeZone(props.data.profile?.timezone)} races={races} />;
   return <RaceDetails {...props} races={races} />;
 }
+// Follow the athlete's calendar even with a race left open overnight.
+function useRaceToday(timezone?: string) {
+  const [, tick] = useState(0);
+  const today = todayInTimeZone(timezone);
+  useEffect(() => {
+    const update = () => {
+      if (todayInTimeZone(timezone) !== today) tick((n) => n + 1);
+    };
+    const timer = window.setInterval(update, 15000);
+    window.addEventListener('focus', update);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', update);
+    };
+  }, [today, timezone]);
+  return today;
+}
+
 function RaceDetails({
   races,
   ...props
 }: PluginPageProps & { races: PluginPageProps['data']['events'] }) {
   const { navigate } = useWorkspace();
   const [returning] = useAddressValue('fromHistory', '');
-  const today = todayInTimeZone(props.data.profile?.timezone);
-  const [raceId, setRaceId] = useState(() =>
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('race') : null,
+  const today = useRaceToday(props.data.profile?.timezone);
+  const [raceId, setRaceId] = useState(
+    () =>
+      (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('race')) ||
+      races.find((race) => race.date >= today)?.id ||
+      races.at(-1)?.id,
   );
   const selected =
     races.find((race) => race.id === raceId) ??
@@ -929,7 +965,7 @@ function RaceDetails({
     window.history.replaceState(
       window.history.state,
       '',
-      `/races?race=${chosenRaceId}${season ? '&tab=season' : ''}`,
+      `/races?race=${chosenRaceId}&tab=${season ? 'season' : 'overview'}`,
     );
   };
   const renderSelector = (dateLinks: React.ReactNode) =>
@@ -1025,6 +1061,8 @@ function RaceDetails({
       </div>
       {selected ? (
         <SelectedRace
+          today={today}
+          onMatch={() => setMatching(true)}
           renderSelector={renderSelector}
           chooseRace={chooseRace}
           switchingDisabled={switchingDisabled}

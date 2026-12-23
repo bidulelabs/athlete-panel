@@ -113,6 +113,9 @@ for (const theme of ['light', 'dark']) {
     await page.reload();
     await page.getByRole('button', { name: 'View recorded route' }).click();
     await expect(page.getByRole('button', { name: 'Hide recorded route' })).toBeVisible();
+    await page.goto('/races?race=' + id + '&tab=overview&route=1');
+    await expect(page.getByRole('button', { name: 'Hide recorded route' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Awaiting result' })).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(1);

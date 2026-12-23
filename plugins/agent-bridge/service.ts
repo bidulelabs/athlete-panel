@@ -77,6 +77,7 @@ import {
   checkRaceResult,
   readRaceMatches,
   queryRaceHistory,
+  queryRaceOverview,
   writeRecordedRoutes,
   applyRaceEffortsOrRefuse,
   readRaceEffortOutcomesOrRefuse,
@@ -152,22 +153,32 @@ function matchCapabilities(access: GrantScope) {
   };
 }
 
-export async function raceHistoryForToken(token: string, body: unknown) {
+async function scopedRaceRead<T>(
+  token: string,
+  read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
+) {
   // Check credentials and maintenance outside the data snapshot so a concurrent
   // revocation takes effect before delivery. Never hold two pooled connections.
   const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
   const grant = await liveGrant();
-  const scope = historicalScope(grantScopeSchema.parse(grant.scope));
-  assert(
-    scope?.raceHistory?.read && isRaceAnalysisEnabled(),
-    'forbidden',
-    'Approve Race history in Agent workspace.',
-    403,
+  assert(isRaceAnalysisEnabled(), 'forbidden', 'Race analysis is disabled.', 403);
+  const result = await readSnapshot((tx) =>
+    read(tx, grantScopeSchema.parse(grant.scope), grant.id),
   );
-  const result = await readSnapshot((tx) => queryRaceHistory(tx, body, scope, grant.id));
   const current = await liveGrant();
   assert(current.id === grant.id, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
   return result;
+}
+
+export function raceOverviewForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access) => queryRaceOverview(tx, body, access));
+}
+export function raceHistoryForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access, id) => {
+    const scope = historicalScope(access);
+    assert(scope?.raceHistory?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
+    return queryRaceHistory(tx, body, scope, id);
+  });
 }
 
 export async function raceMatchesForToken(token: string, batch = 1) {

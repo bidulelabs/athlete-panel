@@ -1,3 +1,4 @@
+import { overviewTiming } from './overview-model';
 import type {
   RacePlan,
   RaceAnalysis,
@@ -30,12 +31,7 @@ import {
 import { useId, type CSSProperties } from 'react';
 import { useMarkerLanes } from '../training/public/client';
 import { planWeekForDate } from '../training/public/shared';
-import {
-  stationArrivals,
-  adjustedEstimate,
-  type StopArrival,
-  type RaceDayTiming,
-} from './race-day';
+import { type StopArrival, type RaceDayTiming } from './race-day';
 import { clockTime, finishTime, elevationLabel, effortAndWeatherText } from './presentation';
 import { nutritionIsWritten, strategyNeedsReview } from './race-plan-form';
 import type { RaceDestination } from './race-tabs';
@@ -57,13 +53,6 @@ export function RaceDateLinks({ data, date }: { data: WorkspaceState; date: stri
     </>
   );
 }
-function timing(value: RaceAnalysis, plan?: RacePlan) {
-  return stationArrivals(
-    adjustedEstimate(value.estimate, plan ?? { weatherPercent: 0, effortPercent: 0 }),
-    value.sections,
-    plan ?? { stations: [], startTime: null, finishCutoff: null },
-  );
-}
 export function arrivalText(stop: StopArrival) {
   return stop.timeOfDay
     ? clockTime(stop.timeOfDay.seconds)
@@ -74,7 +63,7 @@ export function arrivalText(stop: StopArrival) {
 export function PlanRace({ race, data, request }: { race: TrainingEvent } & PluginPageProps) {
   const { value } = useRaceAnalysis(race.id, request);
   const plan = data.racePlans.find((p) => p.eventId === race.id);
-  const day = value && race.raceType !== 'road' ? timing(value, plan) : null;
+  const day = value && race.raceType !== 'road' ? overviewTiming(value, plan) : null;
   return (
     <a className="plan-race" href={`/races?race=${race.id}&tab=overview`}>
       <Flag size={16} />
@@ -288,7 +277,7 @@ export function RaceOverview({
   onCourse: (meters: number) => void;
 }) {
   const track = value.course?.analysis;
-  const day = timing(value, plan);
+  const day = overviewTiming(value, plan);
   return (
     <div className="race-home">
       {plan && strategyNeedsReview(plan, value.course?.id ?? null) && (

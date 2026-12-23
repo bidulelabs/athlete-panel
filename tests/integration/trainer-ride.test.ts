@@ -46,6 +46,7 @@ function input(): TrainerRide {
       [0, 125],
       [3, 155],
     ],
+    powerSamples: [],
   };
 }
 let enabled = false;

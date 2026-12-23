@@ -27757,6 +27757,9 @@
             },
             "heartSamples": {
               "$ref": "#/$defs/__schema7"
+            },
+            "powerSamples": {
+              "$ref": "#/$defs/__schema9"
             }
           },
           "required": [
@@ -27767,7 +27770,8 @@
             "durationSeconds",
             "partial",
             "averagePowerWatts",
-            "heartSamples"
+            "heartSamples",
+            "powerSamples"
           ],
           "additionalProperties": false,
           "$defs": {
@@ -27852,6 +27856,32 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 300
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "__schema9": {
+              "default": [],
+              "maxItems": 18000,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema10"
+              }
+            },
+            "__schema10": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 604800
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2500
                 }
               ],
               "items": false,

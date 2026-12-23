@@ -5,7 +5,7 @@
   "version": "1.37.0",
   "hostApi": "^1.10.0",
   "dependencies": {
-    "activity-records": "^2.15.0",
+    "activity-records": "^2.16.0",
     "athlete": "^1.6.0",
     "training": "^2.46.0"
   },

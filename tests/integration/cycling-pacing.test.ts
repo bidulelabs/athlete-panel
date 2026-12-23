@@ -9,11 +9,13 @@ import {
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
+import { setPluginActivation, readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { athleteRepository } from '../../plugins/athlete/repository';
 import { saveActivityRoute } from '../../plugins/activity-records/imported-activities';
 import { powerCurveModelVersion } from '../../plugins/activity-records/power-curve';
 import { savePowerStream } from '../../plugins/activity-records/power-repository';
+import { saveRide } from '../../plugins/activity-records/trainer';
 import { analysis, settings, upload } from '../../plugins/race-analysis/service';
 import { pacing, savePacingSettings } from '../../plugins/race-analysis/pacing-service';
 import { courseRace, courseRaceId, profileGpx } from '../fixtures/race-analysis';
@@ -40,19 +42,25 @@ const coursePoints = [
   [40, 600],
 ] as const;
 
+let trainerEnabled = false;
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  trainerEnabled = await readRuntimePluginEnabled('trainer-control');
+  await setPluginActivation({ id: 'trainer-control', enabled: true });
 });
 beforeEach(async () => {
   const sql = connection();
-  await sql`truncate race_analysis.pacing,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,training.records,activity_records.records,activity_records.routes,activity_records.power_streams,activity_records.power_curves,host.idempotency cascade`;
+  await sql`truncate race_analysis.pacing,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,training.records,activity_records.records,activity_records.routes,activity_records.power_streams,activity_records.power_curves,activity_records.trainer_rides,host.idempotency cascade`;
   for (const race of [cyclingRace(), { ...cyclingRace(), id: secondRaceId }, courseRace()])
     await sql`insert into training.records(kind,id,revision,data) values('event',${race.id},1,${sql.json(race)})`;
 });
-afterAll(closeDatabase);
+afterAll(async () => {
+  await setPluginActivation({ id: 'trainer-control', enabled: trainerEnabled });
+  await closeDatabase();
+});
 
 const revisionOf = async (raceId = cyclingRaceId) => (await analysis({ raceId })).revision;
 
@@ -509,5 +517,107 @@ describe('what a cycling course starts at', () => {
       sectionTerrain: {},
     });
     expect((await analysis({ raceId: cyclingRaceId })).terrain).toBe(4);
+  });
+});
+
+/**
+ * A ride saved the way the application actually saves one: through the Trainer operation, from
+ * the second-by-second watts the trainer reported. Nothing here touches the power store, so a
+ * plan that follows is proof the recording path reaches it on its own.
+ */
+async function recordTrainerRide(
+  day: number,
+  options: { seconds?: number; baseWatts?: number; surgeSeconds?: number } = {},
+) {
+  const { seconds = 1800, baseWatts = 200, surgeSeconds = 120 } = options;
+  const samples: [number, number][] = [];
+  for (let second = 0; second < seconds; second++)
+    samples.push([second, second >= 300 && second < 300 + surgeSeconds ? 400 : baseWatts]);
+  const average = Math.round(samples.reduce((sum, [, w]) => sum + w, 0) / samples.length);
+  return saveRide(
+    {
+      idempotencyKey: randomUUID(),
+      workout: null,
+      title: 'Synthetic trainer ride',
+      startedAt: `2026-11-${String(day).padStart(2, '0')}T07:00:00.000Z`,
+      durationSeconds: seconds,
+      partial: false,
+      averagePowerWatts: average,
+      heartSamples: [],
+      powerSamples: samples,
+    },
+    { actor: 'owner' },
+  );
+}
+
+describe('a plan built from rides the application itself recorded', () => {
+  it('plans a cycling race from trainer recordings, with nothing seeded into the power store', async () => {
+    await uploadCourse();
+    for (let day = 10; day < 13; day++) await recordTrainerRide(day);
+    // Proof the rides reached the store through the save, not through a fixture.
+    const sql = connection();
+    const [stored] = await sql<{ streams: string; curves: string }[]>`select
+      (select count(*) from activity_records.power_streams)::text as streams,
+      (select count(*) from activity_records.power_curves)::text as curves`;
+    expect(stored).toEqual({ streams: '3', curves: '3' });
+
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(cyclingPacingSchema.parse(value)).toEqual(value);
+    expect(value.reasons).toEqual([]);
+    const plan = value.plan!;
+    expect(plan.model.criticalPowerWatts).toBeGreaterThan(100);
+    expect(plan.sections.length).toBeGreaterThan(0);
+    expect(plan.seconds).toBeGreaterThan(0);
+    // An indoor ride carries no route, so it can feed the fit but never the replay. The plan
+    // says so rather than claiming a check it never made.
+    expect(plan.holdOut).toEqual({ ridesReplayed: 0, medianErrorShare: null });
+    expect(plan.explanations.join(' ')).toMatch(/replay|not been checked|no ride/i);
+  });
+
+  it('asks for rides rather than a plan when the recordings are too few', async () => {
+    await uploadCourse();
+    await recordTrainerRide(10);
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.plan).toBeNull();
+    expect(value.reasons.join(' ')).toMatch(/power/i);
+  });
+
+  it('keeps a ride whose watts say nothing out of the store rather than storing an empty stream', async () => {
+    await uploadCourse();
+    const saved = await saveRide(
+      {
+        idempotencyKey: randomUUID(),
+        workout: null,
+        title: 'Ride with one reading',
+        startedAt: '2026-11-10T07:00:00.000Z',
+        durationSeconds: 600,
+        partial: false,
+        averagePowerWatts: 200,
+        heartSamples: [],
+        powerSamples: [[0, 200]],
+      },
+      { actor: 'owner' },
+    );
+    const sql = connection();
+    const [counted] = await sql<{ streams: string }[]>`select count(*)::text as streams
+      from activity_records.power_streams where activity_id=${saved.id}`;
+    expect(counted).toEqual({ streams: '0' });
+  });
+
+  it('still saves a ride recorded before the watts were carried', async () => {
+    const saved = await saveRide(
+      {
+        idempotencyKey: randomUUID(),
+        workout: null,
+        title: 'Ride from an older tab',
+        startedAt: '2026-11-10T07:00:00.000Z',
+        durationSeconds: 600,
+        partial: false,
+        averagePowerWatts: 200,
+        heartSamples: [[0, 120]],
+      },
+      { actor: 'owner' },
+    );
+    expect(saved.link).toBe('independent');
   });
 });

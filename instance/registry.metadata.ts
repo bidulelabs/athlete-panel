@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.15.0",
+    "version": "2.16.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.15.0",
+      "version": "2.16.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -387,7 +387,7 @@ export const registry = [
       "version": "1.37.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.15.0",
+        "activity-records": "^2.16.0",
         "athlete": "^1.6.0",
         "training": "^2.46.0"
       },
@@ -595,17 +595,17 @@ export const registry = [
   {
     "path": "personal-plugins/trainer-control",
     "enabled": false,
-    "version": "0.2.0",
+    "version": "0.3.0",
     "manifest": {
       "id": "trainer-control",
       "name": "Smart trainer control",
       "description": "Ride structured workouts, control an FTMS trainer and record power and Bluetooth heart rate",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.37.0",
         "athlete": "^1.14.0",
-        "activity-records": "^2.9.0"
+        "activity-records": "^2.16.0"
       },
       "optionalDependencies": {},
       "required": false,

@@ -58,6 +58,11 @@ export class RideSamples {
   private powerCount = 0;
   private samples: TrainerRide['heartSamples'] = [];
   private stride = 1;
+  // The watts the trainer reported, second by second, kept for the power curve the way the
+  // heart readings are kept for cardio. Thinned on the same rule so a long ride stays inside
+  // the JSON transport, which also keeps the gap between samples a whole number of seconds.
+  private powerReadings: TrainerRide['powerSamples'] = [];
+  private powerStride = 1;
   private lastPowerAt = -1;
   private lastHeartAt = -1;
   private lastSource?: HeartReading['source'];
@@ -116,6 +121,15 @@ export class RideSamples {
       this.powerSum += power.watts;
       this.powerCount++;
       this.lastPowerAt = power.at;
+      const second = Math.floor(elapsedMs / 1000);
+      const last = this.powerReadings.at(-1);
+      if (!last || second - last[0] >= this.powerStride) {
+        if (this.powerReadings.length === maxTrainerSamples) {
+          this.powerReadings = this.powerReadings.filter((_, i) => i % 2 === 0);
+          this.powerStride *= 2;
+        }
+        this.powerReadings.push([second, Math.round(power.watts)]);
+      }
     }
     if (!heart || heart.at < since || heart.at < this.lastHeartAt) return;
     const directUpgrade = heart.source === 'sensor' && this.lastSource === 'trainer';
@@ -149,6 +163,7 @@ export class RideSamples {
       durationSeconds,
       averagePowerWatts: this.powerCount ? Math.round(this.powerSum / this.powerCount) : null,
       heartSamples: this.samples.filter(([sec]) => sec < durationSeconds),
+      powerSamples: this.powerReadings.filter(([sec]) => sec < durationSeconds),
     };
   }
 }

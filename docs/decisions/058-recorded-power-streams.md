@@ -28,7 +28,7 @@ Power recordings live in the Activity records plugin, in two tables written in t
 
 Every read that plans or presents reads the tables only. The streams have no reader in this change at all: the hold-out check replays a past ride from the `averagePowerWatts` already carried on the activity, not from its samples. They are stored for one named consumer that does need them section by section — comparing a plan with the ride that was actually done, [issue 464](https://github.com/bidulelabs/athlete-panel/issues/464) part 3 — and until that lands they are written and never read.
 
-`savePowerStream` is the ingest interface. It is provider-agnostic: any importer calls it with an activity id, a start time, the samples and the rider's calendar day for the recording. The iGPSPORT connector of issue 461 is expected to be its first caller; the Garmin and Apple Health importers can become callers without any change here.
+`savePowerStream` is the ingest interface. It is provider-agnostic: any importer calls it with an activity id, a start time, the samples and the rider's calendar day for the recording. Its first caller is [Trainer](../features/trainer-control.md), which already held a ride's watts second by second in the browser and now submits them with the ride — an indoor ride carries no route, so it can feed the critical-power fit but never the hold-out replay. The iGPSPORT connector of issue 461, and the Garmin and Apple Health importers, can become callers without any change here.
 
 `model_version` is stored on the derived table and compared on read, so a change to the derivation invalidates the old tables rather than silently mixing two definitions of the same number. Replacing a recording replaces both rows (`on conflict do update`).
 

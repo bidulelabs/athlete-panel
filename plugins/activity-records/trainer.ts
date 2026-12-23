@@ -18,6 +18,8 @@ import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { applyCommands, DomainError, effectiveDate } from '../training/public/server';
 import { addDays, formatDateInTimeZone } from '../training/public/shared';
 import { possibleRideMatch } from './ride-matching';
+import { densePowerSeries } from './trainer-power';
+import { savePowerStream } from './power-repository';
 import { pairSavedTrainer } from './automatic-ride-links';
 import { reconcileTrainerMatches } from './trainer-reconciliation';
 
@@ -81,6 +83,19 @@ async function storeRide(
   await persistChanges([{ entity: 'activity', id, before: null, after: activity }], tx);
   await tx`insert into activity_records.trainer_rides(activity_id,heart_samples,metrics)
    values(${id},${tx.json(ride.heartSamples)},${tx.json(metrics)})`;
+  // A trainer ride is the first recording to reach the power store through the application.
+  // It carries no route, so it can never be replayed against a course, but its watts are
+  // what the critical-power fit is built on — and that fit is what a pacing plan waits for.
+  const series = densePowerSeries(ride.powerSamples, ride.durationSeconds);
+  if (series)
+    await savePowerStream(tx, {
+      activityId: id,
+      startedAt: activity.startedAt,
+      sampleSeconds: series.sampleSeconds,
+      watts: series.watts,
+      distanceMeters: null,
+      localDate: activity.localDate,
+    });
   if (await pairSavedTrainer(tx, activity, state.workouts, ride.workout?.id))
     return { id, link: 'linked' };
   if (!ride.workout || (workout && !effectiveDate(workout, state.plans)))

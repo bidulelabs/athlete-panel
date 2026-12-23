@@ -996,11 +996,13 @@ describe('transactional training and external-agent workflow', () => {
       expect(saturday.context.healthWeeks[0]!.metrics.hrvMilliseconds).toEqual({
         average: 40,
         days: 1,
+        provider: 'garmin',
       });
       expect(sunday.context.health).toEqual([]);
       expect(sunday.context.healthWeeks[0]!.metrics.hrvMilliseconds).toEqual({
         average: 45,
         days: 2,
+        provider: 'garmin',
       });
       expect(sunday.contextDigest).toBe(saturday.contextDigest);
       await expect(

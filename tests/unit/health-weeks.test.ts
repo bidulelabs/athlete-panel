@@ -54,7 +54,7 @@ describe('agent health context', () => {
       from: '2026-10-19',
       to: '2026-10-24',
       days: 6,
-      metrics: { steps: { average: 7000, days: 1 } },
+      metrics: { steps: { average: 7000, days: 1, provider: 'garmin' } },
     });
   });
 
@@ -85,7 +85,7 @@ describe('agent health context', () => {
     const empty = result.healthWeeks.find((week) => week.from === '2026-10-05')!;
     expect(Object.keys(empty.metrics)).toEqual(healthMetricSchema.options);
     for (const metric of Object.values(empty.metrics))
-      expect(metric).toEqual({ average: null, days: 0 });
+      expect(metric).toEqual({ average: null, days: 0, provider: null });
   });
 
   it('averages only the days with a known value and counts them', () => {
@@ -96,9 +96,30 @@ describe('agent health context', () => {
       record('2026-10-08', 'sleepDurationSeconds', 25200),
     ]);
     const week = result.healthWeeks.find((w) => w.from === '2026-10-05')!;
-    expect(week.metrics.hrvMilliseconds).toEqual({ average: 43, days: 2 });
-    expect(week.metrics.sleepDurationSeconds).toEqual({ average: 25200, days: 1 });
-    expect(week.metrics.bodyBattery).toEqual({ average: null, days: 0 });
+    expect(week.metrics.hrvMilliseconds).toEqual({ average: 43, days: 2, provider: 'garmin' });
+    expect(week.metrics.sleepDurationSeconds).toEqual({
+      average: 25200,
+      days: 1,
+      provider: 'garmin',
+    });
+    expect(week.metrics.bodyBattery).toEqual({ average: null, days: 0, provider: null });
+  });
+
+  it('averages a week from one watch, never Garmin and COROS together, and names it', () => {
+    const coros = (date: string, value: number) => ({
+      ...record(date, 'hrvMilliseconds', value),
+      provider: 'coros' as const,
+    });
+    const result = weeks([
+      record('2026-10-05', 'hrvMilliseconds', 40),
+      record('2026-10-06', 'hrvMilliseconds', 42),
+      coros('2026-10-06', 90),
+      coros('2026-10-12', 90),
+    ]);
+    const average = (from: string) =>
+      result.healthWeeks.find((week) => week.from === from)!.metrics.hrvMilliseconds;
+    expect(average('2026-10-05')).toEqual({ average: 41, days: 2, provider: 'garmin' });
+    expect(average('2026-10-12')).toEqual({ average: 90, days: 1, provider: 'coros' });
   });
 
   it('leaves out a day that two Garmin accounts both recorded', () => {
@@ -109,14 +130,14 @@ describe('agent health context', () => {
     ]);
     expect(
       result.healthWeeks.find((w) => w.from === '2026-10-05')!.metrics.restingHeartRateBpm,
-    ).toEqual({ average: 50, days: 1 });
+    ).toEqual({ average: 50, days: 1, provider: 'garmin' });
   });
 
   it.each([
-    { corrected: 60, expected: { average: 60, days: 1 }, reversed: false },
-    { corrected: 60, expected: { average: 60, days: 1 }, reversed: true },
-    { corrected: null, expected: { average: null, days: 0 }, reversed: false },
-    { corrected: null, expected: { average: null, days: 0 }, reversed: true },
+    { corrected: 60, expected: { average: 60, days: 1, provider: 'garmin' }, reversed: false },
+    { corrected: 60, expected: { average: 60, days: 1, provider: 'garmin' }, reversed: true },
+    { corrected: null, expected: { average: null, days: 0, provider: null }, reversed: false },
+    { corrected: null, expected: { average: null, days: 0, provider: null }, reversed: true },
   ])(
     'uses the latest revision when one account corrects 40 to $corrected (reversed input: $reversed)',
     ({ corrected, expected, reversed }) => {
@@ -138,7 +159,7 @@ describe('agent health context', () => {
     ]);
     expect(
       result.healthWeeks.find((w) => w.from === '2026-10-05')!.metrics.restingHeartRateBpm,
-    ).toEqual({ average: 60, days: 1 });
+    ).toEqual({ average: 60, days: 1, provider: 'garmin' });
   });
 
   it('returns no week when the grant starts inside the daily window', () => {

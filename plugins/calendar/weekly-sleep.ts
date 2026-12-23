@@ -1,6 +1,10 @@
-import { dateSchema, type HealthRecord } from '@athlete-panel/contracts';
+import { dateSchema, type HealthProvider, type HealthRecord } from '@athlete-panel/contracts';
 import { addDays } from '../training/public/shared';
-import { latestDailyHealth } from '../activity-records/public/shared';
+import {
+  healthProviders,
+  latestDailyHealth,
+  mostRecordedHealthProvider,
+} from '../activity-records/public/shared';
 
 export type WeeklySleep = {
   averageSeconds: number | null;
@@ -9,6 +13,8 @@ export type WeeklySleep = {
   missingNights: number;
   upcomingNights: number;
   ambiguousNights: number;
+  /** The watch averaged, when two watches measured the week. */
+  chosenWatch: HealthProvider | null;
 };
 
 export function weeklySleep(
@@ -50,7 +56,18 @@ function weeklyNightlyMetric(
 ) {
   dateSchema.parse(weekStart);
   dateSchema.parse(today);
-  const nights = latestDailyHealth(records).filter((record) => record.metric === metric);
+  const weekEnd = addDays(weekStart, 6);
+  const measured = latestDailyHealth(records).filter(
+    (record) =>
+      record.metric === metric &&
+      record.value !== null &&
+      record.localDate >= weekStart &&
+      record.localDate <= weekEnd &&
+      record.localDate <= today,
+  );
+  // Two watches measure differently: a week is averaged from one of them only.
+  const provider = mostRecordedHealthProvider(measured);
+  const nights = measured.filter((record) => record.provider === provider);
   const values: number[] = [];
   let elapsedNights = 0,
     ambiguousNights = 0;
@@ -60,7 +77,7 @@ function weeklyNightlyMetric(
     elapsedNights++;
     // A corrected record is already resolved within its account. Never average two
     // accounts as two nights, or silently pick one when their dated totals overlap.
-    const candidates = nights.filter((night) => night.localDate === date && night.value !== null);
+    const candidates = nights.filter((night) => night.localDate === date);
     if (candidates.length === 1) values.push(candidates[0]!.value!);
     else if (candidates.length > 1) ambiguousNights++;
   }
@@ -73,5 +90,6 @@ function weeklyNightlyMetric(
     missingNights: elapsedNights - values.length,
     upcomingNights: 7 - elapsedNights,
     ambiguousNights,
+    chosenWatch: healthProviders(measured).length > 1 ? provider : null,
   };
 }

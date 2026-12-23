@@ -36,7 +36,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   const sql = connection();
   await sql`truncate host.owner, host.sessions, agent_bridge.planning_reads,host.grants, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, host.login_attempts, host.changes, host.idempotency, host.jobs, athlete.records, training.records, activity_records.records, garmin.coverage`;
-  await sql`delete from host.settings where key in ('onboarding','activitySources','garmin','garminToken','maintenance')`;
+  await sql`delete from host.settings where key in ('onboarding','activitySources','garmin','garminToken','coros','maintenance')`;
   await sql`update apple_health.connection set token_hash=null,tested_at=null,last_upload_at=null`;
 });
 afterAll(closeDatabase);

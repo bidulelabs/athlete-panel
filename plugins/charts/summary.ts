@@ -11,6 +11,7 @@ import {
   type SportSelection,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
+import { currentHealthProvider, healthProviders } from '../activity-records/public/shared';
 import {
   addDays,
   weeklySummary,
@@ -42,11 +43,33 @@ function sumBySport(
 
 type CalendarWeek = ReturnType<typeof weeklySummary>;
 
-function nightsBetween(health: WorkspaceState['health'], from: string, to: string): ChartsNight[] {
+/** Each measure comes from one watch for the whole range, its usual range included. */
+function nightsBetween(
+  health: WorkspaceState['health'],
+  from: string,
+  to: string,
+): Pick<ChartsSummary, 'nights' | 'nightSources'> {
+  const inRange = health.filter(
+    (record) => record.localDate >= from && record.localDate <= to && record.value !== null,
+  );
+  const source = (metric: keyof ChartsSummary['nightSources']) => {
+    const records = inRange.filter((record) => record.metric === metric);
+    const provider = currentHealthProvider(records);
+    return (
+      provider && {
+        provider,
+        leftOut: healthProviders(records).filter((other) => other !== provider),
+      }
+    );
+  };
+  const nightSources = {
+    restingHeartRateBpm: source('restingHeartRateBpm'),
+    hrvMilliseconds: source('hrvMilliseconds'),
+  };
   const byDate = new Map<string, ChartsNight>();
-  for (const record of health) {
-    if (record.localDate < from || record.localDate > to || record.value === null) continue;
+  for (const record of inRange) {
     if (record.metric !== 'restingHeartRateBpm' && record.metric !== 'hrvMilliseconds') continue;
+    if (record.provider !== nightSources[record.metric]?.provider) continue;
     const night = byDate.get(record.localDate) ?? {
       date: record.localDate,
       restingHeartRateBpm: null,
@@ -58,7 +81,10 @@ function nightsBetween(health: WorkspaceState['health'], from: string, to: strin
       night.restingHeartRateMayBeMinimum = record.provenance?.restingHeartRateMayBeMinimum ?? false;
     byDate.set(record.localDate, night);
   }
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    nights: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    nightSources,
+  };
 }
 
 function heartRateZoneWeek(
@@ -163,11 +189,7 @@ export function chartsSummary(
       .filter((event) => event.kind === 'race' && event.date >= weekStart && event.date <= lastDay)
       .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
       .map(({ id, date, title }) => ({ id, date, title })),
-    nights: nightsBetween(
-      state.health,
-      addDays(weekStart, -chartsUsualRangeLookbackNights),
-      lastDay,
-    ),
+    ...nightsBetween(state.health, addDays(weekStart, -chartsUsualRangeLookbackNights), lastDay),
     heartRateZoneWeeks:
       template === 'weekly-heart-rate-zones'
         ? calendarWeeks.map((week) => heartRateZoneWeek(state.activities, week))

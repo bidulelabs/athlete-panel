@@ -43,6 +43,19 @@ const analysis = (reason: string): RaceAnalysis =>
     estimateReasons: [reason],
   }) as unknown as RaceAnalysis;
 
+/** What Pacing hands the Course tab once a plan exists: a finish time solved in watts. */
+const planned = {
+  revision: 1,
+  seconds: 14400,
+  lowSeconds: 13800,
+  highSeconds: 15200,
+  sections: course().sections.map((section: { id: string }) => ({
+    sectionId: section.id,
+    seconds: 1200,
+  })),
+  explanations: ['Critical power fitted on 4 rides', 'Fade assumed at 2% an hour'],
+} as never;
+
 const overview = (cycling: boolean) =>
   renderToStaticMarkup(
     createElement(RaceOverview, {
@@ -77,7 +90,7 @@ describe('what a race with no finish time offers the athlete', () => {
   });
 });
 
-const courseTab = (cycling: boolean) =>
+const courseTab = (cycling: boolean, plan: never | null = null) =>
   renderToStaticMarkup(
     createElement(
       UiProvider,
@@ -102,7 +115,7 @@ const courseTab = (cycling: boolean) =>
         pacing: cycling
           ? ({ value: null, loadError: null, loading: false, reload: async () => null } as never)
           : null,
-        plan: null,
+        plan,
       }),
     ),
   );
@@ -124,7 +137,25 @@ describe('the past-effort upload on Course', () => {
     const html = courseTab(true);
     expect(html).not.toContain('Add reference efforts');
     expect(html).not.toContain('Add past efforts');
-    expect(html).toContain('Model assumptions');
+  });
+
+  it('leaves out the method disclosure until a cycling race has a plan', () => {
+    // With the upload withheld, the disclosure's body is the model rows alone. Before a plan
+    // exists there are none, so the block would open on an empty panel under a heading
+    // promising to explain a figure the race does not yet have.
+    expect(courseTab(true)).not.toContain('How we worked this out');
+    expect(courseTab(false)).toContain('How we worked this out');
+  });
+
+  it('brings the disclosure back once the plan gives it something to say', () => {
+    // Withholding it is about an empty panel, not about cycling: a plan's assumptions are
+    // exactly what the athlete needs to read before trusting the finish time.
+    const html = courseTab(true, planned);
+    expect(html).toContain('How we worked this out');
+    expect(html).toContain('Critical power fitted on 4 rides');
+    // The two rows a watts plan does not fit stay out rather than reading zero.
+    expect(html).not.toContain('Climbing cost');
+    expect(html).not.toContain('Slowdown');
   });
 
   it('still asks a trail race for them, in both places', () => {

@@ -144,4 +144,8 @@ it('leaves a sensor spike out of the recorded watts and still saves the ride', (
     [0, 140],
     [3, 150],
   ]);
+  // The average leaves the spike out too. A pacing plan replays a past course at this figure,
+  // so one wild reading in the sum would hand the plan an hour the rider never rode: here it
+  // would read 8228 W instead of the 970 W of the three readings that were real.
+  expect(ride.averagePowerWatts).toBe(970);
 });

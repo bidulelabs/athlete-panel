@@ -498,76 +498,80 @@ export function AnalysisView({
         </>
       )}
       {/* For a cycling race the references are not the way in: an empty list is the normal
-          state, so it neither opens this by itself nor asks for efforts that would do nothing. */}
-      <details
-        className="race-disclosure race-method"
-        open={!track || (!pacing && value.references.length === 0)}
-      >
-        <summary>
-          <span>How we worked this out</span>
-          <small>
-            {value.references.length
-              ? `${value.references.length} past ${value.references.length === 1 ? 'effort' : 'efforts'} and model assumptions`
-              : pacing
-                ? 'Model assumptions'
-                : 'Add reference efforts for a personal estimate'}
-          </small>
-        </summary>
-        <div className="race-disclosure-body">
-          {estimate && (
-            <>
-              <dl className="race-model">
-                <div>
-                  <dt>Fitted flat pace</dt>
-                  <dd>
-                    {Math.floor(Math.round(displayPace) / 60)}:
-                    {String(Math.round(displayPace) % 60).padStart(2, '0')} /{' '}
-                    {units === 'imperial' ? 'mi' : 'km'}
-                  </dd>
-                </div>
-                {/* A plan in watts fits neither of these: its model is power against
-                    duration. The rows are left out rather than shown as zero. */}
-                {estimate.climbSecondsPer100m !== null && (
+          state, so it neither opens this by itself nor asks for efforts that would do nothing.
+          Its body is then the model rows alone, so before a plan exists there is nothing to
+          disclose and the whole block is left out rather than opened on an empty panel. */}
+      {(!pacing || estimate) && (
+        <details
+          className="race-disclosure race-method"
+          open={!track || (!pacing && value.references.length === 0)}
+        >
+          <summary>
+            <span>How we worked this out</span>
+            <small>
+              {value.references.length
+                ? `${value.references.length} past ${value.references.length === 1 ? 'effort' : 'efforts'} and model assumptions`
+                : pacing
+                  ? 'Model assumptions'
+                  : 'Add reference efforts for a personal estimate'}
+            </small>
+          </summary>
+          <div className="race-disclosure-body">
+            {estimate && (
+              <>
+                <dl className="race-model">
                   <div>
-                    <dt>Climbing cost</dt>
+                    <dt>Fitted flat pace</dt>
                     <dd>
-                      {Math.round(
-                        estimate.climbSecondsPer100m * (units === 'imperial' ? 0.3048 : 1),
-                      )}{' '}
-                      s / 100 {units === 'imperial' ? 'ft' : 'm'}
+                      {Math.floor(Math.round(displayPace) / 60)}:
+                      {String(Math.round(displayPace) % 60).padStart(2, '0')} /{' '}
+                      {units === 'imperial' ? 'mi' : 'km'}
                     </dd>
                   </div>
-                )}
-                {estimate.fatiguePerHour !== null && (
-                  <div>
-                    <dt>Slowdown</dt>
-                    <dd>{Math.round(estimate.fatiguePerHour * 100)}% / hour</dd>
-                  </div>
-                )}
-              </dl>
-              <ul className="race-assumptions">
-                {estimate.explanations.map((explanation) => (
-                  <li key={explanation}>{explanation}</li>
-                ))}
-              </ul>
-            </>
-          )}
-          {/* Past efforts are GPX and FIT files of this course run or hiked, which is how a trail
+                  {/* A plan in watts fits neither of these: its model is power against
+                    duration. The rows are left out rather than shown as zero. */}
+                  {estimate.climbSecondsPer100m !== null && (
+                    <div>
+                      <dt>Climbing cost</dt>
+                      <dd>
+                        {Math.round(
+                          estimate.climbSecondsPer100m * (units === 'imperial' ? 0.3048 : 1),
+                        )}{' '}
+                        s / 100 {units === 'imperial' ? 'ft' : 'm'}
+                      </dd>
+                    </div>
+                  )}
+                  {estimate.fatiguePerHour !== null && (
+                    <div>
+                      <dt>Slowdown</dt>
+                      <dd>{Math.round(estimate.fatiguePerHour * 100)}% / hour</dd>
+                    </div>
+                  )}
+                </dl>
+                <ul className="race-assumptions">
+                  {estimate.explanations.map((explanation) => (
+                    <li key={explanation}>{explanation}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {/* Past efforts are GPX and FIT files of this course run or hiked, which is how a trail
               race is estimated. A cycling race is planned in watts on Pacing and reads none of
               them, so offering the upload here would ask a cyclist for something that cannot
               move their finish time. */}
-          {!pacing && (
-            <ReferenceEfforts
-              value={{ ...value, references: preview.references }}
-              request={request}
-              units={units}
-              reload={reload}
-              onAdd={() => setUpload('reference')}
-              onReferenceChanged={onReferenceChanged}
-            />
-          )}
-        </div>
-      </details>
+            {!pacing && (
+              <ReferenceEfforts
+                value={{ ...value, references: preview.references }}
+                request={request}
+                units={units}
+                reload={reload}
+                onAdd={() => setUpload('reference')}
+                onReferenceChanged={onReferenceChanged}
+              />
+            )}
+          </div>
+        </details>
+      )}
       {upload && (
         <UploadDialog
           value={value}

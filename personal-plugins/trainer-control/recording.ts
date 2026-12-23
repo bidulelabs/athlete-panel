@@ -123,17 +123,20 @@ export class RideSamples {
     power: { watts: number; at: number } | null,
   ) {
     if (power && power.at >= since && power.at > this.lastPowerAt && power.watts >= 0) {
-      this.powerSum += power.watts;
-      this.powerCount++;
       this.lastPowerAt = power.at;
       const watts = Math.round(power.watts);
       // A reading the power store will not take is left out of the series, which leaves a gap
-      // where it would have sat. FTMS reports a signed 16-bit value, so a sensor spike can run
-      // far past `maxPowerWatts`, and one of those would otherwise make the whole ride
-      // unsubmittable — losing its heart series and its summary with it, and losing them for
-      // good, since the offline queue retries the same payload. Dropped rather than clamped:
-      // clamping would record 2500 W as something the rider actually held.
+      // where it would have sat, and out of the average with it. FTMS reports a signed 16-bit
+      // value, so a sensor spike can run far past `maxPowerWatts`, and one of those would
+      // otherwise make the whole ride unsubmittable — losing its heart series and its summary
+      // with it, and losing them for good, since the offline queue retries the same payload.
+      // Dropped rather than clamped: clamping would record 2500 W as something the rider
+      // actually held. The average leaves it out for the same reason, and because a pacing
+      // plan rides a past course at `averagePowerWatts`: one spike in the sum would hand the
+      // plan an hour the rider never rode.
       if (watts <= maxPowerWatts) {
+        this.powerSum += power.watts;
+        this.powerCount++;
         const second = Math.floor(elapsedMs / 1000);
         const last = this.powerReadings.at(-1);
         if (!last || second - last[0] >= this.powerStride) {

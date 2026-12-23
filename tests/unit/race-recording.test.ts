@@ -23,6 +23,27 @@ it.each(['stationary', 'short'] as const)(
     });
   },
 );
+it.each(['stationary', false] as const)(
+  'keeps a timed FIT with pause evidence and no other sensors, GPS %s',
+  (gps) => {
+    const { gpx, normalized } = decodeRecording(recordedFit(gps, undefined, { sensors: false }));
+    expect(gpx).toBeNull();
+    expect(normalized.coverage.recordedPauses).toEqual({ count: 1, seconds: 90 });
+    expect(Object.keys(normalized.coverage.series)).toEqual(gps ? ['position'] : []);
+  },
+);
+
+it('retains stationary position samples alone but rejects an empty clock', () => {
+  const sparse = { sensors: false, pause: false };
+  expect(
+    decodeRecording(recordedFit('stationary', undefined, sparse)).normalized.coverage.series
+      .position?.samples,
+  ).toBe(6);
+  expect(() => decodeRecording(recordedFit(false, undefined, sparse))).toThrow(
+    /timestamped measurements/,
+  );
+});
+
 const gpx = (xml: string) => decodeRecording({ name: 'watch.gpx', bytes: Buffer.from(xml) });
 it.each([true, false])('keeps elapsed time and a 90 s recorded pause, GPS %s', (gps) => {
   const { normalized, gpx } = decodeRecording(recordedFit(gps));

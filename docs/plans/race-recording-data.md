@@ -24,6 +24,12 @@ Five new tests reproduced both review findings before the fixes. Relinking the s
 - Passed 32 focused tests, the production build, `pnpm check` with 2,563 unit tests and all 1,040 integration tests using synthetic data.
 - After correcting the route dropdown selector, all 16 race matching browser checks passed on desktop and phone in light and dark themes. Inspected the before and after text in the owner approval dialog for agent proposals.
 
+## Follow-up review
+
+Four new failures reproduced a stored route with a backward clock and a FIT containing only timed position or pause evidence. After the fixes all 37 focused tests passed. The stored-route test also checks that all six map points survive, the source remains unchanged and new uploads still reject this clock. Empty clocks remain invalid.
+
+Enrichment eligibility uses at most two additional queries per owner batch. A two-race test distinguishes exact tracks, changed tracks and a cached original. The agent path skips those queries. The production build, `pnpm check` with 2,566 unit tests and all 16 race matching browser checks passed. The browser checks cover both a completed stop and a timer with no pause.
+
 ## Release
 
 Follow the [coordinated upgrade](../development.md#race-recording-upgrade) before using new approvals or saving measurements. Review the retained data limits in the [feature specification](../features/race-recording-data.md#contracts-and-constraints).

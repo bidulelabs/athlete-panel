@@ -132,7 +132,7 @@ for (const theme of ['light', 'dark']) {
     const summary = page.locator('.match-summary');
     await expect(summary).toContainText('6 timestamped samples');
     await expect(summary).toContainText('heart rate, cadence');
-    await expect(summary).toContainText('Recorded pauses 90 s');
+    await expect(summary).toContainText('Recorded pauses 90 s (1 stop)');
     await expect(summary.getByRole('button', { name: 'View recorded route' })).toHaveCount(0);
     await expect
       .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
@@ -236,11 +236,12 @@ for (const theme of ['light', 'dark']) {
       await modal.getByLabel('Recorded GPX or FIT file').setInputFiles({
         name: 'stationary.fit',
         mimeType: 'application/octet-stream',
-        buffer: Buffer.from(recordedFit('stationary', date).bytes),
+        buffer: Buffer.from(recordedFit('stationary', date, { pause: false }).bytes),
       });
       await review.click();
       await modal.getByRole('button', { name: 'Confirm changes' }).click();
       await expect(page.locator('.match-summary')).toContainText('6 timestamped samples');
+      await expect(page.locator('.match-summary')).not.toContainText('Recorded pauses');
       await expect(page.getByRole('button', { name: 'View recorded route' })).toHaveCount(0);
       await selectRun();
       await review.click();

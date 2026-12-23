@@ -16,8 +16,22 @@ type Measurements = {
   last: number | null;
 };
 
+const keyPrefix = 'v1:';
 export const garminRecordingKey = (id: string, gpx: string) =>
-  createHash('sha256').update('v1:').update(id).update(gpx).digest('hex');
+  createHash('sha256').update(keyPrefix).update(id).update(gpx).digest('hex');
+
+// Check the same UTF-8 cache key as garminRecordingKey in one query. Only
+// digests leave Activity Records, even when the owner selects twenty long tracks.
+export async function uncachedGarminTrackDigests(tx: Transaction, ids: string[]) {
+  const rows = await tx<{ activity_id: string; fingerprint: string }[]>`select activity_id,
+    encode(sha256(convert_to(gpx,'UTF8')), 'hex') as fingerprint
+    from activity_records.routes
+    where activity_id=any(${ids}) and not exists (
+      select 1 from activity_records.race_recordings
+      where garmin_key=encode(sha256(convert_to(${keyPrefix}::text || activity_id || gpx, 'UTF8')), 'hex')
+    )`;
+  return new Map(rows.map((row) => [row.activity_id, row.fingerprint]));
+}
 
 // Only a confirmed original download gets a cache key. GPX-only legacy bindings
 // must remain eligible for a separately confirmed enrichment.

@@ -860,6 +860,60 @@ describe('race recording measurements', () => {
     await expect(raceRecordingForToken(minimal.token, request)).rejects.toThrow();
   });
 
+  it('imports legacy route geometry with an unordered clock but rejects the same new upload', async () => {
+    const row = await match();
+    const id = row.candidates[0]!.id;
+    const saved = recordingGpx(recordedFit()).replace('07:00:30.000Z', '06:59:30.000Z');
+    expect(saved).toContain('06:59:30.000Z');
+    await transaction((tx) => saveActivityRoute(tx, id, saved));
+    const file = { name: 'new.gpx', bytes: Buffer.from(saved) };
+    await expect(
+      saveMatches({ ...key(), commands: [{ ...choice(row), route: 'manual' }] }, file),
+    ).rejects.toMatchObject({ code: 'invalid_recording_time' });
+    await saveMatches({ ...key(), commands: [choice(row, 'provider')] });
+    const { token } = await read(true);
+    const coverage = await raceRecordingForToken(token, request);
+    expect(coverage.status).toBe('route-only');
+    expect(coverage.coverage).toBeNull();
+    const [asset] = await connection()`select source from race_analysis.assets`;
+    const geometry = Buffer.from(asset!.source).toString('utf8');
+    expect(geometry.match(/<trkpt /g)).toHaveLength(6);
+    expect(geometry).not.toContain('<time>');
+    expect((await match()).route).toBe('garmin');
+    expect((await match()).canEnrich).toBeUndefined();
+    expect((await transaction((tx) => readActivityRoute(tx, id)))?.gpx).toBe(saved);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it('checks enrichment against the exact saved and uncached tracks across a race batch', async () => {
+    const rows = await ownerMatches({ raceIds: races });
+    const commands = rows.map((row, i) => {
+      const candidate = row.candidates.find(
+        (c) => c.provider === 'garmin' && c.startedAt?.includes(i ? '06:20' : '07:00'),
+      )!;
+      return {
+        ...choice(row, 'provider'),
+        activityId: candidate.id,
+        expectedActivityRevision: candidate.revision,
+      };
+    });
+    const file = recordedFit();
+    await transaction(async (tx) => {
+      for (const command of commands)
+        await saveActivityRoute(tx, command.activityId!, recordingGpx(file));
+    });
+    await saveMatches({ ...key(), commands });
+    const available = async () =>
+      (await ownerMatches({ raceIds: races })).map((row) => row.canEnrich);
+    expect(await available()).toEqual([true, true]);
+    await transaction((tx) => saveActivityRoute(tx, commands[1]!.activityId!, track));
+    expect(await available()).toEqual([true, undefined]);
+    provider.mockResolvedValue(file);
+    await saveMatches({ ...key(), commands: [{ ...choice(await match()), route: 'enrich' }] });
+    expect(await available()).toEqual([undefined, undefined]);
+    expect(provider).toHaveBeenCalledOnce();
+  });
+
   it('requires explicit owner enrichment of a legacy Garmin track and rejects different or failed originals', async () => {
     const row = await match();
     const id = row.candidates[0]!.id;

@@ -24,7 +24,7 @@ Preflight validates without saving uploads. The immutable digest covers the prop
 
 [Issue #457](https://github.com/bidulelabs/athlete-panel/issues/457) · [Decision 053](../decisions/053-agent-file-management.md)
 
-Only general planning access with a nonempty selection can opt into `workoutFiles.manage: true`. The selection pins the file IDs and revisions. The agent sees `sharedWorkoutFileLinks` for current selected files on authorized scheduled days, plus logs on permitted performed days if logging is enabled. No library search or download is available.
+Only general planning access with a nonempty selection can include `workoutFiles.manage: true`. New private [Full coaching](adaptive-coaching.md#intended-behavior) connections preselect management when the owner chooses files. Plan requires an explicit opt-in. An empty selection omits management, and earlier grants keep their original permissions. The selection pins the file IDs and revisions. The agent sees `sharedWorkoutFileLinks` for current selected files on authorized scheduled days, plus logs on permitted performed days if logging is enabled. No library search or download is available.
 
 | Request | Review and effect |
 | --- | --- |

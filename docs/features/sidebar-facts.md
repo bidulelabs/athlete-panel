@@ -10,7 +10,7 @@ Put daily decisions within reach on desktop and phone while preserving the compl
 | --- | --- | --- |
 | Calendar | [Calendar](training-workspace.md) and Activities | Today's planned session title or workout count, with the total duration if every duration is known. Omit rest days. |
 | Season | Training plans and Races | Nearest race today or later with the race page's countdown. Opens Races. |
-| Progress | [Training](charts.md) and [Health & Recovery](health-history.md) | Last night's sleep when recorded for today. Opens Health & Recovery. |
+| Progress | [Training](charts.md) and [Health & Recovery](health-history.md) | Last night's sleep when recorded for today, followed by the watch (`Last night 7h (Garmin)`) when Garmin and COROS both recorded sleep. Opens Health & Recovery. |
 | Assistant | Agent workspace | Pending proposal count and the existing review dot. Opening the workspace never applies a proposal. |
 | Settings | Directory with Plugins and Activity sources for Garmin import and Apple Health | Garmin's last sync, naming the provider, with today's time or the older date and time. Opens Garmin import. |
 
@@ -45,7 +45,7 @@ The account trigger names the athlete and identifies the deployment. The private
 
 The [workspace](../../packages/ui/src/workspace.tsx) filters manifest pages and supplies the existing [today cache](../../packages/ui/src/use-today-state.ts). The [group resolver](../../packages/ui/src/workspace-groups.ts) orders those pages and adds Plugins. The [frame](../../packages/ui/src/workspace-frame.tsx) renders the navigation and account popover and measures the phone bar. It consumes the existing optional `navigation-fact` slot. The host already owns the proposal count.
 
-Calendar 2.11.0, Race analysis 1.30.0, Health 1.4.0 and Garmin 2.8.0 each contribute one slot component and a small function that writes the sentence. The Garmin component reads the last sync from the workspace envelope, which every read already carries. The host holds no training rule: it only places what a plugin returns. [Calendar](../../plugins/calendar/todays-workouts-fact.ts), [Races](../../plugins/race-analysis/next-race-fact.ts), [Health](../../plugins/health/last-night-fact.ts), [Garmin](../../plugins/garmin/last-sync-fact.ts)
+Calendar 2.12.0, Race analysis 1.30.0, Health 1.5.0 and Garmin 2.8.0 each contribute one slot component and a small function that writes the sentence. The Garmin component reads the last sync from the workspace envelope, which every read already carries. The host holds no training rule: it only places what a plugin returns. [Calendar](../../plugins/calendar/todays-workouts-fact.ts), [Races](../../plugins/race-analysis/next-race-fact.ts), [Health](../../plugins/health/last-night-fact.ts), [Garmin](../../plugins/garmin/last-sync-fact.ts)
 
 ## Discrepancies and open questions
 
@@ -61,4 +61,4 @@ The mockups abbreviate some lists and measurements. Preserve complete plugin pag
 
 Follow the [verification guide](../development.md#verification) to run the desktop and phone scenarios above.
 
-Host API 1.10.0 and Calendar 2.11.0, Race analysis 1.30.0, Health 1.4.0 and Garmin 2.8.0 add a slot and no migration or stored data change. Upgrade through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the four versions in the stored composition. Until they are recorded, the web readiness check returns 503 and the worker does not start. Reload open browser tabs to use the matching slots.
+Host API 1.10.0 and Calendar 2.12.0, Race analysis 1.30.0, Health 1.5.0 and Garmin 2.8.0 add a slot and no migration or stored data change. Upgrade through the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the four versions in the stored composition. Until they are recorded, the web readiness check returns 503 and the worker does not start. Reload open browser tabs to use the matching slots.

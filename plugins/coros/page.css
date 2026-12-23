@@ -1,0 +1,46 @@
+.coros-page .page-header {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.coros-section {
+  border-top: 1px solid var(--line);
+  padding: 20px 0;
+  display: grid;
+  gap: 12px;
+}
+.coros-section h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.coros-form {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+}
+.coros-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+.coros-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.coros-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.coros-summary dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.coros-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.coros-progress[data-state='done'] {
+  color: var(--success);
+}

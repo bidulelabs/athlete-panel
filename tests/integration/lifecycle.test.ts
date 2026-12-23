@@ -89,6 +89,19 @@ describe('transactional migration and source lifecycle', () => {
     );
   });
 
+  it('lists COROS without installing its schema until a deployment enables it', async () => {
+    const schema = () =>
+      connection()`select 1 from information_schema.schemata where schema_name='coros'`;
+    const coros = async () => (await pluginStatus()).find((plugin) => plugin.id === 'coros');
+    await migrate(root);
+    expect(await coros()).toMatchObject({ enabled: false, pending: false });
+    expect(await schema()).toHaveLength(0);
+    await setPluginActivation({ id: 'coros', enabled: true });
+    await migrate(root);
+    expect(await coros()).toMatchObject({ enabled: false, desiredEnabled: true, pending: true });
+    expect(await schema()).toHaveLength(0);
+  });
+
   it('refuses an incompatible schema signature or composition until the installed values match', async () => {
     await migrate(root);
     const [installed] = await connection()`select value from host.settings where key='composition'`;

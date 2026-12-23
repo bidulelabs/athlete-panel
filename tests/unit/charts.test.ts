@@ -631,6 +631,34 @@ describe('charts resting heart rate and HRV', () => {
     ]);
   });
 
+  it('reads each measure from one watch for the whole range, and names the one left out', () => {
+    const data = emptyWorkspace();
+    const coros = (record: ReturnType<typeof nightRecord>) => ({
+      ...record,
+      provider: 'coros' as const,
+    });
+    const second = addDays(chartsFirstWeek, 1);
+    data.health = [
+      nightRecord(1410, addDays(chartsFirstWeek, -30), 'hrvMilliseconds', 52),
+      nightRecord(1411, chartsFirstWeek, 'hrvMilliseconds', 55),
+      coros(nightRecord(1412, chartsFirstWeek, 'hrvMilliseconds', 90)),
+      coros(nightRecord(1413, second, 'hrvMilliseconds', 91)),
+      coros(nightRecord(1414, second, 'restingHeartRateBpm', 47)),
+    ];
+    const { nights, nightSources } = chartsSummary(data, selection);
+    expect(nightSources).toEqual({
+      restingHeartRateBpm: { provider: 'coros', leftOut: [] },
+      hrvMilliseconds: { provider: 'garmin', leftOut: ['coros'] },
+    });
+    expect(
+      nights.map((night) => [night.date, night.hrvMilliseconds, night.restingHeartRateBpm]),
+    ).toEqual([
+      [addDays(chartsFirstWeek, -30), 52, null],
+      [chartsFirstWeek, 55, null],
+      [second, null, 47],
+    ]);
+  });
+
   it('averages the last 7 nights only from 4 measured nights', () => {
     const data = emptyWorkspace();
     data.health = hrvRecords([60, null, null, 65, null, 70, 85], addDays(chartsFirstWeek, 1));

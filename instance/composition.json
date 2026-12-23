@@ -19,7 +19,7 @@
     {
       "path": "plugins/calendar",
       "enabled": true,
-      "version": "2.11.0"
+      "version": "2.12.0"
     },
     {
       "path": "plugins/garmin",
@@ -32,9 +32,14 @@
       "version": "1.4.0"
     },
     {
+      "path": "plugins/coros",
+      "enabled": false,
+      "version": "1.0.0"
+    },
+    {
       "path": "plugins/health",
       "enabled": true,
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "path": "plugins/race-analysis",
@@ -44,12 +49,12 @@
     {
       "path": "plugins/charts",
       "enabled": true,
-      "version": "2.8.0"
+      "version": "2.9.0"
     },
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.45.0"
+      "version": "2.46.0"
     },
     {
       "path": "personal-plugins/printable-training-week",

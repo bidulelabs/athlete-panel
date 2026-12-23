@@ -6,6 +6,14 @@ export async function activityIdsInRange(tx: Transaction, range: { from: string;
     and data->>'localDate' between ${range.from} and ${range.to}`;
   return rows.map(({ id }) => id);
 }
+/** What one provider has imported so far, for its own status page. */
+export async function importedRecordCounts(tx: Transaction, provider: string) {
+  const rows = await tx<{ activities: number; healthDays: number }[]>`
+    select count(*) filter (where kind='activity')::int as activities,
+      count(distinct data->>'localDate') filter (where kind='health')::int as "healthDays"
+    from activity_records.records where not deleted and data->>'provider'=${provider}`;
+  return rows[0]!;
+}
 export async function recordsHistoryVersion(tx: Transaction): Promise<string> {
   const rows =
     await tx`select revision::text from activity_records.history_version where singleton=true`;

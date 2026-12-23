@@ -78,6 +78,7 @@ export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement
   const providers = [
     ['garmin', 'Garmin'],
     ['apple-health', 'Apple Health'],
+    ['coros', 'COROS'],
   ]
     .filter(([id]) => envelope.plugins.some((plugin) => plugin.id === id && plugin.enabled))
     .map(([, name]) => name);

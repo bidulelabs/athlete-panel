@@ -131,7 +131,7 @@ Two limits are the model's rather than the verification's, both raised in review
 
 - Contract or entry point: [operations table](../../packages/contracts/src/operations.ts) — `race-analysis` → `pacing` (read-only) and `pacing-settings`.
 - Architecture: [Race course analysis](../architecture.md#race-course-analysis).
-- Rationale: [ADR 058](../decisions/058-recorded-power-streams.md) for the stored evidence, [ADR 059](../decisions/059-cycling-pacing-model.md) for the model.
+- Rationale: [ADR 061](../decisions/061-recorded-power-streams.md) for the stored evidence, [ADR 059](../decisions/059-cycling-pacing-model.md) for the model.
 
 Privacy: recorded power never leaves the instance and is not included in agent payloads; the plan reads a bounded 365-day window of cycling rides and never reads raw samples. Accessibility: descents are distinguished by a hatched band and a label, never by colour alone; rows meet the 44px touch target of the [design system](../../DESIGN.md).
 

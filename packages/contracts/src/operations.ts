@@ -13,6 +13,12 @@ import {
 import { fileOperations, fileEditSchema } from './workout-files';
 import { z } from 'zod';
 import {
+  corosProfileSuggestionSchema,
+  corosRegionSchema,
+  corosStatusSchema,
+  corosWorkoutSyncSchema,
+} from './coros';
+import {
   trainerRideSchema,
   trainerMatchSchema,
   rideSourcesInput,
@@ -209,6 +215,48 @@ export const operationContracts = {
       z.object({ name: appleRecordingSourceSchema, excluded: z.boolean() }).strict(),
       appleHealthStatusSchema,
     ),
+  },
+  coros: {
+    status: { ...operation(z.object({}).strict(), corosStatusSchema), readOnly: true },
+    configure: operation(
+      z
+        .object({
+          email: z.email().max(320),
+          password: z.string().min(1).max(256),
+          region: corosRegionSchema,
+          earliestDate: dateSchema.optional(),
+        })
+        .strict(),
+      corosStatusSchema,
+    ),
+    sync: operation(
+      z
+        .object({
+          mode: z.enum(['recent', 'history']).default('recent'),
+          from: dateSchema.optional(),
+          to: dateSchema.optional(),
+        })
+        .strict(),
+      corosStatusSchema,
+    ),
+    pause: operation(z.object({ paused: z.boolean() }).strict(), corosStatusSchema),
+    disconnect: operation(z.object({}).strict(), corosStatusSchema),
+    'sleep-authorize': operation(z.object({}).strict(), z.object({ url: z.url() })),
+    'sleep-disconnect': operation(z.object({}).strict(), corosStatusSchema),
+    'workout-sync': {
+      ...operation(z.object({}).strict(), corosWorkoutSyncSchema),
+      readOnly: true,
+    },
+    'push-workouts': operation(z.object({}).strict(), corosWorkoutSyncSchema),
+    'workout-settings': operation(
+      z.object({ enabled: z.boolean() }).strict(),
+      corosWorkoutSyncSchema,
+    ),
+    'profile-suggestion': {
+      ...operation(z.object({}).strict(), corosProfileSuggestionSchema),
+      readOnly: true,
+    },
+    'apply-profile': operation(z.object({}).strict(), corosProfileSuggestionSchema),
   },
   'activity-records': {
     'save-ride': operation(

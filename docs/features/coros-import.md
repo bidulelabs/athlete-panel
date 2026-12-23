@@ -1,0 +1,81 @@
+# Feature: COROS import
+
+## Purpose and scope
+
+Bring COROS watch activities, sleep and fitness metrics into the same calendar, history and charts as Garmin and Apple Health, and send planned workouts to the watch. The plugin is optional and ships disabled. Once enabled, it reads nothing until an account is connected or a file uploaded. The channels it uses and why are recorded in [ADR 058](../decisions/058-coros-unofficial-api.md).
+
+## Intended behavior
+
+### Enable
+
+COROS is listed in **Plugins**, switched off. Until it is enabled, its page is absent, no COROS job runs and its migration is not applied. Enabling it takes a deployment:
+
+1. Turn COROS on in **Plugins**. This saves a request for the server operator.
+2. In the source checkout, set `"enabled": true` for `plugins/coros` in `instance/composition.json`, or [stage the request](../development.md#advanced-manual-upgrades-and-plugin-activation). The published image keeps COROS disabled, so a managed installation needs a [custom image](../development.md#custom-images-and-source-upgrades).
+3. Build, run `pnpm db:migrate`, then restart web and worker together.
+
+### Connect
+
+Open **COROS import** in the sidebar.
+
+- **Connection and sync**: enter the COROS account email, password and region (**Europe**, **Americas and rest of world** or **China**), and the earliest date to import (one year back by default). The password is encrypted with the instance key and removed on **Disconnect**, which also forgets the workouts sent to the watch and keeps imported history.
+- **Sleep, steps and stress**: **Connect** opens COROS's own sign-in (OAuth). The link is valid for 15 minutes and works once. **Disconnect** removes the tokens. Disconnecting or connecting again also forgets the workouts sent through this connection, since the next one may be another account; the page lists those still ahead, to delete in the COROS app. It works without the COROS password: the last 7 days are then imported every hour and workouts can be sent, but there are no activities, no older history and no profile values.
+- **Import FIT files**: upload FIT files exported from the watch or COROS app, up to 25 MiB each. No account is needed.
+
+### Sync
+
+The history is read in 28-day windows from the earliest date, then the last 30 days on each **Sync now** and after each connection. While a sync runs, the button turns and a line says whether it is queued, importing which window, retrying or finished, with the number of activities and health days. **Last job** shows the latest run, even when it was a different kind.
+
+An activity keeps one identity across sources: a FIT file replaces the API summary that starts at the same time, give or take 2 seconds, and a later API summary never overwrites a FIT file. One FIT file stands for one API activity, the nearest: another one within those 2 seconds is a second device and is kept. Health metrics reported by both the MCP and the Training Hub are kept once, the MCP value winning.
+
+A reply COROS sends in a shape or wording this plugin cannot read fails the import with an error, and nothing from that window is saved. An empty period is not an error.
+
+### Health metrics
+
+Imported per day: resting heart rate, HRV, sleep score, time asleep and its phases, steps, stress, VO2max, threshold heart rate and pace, recovery, short and long-term load and their ratio. They appear in the health history and charts. When Garmin measured the same days, the two are never mixed: see [Health history](health-history.md) and [Charts](charts.md).
+
+**Heart rate in the profile** compares COROS's resting heart rate (7-day average) and threshold heart rate (latest in 90 days) with the profile. **Use COROS values** copies them and sets the running zones from the threshold (90, 95, 102 and 106 %). Cycling zones and maximum heart rate are left alone. The copy goes through the same checks as an edit of the profile: it appears in the change history, can be undone, and marks the copied values **Device estimate**, keeping the source of the others. It is refused, and nothing changes, when the resting heart rate is not below the maximum.
+
+### Workouts on the watch
+
+Off by default. Tick **Send planned workouts to the watch (writes to your COROS calendar)** to send the planned workouts of the next 90 days. Changing a planned workout updates it on COROS. Only the title, date, steps and exercises are sent: notes and exercise instructions are private and never leave. The description of a workout sent through the MCP ends with "sent by athlete-panel" and a random reference, such as "Ref. 1a2b3c4d.". Each connection sends what it can hold:
+
+| Workout | Sent through | Without that connection |
+| --- | --- | --- |
+| Run, ride, trail run by distance | MCP | Waits until the MCP is connected |
+| Trail run with a part that ends on time | Training Hub | Goes as an ordinary run through the MCP |
+| Pool swim, strength | Training Hub | Waits until the COROS account is connected |
+| Open water swim, other sports | Neither | Marked as not possible to send |
+
+A workout leaves COROS when it is deleted, unplanned, marked as skipped, turned into a rest day, moved beyond 90 days or no longer possible to send. Workouts done and past days stay. Only the Training Hub can delete. It removes a workout sent through the MCP only when its calendar shows the reference sent with it: the MCP may be signed in to another COROS account, where the same workout may have been sent too. Without the Training Hub, when COROS refuses or when the entry is not recognised, the page lists the entries to delete in the COROS app. If the Training Hub sign-in is refused, the entry is kept for a later run.
+
+Pausing COROS also stops sending, through the MCP included. Pausing, turning sending off or changing account stops a batch already running: this is checked right before each change made on COROS. A replaced workout is sent again first and its old entry removed after, so the watch never loses it; if the batch stops in between, both stay on the watch and the old one is removed when sending resumes. The rest goes then too. If one connection is refused, the other still sends what it can.
+
+A refused connection is left alone for an hour: its waiting workouts show as refused, and the page gives the reason. **Send now** or connecting again tries it at once.
+
+**Send now** is greyed out while sending is off. A job sends or removes at most 10 workouts per run and stops saving if another worker took the job over.
+
+The [public demo](public-demo.md) allows reading only: connecting, importing, sending and copying profile values are blocked.
+
+## Acceptance scenarios
+
+- Unit: [normalization and parsing](../../tests/unit/coros.test.ts), [unreadable replies](../../tests/unit/coros-replies.test.ts), [sync progress](../../tests/unit/coros-sync-progress.test.ts), [public demo](../../tests/unit/public-demo-hardening.test.ts).
+- Integration: [disconnection, sending and removal, skipped workouts, a batch stopped midway, a refused connection, MCP alone, FIT and API order, OAuth callback, profile copy](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
+
+## Observed implementation
+
+- [Service](../../plugins/coros/service.ts): connections, import jobs and status. Counts come from the public API of [Activity Records](../../plugins/activity-records/public/server.ts).
+- [Training Hub client](../../plugins/coros/transport.ts) and [reply validation](../../plugins/coros/normalize.ts); [MCP client and parsing](../../plugins/coros/mcp.ts).
+- [Sending and removing workouts](../../plugins/coros/workout-sync.ts), in a leased job of its own. The watch mark uses the `workout-badge` slot of Host API 1.11.
+- [Page](../../plugins/coros/client.tsx) and [OAuth return](../../apps/web/app/api/coros/oauth/route.ts).
+
+## Upgrade
+
+Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure: back up, run `pnpm db:migrate`, then restart web and worker together. The command records COROS, disabled by default, and the new versions of the other plugins, Activity Records 2.15.0 included, in the stored composition. It applies the COROS migration only when COROS is [enabled](#enable). Until it has run, the web readiness check returns 503 and the worker does not start. Reload open browser tabs afterwards.
+
+## Known limits
+
+- The Training Hub API is undocumented and may change without notice.
+- Connect both to the same COROS account: the MCP does not say which account it uses, so the plugin cannot check. With two accounts, workouts sent through the MCP are only listed for removal. On 2026-12-23, on a real account, the Training Hub calendar gave back the full description of a workout sent through the MCP, reference included, so the plugin could remove it. If COROS hides or shortens it one day, these workouts are listed instead of removed.
+- COROS keeps one Training Hub session per account: when the plugin signs in, the Training Hub website signs you out, and the reverse. The plugin signs in again by itself.
+- A FIT file's start time has not been compared with the API's `startTime` on a real file yet. Beyond 2 seconds apart, the two would be kept as two activities.

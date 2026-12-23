@@ -158,6 +158,7 @@ function Day({
       effectiveDate(workout, data.plans) !== date,
   );
   const sleep = nights.filter((night) => night.date === date);
+  const severalWatches = new Set(sleep.map((night) => night.provider)).size > 1;
   const empty =
     !workouts.length &&
     !activities.length &&
@@ -235,6 +236,7 @@ function Day({
         <SleepCard
           key={night.id}
           night={night}
+          showWatch={severalWatches}
           onClick={() => onCard({ kind: 'sleep', id: night.id })}
         />
       ))}

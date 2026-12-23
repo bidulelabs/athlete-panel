@@ -1,4 +1,4 @@
-# ADR 058: Store recorded power as a stream plus a derived mean-maximal table
+# ADR 061: Store recorded power as a stream plus a derived mean-maximal table
 
 ## Record — required
 

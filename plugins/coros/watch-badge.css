@@ -1,0 +1,20 @@
+.coros-watch-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--danger);
+}
+.coros-watch-badge[data-state='synced'] {
+  background: var(--success);
+}
+.coros-watch-badge[data-state='unsupported'],
+.coros-watch-badge[data-state='later'] {
+  color: var(--calendar-card-muted, currentColor);
+  background: transparent;
+  border: 1px solid currentColor;
+}

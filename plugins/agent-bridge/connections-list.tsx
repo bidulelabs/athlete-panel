@@ -84,7 +84,13 @@ function ConnectionRow({
         {history?.raceHistory && (
           <span>
             Race history · {history.raceHistory.from} – {history.raceHistory.to} ·{' '}
-            {history.raceHistory.raceResults ? 'Results shared' : 'Result metrics off'}
+            {history.raceHistory.raceResults?.structured
+              ? 'Official results shared'
+              : history.raceHistory.raceResults
+                ? 'Result metrics shared'
+                : 'Result metrics off'}
+            {history.raceHistory.raceResults?.propose && ' · Result proposals'}
+            {history.raceHistory.raceLessons?.propose && ' · Lesson suggestions'}
           </span>
         )}
         <span>

@@ -573,6 +573,11 @@ function SelectedRace({
   const [preparationSection, setPreparationSection] = useState<PreparationSection | null>(
     opening.section,
   );
+  const [record, setRecord] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('record') === '1',
+  );
   const [cardOpen, setCardOpen] = useState(opening.card);
   const targetInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -608,6 +613,18 @@ function SelectedRace({
         (!value || tab !== 'season') && (
           <RaceDateLinks data={props.data} date={selectedRace.date} />
         ),
+      )}
+      {value && selectedRace.date <= today && tab !== 'season' && tab !== 'review' && (
+        <Button
+          variant="outline"
+          disabled={undoing.busy}
+          onClick={() => {
+            setRecord(true);
+            go('review');
+          }}
+        >
+          {hasReview ? 'Edit result' : 'Record result'}
+        </Button>
       )}
       {value && !roadRace && tab !== 'season' && (
         <Button aria-label="Race card" disabled={undoing.busy} onClick={() => go('race-card')}>
@@ -791,6 +808,8 @@ function SelectedRace({
             )
           ) : tab === 'review' ? (
             <RaceReviewTab
+              record={record}
+              onRecordChange={setRecord}
               race={value.race}
               course={value.course}
               sections={value.sections}
@@ -1068,11 +1087,19 @@ function RaceCourseLink({
   if (race && selection?.kind === 'plan-race')
     return <PlanRace data={data} request={request} refresh={refresh} race={race} />;
   return race ? (
-    <Button asChild variant="outline">
-      <a href={`/races?race=${race.id}`}>
-        {race.raceType === 'road' ? 'Open race preparation' : 'Open course analysis'}
-      </a>
-    </Button>
+    <>
+      {race.date <= todayInTimeZone(data.profile?.timezone) &&
+        !data.raceReviews.some((review) => review.eventId === race.id && review.outcome) && (
+          <Button asChild variant="outline">
+            <a href={`/races?race=${race.id}&tab=review&record=1`}>Record result</a>
+          </Button>
+        )}
+      <Button asChild variant="outline">
+        <a href={`/races?race=${race.id}`}>
+          {race.raceType === 'road' ? 'Open race preparation' : 'Open course analysis'}
+        </a>
+      </Button>
+    </>
   ) : null;
 }
 export const contributions = {

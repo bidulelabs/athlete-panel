@@ -35,7 +35,7 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 On the approval page, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. General connections share all available history through the approval day. Plan and Full coaching can read plans and propose changes from that day onward, with no end date. **Access duration** controls how long the agent can connect. It defaults to one week on a private instance. Earlier connections keep their approved dates. Reconnect to use the new permissions.
 
-**Full coaching** starts selected for general connections. It includes private notes in history and planning, a separate injury management period covering the past year, [workout file proposals](#workout-attachments) on private instances and [race preparation](#prepare-a-race-with-an-assistant) for up to five upcoming races. With Race analysis on a private instance it also includes [matching all past races in shared history](#match-past-races), recording link proposals and imports on approval. Review the summary before you connect.
+**Full coaching** starts selected for general connections. It includes private notes in history and planning, a separate injury management period covering the past year, [workout file proposals](#workout-attachments) on private instances and [race preparation](#prepare-a-race-with-an-assistant) for up to five upcoming races. With Race analysis on a private instance it also includes [matching all past races in shared history](#match-past-races), recording link proposals and imports on approval. It also preselects [race history](#read-race-history), result metrics, official results, [result proposals](#draft-a-race-result) and lesson suggestions for the current year through the approval date. Review the summary before you connect.
 
 Under **Customize permissions**, turn either set of private notes off, change injury dates or adjust workout permissions. **Shared data** lets you choose history categories or turn off history for a planning connection. Analyse and Plan start with private notes off. A specific logging request starts with the requested day and action.
 
@@ -142,7 +142,7 @@ Add `--attach circuit.pdf` to both `propose --check` and `propose`. Each path mu
 
 ## Read race history
 
-Ask “Which trail races did I finish last season, and which races still need a result?” Under **Customize permissions → Shared data**, turn on **Read race history**, set the date range and optionally select individual races. **Read result metrics and confirmed editions** is separate. Even Full coaching needs explicit approval. For race history alone choose Analyse and clear the other history categories. The receipt and Connected agents show the scope and expiry.
+Ask “Which trail races did I finish last season, and which races still need a result?” Under **Customize permissions → Shared data**, check **Read race history** and choose the dates or individual races. For last season, move the first date back before connecting. New private Full coaching connections with Race analysis start on January 1 of the current year and end on the approval date. Later additions within those dates are included if you leave all races selected. You can turn off **Read result metrics and confirmed editions** independently. For race history alone choose Analyse and clear the other history categories. The receipt and Connected agents show the scope and expiry.
 
 Use `pnpm agent race-history --file filters.json` in a checkout or `node athlete-panel.mjs --url https://training.example race-history --file filters.json` with the approved origin. Omitting the file reads the granted period. A sample query follows.
 
@@ -150,7 +150,19 @@ Use `pnpm agent race-history --file filters.json` in a checkout or `node athlete
 {"year":2024,"type":"trail","sort":"date","direction":"desc","page":1,"limit":20}
 ```
 
-[The query and result](features/race-history.md#contracts-and-constraints) use `POST /api/agent/race-history`. Use `missing` to find incomplete rows, or `bestOnly` to list comparable bests. Read pages up to `pages`. `totals` covers every filtered match and `seasonTotals` covers the whole authorized period selected by year or dates. Both repeat on each page. Resolve `ownerPath` against the approved instance origin. A selected race can have a status without shared result metrics. Check `access` before reporting missing facts. Watch data needs activities, and manual workouts also need training. Keep timing sources separate. Only for races listed in this page’s `proposals.linkRaceIds`, use the separately authorized [matching workflow](#match-past-races) and name the affected races. Result proposals remain outside this command.
+[The query and result](features/race-history.md#contracts-and-constraints) use `POST /api/agent/race-history`. Use `missing` to find incomplete rows, or `bestOnly` to list comparable bests. Read pages up to `pages`. `totals` covers every filtered match and `seasonTotals` covers the whole authorized period selected by year or dates. Both repeat on each page. Resolve `ownerPath` against the approved instance origin. A selected race can have a status without shared result metrics. Check `access` before reporting missing facts. Watch data needs activities, and manual workouts also need training. Keep timing sources separate. Only for races listed in this page’s `proposals.linkRaceIds`, use the separately authorized [matching workflow](#match-past-races) and name the affected races. Use a separate [result proposal](#draft-a-race-result) for official facts.
+
+## Draft a race result
+
+For “I finished in 1:42:08, 54th of 310. Compare my watch and draft the result”, select the race under **Read race history**. Check result metrics, official results and result proposals. You can turn off **Allow suggested lessons** and still receive result drafts. Recorded activities are needed for watch comparison. Existing connections keep their original permissions.
+
+Read the race again with `race-history`. Check `access.structured` and `proposals.results`. Use the race's `result.contextDigest` in a separate proposal. A watch duration of 1:44:12 is 124 seconds longer. Ask about any unresolved discrepancy and use only values the owner supplies. The command for this example is
+
+```json
+{"action":"raceResult.patch","raceId":"<selected race UUID>","source":"owner","values":{"outcome":"finished","officialSeconds":6128,"overallRank":54,"overallFieldSize":310}}
+```
+
+Omit unchanged fields. Clear only when requested, using null. With `proposals.lessons` the command may include `suggestedLessons` alongside `values`. Preflight and submit for the owner to confirm in **Agent workspace**. A stale result requires a new read. See [result access and approval](features/agent-training.md#race-result-proposals).
 
 ## Match past races
 
@@ -193,7 +205,7 @@ Open **Races**, choose the race, and select **Open Agent workspace** on **Prepar
 - **Lessons from past race reviews** lets the assistant read the lessons you wrote in **Review** for up to ten of your most recent other races that have lessons, with each race's title and date.
 - **Allow proposals to add or change nutrition settings** lets the assistant propose products, carry capacity, preferences and hourly amounts in your nutrition settings. It cannot remove a product. [Nutrition proposals](features/agent-training.md#nutrition-proposals)
 
-The assistant never sees the course coordinates, file names or titles of past efforts, and it never reads anything else from a race review. The race plan and nutrition changes appear in **Agent workspace** like any proposal: nothing is written until you apply it, and you can undo it. A connection approved before these choices existed keeps what it had; connect again to add them.
+The assistant never sees the course coordinates, file names or titles of past efforts, and planning access alone shares no other review fields. The race plan and nutrition changes appear in **Agent workspace** like any proposal: nothing is written until you apply it, and you can undo it. A connection approved before these choices existed keeps what it had; connect again to add them.
 
 Give each race a priority (**A**, **B** or **C**) in **Add event**. The assistant reads it, and can set it on a race it proposes to create. It plans taper and recovery around each race by priority, as phases when **Allow proposals to change plan phases** is checked, and asks you for the priority of a race that has none. [Taper and recovery by race priority](features/agent-training.md#taper-and-recovery-by-race-priority) · [Race priority](features/race-preparation.md#race-priority)
 

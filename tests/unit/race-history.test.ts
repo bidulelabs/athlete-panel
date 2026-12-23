@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { it, expect } from 'vitest';
 import {
   emptyRaceReviewFields,
+  describeAgentAccess,
+  grantScopeSchema,
   eventSchema,
   raceReviewSchema,
   raceHistoryFromSearch,
@@ -14,6 +16,34 @@ import { asMeters, clockText } from '../../plugins/race-analysis/history-filters
 import { reviewedRaceSeconds } from '../../plugins/training/race-result';
 
 const access = { raceHistory: true, raceResults: true, activities: true, manual: true } as const;
+it.each([false, true])(
+  'describes result drafts consistently alongside matching access %s',
+  (matching) => {
+    const dates = { from: '2025-01-01', to: '2025-12-31' };
+    const grant = grantScopeSchema.parse({
+      version: 2,
+      planning: null,
+      history: {
+        ...dates,
+        weekStartsOn: 1,
+        includeNotes: false,
+        categories: matching ? ['activities'] : [],
+        ...(matching && { raceMatching: { raceIds: 'all', propose: true, importRoutes: false } }),
+        raceHistory: {
+          ...dates,
+          read: true,
+          raceIds: 'all',
+          raceResults: { read: true, structured: true, propose: true },
+        },
+      },
+    });
+    const description = describeAgentAccess(grant).join(' ');
+    expect(description).toContain('Result proposals allowed');
+    expect(description).not.toMatch(
+      /Only race recording proposals|Proposal submission is not permitted/,
+    );
+  },
+);
 function fixture() {
   const events = ['2024-12-31', '2025-01-01', '2025-01-02', '2025-01-03', '2025-01-04'].map(
     (date, i) =>
@@ -176,4 +206,31 @@ it('does not turn a redacted recording into a missing one or count it in coverag
       raceIds: 'all',
     }).success,
   ).toBe(false);
+});
+
+it('separates official results from recorded pace and includes partial DNF distance without a watch', () => {
+  const facts = fixture();
+  const first = facts.reviews[0]!;
+  first.officialSeconds = 6128;
+  first.activity!.durationSeconds = 6252;
+  const partial = facts.reviews[2]!;
+  partial.outcome = 'didNotFinish';
+  partial.activity = null;
+  partial.partialDistanceMeters = 0;
+  const allowed = { ...access, structured: true };
+  const rows = projectRaces(facts, [], allowed);
+  expect(rows[0]).toMatchObject({
+    timeSource: 'official',
+    timeSeconds: 6128,
+    paceSecondsPerKm: 625.2,
+    result: { watch: { durationSeconds: 6252, differenceSeconds: 124 } },
+  });
+  expect(rows[2]).toMatchObject({ status: 'dnf', distanceMeters: 0, timeSeconds: null });
+  const page = raceHistoryPage(rows, { status: 'dnf' }, allowed);
+  expect(page.totals.distanceMeters).toEqual({ count: 1, value: 0 });
+  expect(page.seasonTotals.times.official).toEqual({ count: 1, value: 6128 });
+  expect(projectRaces(facts, [], access)[0]).toMatchObject({
+    timeSeconds: 6252,
+    timeSource: 'watch',
+  });
 });

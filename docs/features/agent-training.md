@@ -544,7 +544,15 @@ Legacy grants, saved CLI credentials and proposal snapshots retain their origina
 
 ### Race history read
 
-The [race history query](race-history.md) is a separate, optional grant under history. It authorizes status, completeness and filtered analysis by date or selected ID. Reviewed metrics and confirmed series need the extra results switch. Recorded metrics follow the activity and manual training gates. The owner can leave general categories empty for a race-only connection. The [agent guide](../ai-agents.md#read-race-history) describes the command and links. Existing grants and presets receive no additional rights.
+The [race history query](race-history.md) is a separate, optional grant under history. It authorizes status, completeness and filtered analysis by date or selected ID. Reviewed metrics and confirmed series need the extra results switch. Recorded metrics follow the activity and manual training gates. The owner can leave general categories empty for a race-only connection. The [agent guide](../ai-agents.md#read-race-history) describes the command and links. Existing grants keep their original rights.
+
+### Race result proposals
+
+New private **Full coaching** connections with Race analysis preselect all five permissions for all races from January 1 through the approval day, bounded by shared history. This includes races added later within that period. The owner can change the dates, select races or disable permissions before approval. Turning off a prerequisite also removes dependent permissions. Reset restores the preset. Analyse, Plan, single-workout requests, the public demo and installations without Race analysis do not preselect these rights. Previously approved connections keep their exact scope, including metrics-only access. See the [preset tests](../../tests/unit/coaching-access.test.ts) and [approval flow](../../tests/e2e/agent-connect.spec.ts).
+
+[Race results](race-results.md) use the existing history selection. Reads under `history.raceHistory` require `read` and `raceResults.read`. The additional `raceResults.structured` flag distinguishes new official result access from historical metrics-only grants. It shares the outcome, official seconds, placings, results URL, partial distance and eligible forecast. Activity access gates watch measurements. Effort, satisfaction, explanations, lessons and private notes stay out of this projection. Future planning and lesson reads confer no result permissions.
+
+Enable `raceResults.propose` for one `raceResult.patch` per proposal. Use the selected row's `result.contextDigest`. The [command](../../packages/contracts/src/race-results.ts) accepts only owner-supplied result fields and optional new lesson suggestions with `raceLessons.propose`. No raw review, clocks, activity, plan, station edits or deletion can be submitted. Omission preserves fields and explicit null clears them. Owner review shows each source, before and after values, snapshot creation and suggestions. Acknowledge and Apply sends `confirmedRaceResult` and the current review digest. Rejection, expiry, revocation and stale edits block application. A result draft depends on the revision of the visible linked activity or manual workout. Manual evidence requires both activities and training access. The last write rechecks result access and rolls back the transaction if the grant expired during application. Accepted changes use audited conflict-checked undo. See [CLI guidance](../ai-agents.md#draft-a-race-result).
 
 ### Historical read protocol
 
@@ -580,7 +588,7 @@ New historical coverage records expose `hasCompletedScan` instead of the live la
 
 | Situation | Required result | Verification |
 | --- | --- | --- |
-| Historical-only or legacy connection | No training proposal authority from history. Only explicit race matching rights can add recording proposals. A legacy grant has no new history authority | Historical integration tests |
+| Historical-only or legacy connection | No training proposal authority from history. Recording and result proposals require their respective permissions. A legacy grant has no new history authority | Historical integration tests |
 | Both capabilities with different dates/categories/notes | Each read/source/result respects its own capability | Historical integration tests |
 | Long history, leap day, partial month/week | Complete periods across scan boundaries using the captured week start | Historical unit tests |
 | Concurrent correction, deletion, plan move or coverage update | Stale review/cursor rejected; no silent missing/duplicate page | Historical integration tests |

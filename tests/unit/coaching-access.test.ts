@@ -44,6 +44,17 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
     expect(scope.history?.raceMatching).toEqual(
       full ? { raceIds: 'all', propose: true, importRoutes: true } : undefined,
     );
+    expect(scope.history?.raceHistory).toEqual(
+      full
+        ? {
+            ...history,
+            read: true,
+            raceIds: 'all',
+            raceResults: { read: true, structured: true, propose: true },
+            raceLessons: { propose: true },
+          }
+        : undefined,
+    );
     expect(scope.history?.includeNotes).toBe(full);
     expect(scope.planning?.includeNotes).toBe(profile === 'Analyse' ? undefined : full);
     expect(scope.planning?.workoutFiles).toEqual(full ? { shared: [] } : undefined);
@@ -87,12 +98,47 @@ it('honors matching opt-outs, selected races, unavailable plugins and saved appr
     rights: recommendedPermissions('Full coaching', false, false),
   });
   expect(disabled.history?.raceMatching).toBeUndefined();
+  expect(disabled.history?.raceHistory).toBeUndefined();
   expect(effectiveProfile(disabled, false, false)).toBe('Full coaching');
   const legacy = agentAccessSchema.parse(disabled);
   expect(legacy.history).not.toHaveProperty('raceMatching');
   expect(effectiveProfile(legacy)).toBe('Customized');
   const demo = assistantAccess({ ...full, rights: recommendedPermissions('Full coaching', true) });
   expect(demo.history?.raceMatching).toBeUndefined();
+  expect(demo.history?.raceHistory).toBeUndefined();
+});
+it('bounds result defaults by the approval year and preserves narrower or older grants', () => {
+  const full = options('Full coaching');
+  for (const from of [null, '2022-10-01', '2025-01-15']) {
+    const scope = assistantAccess({ ...full, history: { from, to: today } });
+    expect(scope.history?.raceHistory).toMatchObject({
+      from: from === '2025-01-15' ? from : '2025-01-01',
+      to: today,
+    });
+    expect(effectiveProfile(scope)).toBe('Full coaching');
+  }
+  const read = { ...history, read: true, raceIds: 'all' } as const;
+  const results = { ...read, raceResults: { read: true, structured: true } } as const;
+  const recommended = assistantAccess(full).history!.raceHistory!;
+  for (const raceHistory of [
+    null,
+    read,
+    { ...read, raceResults: { read: true } } as const,
+    results,
+    { ...results, raceResults: recommended.raceResults },
+    { ...recommended, raceIds: [randomUUID()] },
+    { ...recommended, from: '2025-01-02' },
+    { ...recommended, to: '2025-01-28' },
+  ]) {
+    const saved = agentAccessSchema.parse(assistantAccess({ ...full, raceHistory }));
+    expect(saved.history?.raceHistory).toEqual(raceHistory ?? undefined);
+    expect(effectiveProfile(saved)).toBe('Customized');
+  }
+  for (const profile of ['Plan', 'Analyse'] as const) {
+    expect(effectiveProfile(assistantAccess({ ...options(profile), raceHistory: read }))).toBe(
+      'Customized',
+    );
+  }
 });
 it('only includes advanced race permissions for selected races and honors each opt-out', () => {
   const full = options('Full coaching');

@@ -13,12 +13,15 @@ import {
   Textarea,
   useAction,
 } from '@athlete-panel/ui';
-import type { CommandInput, RaceReview } from '@athlete-panel/contracts';
+import {
+  raceReviewLessonLimit as lessonLimit,
+  type CommandInput,
+  type RaceReview,
+} from '@athlete-panel/contracts';
 import { DialogActions } from './race-day-dialogs';
 import { changedLessons, type Lesson } from './race-review-form';
 
 export const kindLabels = { repeat: 'Repeat', change: 'Change' } as const;
-const lessonLimit = 20;
 
 type LessonDialogState = { openedLessons: Lesson[]; lesson: Lesson | null };
 

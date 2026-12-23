@@ -11,6 +11,7 @@ import {
   assistantProfiles,
   describeAgentAccess,
   describeRaceMatching,
+  describeRaceHistory,
   effectiveProfile,
   includesAgentDate,
   injuryActions,
@@ -151,7 +152,7 @@ export function ConnectionAccess({
     preset === 'Full coaching'
       ? racesToPrepare.slice(0, MAX_RACES_PER_CONNECTION).map((race) => race.id)
       : [];
-  const [historyRead, setHistoryRead] = useState<RaceHistoryGrant>();
+  const [customHistory, setHistoryRead] = useState<RaceHistoryGrant | null>();
   const [past, setPast] = useState<string[]>([]);
   const canMatch = raceAnalysis && !publicDemo;
   const [raceIds, setRaceIds] = useState(() => defaultRaces(profile));
@@ -193,6 +194,7 @@ export function ConnectionAccess({
     profile,
     rights: canMatch ? rights : { ...rights, allPastRaces: false },
     pastRaceIds: canMatch ? past : [],
+    raceHistory: canMatch ? customHistory : null,
     history: history ? { from: null, to: today } : null,
     planning: workoutDates ?? { from: today, to: null },
     categories: selected,
@@ -204,7 +206,7 @@ export function ConnectionAccess({
     logOnly: special ? requestedLog?.action : undefined,
     races: { raceIds: chosenRaces.map((race) => race.id) },
   });
-  if (scope.history && canMatch && historyRead) scope.history.raceHistory = historyRead;
+  const historyRead = scope.history?.raceHistory;
   const p = scope.planning,
     h = scope.history;
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
@@ -401,7 +403,7 @@ export function ConnectionAccess({
                               to: today,
                               raceIds: 'all',
                             }
-                          : undefined,
+                          : null,
                       )
                     }
                   />
@@ -490,11 +492,67 @@ export function ConnectionAccess({
                           setHistoryRead({
                             ...historyRead,
                             raceResults: v === true ? { read: true } : undefined,
+                            raceLessons: undefined,
                           })
                         }
                       />
                       Read result metrics and confirmed editions
                     </label>
+                    {historyRead.raceResults && (
+                      <label className="checkbox-row">
+                        <Checkbox
+                          checked={!!historyRead.raceResults.structured}
+                          onCheckedChange={(v) =>
+                            setHistoryRead({
+                              ...historyRead,
+                              raceResults:
+                                v === true ? { read: true, structured: true } : { read: true },
+                              raceLessons: undefined,
+                            })
+                          }
+                        />
+                        Share official results, placings, results links and plan comparisons
+                      </label>
+                    )}
+                    {historyRead.raceResults?.structured && (
+                      <label className="checkbox-row">
+                        <Checkbox
+                          checked={!!historyRead.raceResults.propose}
+                          onCheckedChange={(v) =>
+                            setHistoryRead({
+                              ...historyRead,
+                              raceResults: {
+                                read: true,
+                                structured: true,
+                                propose: v === true ? true : undefined,
+                              },
+                              raceLessons: undefined,
+                            })
+                          }
+                        />
+                        Allow result proposals for these races
+                      </label>
+                    )}
+                    {historyRead.raceResults?.propose && (
+                      <>
+                        <label className="checkbox-row">
+                          <Checkbox
+                            checked={!!historyRead.raceLessons?.propose}
+                            onCheckedChange={(v) =>
+                              setHistoryRead({
+                                ...historyRead,
+                                raceLessons: v === true ? { propose: true } : undefined,
+                              })
+                            }
+                          />
+                          Allow suggested lessons
+                        </label>
+                        <p>
+                          You confirm each result before applying. Effort, satisfaction and
+                          explanations stay private. Sharing past lessons is separate.
+                        </p>
+                      </>
+                    )}
                   </>
                 )}
               </fieldset>
@@ -730,6 +788,11 @@ export function ConnectionAccess({
                     : 'Weight logging only.'
                   : 'You approve every change.'}
               </p>
+            ) : h?.raceHistory?.raceResults?.propose ? (
+              <p>
+                Race result proposals{h.raceMatching?.propose ? ' and recording links' : ''}. You
+                approve every change.
+              </p>
             ) : h?.raceMatching?.propose ? (
               <p>Race recording proposals only. You approve every change.</p>
             ) : (
@@ -783,6 +846,9 @@ export function ConnectionAccess({
             {p.workoutFiles.manage &&
               ' Can propose replacement, detaching and deletion of unused selected files.'}
           </p>
+        )}
+        {h?.raceHistory && (
+          <p>{describeRaceHistory(h.raceHistory, h.categories, eventTitlesById(pastRaces))}</p>
         )}
         {h?.raceMatching && (
           <p>{describeRaceMatching(h.raceMatching, eventTitlesById(pastRaces))}</p>

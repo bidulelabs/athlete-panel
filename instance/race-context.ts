@@ -13,6 +13,7 @@ import {
   agentMatches,
   readRaceHistory,
   simulateRaceLinks,
+  simulateRaceResult,
   storeRecordedRoutes,
   checkRaceEfforts,
   readRaceCourseSummary,
@@ -104,6 +105,10 @@ export function queryRaceHistory(...args: Parameters<typeof readRaceHistory>) {
 export function readRaceMatches(...args: Parameters<typeof agentMatches>) {
   assertRaceAnalysisEnabled();
   return agentMatches(...args);
+}
+export function checkRaceResult(...args: Parameters<typeof simulateRaceResult>) {
+  assertRaceAnalysisEnabled();
+  return simulateRaceResult(...args);
 }
 export function checkRaceLinks(...args: Parameters<typeof simulateRaceLinks>) {
   assertRaceAnalysisEnabled();

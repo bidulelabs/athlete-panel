@@ -53,7 +53,11 @@ function Totals({
         <div>
           <dt>Recorded distance</dt>
           <dd>{distance(t.distanceMeters.value, units)}</dd>
-          <small>{access.activities ? t.distanceMeters.count + ' recordings' : 'Not shared'}</small>
+          <small>
+            {access.activities || t.distanceMeters.count
+              ? t.distanceMeters.count + ' distances'
+              : 'Not shared'}
+          </small>
         </div>
         <div>
           <dt>Ascent</dt>
@@ -215,7 +219,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     );
     setQuery(next);
   }
-  function open(id: string, focus: string, review = false) {
+  function open(id: string, focus: string, review: boolean | 'record' = false) {
     window.history.replaceState(
       {
         ...window.history.state,
@@ -225,7 +229,13 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
       '',
       raceHistoryPath(query),
     );
-    navigate('/races?race=' + id + (review ? '&tab=review' : '') + '&fromHistory=1');
+    navigate(
+      '/races?race=' +
+        id +
+        (review ? '&tab=review' : '') +
+        (review === 'record' ? '&record=1' : '') +
+        '&fromHistory=1',
+    );
   }
   function redo() {
     setRetry((n) => n + 1);
@@ -412,7 +422,7 @@ function HistoryRow({
   r: RaceHistoryRow;
   event: TrainingEvent | undefined;
   units: string;
-  open: (id: string, focus: string, review?: boolean) => void;
+  open: (id: string, focus: string, review?: boolean | 'record') => void;
   setMatching: (id: string) => void;
   showActivity: (race: RaceHistoryRow) => void;
   setEdition: (event: TrainingEvent) => void;
@@ -432,6 +442,12 @@ function HistoryRow({
       </div>
       <div className="rh-status" data-status={r.status}>
         {resultNames[r.status]}
+        {r.result?.overallRank && (
+          <small>
+            {r.result.overallRank}
+            {r.result.overallFieldSize ? ' of ' + r.result.overallFieldSize : ''} overall
+          </small>
+        )}
         {r.best && <small>Best time</small>}
       </div>
       <div>
@@ -442,6 +458,7 @@ function HistoryRow({
       <div>
         <small className="rh-caption">Distance</small>
         {distance(r.distanceMeters, units)}
+        {!r.activityId && r.result?.partialDistanceMeters != null && <small>Partial · owner</small>}
       </div>
       <div>
         <small className="rh-caption">Ascent</small>
@@ -477,13 +494,24 @@ function HistoryRow({
             Add route
           </button>
         )}
-        <button
-          type="button"
-          id={'review-' + r.id}
-          onClick={() => open(r.id, 'review-' + r.id, true)}
-        >
-          {r.reviewed ? 'Review' : 'Add review'}
-        </button>
+        {r.status === 'unknown' && (
+          <button
+            type="button"
+            id={'record-' + r.id}
+            onClick={() => open(r.id, 'record-' + r.id, 'record')}
+          >
+            Record result
+          </button>
+        )}
+        {r.reviewed && (
+          <button
+            type="button"
+            id={'review-' + r.id}
+            onClick={() => open(r.id, 'review-' + r.id, true)}
+          >
+            Review
+          </button>
+        )}
       </div>
       <details className="rh-related">
         <summary>

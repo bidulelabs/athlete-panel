@@ -148,6 +148,7 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     idempotencyKey: z.uuid(),
     confirmedFileDeletes: cleanupIds.optional(),
     confirmedWorkoutFiles: z.literal(true).optional(),
+    confirmedRaceResult: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
     reviewedContextDigest: z.string().length(64).optional(),
   })
@@ -268,6 +269,7 @@ export const proposalReviewSchema = z.object({
       }),
     )
     .optional(),
+  resultWatchSeconds: z.number().nullable().optional(),
   unmatchedRaces: z
     .array(z.object({ title: z.string(), date: dateSchema, reason: z.string() }))
     .optional(),

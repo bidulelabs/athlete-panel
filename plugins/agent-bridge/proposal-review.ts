@@ -6,12 +6,17 @@ import { withMemory } from './coaching-memory';
 import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
 import { splitRaceEffortCommands } from './race-efforts';
 import { assertMatchContext } from './race-match-context';
-import { checkRaceLinks, readRaceEffortOutcomesOrRefuse } from '../../instance/race-context';
+import {
+  checkRaceResult,
+  checkRaceLinks,
+  readRaceEffortOutcomesOrRefuse,
+} from '../../instance/race-context';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
 import {
   grantScopeSchema,
   raceLinkContextSchema,
+  raceResultContextSchema,
   historicalScope,
   planningScope,
   storedAgentProposalCommandsSchema,
@@ -57,6 +62,7 @@ type ProposalRow = RevisionColumns & {
   decision: unknown;
   context: unknown;
   revoked: boolean;
+  grantExpired: boolean;
   scope: unknown;
 };
 function racesWithChangedLessons(before: RaceLesson[], after: RaceLesson[]) {
@@ -125,7 +131,7 @@ export async function evaluateProposal(
 ) {
   const [proposal] = await tx<
     ProposalRow[]
-  >`select p.id,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id}
+  >`select p.id,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.expires_at <= clock_timestamp() as "grantExpired",g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id}
     ${visibleGrant(tx, tx`p.grant_id`, owner?.demoSessionHash)} for update`;
   assert(proposal, 'proposal_unavailable', 'This proposal is missing.', 404);
   assert(
@@ -168,8 +174,55 @@ export async function evaluateProposal(
     trainingCommands: commands,
     raceEffortCommands,
     links,
+    results,
   } = splitRaceEffortCommands(storedProposalCommands(proposal));
   const changes = entityChangeSchema.array().parse(proposal.changes);
+  if (results.length) {
+    if (proposal.grantExpired)
+      return blocked(
+        'expired',
+        'invalid_grant',
+        'Result access expired. Request a new proposal.',
+        403,
+      );
+    const context = raceResultContextSchema.parse(proposal.context);
+    const access = grantScopeSchema.parse(proposal.scope);
+    verifyContent({ ...proposal, context });
+    assert(
+      results.length === 1 &&
+        !links.length &&
+        !commands.length &&
+        !raceEffortCommands.length &&
+        canonical(context.scope) === canonical(historicalScope(access)?.raceHistory),
+      'out_of_scope',
+      'Result access changed.',
+      403,
+    );
+    try {
+      const checked = await checkRaceResult(
+        tx,
+        proposal.grant_id,
+        access,
+        results[0]!,
+        context.digest,
+        changes,
+      );
+      assert(
+        canonical(checked.changes) === canonical(changes),
+        'proposal_changed',
+        'The result or plan changed. Request a new proposal.',
+        409,
+      );
+      review.resultWatchSeconds = checked.watchSeconds;
+      review.currentContextDigest = digest(
+        canonical({ proposal: proposal.digest, changes, watch: checked.watchSeconds }),
+      );
+      return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
+    } catch (error) {
+      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
   if (links.length) {
     const context = raceLinkContextSchema.parse(proposal.context);
     const access = grantScopeSchema.parse(proposal.scope);

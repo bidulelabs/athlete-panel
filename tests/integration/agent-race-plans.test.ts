@@ -15,6 +15,7 @@ import {
   createGrant,
   preflightProposal,
   proposalDetails,
+  raceHistoryForToken,
   reviewProposal,
   submitProposal,
   undoChange,
@@ -1271,6 +1272,37 @@ it('shares the lessons of the other races with the flag, newest race first and n
   ]);
   expect(JSON.stringify(context)).not.toContain('Private explanation');
 });
+
+it.each([false, true])(
+  'future planning with lesson access set to %s cannot read or draft official results',
+  async (includeRaceLessons) => {
+    const review = await reviewRace(pastRaceId, '2026-08-15', lessonOf('repeat', 'Pace well'));
+    await owner([
+      {
+        action: 'raceReview.update',
+        id: review,
+        expectedRevision: 1,
+        values: { outcome: 'finished', officialSeconds: 6128, satisfaction: 0 },
+      },
+    ]);
+    const { token } = await grantWithRace({ raceIds: [raceId], includeRaceLessons });
+    const { context } = await contextForToken(token);
+    expect(JSON.stringify(context)).not.toMatch(/officialSeconds|satisfaction|Private explanation/);
+    await expect(raceHistoryForToken(token, { raceIds: [pastRaceId] })).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      submit(token, [
+        {
+          action: 'raceResult.patch',
+          raceId: pastRaceId,
+          source: 'owner',
+          values: { officialSeconds: 6129 },
+        },
+      ]),
+    ).rejects.toMatchObject({ status: 403 });
+  },
+);
 
 it('leaves out the lessons of the granted race itself', async () => {
   await reviewRace(pastRaceId, '2026-08-15', lessonOf('repeat', 'Start at plan pace'));

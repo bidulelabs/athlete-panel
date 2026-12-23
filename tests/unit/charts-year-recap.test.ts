@@ -338,6 +338,22 @@ describe('races', () => {
     }),
   ];
 
+  it('prefers official seconds with or without a recording and leaves activity totals alone', () => {
+    const recap = recapOf({
+      events,
+      raceReviews: [
+        { ...raceReviews[0]!, officialSeconds: 5893 },
+        { ...recapRaceReview(202, 101, '2026-08-29', 'finished', null), officialSeconds: 93787 },
+      ],
+    });
+    expect(recap.races.map((race) => race.result)).toEqual([
+      null,
+      { official: true, durationSeconds: 5893, distanceMeters: 21100, elevationMeters: 340 },
+      { official: true, durationSeconds: 93787, distanceMeters: null, elevationMeters: null },
+    ]);
+    expect(recap.totals.sessions).toBe(0);
+  });
+
   it('lists the races of the year up to the last day, with the result of a finished review', () => {
     expect(recapOf({ events, raceReviews }).races).toEqual([
       { id: events[4]!.id, date: '2026-02-01', title: 'Spring 10 km', result: null },

@@ -70,26 +70,29 @@ export async function bumpCourseRevision(raceId: string, current: CurrentCourse,
 }
 export async function analysis(body: unknown) {
   const { raceId } = raceSelectionSchema.parse(body);
-  return connection().begin('isolation level repeatable read read only', async (tx) => {
-    const race = await requireRace(raceId, tx),
-      current = await readCourse(raceId, tx);
-    const course = current.assetId ? await readAsset(current.assetId, tx) : null;
-    const references = await readReferences(raceId, tx);
-    const sections = course ? sectionsFromEnds(course.analysis.points, current.sections) : [];
-    return raceAnalysisSchema.parse({
-      race,
-      revision: current.revision,
-      course,
-      terrain: current.terrain,
-      sectionTerrain: current.sectionTerrain,
-      sections,
-      ...estimateCourse(
-        course && { ...course.analysis, sections },
-        current.terrain,
-        current.sectionTerrain,
-        references,
-      ),
-    });
+  return connection().begin('isolation level repeatable read read only', (tx) =>
+    analysisInTransaction(raceId, tx),
+  );
+}
+export async function analysisInTransaction(raceId: string, tx: Transaction) {
+  const race = await requireRace(raceId, tx),
+    current = await readCourse(raceId, tx);
+  const course = current.assetId ? await readAsset(current.assetId, tx) : null;
+  const references = await readReferences(raceId, tx);
+  const sections = course ? sectionsFromEnds(course.analysis.points, current.sections) : [];
+  return raceAnalysisSchema.parse({
+    race,
+    revision: current.revision,
+    course,
+    terrain: current.terrain,
+    sectionTerrain: current.sectionTerrain,
+    sections,
+    ...estimateCourse(
+      course && { ...course.analysis, sections },
+      current.terrain,
+      current.sectionTerrain,
+      references,
+    ),
   });
 }
 export async function courseWaypoints(body: unknown) {

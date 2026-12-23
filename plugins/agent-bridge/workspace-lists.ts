@@ -126,6 +126,7 @@ function proposalRows(sql: ISql, selected: Fragment) {
         (c->>'beforeEffectiveDate'), (c->>'afterEffectiveDate'),
         (case when c->>'entity'='plan' then c#>>'{before,startDate}' end),
         (case when c->>'entity'='plan' then c#>>'{after,startDate}' end),
+        (case when c->>'entity'='raceReview' then c#>>'{after,raceDate}' end),
         (case when c->>'entity'='event' then c#>>'{before,date}' end),
         (case when c->>'entity'='event' then c#>>'{after,date}' end),
         (case when c->>'entity'='period' then c#>>'{before,startDate}' end),

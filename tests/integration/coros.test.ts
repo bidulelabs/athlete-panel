@@ -7,6 +7,7 @@ import { workoutSchema } from '@athlete-panel/contracts';
 import { encrypt } from '../../packages/host/src/crypto';
 import type { Job } from '../../packages/host/src/jobs';
 import { loadProfile, loadWorkspace } from '../../instance/services';
+import { todayInTimeZone } from '../../plugins/training/dates';
 import { applyOwnerCommands, undoChange } from '../../plugins/training/public/server';
 import { applyProfile } from '../../plugins/coros/profile-sync';
 import { normalizeActivity, type ImportedActivity } from '../../plugins/coros/normalize';
@@ -1170,7 +1171,8 @@ describe('COROS heart rate copied into the profile', () => {
       applyOwnerCommands(tx, [{ action: 'profile.set', expectedRevision, values }]),
     );
   const savedProfile = () => transaction((tx) => loadProfile(tx));
-  const estimate = () => ({ source: 'device_estimate', date: day(0) });
+  // The profile's time zone, Europe/Paris by default, can already be on the next UTC day.
+  const estimate = () => ({ source: 'device_estimate', date: todayInTimeZone('Europe/Paris') });
 
   beforeEach(async () => {
     await connection()`truncate host.changes cascade`;

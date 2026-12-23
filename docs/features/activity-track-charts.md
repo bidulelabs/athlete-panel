@@ -21,9 +21,10 @@ One row per activity holds every series the device recorded, in `activity_record
 2. **A missing reading is missing, never nought.** A series the recording never carried at all is absent (SQL null). A reading the sensor failed to take is null *inside* the series. The two are different and both survive storage and thinning, because a reader has to draw "no sensor" and "the sensor said nothing" differently, and must never draw either as a value.
 3. Heart rate starts at one beat a minute. A head unit writes nought when the strap drops out, and nought beats is not a measurement. Cadence and speed do start at nought, which is a rider coasting or standing still.
 4. Thinning averages what was actually measured and yields a dropout for a bucket that was entirely dropout. A lap index is carried, never averaged: a bucket straddling a lap boundary belongs to the lap it started in.
-5. The sample grid is the recording's own, read off the records rather than assumed to be one second. A head unit that sampled every four seconds is stored on a four-second grid.
-6. **A recording with no power meter is stored, and gets no power curve.** It is kept for its heart rate, speed and cadence. It must not be read back as a ride held at nought watts, nor counted among the metered rides a critical-power fit takes its confidence from. A ride that loses its power meter on re-import loses its curve with it.
-7. Re-importing a recording replaces it. The ingest interface `savePowerStream` stays provider-agnostic: an importer with only watts submits what it always did.
+5. The sample grid is the recording's own, read off the records rather than assumed to be one second, and never finer than the recording. A head unit that sampled every four seconds is stored on a four-second grid; one that sampled every three or five seconds, which no supported grid matches, is stored on the next grid no finer than that rather than on a finer one with invented gaps in it. A slot holding several readings takes their mean; a cumulative distance takes the furthest reading in the slot.
+6. **A slot the device wrote no record for keeps the reading in force**, for up to three times the recording's cadence, after which the recording has genuinely stopped. A record the device did write whose sensor field is empty is a dropout and is never filled in, and the held reading is forgotten rather than carried past it.
+7. **A recording with no power meter is stored, and gets no power curve.** It is kept for its heart rate, speed and cadence. It must not be read back as a ride held at nought watts, nor counted among the metered rides a critical-power fit takes its confidence from. A ride that loses its power meter on re-import loses its curve with it.
+8. Re-importing a recording replaces it. The ingest interface `savePowerStream` stays provider-agnostic: an importer with only watts submits what it always did.
 
 ### Reading the recording — proposed, not implemented
 
@@ -50,6 +51,11 @@ Implemented behavior only. Proposed reading behavior has no scenarios until its 
 | A device wrote nought beats for five seconds | Those samples are null, and the readings either side are unchanged | [`tests/unit/activity-streams.test.ts`](../../tests/unit/activity-streams.test.ts), "tells a sensor that was never there from one that dropped out" |
 | A ride was recorded with no strap and no cadence sensor | Those series are absent, not a run of nulls | Same file, same scenario |
 | A recording that sampled every four seconds | Stored on a four-second grid, with no false dropouts | Same file, "reads a recording that sampled less often than every second" |
+| A recording sampled every 1, 2, 3, 4, 5 or 10 seconds | Stored on the finest grid no finer than the recording, with no invented gap, and the watts the rider actually held | Same file, "invents no gap in a recording sampled every %i seconds" |
+| Several readings share one slot | Their mean is stored, not the last of them | Same file, "averages the readings that share a slot" |
+| The device skipped a couple of records while the sensors kept working | The reading in force covers those slots | Same file, "holds a reading across a slot the device skipped" |
+| The device wrote records with an empty heart-rate field | Those slots stay dropouts, and the watts through them are untouched | Same file, same scenario |
+| The recording stopped for twelve seconds | The held reading is dropped rather than carried, and picks up again afterwards | Same file, "stops holding a reading once the recording has genuinely stopped" |
 | A recording longer than one row holds | Every series thinned in step with the watts; an all-dropout bucket stays a dropout; a lap boundary resolves to the earlier lap | Same file, "thinning a recording that outgrows the row" |
 | An importer submits a series of the wrong length, or nought beats a minute | Refused at the contract boundary with a named field | Same file, "the contract at the ingest boundary" |
 
@@ -90,7 +96,7 @@ Privacy: these series are measurements of the owner's body and follow [ADR 048](
 
 [Development and verification guide](../development.md#verification)
 
-Fixtures: `tests/fixtures/igpsport.ts` builds synthetic FIT files with optional heart rate, cadence, speed, distance, laps, a strap dropout and a sample interval. No real ride, device file or account appears in a fixture.
+Fixtures: `tests/fixtures/igpsport.ts` builds synthetic FIT files with optional heart rate, cadence, speed, distance, laps, a strap dropout, a stretch with no records at all, and a sample interval. No real ride, device file or account appears in a fixture.
 
 Release: this adds **Activity records migration 010** and a new plugin version, so `pnpm db:migrate` must run before web and worker restart together. The migration only adds nullable columns, so an existing stream row stays readable and keeps its curve; no reimport is needed, but a ride imported before this version carries none of the new series until it is imported again.
 

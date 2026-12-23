@@ -48,6 +48,11 @@ export type RideFixture = {
   heartRateDropoutFrom?: number | null;
   /** Seconds between records. One is a normal recording. */
   recordSeconds?: number;
+  /**
+   * A stretch where the device wrote no record at all, as `[from, count]` in record indexes:
+   * the recording stopped rather than a sensor dropping out, which readers treat differently.
+   */
+  recordGap?: [number, number] | null;
 };
 
 /**
@@ -74,6 +79,7 @@ export function rideFit(options: RideFixture = {}): Uint8Array {
     laps = 0,
     heartRateDropoutFrom = null,
     recordSeconds = 1,
+    recordGap = null,
   } = options;
   const encoder = new Encoder();
   const fileId: FileIdMesg = {
@@ -90,6 +96,8 @@ export function rideFit(options: RideFixture = {}): Uint8Array {
     index >= heartRateDropoutFrom &&
     index < heartRateDropoutFrom + 5;
   for (let index = 0; index < points; index++) {
+    // The device wrote nothing here: no record, rather than a record with nothing in it.
+    if (recordGap && index >= recordGap[0] && index < recordGap[0] + recordGap[1]) continue;
     const record: RecordMesg = {
       timestamp: new Date(start + index * recordSeconds * 1000),
       positionLat: Math.round(((45.1 + index * 0.0005) * 2 ** 31) / 180),

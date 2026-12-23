@@ -10,6 +10,12 @@ import { rideFit } from '../fixtures/igpsport';
  * guards is one rule: a reading nobody took stays missing all the way through, because a chart
  * that draws it as nought says the rider's heart stopped.
  */
+/** The mean of a stored series, ignoring its dropouts, for checking nothing was invented. */
+const meanOf = (series: readonly (number | null)[]) => {
+  const measured = series.filter((value): value is number => value !== null);
+  return measured.reduce((sum, value) => sum + value, 0) / measured.length;
+};
+
 describe('recorded activity streams', () => {
   describe('reading them off a FIT', () => {
     it('lays every recorded series on one grid from the session start', () => {
@@ -75,6 +81,62 @@ describe('recorded activity streams', () => {
       expect(samples!.sampleSeconds).toBe(4);
       expect(samples!.watts).toHaveLength(10);
       expect(samples!.heartRateBpm!.every((value) => value !== null)).toBe(true);
+    });
+
+    /**
+     * The grid is never finer than the recording. A head unit on smart recording samples every
+     * three or five seconds, and those sit on no supported step: laid on the widest step *below*
+     * the cadence, every other slot would hold nothing, an empty slot counts as nought watts in
+     * the mean-maximal table, and a steady 210 W ride would be read back as 140 W.
+     */
+    it.each([
+      [1, 1],
+      [2, 2],
+      [3, 4],
+      [4, 4],
+      [5, 8],
+      [10, 8],
+    ])('invents no gap in a recording sampled every %i seconds', (recordSeconds, step) => {
+      const { samples } = readFitFacts(rideFit({ points: 101, recordSeconds }));
+      expect(samples!.sampleSeconds).toBe(step);
+      expect(samples!.watts.filter((value) => value === null)).toHaveLength(0);
+      expect(samples!.heartRateBpm!.filter((value) => value === null)).toHaveLength(0);
+      // The watts the rider actually held, not a fraction of them.
+      const mean = meanOf(samples!.watts);
+      expect(mean).toBeGreaterThan(200);
+      expect(mean).toBeLessThan(216);
+    });
+
+    it('averages the readings that share a slot rather than keeping the last', () => {
+      // Six seconds between records lands two readings in some eight-second slots.
+      const { samples } = readFitFacts(rideFit({ points: 40, recordSeconds: 6 }));
+      expect(samples!.sampleSeconds).toBe(8);
+      const mean = meanOf(samples!.watts);
+      expect(mean).toBeGreaterThan(200);
+      expect(mean).toBeLessThan(216);
+    });
+
+    it('holds a reading across a slot the device skipped, but not across a sensor dropout', () => {
+      // Two seconds with no record at all, in a recording that samples every second: the
+      // sensors were working throughout, so the readings in force still describe those slots.
+      const skipped = readFitFacts(rideFit({ points: 30, recordGap: [10, 2] })).samples!;
+      expect(skipped.heartRateBpm![10]).not.toBeNull();
+      expect(skipped.watts[10]).not.toBeNull();
+
+      // The device kept writing records and the strap said nothing. That is never filled in.
+      const dropout = readFitFacts(rideFit({ heartRateDropoutFrom: 10 })).samples!;
+      expect(dropout.heartRateBpm!.slice(10, 15)).toEqual([null, null, null, null, null]);
+      // The watts kept coming through the same slots, so they are untouched by it.
+      expect(dropout.watts.slice(10, 15).every((value) => value !== null)).toBe(true);
+    });
+
+    it('stops holding a reading once the recording has genuinely stopped', () => {
+      // Twelve seconds of silence in a one-second recording is a stop, not a slow device.
+      const { samples } = readFitFacts(rideFit({ points: 40, recordGap: [10, 12] }));
+      expect(samples!.heartRateBpm!.at(15)).toBeNull();
+      expect(samples!.watts.at(15)).toBeNull();
+      // And it picks up again from the first record after the silence.
+      expect(samples!.heartRateBpm!.at(23)).not.toBeNull();
     });
 
     it('says nothing at all for a file with too few records to have a shape', () => {

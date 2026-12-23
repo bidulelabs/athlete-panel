@@ -12,7 +12,9 @@ import {
   applyRaceEfforts,
   agentMatches,
   readRaceHistory,
+  readAgentOverview,
   simulateRaceLinks,
+  simulateRaceResult,
   storeRecordedRoutes,
   checkRaceEfforts,
   readRaceCourseSummary,
@@ -97,6 +99,10 @@ export const applyRaceEffortsOrRefuse = async (
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');
 
+export function queryRaceOverview(...args: Parameters<typeof readAgentOverview>) {
+  assertRaceAnalysisEnabled();
+  return readAgentOverview(...args);
+}
 export function queryRaceHistory(...args: Parameters<typeof readRaceHistory>) {
   assertRaceAnalysisEnabled();
   return readRaceHistory(...args);
@@ -104,6 +110,10 @@ export function queryRaceHistory(...args: Parameters<typeof readRaceHistory>) {
 export function readRaceMatches(...args: Parameters<typeof agentMatches>) {
   assertRaceAnalysisEnabled();
   return agentMatches(...args);
+}
+export function checkRaceResult(...args: Parameters<typeof simulateRaceResult>) {
+  assertRaceAnalysisEnabled();
+  return simulateRaceResult(...args);
 }
 export function checkRaceLinks(...args: Parameters<typeof simulateRaceLinks>) {
   assertRaceAnalysisEnabled();

@@ -23,3 +23,5 @@ Existing grants retain their rights. Cleanup cannot delete a file outside the se
 ## Relationships
 
 [Specification](../features/agent-training.md#managing-selected-files) · [Verification](../plans/agent-file-management.md) · [File storage](047-workout-files.md)
+
+[Decision 057](057-agent-file-library.md) extends access to the full active library on new private Full coaching approvals. Selected-only access remains available.

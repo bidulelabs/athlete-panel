@@ -5,6 +5,7 @@ import {
   type RaceLink,
 } from './race-matching';
 import { z } from 'zod';
+import { raceReviewOutcomes, resultFields, raceResultCommandSchema } from './race-results';
 import { raceEditionSchema, raceHistoryGrantSchema } from './race-history';
 import {
   equipmentPreferencesSchema,
@@ -1157,7 +1158,7 @@ export const raceScenarioSchema = z
 export type RaceScenario = z.infer<typeof raceScenarioSchema>;
 export const RACE_REVIEW_STATION_LIMIT = 60;
 export const RACE_REVIEW_FUELING_LIMIT = 50;
-const raceReviewLessonLimit = 20;
+export const raceReviewLessonLimit = 20;
 const raceReviewTimeRange = z
   .object({
     seconds: nonnegativeSchema,
@@ -1214,13 +1215,11 @@ const raceReviewPlannedSchema = z
   })
   .strict()
   .nullable();
-export const raceReviewOutcomes = [
-  'finished',
-  'stoppedAtStation',
-  'missedCutoff',
-  'didNotStart',
-] as const;
+
 const raceReviewFields = {
+  ...z.object(resultFields).partial().shape,
+  perceivedEffort: z.number().int().min(0).max(10).nullable().optional(),
+  satisfaction: z.number().int().min(0).max(10).nullable().optional(),
   activity: z
     .object({
       id: idSchema,
@@ -1270,9 +1269,8 @@ const raceReviewFields = {
     )
     .max(raceReviewLessonLimit),
 };
-export const emptyRaceReviewFields: {
-  [Field in keyof typeof raceReviewFields]: z.infer<(typeof raceReviewFields)[Field]>;
-} = {
+const reviewValuesSchema = z.object(raceReviewFields);
+export const emptyRaceReviewFields: z.infer<typeof reviewValuesSchema> = {
   activity: null,
   outcome: null,
   outcomeStationId: null,
@@ -2054,6 +2052,7 @@ export const submissionCommandList = z
       ...agentCommandSchema.options,
       ...raceEffortCommandSchema.options,
       raceLinkCommandSchema,
+      raceResultCommandSchema,
     ]),
   )
   .max(
@@ -2067,6 +2066,7 @@ export const storedAgentProposalCommandsSchema = z
       ...storedAgentCommandSchema.options,
       ...raceEffortCommandSchema.options,
       raceLinkCommandSchema,
+      raceResultCommandSchema,
     ]),
   )
   .min(1)
@@ -2074,8 +2074,7 @@ export const storedAgentProposalCommandsSchema = z
 export const raceReviewCreateCommandSchema = z
   .object({
     action: z.literal('raceReview.create'),
-    values: z
-      .object(raceReviewFields)
+    values: reviewValuesSchema
       .partial()
       .extend({ ...createId, ...raceReviewIdentityFields })
       .strict(),
@@ -2198,7 +2197,7 @@ export const commandSchema = z.discriminatedUnion('action', [
     .object({
       action: z.literal('raceReview.update'),
       ...existing,
-      values: nonemptyPatch(z.object(raceReviewFields).strict()),
+      values: nonemptyPatch(reviewValuesSchema.strict()),
     })
     .strict(),
   z.object({ action: z.literal('raceReview.delete'), ...existing }).strict(),
@@ -2345,9 +2344,10 @@ export const planningScopeSchema = z
     allowRaceScenarios: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
-    // Absent on every existing grant. An empty selection permits uploads only.
+    // Only an explicit library grant covers active originals outside the pinned selection.
     workoutFiles: z
       .object({
+        library: z.literal(true).optional(),
         manage: z.literal(true).optional(),
         shared: z
           .array(z.object({ id: z.uuid(), revision: z.number().int().positive() }).strict())
@@ -2371,11 +2371,19 @@ export const planningScopeSchema = z
   .strict()
   .superRefine((scope, ctx) => {
     orderedDates(scope, ctx);
-    if (scope.workoutFiles?.manage && (scope.logOnly || !scope.workoutFiles.shared.length))
+    const files = scope.workoutFiles;
+    if (files?.library && (scope.logOnly || files.shared.length))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['workoutFiles', 'library'],
+        message: 'Whole library access requires general planning and cannot include a selection.',
+      });
+    if (files?.manage && (scope.logOnly || (!files.library && !files.shared.length)))
       ctx.addIssue({
         code: 'custom',
         path: ['workoutFiles', 'manage'],
-        message: 'File management requires selected files and general planning access.',
+        message:
+          'File management requires library access or selected files and general planning access.',
       });
     if (scope.logOnly) {
       if (scope.to === null)
@@ -2595,7 +2603,7 @@ export function describeRaceHistory(
   categories: HistoryScope['categories'],
   raceTitles: Readonly<Record<string, string>>,
 ) {
-  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. No changes through this read.`;
+  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'No changes through this read.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
 }
 export function describeAgentAccess(
   scope: GrantScope,
@@ -2671,14 +2679,21 @@ export function describeAgentAccess(
           `Change nutrition settings: ${planning.allowNutritionChanges === true ? 'permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)' : 'not permitted'}.`,
           ...(planning.workoutFiles
             ? [
-                `Workout file proposals permitted. Shared library files: ${planning.workoutFiles.shared.length}. ${planning.workoutFiles.manage ? 'Shares metadata and approved attachment locations. May propose replacements, detaching and confirmed deletion of unused selected files.' : 'Only their metadata is shared.'}`,
+                planning.workoutFiles.library
+                  ? 'Can search and download all active workout PDFs and images, including future additions. Can propose attachments.' +
+                    (planning.workoutFiles.manage
+                      ? ' Can see permitted attachment locations and propose replacements, removals and separately confirmed deletion of unused originals.'
+                      : '')
+                  : `Workout file proposals permitted. Shared library files: ${planning.workoutFiles.shared.length}. ${planning.workoutFiles.manage ? 'Shares metadata and approved attachment locations. May propose replacements, detaching and confirmed deletion of unused selected files.' : 'Only their metadata is shared.'}`,
               ]
             : []),
           `Race scenarios: ${planning.allowRaceScenarios === true ? 'shared, with the effort, weather and weather note of the race plan, and the assistant can propose new ones (never applied to the plan)' : 'not shared, and none can be proposed'}.`,
         ]
-      : history?.raceMatching?.propose
-        ? ['Only race recording proposals are permitted.']
-        : ['Proposal submission is not permitted.']),
+      : history?.raceHistory?.raceResults?.propose
+        ? ['Result drafts require your confirmation of the official facts before you apply them.']
+        : history?.raceMatching?.propose
+          ? ['Only race recording proposals are permitted.']
+          : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',
   ];
 }

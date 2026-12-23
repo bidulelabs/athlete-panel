@@ -160,12 +160,15 @@ async function replaceCircuit(
 async function deleteUnusedImage(
   agent: Awaited<ReturnType<typeof standaloneAgent>>,
   page: Page,
-  image: { id: string },
+  image: { id: string; revision: number },
   label: string,
 ) {
   const context = JSON.parse(await agent.success('context'));
-  expect(context.sharedWorkoutFiles).toContainEqual(image);
+  if (!context.scope.workoutFiles.library) expect(context.sharedWorkoutFiles).toContainEqual(image);
   const proposal = {
+    ...(context.scope.workoutFiles.library
+      ? { libraryRevisions: [{ id: image.id, revision: image.revision }] }
+      : {}),
     contextDigest: context.contextDigest,
     commands: [],
     deleteUnusedFileIds: [image.id],
@@ -196,6 +199,73 @@ async function deleteUnusedImage(
   expect(JSON.parse(await agent.success('context')).sharedWorkoutFiles).toEqual([]);
 }
 
+test('full library access discovers new originals and keeps deletion behind owner confirmation', async ({
+  page,
+  baseURL,
+}, info) => {
+  await signIn(page, info.project.name === 'desktop' ? 'dark' : 'light');
+  const agent = await standaloneAgent(baseURL!);
+  const label = 'Library ' + randomUUID().slice(0, 8);
+  const pairing = agent.invoke('connect', '--no-open', '--label', label);
+  try {
+    await expect.poll(pairing.output).toContain('Approval code:');
+    await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
+    const summary = page.getByRole('region', { name: 'Access summary' });
+    await expect(summary).toContainText('Can search and download all active PDFs and images');
+    await page.getByText('Customize permissions', { exact: true }).click();
+    await page.getByText('Training and workout permissions', { exact: true }).click();
+    const manage = page.getByRole('checkbox', {
+      name: 'Allow management proposals for all active files',
+    });
+    await manage.uncheck();
+    await expect(summary).toContainText('Customized');
+    await expect(summary).toContainText('Can search and download');
+    await manage.check();
+    await expect(summary).toContainText('Full coaching');
+    await expect(page.getByText(/The assistant can search and download all active/)).toBeVisible();
+    await manage.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({
+      path: '.runtime/agentfiles/library-' + info.project.name + '.png',
+      scale: 'css',
+    });
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    expect(await pairing.done, pairing.output()).toBe(0);
+    await expect(page.getByText(/Workout file proposals · Can search and download/)).toBeVisible();
+    const image = await sharedSquatImage(page.request, { Origin: baseURL! });
+    await writeFile(
+      join(agent.home, 'filters.json'),
+      JSON.stringify({ search: 'squat', format: 'images' }),
+    );
+    const library = JSON.parse(await agent.success('file-library', '--file', 'filters.json'));
+    expect(library.items).toContainEqual(expect.objectContaining({ ...image, unused: true }));
+    const args = [
+      'file-download',
+      '--id',
+      image.id,
+      '--revision',
+      String(image.revision),
+      '--out',
+      'local.png',
+    ];
+    expect(await agent.success(...args)).toBe('');
+    const path = join(agent.home, 'local.png');
+    expect((await stat(path)).mode & 0o077).toBe(0);
+    expect((await sharp(await readFile(path)).metadata()).format).toBe('png');
+    expect(await agent.invoke(...args).done).toBe(1);
+    await deleteUnusedImage(agent, page, image, label);
+    expect(JSON.parse(await agent.success('file-library')).items).not.toContainEqual(
+      expect.objectContaining({ id: image.id }),
+    );
+  } finally {
+    if (pairing.child.exitCode === null) pairing.child.kill('SIGTERM');
+    if (pairing.child.exitCode === 0) await agent.success('disconnect');
+    await agent.dispose();
+  }
+});
+
 for (const theme of ['light', 'dark']) {
   test(
     'agent proposes a new PDF and a selected workout image in ' + theme,
@@ -220,21 +290,65 @@ for (const theme of ['light', 'dark']) {
         await page.getByText('Training and workout permissions', { exact: true }).click();
         const files = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
         await expect(files).toBeChecked();
-        await page.getByRole('button', { name: 'Choose library files' }).click();
-        const picker = page.getByRole('dialog', { name: 'File library' });
-        await picker.getByLabel('Search files').fill(image.name);
-        await picker
-          .locator('.file-item')
-          .filter({ hasText: image.name })
-          .first()
-          .getByRole('button', { name: 'Attach' })
-          .click();
+        const library = page.getByRole('checkbox', { name: 'Read the full file library' });
+        const allManagement = page.getByRole('checkbox', {
+          name: 'Allow management proposals for all active files',
+        });
+        await expect(library).toBeChecked();
+        await expect(allManagement).toBeChecked();
+        await expect(page.getByRole('button', { name: 'Choose library files' })).toHaveCount(0);
+        await library.uncheck();
         const manage = page.getByRole('checkbox', { name: 'Allow management of selected files' });
+        const summary = page.getByRole('region', { name: 'Access summary' });
+        const management =
+          'Can propose replacement, detaching and deletion of unused selected files.';
+        const selectImage = async () => {
+          await page.getByRole('button', { name: 'Choose library files' }).click();
+          const picker = page.getByRole('dialog', { name: 'File library' });
+          await picker.getByLabel('Search files').fill(image.name);
+          await picker
+            .locator('.file-item')
+            .filter({ hasText: image.name })
+            .first()
+            .getByRole('button', { name: 'Attach' })
+            .click();
+        };
+        await expect(manage).toHaveCount(0);
+        await expect(summary).not.toContainText(management);
+        await selectImage();
+        await expect(manage).toBeChecked();
+        await expect(summary).toContainText(management);
+        await manage.uncheck();
+        await expect(summary).not.toContainText(management);
+        await page.getByRole('button', { name: 'Remove ' + image.name, exact: true }).click();
+        await expect(manage).toHaveCount(0);
+        await selectImage();
+        await expect(manage).not.toBeChecked();
+        await page.getByRole('radio', { name: /^Plan/ }).check();
+        await expect(files).not.toBeChecked();
+        await files.check();
+        await expect(library).not.toBeChecked();
+        await selectImage();
         await expect(manage).not.toBeChecked();
         await manage.check();
-        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-          '1 library',
-        );
+        await page.getByRole('button', { name: 'Remove ' + image.name, exact: true }).click();
+        await selectImage();
+        await expect(manage).not.toBeChecked();
+        await page.getByRole('radio', { name: /^Full coaching/ }).check();
+        await expect(library).toBeChecked();
+        await library.uncheck();
+        await selectImage();
+        await expect(manage).toBeChecked();
+        await manage.uncheck();
+        await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+        await expect(library).toBeChecked();
+        await expect(allManagement).toBeChecked();
+        await expect(summary).toContainText('Can search and download all active PDFs and images');
+        await library.uncheck();
+        await expect(summary).toContainText('No library files shared.');
+        await selectImage();
+        await expect(manage).toBeChecked();
+        await expect(summary).toContainText('1 library');
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
         await expect(
           page.getByText(
@@ -435,7 +549,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).toContainText('Provider route imports only when you apply a proposal');
     await expect(summary).toContainText('Private notes included in history and planning.');
     await expect(summary).toContainText(
-      'PDF and image proposals allowed. No library files shared.',
+      'Can search and download all active PDFs and images, including future additions',
     );
     await expect(expiry.getByRole('option')).toHaveText([
       '1 hour',
@@ -480,6 +594,36 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await customize.click();
     const shared = page.getByText('Shared data', { exact: true });
     await shared.click();
+    const raceHistory = page.getByRole('group', { name: 'Race history', exact: true });
+    const readHistory = raceHistory.getByRole('checkbox', { name: 'Read race history' });
+    const metrics = raceHistory.getByRole('checkbox', { name: /Read result metrics/ });
+    const structured = raceHistory.getByRole('checkbox', { name: /Share official results/ });
+    const drafts = raceHistory.getByRole('checkbox', { name: /Allow result proposals/ });
+    const lessons = raceHistory.getByRole('checkbox', { name: 'Allow suggested lessons' });
+    const firstRaceDate = today.slice(0, 4) + '-01-01';
+    const resultPermissions = 'Result proposals allowed. Lesson suggestions allowed.';
+    for (const control of [readHistory, metrics, structured, drafts, lessons])
+      await expect(control).toBeChecked();
+    await expect(raceHistory.getByLabel('First race date')).toHaveValue(firstRaceDate);
+    await expect(raceHistory.getByLabel('Last race date')).toHaveValue(today);
+    await expect(summary).toContainText(resultPermissions);
+    await raceHistory.screenshot({
+      path: `.runtime/browser/agent-race-defaults-${info.project.name}.png`,
+      animations: 'disabled',
+      scale: 'css',
+    });
+    await lessons.uncheck();
+    await expect(summary).toContainText('Customized');
+    await expect(summary).not.toContainText('Lesson suggestions allowed.');
+    await expect(drafts).toBeChecked();
+    await structured.uncheck();
+    await expect(drafts).toHaveCount(0);
+    await expect(lessons).toHaveCount(0);
+    await expect(summary).not.toContainText('Result proposals allowed.');
+    await readHistory.uncheck();
+    await expect(summary).not.toContainText('Race history ·');
+    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+    await expect(lessons).toBeChecked();
     const matching = page.getByRole('group', { name: 'Match past races' });
     const allPast = matching.getByRole('checkbox', { name: /All past races/ });
     const links = matching.getByRole('checkbox', { name: /Allow link/ });
@@ -495,7 +639,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Past race matching for');
     await page.getByRole('radio', { name: /^Plan/ }).check();
     await expect(allPast).not.toBeChecked();
+    await expect(readHistory).not.toBeChecked();
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
+    await expect(lessons).toBeChecked();
     await expect(routes).toBeChecked();
     await page.getByRole('checkbox', { name: 'Recorded activities', exact: true }).uncheck();
     await expect(matching).toHaveCount(0);
@@ -560,6 +706,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.locator('.permission-receipt')).toContainText(
       'Past race matching for all past races in shared history',
     );
+    await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
     expect(await process.done).toBe(0);
     expect(process.output()).toContain('Connected. Your credential was saved privately.');
     const saved = JSON.parse(await readFile(config, 'utf8'));
@@ -576,6 +723,14 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     ]);
     expect(await context.done).toBe(0);
     const exported = JSON.parse(await readFile(join(directory, 'context.json'), 'utf8'));
+    expect(exported.capabilities.raceHistory).toEqual({
+      from: firstRaceDate,
+      to: today,
+      raceIds: 'all',
+      read: true,
+      raceResults: { read: true, structured: true, propose: true },
+      raceLessons: { propose: true },
+    });
     expect(exported.capabilities.raceMatching).toMatchObject({
       read: true,
       propose: true,
@@ -593,7 +748,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(matches.races.length).toBeLessThanOrEqual(20);
     expect(matches.capabilities.importRoutes).toBe(true);
     expect(exported.scope.includeNotes).toBe(true);
-    expect(exported.scope.workoutFiles).toEqual({ shared: [] });
+    expect(exported.scope.workoutFiles).toEqual({ shared: [], library: true, manage: true });
     expect(exported.sharedWorkoutFiles).toEqual([]);
     expect(exported.scope.allowEventCreation).toBe(true);
     expect(exported.scope.allowPhaseChanges).toBe(true);

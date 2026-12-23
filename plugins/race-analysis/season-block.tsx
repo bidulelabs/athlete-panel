@@ -231,12 +231,12 @@ export function SeasonPlanner({
       disabled={disabled}
       selectedId={selectedRace.id}
       onSelect={onSelect}
-      onOpen={() => onOpen(roadRace ? 'preparation' : 'overview')}
+      onOpen={() => onOpen('overview')}
     >
       <div className="season-preview">
         <header className="season-line">
           <h2>{selectedRace.title}</h2>
-          <Button variant="outline" onClick={() => onOpen(roadRace ? 'preparation' : 'overview')}>
+          <Button variant="outline" onClick={() => onOpen('overview')}>
             Open race ↗
           </Button>
         </header>

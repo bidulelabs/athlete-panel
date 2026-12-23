@@ -9,6 +9,7 @@ import {
 import {
   acceptUploads,
   sharedFileContext,
+  permittedFileLinks,
   clearInactiveFiles,
   fileEdits,
   inspectUploads,
@@ -19,7 +20,12 @@ import {
   type ProposalUpload,
   type UploadInspection,
 } from './proposal-files';
-import { markFileChanges, deleteUnusedOriginal } from '../training/public/server';
+import {
+  markFileChanges,
+  deleteUnusedOriginal,
+  activeLibraryOriginal,
+  activeLibraryPage,
+} from '../training/public/server';
 import { withMemory } from './coaching-memory';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
@@ -30,12 +36,18 @@ import { z } from 'zod';
 import {
   historicalScope,
   agentRaceMatchesSchema,
+  agentLibraryQuerySchema,
+  agentLibraryResultSchema,
+  libraryRevisionSchema,
+  type PlanningScope,
   raceLinkContextSchema,
+  raceResultContextSchema,
   proposalSubmissionSchema,
   rejectProposalsSchema,
   grantScopeSchema,
   readableActivityDates,
   type GrantScope,
+  type EntityChange,
   scopeFromGrant,
   planningScope,
   agentGrantValuesSchema,
@@ -72,8 +84,10 @@ import {
   readRaceCourseIfEnabled,
   readRaceCoursesInDateOrder,
   checkRaceLinks,
+  checkRaceResult,
   readRaceMatches,
   queryRaceHistory,
+  queryRaceOverview,
   writeRecordedRoutes,
   applyRaceEffortsOrRefuse,
   readRaceEffortOutcomesOrRefuse,
@@ -149,22 +163,76 @@ function matchCapabilities(access: GrantScope) {
   };
 }
 
-export async function raceHistoryForToken(token: string, body: unknown) {
+async function readLibrary<T>(
+  token: string,
+  read: (tx: Transaction, scope: PlanningScope, manage: boolean) => Promise<T>,
+) {
+  const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
+  const grant = await liveGrant();
+  const scope = planningScope(grantScopeSchema.parse(grant.scope));
+  assert(
+    scope && requireFileAccess(scope).library && !scope.logOnly,
+    'forbidden',
+    'Approve full file library access on a private planning connection.',
+    403,
+  );
+  const result = await readSnapshot((tx) => read(tx, scope, scope.workoutFiles?.manage === true));
+  // Check revocation and expiry outside the potentially long-running snapshot.
+  const current = await liveGrant();
+  assert(current.id === grant.id, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
+  return result;
+}
+export async function libraryForToken(token: string, body: unknown) {
+  return readLibrary(token, async (tx, scope, manage) => {
+    const query = agentLibraryQuerySchema.parse(body);
+    assert(
+      !query.includeLinks || manage,
+      'forbidden',
+      'Attachment locations require file management access.',
+      403,
+    );
+    const page = await activeLibraryPage(tx, query, manage);
+    const links = query.includeLinks
+      ? await permittedFileLinks(
+          tx,
+          page.items.map((f) => f.id),
+          scope,
+          await loadWorkspace(tx, planningSelection(scope)),
+        )
+      : undefined;
+    return agentLibraryResultSchema.parse({ ...page, manage, ...(links ? { links } : {}) });
+  });
+}
+export async function libraryDownloadForToken(token: string, body: unknown) {
+  return readLibrary(token, (tx) => activeLibraryOriginal(tx, libraryRevisionSchema.parse(body)));
+}
+
+async function scopedRaceRead<T>(
+  token: string,
+  read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
+) {
   // Check credentials and maintenance outside the data snapshot so a concurrent
   // revocation takes effect before delivery. Never hold two pooled connections.
   const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
   const grant = await liveGrant();
-  const scope = historicalScope(grantScopeSchema.parse(grant.scope));
-  assert(
-    scope?.raceHistory?.read && isRaceAnalysisEnabled(),
-    'forbidden',
-    'Approve Race history in Agent workspace.',
-    403,
+  assert(isRaceAnalysisEnabled(), 'forbidden', 'Race analysis is disabled.', 403);
+  const result = await readSnapshot((tx) =>
+    read(tx, grantScopeSchema.parse(grant.scope), grant.id),
   );
-  const result = await readSnapshot((tx) => queryRaceHistory(tx, body, scope));
   const current = await liveGrant();
   assert(current.id === grant.id, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
   return result;
+}
+
+export function raceOverviewForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access) => queryRaceOverview(tx, body, access));
+}
+export function raceHistoryForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access, id) => {
+    const scope = historicalScope(access);
+    assert(scope?.raceHistory?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
+    return queryRaceHistory(tx, body, scope, id);
+  });
 }
 
 export async function raceMatchesForToken(token: string, batch = 1) {
@@ -310,11 +378,40 @@ async function simulateProposal(
   input: Submission,
   uploads: UploadInspection['inspected'],
 ) {
-  const { trainingCommands, raceEffortCommands, links } = splitRaceEffortCommands(input.commands);
+  const { trainingCommands, raceEffortCommands, links, results } = splitRaceEffortCommands(
+    input.commands,
+  );
+  if (results.length) {
+    assert(
+      input.commands.length === 1 &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds &&
+        !input.coachingDecision &&
+        !input.requirements,
+      'mixed_race_results',
+      'Submit one race result per proposal, with no other changes.',
+      400,
+    );
+    const result = await checkRaceResult(tx, grantId, access, results[0]!, input.contextDigest);
+    const raceContext = raceResultContextSchema.parse({
+      kind: 'raceResult',
+      scope: historicalScope(access)?.raceHistory,
+      digest: input.contextDigest,
+    });
+    return {
+      result,
+      raceContext,
+      commands: results,
+      raceScenarioOutcomes: [],
+      raceEffortOutcomes: [],
+    };
+  }
   assert(
     !links.length ||
       (links.length === input.commands.length &&
         !input.attachments &&
+        !input.libraryRevisions &&
         !input.deleteUnusedFileIds &&
         !input.coachingDecision &&
         !input.requirements),
@@ -325,14 +422,14 @@ async function simulateProposal(
   if (links.length) {
     const result = await checkRaceLinks(tx, links, access);
     assertMatchContext(grantId, result.rows, input.contextDigest);
-    const linkContext = raceLinkContextSchema.parse({
+    const raceContext = raceLinkContextSchema.parse({
       kind: 'raceLinks',
       scope: historicalScope(access)?.raceMatching,
       digest: input.contextDigest,
     });
     return {
       result,
-      linkContext,
+      raceContext,
       commands: links,
       raceScenarioOutcomes: [],
       raceEffortOutcomes: [],
@@ -474,6 +571,7 @@ async function simulateProposal(
     input.attachments,
     uploads,
     input.deleteUnusedFileIds,
+    input.libraryRevisions,
   );
   markFileChanges(before, result.changes, commands, fileEdits(prepared?.files));
   assertBounded(result.changes, before, result.state, scope, commands);
@@ -512,7 +610,7 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
-  const { links } = splitRaceEffortCommands(input.commands);
+  const { links, results } = splitRaceEffortCommands(input.commands);
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
@@ -521,7 +619,9 @@ async function withProposal<T>(
       access = grantScopeSchema.parse(grant.scope),
       scope = planningScope(access);
     assert(
-      scope || (links.length && historicalScope(access)?.raceMatching?.propose),
+      scope ||
+        (links.length && historicalScope(access)?.raceMatching?.propose) ||
+        (results.length && historicalScope(access)?.raceHistory?.raceResults?.propose),
       'forbidden',
       'This connection has no permission to submit these proposals.',
       403,
@@ -571,7 +671,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
       },
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
-        const { result, snapshot, commands, prepared, linkContext } = await simulate();
+        const { result, snapshot, commands, prepared, raceContext } = await simulate();
         const requirements = {
           ...(prepared ? { workoutFiles: prepared.files } : {}),
           ...(input.requirements ? { requirements: input.requirements } : {}),
@@ -590,7 +690,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
             summary: input.summary,
           }),
         );
-        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json(linkContext ?? ({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never))},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json(raceContext ?? ({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never))},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
         if (prepared) await stageFiles(tx, id, prepared.staged);
         if (input.coachingDecision)
           await tx`insert into agent_bridge.coaching_decisions(proposal_id,decision) values(${id},${tx.json(input.coachingDecision)})`;
@@ -657,9 +757,19 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         'Confirm the deletion of each injury in the proposal.',
         400,
       );
-      const { raceEffortCommands, links } = splitRaceEffortCommands(
+      const { raceEffortCommands, links, results } = splitRaceEffortCommands(
         storedProposalCommands(proposal),
       );
+      if (results.length) {
+        assert(
+          input.confirmedRaceResult &&
+            input.reviewedContextDigest &&
+            input.reviewedContextDigest === review.currentContextDigest,
+          'confirmation_required',
+          'Review and confirm the result and any suggestions before applying.',
+          409,
+        );
+      }
       if (links.length) {
         assert(
           input.reviewedContextDigest &&
@@ -705,19 +815,37 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         ...(confirmedFiles.length ? { deletedFileIds: confirmedFiles } : {}),
       };
       await supersede(tx, proposal);
-      const applied =
-        await tx`update host.proposals set status='applied',decided_at=statement_timestamp(),result=${tx.json(output as never)}
-        where id=${proposal.id} and status='pending' and ${unexpired(tx, true)} returning id`;
-      assert(
-        applied.length === 1,
-        'proposal_expired',
-        'This proposal expired after seven days. Request a replacement.',
-        409,
-      );
+      await markApplied(tx, output, results.length > 0 || !!workoutFiles?.libraryRevisions);
       return output;
     });
   });
 }
+
+async function markApplied(
+  tx: Transaction,
+  output: { id: string; proposalId: string; changes: EntityChange[]; deletedFileIds?: string[] },
+  requireLiveGrant: boolean,
+) {
+  // The grant is locked during evaluation, but its expiry can pass while applying.
+  // Check at the final write so a refusal rolls back the result and audit together.
+  const [applied] = await tx<
+    { authorized: boolean }[]
+  >`update host.proposals set status='applied',decided_at=statement_timestamp(),result=${tx.json(output as never)}
+  where id=${output.proposalId} and status='pending' and ${unexpired(tx, true)}
+  returning ${
+    requireLiveGrant
+      ? tx`exists(select 1 from host.grants g where g.id=host.proposals.grant_id and not g.revoked and g.expires_at > clock_timestamp())`
+      : tx`true`
+  } as authorized`;
+  assert(
+    applied,
+    'proposal_expired',
+    'This proposal expired after seven days. Request a replacement.',
+    409,
+  );
+  assert(applied.authorized, 'invalid_grant', 'Agent access expired. Request a new proposal.', 403);
+}
+
 async function rejectActive(tx: Transaction, ids: string[]) {
   // Both rejection and application hold the domain write lock before touching any proposal.
   const changed =

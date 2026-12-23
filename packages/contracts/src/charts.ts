@@ -157,6 +157,7 @@ export const chartsYearRecapSchema = z.object({
     chartsRaceSchema.extend({
       result: z
         .object({
+          official: z.literal(true).optional(),
           durationSeconds: chartsYearMeasure,
           distanceMeters: chartsYearMeasure,
           elevationMeters: chartsYearMeasure,

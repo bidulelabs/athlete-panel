@@ -29,6 +29,8 @@ import {
 import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
+import { RejectSelection } from './rejection';
+import { ProposalRaceResult } from './proposal-race-result';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
 import { RaceScenarioOutcomes } from './proposal-race-scenarios';
 import { changeAction, describeTypes } from './proposal-presentation';
@@ -111,10 +113,12 @@ export function ProposalDialog({
     useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
+  const raceResult = proposal.changes.find((c) => c.entity === 'raceReview');
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
   const [fileDeletes, setFileDeletes] = useState<string[]>([]);
   const [filesConfirmed, setFilesConfirmed] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [idempotencyKey] = useState(requestId);
   const [review, setReview] = useState<ProposalReview | null>(null);
@@ -225,6 +229,24 @@ export function ProposalDialog({
   ]);
   return (
     <>
+      {rejecting && (
+        <RejectSelection
+          items={[
+            {
+              ...proposal,
+              affectedCount: changeCount,
+              dateBounds: { from: overview.from ?? null, to: overview.to ?? null },
+            },
+          ]}
+          onClose={() => setRejecting(false)}
+          onRejected={onClose}
+          restoreFocus={() =>
+            document
+              .querySelector<HTMLButtonElement>('.proposal-review-dialog .proposal-reject')
+              ?.focus()
+          }
+        />
+      )}
       <div
         className="dialog-body proposal-review-body"
         tabIndex={0}
@@ -232,6 +254,17 @@ export function ProposalDialog({
         aria-label="Proposal content"
       >
         <section className="proposal-overview" aria-label="Proposal overview">
+          {proposal.changes.map((c) => {
+            if (c.entity !== 'racePlan' || !c.after) return null;
+            const race = data.events.find((r) => r.id === c.after?.eventId);
+            return (
+              race && (
+                <p key={c.id}>
+                  {race.title} · {race.date} · Proposed race plan
+                </p>
+              )
+            );
+          })}
           {proposal.title && <h3>{proposal.title}</h3>}
           {proposal.summary && <p className="proposal-summary">{proposal.summary}</p>}
           {overview.from && (
@@ -380,7 +413,14 @@ export function ProposalDialog({
           </section>
         )}
         <section aria-label="Proposed edits">
-          {proposal.changes.some((c) => c.entity === 'raceLink') ? (
+          {raceResult?.after ? (
+            <ProposalRaceResult
+              before={raceResult.before}
+              after={raceResult.after}
+              title={data.events.find((e) => e.id === raceResult.after?.eventId)?.title ?? 'Race'}
+              watch={review?.resultWatchSeconds}
+            />
+          ) : proposal.changes.some((c) => c.entity === 'raceLink') ? (
             <section className="proposal-recordings" aria-label="Race recording changes">
               <p>
                 Only recording links change. Courses, results, review snapshots and source
@@ -513,13 +553,15 @@ export function ProposalDialog({
               checked={acknowledged}
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            {review?.fileDeletes?.length
-              ? 'I have reviewed the changes and any files selected for deletion.'
-              : review?.applicability === 'review-required'
-                ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                : proposal.changes[0]?.entity === 'raceLink'
-                  ? 'I have reviewed the recording and route changes and want to apply them.'
-                  : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+            {raceResult
+              ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
+              : review?.fileDeletes?.length
+                ? 'I have reviewed the changes and any files selected for deletion.'
+                : review?.applicability === 'review-required'
+                  ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                  : proposal.changes[0]?.entity === 'raceLink'
+                    ? 'I have reviewed the recording and route changes and want to apply them.'
+                    : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -535,7 +577,7 @@ export function ProposalDialog({
                 variant="ghost"
                 className="button proposal-reject"
                 disabled={unavailable || expired || proposal.demoSample || action.busy}
-                onClick={onReject}
+                onClick={onReject ?? (() => setRejecting(true))}
               >
                 Reject proposal
               </Button>
@@ -561,6 +603,9 @@ export function ProposalDialog({
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
+                        ...(raceResult && acknowledged
+                          ? { confirmedRaceResult: true as const }
+                          : {}),
                         ...(review?.attachments?.length && filesConfirmed
                           ? { confirmedWorkoutFiles: true as const }
                           : {}),

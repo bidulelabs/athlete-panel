@@ -199,7 +199,8 @@ function Races({ races, units }: { races: ChartsYearRecap['races']; units?: stri
               ? [
                   result.distanceMeters && distance(result.distanceMeters, units),
                   result.elevationMeters && elevation(result.elevationMeters, units),
-                  result.durationSeconds && raceTime(result.durationSeconds),
+                  result.durationSeconds != null &&
+                    (result.official ? 'Official ' : '') + raceTime(result.durationSeconds),
                 ]
                   .filter(Boolean)
                   .join(' · ')

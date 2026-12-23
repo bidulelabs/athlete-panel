@@ -19,6 +19,8 @@ import { mutate } from '../../plugins/training/service';
 import { stagedDownload } from '../../plugins/agent-bridge/proposal-files';
 import { forgetExpiredReads } from '../../plugins/agent-bridge/planning-reads';
 import {
+  libraryForToken,
+  libraryDownloadForToken,
   contextForToken,
   createGrant,
   applyProposal,
@@ -29,6 +31,7 @@ import {
   submitProposal,
   undoChange,
 } from '../../plugins/agent-bridge/service';
+import { POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { loadWorkspace } from '../../instance/services';
 
 const owner = { actor: 'owner' } as const;
@@ -413,6 +416,11 @@ it('limits managed links to selected files and dates, including another use on a
       { ...target, fileId: secret.id, remove: false },
     ],
   });
+  const full = await wholeLibrary();
+  const wholePage = await libraryForToken(full.token, { includeLinks: true });
+  expect(wholePage.links).toContainEqual(link);
+  expect(JSON.stringify(wholePage)).not.toContain(other);
+  expect(JSON.stringify(wholePage)).not.toContain('Private plan');
   const shared = [primary, next].map(refOf);
   const swap = { ...link, fileId: next.id, replacesFileId: primary.id };
   const old = await grant(shared);
@@ -643,3 +651,193 @@ it('allows an empty command list only with explicit proposal cleanup', () => {
     proposalSubmissionSchema.safeParse({ ...input, deleteUnusedFileIds: [randomUUID()] }).success,
   ).toBe(true);
 });
+
+const wholeLibrary = (manage = true) =>
+  createGrant({
+    label: 'Private library',
+    version: 2,
+    history: null,
+    planning: {
+      from: date,
+      to: date,
+      allowWorkoutLogs: true,
+      workoutFiles: { shared: [], library: true, ...(manage ? { manage: true } : {}) },
+    },
+  });
+function libraryRequest(token: string, operation: string, body: unknown) {
+  return POST(
+    new Request('http://localhost/api/agent/' + operation, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ operation }) },
+  );
+}
+it('searches and downloads active originals on demand only with a live, explicit library grant', async () => {
+  const existing = await upload('Squat.gif');
+  for (const access of [await grant(), await grant([]), await grant([refOf(existing)], true)]) {
+    expect((await libraryRequest(access.token, 'file-library', {})).status).toBe(403);
+    expect((await libraryRequest(access.token, 'file-download', refOf(existing))).status).toBe(403);
+  }
+  const { token, grant: access } = await wholeLibrary();
+  expect(
+    (
+      await libraryRequest(token, 'manage-file', {
+        ...refOf(existing),
+        action: 'delete',
+        confirm: true,
+      })
+    ).status,
+  ).toBe(403);
+  expect((await libraryRequest(token, 'file-library', { archived: true })).status).toBe(400);
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  const bytes = Buffer.from(await pdf.save());
+  const guide = libraryFileSchema.parse(
+    await libraryUpload.handle({ name: 'training.pdf', bytes }, key(), owner),
+  );
+  const page = await libraryForToken(token, { format: 'pdf', search: 'TRAIN' });
+  expect(page.items).toMatchObject([{ ...guide, unused: true }]);
+  expect(page.nextOffset).toBeNull();
+  const context = await contextForToken(token);
+  expect(context.scope.workoutFiles).toMatchObject({ library: true });
+  expect(JSON.stringify(context)).not.toContain(guide.id);
+  const response = await libraryRequest(token, 'file-download', refOf(guide));
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(response.headers.get('content-disposition')).toBe('attachment');
+  expect(response.headers.get('content-type')).toBe('application/pdf');
+  expect(response.headers.get('x-file-sha256')).toBe(page.items[0]!.sha256);
+  expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+  expect((await libraryDownloadForToken(token, refOf(existing))).bytes).toEqual(gif.bytes);
+  await ops['manage-file'](
+    { ...key(), ...refOf(existing), action: 'archive', confirm: false },
+    owner,
+  );
+  expect((await libraryForToken(token, { format: 'images' })).items).toEqual([]);
+  expect(
+    (await libraryRequest(token, 'file-download', { id: existing.id, revision: 2 })).status,
+  ).toBe(409);
+  await revokeGrant({ id: access.id });
+  for (const op of ['file-library', 'file-download'])
+    expect((await libraryRequest(token, op, refOf(guide))).status).toBe(401);
+});
+it('pages beyond the selected-file limit, finds duplicate originals and respects management opt-out', async () => {
+  const { token } = await wholeLibrary(false);
+  for (let i = 0; i < 25; i++) await upload('stretch-' + i + '.gif');
+  const first = await libraryForToken(token, { format: 'gif' });
+  expect(first.nextOffset).toBe(24);
+  expect(first.items).toHaveLength(24);
+  const last = await libraryForToken(token, { offset: first.nextOffset });
+  expect(last.nextOffset).toBeNull();
+  expect(new Set([...first.items, ...last.items].map((f) => f.id)).size).toBe(25);
+  const file = last.items[0]!;
+  expect(file.sha256).toBe(first.items[0]!.sha256);
+  expect(file).not.toHaveProperty('unused');
+  expect(first).not.toHaveProperty('links');
+  await expect(libraryForToken(token, { includeLinks: true })).rejects.toMatchObject({
+    code: 'forbidden',
+  });
+  await expect(
+    submitProposal(token, {
+      ...(await draft(token)),
+      commands: [],
+      attachments: undefined,
+      libraryRevisions: [refOf(file)],
+      deleteUnusedFileIds: [file.id],
+    }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+});
+it('pins whole-library replacements and protects separate per-file deletion through owner review', async () => {
+  const { token } = await wholeLibrary();
+  const old = await upload('original.gif'),
+    next = await upload('replacement.gif');
+  await mutate({
+    ...key(),
+    commands: [create],
+    fileEdits: [{ ...target, fileId: old.id, remove: false }],
+  });
+  const page = await libraryForToken(token, { includeLinks: true });
+  expect(page.links).toEqual([{ ...target, fileId: old.id }]);
+  expect(page.items.find((f) => f.id === old.id)?.unused).toBe(false);
+  const input = {
+    ...(await draft(token)),
+    commands: [update],
+    attachments: [{ ...target, fileId: next.id, replacesFileId: old.id }],
+    libraryRevisions: [old, next].map(refOf),
+    deleteUnusedFileIds: [old.id],
+  };
+  for (const libraryRevisions of [
+    undefined,
+    [refOf(old)],
+    [refOf(old), { id: next.id, revision: 2 }],
+  ]) {
+    await expect(preflightProposal(token, { ...input, libraryRevisions })).rejects.toMatchObject({
+      code: libraryRevisions?.length === 2 ? 'unavailable_file' : 'invalid_file_revisions',
+    });
+  }
+  const { review, apply } = await currentReview(await submitProposal(token, input));
+  expect(review.attachments).toMatchObject([{ file: next, previous: old }]);
+  expect(review.fileDeletes).toEqual([{ ...old, remainingUses: 0 }]);
+  await expect(applyProposal({ ...apply, confirmedFileDeletes: [old.id] })).rejects.toMatchObject({
+    code: 'confirmation_required',
+  });
+  expect(await files()).toMatchObject([{ file: old }]);
+  await applyProposal({ ...apply, confirmedWorkoutFiles: true });
+  expect(await files()).toMatchObject([{ file: next }]);
+  expect((await libraryDownloadForToken(token, refOf(old))).bytes).toEqual(gif.bytes);
+  const clean = await currentReview(
+    await submitProposal(token, {
+      ...(await draft(token)),
+      commands: [],
+      attachments: undefined,
+      libraryRevisions: [refOf(old)],
+      deleteUnusedFileIds: [old.id],
+    }),
+  );
+  for (const confirmedFileDeletes of [undefined, [next.id]])
+    await expect(applyProposal({ ...clean.apply, confirmedFileDeletes })).rejects.toMatchObject({
+      code: 'confirmation_required',
+    });
+  await applyProposal({ ...clean.apply, confirmedFileDeletes: [old.id] });
+  await expect(libraryDownloadForToken(token, refOf(old))).rejects.toMatchObject({
+    code: 'unavailable_file',
+  });
+});
+it.each(['archive', 'expire', 'revoke'])(
+  'blocks stale library reads and owner application after %s',
+  async (reason) => {
+    const { token, grant: access } = await wholeLibrary();
+    const original = await upload('keep.gif');
+    const proposal = await submitProposal(token, {
+      ...(await draft(token)),
+      commands: [],
+      attachments: undefined,
+      deleteUnusedFileIds: [original.id],
+      libraryRevisions: [refOf(original)],
+    });
+    const { apply } = await currentReview(proposal);
+    if (reason === 'archive') {
+      await ops['manage-file'](
+        { ...key(), ...refOf(original), action: 'archive', confirm: false },
+        owner,
+      );
+      await ops['manage-file'](
+        { ...key(), id: original.id, revision: 2, action: 'restore', confirm: false },
+        owner,
+      );
+    } else if (reason === 'expire') {
+      await connection()`update host.grants set expires_at=now()-interval '1 minute' where id=${access.id}`;
+    } else await revokeGrant({ id: access.id });
+    const code = reason === 'archive' ? 'unavailable_file' : 'invalid_grant';
+    await expect(libraryDownloadForToken(token, refOf(original))).rejects.toMatchObject({ code });
+    expect(
+      (await reviewProposal({ id: proposal.id, digest: proposal.digest })).conflicts[0]?.code,
+    ).toBe(code);
+    await expect(
+      applyProposal({ ...apply, confirmedFileDeletes: [original.id] }),
+    ).rejects.toMatchObject({ code });
+    expect((await downloadFile(false)(original.id, owner)).bytes).toEqual(gif.bytes);
+  },
+);

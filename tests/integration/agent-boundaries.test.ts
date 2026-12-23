@@ -51,6 +51,12 @@ it('refuses agent uploads before reading bytes without opt-in and forbids file g
   }
   vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
   await expect(
+    createGrant({
+      ...access,
+      planning: { ...access.planning, workoutFiles: { library: true, manage: true, shared: [] } },
+    }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(
     createGrant({ ...access, planning: { ...access.planning, workoutFiles: { shared: [] } } }),
   ).rejects.toMatchObject({ code: 'forbidden' });
 });

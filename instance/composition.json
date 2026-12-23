@@ -9,7 +9,7 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.43.0"
+      "version": "2.46.0"
     },
     {
       "path": "plugins/activity-records",
@@ -44,17 +44,17 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.34.0"
+      "version": "1.36.0"
     },
     {
       "path": "plugins/charts",
       "enabled": true,
-      "version": "2.8.0"
+      "version": "2.9.0"
     },
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.43.0"
+      "version": "2.46.0"
     },
     {
       "path": "personal-plugins/printable-training-week",

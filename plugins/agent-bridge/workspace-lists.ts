@@ -104,11 +104,20 @@ function proposalIds(sql: ISql, group: ProposalGroup, sessionHash?: string, quer
       : query?.filter === 'originals'
         ? sql`and cardinality(replaces)=0`
         : sql``;
+  // Filter the session-visible inbox before pagination. Use the evaluated changes
+  // so an update to an existing plan resolves to its race as well as a creation.
+  const race = query?.raceId
+    ? sql`and exists (
+    select 1 from jsonb_array_elements(changes) c
+    where c->>'entity' in ('racePlan', 'raceReview', 'raceLink')
+    and coalesce(c#>>'{after,eventId}', c#>>'{before,eventId}')=${query.raceId}
+  )`
+    : sql``;
   const selected = query?.ids ? sql`and id = any(${query.ids}::uuid[])` : sql``;
   return selectPageIds(
     sql,
     sql`host.proposals`,
-    sql`${state} ${search} ${revisions} ${selected}`,
+    sql`${state} ${search} ${revisions} ${selected} ${race}`,
     visibleGrant(sql, sql`grant_id`, sessionHash),
     query?.before,
   );
@@ -126,6 +135,7 @@ function proposalRows(sql: ISql, selected: Fragment) {
         (c->>'beforeEffectiveDate'), (c->>'afterEffectiveDate'),
         (case when c->>'entity'='plan' then c#>>'{before,startDate}' end),
         (case when c->>'entity'='plan' then c#>>'{after,startDate}' end),
+        (case when c->>'entity'='raceReview' then c#>>'{after,raceDate}' end),
         (case when c->>'entity'='event' then c#>>'{before,date}' end),
         (case when c->>'entity'='event' then c#>>'{after,date}' end),
         (case when c->>'entity'='period' then c#>>'{before,startDate}' end),

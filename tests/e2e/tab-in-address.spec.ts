@@ -68,7 +68,10 @@ test('Races follows an older address of a Preparation fold or the race card thro
   await expect(page.getByRole('heading', { name: 'No race card yet' })).toBeVisible();
 });
 
-test('Races opens the Course tab of the race picked in the selector', async ({ page, baseURL }) => {
+test('Races opens Overview for the selected race and keeps it on reload', async ({
+  page,
+  baseURL,
+}) => {
   await signIn(page, 'dark');
   const firstRaceId = await createRace(page, baseURL!);
   const secondRaceId = await createRace(page, baseURL!);
@@ -78,12 +81,14 @@ test('Races opens the Course tab of the race picked in the selector', async ({ p
     'aria-selected',
     'true',
   );
-  await page.getByRole('combobox', { name: 'Race', exact: true }).selectOption(secondRaceId);
-  await expect(page).toHaveURL(new RegExp(`/races\\?race=${secondRaceId}$`));
-  await expect(page.getByRole('tab', { name: 'Course', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  const selector = page.getByRole('combobox', { name: 'Race', exact: true });
+  const overview = page.getByRole('tab', { name: 'Overview', exact: true });
+  await selector.selectOption(secondRaceId);
+  await expect(page).toHaveURL(`/races?race=${secondRaceId}&tab=overview`);
+  await expect(overview).toHaveAttribute('aria-selected', 'true');
+  await page.reload();
+  await expect(selector).toHaveValue(secondRaceId);
+  await expect(overview).toHaveAttribute('aria-selected', 'true');
 });
 
 test('Settings keeps the chosen tab in the address, through a reload', async ({ page }) => {

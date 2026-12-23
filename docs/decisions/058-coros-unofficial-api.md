@@ -1,4 +1,4 @@
-# 056: Read COROS through the official MCP and the undocumented Training Hub API
+# 058: Read COROS through the official MCP and the undocumented Training Hub API
 
 ## Record
 

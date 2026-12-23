@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-Bring COROS watch activities, sleep and fitness metrics into the same calendar, history and charts as Garmin and Apple Health, and send planned workouts to the watch. The plugin is optional: it reads nothing until an account is connected or a file uploaded, and can be disabled in `instance/composition.json`. The channels it uses and why are recorded in [ADR 056](../decisions/056-coros-unofficial-api.md).
+Bring COROS watch activities, sleep and fitness metrics into the same calendar, history and charts as Garmin and Apple Health, and send planned workouts to the watch. The plugin is optional: it reads nothing until an account is connected or a file uploaded, and can be disabled in `instance/composition.json`. The channels it uses and why are recorded in [ADR 058](../decisions/058-coros-unofficial-api.md).
 
 ## Intended behavior
 

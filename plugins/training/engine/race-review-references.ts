@@ -1,5 +1,6 @@
 import type { RaceReview, WorkspaceState } from '@athlete-panel/contracts';
 import { instantsOfWallClock } from '../dates';
+import { resultProblem } from '../race-result';
 import { fail } from './errors';
 
 export type Cutoff = { dayOffset: number; time: string } | null;
@@ -98,6 +99,8 @@ function assertReviewReferences(review: RaceReview): void {
         id: review.id,
       });
   }
+  const problem = resultProblem(review);
+  if (problem) fail('INVALID_STATE', problem.message, { id: review.id, field: problem.field });
   let previous =
     review.startedAt === null
       ? null

@@ -12,7 +12,7 @@ The [Garmin sport planning specification](garmin-sport-planning.md) extends stru
 
 [Owner instructions](../ai-agents.md#workout-attachments) · [Decision 049](../decisions/049-agent-workout-files.md)
 
-General planning and workout logging approvals may include `workoutFiles.shared`, an opt-in list of up to 24 active file IDs and revisions. An empty list allows new uploads. New Full coaching approvals on private instances start with this empty list. Plan and single-workout logging require selection. Older grants without this permission, the public demo, read-only and weight-only connections cannot add files. The planning response exposes `sharedWorkoutFiles` with available selected metadata only. Private bytes and links stay outside history and the stored planning snapshot. A separate management approval exposes authorized link targets beside the snapshot. Archiving a file invalidates its selected revision.
+General planning and workout logging approvals may include `workoutFiles.shared`, an opt-in list of up to 24 active file IDs and revisions. Without `library`, an empty list allows new uploads only. Plan and single-workout logging require selection. Older grants without this permission, the public demo, history-only and weight-only connections cannot add files. The planning response exposes `sharedWorkoutFiles` with available selected metadata only. Private bytes and links stay outside history and the stored planning snapshot. A separate management approval exposes authorized link targets beside the snapshot. Archiving a file invalidates its selected revision.
 
 A submission may specify up to 100 `attachments`. Each targets a workout and optional exercise by stable ID, with one shared `fileId` or one uploaded filename. Preparation requires a matching workout creation or update. A log requires workout logging access and a matching completion. Exercise, revision and date checks run during simulation and again on application. Adding links is the only file operation permitted without management access. Multipart requests carry a JSON `proposal` field and repeated `file` parts. The normal 4 MiB proposal limit still applies. The complete body must fit 20 MiB plus 16 KiB of overhead. At most 10 new files totalling 20 MiB may accompany a proposal. A connection can retain up to 100 MiB of pending originals.
 
@@ -20,11 +20,22 @@ When a proposal changes only files to an unchanged workout log, the grant must c
 
 Preflight validates without saving uploads. The immutable digest covers the proposed destinations and upload metadata with content digests. Review provides owner-only previews. Applying attachment changes requires `confirmedWorkoutFiles` and the latest review digest. One transaction accepts the originals and commits all links, training edits and audit history. Rejection, replacement and revocation discard pending originals. Expired previews become unavailable immediately and scheduled cleanup removes expired bytes. [Lifecycle tests](../../tests/integration/agent-files.test.ts) · [Standalone CLI and browser tests](../../tests/e2e/agent-connect.spec.ts)
 
+#### Full file library
+
+The [owner request](../plans/agent-file-library.md) covers full reading, default access for Full coaching and continuing owner approval. On a private instance, general planning may explicitly grant `workoutFiles.library: true` with `shared: []`. New Full coaching connections preselect this permission and `manage: true`. Plan requires opt-in. Logging and public demo grants cannot include it. Archived files and staged uploads are outside the active library. New and restored files become readable during the grant. Earlier grants gain no access.
+
+- `POST /api/agent/file-library` accepts [agentLibraryQuery](../../packages/contracts/src/workout-files.ts). Search is case-insensitive by filename. The optional format is `all`, `pdf`, `images` or `gif`. Each page returns up to 24 newest-first items with metadata, revision and SHA-256 for exact duplicate checks. Follow `nextOffset` until null. Pages reflect live state. Restart a scan if the collection changes.
+- Management exposes an `unused` flag based on all uses, including undated plans. With `includeLinks: true`, the result adds only the page’s link targets within planning dates and permitted log dates. It omits saved exercise names. A grant without management can download originals and propose additions only.
+- `POST /api/agent/file-download` requires one ID and positive revision and returns the original as a private, non-cacheable attachment. The CLI checks the received bytes against the `X-File-SHA256` header and enforces the 20 MiB limit before saving. Reads check authorization before the data snapshot and again before delivery. Files can contain information from outside authorized calendar periods. They never enter planning exports automatically.
+- A proposal using any existing original under full access must send `libraryRevisions` with one ID and revision per distinct file, including both sides of a swap and any cleanup. The immutable proposal covers the references. Preflight, submission, review and application check current active revisions. A mismatch requires a new proposal. Expiry or revocation blocks applying these library proposals. Selected-file grants continue to use only the references in the grant.
+
+[Decision 057](../decisions/057-agent-file-library.md) · [Storage and approval checks](../../tests/integration/agent-files.test.ts) · [CLI and browser checks](../../tests/e2e/agent-connect.spec.ts)
+
 #### Managing selected files
 
 [Issue #457](https://github.com/bidulelabs/athlete-panel/issues/457) · [Decision 053](../decisions/053-agent-file-management.md)
 
-Only general planning access with a nonempty selection can opt into `workoutFiles.manage: true`. The selection pins the file IDs and revisions. The agent sees `sharedWorkoutFileLinks` for current selected files on authorized scheduled days, plus logs on permitted performed days if logging is enabled. No library search or download is available.
+Only general planning access with full library access or a nonempty selection can include `workoutFiles.manage: true`. New private [Full coaching](adaptive-coaching.md#intended-behavior) connections preselect management when the owner chooses files. Plan requires an explicit opt-in. Without full library access, an empty selection omits management. Earlier grants keep their original permissions. The selection pins the file IDs and revisions. The agent sees `sharedWorkoutFileLinks` for current selected files on authorized scheduled days, plus logs on permitted performed days if logging is enabled. The selection alone grants no library search or download.
 
 | Request | Review and effect |
 | --- | --- |
@@ -35,7 +46,7 @@ Only general planning access with a nonempty selection can opt into `workoutFile
 
 Review and application verify the grant, original versions and exact links. An outstanding use anywhere, including an undated plan, blocks proposed deletion. Preflight and review count preparation links that a duplicated workout or plan inherits before detachments. A retained log file on a removed exercise shows **Removed exercise** and its saved exercise name in owner review. The stored label stays out of the agent’s file link list. Submit the swap separately if necessary. Training checks again after saving links under the write lock. Permanent deletion makes the whole applied batch irreversible. Keep originals or archive them later to preserve undo.
 
-During the [coordinated upgrade](../development.md#workout-files-upgrade), run `pnpm db:migrate` to refresh the composition for Training 2.41.0 and, when enabled, Agent Bridge 2.40.0. File management adds no SQL migration. Installations predating proposal attachments also apply `007-proposal-files.sql` when Agent Bridge is enabled. Restart web and worker together, refresh the CLI and approve a new connection to manage selected files.
+Follow the [workout files upgrade](../development.md#workout-files-upgrade) and approve a new connection to grant additional file permissions.
 
 ### Standalone agent setup
 
@@ -542,9 +553,23 @@ Dates are inclusive calendar dates. The [access contract](../../packages/contrac
 
 Legacy grants, saved CLI credentials and proposal snapshots retain their original meaning. New annual snapshots have version 3. Agent proposals support up to 1,500 commands and 4 MiB, while owner mutation requests retain their existing limits. An oversized annual proposal fails clearly without changing training or silently shortening/splitting the requested program. List responses carry required counts/date bounds and no `changes` field; opening a proposal returns a separate details contract with the exact diff, with large reviews collapsed by month and week. Seven-day proposal lifetime, revocation, stale-context review, idempotency, atomic apply and whole-batch undo remain unchanged.
 
+### Race overview read
+
+The [overview](race-overview.md) combines authorized projections for one race. Upcoming preparation requires the selected race in the planning period. On race day, planning and historical rights can apply independently. Past events require Race history and the event must be within both historical periods and any ID selection. Result facts require result access, official fields and snapshot comparison require structured access, watch data requires activity access and manual recordings require training too. The response omits unavailable actions. No owner decision is implied by a read.
+
+The session-visible owner inbox accepts an optional `raceId` filter. Use the specific proposal link for the complete diff, including changes to other races. Returning to Overview preserves the selected event. A successful application updates its facts and a rejection removes the pending item without editing the race.
+
 ### Race history read
 
-The [race history query](race-history.md) is a separate, optional grant under history. It authorizes status, completeness and filtered analysis by date or selected ID. Reviewed metrics and confirmed series need the extra results switch. Recorded metrics follow the activity and manual training gates. The owner can leave general categories empty for a race-only connection. The [agent guide](../ai-agents.md#read-race-history) describes the command and links. Existing grants and presets receive no additional rights.
+The [race history query](race-history.md) is a separate, optional grant under history. It authorizes status, completeness and filtered analysis by date or selected ID. Reviewed metrics and confirmed series need the extra results switch. Recorded metrics follow the activity and manual training gates. The owner can leave general categories empty for a race-only connection. The [agent guide](../ai-agents.md#read-race-history) describes the command and links. Existing grants keep their original rights.
+
+### Race result proposals
+
+New private **Full coaching** connections with Race analysis preselect all five permissions for all races from January 1 through the approval day, bounded by shared history. This includes races added later within that period. The owner can change the dates, select races or disable permissions before approval. Turning off a prerequisite also removes dependent permissions. Reset restores the preset. Analyse, Plan, single-workout requests, the public demo and installations without Race analysis do not preselect these rights. Previously approved connections keep their exact scope, including metrics-only access. See the [preset tests](../../tests/unit/coaching-access.test.ts) and [approval flow](../../tests/e2e/agent-connect.spec.ts).
+
+[Race results](race-results.md) use the existing history selection. Reads under `history.raceHistory` require `read` and `raceResults.read`. The additional `raceResults.structured` flag distinguishes new official result access from historical metrics-only grants. It shares the outcome, official seconds, placings, results URL, partial distance and eligible forecast. Activity access gates watch measurements. Effort, satisfaction, explanations, lessons and private notes stay out of this projection. Future planning and lesson reads confer no result permissions.
+
+Enable `raceResults.propose` for one `raceResult.patch` per proposal. Use the selected row's `result.contextDigest`. The [command](../../packages/contracts/src/race-results.ts) accepts only owner-supplied result fields and optional new lesson suggestions with `raceLessons.propose`. No raw review, clocks, activity, plan, station edits or deletion can be submitted. Omission preserves fields and explicit null clears them. Owner review shows each source, before and after values, snapshot creation and suggestions. Acknowledge and Apply sends `confirmedRaceResult` and the current review digest. Rejection, expiry, revocation and stale edits block application. A result draft depends on the revision of the visible linked activity or manual workout. Manual evidence requires both activities and training access. The last write rechecks result access and rolls back the transaction if the grant expired during application. Accepted changes use audited conflict-checked undo. See [CLI guidance](../ai-agents.md#draft-a-race-result).
 
 ### Historical read protocol
 
@@ -580,7 +605,7 @@ New historical coverage records expose `hasCompletedScan` instead of the live la
 
 | Situation | Required result | Verification |
 | --- | --- | --- |
-| Historical-only or legacy connection | No training proposal authority from history. Only explicit race matching rights can add recording proposals. A legacy grant has no new history authority | Historical integration tests |
+| Historical-only or legacy connection | No training proposal authority from history. Recording and result proposals require their respective permissions. A legacy grant has no new history authority | Historical integration tests |
 | Both capabilities with different dates/categories/notes | Each read/source/result respects its own capability | Historical integration tests |
 | Long history, leap day, partial month/week | Complete periods across scan boundaries using the captured week start | Historical unit tests |
 | Concurrent correction, deletion, plan move or coverage update | Stale review/cursor rejected; no silent missing/duplicate page | Historical integration tests |

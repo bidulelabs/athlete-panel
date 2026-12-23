@@ -207,7 +207,7 @@ The commands below use the original developer workflow. Run the connection comma
 pnpm agent connect
 ```
 
-The command opens the owner approval page. Sign in if necessary and check that the prefilled code matches the terminal. If the field is empty, enter the code from the terminal. Choose Analyse for history alone, Plan to add training proposals, or Full coaching to include follow-up, preferences and decision history. General approvals default to Full coaching with all history through today, proposals from today onward and one week of access. Select **Connect assistant** after reviewing the summary. **Customize permissions** includes historical categories, injury dates, memory, and independent history and planning notes. [Full coaching](features/adaptive-coaching.md#intended-behavior) includes both sets of private notes, a separate one-year injury period, file proposals on private instances and the next five eligible races with all advanced options. Review future race selection under **Prepare a race**. Choose past races separately under **Customize permissions → Shared data**. This matching permission starts off in every preset. A planning connection can opt out of history in **Shared data**. Injury management ends no later than today. Expanding existing access requires fresh approval. The CLI saves the credential automatically and reports success. No token is copied into the terminal or model conversation. Agent workspace → Connected agents shows access, expiration and Disconnect.
+The command opens the owner approval page. Sign in if necessary and check that the prefilled code matches the terminal. If the field is empty, enter the code from the terminal. Choose Analyse for history alone, Plan to add training proposals, or Full coaching to include follow-up, preferences and decision history. General approvals default to Full coaching with all history through today, proposals from today onward and one week of access. Select **Connect assistant** after reviewing the summary. **Customize permissions** includes historical categories, injury dates, memory, and independent history and planning notes. [Full coaching](features/adaptive-coaching.md#intended-behavior) includes both sets of private notes, a separate one-year injury period, full library reads and file proposals on private instances and the next five eligible races with all advanced options. Review future race selection under **Prepare a race**. Under **Customize permissions → Shared data**, review all past race matching and the separate [race history and result permissions](features/agent-training.md#race-result-proposals). New private Full coaching connections with Race analysis preselect matching for all past races in shared history and all five result-related permissions for the current year through approval. A planning connection can opt out of history in **Shared data**. Injury management ends no later than today. Expanding existing access requires fresh approval. The CLI saves the credential automatically and reports success. No token is copied into the terminal or model conversation. Agent workspace → Connected agents shows access, expiration and Disconnect.
 
 The instance defaults to the previously configured URL, then `APP_ORIGIN`, then `http://127.0.0.1:3000`. For a different instance or a terminal without a browser:
 
@@ -226,13 +226,25 @@ pnpm agent propose --check --file /secure/proposal.json
 pnpm agent propose --file /secure/proposal.json
 ```
 
-Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_AGENT_CONFIG` selects another path. Credentials and exported files are atomically saved with mode 0600 and are not encrypted on the local filesystem. Keep context/proposal files outside Git. Runtime command schemas are documented in the [generated reference](reference/contracts.json). The grant permits only its explicitly approved historical and/or planning capabilities. History alone cannot authorize training edits. Selected race recording links have an [independent proposal permission](features/race-matching.md#agent-workspace). The owner reviews/applies the exact proposal in the app; there is no CLI apply command or SQL grant.
+Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_AGENT_CONFIG` selects another path. Credentials and JSON exports are atomically saved with mode 0600. The CLI leaves credentials, exports and downloaded originals unencrypted on the local filesystem. Keep context/proposal files outside Git. Runtime command schemas are documented in the [generated reference](reference/contracts.json). The grant permits only its explicitly approved historical and/or planning capabilities. History alone cannot authorize training edits. Selected race recording links have an [independent proposal permission](features/race-matching.md#agent-workspace). The owner reviews/applies the exact proposal in the app; there is no CLI apply command or SQL grant.
 
 For a proposal with new workout files, append `--attach /secure/circuit.pdf` to both proposal commands above. Repeat the flag for each file. Use the exact basename in the proposal's `upload` field. [Proposal format and permission](ai-agents.md#workout-attachments)
 
 When using the checkout CLI for multiple instances, select a separate `ATHLETE_PANEL_AGENT_CONFIG` for each one before connecting. The downloadable CLI handles this automatically.
 
 Advanced compatibility: an owner-created manual grant can still be configured using `pnpm agent configure --url https://your-instance.example --token-stdin < /secure/agent-grant.txt`. This command refuses interactive terminal input and recommends browser connection instead. Remote connections require HTTPS, credentials are never put in browser URLs, and CLI HTTP requests do not follow redirects.
+
+#### Agent file library
+
+Only `scope.workoutFiles.library: true` permits these private reads. Keep downloaded files in a private working directory. With the standalone CLI, use the same commands after `node athlete-panel.mjs --url <origin>` in place of `pnpm agent`.
+
+```sh
+pnpm agent file-library --out /secure/page.json
+pnpm agent file-library --file /secure/filters.json --out /secure/matches.json
+pnpm agent file-download --id <uuid> --revision <number> --out /secure/guide.pdf
+```
+
+For example, use `{"search":"strength","format":"pdf","offset":0,"includeLinks":true}` with management access. Follow `nextOffset` until null. The download requires an explicit new output path and writes with mode 0600. It never uses the remote name as a path. See the [library contract](features/agent-training.md#full-file-library) for revision checks and the [upgrade procedure](#workout-files-upgrade).
 
 #### Proposal inbox upgrade
 
@@ -340,6 +352,16 @@ pnpm agent propose --check --file /secure/links.json
 pnpm agent propose --file /secure/links.json
 pnpm agent race-matches --out /secure/decisions.json
 ```
+
+#### Race overview upgrade
+
+Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 together. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local checkout procedure](#updating-a-local-checkout). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no new SQL migration, backfill or permission. To roll back this change alone, restore the previous matching build and refresh its composition. Earlier result or grant format changes still require their matching backup.
+
+Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
+
+#### Race results upgrade
+
+Upgrade Training 2.44, Race analysis 1.35, Charts 2.8 and Agent Bridge 2.43 with contracts 2.61. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no SQL migration or backfill. Existing permissions stay unchanged. Reconnect for [result drafts](ai-agents.md#draft-a-race-result). After saving new fields, grants or proposals, rollback needs the matching backup and release.
 
 #### Race history upgrade
 
@@ -671,7 +693,9 @@ Before replacing a manual Compose release that ran backups as root, [create and 
 
 ### Workout files upgrade
 
-Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and, when Agent Bridge is enabled, `007-proposal-files.sql`. This records Training 2.39.0, Calendar 2.11.0 and Agent Bridge 2.37.0 in the installed composition. The migrations add three Training tables and one temporary upload store in Agent Bridge. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
+Full library access uses Training 2.45.0, Agent Bridge 2.44.0 and Contracts 2.62.0. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Rebuild, run `pnpm db:migrate` to refresh plugin versions, restart web and worker together and refresh the standalone CLI. This change adds no SQL migration. Approve a new connection to enable the permission. Older binaries may reject the new grant and proposal fields. Restore the matching build and pre-upgrade backup if a rollback is necessary.
+
+For installations predating file storage, run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and, when Agent Bridge is enabled, `007-proposal-files.sql`. Those migrations originally shipped with Training 2.39.0, Calendar 2.11.0 and Agent Bridge 2.37.0. The migrations add three Training tables and one temporary upload store in Agent Bridge. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
 
 Install the pinned packages, rebuild web and worker together and serve the generated public reader, `sw.js` and `workout-pdf-worker.mjs` from the web origin. The PDF worker must be served as JavaScript. Use the matching Contracts 2.55.0 and refresh the standalone CLI from the upgraded instance. Old connections keep their existing permissions. To enable [agent attachments](ai-agents.md#workout-attachments), approve a fresh connection. Check free space for database growth, encrypted backups and restore staging.
 
@@ -953,7 +977,7 @@ Add user-visible changes to **Unreleased** in the [changelog](changelog.md) as t
 
 If operators need to do anything specific to this version, add a `### Upgrade steps` subsection in that entry. Say who needs to act, what they should do and when. Link to the release and its tagged documentation; use absolute URLs so the links also work on the release page. The publisher copies the entry from the verified commit above the standard managed upgrade and fresh install instructions. A missing, empty or duplicate entry blocks publication before any image is pushed. Retrying an interrupted draft regenerates its notes; retrying an already published release leaves its notes untouched.
 
-The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The desktop and mobile browser suites each run in three shards, each against its own seeded database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
+The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile browser suites each run in four shards with separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
 
 After an authorized version tag such as `v0.1.0` is pushed, or manual dispatch selects that existing tag, all gates run before publication. The tag must match the package version and verified commit. Only the publication job receives package/release write access. It serializes the same release, loads the tested artifact without rebuilding, publishes version and `sha-FULL_COMMIT` tags to `ghcr.io/bidulelabs/athlete-panel`, pulls the resolved digest and verifies image/metadata identity. GitHub Release assets include `athlete-panel-deploy.tgz`, its SHA-256 checksum, `release-record.json` and sanitized `verification.json` with rehearsal timings. A retry preserves existing matching assets and refuses different contents; use a new version for changed contents. An interrupted draft can be completed. Published incomplete/conflicting releases require explicit investigation, not overwrite.
 

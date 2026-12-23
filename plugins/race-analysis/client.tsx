@@ -90,7 +90,7 @@ type TerrainDraft = SectionDraft & { terrain: number; revision: number };
 type EditorChange = (dirty: boolean, busy: boolean) => void;
 type ReferenceChange = (fromRevision: number, toRevision: number) => void;
 const dateWithYear = { day: 'numeric', month: 'short', year: 'numeric' } as const;
-function AnalysisView({
+export function AnalysisView({
   cursor,
   onCursor,
   onRaceDay,
@@ -546,14 +546,20 @@ function AnalysisView({
               </ul>
             </>
           )}
-          <ReferenceEfforts
-            value={{ ...value, references: preview.references }}
-            request={request}
-            units={units}
-            reload={reload}
-            onAdd={() => setUpload('reference')}
-            onReferenceChanged={onReferenceChanged}
-          />
+          {/* Past efforts are GPX and FIT files of this course run or hiked, which is how a trail
+              race is estimated. A cycling race is planned in watts on Pacing and reads none of
+              them, so offering the upload here would ask a cyclist for something that cannot
+              move their finish time. */}
+          {!pacing && (
+            <ReferenceEfforts
+              value={{ ...value, references: preview.references }}
+              request={request}
+              units={units}
+              reload={reload}
+              onAdd={() => setUpload('reference')}
+              onReferenceChanged={onReferenceChanged}
+            />
+          )}
         </div>
       </details>
       {upload && (
@@ -825,6 +831,7 @@ function SelectedRace({
               onMatch={onMatch}
             >
               <RaceOverview
+                cycling={cyclingRace}
                 value={effectiveAnalysis}
                 plan={racePlan}
                 units={props.data.profile?.units ?? 'metric'}
@@ -922,6 +929,7 @@ function SelectedRace({
                 data={props.data}
                 request={props.request}
                 onOpenCourse={() => go('course')}
+                onOpenPacing={cyclingRace ? () => go('pacing') : undefined}
                 onOpenNutrition={() => go('nutrition')}
                 onOpenCard={() => go('race-card')}
               />

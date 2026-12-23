@@ -1,0 +1,120 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { RaceAnalysis } from '@athlete-panel/contracts';
+import { UiProvider } from '../../packages/ui/src/provider';
+import { AnalysisView } from '../../plugins/race-analysis/client';
+import { RaceOverview } from '../../plugins/race-analysis/race-overview';
+import { analyzeTrack } from '../../plugins/race-analysis/geometry';
+import { parseTrack } from '../../plugins/race-analysis/parse';
+import { courseTrackOf, syntheticGpx } from '../fixtures/race-analysis';
+
+const course = () => courseTrackOf(track);
+const track = analyzeTrack(
+  parseTrack({ name: 'course.gpx', bytes: Buffer.from(syntheticGpx()) }, 'course'),
+);
+/**
+ * A race whose finish time is unknown: a course is uploaded but nothing can estimate it yet.
+ * That is the state a cycling race sits in until a pacing plan exists, and the state in which
+ * every view offers the athlete a way out of it.
+ */
+const analysis = (reason: string): RaceAnalysis =>
+  ({
+    race: {
+      id: '00000000-0000-4000-8000-000000000001',
+      title: 'Test race',
+      date: '2027-06-12',
+      revision: 1,
+    },
+    revision: 1,
+    course: {
+      id: '00000000-0000-4000-8000-0000000000c1',
+      filename: 'course.gpx',
+      format: 'gpx',
+      bytes: 1024,
+      importedAt: '2026-12-01T00:00:00.000Z',
+      analysis: course(),
+    },
+    terrain: 2,
+    sectionTerrain: {},
+    sections: course().sections,
+    references: [],
+    estimate: null,
+    estimateReasons: [reason],
+  }) as unknown as RaceAnalysis;
+
+const overview = (cycling: boolean) =>
+  renderToStaticMarkup(
+    createElement(RaceOverview, {
+      value: analysis(
+        cycling ? 'Record more rides with power to plan this race.' : 'Add a past effort.',
+      ),
+      units: 'metric',
+      onOpen: () => {},
+      onGear: () => {},
+      onCourse: () => {},
+      cycling,
+    }),
+  );
+
+describe('what a race with no finish time offers the athlete', () => {
+  it('sends a runner to the past efforts their estimate is built from', () => {
+    const html = overview(false);
+    expect(html).toContain('Review past efforts');
+    expect(html).not.toContain('Open Pacing');
+  });
+
+  it('sends a cyclist to Pacing, which is the only place a cycling finish comes from', () => {
+    // Past efforts are this course run or hiked. A cyclist cannot supply one, and no number
+    // of them would ever produce a cycling plan, so offering them here is a dead end.
+    const html = overview(true);
+    expect(html).toContain('Open Pacing');
+    expect(html).not.toContain('Review past efforts');
+  });
+
+  it('still says why the finish is unknown, in the words the plan gave', () => {
+    expect(overview(true)).toContain('Record more rides with power to plan this race.');
+  });
+});
+
+const courseTab = (cycling: boolean) =>
+  renderToStaticMarkup(
+    createElement(
+      UiProvider,
+      null,
+      createElement(AnalysisView, {
+        cursor: { meters: 0, sectionId: null } as never,
+        onCursor: () => {},
+        onRaceDay: () => {},
+        value: analysis('Record more rides with power to plan this race.'),
+        request: (() => {
+          throw new Error('no request in this render');
+        }) as never,
+        reload: async () => null,
+        loading: false,
+        loadError: null,
+        units: 'metric',
+        racePlan: undefined,
+        draft: null,
+        setDraft: () => {},
+        onReferenceChanged: (() => {}) as never,
+        onEditorChange: () => {},
+        pacing: cycling
+          ? ({ value: null, loadError: null, loading: false, reload: async () => null } as never)
+          : null,
+        plan: null,
+      }),
+    ),
+  );
+
+describe('the past-effort upload on Course', () => {
+  it('offers it for a race estimated from past efforts', () => {
+    expect(courseTab(false)).toContain('No past efforts yet');
+  });
+
+  it('withholds it from a cycling race, which reads none of them', () => {
+    // Past efforts are this course run or hiked. A cycling race is planned in watts on Pacing
+    // and never reads a reference, so the upload here could only waste the athlete's time.
+    expect(courseTab(true)).not.toContain('No past efforts yet');
+  });
+});

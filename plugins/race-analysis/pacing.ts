@@ -454,7 +454,9 @@ function planExplanations({
   seconds,
 }: Narrative) {
   const explanations = [
-    `Targets come from your own recorded power: critical power ${Math.round(model.criticalPowerWatts)} W and a work capacity of ${(model.workCapacityJoules / 1000).toFixed(1)} kJ, fitted on ${evidence.profile.meteredRideCount} rides with a power meter. This is a planning range, not a calibrated confidence interval or a guaranteed finish.`,
+    model.source === 'profile-ftp'
+      ? `Targets come from the ${Math.round(model.criticalPowerWatts)} W FTP you typed into your profile, not from your rides: none of your recorded efforts between 2 and 20 minutes was ridden hard enough to fit a critical power, so this plan leans on a figure you entered and on an assumed ${(model.workCapacityJoules / 1000).toFixed(1)} kJ of work capacity above it. Both are stated assumptions. The range below is wider for it, and one hard 5 to 20 minute effort replaces both with your own numbers.`
+      : `Targets come from your own recorded power: critical power ${Math.round(model.criticalPowerWatts)} W and a work capacity of ${(model.workCapacityJoules / 1000).toFixed(1)} kJ, fitted on ${evidence.profile.meteredRideCount} rides with a power meter. This is a planning range, not a calibrated confidence interval or a guaranteed finish.`,
     `Terrain level 1–5 is read as a rolling-resistance class (${rollingResistanceByTerrain.map((value) => value.toFixed(4)).join(', ')}). It is a product reinterpretation of an editable difficulty field, not a measured surface classification.`,
     `Air density ${density.toFixed(3)} kg/m³ is derived from the average altitude of the course at 15 °C. Weather is not applied.`,
     `A section is a descent below ${descentGradePercent}% and a climb above ${climbGradePercent}%. A descent is coasted — no power target, no cornering guidance — once gravity alone reaches the speed you descend at; a gentler one keeps a target like a rolling flat.`,
@@ -496,7 +498,10 @@ function planMargin({
       (evidence.holdOut.medianErrorShare ?? 0) +
       confidencePenalty +
       (beyondLongestRide(evidence, seconds) > 1.25 ? 0.1 : 0) +
-      (model.fadeSource === 'assumed' ? 0.05 : 0),
+      (model.fadeSource === 'assumed' ? 0.05 : 0) +
+      // A typed FTP and an assumed work capacity are a thinner footing than a fit on the
+      // athlete's own efforts, and the range is where that has to show.
+      (model.source === 'profile-ftp' ? 0.15 : 0),
     0.15,
     0.5,
   );

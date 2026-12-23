@@ -2,9 +2,17 @@
 
 ## Purpose and scope
 
-Bring COROS watch activities, sleep and fitness metrics into the same calendar, history and charts as Garmin and Apple Health, and send planned workouts to the watch. The plugin is optional: it reads nothing until an account is connected or a file uploaded, and can be disabled in `instance/composition.json`. The channels it uses and why are recorded in [ADR 058](../decisions/058-coros-unofficial-api.md).
+Bring COROS watch activities, sleep and fitness metrics into the same calendar, history and charts as Garmin and Apple Health, and send planned workouts to the watch. The plugin is optional and ships disabled. Once enabled, it reads nothing until an account is connected or a file uploaded. The channels it uses and why are recorded in [ADR 058](../decisions/058-coros-unofficial-api.md).
 
 ## Intended behavior
+
+### Enable
+
+COROS is listed in **Plugins**, switched off. Until it is enabled, its page is absent, no COROS job runs and its migration is not applied. Enabling it takes a deployment:
+
+1. Turn COROS on in **Plugins**. This saves a request for the server operator.
+2. In the source checkout, set `"enabled": true` for `plugins/coros` in `instance/composition.json`, or [stage the request](../development.md#advanced-manual-upgrades-and-plugin-activation). The published image keeps COROS disabled, so a managed installation needs a [custom image](../development.md#custom-images-and-source-upgrades).
+3. Build, run `pnpm db:migrate`, then restart web and worker together.
 
 ### Connect
 
@@ -63,7 +71,7 @@ The [public demo](public-demo.md) allows reading only: connecting, importing, se
 
 ## Upgrade
 
-Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure: back up, run `pnpm db:migrate`, then restart web and worker together. The command applies the COROS migration and records COROS and the new versions of the other plugins, Activity Records 2.15.0 included, in the stored composition. Until it has run, the web readiness check returns 503 and the worker does not start. Reload open browser tabs afterwards.
+Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure: back up, run `pnpm db:migrate`, then restart web and worker together. The command records COROS, disabled by default, and the new versions of the other plugins, Activity Records 2.15.0 included, in the stored composition. It applies the COROS migration only when COROS is [enabled](#enable). Until it has run, the web readiness check returns 503 and the worker does not start. Reload open browser tabs afterwards.
 
 ## Known limits
 

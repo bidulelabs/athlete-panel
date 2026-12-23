@@ -338,7 +338,7 @@ export const registry = [
   },
   {
     "path": "plugins/coros",
-    "enabled": true,
+    "enabled": false,
     "version": "1.0.0",
     "manifest": {
       "id": "coros",
@@ -695,4 +695,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="e72d4ece9e09cc4ea81ff1df62dc9e80821b7067a2ce019fadb941b21d826270";
+export const schemaSignature="adcf7327899e611f120ecc6e98d52d72f70a2bfdd460520ba3a44399ab98edea";

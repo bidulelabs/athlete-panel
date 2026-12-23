@@ -15,7 +15,7 @@ COROS offers no personal API comparable to Garmin's. Two channels exist:
 
 ## Decision and rationale
 
-Use both, each for what only it provides, behind an optional plugin that reads nothing until the owner connects an account:
+Use both, each for what only it provides, behind an optional plugin that ships disabled and, once enabled, reads nothing until the owner connects an account:
 
 - The MCP for health metrics and, when connected, for sending workouts.
 - The Training Hub for activities, the analysis and deleting workouts the athlete removed from the plan.

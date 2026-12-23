@@ -78,6 +78,14 @@ it('omits disabled optional contributions from generated imports without changin
   expect(enabled).toContain('"path":"/trainer","title":"Trainer","icon":"Bike"');
   expect(enabled).toContain('"kind":"workout-actions","title":"Smart trainer"');
   expect(enabled).toContain('"kind":"plugin-settings","title":"Smart trainer guide"');
+  const coros = composition.plugins.find(
+    (entry: { path: string }) => entry.path === 'plugins/coros',
+  );
+  expect(coros.enabled).toBe(false);
+  expect(enabled).not.toContain('../plugins/coros/client');
+  coros.enabled = true;
+  expect(generate()).toContain('../plugins/coros/client');
+  coros.enabled = false;
   composition.plugins = composition.plugins.filter(
     (entry: { path: string }) => entry.path !== trainer.path,
   );

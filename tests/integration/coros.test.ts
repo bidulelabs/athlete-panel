@@ -32,6 +32,15 @@ import {
 } from '../../plugins/coros/workout-sync';
 import { passwordDigest } from '../../plugins/coros/transport';
 
+// COROS ships disabled: these tests run the instance of an owner who enabled it.
+vi.mock('../../instance/registry.metadata', async (load) => {
+  const metadata = await load<typeof import('../../instance/registry.metadata')>();
+  const registry = metadata.registry.map((entry) =>
+    entry.manifest.id === 'coros' ? { ...entry, enabled: true } : entry,
+  );
+  return { ...metadata, registry };
+});
+
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();

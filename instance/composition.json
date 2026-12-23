@@ -33,7 +33,7 @@
     },
     {
       "path": "plugins/coros",
-      "enabled": true,
+      "enabled": false,
       "version": "1.0.0"
     },
     {

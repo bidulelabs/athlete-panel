@@ -1,9 +1,13 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { defaultBikeSetup, type CyclingPacingPlan } from '@athlete-panel/contracts';
+import {
+  defaultBikeSetup,
+  type CyclingPacing,
+  type CyclingPacingPlan,
+} from '@athlete-panel/contracts';
 import { planCourse } from '../../plugins/race-analysis/pacing';
-import { estimateFromPlan } from '../../plugins/race-analysis/estimate';
+import { estimateFromPlan, planForRevision } from '../../plugins/race-analysis/estimate';
 import {
   type Draft,
   PacingPlanView,
@@ -186,5 +190,36 @@ describe('what the plan says it was built on', () => {
     expect(html).toContain('typed, not measured');
     // The cell no longer credits the rides with power, which gave a seeded model nothing.
     expect(html).not.toContain('with power · ');
+  });
+});
+
+describe('a plan against the course it was solved for', () => {
+  const pacingFor = (revision: number, plan: CyclingPacingPlan | null): CyclingPacing => ({
+    race: { id: '00000000-0000-4000-8000-000000000001', title: 'Test race', date: '2027-06-12' },
+    revision,
+    setup: defaultBikeSetup,
+    setupSource: 'race',
+    objective: 'recommended',
+    arriveBySeconds: null,
+    plan,
+    reasons: [],
+  });
+
+  it('shows a plan solved for the revision the course is on', () => {
+    const made = plan();
+    expect(planForRevision(pacingFor(7, made), 7)).toBe(made);
+  });
+
+  it('withholds one solved for a revision the course has moved past', () => {
+    // Course and Pacing bump the same revision, so before both sides reloaded after either
+    // save, targets for ground the athlete had already replaced stayed on the screen with
+    // nothing saying so.
+    expect(planForRevision(pacingFor(6, plan()), 7)).toBeNull();
+    expect(planForRevision(pacingFor(8, plan()), 7)).toBeNull();
+  });
+
+  it('has nothing to show for a race with no plan at all', () => {
+    expect(planForRevision(pacingFor(7, null), 7)).toBeNull();
+    expect(planForRevision(null, 7)).toBeNull();
   });
 });

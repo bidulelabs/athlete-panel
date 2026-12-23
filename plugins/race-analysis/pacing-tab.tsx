@@ -315,6 +315,7 @@ export function PacingTab({
   units,
   onOpenCourse,
   pacing,
+  reloadAll,
 }: {
   raceId: string;
   request: PluginPageProps['request'];
@@ -322,6 +323,12 @@ export function PacingTab({
   onOpenCourse: () => void;
   /** Loaded by the race view, so every tab reads the same plan. */
   pacing: ReturnType<typeof useCyclingPacing>;
+  /**
+   * Reloads the course analysis alongside the plan. Saving here bumps the course revision
+   * the Course tab holds, so reloading only the plan left that tab a revision behind and
+   * its next save refused as stale.
+   */
+  reloadAll: () => Promise<unknown>;
 }) {
   const { value, loadError, loading, reload, clearDraftOnReload } = pacing;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -355,7 +362,7 @@ export function PacingTab({
         objective: current.objective,
         arriveBySeconds: current.objective === 'arrive-by' ? arriveBySeconds : null,
       });
-      await reload();
+      await reloadAll();
     });
   return (
     <section className="pacing-tab" aria-labelledby="pacing-title">

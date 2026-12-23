@@ -516,3 +516,52 @@ describe('arriving by a set time', () => {
     expect(made.explanations.join(' ')).toContain('fastest ride it will stand behind');
   });
 });
+
+describe('fatigue over a long course', () => {
+  /** Two hundred flat kilometres: six hours and more, where the fade is most of the plan. */
+  const longFlat = [
+    [0, 100],
+    [200, 100],
+  ] as const;
+  const ends = (count: number) =>
+    Array.from({ length: count }, (unused, index) => ((index + 1) * 200) / count);
+
+  it('fades through a section rather than at its start', () => {
+    // The fade used to be read once per editable section, at the time the rider reached it.
+    // Merged into one section the only reading happened with nothing elapsed, so the whole
+    // event was ridden at an unfaded critical power; split after the first hour the later
+    // targets came down. Reading it on a grid measured from the start of the course makes
+    // the finish the course's rather than the layout's.
+    const whole = plan({ track: pacingProfileTrack(longFlat, ends(1)) }).plan!;
+    for (const count of [2, 4, 10]) {
+      const made = plan({ track: pacingProfileTrack(longFlat, ends(count)) }).plan!;
+      expect(
+        Math.abs(made.seconds - whole.seconds) / whole.seconds,
+        `${count} sections differ from one by ${Math.round(made.seconds - whole.seconds)} s`,
+      ).toBeLessThan(0.01);
+    }
+  });
+
+  it('asks for less late in a long ride than it does at the start', () => {
+    // The fade has to actually be applied, not merely applied consistently: a plan that
+    // faded nowhere would satisfy the invariance above and still ask too much at hour six.
+    const made = plan({ track: pacingProfileTrack(longFlat, ends(10)) }).plan!;
+    expect(made.seconds).toBeGreaterThan(5 * 3600);
+    const first = made.sections[0]!.targetWatts!.high;
+    const last = made.sections.at(-1)!.targetWatts!.high;
+    expect(last).toBeLessThan(first * 0.97);
+  });
+
+  it('holds one target through a ride short enough to carry no fade', () => {
+    // Fade starts after the first hour, so a course ridden inside it must come out flat in
+    // watts however it is cut — the grid must not invent a decline of its own.
+    const shortFlat = [
+      [0, 100],
+      [25, 100],
+    ] as const;
+    const made = plan({ track: pacingProfileTrack(shortFlat, [5, 10, 15, 20, 25]) }).plan!;
+    expect(made.seconds).toBeLessThan(3600);
+    const targets = made.sections.map((section) => section.targetWatts!.high);
+    for (const target of targets) expect(target).toBeCloseTo(targets[0]!, 5);
+  });
+});

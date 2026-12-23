@@ -1,6 +1,7 @@
 import type {
   CourseEstimate,
   CourseSection,
+  CyclingPacing,
   CyclingPacingPlan,
   ReferenceEffort,
   TrackAnalysis,
@@ -262,4 +263,21 @@ export function estimateFromPlan(
     sectionSeconds: plan.sections.map((section): number => section.seconds),
     explanations: plan.explanations,
   };
+}
+
+/**
+ * The plan to show against a course at this revision, or null where it was solved for one
+ * the course has since moved past.
+ *
+ * Course and Pacing share a single revision on the course row, and a save on either bumps
+ * it. A plan held over from before such a save states power targets and a finish time for
+ * ground the athlete has replaced, and nothing on the screen would say so. Withholding it is
+ * what makes "one finish time" true rather than "whichever of the two loaded last".
+ */
+export function planForRevision(
+  pacing: CyclingPacing | null | undefined,
+  revision: number,
+): CyclingPacingPlan | null {
+  if (!pacing || pacing.revision !== revision) return null;
+  return pacing.plan;
 }

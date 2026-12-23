@@ -67,6 +67,23 @@ export function sectionKind(gradePercent: number): GradeKind {
 export type GradeBin = { gradePercent: number; meters: number };
 
 /**
+ * How often along the course the fade is re-read, in metres, on a grid measured from the
+ * start of the course rather than from the editable section ends.
+ *
+ * Fade used to be read once per editable section, at the time the rider arrived there. That
+ * made the whole of it a function of the layout: a multi-hour course merged into one section
+ * arrived at its only reading with nothing elapsed and so rode the entire event at an
+ * unfaded critical power, while splitting the same course after the first hour pulled every
+ * later target down. The grid is global, so merging two sections that both end on it changes
+ * nothing at all, and merging across it moves only the two part-blocks either side.
+ *
+ * 5 km is about twelve minutes of riding, over which 2%/h of fade moves the target by less
+ * than half a percent, and it keeps the bin count — and so the cost of the intensity search —
+ * within a small multiple of reading the fade once per section.
+ */
+const fadeGridMeters = 5000;
+
+/**
  * The metres of one stretch of course at each gradient, binned at a tenth of a point.
  *
  * Solving a section's speed from its net gradient let the climbing and descending inside it
@@ -173,8 +190,49 @@ type SectionShape = {
   kind: PacingSectionKind;
   /** The metres of this section at each gradient. The speed is summed over these. */
   grades: GradeBin[];
+  /**
+   * The same metres cut on the global fade grid, in course order. The ride integrates these
+   * and carries elapsed time across them, so the fade a metre is ridden at depends on where
+   * that metre sits in the course and not on where the athlete put the section ends.
+   */
+  blocks: { lengthMeters: number; grades: GradeBin[] }[];
   lengthMeters: number;
 };
+
+/** One section's metres cut at every multiple of `fadeGridMeters`, in course order. */
+function fadeBlocks(
+  track: CourseTrack,
+  section: { fromMeters: number; toMeters: number },
+  fallbackGradePercent: number,
+): { lengthMeters: number; grades: GradeBin[] }[] {
+  const blocks: { lengthMeters: number; grades: GradeBin[] }[] = [];
+  let from = section.fromMeters;
+  while (from < section.toMeters) {
+    const to = Math.min(section.toMeters, (Math.floor(from / fadeGridMeters) + 1) * fadeGridMeters);
+    const lengthMeters = Math.max(1, to - from);
+    const measured = gradeBins(track.points, from, to);
+    blocks.push({
+      lengthMeters,
+      grades: measured.length
+        ? measured
+        : [{ gradePercent: fallbackGradePercent, meters: lengthMeters }],
+    });
+    from = to;
+  }
+  return blocks.length
+    ? blocks
+    : [
+        {
+          lengthMeters: Math.max(1, section.toMeters - section.fromMeters),
+          grades: [
+            {
+              gradePercent: fallbackGradePercent,
+              meters: Math.max(1, section.toMeters - section.fromMeters),
+            },
+          ],
+        },
+      ];
+}
 
 export function pacingSectionShapes(
   track: CourseTrack,
@@ -201,6 +259,7 @@ export function pacingSectionShapes(
       gradePercent,
       kind: sectionLabel(grades, gradePercent),
       grades,
+      blocks: fadeBlocks(track, section, gradePercent),
       lengthMeters,
     };
   });
@@ -284,6 +343,9 @@ export function rideSection(
   }
   return {
     seconds,
+    joules,
+    pedalledSeconds,
+    pedalledJoules,
     watts: seconds > 0 ? joules / seconds : 0,
     pedalledWatts: pedalledSeconds > 0 ? pedalledJoules / pedalledSeconds : null,
     speed: shape.lengthMeters / Math.max(0.5, seconds),
@@ -302,28 +364,42 @@ function rideCourse(
   let workCapacityLeft = model.workCapacityJoules;
   let lowestOverall = workCapacityLeft;
   const sections = shapes.map((shape) => {
-    const criticalNow = model.criticalPowerWatts * fadeFactor(model, seconds);
-    const {
-      seconds: sectionSeconds,
-      watts,
-      pedalledWatts,
-      speed,
-    } = rideSection(
-      shape,
-      physics,
-      (kind) => intensity * kindIntensity[kind] * criticalNow,
-      descent,
-    );
-    const before = workCapacityLeft;
-    if (watts > criticalNow) workCapacityLeft = before - (watts - criticalNow) * sectionSeconds;
-    else
-      workCapacityLeft =
-        model.workCapacityJoules -
-        (model.workCapacityJoules - before) *
-          Math.exp(-sectionSeconds / workCapacityRecoverySeconds);
-    const lowest = Math.min(before, workCapacityLeft);
+    // The fade is re-read once per grid block rather than once per section, so a section
+    // that takes hours fades through itself instead of being ridden at the critical power
+    // it started on. The work capacity is carried across the same blocks, which is what
+    // stops a merged section from recovering as though it were one short effort.
+    let sectionSeconds = 0;
+    let sectionJoules = 0;
+    let pedalledSeconds = 0;
+    let pedalledJoules = 0;
+    let lowest = workCapacityLeft;
+    for (const block of shape.blocks) {
+      const criticalNow = model.criticalPowerWatts * fadeFactor(model, seconds);
+      const ridden = rideSection(
+        { grades: block.grades, terrain: shape.terrain, lengthMeters: block.lengthMeters },
+        physics,
+        (kind) => intensity * kindIntensity[kind] * criticalNow,
+        descent,
+      );
+      const before = workCapacityLeft;
+      if (ridden.watts > criticalNow)
+        workCapacityLeft = before - (ridden.watts - criticalNow) * ridden.seconds;
+      else
+        workCapacityLeft =
+          model.workCapacityJoules -
+          (model.workCapacityJoules - before) *
+            Math.exp(-ridden.seconds / workCapacityRecoverySeconds);
+      lowest = Math.min(lowest, before, workCapacityLeft);
+      seconds += ridden.seconds;
+      sectionSeconds += ridden.seconds;
+      sectionJoules += ridden.joules;
+      pedalledSeconds += ridden.pedalledSeconds;
+      pedalledJoules += ridden.pedalledJoules;
+    }
+    const watts = sectionSeconds > 0 ? sectionJoules / sectionSeconds : 0;
+    const pedalledWatts = pedalledSeconds > 0 ? pedalledJoules / pedalledSeconds : null;
+    const speed = shape.lengthMeters / Math.max(0.5, sectionSeconds);
     lowestOverall = Math.min(lowestOverall, lowest);
-    seconds += sectionSeconds;
     return {
       id: shape.id,
       index: shape.index,

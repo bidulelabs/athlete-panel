@@ -145,6 +145,13 @@ export function ActivitySourceOptions({
           Health → Recording sources to count each ride once.
         </p>
       )}
+      {selected.includes('igpsport') && selected.length > 1 && (
+        <p className="form-footnote">
+          A ride recorded on the iGPSPORT computer and on a watch at the same time arrives as two
+          activities and counts twice in weekly totals: copies are matched within iGPSPORT, never
+          between sources. Import such a ride from one source only.
+        </p>
+      )}
     </div>
   );
 }

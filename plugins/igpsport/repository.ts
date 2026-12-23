@@ -227,6 +227,16 @@ export async function forgetRideId(tx: Transaction, rideId: string) {
   await tx`delete from igpsport.rides where ride_id=${rideId}`;
 }
 
+/**
+ * Clears the attempt bound on rides that never produced an activity, so reconnecting
+ * retries them. A ride can exhaust its attempts on a fault that was never its own —
+ * a download host the allowlist refused, a field the provider renamed — and the
+ * identities of imported rides are kept, so nothing already imported comes back.
+ */
+export async function resetRideAttempts(tx: Transaction) {
+  await tx`update igpsport.rides set attempts=0,issue=null where activity_id is null`;
+}
+
 export async function clearRides(tx: Transaction) {
   await tx`delete from igpsport.rides`;
 }

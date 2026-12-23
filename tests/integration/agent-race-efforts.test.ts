@@ -195,6 +195,38 @@ async function importGarminRun(
   );
   return id;
 }
+async function importIgpsportRun(options: { sport?: string; localDate?: string } = {}) {
+  const { sport = 'running', localDate = runDate } = options;
+  const id = randomUUID();
+  await transaction((tx) =>
+    recordsRepository.save(
+      'activity',
+      activitySchema.parse({
+        id,
+        revision: 1,
+        provider: 'igpsport',
+        externalId: randomUUID().replace(/\D/g, '').slice(0, 12) || '1',
+        sport,
+        title: 'Synthetic iGPSPORT run',
+        startedAt: `${localDate}T07:00:00Z`,
+        localDate,
+        dateSource: 'provider',
+        durationSeconds: thirdReference.seconds,
+        distanceMeters: thirdReference.km * 1000,
+        elevationMeters: thirdReference.ascent,
+        averageHeartRateBpm: null,
+        igpsport: {
+          deviceName: 'iGPSPORT iGS630',
+          fitSport: sport,
+          fitSubSport: 'generic',
+          routeAvailable: true,
+        },
+      }),
+      tx,
+    ),
+  );
+  return id;
+}
 const grantWithRace = (planning: Record<string, unknown> = { raceIds: [raceId] }) =>
   createGrant({
     label: 'Synthetic race preparation',
@@ -916,6 +948,19 @@ describe('Garmin routes', () => {
     const apple = await importActivity({ localDate: '2026-11-21' });
     const { context } = await contextForToken((await grantWithRace()).token);
     expect(context.routeActivities?.map(({ id }) => id)).toEqual([apple, garmin]);
+  });
+
+  it('offers an iGPSPORT run with a saved track and builds the effort from it', async () => {
+    const id = await importIgpsportRun();
+    await transaction((tx) => saveActivityRoute(tx, id, runGpx('igpsport')));
+    // A ride has no past effort; only the run does.
+    await importIgpsportRun({ sport: 'cycling' });
+    const { token } = await grantWithRace();
+    const { context } = await contextForToken(token);
+    expect(context.routeActivities?.map((activity) => activity.id)).toEqual([id]);
+    const review = await reviewProposal(await submit(token, [createEffort(id)]));
+    expect(review.applicability).toBe('ready');
+    expect(garminRoute.read).not.toHaveBeenCalled();
   });
 
   it('uses a saved Garmin route for the proposal and apply without any new download', async () => {

@@ -19,8 +19,8 @@ import {
   rideIdentity,
 } from '../../plugins/igpsport/repository';
 import igpsport from '../../plugins/igpsport/server';
-import { connect, disconnect, runIgpsportJob } from '../../plugins/igpsport/service';
-import { MAX_RIDE_ATTEMPTS } from '../../plugins/igpsport/sync';
+import { connect, disconnect, runIgpsportJob, scheduleSync } from '../../plugins/igpsport/service';
+import { MAX_RIDE_ATTEMPTS, RIDE_PAGE_SIZE } from '../../plugins/igpsport/sync';
 import { mutate } from '../../plugins/training/service';
 import {
   igpsportLogin,
@@ -52,9 +52,16 @@ const fitResponse = (bytes: Uint8Array) =>
  * Answers the four endpoints the plugin may call. Every ride is a synthetic FIT;
  * no iGPSPORT host is ever reached from a test.
  */
+type ProviderHooks = {
+  listStatus?: number;
+  /** Answers for pageNo 1, 2, …: a row count to serve, or an HTTP status to refuse with. */
+  pages?: { rows?: number[]; status?: number }[];
+  beforeDownload?: (id: number) => Promise<void>;
+};
+
 function provider(
-  rides: { id: number; bytes?: Uint8Array; link?: 'none' | 'broken' }[],
-  hooks: { listStatus?: number; beforeDownload?: (id: number) => Promise<void> } = {},
+  rides: { id: number; bytes?: Uint8Array; link?: 'none' | 'broken' | 'offsite' }[],
+  hooks: ProviderHooks = {},
 ) {
   const seen: string[] = [];
   const fetch = vi.fn(async (input: URL | RequestInfo) => {
@@ -69,6 +76,11 @@ function provider(
           headers: { 'content-type': 'application/json', 'retry-after': '90' },
         });
       const page = Number(url.searchParams.get('pageNo'));
+      const answer = hooks.pages?.[page - 1];
+      if (answer?.status) return json({ code: answer.status }, answer.status);
+      if (answer?.rows)
+        return json(igpsportRideList(answer.rows.map((id) => igpsportRideRow(id, rideDay))));
+      if (hooks.pages) return json(igpsportRideList([]));
       return json(
         igpsportRideList(page === 1 ? rides.map((ride) => igpsportRideRow(ride.id, rideDay)) : []),
       );
@@ -82,7 +94,9 @@ function provider(
           rideId: id,
           ...(ride.link === 'none'
             ? {}
-            : { fitUrl: `https://download.igpsport.com/rides/${id}.fit` }),
+            : ride.link === 'offsite'
+              ? { fitUrl: `https://rides.elsewhere.test/rides/${id}.fit` }
+              : { fitUrl: `https://download.igpsport.com/rides/${id}.fit` }),
         }),
       );
     if (path.includes('/getDownloadUrl/'))
@@ -330,6 +344,85 @@ describe('iGPSPORT ride imports', () => {
       listActivitiesWithRoute(tx, [{ from: null, to: null }]),
     );
     expect(withRoute.map((activity) => activity.provider)).toEqual(['igpsport']);
+  });
+
+  it("stops the run on a fault that is not the ride's, without spending its attempts", async () => {
+    // The allowlist refuses the download host: that would refuse every ride alike.
+    provider([{ id: 7781, link: 'offsite' }, { id: 7782 }]);
+    await connectAccount();
+    await runIgpsportJob(await claimSyncJob());
+    expect(await findRide('7781')).toBeNull();
+    expect(await igpsport.operations.status()).toMatchObject({
+      knownRides: 0,
+      error: expect.any(String),
+    });
+    const [job] = await jobRow();
+    expect(job).toMatchObject({ status: 'failed', error: 'download_host_rejected' });
+    // Once the link is right again, both rides import; neither was written off.
+    vi.unstubAllGlobals();
+    provider([{ id: 7781 }, { id: 7782 }]);
+    await connection()`update host.jobs set status='queued',lease_owner=null,lease_until=null,
+      next_run_at=now() where plugin_id='igpsport'`;
+    await runIgpsportJob(await claimSyncJob());
+    expect((await loadWorkspace()).activities).toHaveLength(2);
+  });
+
+  it('gives unimported rides their attempts back when the account is connected again', async () => {
+    const bytes = rideFit();
+    provider([{ id: 7781, bytes, link: 'broken' }]);
+    await connectAccount();
+    for (let attempt = 0; attempt < MAX_RIDE_ATTEMPTS; attempt++) {
+      await connection()`update host.jobs set status='queued',lease_owner=null,lease_until=null
+        where plugin_id='igpsport'`;
+      await runIgpsportJob(await claimSyncJob());
+    }
+    expect((await findRide('7781'))?.attempts).toBe(MAX_RIDE_ATTEMPTS);
+    // The provider serves the file again and the owner reconnects.
+    vi.unstubAllGlobals();
+    provider([{ id: 7781, bytes }]);
+    await connectAccount();
+    expect(await findRide('7781')).toMatchObject({ attempts: 0, issue: null });
+    await runIgpsportJob(await claimSyncJob());
+    expect((await loadWorkspace()).activities).toHaveLength(1);
+  });
+
+  it('resumes the history where it stopped instead of watching only the newest page', async () => {
+    const settled = Array.from({ length: RIDE_PAGE_SIZE }, (_, index) => 9000 + index);
+    provider([], { pages: [{ rows: settled }, { status: 403 }] });
+    await connectAccount();
+    // These rides are already accounted for, so the first page costs no download.
+    await connection()`insert into igpsport.rides(ride_id,attempts,issue)
+      select id::text,${MAX_RIDE_ATTEMPTS},'synthetic' from unnest(${settled}::int[]) as id`;
+    await runIgpsportJob(await claimSyncJob());
+    const [failed] = await jobRow();
+    expect(failed).toMatchObject({ status: 'failed', error: 'forbidden' });
+    expect(await syncState()).toMatchObject([
+      { payload: { cursor: { page: 2, mode: 'history' } } },
+    ]);
+    // The next scheduled run carries on at page 2 rather than restarting at the newest.
+    await connection()`update host.jobs set created_at=now()-interval '48 hours'
+      where plugin_id='igpsport'`;
+    await scheduleSync();
+    const [queued] = await connection()<{ payload: { cursor?: unknown } }[]>`
+      select payload from host.jobs where plugin_id='igpsport' and status='queued'`;
+    expect(queued?.payload.cursor).toEqual({ page: 2, mode: 'history' });
+  });
+
+  it('pauses the import when iGPSPORT refuses the stored credential', async () => {
+    provider([{ id: 7781 }], { listStatus: 401 });
+    await connectAccount();
+    await runIgpsportJob(await claimSyncJob());
+    expect(await igpsport.operations.status()).toMatchObject({
+      paused: true,
+      error: expect.any(String),
+    });
+    const [job] = await jobRow();
+    expect(job).toMatchObject({ status: 'paused', error: 'credentials_rejected' });
+    // A paused import schedules nothing, so the password is not offered again and again.
+    await connection()`update host.jobs set created_at=now()-interval '48 hours'
+      where plugin_id='igpsport'`;
+    await scheduleSync();
+    expect(await jobRow()).toHaveLength(1);
   });
 
   it('links an imported ride to the planned workout of that day', async () => {

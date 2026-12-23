@@ -21,6 +21,10 @@ export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'apple-health/issue-token',
   'apple-health/disconnect',
   'apple-health/set-source',
+  'igpsport/connect',
+  'igpsport/sync',
+  'igpsport/pause',
+  'igpsport/disconnect',
   'agent-bridge/grant',
   'agent-bridge/decision-visibility',
 ]);
@@ -54,7 +58,10 @@ export function requireDemoUploadAllowed(plugin: string, operation: string) {
       'File uploads are disabled in the shared demo.',
       403,
     );
-  if (isPublicDemo() && plugin === 'race-analysis' && operation === 'track') {
+  if (
+    isPublicDemo() &&
+    ((plugin === 'race-analysis' && operation === 'track') || plugin === 'igpsport')
+  ) {
     throw new AppError(
       'public_demo_restricted',
       'GPS file uploads are disabled because everyone shares this public demo.',

@@ -20,6 +20,7 @@ import {
   recordRideFailure,
   recordRun,
   resetConnectionState,
+  resetRideAttempts,
   saveConfiguration,
   sealSession,
   setPaused,
@@ -97,6 +98,8 @@ export async function connect(body: unknown) {
   return transaction(async (tx) => {
     await saveConfiguration(tx, config);
     await markConnected(tx, config.account);
+    // Rides left unimported by a fault that was never theirs get their attempts back.
+    await resetRideAttempts(tx);
     // Ride identities are preserved, so reconnecting never re-imports known rides.
     await tx`update host.jobs set status='cancelled',lease_owner=null,lease_until=null
       where plugin_id='igpsport' and status in ('queued','paused','disabled')`;
@@ -164,6 +167,23 @@ function emptyRun(): Omit<IgpsportRun, 'finishedAt'> {
 /** Spacing between a run and the one that carries on with the next page. */
 const CONTINUE_DELAY_MS = 5000;
 
+/**
+ * Failures that say the connection or the integration is wrong, never that this one
+ * ride is. They would repeat for every ride, so they stop the run instead of spending
+ * a ride's attempts: the bound exists for a ride the provider cannot hand over, not
+ * for a renamed field or a download host the allowlist refuses.
+ */
+const CONNECTION_FAULT_CODES: ReadonlySet<string> = new Set([
+  'credentials_rejected',
+  'credentials_missing',
+  'forbidden',
+  'download_host_rejected',
+  'invalid_configuration',
+]);
+
+/** A refused credential stops the schedule, as a refused Garmin key does. */
+const PAUSING_CODES: ReadonlySet<string> = new Set(['credentials_rejected', 'credentials_missing']);
+
 /** Every download and import this run has already spent, successful or not. */
 const spent = (run: Omit<IgpsportRun, 'finishedAt'>) => run.imported + run.updated + run.failed;
 
@@ -182,7 +202,11 @@ async function importOneRide(
     else run.skipped++;
   } catch (error) {
     // A rate limit or an unreachable provider stops the whole run; one unreadable ride must not.
-    if (error instanceof IgpsportError && error.retryable) throw error;
+    if (
+      error instanceof IgpsportError &&
+      (error.retryable || CONNECTION_FAULT_CODES.has(error.code))
+    )
+      throw error;
     run.failed++;
     const message =
       error instanceof RideImportError || error instanceof IgpsportError
@@ -321,7 +345,19 @@ export async function runIgpsportJob(job: Job) {
         dates.at(-1) ?? null,
       );
     await recordError(tx, failure?.message ?? null);
-    const status = failure ? (retry ? 'queued' : 'failed') : reachedEnd ? 'done' : 'queued';
+    // A credential the provider refuses will be refused again: pause instead of
+    // signing in on every scheduled run, which could lock the account.
+    const pausing = Boolean(failure && PAUSING_CODES.has(failure.code));
+    if (pausing) await setPaused(tx, true);
+    const status = pausing
+      ? 'paused'
+      : failure
+        ? retry
+          ? 'queued'
+          : 'failed'
+        : reachedEnd
+          ? 'done'
+          : 'queued';
     await tx`update host.jobs set status=${status},attempts=${attempts},
       error=${failure?.code ?? null},
       payload=${tx.json({ cursor: settledCursor, generation: config.generation } as never)},
@@ -338,8 +374,8 @@ export async function scheduleSync() {
     const [row] = await tx<{ paused: boolean }[]>`
       select paused from igpsport.connection where singleton`;
     if (row?.paused) return;
-    const recent = await tx<{ created_at: Date; status: string }[]>`
-      select created_at,status from host.jobs
+    const recent = await tx<{ created_at: Date; status: string; payload: unknown }[]>`
+      select created_at,status,payload from host.jobs
       where plugin_id='igpsport' and kind='igpsport-sync'
       order by created_at desc limit ${SYNC_WAIT_HOURS_BY_FAILURES.length}`;
     const failures = recent.findIndex((entry) => entry.status !== 'failed');
@@ -348,13 +384,13 @@ export async function scheduleSync() {
       SYNC_WAIT_HOURS_BY_FAILURES.at(-1)!;
     const latest = recent[0];
     if (latest && Date.now() - latest.created_at.getTime() < waitHours * 3_600_000) return;
-    await enqueue(
-      tx,
-      'igpsport',
-      'igpsport-sync',
-      { cursor: { page: 1, mode: 'recent' }, generation: config.generation },
-      15,
-    );
+    // The last job's payload is the checkpoint. A history pass that stopped on a
+    // failure resumes where it stopped; one that finished already left a recent cursor,
+    // so starting over in recent mode would silently abandon the rest of the history.
+    // An unreadable payload falls back to a full history walk, which re-reads pages
+    // but imports nothing already known, rather than skipping the history.
+    const cursor = parseSyncCursor((latest?.payload as { cursor?: unknown } | null)?.cursor);
+    await enqueue(tx, 'igpsport', 'igpsport-sync', { cursor, generation: config.generation }, 15);
   });
 }
 

@@ -1,10 +1,13 @@
-# 055: Keep the iGPSPORT account password on the server
+# 057: Keep the iGPSPORT account password on the server
 
 ## Record
 
-Status: accepted
+Status: proposed
 
-Recorded on 2026-12-21. The owner accepted the stored password, with its mitigations, after reviewing each alternative route in the issue. [Issue #461](https://github.com/bidulelabs/athlete-panel/issues/461)
+Recorded on 2026-12-21, moved to proposed on 2026-12-23. The route and its mitigations were settled while preparing the work, but [issue #461](https://github.com/bidulelabs/athlete-panel/issues/461) carries no written agreement, and this departs from the project's stated posture. It needs the maintainer's explicit yes on the pull request before it is accepted. Two questions are open with it:
+
+- **iGPSPORT's terms of use have not been reviewed.** Whether they permit a third-party client on the account route, with the published `igpsport-web` `appId`, is unestablished. Nothing here should be read as a finding that they do.
+- **Who the owner is.** This document says "the owner" for the person running the instance. The decision to keep a provider password is theirs to take, not one a contributor can record on their behalf.
 
 ## Context
 

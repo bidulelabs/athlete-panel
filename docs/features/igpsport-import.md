@@ -8,8 +8,8 @@ Outside scope: writing anything back to iGPSPORT, health or sleep data (the prov
 
 ## Intended behavior
 
-Specification status: approved for the requirements issue #461 contains; the account route's live behavior is unverified.
-Requirement source: [Issue #461](https://github.com/bidulelabs/athlete-panel/issues/461), whose scope, endpoints and mitigations the owner accepted after reviewing the alternatives. The stored-credential decision is recorded separately. [Decision](../decisions/055-igpsport-stored-credential.md)
+Specification status: proposed. The requirements come from issue #461, but that issue carries no written agreement, the stored-credential decision is still proposed, and the account route's live behavior is unverified.
+Requirement source: [Issue #461](https://github.com/bidulelabs/athlete-panel/issues/461), which records the scope, the endpoints and the mitigations. The stored-credential decision is recorded separately and needs the maintainer's yes. [Decision](../decisions/057-igpsport-stored-credential.md)
 
 iGPSPORT publishes no self-service API. The official OpenAPI is granted to a company by email, Strava now requires a paid subscription to create an API application, TrainerDay's activities API excludes activities imported from other services, and the iGPSPORT OAuth server mandates client authentication that no self-hosted instance can obtain. Issue #461 records each check. What remains is the account route the iGPSPORT web application itself uses, which returns an access token and no refresh token.
 
@@ -43,6 +43,10 @@ The FIT sport and sub-sport pair maps to the pinned sport catalog. An unmapped s
 
 A ride links automatically to a planned workout of its day under the shared rules, and the saved GPX is available through the shared route contract: a recording with a saved track is offered as a provider track when matching a race, and a running or hiking recording is offered as a past effort, on the same terms as a Garmin recording. [Shared matching rules](training-workspace.md#calendar-state-clarity-and-automatic-garmin-linking) · [Automatic activity linking](../decisions/021-automatic-activity-linking.md)
 
+Copies of a recording are matched **within** iGPSPORT, never between sources. A ride recorded at the same time on the computer and on a Garmin or Apple watch arrives as two activities and counts twice in weekly totals; cross-provider reconciliation is out of scope here. Activity sources says so when iGPSPORT is selected beside another source, and the remedy is to import such a ride from one source only.
+
+A sync run stops on a failure that is about the connection rather than one ride — a refused credential, a denied request, a download host the allowlist refuses, an invalid configuration — because it would repeat for every ride; those cost no ride attempt. A refused credential also pauses the import, as a refused Garmin key does, instead of offering the password again on every scheduled run. A ride that is genuinely unreadable is attempted a bounded number of times, and connecting the account again gives every unimported ride its attempts back. The history walk keeps its place: a pass stopped by a failure resumes at the page it stopped on rather than watching only the newest page.
+
 ## Acceptance scenarios
 
 | Situation or input | Expected observable result | Verification approach or reference |
@@ -58,6 +62,13 @@ A ride links automatically to a planned workout of its day under the shared rule
 | An imported ride whose track was saved | Listed among the activities with a route, so race matching and past efforts can use it | [Integration](../../tests/integration/igpsport.test.ts) |
 | A rate limit or an unreachable provider | The run stops, the job waits for the provider's own delay before it may be claimed again, and the failure count escalates the schedule | [Integration](../../tests/integration/igpsport.test.ts) |
 | Disconnect while a ride is downloading | The ride already in flight finishes; no further ride is fetched or imported | [Integration](../../tests/integration/igpsport.test.ts) |
+| A fault that is about the connection, not the ride | The run stops, no ride attempt is spent, and the rides import once it is repaired | [Integration](../../tests/integration/igpsport.test.ts) |
+| The account connected again after rides were written off | Every unimported ride gets its attempts back | [Integration](../../tests/integration/igpsport.test.ts) |
+| A history pass stopped by a failure | The next scheduled run resumes at that page, not at the newest | [Integration](../../tests/integration/igpsport.test.ts) |
+| A credential iGPSPORT refuses | The import pauses and schedules nothing until the owner connects again | [Integration](../../tests/integration/igpsport.test.ts) |
+| An iGPSPORT recording with a saved track, when matching a race | Offered as a provider track and saved with `igpsport` as its source | [Integration](../../tests/integration/race-matching.test.ts) |
+| An iGPSPORT run with a saved track, for a past effort | Listed among the route activities and accepted for the effort | [Integration](../../tests/integration/agent-race-efforts.test.ts) |
+| iGPSPORT enabled on the public demo | Connect, sync, pause, disconnect and the FIT upload are refused | [Unit](../../tests/unit/public-demo-hardening.test.ts) |
 | A FIT whose activity message carries a local timestamp | The calendar day follows the device's offset, including across midnight | [Unit](../../tests/unit/igpsport-fit.test.ts) |
 | A FIT with no local timestamp | The date is inferred from the profile timezone and labelled as inferred | [Unit](../../tests/unit/igpsport-fit.test.ts) |
 | A damaged, empty, session-less or multi-session FIT | Refused with a legible message naming what to do | [Unit](../../tests/unit/igpsport-fit.test.ts) |
@@ -80,6 +91,7 @@ Implemented in `plugins/igpsport`, off by default and absent from `instance/comp
 - Sport mapping to the pinned catalog. [`normalize.ts`](../../plugins/igpsport/normalize.ts)
 - Duplicate-safe persistence through the Activity Records and Training public contracts. [`import.ts`](../../plugins/igpsport/import.ts)
 - A run holds its claim: ownership and the credential generation are re-read before every download, so Disconnect stops the run rather than only suppressing the status it would have written. A provider failure settles the job with an attempt count and a wait — the provider's own `Retry-After` when it gave one, the host's escalating delay otherwise — instead of requeueing it for immediate reclaim. [`service.ts`](../../plugins/igpsport/service.ts)
+- The public demo refuses the account operations and the FIT upload: the instance is shared, a visitor's password would be readable by the next visitor, and a FIT carries a GPS track. [`public-demo.ts`](../../instance/public-demo.ts)
 - Connection state and the ride identity map in the owned `igpsport` schema; the credential lives only in the encrypted host setting, so a dump of that schema carries no secret. [`migrations/001-initial.sql`](../../plugins/igpsport/migrations/001-initial.sql)
 
 Three behaviors are implementation decisions rather than requirements issue #461 states, and are open to change: the bound of three attempts per ride, identifying a serial-less file by its recording start instant, and treating `code: 401` inside the gateway envelope as a session the provider has stopped accepting.
@@ -99,7 +111,7 @@ Limits: static inspection and synthetic fixtures only. No test reaches iGPSPORT,
 
 - Contract: [iGPSPORT status and operations](../../packages/contracts/src/igpsport.ts) and the `igpsport` block on the activity schema.
 - Architecture: [plugins and ownership](../architecture.md).
-- Rationale: [the stored credential](../decisions/055-igpsport-stored-credential.md) and [source plugins](../decisions/002-source-plugins.md).
+- Rationale: [the stored credential](../decisions/057-igpsport-stored-credential.md) and [source plugins](../decisions/002-source-plugins.md).
 
 The endpoints are unofficial and unversioned, and the login host has already moved once. Every failure must stay legible and must never block the USB route. Plugin code is trusted server code; the manifest's `network:` capabilities are review metadata naming the hosts actually called, not a sandbox. [Plugin contract](plugins.md)
 

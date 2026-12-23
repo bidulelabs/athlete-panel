@@ -24,9 +24,15 @@ const seaLevelDensity = 1.225;
 const densityScaleHeightMeters = 8435;
 /**
  * Climbing holds slightly more than the flat target and a rolling flat slightly less:
- * a product assumption about where watts buy the most time, not a measured value.
+ * a product assumption about where watts buy the most time, not a measured value. A
+ * descent that is pedalled at all is pedalled at the rolling-flat target; whether it is
+ * pedalled is decided by `sectionEffort` from the speeds themselves, not by the grade.
  */
-const kindIntensity: Record<PacingSectionKind, number> = { climb: 1.06, flat: 0.96, descent: 0 };
+const kindIntensity: Record<PacingSectionKind, number> = {
+  climb: 1.06,
+  flat: 0.96,
+  descent: 0.96,
+};
 const intensityBounds: { low: number; high: number } = { low: 0.4, high: 1.1 };
 const maxSpeed = 40;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -126,6 +132,38 @@ export function pacingSectionShapes(
   });
 }
 
+/**
+ * The watts held on one section and the speed they produce.
+ *
+ * Deciding to coast from the gradient alone put a step at the descent threshold: a −1.9%
+ * section was pedalled and a −2.0% section was coasted, so a tenth of a point of gradient
+ * moved the planned speed by more than 10 km/h and a gentle false flat came out slower
+ * than level ground. What separates the two is not whether pedalling is faster — adding
+ * watts always is — but whether there is any point pedalling: once gravity alone carries
+ * the rider at the speed this plan descends at, the rider is braking, not pedalling. So a
+ * descent is coasted from that speed upwards and pedalled below it, which meets the flat
+ * solve at the threshold and leaves no step.
+ *
+ * `descentSpeedCapKmh` standing in for one rider's descending speed is the assumption
+ * underneath this, and the weakest part of it: it is a constant where the rest of the
+ * model is measured.
+ */
+export function sectionEffort(
+  physics: Physics,
+  shape: Pick<SectionShape, 'gradePercent' | 'terrain' | 'kind'>,
+  pedalWatts: number,
+): { watts: number; speed: number } {
+  const rollingResistance = rollingResistanceByTerrain[shape.terrain - 1]!;
+  const pedal = (watts: number, ceiling: number) =>
+    Math.min(speedForPower(physics, shape.gradePercent, rollingResistance, watts), ceiling);
+  if (shape.kind !== 'descent') return { watts: pedalWatts, speed: pedal(pedalWatts, maxSpeed) };
+  const cap = descentSpeedCapKmh / 3.6;
+  const coasted = speedForPower(physics, shape.gradePercent, rollingResistance, 0);
+  return coasted >= cap
+    ? { watts: 0, speed: cap }
+    : { watts: pedalWatts, speed: pedal(pedalWatts, cap) };
+}
+
 type Ride = {
   sections: (Omit<PacingSection, 'lowSeconds' | 'highSeconds' | 'targetWatts'> & {
     watts: number;
@@ -145,13 +183,11 @@ function rideCourse(
   let workCapacityLeft = model.workCapacityJoules;
   let lowestOverall = workCapacityLeft;
   const sections = shapes.map((shape) => {
-    const rollingResistance = rollingResistanceByTerrain[shape.terrain - 1]!;
     const criticalNow = model.criticalPowerWatts * fadeFactor(model, seconds);
-    const watts =
-      shape.kind === 'descent' ? 0 : intensity * kindIntensity[shape.kind] * criticalNow;
-    const speed = Math.min(
-      speedForPower(physics, shape.gradePercent, rollingResistance, watts),
-      shape.kind === 'descent' ? descentSpeedCapKmh / 3.6 : maxSpeed,
+    const { watts, speed } = sectionEffort(
+      physics,
+      shape,
+      intensity * kindIntensity[shape.kind] * criticalNow,
     );
     const sectionSeconds = shape.lengthMeters / Math.max(0.5, speed);
     const before = workCapacityLeft;
@@ -277,7 +313,7 @@ function planExplanations({
     `Targets come from your own recorded power: critical power ${Math.round(model.criticalPowerWatts)} W and a work capacity of ${(model.workCapacityJoules / 1000).toFixed(1)} kJ, fitted on ${evidence.profile.meteredRideCount} rides with a power meter. This is a planning range, not a calibrated confidence interval or a guaranteed finish.`,
     `Terrain level 1–5 is read as a rolling-resistance class (${rollingResistanceByTerrain.map((value) => value.toFixed(4)).join(', ')}). It is a product reinterpretation of an editable difficulty field, not a measured surface classification.`,
     `Air density ${density.toFixed(3)} kg/m³ is derived from the average altitude of the course at 15 °C. Weather is not applied.`,
-    `Descents are coasted: no power target and no cornering guidance, with speed capped at ${descentSpeedCapKmh} km/h. A section is a descent below ${descentGradePercent}% and a climb above ${climbGradePercent}%.`,
+    `A section is a descent below ${descentGradePercent}% and a climb above ${climbGradePercent}%. A descent is coasted — no power target, no cornering guidance — once gravity alone reaches the ${descentSpeedCapKmh} km/h this plan descends at; a gentler one keeps a target like a rolling flat. That ${descentSpeedCapKmh} km/h is a single assumed figure standing in for your own descending, and it is the one number here that is not measured from your rides.`,
     `Climbs are planned at ${Math.round((kindIntensity.climb - 1) * 100)}% above the flat target and rolling flats ${Math.round((1 - kindIntensity.flat) * 100)}% below it. That split, the objective shares and the ${workCapacityRecoverySeconds}-second recovery of the work capacity are product assumptions.`,
     `The plan refuses an intensity that would spend more than ${Math.round((1 - workCapacityFloorShare) * 100)}% of the work capacity before the finish. The reserve is what keeps the early hours honest.`,
     `Total mass ${setup.totalMassKg} kg, CdA ${setup.cdaSquareMeters} m² and ${setup.drivetrainLossPercent}% drivetrain loss are your entries for this race, not measurements.`,
@@ -376,10 +412,12 @@ export function planCourse({
     0.25;
   const sections: PacingSection[] = ride.sections.map(({ watts, ...section }) => ({
     ...section,
+    // Null where the section is actually coasted, which is not every descent: a gentle
+    // one is quicker pedalled, and then it carries a target like a rolling flat.
     targetWatts:
-      section.kind === 'descent'
-        ? null
-        : { low: Math.round(watts * (1 - margin / 2)), high: Math.round(watts * (1 + margin / 2)) },
+      watts > 0
+        ? { low: Math.round(watts * (1 - margin / 2)), high: Math.round(watts * (1 + margin / 2)) }
+        : null,
     seconds: Math.round(section.seconds),
     arrivalSeconds: Math.round(section.arrivalSeconds),
     lowSeconds: Math.round(section.seconds * (1 - margin)),

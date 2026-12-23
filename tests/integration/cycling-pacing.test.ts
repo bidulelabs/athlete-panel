@@ -6,6 +6,7 @@ import { closeDatabase, connection, transaction } from '../../packages/host/src/
 import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { saveActivityRoute } from '../../plugins/activity-records/imported-activities';
+import { powerCurveModelVersion } from '../../plugins/activity-records/power-curve';
 import { savePowerStream } from '../../plugins/activity-records/power-repository';
 import { analysis, upload } from '../../plugins/race-analysis/service';
 import { pacing, savePacingSettings } from '../../plugins/race-analysis/pacing-service';
@@ -72,19 +73,21 @@ async function importRide(
     seconds?: number;
     gpx?: string | null;
     durationSeconds?: number;
+    averagePowerWatts?: number | null;
+    normalizedPowerWatts?: number | null;
   } = {},
 ) {
-  const { localDate = '2026-11-20', seconds = 1800, gpx = null } = options;
+  const {
+    localDate = '2026-11-20',
+    seconds = 1800,
+    gpx = null,
+    averagePowerWatts = 213,
+    normalizedPowerWatts = 230,
+  } = options;
   const durationSeconds = options.durationSeconds ?? seconds;
   const id = activityIdFor(index);
   const activity = activitySchema.parse(
-    cyclingActivity({
-      id,
-      localDate,
-      durationSeconds,
-      averagePowerWatts: 213,
-      normalizedPowerWatts: 230,
-    }),
+    cyclingActivity({ id, localDate, durationSeconds, averagePowerWatts, normalizedPowerWatts }),
   );
   await transaction(async (tx) => {
     await recordsRepository.save('activity', activity, tx);
@@ -126,8 +129,12 @@ describe('reading a pacing plan', () => {
     expect(plan.confidence).toBe('low');
     expect(plan.sections.length).toBe(value.plan!.sections.length);
     expect(plan.sections.some((section) => section.kind === 'climb')).toBe(true);
+    // Only a coasted section carries no target, and only a descent is ever coasted. The two
+    // are no longer the same thing: a descent gentle enough to be worth pedalling keeps a
+    // target like a rolling flat, which is what removed the step at the −2% threshold.
     for (const section of plan.sections)
-      expect(section.targetWatts === null).toBe(section.kind === 'descent');
+      if (section.targetWatts === null) expect(section.kind).toBe('descent');
+    expect(plan.sections.some((section) => section.kind === 'descent')).toBe(true);
     expect(plan.seconds).toBeGreaterThan(plan.lowSeconds);
     expect(plan.explanations.join(' ')).toContain('planning range');
   });
@@ -169,6 +176,27 @@ describe('reading a pacing plan', () => {
     expect(after.plan!.model).toEqual(before.plan!.model);
   });
 
+  it('leaves a deleted ride out of the curve it reads', async () => {
+    await uploadCourse();
+    await importRides(3);
+    expect((await pacing({ raceId: cyclingRaceId })).plan!.meteredRideCount).toBe(3);
+    await connection()`update activity_records.records set deleted=true where id=${activityIdFor(0)}`;
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.plan).toBeNull();
+    expect(value.reasons.join(' ')).toContain('more ride');
+  });
+
+  it('leaves a table derived by an older model out of the curve it reads', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await connection()`update activity_records.power_curves set model_version=${powerCurveModelVersion - 1}
+      where activity_id=${activityIdFor(0)}`;
+    const value = await pacing({ raceId: cyclingRaceId });
+    // A version bump hides the old tables rather than mixing two definitions of one number.
+    expect(value.plan).toBeNull();
+    expect(value.reasons.join(' ')).toContain('more ride');
+  });
+
   it('leaves a ride outside the lookback window out of the plan', async () => {
     await uploadCourse();
     await importRides(3);
@@ -197,6 +225,37 @@ describe('checking a plan against rides already done', () => {
     expect(value.plan!.holdOut.ridesReplayed).toBe(3);
     expect(value.plan!.holdOut.medianErrorShare).toBeGreaterThan(0);
     expect(value.plan!.explanations.join(' ')).toContain('replayed with their route and power');
+  });
+
+  it('replays the watts delivered, so a normalized power far above them changes nothing', async () => {
+    // Normalized power measures physiological effort and sits above the watts actually
+    // delivered on a variable ride. Preferring it fed the speed solve a power that was never
+    // at the wheel, so every such ride read as slower than the physics and widened future
+    // plans on that false error. The existing fixture puts the two only 8% apart, which left
+    // the choice invisible; here they are 110 W apart and the hold-out must not notice.
+    const gpx = profileGpx([
+      [0, 500],
+      [6, 760],
+      [12, 500],
+    ]);
+    const replayWith = async (normalizedPowerWatts: number | null) => {
+      await connection()`truncate activity_records.records,activity_records.routes,
+        activity_records.power_streams,activity_records.power_curves cascade`;
+      for (let index = 0; index < 3; index++)
+        await importRide(index, {
+          localDate: `2026-11-${String(10 + index).padStart(2, '0')}`,
+          gpx,
+          durationSeconds: 2400,
+          averagePowerWatts: 150,
+          normalizedPowerWatts,
+        });
+      return (await pacing({ raceId: cyclingRaceId })).plan!.holdOut;
+    };
+    await uploadCourse();
+    const far = await replayWith(260);
+    const absent = await replayWith(null);
+    expect(far.ridesReplayed).toBe(3);
+    expect(far).toEqual(absent);
   });
 
   it('says plainly when no ride can check the plan at all', async () => {

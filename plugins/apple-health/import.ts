@@ -15,6 +15,7 @@ import {
   reconcileTrainerMatches,
   importedActivitiesById,
   removeActivityRoutes,
+  removePowerRecordings,
   saveActivityRoute,
   type StoredImportedActivity,
 } from '../activity-records/public/server';
@@ -70,6 +71,8 @@ export async function persistRetractions(
   const activityIds = activities.map((activity) => activity.id);
   await reconcileTrainerMatches(tx, activityIds);
   await removeActivityRoutes(tx, activityIds);
+  // Power is stored per recording like a route is, so it goes the same way the route does.
+  await removePowerRecordings(tx, activityIds);
   return removeWorkoutWindows(tx, activityIds);
 }
 

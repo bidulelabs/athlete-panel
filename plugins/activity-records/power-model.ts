@@ -50,21 +50,40 @@ export function bestEfforts(curves: readonly PowerCurve[]): PowerCurvePoint[] {
 }
 
 /**
+ * A ride measures fade only if its late effort is below an earlier one by at least this
+ * much. Where the best effort of the whole ride is the late one, the ride holds nothing
+ * earlier to compare it against: the rider simply never pushed before the third hour.
+ */
+const fadeEvidenceShare = 0.01;
+
+/**
  * Fade measured inside the long rides themselves: each ride's best effort after the
  * third hour against its own best over the whole ride, so a short history cannot
  * masquerade as a decline. Falls back to the stated assumption when no ride qualifies.
+ *
+ * A ride with no earlier effort to compare against is one of those, and it used to be
+ * read the other way: a steady five hours at 150 W has its whole-ride best equal to its
+ * late best, which arrived here as a decline of 0%/h labelled measured. That erased the
+ * assumed 2%/h and the margin that rides on it, on exactly the long races where the
+ * decline matters most, and it did so on the strength of a ride that never tested it.
  */
+export function fadeLossPerHour(curve: PowerCurve): number | null {
+  if (!curve.lateMeanMax) return null;
+  for (let index = meanMaxDurationsSeconds.length - 1; index >= 0; index--) {
+    const whole = curve.meanMax[index];
+    const late = curve.lateMeanMax[index];
+    if (!whole || !late || whole <= 0) continue;
+    return late > whole * (1 - fadeEvidenceShare) ? null : clamp(1 - late / whole, 0, 0.6) / 3;
+  }
+  return null;
+}
+
 function fadeFrom(
   curves: readonly PowerCurve[],
 ): Pick<CriticalPowerModel, 'fadePerHour' | 'fadeSource'> {
   const losses = curves.flatMap((curve) => {
-    if (!curve.lateMeanMax) return [];
-    for (let index = meanMaxDurationsSeconds.length - 1; index >= 0; index--) {
-      const whole = curve.meanMax[index];
-      const late = curve.lateMeanMax[index];
-      if (whole && late && whole > 0) return [clamp(1 - late / whole, 0, 0.6) / 3];
-    }
-    return [];
+    const loss = fadeLossPerHour(curve);
+    return loss === null ? [] : [loss];
   });
   return losses.length
     ? { fadePerHour: clamp(median(losses), 0, 0.2), fadeSource: 'measured' }
@@ -72,42 +91,66 @@ function fadeFrom(
 }
 
 /**
- * Critical power and the work capacity above it, from a bounded straight-line fit of
- * work against time over the 2–20 minute window. The window and the bounds are product
- * assumptions and are named wherever the figures are shown.
+ * Why no critical-power model was produced. `window` means the rides hold fewer than two
+ * efforts in the fit window at all; `not-maximal` means they hold them but the line
+ * through them falls outside what a maximal set can look like.
  */
-export function fitCriticalPower(curves: readonly PowerCurve[]): CriticalPowerModel | null {
+export type CriticalPowerRefusal = 'window' | 'not-maximal';
+export type CriticalPowerFit = {
+  model: CriticalPowerModel | null;
+  refusal: CriticalPowerRefusal | null;
+};
+
+/**
+ * Critical power and the work capacity above it, from a straight-line fit of work against
+ * time over the 2–20 minute window.
+ *
+ * The fit can only read efforts, never intent: nothing in a recording says an effort was
+ * maximal. Steady riding puts its 2–20 minute bests on a line of its own — a slope at the
+ * riding power and almost no intercept — which used to be clamped into a model that looked
+ * like any other. Three easy hours at 110 W became critical power 110 W with the work
+ * capacity sitting on its floor, and a whole race plan followed from it. A fit landing
+ * outside the bounds is therefore refused rather than clamped: the bounds are what makes
+ * the window's assumption checkable, and a plan is better withheld than invented.
+ *
+ * The cost is an owner who knows their own numbers but has not ridden a test effort lately.
+ * What to offer them — typed efforts, a wider window, or the profile FTP — is
+ * [issue 477](https://github.com/bidulelabs/athlete-panel/issues/477).
+ */
+export function fitCriticalPower(curves: readonly PowerCurve[]): CriticalPowerFit {
   const points = bestEfforts(curves).filter(
     (point) =>
       point.durationSeconds >= criticalPowerFitFromSeconds &&
       point.durationSeconds <= criticalPowerFitToSeconds,
   );
-  if (points.length < 2) return null;
+  if (points.length < 2) return { model: null, refusal: 'window' };
   const times = points.map((point) => point.durationSeconds);
   const work = points.map((point) => point.watts * point.durationSeconds);
   const meanTime = times.reduce((a, b) => a + b, 0) / times.length;
   const meanWork = work.reduce((a, b) => a + b, 0) / work.length;
   const variance = times.reduce((sum, time) => sum + (time - meanTime) ** 2, 0);
-  if (variance <= 0) return null;
+  if (variance <= 0) return { model: null, refusal: 'window' };
   const covariance = times.reduce(
     (sum, time, index) => sum + (time - meanTime) * (work[index]! - meanWork),
     0,
   );
-  const criticalPowerWatts = clamp(
-    covariance / variance,
-    criticalPowerBoundsWatts.min,
-    criticalPowerBoundsWatts.max,
-  );
-  const workCapacityJoules = clamp(
-    meanWork - criticalPowerWatts * meanTime,
-    workCapacityBoundsJoules.min,
-    workCapacityBoundsJoules.max,
-  );
+  const criticalPowerWatts = covariance / variance;
+  const workCapacityJoules = meanWork - criticalPowerWatts * meanTime;
+  if (
+    criticalPowerWatts < criticalPowerBoundsWatts.min ||
+    criticalPowerWatts > criticalPowerBoundsWatts.max ||
+    workCapacityJoules < workCapacityBoundsJoules.min ||
+    workCapacityJoules > workCapacityBoundsJoules.max
+  )
+    return { model: null, refusal: 'not-maximal' };
   return {
-    criticalPowerWatts: Number(criticalPowerWatts.toFixed(1)),
-    workCapacityJoules: Math.round(workCapacityJoules),
-    fittedDurationsSeconds: times,
-    ...fadeFrom(curves),
+    model: {
+      criticalPowerWatts: Number(criticalPowerWatts.toFixed(1)),
+      workCapacityJoules: Math.round(workCapacityJoules),
+      fittedDurationsSeconds: times,
+      ...fadeFrom(curves),
+    },
+    refusal: null,
   };
 }
 
@@ -190,8 +233,13 @@ export function powerProfileFrom({
   const curve = bestEfforts(curves);
   const meteredRideCount = curves.length;
   const durabilityRideCount = curves.filter((item) => item.lateMeanMax !== null).length;
+  const fadeRideCount = curves.filter((item) => fadeLossPerHour(item) !== null).length;
   const confidence = powerConfidenceFor(meteredRideCount);
-  const model = meteredRideCount >= meteredRidesForCurve ? fitCriticalPower(curves) : null;
+  const fit: CriticalPowerFit =
+    meteredRideCount >= meteredRidesForCurve
+      ? fitCriticalPower(curves)
+      : { model: null, refusal: null };
+  const model = fit.model;
   const reasons: string[] = [];
   if (meteredRideCount === 0)
     reasons.push(
@@ -201,19 +249,23 @@ export function powerProfileFrom({
     reasons.push(
       `${meteredRidesForCurve - meteredRideCount} more ride${meteredRidesForCurve - meteredRideCount === 1 ? '' : 's'} with power will produce a curve. ${meteredRideCount} is not enough to say what you can hold.`,
     );
-  else if (!model)
+  else if (fit.refusal === 'window')
     reasons.push(
       'These rides carry no effort between 2 and 20 minutes, which is the window the critical-power fit needs. Ride a hard effort in that range.',
     );
+  else if (fit.refusal === 'not-maximal')
+    reasons.push(
+      'Your 2 to 20 minute efforts read as steady riding rather than as efforts ridden to the limit, so a critical power fitted on them would say more than they support. Ride one of them hard — 5 to 20 minutes, as hard as you can hold — and this page fills itself in.',
+    );
   const explanations = [
     'The range around a predicted power is a planning range, not a calibrated confidence interval.',
-    `Critical power and the work capacity are fitted over ${criticalPowerFitFromSeconds / 60}–${criticalPowerFitToSeconds / 60} minutes, with critical power kept between ${criticalPowerBoundsWatts.min} and ${criticalPowerBoundsWatts.max} W and the work capacity between ${workCapacityBoundsJoules.min / 1000} and ${workCapacityBoundsJoules.max / 1000} kJ. The window and the bounds are product assumptions, not established values.`,
+    `Critical power and the work capacity are fitted over ${criticalPowerFitFromSeconds / 60}–${criticalPowerFitToSeconds / 60} minutes, and the fit assumes your best efforts in that window were ridden to the limit — nothing in a recording can say whether they were. A fit landing outside ${criticalPowerBoundsWatts.min}–${criticalPowerBoundsWatts.max} W of critical power or ${workCapacityBoundsJoules.min / 1000}–${workCapacityBoundsJoules.max / 1000} kJ of work capacity is refused rather than pulled back to the bound, because that is the shape steady riding produces. The window and the bounds are product assumptions, not established values.`,
     'Critical power is not FTP. Nothing on this page reads or writes the FTP in your profile.',
     'A coasting sample and a recording gap both count as zero watts, the way a power meter reports them.',
   ];
   if (model?.fadeSource === 'measured')
     explanations.push(
-      `Fade is measured inside your own long rides: ${(model.fadePerHour * 100).toFixed(1)}% of critical power an hour past the first hour, from ${durabilityRideCount} ride${durabilityRideCount === 1 ? '' : 's'} over four hours.`,
+      `Fade is measured inside your own long rides: ${(model.fadePerHour * 100).toFixed(1)}% of critical power an hour past the first hour, from ${fadeRideCount} of the ${durabilityRideCount} ride${durabilityRideCount === 1 ? '' : 's'} here that pass four hours. The others hold no effort before their third hour to compare the late one against, so they measure nothing.`,
     );
   else if (model)
     explanations.push(

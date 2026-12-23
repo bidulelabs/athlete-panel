@@ -15,10 +15,10 @@ Requirement source: [Issue 462](https://github.com/bidulelabs/athlete-panel/issu
 
 1. A race whose type is `cycling` shows a **Pacing** tab beside **Course**. A trail or road race does not, and the pacing operations refuse a race that is not a cycling race.
 2. The plan needs a complete course: a GPX upload with full elevation coverage and no large GPS gaps. Until then the tab says which of those is missing.
-3. The plan needs the owner's own recorded power: at least three cycling rides with power in the last 365 days, and among them an effort between 2 and 20 minutes. Until then the tab says how many more rides are needed and does not plan.
+3. The plan needs the owner's own recorded power: at least three cycling rides with power in the last 365 days, and among them efforts between 2 and 20 minutes that were ridden hard enough for a critical-power fit to stand on. A fit landing outside its stated bounds is refused rather than pulled back to one, because steady riding produces exactly that shape; the tab then says the efforts read as steady riding and asks for a hard one. Until then it says how many more rides are needed and does not plan.
 4. The owner enters total mass, CdA and drivetrain loss for the race. Before anything is saved, the setup of the most recently updated other cycling race is offered, and failing that stated defaults (80 kg, 0.32 m², 2.5%); the screen says which of the three it is showing.
 5. The owner chooses an objective: comfortable, recommended, fastest sustainable, or a time to arrive by. A time to arrive by is required when that objective is chosen.
-6. Each section of the plan shows a power range, a speed, a duration with its own range, and the arrival time at its end. A descent carries no power target at all.
+6. Each section of the plan shows a power range, a speed, a duration with its own range, and the arrival time at its end. A descent carries no power target once gravity alone reaches the speed the plan descends at; a gentler descent keeps a target like a rolling flat, so the planned speed does not step at the −2% boundary.
 7. The plan states its range as a planning range, never a confidence interval, between ±15% and ±50%.
 8. The plan names, on the screen that shows it: the critical power and work capacity it used and how many rides they came from; that terrain level is being read as a rolling-resistance class; the air density and that weather is not applied; the descent rule; the climb-versus-flat split and the other product assumptions; the owner's own setup entries as entries, not measurements; whether the decline in sustainable power was measured or assumed; whether the course is longer than anything recorded; and how many past rides, if any, the plan was replayed against.
 9. Saving the setup bumps the course revision and refuses a draft saved against a revision that has moved on.
@@ -34,13 +34,18 @@ Assumptions of this implementation, not stated by the requirement source: the ob
 | One ride with power | No plan; the screen asks for two more rides | [Integration](../../tests/integration/cycling-pacing.test.ts) "asks for more rides with power" |
 | No course uploaded | No plan; the screen asks for a GPX course | [Unit](../../tests/unit/cycling-pacing.test.ts) and [integration](../../tests/integration/cycling-pacing.test.ts) |
 | A course with partial elevation | No plan; the screen asks for a complete elevation profile | [Unit](../../tests/unit/cycling-pacing.test.ts) "refuses a course whose elevation is only partly known" |
-| A section steeper than −2% | `targetWatts` is null and the speed is at or below 55 km/h | [Unit](../../tests/unit/cycling-pacing.test.ts) "carries no power target down a descent" |
+| A descent where gravity alone reaches 55 km/h | `targetWatts` is null and the speed is 55 km/h | [Unit](../../tests/unit/cycling-pacing.test.ts) "coasts once gravity alone reaches the speed the plan descends at" |
+| A gentle descent just past −2% | A power target is kept, and the speed does not step down from −1.9% | [Unit](../../tests/unit/cycling-pacing.test.ts) "crosses the threshold without a step" and "never plans a steeper descent slower than a gentler one" |
+| Best 2–20 minute efforts that read as steady riding | No plan; the screen asks for one effort ridden hard | [Unit](../../tests/unit/power-model.test.ts) "refuses steady riding, which fits a line with no work capacity under it" |
+| A long ride that never pushed before its third hour | The fade stays assumed at 2%/h rather than being measured as none | [Unit](../../tests/unit/power-model.test.ts) "keeps the assumed fade when a long ride never pushed before its third hour" |
 | Objectives compared on one course | Comfortable is slower than recommended, which is slower than fastest | [Unit](../../tests/unit/cycling-pacing.test.ts) "orders the objectives" |
 | A time to arrive by inside the fastest ride | The plan lands on that time | [Unit](../../tests/unit/cycling-pacing.test.ts) "finds the intensity that gets there" |
 | A time to arrive by the work capacity cannot pay for | The plan is slower than asked and says it is the fastest ride it will stand behind | [Unit](../../tests/unit/cycling-pacing.test.ts) "refuses to promise a time" |
-| Thinner evidence (low confidence, assumed fade, worse hold-out error) | A wider planning range, still capped at ±50% | [Unit](../../tests/unit/cycling-pacing.test.ts) "widens the range when the evidence is thinner" |
+| Thinner evidence (low confidence, assumed fade, worse hold-out error) | A wider planning range, still capped at ±50% | [Unit](../../tests/unit/cycling-pacing.test.ts) "widens the range when the evidence is thinner" and "widens it for each piece of thin evidence on its own" |
 | Past rides with both a route and power | The plan reports how many were replayed and the median error | [Integration](../../tests/integration/cycling-pacing.test.ts) "replays the rides that carry both a route and recorded power" |
-| A past ride recording only normalized power | Not replayed: normalized power is not the mechanical power the physics solves | [Unit](../../tests/unit/cycling-pacing.test.ts) covers the solve; the hold-out reads `averagePowerWatts` alone |
+| A past ride whose normalized power sits far above its average | Replayed from the average alone; the normalized figure changes nothing | [Integration](../../tests/integration/cycling-pacing.test.ts) "replays the watts delivered, so a normalized power far above them changes nothing" |
+| A deleted ride, or a table derived by an older model version | Left out of the curve the plan reads | [Integration](../../tests/integration/cycling-pacing.test.ts) "leaves a deleted ride out of the curve it reads" and "leaves a table derived by an older model out" |
+| A thirteen-hour recording handed to the store | Accepted and thinned, not turned away at the door | [Unit](../../tests/unit/power-curve.test.ts) "lets a thirteen-hour recording through the door it is thinned behind" |
 | No past ride with both | The plan says it has not been checked against a ride actually done | [Integration](../../tests/integration/cycling-pacing.test.ts) "says plainly when no ride can check the plan" |
 | The stored samples are deleted, the tables kept | The same plan is still produced | [Integration](../../tests/integration/cycling-pacing.test.ts) "reads only the stored tables" |
 | A setup saved on one race, then a second race opened | The second race offers it, marked as coming from a previous race | [Integration](../../tests/integration/cycling-pacing.test.ts) "offers the setup of the previous race" |
@@ -49,7 +54,7 @@ Assumptions of this implementation, not stated by the requirement source: the ob
 
 ## Observed implementation — required
 
-Implemented in this change, verified locally by the unit and integration tests listed above. Not verified in a running browser.
+Implemented in this change, verified locally by the unit and integration tests listed above. Not verified in a running browser. The stored power samples have no reader here: the hold-out replays from the `averagePowerWatts` on the activity, and the samples are written for the per-section comparison of [issue 464](https://github.com/bidulelabs/athlete-panel/issues/464) part 3.
 
 - Contracts: [`power.ts`](../../packages/contracts/src/power.ts) (durations, stream and curve schemas, the critical-power model, the profile and its prediction) and [`cycling-pacing.ts`](../../packages/contracts/src/cycling-pacing.ts) (bike setup, objectives, the plan and its sections, the settings input). `cycling` added to `raceTypes` in [`domain.ts`](../../packages/contracts/src/domain.ts).
 - Recorded power, in Activity records: [`power-curve.ts`](../../plugins/activity-records/power-curve.ts) normalizes a stream and derives its mean-maximal tables; [`power-model.ts`](../../plugins/activity-records/power-model.ts) fits critical power, measures or assumes fade and predicts a power for a duration; [`power-repository.ts`](../../plugins/activity-records/power-repository.ts) stores and reads them; migration [`009-power.sql`](../../plugins/activity-records/migrations/009-power.sql).
@@ -57,6 +62,11 @@ Implemented in this change, verified locally by the unit and integration tests l
 
 Evidence: [unit tests](../../tests/unit/cycling-pacing.test.ts), [power curve unit tests](../../tests/unit/power-curve.test.ts), [power model unit tests](../../tests/unit/power-model.test.ts), [integration tests](../../tests/integration/cycling-pacing.test.ts).
 Limits: no browser verification of the Pacing tab in either theme; no measurement of storage growth; the hold-out check was exercised only against synthetic rides whose power is constant by construction, so its median error reflects the fixture as much as the physics. A ride that carries no average power is skipped rather than replayed from its normalized power, which is a measure of effort and not of the watts delivered.
+
+Two limits are the model's rather than the verification's, both raised in review and neither resolved here:
+
+- **The descent speed is a constant, not a measurement.** `descentSpeedCapKmh` is one figure for every rider and every corner, and it decides where a descent stops being pedalled. Everything else in this feature comes from the owner's own rides; this does not. One rider brakes at 65 km/h where another holds 90, and the plan cannot tell.
+- **Section time is solved on each section's net gradient**, so climbing and descending inside one section cancel. A section merged by hand in the Course tab therefore produces a different finish time from the same ground left split, even though nothing about the course changed. The automatic layout is partly protected from this, but rolling ground under about 100 m of relief is absorbed into flat either way.
 
 ## Discrepancies and open questions — conditional
 

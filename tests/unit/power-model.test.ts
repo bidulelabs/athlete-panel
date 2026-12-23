@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  criticalPowerBoundsWatts,
   maxPredictionRange,
   meanMaxDurationsSeconds,
   meteredRidesForCurve,
   powerCurveSchema,
-  workCapacityBoundsJoules,
   type PowerCurve,
 } from '@athlete-panel/contracts';
 import {
@@ -55,6 +53,34 @@ function hyperbolicCurve({
   });
 }
 
+/** A ride held at one power throughout: every bucket it reaches reads the same watts. */
+function steadyCurve({
+  index,
+  watts,
+  longestSeconds,
+  localDate = '2027-04-02',
+  lateSeconds = null,
+}: {
+  index: number;
+  watts: number;
+  longestSeconds: number;
+  localDate?: string;
+  /** Set to give the ride a late window, which a ride past four hours carries. */
+  lateSeconds?: number | null;
+}): PowerCurve {
+  const table = (limit: number) =>
+    meanMaxDurationsSeconds.map((seconds) => (seconds > limit ? null : watts));
+  return powerCurveSchema.parse({
+    activityId: activityIdFor(index),
+    localDate,
+    durationSeconds: longestSeconds,
+    sampleSeconds: 1,
+    meanMax: table(longestSeconds),
+    lateMeanMax: lateSeconds === null ? null : table(lateSeconds),
+    hasDistance: true,
+  });
+}
+
 const threeRides = [
   hyperbolicCurve({
     index: 1,
@@ -78,7 +104,7 @@ const threeRides = [
 
 describe('critical power fit', () => {
   it('recovers the critical power and work capacity of a curve built from them', () => {
-    const model = fitCriticalPower(threeRides)!;
+    const model = fitCriticalPower(threeRides).model!;
     expect(model.criticalPowerWatts).toBeGreaterThan(240);
     expect(model.criticalPowerWatts).toBeLessThan(255);
     expect(model.workCapacityJoules).toBeGreaterThan(18000);
@@ -87,35 +113,47 @@ describe('critical power fit', () => {
     expect(model.fittedDurationsSeconds).toEqual([120, 180, 300, 480, 720, 1200]);
   });
 
-  it('keeps the figures inside their stated bounds rather than reporting an absurd fit', () => {
-    const model = fitCriticalPower([
+  it('refuses a fit that lands outside its stated bounds instead of clamping it into one', () => {
+    const fit = fitCriticalPower([
       hyperbolicCurve({
         index: 9,
         criticalPowerWatts: 900,
         workCapacityJoules: 90000,
         longestSeconds: 3600,
       }),
-    ])!;
-    expect(model.criticalPowerWatts).toBe(criticalPowerBoundsWatts.max);
-    expect(model.workCapacityJoules).toBeLessThanOrEqual(workCapacityBoundsJoules.max);
-    expect(model.workCapacityJoules).toBeGreaterThanOrEqual(workCapacityBoundsJoules.min);
+    ]);
+    expect(fit.model).toBeNull();
+    expect(fit.refusal).toBe('not-maximal');
+  });
+
+  it('refuses steady riding, which fits a line with no work capacity under it', () => {
+    // Three easy hours at a constant 110 W: every bucket of the window reads 110 W, so the
+    // work-against-time line has slope 110 and no intercept. Clamping that gave a critical
+    // power of 110 W, a work capacity sitting on its floor, and a plan built on both.
+    const fit = fitCriticalPower([
+      steadyCurve({ index: 11, watts: 110, longestSeconds: 3 * 3600 }),
+      steadyCurve({ index: 12, watts: 110, longestSeconds: 3 * 3600, localDate: '2027-04-03' }),
+      steadyCurve({ index: 13, watts: 112, longestSeconds: 3 * 3600, localDate: '2027-04-04' }),
+    ]);
+    expect(fit.model).toBeNull();
+    expect(fit.refusal).toBe('not-maximal');
   });
 
   it('answers nothing when no effort falls inside the fitting window', () => {
-    expect(
-      fitCriticalPower([
-        hyperbolicCurve({
-          index: 4,
-          criticalPowerWatts: 250,
-          workCapacityJoules: 20000,
-          longestSeconds: 60,
-        }),
-      ]),
-    ).toBeNull();
+    const fit = fitCriticalPower([
+      hyperbolicCurve({
+        index: 4,
+        criticalPowerWatts: 250,
+        workCapacityJoules: 20000,
+        longestSeconds: 60,
+      }),
+    ]);
+    expect(fit.model).toBeNull();
+    expect(fit.refusal).toBe('window');
   });
 
   it('assumes the fade when no ride is long enough to measure it', () => {
-    const model = fitCriticalPower(threeRides)!;
+    const model = fitCriticalPower(threeRides).model!;
     expect(model.fadeSource).toBe('assumed');
     expect(model.fadePerHour).toBe(assumedFadePerHour);
   });
@@ -130,15 +168,49 @@ describe('critical power fit', () => {
         longestSeconds: 5 * 3600,
         late: 0.88,
       }),
-    ])!;
+    ]).model!;
     expect(model.fadeSource).toBe('measured');
     // A 12% loss measured after the third hour reads as 4% an hour.
+    expect(model.fadePerHour).toBeCloseTo(0.04, 2);
+  });
+
+  it('keeps the assumed fade when a long ride never pushed before its third hour', () => {
+    // Five steady hours at 150 W: the whole ride's best effort is its late one, so there is
+    // nothing earlier to compare against. That used to arrive as a decline of 0%/h labelled
+    // measured, which erased the assumption and the 5 points of margin riding on it — on
+    // exactly the long races where the decline matters most.
+    const model = fitCriticalPower([
+      ...threeRides,
+      steadyCurve({
+        index: 14,
+        watts: 150,
+        longestSeconds: 5 * 3600,
+        lateSeconds: 2 * 3600,
+      }),
+    ]).model!;
+    expect(model.fadeSource).toBe('assumed');
+    expect(model.fadePerHour).toBe(assumedFadePerHour);
+  });
+
+  it('still measures a ride that did push early, alongside one that did not', () => {
+    const model = fitCriticalPower([
+      ...threeRides,
+      steadyCurve({ index: 15, watts: 150, longestSeconds: 5 * 3600, lateSeconds: 2 * 3600 }),
+      hyperbolicCurve({
+        index: 16,
+        criticalPowerWatts: 250,
+        workCapacityJoules: 20000,
+        longestSeconds: 5 * 3600,
+        late: 0.88,
+      }),
+    ]).model!;
+    expect(model.fadeSource).toBe('measured');
     expect(model.fadePerHour).toBeCloseTo(0.04, 2);
   });
 });
 
 describe('sustainable power', () => {
-  const model = fitCriticalPower(threeRides)!;
+  const model = fitCriticalPower(threeRides).model!;
 
   it('leaves the first hour untouched and only then applies the fade', () => {
     expect(fadeFactor(model, 3600)).toBe(1);

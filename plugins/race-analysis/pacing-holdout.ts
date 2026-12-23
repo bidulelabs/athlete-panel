@@ -1,9 +1,4 @@
-import {
-  activitySchema,
-  rollingResistanceByTerrain,
-  type BikeSetup,
-  type CyclingPacingPlan,
-} from '@athlete-panel/contracts';
+import { activitySchema, type BikeSetup, type CyclingPacingPlan } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import {
   listCyclingRidesWithRouteAndPower,
@@ -12,7 +7,7 @@ import {
 import { analyzeTrack } from './geometry';
 import { parseTrack } from './parse';
 import { withCumulativeElevation, sectionsFromEnds } from './section-layout';
-import { courseAirDensity, pacingSectionShapes, physicsFor, speedForPower } from './pacing';
+import { courseAirDensity, pacingSectionShapes, physicsFor, sectionEffort } from './pacing';
 
 /** At most this many rides are replayed, newest first, so one read stays bounded. */
 export const holdOutRideLimit = 8;
@@ -48,7 +43,13 @@ function replayTrack(gpx: string) {
   }
 }
 
-/** The time this course takes at a steady power, by the same solver the plan uses. */
+/**
+ * The time this course takes at a steady power, through the very same section solve the
+ * plan rides. It used to solve the speed itself, with two differences from the plan that
+ * its error then carried: no descending speed cap, and a hard zero on every descent even
+ * though a recorded average already contains the coasting. Sharing `sectionEffort` leaves
+ * the error measuring the physics rather than the gap between two copies of it.
+ */
 function replaySeconds(
   track: NonNullable<ReturnType<typeof replayTrack>>,
   setup: BikeSetup,
@@ -57,12 +58,7 @@ function replaySeconds(
 ) {
   const physics = physicsFor(setup, courseAirDensity(track.points));
   return pacingSectionShapes(track, terrain, {}).reduce((sum, shape) => {
-    const speed = speedForPower(
-      physics,
-      shape.gradePercent,
-      rollingResistanceByTerrain[shape.terrain - 1]!,
-      shape.kind === 'descent' ? 0 : watts,
-    );
+    const { speed } = sectionEffort(physics, shape, watts);
     return sum + shape.lengthMeters / Math.max(0.5, speed);
   }, 0);
 }
@@ -89,6 +85,8 @@ export async function pacingHoldOut(
     // watts, and normalized power is a measure of physiological effort that sits above the
     // watts actually delivered on a variable ride. Using it would make every ride look
     // faster than the physics predicts and widen the planning range for nothing.
+    // The average already carries the ride's own coasting samples as the zeros they are,
+    // so the replay does not subtract the descents a second time.
     const watts = averagePowerWatts ?? null;
     if (!watts || watts <= 0 || !durationSeconds || durationSeconds <= 0) continue;
     const stored = await readActivityRoute(tx, candidate.id);

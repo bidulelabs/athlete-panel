@@ -277,6 +277,32 @@ describe('a planned course', () => {
     expect(narrow.explanations.join(' ')).toContain('6 of your own rides replayed');
   });
 
+  it('widens it for each piece of thin evidence on its own', () => {
+    // The case above varies four things at once, so dropping any single contribution left it
+    // green. Each one is asserted alone here instead.
+    const clean = { ridesReplayed: 6, medianErrorShare: 0 } as const;
+    const spread = (made: NonNullable<ReturnType<typeof plan>['plan']>) =>
+      made.highSeconds / made.seconds;
+    const measured = (over: Parameters<typeof powerProfileFixture>[0] = {}) =>
+      powerProfileFixture({ fadeSource: 'measured', ...over });
+    const narrow = spread(plan({ evidence: evidenceFor(measured(), clean) }).plan!);
+    const widenedBy = {
+      'an assumed fade': plan({
+        evidence: evidenceFor(powerProfileFixture({ fadeSource: 'assumed' }), clean),
+      }).plan!,
+      'the replay error': plan({
+        evidence: evidenceFor(measured(), { ridesReplayed: 6, medianErrorShare: 0.08 }),
+      }).plan!,
+      'low confidence': plan({ evidence: evidenceFor(measured({ confidence: 'low' }), clean) })
+        .plan!,
+      'a course past the longest ride': plan({
+        evidence: evidenceFor(measured({ longestMeasuredSeconds: 1800 }), clean),
+      }).plan!,
+    };
+    for (const [reason, made] of Object.entries(widenedBy))
+      expect(spread(made), `${reason} did not widen the range`).toBeGreaterThan(narrow);
+  });
+
   it('names extrapolation when the course passes the longest ride recorded', () => {
     const made = plan({
       evidence: evidenceFor(powerProfileFixture({ longestMeasuredSeconds: 1800 })),
@@ -298,6 +324,43 @@ describe('a planned course', () => {
     expect(said).toContain('rolling-resistance class');
     expect(said).toContain(`${made.airDensityKgPerM3.toFixed(3)} kg/m³`);
     expect(said).toContain('not measurements');
+  });
+});
+
+describe('the descent threshold', () => {
+  const sectionAt = (descentMeters: number) =>
+    plan({ specs: [{ lengthMeters: 10000, descentMeters }] }).plan!.sections[0]!;
+  const speedAt = (descentMeters: number) => sectionAt(descentMeters).speedKmh;
+
+  it('never plans a steeper descent slower than a gentler one', () => {
+    // −2% is where a section stops being flat and becomes a descent. Coasting from the
+    // gradient alone put a cliff exactly there: −1.9% was pedalled and −2.0% coasted, so a
+    // tenth of a point of gradient moved the planned speed by more than 10 km/h and a gentle
+    // false flat was planned slower than level ground.
+    const grades = [0, 100, 190, 200, 210, 400, 600, 800, 1200];
+    const speeds = grades.map(speedAt);
+    for (const [index, speed] of speeds.entries())
+      if (index > 0)
+        expect(
+          speed,
+          `${grades[index]! / 100}% fell below ${grades[index - 1]! / 100}%`,
+        ).toBeGreaterThanOrEqual(speeds[index - 1]! - 0.01);
+  });
+
+  it('crosses the threshold without a step', () => {
+    expect(Math.abs(speedAt(200) - speedAt(190))).toBeLessThan(1);
+  });
+
+  it('keeps a power target on a gentle descent, where there is still point pedalling', () => {
+    const section = sectionAt(200);
+    expect(section.kind).toBe('descent');
+    expect(section.targetWatts).not.toBeNull();
+  });
+
+  it('coasts once gravity alone reaches the speed the plan descends at', () => {
+    const section = sectionAt(1200);
+    expect(section.targetWatts).toBeNull();
+    expect(section.speedKmh).toBeCloseTo(descentSpeedCapKmh, 1);
   });
 });
 

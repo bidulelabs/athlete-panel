@@ -3,6 +3,7 @@ import {
   durabilityFromSeconds,
   maxPowerSamples,
   meanMaxDurationsSeconds,
+  powerStreamInputSchema,
 } from '@athlete-panel/contracts';
 import {
   derivePowerCurve,
@@ -87,6 +88,20 @@ describe('mean-maximal power', () => {
     const curve = derivePowerCurve(stream);
     expect(curve.durationSeconds).toBeGreaterThan(maxPowerSamples);
     expect(at(curve.meanMax, 3600)).toBe(120);
+  });
+
+  it('lets a thirteen-hour recording through the door it is thinned behind', () => {
+    // The cap belongs on the stored row, not on what an importer hands in. Enforcing
+    // `maxPowerSamples` at the door turned away the very recordings the thinning exists for,
+    // and the case above misses that by calling normalization directly instead of parsing.
+    const stream = steadyRideStream({
+      activityId: activityIdFor(7),
+      seconds: 13 * 3600,
+      baseWatts: 150,
+    });
+    const parsed = powerStreamInputSchema.parse(stream);
+    expect(parsed.watts).toHaveLength(13 * 3600);
+    expect(normalizePowerStream(parsed).watts.length).toBeLessThanOrEqual(maxPowerSamples);
   });
 
   it('counts a recording gap as zero watts and reports its share', () => {

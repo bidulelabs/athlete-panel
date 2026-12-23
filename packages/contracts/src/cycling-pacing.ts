@@ -65,7 +65,7 @@ export const pacingSectionSchema = z
     gradePercent: z.number().finite(),
     terrain: terrainLevelSchema,
     kind: pacingSectionKindSchema,
-    /** Null on a descent, which is coasted. */
+    /** Null where the section is coasted, which is some descents and no other section. */
     targetWatts: z.object({ low: watts, high: watts }).nullable(),
     speedKmh: z.number().finite().positive(),
     seconds,

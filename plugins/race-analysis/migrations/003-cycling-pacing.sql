@@ -2,7 +2,7 @@
 -- owned by Training; this row hangs off the course the way terrain already does.
 -- Mass, CdA and drivetrain loss are entries for one race, not a maintained athlete
 -- measurement: a single figure would belong in the athlete profile and needs that
--- plugin's agreement. [ADR 059](../../../docs/decisions/059-cycling-pacing-model.md)
+-- plugin's agreement. [ADR 062](../../../docs/decisions/062-cycling-pacing-model.md)
 create table race_analysis.pacing (
   race_id uuid primary key references race_analysis.courses(race_id),
   total_mass_kg double precision not null check (total_mass_kg between 35 and 180),

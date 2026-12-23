@@ -10,7 +10,7 @@ Status basis: Owner instruction to implement [issue 462](https://github.com/bidu
 
 Pacing a cycling race in watts, and the power curve page that reads the same model, both need to know what the athlete has actually held for a given duration. Nothing in the application stored power beyond the per-activity averages already on `activitySchema` (`averagePowerWatts`, `normalizedPowerWatts`).
 
-Issue 462 assumes the iGPSPORT connector of [issue 461](https://github.com/bidulelabs/athlete-panel/issues/461) brings second-by-second power. It does not: 461's own scope defers power streams explicitly, and its branch adds no stream storage. So the prerequisite had no owner, and 461's issue text says a stream store "belongs beside it in activity records".
+Issue 462 assumes the iGPSPORT connector of [issue 461](https://github.com/bidulelabs/athlete-panel/issues/461) brings second-by-second power. It does not: 461's own scope defers power streams explicitly, and the connector as merged stores no stream. So the prerequisite had no owner, and 461's issue text says a stream store "belongs beside it in activity records".
 
 Constraints and material assumptions:
 
@@ -50,5 +50,5 @@ Rationale: the derived table is what every hot path needs, it is three orders of
 ## Relationships — conditional
 
 - Related requirements: [Cycling race pacing](../features/cycling-race-pacing.md).
-- Related decision: [ADR 059](059-cycling-pacing-model.md), which uses these tables.
+- Related decision: [ADR 062](062-cycling-pacing-model.md), which uses these tables.
 - Related decision: [ADR 048](048-trainer-recordings.md), which keeps other measurement series out of workspace and agent payloads for the same reason.

@@ -1,4 +1,4 @@
-# ADR 059: Plan cycling power from critical power and a physical speed solve
+# ADR 062: Plan cycling power from critical power and a physical speed solve
 
 ## Record — required
 

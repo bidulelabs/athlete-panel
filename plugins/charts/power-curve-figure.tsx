@@ -225,18 +225,31 @@ function ModelPanel({ profile }: { profile: PowerProfile }) {
 export function PowerCurveFigure({
   summary,
   loading,
+  recordingHint,
 }: {
   summary: ChartsSummary;
   today: string;
   loading: boolean;
+  /** Which sources this instance records power with; the page reads it, not the server. */
+  recordingHint?: string;
 }) {
   const [selected, setSelected] = useState<number>(3600);
   const profile = summary.powerProfile;
   if (!profile || !profile.model)
     return (
       <EmptyState icon={<Zap size={25} />} title="No power curve for this period yet">
-        {profile?.reasons.join(' ') ??
-          `A curve needs at least ${meteredRidesForCurve} cycling rides recorded with power.`}
+        {/*
+          The reasons say what is missing; the hint says what to do about it, and only it
+          knows which recording sources this instance actually has. A rider sent to a plugin
+          that is absent or switched off is sent nowhere.
+        */}
+        {[
+          profile?.reasons.join(' ') ??
+            `A curve needs at least ${meteredRidesForCurve} cycling rides recorded with power.`,
+          profile?.meteredRideCount === 0 ? recordingHint : null,
+        ]
+          .filter(Boolean)
+          .join(' ')}
       </EmptyState>
     );
   const geometry = curveGeometry(profile, (seconds) => sustainableWatts(profile.model!, seconds));

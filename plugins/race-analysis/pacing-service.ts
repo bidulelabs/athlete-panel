@@ -20,7 +20,6 @@ import {
   readPowerCurves,
   powerProfileFrom,
 } from '../activity-records/public/server';
-import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { addDays, todayInTimeZone } from '../training/public/shared';
 import { raceStartTime } from '../training/public/server';
 import { historicalProfile } from '../athlete/public/server';
@@ -50,12 +49,9 @@ export async function powerProfileForPlanning(
   ftpWatts: number | null,
 ): Promise<PowerProfile> {
   const range = { from: addDays(lastDay, 1 - powerProfileLookbackDays), to: lastDay };
-  const [curves, rideCount, trainerRecording] = await Promise.all([
+  const [curves, rideCount] = await Promise.all([
     readPowerCurves(tx, range),
     countCyclingRides(tx, range),
-    // The sentence this page shows where no ride carries power names the only source that
-    // records it, so it has to know whether this instance has that source at all.
-    readRuntimePluginEnabled('trainer-control', tx),
   ]);
   return powerProfileFrom({
     curves,
@@ -63,7 +59,6 @@ export async function powerProfileForPlanning(
     from: range.from,
     to: range.to,
     ftpWatts,
-    trainerRecording,
   });
 }
 
@@ -295,7 +290,7 @@ const secondsOfClock = (time: string) => {
 /**
  * Store a forecast the browser read. The server makes no outbound request: it keeps what
  * the browser brought, with its provider and the time it was read.
- * [ADR 065](../../docs/decisions/065-race-weather-forecast.md)
+ * [ADR 067](../../docs/decisions/067-race-weather-forecast.md)
  */
 export async function saveRaceWeather(body: unknown) {
   const input = raceWeatherSaveSchema.parse(body);

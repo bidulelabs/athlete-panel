@@ -1,4 +1,4 @@
-# ADR 066: Freeze the pacing plan a race review is read against
+# ADR 068: Freeze the pacing plan a race review is read against
 
 ## Record
 
@@ -46,5 +46,5 @@ Storing the frozen plan beside the pacing plan, rather than in the review record
 
 ## Relationships
 
-- Related requirements: [Cycling race pacing](../features/cycling-race-pacing.md), [ADR 063](063-cycling-pacing-model.md) for the model the replay shares with the plan, [ADR 065](065-race-weather-forecast.md) for the forecast whose identity is frozen with the targets.
+- Related requirements: [Cycling race pacing](../features/cycling-race-pacing.md), [ADR 063](063-cycling-pacing-model.md) for the model the replay shares with the plan, [ADR 067](067-race-weather-forecast.md) for the forecast whose identity is frozen with the targets.
 - Related decisions: the race review's own freeze of the race plan, in [Races and race workflows](../plans/races-workflows.md) and the training engine's `assertPlannedMatchesSavedPlan`.

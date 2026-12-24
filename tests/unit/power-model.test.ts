@@ -15,6 +15,7 @@ import {
   predictPower,
   sustainableWatts,
 } from '../../plugins/activity-records/power-model';
+import { recordingSourceHint } from '../../plugins/activity-records/power-sources';
 import { activityIdFor } from '../fixtures/power';
 
 /** A ride whose table follows critical power plus a work capacity exactly. */
@@ -292,20 +293,33 @@ describe('the athlete-facing profile', () => {
 
 describe('what an empty page tells the owner to do', () => {
   const emptyRange = { curves: [], rideCount: 4, from: '2027-01-01', to: '2027-12-31' } as const;
+  const installed = (ids: string[]) =>
+    ['trainer-control', 'igpsport'].map((id) => ({ id, enabled: ids.includes(id) })) as never;
 
-  it('names the trainer control where this instance has it', () => {
-    const [reason] = powerProfileFrom({ ...emptyRange, trainerRecording: true }).reasons;
-    expect(reason).toContain('trainer control');
-    expect(reason).toContain('imported ride carries none yet');
+  it('states what is missing without naming a source it cannot check', () => {
+    // Whether a plugin is on is the client's to read from its envelope, so this sentence
+    // names no source: the server has no business claiming one is there.
+    const [reason] = powerProfileFrom(emptyRange).reasons;
+    expect(reason).toBe('No ride in this range carries recorded power.');
   });
 
-  it('says plainly that nothing records power where the trainer control is off', () => {
-    // Advice that names a source the owner does not have is worse than no advice: the
-    // trainer control is the only thing in the application that writes watts, and it is an
-    // optional plugin, so the page says so rather than sending them to look for an import.
-    const [reason] = powerProfileFrom({ ...emptyRange, trainerRecording: false }).reasons;
-    expect(reason).toContain('nothing in this instance records any');
-    expect(reason).toContain('it is off');
+  it('names only the recording sources this instance actually has', () => {
+    expect(recordingSourceHint(installed(['trainer-control']))).toContain('trainer control');
+    expect(recordingSourceHint(installed(['trainer-control']))).not.toContain('iGPSPORT');
+    expect(recordingSourceHint(installed(['igpsport']))).toContain('iGPSPORT');
+    expect(recordingSourceHint(installed(['igpsport']))).not.toContain('trainer control');
+    const both = recordingSourceHint(installed(['trainer-control', 'igpsport']));
+    expect(both).toContain('trainer control');
+    expect(both).toContain('iGPSPORT');
+  });
+
+  it('says plainly that nothing records power where neither source is on', () => {
+    // Advice that names a source the owner does not have is worse than no advice: both
+    // writers of watts are optional plugins, so the page says so rather than sending them
+    // to look for an import that will never carry any.
+    const hint = recordingSourceHint(installed([]));
+    expect(hint).toContain('Nothing in this instance records power');
+    expect(hint).toContain('neither is on');
   });
 });
 

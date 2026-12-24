@@ -2445,6 +2445,14 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.race-lessons li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .race-lessons ul {
   list-style: none;
   margin: 0;

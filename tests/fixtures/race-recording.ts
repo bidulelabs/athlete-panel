@@ -1,10 +1,6 @@
 import { Encoder, Profile, type FileIdMesg, type EventMesg, type RecordMesg } from '@garmin/fitsdk';
 
-export function recordedFit(
-  gps: boolean | 'stationary' | 'short' = true,
-  date = '2024-06-02',
-  options: { sensors?: boolean; pause?: boolean; missingFix?: number } = {},
-) {
+function startFit(date: string) {
   const encoder = new Encoder();
   const time = (seconds: number) => new Date(Date.parse(date + 'T07:00:00Z') + seconds * 1000);
   const identity: FileIdMesg = { type: 'activity', timeCreated: time(0) };
@@ -14,6 +10,45 @@ export function recordedFit(
     encoder.onMesg(Profile.MesgNum.EVENT, event);
   }
   timer(0, 'start');
+  return { encoder, time, timer };
+}
+
+// Equal 3 km sections at 5:00/km and 5:20/km. Only the second 90 s break
+// has a timer stop. The replacement covers the same distances without that stop.
+export function comparisonFit(date: string, withStop: boolean) {
+  const { encoder, time, timer } = startFit(date);
+  let seconds = 0;
+  for (let distance = 0; distance <= 15000; distance += 100) {
+    if (distance) seconds += distance > 12000 ? 32 : 30;
+    const sample = () => {
+      const record: RecordMesg = {
+        timestamp: time(seconds),
+        distance,
+        positionLat: Math.round(((45 + distance / 111195) * 2 ** 31) / 180),
+        positionLong: Math.round((6 * 2 ** 31) / 180),
+        heartRate: 140,
+        cadence: 80,
+      };
+      encoder.onMesg(Profile.MesgNum.RECORD, record);
+    };
+    sample();
+    if (distance === 8000 || (distance === 13000 && withStop)) {
+      if (distance === 13000) timer(seconds, 'stopAll');
+      seconds += 90;
+      if (distance === 13000) timer(seconds, 'start');
+      sample();
+    }
+  }
+  timer(seconds, 'stop');
+  return encoder.close();
+}
+
+export function recordedFit(
+  gps: boolean | 'stationary' | 'short' = true,
+  date = '2024-06-02',
+  options: { sensors?: boolean; pause?: boolean; missingFix?: number } = {},
+) {
+  const { encoder, time, timer } = startFit(date);
   for (const [i, t] of [0, 30, 60, 150, 180, 210].entries()) {
     if (i === 3 && options.pause !== false) {
       timer(60, 'stopAll');

@@ -2,6 +2,10 @@ import {
   historicalScope,
   analysisVersion,
   intervalPath,
+  raceSplitsQuerySchema,
+  raceSplitsResultSchema,
+  splitPageSize,
+  type PacingEvidence,
   raceIntervalsQuerySchema,
   raceIntervalsResultSchema,
   sameRecording,
@@ -16,6 +20,7 @@ import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { loadProfile } from '../../instance/services';
 import { digest } from '../../packages/host/src/crypto';
+import { calculateSplits } from './recorded-splits';
 import { intervalStats } from './interval-stats';
 import { projectTraces } from './trace-projection';
 import {
@@ -130,7 +135,7 @@ async function loadRecording(tx: Transaction, body: unknown, access: GrantScope 
     link &&
     id &&
     metadata?.coverage.timestampedSamples &&
-    (access === null || grant?.raceAnalysis?.intervals)
+    (access === null || grant?.raceAnalysis?.intervals || grant?.raceAnalysis?.splits)
       ? {
           stamp: {
             version: analysisVersion,
@@ -149,7 +154,15 @@ async function loadRecording(tx: Transaction, body: unknown, access: GrantScope 
         }
       : undefined;
   const recording = raceRecordingSchema.parse({
-    ...(intervalAccess && { intervalAccess }),
+    ...(intervalAccess &&
+      (access === null || grant?.raceAnalysis?.intervals) && { intervalAccess }),
+    ...(intervalAccess &&
+      (access === null || grant?.raceAnalysis?.splits) && {
+        splitAccess: {
+          stamp: intervalAccess.stamp,
+          sensors: access === null || !!grant?.raceSensors?.splits,
+        },
+      }),
     raceId,
     recordingRevision: link?.revision ?? null,
     ...projectRecording(source, metadata, !!activityId, sensorsShared),
@@ -208,4 +221,69 @@ export async function readRaceIntervals(tx: Transaction, body: unknown, access: 
     partialDistance: trace.partialDistance,
     sections,
   });
+}
+
+export async function readRaceSplits(tx: Transaction, body: unknown, access: GrantScope) {
+  const {
+    raceId,
+    stamp,
+    preset,
+    includeSensors = false,
+    page = 1,
+  } = raceSplitsQuerySchema.parse(body);
+  const trace = await loadSplitTrace(tx, access, raceId, stamp, includeSensors);
+  const result = calculateSplits(trace, preset, includeSensors, page);
+  assert(
+    page === 1 || result.rows.length,
+    'invalid_page',
+    'Choose a page of recorded splits.',
+    400,
+  );
+  return raceSplitsResultSchema.parse(result);
+}
+
+async function loadSplitTrace(
+  tx: Transaction,
+  access: GrantScope,
+  raceId: string,
+  stamp: PacingEvidence['stamp'],
+  includeSensors: boolean,
+) {
+  const grant = historicalScope(access)?.raceHistory;
+  requireInScope(grant?.raceAnalysis?.splits && (!includeSensors || grant.raceSensors?.splits));
+  const { recording, id } = await loadRecording(tx, { raceId }, access);
+  assert(
+    id && sameRecording(recording.splitAccess?.stamp, stamp),
+    'stale_context',
+    'Refresh race-recording and fetch the splits again.',
+    409,
+  );
+  const trace = projectTraces(await recordedMeasurements(tx, id));
+  return { recording, ...trace };
+}
+
+export async function verifySplitEvidence(
+  tx: Transaction,
+  access: GrantScope,
+  { sourceRaceId: raceId, stamp, sections }: Omit<PacingEvidence, 'targetRaceId'>,
+) {
+  // A citation outside the current recording is stale, even when the ordinal
+  // would exceed the public paging limit. Load one authorized trace for all rows.
+  const trace = await loadSplitTrace(tx, access, raceId, stamp, false);
+  for (const { split, interval } of sections) {
+    const page = Math.ceil(Number(split.id.split('-')[1]) / splitPageSize);
+    const result = calculateSplits(trace, split.preset, false, page);
+    const row = result.rows.find((r) => r.id === split.id);
+    assert(
+      row &&
+        row.complete &&
+        result.version === split.version &&
+        interval.axis === 'meters' &&
+        interval.from === row.interval.from &&
+        interval.to === row.interval.to,
+      'stale_context',
+      'Fetch the splits again and cite an exact, complete recorded section.',
+      409,
+    );
+  }
 }

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Cause of failed background jobs.** The worker log now records the error type, and its code when there is one, for an unexpected job failure (`job_failed`) and for a Garmin import that fails outside the known Garmin errors (`garmin_import_failed`). Messages are not logged. Restart the worker to apply it.
+
 - **[Recorded race splits](features/race-splits.md)**. Compare kilometres, miles, halves, climbs and descents in Analysis. Select a row to highlight it. New private Full coaching connections preselect split access and sensor averages. Existing grants stay unchanged. Review linked evidence before saving an assistant’s lesson or future pacing change. Pacing approval keeps existing gear, aid stations, nutrition and cutoffs intact. Refresh older interval links after the GPS and elevation filtering update. Run `pnpm db:migrate`, rebuild and restart web, worker and plugin manager together, then refresh the standalone agent. See the [coordinated upgrade](development.md#race-recording-upgrade).
 
 - **Confirm before disconnecting.** Guided setup and provider pages now ask before removing saved COROS, iGPSPORT or Apple Health access. The COROS sleep prompt explains what happens to previously sent workouts. Apple Health also asks before replacing an active upload token.

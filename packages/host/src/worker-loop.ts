@@ -1,7 +1,7 @@
 import type { ServerPlugin } from '../../plugin-sdk/src';
 import { withServerPlugin, manifests } from './plugins';
 import { connection } from './db';
-import { AppError } from './errors';
+import { AppError, errorDiagnostics } from './errors';
 import { leaseRenewalIntervalMs, maxJobRunMs, type Job } from './jobs';
 
 export const workerHeartbeatIntervalMs = 5_000;
@@ -99,6 +99,16 @@ export async function dispatchJob(
     });
   } catch (error) {
     if (error instanceof AppError && error.code === 'maintenance') throw error;
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        event: 'job_failed',
+        plugin: job.plugin_id,
+        job: job.id,
+        kind: job.kind,
+        ...errorDiagnostics(error),
+      }),
+    );
     await fail(job, 'handler_failed');
   } finally {
     stopRenewing?.();

@@ -54,9 +54,24 @@ it('settles absent handlers and unexpected failures through the fenced fallback'
       },
     },
   };
-  const work = { ...job, kind: 'work' };
-  await dispatchJob(work, { plugin: throwing }, fail);
-  expect(fail).toHaveBeenLastCalledWith(work, 'handler_failed');
+  const work = { ...job, kind: 'work', id: 'job-id' };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await dispatchJob(work, { plugin: throwing }, fail);
+    expect(fail).toHaveBeenLastCalledWith(work, 'handler_failed');
+    expect(log.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual([
+      {
+        level: 'error',
+        event: 'job_failed',
+        plugin: 'plugin',
+        job: 'job-id',
+        kind: 'work',
+        type: 'Error',
+      },
+    ]);
+  } finally {
+    log.mockRestore();
+  }
 });
 
 it('beats every few seconds, far inside the window after which the worker is reported stale', () => {

@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { syntheticDay } from '../fixtures/historical';
 import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -156,14 +157,19 @@ for (const allow of [false, true]) {
         await page.getByText('Customize permissions', { exact: true }).click();
         await page.getByText('Shared data', { exact: true }).click();
         const manage = page.getByRole('checkbox', { name: 'Manage past races', exact: true });
-        await expect(manage).toBeChecked();
-        await manage.uncheck();
+        // January 1 has no earlier day in the preset. The owner can still share an older year.
+        const checkPreset = async () => {
+          if (demoProfileDate().endsWith('-01-01')) await expect(manage).toHaveCount(0);
+          else await expect(manage).toBeChecked();
+        };
+        await checkPreset();
+        if (await manage.count()) await manage.uncheck();
         await btn(page, 'Reset to recommended permissions').click();
-        await expect(manage).toBeChecked();
+        await checkPreset();
         await page.getByRole('radio', { name: /^Analyse/ }).check();
         await expect(manage).toHaveCount(0);
         await page.getByRole('radio', { name: /^Full coaching/ }).check();
-        await expect(manage).toBeChecked();
+        await checkPreset();
         const day = (await unusedDays())(),
           title = 'Tamarisk ' + randomUUID().slice(0, 6);
         await page.getByLabel('First race date', { exact: true }).fill('2009-01-01');

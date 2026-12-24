@@ -15,6 +15,13 @@ export type NormalizedPowerStream = {
   sampleSeconds: number;
   /** A coasting sample and a recording gap both read as zero watts; the share of gaps is reported. */
   watts: number[];
+  /**
+   * Whether power was recorded for each sample, parallel to `watts`. The curve wants a gap
+   * read as zero — dead time on the bike is dead time either way — but a reader comparing a
+   * plan with a ride must tell one from the other: a section the power meter never covered
+   * reads blank and stops the work-capacity replay, where a measured zero does not.
+   */
+  recorded: boolean[];
   distanceMeters: number[] | null;
   gapShare: number;
 };
@@ -34,15 +41,22 @@ export function normalizePowerStream(stream: PowerStreamInput): NormalizedPowerS
   // A width the thinning can actually step through, which the input schema is what guarantees.
   let sampleSeconds: number = stream.sampleSeconds;
   let watts = stream.watts.map((value) => value ?? 0);
+  let recorded = stream.watts.map((value) => value !== null);
   let distanceMeters = stream.distanceMeters?.map((value) => value ?? 0) ?? null;
   while (watts.length > maxPowerSamples) {
     const next = powerSampleSecondsSteps.find((step) => step > sampleSeconds);
     const factor = next ? next / sampleSeconds : 2;
     const sourceWatts = watts;
+    const sourceRecorded = recorded;
     const sourceDistance = distanceMeters;
     const buckets = Math.ceil(sourceWatts.length / factor);
     watts = Array.from({ length: buckets }, (_, index) =>
       Math.round(average(sourceWatts.slice(index * factor, (index + 1) * factor))),
+    );
+    // A bucket counts as recorded where any of its samples was: the watts it carries are
+    // then a real reading, if a thinned one. Only a bucket with nothing recorded is a gap.
+    recorded = Array.from({ length: buckets }, (_, index) =>
+      sourceRecorded.slice(index * factor, (index + 1) * factor).some(Boolean),
     );
     // Distance is cumulative, so a bucket keeps the distance reached at its last sample.
     distanceMeters =
@@ -57,6 +71,7 @@ export function normalizePowerStream(stream: PowerStreamInput): NormalizedPowerS
   return {
     sampleSeconds,
     watts,
+    recorded,
     distanceMeters,
     gapShare: gaps / Math.max(1, stream.watts.length),
   };
@@ -106,16 +121,23 @@ export function derivePowerCurve(stream: PowerStreamInput): DerivedPowerCurve {
   };
 }
 
-/** Power held between two distances of a recording, for comparing a plan with the ride. */
+/**
+ * Power held between two distances of a recording, for comparing a plan with the ride.
+ *
+ * Samples with no power recorded are left out, not averaged in as zero: a stretch the
+ * recording covered but the power meter did not would otherwise read as coasting. Null
+ * where nothing was recorded between those distances, which is what lets a section read
+ * blank rather than as 0 W.
+ */
 export function heldPowerBetween(
-  stream: Pick<NormalizedPowerStream, 'watts' | 'distanceMeters' | 'sampleSeconds'>,
+  stream: Pick<NormalizedPowerStream, 'watts' | 'recorded' | 'distanceMeters' | 'sampleSeconds'>,
   fromMeters: number,
   toMeters: number,
 ): { watts: number; seconds: number } | null {
   if (!stream.distanceMeters) return null;
   const inside = stream.watts.filter((_, index) => {
     const meters = stream.distanceMeters![index]!;
-    return meters >= fromMeters && meters < toMeters;
+    return stream.recorded[index] !== false && meters >= fromMeters && meters < toMeters;
   });
   if (!inside.length) return null;
   return {

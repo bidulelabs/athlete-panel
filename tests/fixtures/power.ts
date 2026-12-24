@@ -36,6 +36,10 @@ export function steadyRideStream({
   surgeAtSecond = 0,
   withDistance = true,
   startedAt = '2027-03-14T07:00:00.000Z',
+  unrecordedFromSecond = null,
+  unrecordedSeconds = 0,
+  coastedFromSecond = null,
+  coastedSeconds = 0,
 }: {
   activityId: string;
   seconds: number;
@@ -45,10 +49,22 @@ export function steadyRideStream({
   surgeAtSecond?: number;
   withDistance?: boolean;
   startedAt?: string;
+  /** Seconds the power meter read nothing for: null watts, not zero. */
+  unrecordedFromSecond?: number | null;
+  unrecordedSeconds?: number;
+  /** Seconds genuinely ridden at zero watts, which is a reading and not a gap. */
+  coastedFromSecond?: number | null;
+  coastedSeconds?: number;
 }): PowerStreamInput {
-  const watts = Array.from({ length: seconds }, (_, second) =>
-    second >= surgeAtSecond && second < surgeAtSecond + surgeSeconds ? surgeWatts : baseWatts,
-  );
+  const within = (second: number, from: number | null, length: number) =>
+    from !== null && second >= from && second < from + length;
+  const watts = Array.from({ length: seconds }, (_, second) => {
+    if (within(second, unrecordedFromSecond, unrecordedSeconds)) return null;
+    if (within(second, coastedFromSecond, coastedSeconds)) return 0;
+    return second >= surgeAtSecond && second < surgeAtSecond + surgeSeconds
+      ? surgeWatts
+      : baseWatts;
+  });
   return {
     activityId,
     startedAt,

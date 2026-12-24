@@ -16,6 +16,7 @@ import {
 } from './service';
 import { copyFromRace, readPastEffortsToCopy, undoCopyFromRace } from './copy-past-efforts';
 import { pacing, saveRaceWeather, savePacingSettings, weatherOverview } from './pacing-service';
+import { powerReview } from './power-review-service';
 
 const ownerOperation =
   (handler: (body: unknown) => Promise<unknown>): ServerPlugin['operations'][string] =>
@@ -53,6 +54,7 @@ export default {
     'pacing-settings': ownerOperation(savePacingSettings),
     'race-weather': ownerOperation(saveRaceWeather),
     'weather-overview': ownerOperation(weatherOverview),
+    'power-review': ownerOperation(powerReview),
   },
   uploads: {
     recording: {

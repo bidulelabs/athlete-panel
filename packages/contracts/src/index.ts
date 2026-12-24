@@ -29,3 +29,4 @@ export * from './cycling-pacing';
 export * from './race-recording';
 export * from './race-intervals';
 export * from './race-weather';
+export * from './race-power-review';

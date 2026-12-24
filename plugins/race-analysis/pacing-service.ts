@@ -32,8 +32,8 @@ import {
   forecastPointOf,
   readingIsPrediction,
   readingIsStale,
-  readingMatchesCourse,
   weatherForSections,
+  readingMatchesCourse,
 } from './weather';
 import { readRaceWeather, writeRaceWeather } from './weather-repository';
 import { pacingHoldOut } from './pacing-holdout';

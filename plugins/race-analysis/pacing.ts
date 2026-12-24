@@ -85,7 +85,7 @@ export type GradeBin = { gradePercent: number; meters: number };
  * than half a percent, and it keeps the bin count — and so the cost of the intensity search —
  * within a small multiple of reading the fade once per section.
  */
-const fadeGridMeters = 5000;
+export const fadeGridMeters = 5000;
 
 /**
  * The metres of one stretch of course at each gradient, binned at a tenth of a point.
@@ -388,6 +388,25 @@ export function rideSection(
   };
 }
 
+/**
+ * The work capacity left after riding `seconds` at `watts`: spent above critical power,
+ * and recovered below it towards full on the stated exponential. One rule, shared by the
+ * plan and by the replay of a ride actually done, so the two can never drift apart.
+ */
+export function workCapacityAfter(
+  model: CriticalPowerModel,
+  before: number,
+  watts: number,
+  criticalNow: number,
+  seconds: number,
+) {
+  if (watts > criticalNow) return before - (watts - criticalNow) * seconds;
+  return (
+    model.workCapacityJoules -
+    (model.workCapacityJoules - before) * Math.exp(-seconds / workCapacityRecoverySeconds)
+  );
+}
+
 /** One pass over the course at a given intensity, carrying time and work capacity forward. */
 function rideCourse(
   shapes: readonly SectionShape[],
@@ -426,13 +445,13 @@ function rideCourse(
         headwind,
       );
       const before = workCapacityLeft;
-      if (ridden.watts > criticalNow)
-        workCapacityLeft = before - (ridden.watts - criticalNow) * ridden.seconds;
-      else
-        workCapacityLeft =
-          model.workCapacityJoules -
-          (model.workCapacityJoules - before) *
-            Math.exp(-ridden.seconds / workCapacityRecoverySeconds);
+      workCapacityLeft = workCapacityAfter(
+        model,
+        before,
+        ridden.watts,
+        criticalNow,
+        ridden.seconds,
+      );
       lowest = Math.min(lowest, before, workCapacityLeft);
       seconds += ridden.seconds;
       sectionSeconds += ridden.seconds;

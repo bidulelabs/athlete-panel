@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.18.0",
+    "version": "2.19.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.18.0",
+      "version": "2.19.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -152,7 +152,8 @@ export const registry = [
         "migrations/007-trainer.sql",
         "migrations/008-automatic-ride-links.sql",
         "migrations/009-race-recordings.sql",
-        "migrations/010-power.sql"
+        "migrations/010-power.sql",
+        "migrations/011-power-gaps.sql"
       ],
       "services": [],
       "jobs": [],
@@ -437,15 +438,15 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.40.0",
+    "version": "1.41.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.40.0",
+      "version": "1.41.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.18.0",
+        "activity-records": "^2.19.0",
         "athlete": "^1.6.0",
         "training": "^2.48.0"
       },
@@ -481,7 +482,8 @@ export const registry = [
         "migrations/001-initial.sql",
         "migrations/002-section-ends.sql",
         "migrations/003-cycling-pacing.sql",
-        "migrations/004-race-weather.sql"
+        "migrations/004-race-weather.sql",
+        "migrations/005-review-pacing.sql"
       ],
       "services": [],
       "jobs": [],
@@ -754,4 +756,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="e93a6bfa95a74b618b4f57766821868be476fbefc03ecda0dcc2d4b3b1a662e0";
+export const schemaSignature="0865fd9c0cf223ed7ab93de228a85d4eb0fc80deef852b5b6b4191ebb147c6e2";

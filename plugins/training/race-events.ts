@@ -50,6 +50,31 @@ export async function raceStartTime(eventId: string, tx?: Transaction) {
   return null;
 }
 
+/**
+ * The review in force on a race: its own id and the recording it is attached to, or null
+ * when the race has no review. A read projection: consumers never query Training's tables.
+ *
+ * The id is what lets another plugin tell one review from its replacement. Deleting a
+ * review and creating another goes through Training's own mutation, which never reaches
+ * Race analysis, so a row keyed by race alone would otherwise be handed to the new review
+ * as its own history.
+ */
+export async function raceReviewOf(eventId: string, tx?: Transaction) {
+  const records = await trainingRepository.list('raceReview', tx);
+  for (const record of records) {
+    const review = raceReviewSchema.parse(record);
+    if (review.eventId === eventId)
+      return {
+        id: review.id,
+        activity: review.activity && {
+          id: review.activity.id,
+          startedAt: review.activity.startedAt,
+        },
+      };
+  }
+  return null;
+}
+
 // A selected planning race never brings along a review, recording or another plan.
 export async function racePreparationInPeriod(
   tx: Transaction,

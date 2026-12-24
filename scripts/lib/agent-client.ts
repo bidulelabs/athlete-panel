@@ -396,6 +396,9 @@ function printHelp() {
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
       `${command} past-races --file <rows.json> [--out <file>] (pastRaceQuery, up to 25 rows, read only. Use each new row contextDigest for one reviewed pastRace.create proposal.)`,
+      `${command} race-import-check --file <rows.json> [--out <file>] (raceImportCheck, up to 60 rows and 20 downloads. Simulates only. Check capabilities, scoped evidence, exceptions and contextDigest.)`,
+      `${command} race-import --file <proposal.json> [--out <file>] (raceImportSubmit, same rows plus contextDigest, summary and UUID idempotencyKey. Only the owner can select, confirm and apply.)`,
+      `${command} race-import-status --file <query.json> [--out <file>] (raceImportStatusQuery, proposalId and optional page. Use nextPage and follow recovery. Check race-proposals before retrying.)`,
       `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
@@ -516,6 +519,9 @@ export async function runAgentCli(args: string[]) {
       'file-library',
       'file-download',
       'race-proposals',
+      'race-import',
+      'race-import-status',
+      'race-import-check',
       'race-history',
       'past-races',
       'race-overview',
@@ -614,6 +620,8 @@ export async function runAgentCli(args: string[]) {
   }
   if (action === 'race-splits' && !values.file)
     throw new Error(`Use ${command} race-splits --file <splits.json>.`);
+  if (action.startsWith('race-import') && !values.file)
+    throw new Error(`Use ${command} ${action} --file <import.json>.`);
   if (action === 'past-races' && !values.file)
     throw new Error(`Use ${command} past-races --file <rows.json>.`);
   if (action === 'race-intervals' && !values.file)
@@ -623,7 +631,8 @@ export async function runAgentCli(args: string[]) {
   const payload =
     action === 'race-overview' || action === 'race-recording'
       ? { raceId: z.uuid().parse(positionals[1]) }
-      : action === 'past-races' ||
+      : action.startsWith('race-import') ||
+          action === 'past-races' ||
           action === 'race-proposals' ||
           action === 'race-history' ||
           action === 'race-intervals' ||

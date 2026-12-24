@@ -19,6 +19,7 @@ import {
   verifySplitEvidence,
   simulateRaceLinks,
   simulateRaceResult,
+  simulateRaceImport,
   inspectPastRaces,
   simulatePastRace,
   assertNoCourseDependents,
@@ -165,3 +166,8 @@ export function writeRecordedRoutes(...args: Parameters<typeof storeRecordedRout
 }
 
 export { matchingIdentity } from '../plugins/race-analysis/public/server';
+
+export function checkRaceImport(...args: Parameters<typeof simulateRaceImport>) {
+  assertRaceAnalysisEnabled();
+  return simulateRaceImport(...args);
+}

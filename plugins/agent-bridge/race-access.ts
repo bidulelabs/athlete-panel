@@ -1,0 +1,97 @@
+import {
+  grantScopeSchema,
+  type EntityChange,
+  type GrantScope,
+  type ImportProjection,
+} from '@athlete-panel/contracts';
+import {
+  connection,
+  readSnapshot,
+  readTransaction,
+  type Transaction,
+} from '../../packages/host/src/db';
+import { assert } from '../../packages/host/src/errors';
+import { canonical, digest } from '../../packages/host/src/crypto';
+import { isRaceAnalysisEnabled } from '../../instance/race-context';
+import { demoGrantFilter } from './demo';
+import { unexpired } from './revisions';
+
+export async function grantForToken(
+  token: string,
+  tx: Transaction | ReturnType<typeof connection> = connection(),
+) {
+  const [grant] =
+    await tx`select * from host.grants where token_hash=${digest(token)} and revoked=false and expires_at>clock_timestamp() ${demoGrantFilter(tx)}`;
+  assert(grant, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
+  return grant;
+}
+export async function scopedRaceRead<T>(
+  token: string,
+  read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
+) {
+  // Check credentials and maintenance outside the data snapshot so a concurrent
+  // revocation takes effect before delivery. Never hold two pooled connections.
+  const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
+  const grant = await liveGrant();
+  assert(isRaceAnalysisEnabled(), 'forbidden', 'Race analysis is disabled.', 403);
+  const result = await readSnapshot((tx) =>
+    read(tx, grantScopeSchema.parse(grant.scope), grant.id),
+  );
+  const current = await liveGrant();
+  assert(
+    current.id === grant.id && canonical(current.scope) === canonical(grant.scope),
+    'invalid_grant',
+    'This agent grant expired or changed.',
+    401,
+  );
+  return result;
+}
+
+export async function activeRouteApproval(
+  input: { id: string; digest: string },
+  importOnly = false,
+) {
+  // The full proposal and its scope were revalidated under the domain lock.
+  // Check the grant clock once more after releasing that lock, at dispatch.
+  const sql = connection();
+  const [active] = await sql`select 1 from host.proposals p join host.grants g on g.id=p.grant_id
+      where p.id=${input.id} and p.digest=${input.digest} and p.status='pending'
+        and ${unexpired(sql, true, true)} and not g.revoked and g.expires_at>clock_timestamp()
+        ${importOnly ? sql`and p.context->'scope'=g.scope` : sql``}`;
+  assert(
+    active,
+    'invalid_grant',
+    'Route import approval expired or was withdrawn. Request a new proposal.',
+    403,
+  );
+}
+export async function markApplied(
+  tx: Transaction,
+  output: {
+    id: string;
+    proposalId: string;
+    changes?: EntityChange[];
+    deletedFileIds?: string[];
+    receipt?: ImportProjection;
+  },
+  requireLiveGrant: boolean,
+) {
+  // The grant is locked during evaluation, but its expiry can pass while applying.
+  // Check at the final write so a refusal rolls back the result and audit together.
+  const [applied] = await tx<
+    { authorized: boolean }[]
+  >`update host.proposals set status='applied',decided_at=statement_timestamp(),result=${tx.json(output as never)}
+  where id=${output.proposalId} and status='pending' and ${unexpired(tx, true)}
+  returning ${
+    requireLiveGrant
+      ? tx`exists(select 1 from host.grants g where g.id=host.proposals.grant_id and not g.revoked and g.expires_at > clock_timestamp())`
+      : tx`true`
+  } as authorized`;
+  assert(
+    applied,
+    'proposal_expired',
+    'This proposal expired after seven days. Request a replacement.',
+    409,
+  );
+  assert(applied.authorized, 'invalid_grant', 'Agent access expired. Request a new proposal.', 403);
+}

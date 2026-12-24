@@ -150,6 +150,34 @@ For “What is left to prepare for Saturday?” or “What can I review from las
 
 The overview never writes. For a requested edit, use fresh planning context for a briefing or pacing change, `race-matches` for a link or `race-history` for an official result. Check the relevant permissions and use that read’s digest. A suggested lesson needs its own permission. Leave goals, packing and station confirmation to the owner. The owner can open the proposal from the race, review the complete diff, reject or confirm and apply it, then return to the race.
 
+## Review a season import
+
+Ask your assistant to prepare missing starts, matching recordings and verified official results together. Tell it which sources you trust. It should leave uncertain runs out of the totals and explain any gaps in access.
+
+In **Agent workspace**, open the import. Counts cover every page. Expand the details to check dates, starts, the watch recording and any proposed official times. **Select ready races** leaves uncertain matches for you. Choose which conflicting fields to keep or change. Confirm official facts separately. You can leave a track unchecked and still link the recording. Excluding a race also excludes all its changes.
+
+Choose **Preview selected changes**. Use **Edit selection** to revise it. Only **Approve selected changes** can request a download and save changes. If a race changed or a file is unavailable, refresh, check the flagged race or exclude it and preview again. **View race decisions** shows what was saved or left out. **Undo proposal** is available while later edits do not depend on these changes.
+
+For [standalone agents](features/agent-training.md#coordinated-race-import), begin with `race-proposals` to find existing work. Send `race-import-check --file rows.json` using this synthetic example for an owner-supplied result.
+
+```json
+{
+  "rows": [{
+    "ref": "00000500-0050-4000-8000-000000000005",
+    "create": {
+      "draftRef": "00000500-0050-4000-8000-000000000005",
+      "date": "2024-09-22",
+      "title": "Riverside Half Marathon",
+      "raceType": "road"
+    },
+    "evidence": "The owner confirmed the date, finish and placing.",
+    "result": {"source": "owner", "values": {"outcome": "finished", "officialSeconds": 5990, "overallRank": 32, "overallFieldSize": 481}}
+  }]
+}
+```
+
+Add the returned `contextDigest`, a short `summary` and a fresh UUID `idempotencyKey` to those exact rows. Run `race-import --file draft.json`. Share the owner path when authorized. Use `race-import-status --file query.json` with `proposalId` and follow `nextPage` until null. Status and history permissions are independent. If the owner withheld status, ask them for the outcome before preparing further changes.
+
 ## Track race proposals
 
 Ask “Which results are waiting for me?” A new eligible private Full coaching connection preselects **Share race proposal status and review links for this connection only** in Shared data. You can turn it off. Existing connections keep their approval. This permission never grants access to other agents, private notes, approvals, downloads or additional races.

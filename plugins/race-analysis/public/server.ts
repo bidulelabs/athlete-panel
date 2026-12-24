@@ -108,3 +108,4 @@ export {
 export { calculateSplits } from '../recorded-splits';
 export { readRaceHistory } from '../race-history';
 export { agentMatches, simulateRaceLinks, storeRecordedRoutes } from '../race-links';
+export { simulateRaceImport } from '../race-import';

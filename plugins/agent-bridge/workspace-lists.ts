@@ -109,11 +109,11 @@ function proposalIds(sql: ISql, group: ProposalGroup, sessionHash?: string, quer
   // Filter the session-visible inbox before pagination. Use the evaluated changes
   // so an update to an existing plan resolves to its race as well as a creation.
   const race = query?.raceId
-    ? sql`and exists (
+    ? sql`and (exists (
     select 1 from jsonb_array_elements(changes) c
     where c->>'entity' in ('racePlan', 'raceReview', 'raceLink')
     and coalesce(c#>>'{after,eventId}', c#>>'{before,eventId}')=${query.raceId}
-  )`
+  ) or (commands->0->>'action'='raceImport.submit' and jsonb_path_query_array(commands,'$[*].rows[*].raceId') ? ${query.raceId}))`
     : sql``;
   const selected = query?.ids ? sql`and id = any(${query.ids}::uuid[])` : sql``;
   return selectPageIds(
@@ -130,8 +130,10 @@ function proposalRows(sql: ISql, selected: Fragment) {
     ProposalRow[]
   >`select p.id, ${sampleFlag(sql, sql`p.grant_id`)} as sample, case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,
     p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at as "decidedAt",p.digest, p.created_at as "createdAt", applied_change.undone_at as "undoneAt", p.summary, s."pageCount",
-    jsonb_array_length(p.changes) + coalesce(jsonb_array_length(case when p.status='applied' then p.result->'deletedFileIds' else p.context#>'{workoutFiles,deleteUnusedFileIds}' end),0) + (select count(*) from jsonb_array_elements(p.commands) c where c->>'action' like 'raceEffort.%')::int as "affectedCount",
-    (select jsonb_build_object('from', min(d.date), 'to', max(d.date))
+    case when p.context->>'kind'='raceImport' then coalesce((p.result#>>'{receipt,counts,selected}')::int,jsonb_array_length(p.commands#>'{0,rows}')) else jsonb_array_length(p.changes) end + coalesce(jsonb_array_length(case when p.status='applied' then p.result->'deletedFileIds' else p.context#>'{workoutFiles,deleteUnusedFileIds}' end),0) + (select count(*) from jsonb_array_elements(p.commands) c where c->>'action' like 'raceEffort.%')::int as "affectedCount",
+    case when p.context->>'kind'='raceImport' then
+      (select jsonb_build_object('from',min(date),'to',max(date)) from jsonb_array_elements_text(p.commands#>'{0,dates}') as dates(date))
+      else (select jsonb_build_object('from', min(d.date), 'to', max(d.date))
       from jsonb_array_elements(p.changes) c
       cross join lateral (values
         (c->>'beforeEffectiveDate'), (c->>'afterEffectiveDate'),
@@ -144,7 +146,7 @@ function proposalRows(sql: ISql, selected: Fragment) {
         (case when c->>'entity'='period' then c#>>'{after,startDate}' end),
         (case when c->>'entity'='period' then c#>>'{before,endDate}' end),
         (case when c->>'entity'='period' then c#>>'{after,endDate}' end)
-      ) d(date)) as "dateBounds"
+      ) d(date)) end as "dateBounds"
     from (${selected}) s join host.proposals p using (id)
     left join host.changes applied_change on applied_change.id = (p.result->>'id')::uuid
     order by p.created_at desc, p.id desc`;

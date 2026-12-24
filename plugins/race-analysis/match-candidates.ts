@@ -10,6 +10,7 @@ import {
   type MatchCandidate,
   type MatchRow,
   type TrackAnalysis,
+  type TrainingEvent,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
 import { canonical, digest } from '../../packages/host/src/crypto';
@@ -337,7 +338,12 @@ async function enrichmentOptions(
   return eligible;
 }
 
-export async function matchCandidates(tx: Transaction, body: unknown, history?: HistoryScope) {
+export async function matchCandidates(
+  tx: Transaction,
+  body: unknown,
+  history?: HistoryScope,
+  prospective?: TrainingEvent[],
+) {
   const { raceIds } = raceSelectionForMatches.parse(body);
   const permitted = history?.raceMatching;
   if (history)
@@ -352,7 +358,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
     today = todayInTimeZone(zone);
   const races = await Promise.all(
     raceIds.map(async (id) => {
-      const race = await findRaceEvent(id, tx);
+      const race = prospective?.find((event) => event.id === id) ?? (await findRaceEvent(id, tx));
       assert(
         race &&
           race.date <= today &&

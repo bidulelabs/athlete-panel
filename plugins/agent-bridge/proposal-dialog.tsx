@@ -1,4 +1,6 @@
 'use client';
+import { ImportDialog } from './import-dialog';
+import './import.css';
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import {
@@ -44,6 +46,7 @@ export type ProposalReceipt = {
   from?: string;
   count: number;
   undoable: boolean;
+  proposalId?: string;
   deletedFiles?: number;
 };
 export function ProposalLoader({
@@ -79,12 +82,19 @@ export function ProposalLoader({
     <Modal
       open
       onClose={onClose}
-      title="Review proposed changes"
+      title={details?.raceImport ? 'Review race import' : 'Review proposed changes'}
       wide
       className="proposal-review-dialog"
       focusHeading
     >
-      {details ? (
+      {details?.raceImport ? (
+        <ImportDialog
+          proposal={details}
+          onClose={onClose}
+          onApplied={onApplied}
+          onReject={onReject}
+        />
+      ) : details ? (
         <ProposalDialog
           proposal={details}
           onClose={onClose}

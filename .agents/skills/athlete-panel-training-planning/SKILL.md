@@ -31,6 +31,16 @@ For “What is left for Saturday?” or “What can I review from last weekend?�
 
 The overview grants no additional access and never supplies a proposal digest. Check `proposals`, then read fresh planning context for a briefing or pacing edit, `race-matches` for a recording link or `race-history` for a result. Use that read's digest. Keep targets, station verification and packing with the owner. The owner reviews the complete proposal and applies or rejects it in Agent workspace.
 
+## Review a season import
+
+For “Create the missing races, match recordings and add official results in one review”, check prior `race-proposals` when shared. Use only a private connection with Race history and the rights for each date and action. Never infer absence from withheld data. Check `past-races`, each complete `race-matches --batch N` window and scoped `race-history`. Keep courses, recorded tracks, watch measurements and official facts separate.
+
+Use `race-import-check --file rows.json` with `raceImportCheck`. Give each row a stable UUID `ref`, evidence, and one existing raceId or create draft with the same draftRef. Include only authorized link and result actions. Verify the owner or published source, runner, edition and variant. Ask before requesting an unknown Garmin track. Exclude guesses, explain alternatives and preserve uncertainty. There are up to 60 rows, 20 requested remote tracks and 10 races per review page. Report oversize input, never silently divide or truncate a requested approval.
+
+After checking `capabilities`, dependencies, warnings and totals, run `race-import --file draft.json` with the exact rows plus the fresh contextDigest, summary and UUID idempotencyKey. Reuse that key only for a byte-equivalent retry. On stale evidence refresh the affected reads, then check again. Use deliberate replaces and retryRejected only under the decision rules below. The owner selects rows and tracks, confirms identities and conflicting facts, previews the exact set and approves or rejects. Never call an owner operation, download provider files or claim that a pending row was saved.
+
+Use `race-import-status --file query.json` with proposalId, then page from nextPage until null. Share only returned decision IDs and owner paths. If status is withheld ask the owner before retrying. Check for skipped, unchanged and unresolved rows. Read new event IDs only after application. Refresh after undo, expiry, rejection or supersession. Use the existing single-purpose commands when this workflow is unavailable.
+
 ## Race proposal status
 
 For “Which results are waiting for approval?”, first check `raceProposalStatus` in the approved connection. Use `pnpm agent race-proposals --file filters.json` with `{"kind":"raceResult","status":"pending"}` or omit the file to check all actions. Pass `nextBefore` back as `before` with the same filters until null. Filter by `raceId`, `draftRef` for a proposed past race, or `proposalId`. This read covers only this connection's currently authorized proposals. A missing permission, hidden row or empty page never rules out other drafts. Never probe for hidden IDs. A connection without this permission can use its own submission receipt or ask the owner to check Agent workspace.

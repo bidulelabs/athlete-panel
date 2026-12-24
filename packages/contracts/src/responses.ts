@@ -152,7 +152,9 @@ export const proposalSummarySchema = z.object({
   dateBounds: z.object({ from: dateSchema.nullable(), to: dateSchema.nullable() }),
 });
 export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
+import { raceImportProjectionSchema } from './race-import';
 export const proposalDetailsSchema = z.object({
+  raceImport: raceImportProjectionSchema.optional(),
   withheldResultLinks: z
     .object({ before: z.literal(true).optional(), after: z.literal(true).optional() })
     .strict()

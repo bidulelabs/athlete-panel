@@ -1,4 +1,11 @@
 import {
+  raceImportInspectSchema,
+  raceImportPreviewSchema,
+  raceImportApplySchema,
+  raceImportProjectionSchema,
+  raceImportSavedSchema,
+} from './race-import';
+import {
   raceSelectionForMatches,
   raceMatchesSchema,
   saveMatchesSchema,
@@ -348,6 +355,15 @@ export const operationContracts = {
     },
     'decision-visibility': operation(decisionVisibilitySchema, ok),
     details: { ...operation(id, proposalDetailsSchema), readOnly: true },
+    'import-inspect': {
+      ...operation(raceImportInspectSchema, raceImportProjectionSchema),
+      readOnly: true,
+    },
+    'import-preview': {
+      ...operation(raceImportPreviewSchema, raceImportProjectionSchema),
+      readOnly: true,
+    },
+    'import-apply': operation(raceImportApplySchema, raceImportSavedSchema),
     'inactive-grants': {
       ...operation(
         agentArchiveInputSchema,

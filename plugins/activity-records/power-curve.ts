@@ -153,14 +153,21 @@ function thinOnce(state: ThinningState): ThinningState {
     recorded: Array.from({ length: buckets }, (_, index) =>
       state.recorded.slice(index * factor, (index + 1) * factor).every(Boolean),
     ),
-    // Distance is cumulative, so a bucket keeps the distance reached at its last sample that
-    // carries one. A bucket of nothing but dropouts stays null rather than borrowing the
-    // position of a sample outside it.
+    // Distance is cumulative, so a placed bucket keeps the distance reached at its last
+    // sample. It counts as placed only where **every** one of its samples was, by the same
+    // rule as `recorded` above and for the same reason: the watts it carries are the average
+    // of the whole window, so a window holding one reading from nowhere would put those watts
+    // on the course at a position they were never held at. Keeping the last known position
+    // instead placed a bucket of [100 m, nowhere] at 100 m and handed both readings, and both
+    // seconds, to whichever section that is.
     distanceMeters:
       distance &&
-      Array.from({ length: buckets }, (_, index) =>
-        lastKnown(distance.slice(index * factor, (index + 1) * factor)),
-      ),
+      Array.from({ length: buckets }, (_, index) => {
+        const window = distance.slice(index * factor, (index + 1) * factor);
+        if (!window.length || window.some((value) => value === null || value === undefined))
+          return null;
+        return window[window.length - 1]!;
+      }),
     heartRateBpm: state.heartRateBpm && thinSeries(state.heartRateBpm, buckets, factor, 0),
     cadenceRpm: state.cadenceRpm && thinSeries(state.cadenceRpm, buckets, factor, 0),
     speedMps: state.speedMps && thinSeries(state.speedMps, buckets, factor, 2),

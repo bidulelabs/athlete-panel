@@ -11,6 +11,7 @@ import {
   raceReviewSchema,
 } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { seedProviders } from '../support/providers';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { setPluginActivation, readRuntimePluginEnabled } from '../../packages/host/src/plugins';
@@ -65,6 +66,7 @@ const coursePoints = [
 ] as const;
 
 let trainerEnabled = false;
+let igpsportEnabled = false;
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
@@ -72,6 +74,11 @@ beforeAll(async () => {
   await migrate();
   trainerEnabled = await readRuntimePluginEnabled('trainer-control');
   await setPluginActivation({ id: 'trainer-control', enabled: true });
+  // The iGPSPORT import is a managed plugin and off in this composition, so its schema is
+  // seeded here rather than inherited from whichever suite happened to run first against the
+  // shared database — which is why the end-to-end case below passed locally and not in CI.
+  igpsportEnabled = await readRuntimePluginEnabled('igpsport');
+  await seedProviders('igpsport');
 });
 beforeEach(async () => {
   const sql = connection();
@@ -86,6 +93,8 @@ beforeEach(async () => {
 });
 afterAll(async () => {
   await setPluginActivation({ id: 'trainer-control', enabled: trainerEnabled });
+  if (!igpsportEnabled)
+    await connection()`update host.plugin_activation set enabled=false,target=false where id='igpsport'`;
   await closeDatabase();
 });
 
@@ -1186,6 +1195,50 @@ describe('the power axis of a race review', () => {
     expect(value.sectionsAligned).toBe(value.sections.length);
     for (const section of value.sections) expect(section.heldWatts).not.toBeNull();
     expect(value.heldLowestWorkCapacityJoules).not.toBeNull();
+  });
+
+  /**
+   * An importer stores whatever the head unit measured, so a ride recorded without a power
+   * meter now leaves a stream row behind: noughts for watts, every sample marked unread. The
+   * comparison reads that store directly, and the row's existence is not a power meter.
+   */
+  it('says a ride recorded without a power meter carries none, stream row or not', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const importPowerless = async (rideId: string, withDistance: boolean) =>
+      transaction((tx) =>
+        importRideFile(tx, {
+          ride: { rideId, title: 'Sortie sans capteur' },
+          bytes: rideFit({
+            points: 5000,
+            power: false,
+            distance: withDistance,
+            altitudeStep: 0.4,
+            startTime: '2027-07-11T05:00:00Z',
+            timeCreated: '2027-07-11T04:59:00Z',
+            localWallTime: '2027-07-11T07:00:00Z',
+          }),
+        }),
+      );
+
+    const placed = await importPowerless('908071', true);
+    await saveReview(placed.activityId);
+    const withGps = await powerReview({ raceId: cyclingRaceId });
+    expect(racePowerReviewSchema.parse(withGps)).toEqual(withGps);
+    expect(withGps.reasons.join(' ')).toContain('no recorded power');
+    expect(withGps.sectionsAligned).toBe(0);
+    expect(withGps.model).toBeNull();
+
+    // The same ride without a distance either: still no power, which is the first thing
+    // missing. Told it carries power and only wants a distance, the owner would go looking
+    // for a course where the power meter is what they never had.
+    const sql = connection();
+    await sql`truncate activity_records.power_streams,igpsport.rides cascade`;
+    const unplaced = await importPowerless('908072', false);
+    await saveReview(unplaced.activityId);
+    const withoutGps = await powerReview({ raceId: cyclingRaceId });
+    expect(withoutGps.reasons.join(' ')).toContain('no recorded power');
+    expect(withoutGps.reasons.join(' ')).not.toContain('no distance');
   });
 
   it('writes nothing: the comparison is read-only', async () => {

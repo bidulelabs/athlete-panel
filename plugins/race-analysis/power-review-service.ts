@@ -82,7 +82,13 @@ export async function powerReview(body: unknown) {
         ),
       );
     const stored = await readPowerStream(tx, activity.id);
-    if (!stored)
+    // A recording is kept for a ride with no power meter at all: an importer stores whatever
+    // the head unit did measure, and the watts are then a column of noughts with every sample
+    // marked unread. Nothing was recorded, so the ride carries no power, and the row's mere
+    // existence must not be read as one — that let a powerless ride with a position reach an
+    // empty comparison with no reason given, and a powerless ride without one be told it
+    // carries power and only wants a distance.
+    if (!stored || !stored.recorded.some((read) => read))
       return racePowerReviewSchema.parse({
         ...empty(
           identity,

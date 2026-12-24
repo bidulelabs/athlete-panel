@@ -209,6 +209,29 @@ describe('power held between two distances', () => {
     expect(heldPowerBetween(normalized, 0, 1000)).toBeNull();
   });
 
+  it('calls a thinned bucket unplaced where any sample in it had no position', () => {
+    const thinned = normalizePowerStream(
+      powerStreamInputSchema.parse(
+        steadyRideStream({
+          activityId: activityIdFor(11),
+          seconds: 13 * 3600,
+          baseWatts: 150,
+          // Starting on an odd second, so the hole opens and closes inside a bucket rather
+          // than on its edge: bucket 1800 holds the second at 3600 m and the one at nowhere.
+          unplacedFromSecond: 3601,
+          unplacedSeconds: 600,
+        }),
+      ),
+    );
+    expect(thinned.sampleSeconds).toBe(2);
+    // The bucket's watts are the average of both samples, one of which was read nowhere, so
+    // the bucket is nowhere too. Kept at the last position it knew, it placed that reading —
+    // and its two seconds — on whichever section 3600 m falls in.
+    expect(thinned.distanceMeters![1800]).toBeNull();
+    expect(thinned.distanceMeters![2100]).toBeNull();
+    expect(thinned.distanceMeters![1799]).toBeTypeOf('number');
+  });
+
   it('keeps a hole in the positions through the thinning of a long recording', () => {
     const thinned = normalizePowerStream(
       powerStreamInputSchema.parse(

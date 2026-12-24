@@ -140,4 +140,4 @@ Privacy: recorded power never leaves the instance and is not included in agent p
 
 [Development and verification guide](../development.md#verification)
 
-Fixtures are generated in TypeScript ([`tests/fixtures/power.ts`](../../tests/fixtures/power.ts)); no `.fit` or `.gpx` file is committed. Release adds two SQL migrations (Activity records 2.16.0, Race analysis 1.37.0) and new pins in `instance/composition.json`; run `pnpm db:migrate` before restarting web and worker together.
+Fixtures are generated in TypeScript ([`tests/fixtures/power.ts`](../../tests/fixtures/power.ts)); no `.fit` or `.gpx` file is committed. Release adds two SQL migrations (Activity records 2.16.0, Race analysis 1.37.0) and new pins in `instance/composition.json`, Apple Health 1.5.0 among them, which now requires the power store it clears a recording from; run `pnpm db:migrate` before restarting web and worker together.

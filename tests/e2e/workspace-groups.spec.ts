@@ -1,4 +1,4 @@
-import { emptyWorkspace } from '@athlete-panel/contracts';
+import { emptyWorkspace, importProviderSchema, type PluginInfo } from '@athlete-panel/contracts';
 import { expect, test, type Page } from '@playwright/test';
 import { isPluginWrite } from '../support/plugin-write';
 import { navigate, primaryNavigation } from './navigation';
@@ -102,6 +102,7 @@ test('single children work on an empty account and disabled routes recover throu
   page,
 }) => {
   const disabled = new Set(['charts', 'race-analysis', 'activity-records']);
+  const omitted = new Set<string>();
   await page.route('**/api/workspace?**', async (route) => {
     const response = await route.fetch();
     const envelope = await response.json();
@@ -110,10 +111,11 @@ test('single children work on an empty account and disabled routes recover throu
       json: {
         ...envelope,
         state: emptyWorkspace(),
-        plugins: envelope.plugins.map((plugin: { id: string; enabled: boolean }) => ({
-          ...plugin,
-          enabled: plugin.enabled && !disabled.has(plugin.id),
-        })),
+        plugins: envelope.plugins
+          .filter((plugin: PluginInfo) => !omitted.has(plugin.id))
+          .map((plugin: PluginInfo) =>
+            disabled.has(plugin.id) ? { ...plugin, enabled: false, desiredEnabled: false } : plugin,
+          ),
       },
     });
   });
@@ -140,11 +142,16 @@ test('single children work on an empty account and disabled routes recover throu
     .click();
   await expect(page.getByRole('heading', { level: 1, name: 'Plugins' })).toBeVisible();
   await expect(page.locator('.workspace-pages')).toHaveCount(0);
-  disabled.add('garmin');
-  disabled.add('apple-health');
+  for (const id of importProviderSchema.options) disabled.add(id);
   await page.getByRole('link', { name: 'Back to Settings' }).click();
   await page.reload();
   await page.getByRole('link', { name: /^Activity sources/ }).click();
+  // Bundled providers stay visible, but Activity history is a required dependency.
+  await expect(page.getByRole('button', { name: /^(Re-enable|Enable) Garmin$/ })).toBeDisabled();
+  await expect(page.getByText('Enable Activity history first.').first()).toBeVisible();
+  // The empty state belongs to a build that omits all import providers.
+  for (const id of importProviderSchema.options) omitted.add(id);
+  await page.reload();
   await expect(
     page.getByText('Enable an activity import plugin in Plugins to add a source.'),
   ).toBeVisible();
@@ -152,6 +159,7 @@ test('single children work on an empty account and disabled routes recover throu
   await page.getByRole('link', { name: /^Plugins/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Plugins' })).toBeVisible();
   disabled.clear();
+  omitted.clear();
   await page.reload();
   await expect(progress).toHaveAttribute('href', '/charts');
   await progress.click();

@@ -32,7 +32,7 @@ Requirement source: [Issue 462](https://github.com/bidulelabs/athlete-panel/issu
 15. A cycling race is never asked for past running efforts: not by the **Course** upload, which it does not show, nor by the method disclosure, which neither asks for efforts nor opens itself because the list is empty, nor by the empty-course guidance, which points at **Pacing** instead. With the upload withheld, that disclosure holds the model rows alone, so a cycling race shows it only once it has a plan to explain rather than opening an empty panel. Where the finish is unknown the **Overview** hint and the **Race day** notice open **Pacing** too. A trail race keeps every one of them as it was.
 16. Saving the setup bumps the course revision and refuses a draft saved against a revision that has moved on. Course and Pacing share that one revision, so a save on either reloads both, and a plan solved against a revision the course has moved past is not shown as a finish time. The Pacing tab itself withholds such a plan's targets, says the course has changed, reports a failed reload and refuses to save until the two agree, because a failed plan reload leaves the previous answer in place.
 
-The weather forecast, from [issue 464](https://github.com/bidulelabs/athlete-panel/issues/464) part 1 and decided in [ADR 064](../decisions/064-race-weather-forecast.md):
+The weather forecast, from [issue 464](https://github.com/bidulelabs/athlete-panel/issues/464) part 1 and decided in [ADR 065](../decisions/065-race-weather-forecast.md):
 
 17. The forecast is **off by default**. A checkbox on the Pacing tab turns it on for that browser only, and the choice is kept in that browser, never in the database.
 18. The sentence beside the checkbox names the host, what the request carries (IP address, user agent, one point of the course rounded to about a kilometre), what it does not carry (no cookie of this application, no name, no date), and the four figures asked for. Nothing is requested while it is off.
@@ -54,7 +54,7 @@ The weather forecast, from [issue 464](https://github.com/bidulelabs/athlete-pan
 
 Assumptions of this implementation, not stated by the requirement source: the 20 kJ work capacity assumed under a seeded critical power, the objective shares (0.68 / 0.78 / 0.88 of fade-adjusted critical power), the climb +6% and flat −4% split, the terrain-to-rolling-resistance mapping, the 7-minute work-capacity recovery constant, the 25% work-capacity reserve, the 55 km/h descent fallback where no descending has been measured, the 2 km of evidence a gradient band needs and the 85th percentile taken as the speed held, the ±2% grade boundaries between flat, climb and descent, and the 2%-an-hour assumed fade. Each is recorded in [ADR 063](../decisions/063-cycling-pacing-model.md) and repeated on screen.
 
-Assumptions of the forecast, also not stated by the requirement source: the single point for the whole course (the middle of the route, rounded to two decimals), the 12-hour staleness window, the two-hour window for matching a section to a forecast hour, the fluid figures above, that a section's wind is projected onto its straight-line bearing from end to end, and that the hour used is the middle of the section rather than its start. Each is recorded in [ADR 064](../decisions/064-race-weather-forecast.md) and said on screen.
+Assumptions of the forecast, also not stated by the requirement source: the single point for the whole course (the middle of the route, rounded to two decimals), the 12-hour staleness window, the two-hour window for matching a section to a forecast hour, the fluid figures above, that a section's wind is projected onto its straight-line bearing from end to end, and that the hour used is the middle of the section rather than its start. Each is recorded in [ADR 065](../decisions/065-race-weather-forecast.md) and said on screen.
 
 ## Acceptance scenarios — required when intended behavior is known
 
@@ -183,7 +183,7 @@ Two limits are the model's rather than the verification's, both raised in review
 - Expected behavior and source: issue 464 asks that a forecast be stored with the provider it came from and the time it was read.
 - Observed behavior and evidence: the server stores what the browser sends, and does not verify it against the provider.
 - Impact: on a single-athlete instance behind an owner session that is the owner's own browser, so the stored reading is as trustworthy as the browser that read it, and no more.
-- Resolution: accepted in [ADR 064](../decisions/064-race-weather-forecast.md), which names a server-side fetch as the alternative that would remove it, at the cost of giving the server outbound access.
+- Resolution: accepted in [ADR 065](../decisions/065-race-weather-forecast.md), which names a server-side fetch as the alternative that would remove it, at the cost of giving the server outbound access.
 
 - Expected behavior and source: issue 464 asks for the weather at the hour of passage of each section.
 - Observed behavior and evidence: the hour of passage comes from the plan computed *without* weather, and one forecast point covers the whole course.

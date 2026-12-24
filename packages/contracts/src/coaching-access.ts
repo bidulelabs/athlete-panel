@@ -114,8 +114,8 @@ export function assistantAccess({
         raceIds: 'all',
         raceResults: { read: true, structured: true, propose: true },
         raceLessons: { propose: true },
-        raceAnalysis: { read: true },
-        raceSensors: { read: true },
+        raceAnalysis: { read: true, intervals: true },
+        raceSensors: { read: true, intervals: true },
       }
     : null,
   planning,
@@ -274,8 +274,8 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.raceResults.structured &&
         raceHistory.raceResults.propose &&
         raceHistory.raceLessons?.propose &&
-        raceHistory.raceAnalysis?.read &&
-        raceHistory.raceSensors?.read;
+        raceHistory.raceAnalysis?.intervals &&
+        raceHistory.raceSensors?.intervals;
   return fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&

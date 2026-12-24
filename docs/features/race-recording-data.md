@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-A race summary can tell you your finishing time. To check whether your watch captured a stop, you need its timer events. This first part of [issue #453](https://github.com/bidulelabs/athlete-panel/issues/453) saves measured data for one confirmed recording and shows what can be analyzed. Synchronized charts, interval comparisons, selection links and lesson evidence are separate follow-ups.
+A race summary can tell you your finishing time. To check whether your watch captured a stop, you need its timer events. [Issue #453](https://github.com/bidulelabs/athlete-panel/issues/453) saves measured data for one confirmed recording. Analysis lets the owner inspect a point, compare sections and review the evidence for a lesson.
 
 ## Intended behavior
 
@@ -19,11 +19,33 @@ Reselecting the same activity without importing a route preserves its separate F
 - Missing readings remain null. Untimed points count toward missing timestamps and may still supply route geometry. A segment boundary, intervening untimed point or interval over 60 seconds starts a break in the measured sequence. Future calculations must exclude unsupported spans. Position dropout also precludes calculating a distance between separated GPS points.
 - Count recorded FIT timer stops paired with restarts, clipped to the sampled interval. A stopped clock and a sample gap can overlap. Do not subtract both. With no timer evidence or an unresolved stop, recorded pause duration is unknown. A gap alone cannot establish that the athlete stopped. The race summary lists completed stops and their combined duration, rounded to the nearest second or shown as less than a second. It omits the pause label when no stop is measured.
 
+### Analysis tab
+
+Open **Analysis** for a past race, or use the recording link in its overview, linked activity details or history. **Recorded** identifies the source. Summary-only and unlinked races explain how to add a timestamped recording. The course and official results remain separate. The tab reads saved data and makes no provider request. The map uses the same optional IGN layers, browser preference and location disclosure as Course.
+
+- Hover, tap or drag on a plot or route. The marker, metric values, chart dots and sample table follow the same recorded point. The slider and arrow keys step through points in their original order, including repeated times and distances. Replay advances by sample order. Switching between distance and elapsed time preserves the selection.
+- **Charts** lists elevation, pace, heart rate, cadence, gradient and vertical speed. Unavailable series stay disabled. Missing readings leave breaks. The table shows seven nearby points and the selected coordinates when present. An indoor file can show readings without a map.
+- Distance accumulates nonnegative device deltas, falling back to distances between adjacent valid fixes within a continuous run. A missing GPS fix breaks the map line. Independent device distance, elevation and sensor readings remain usable. Unsupported distance is omitted and the total is marked partial. Pace in seconds per kilometre, gradient in percent and vertical speed in metres per hour use changes over the preceding 30 seconds or less. Vertical speed only needs elapsed time and altitude. Gradient also requires 10 metres of continuous distance. Breaks and timer stops reset the calculation window. Heart rate, cadence and elevation are unsmoothed. Display units follow the profile.
+- Jump to a pause or gap to switch to elapsed time. Stripes indicate gaps and orange shading indicates recorded pauses. A timer stop and an overlapping sample gap share one pause shortcut. Neither is subtracted from elapsed time.
+
+### Interval calculations
+
+Drag horizontally across a chart, or move the cursor and use **Set start** and **Set end** on the same axis. The slider supports Home, End and arrow keys. The charts and available GPS track highlight the current section. Choose **Compare** to hold section A while choosing B. **Interval link** opens a single section. Opening a stale or invalid link leaves the recording visible with a warning. A link contains a version, race, recording revision, opaque source key and bounds. It grants no access. There is no stored selection.
+
+- Version 1 uses full validated measurements. Plot thinning has no effect on totals. Bounds use elapsed seconds from the first point or cumulative metres. Clip continuous edges by linear fraction. A stationary stretch belongs to the interval starting at its distance, including terminal stops in the last interval. Distance endpoints within a gap or recorded pause are invalid. The owner can select elapsed time instead. The agent receives an `invalid_interval` error.
+- Recorded stops take precedence. Without timer evidence, detect runs of at least ten seconds of unchanged measured distance before clipping to the bounds. Zero time never contributes sensor weight. Exclude unsupported spans and report their seconds separately after removing overlapping timer stops. Report complete moving and stopped time only where known. For a continuous trace, elapsed equals moving plus stopped. A missing fix or missing clock never establishes a stop.
+- Accumulate measured distance and positive and negative altitude differences on continuous edges. Pace uses covered elapsed seconds per kilometre, excluding timer stops and gaps. Time-weight heart rate and cadence by integrating linear edges with readings at both ends. Exclude dropouts. Return coverage rounded to milliseconds. Omit a mean when this coverage is below 30 seconds or there are fewer than three supported edges. Return SI distances in metres, seconds, bpm and recorded cycles per minute. Round statistics to three decimals, then format for display in profile units.
+- The [shared calculator](../../plugins/race-analysis/interval-stats.ts) accepts the same series for the authenticated chart and server-side interval queries. The owner browser receives a relative timeline, including coordinates for the local map. Agent queries return aggregates only.
+
 ### Agent Workspace
 
 For “Did my watch record heart rate for this race?”, use [the recording command](../ai-agents.md#check-a-race-recording). The read requires a private instance with Race analysis, activity history, `raceHistory.read` and `raceHistory.raceAnalysis.read`. The selection and dates must cover the race and the recording. Linked manual workouts also require training history. `raceHistory.raceSensors.read` independently controls whether heart rate and cadence series names, units and counts are returned. Both options follow [Full coaching defaults](../decisions/050-full-coaching-defaults.md). Review the selections, dates and expiry at approval, on the receipt and in Connected agents. Existing grants and narrower presets gain no permissions.
 
 The query accepts one race ID. Its bounded result includes recording revision, source, provenance, status, processing version, timing basis and per-series coverage when available. Sensor fields are omitted without their grant. No samples, coordinates, absolute times, filenames, account keys or credentials are returned. These controls cover the new analysis read. Existing activity summaries and official result permissions retain their original scope.
+
+The [interval command](../ai-agents.md#compare-recorded-intervals) additionally requires `raceAnalysis.intervals`. Optional sensor averages require both `raceSensors.read` and `raceSensors.intervals`. Existing approvals do not acquire either option. Both start enabled for eligible new private Full coaching connections, including profile changes and reset. The server validates the race, dates, grant, recording revision and source key before reading measurements. It accepts one to four intervals, each at least 30 seconds and, for distance requests, at least 100 metres. The response includes relative owner links. Reads cannot store an edit or initiate a download.
+
+A lesson suggestion can attach an `evidence` object containing the exact `stamp` and `interval`. The [existing result workflow](race-results.md) still checks lesson and result proposal access. At most four evidence references from one recording are accepted. Submission, review and application revalidate the evidence. The owner preview shows the interval, units and recording revision. It links to the interval only while Race analysis is enabled. Approval persists the reference on the lesson. Existing planning lesson exports continue to share text only.
 
 The agent may explain available evidence. It cannot request a provider download, enrich a recording, upload a file, change telemetry, save selections, edit the course or change results via this read. Use the existing [reviewed link proposal](race-matching.md#agent-workspace) or [result and lesson workflow](race-results.md) for a separate authorized change. The owner reviews the diff and can reject or explicitly apply it. Stale decisions require a fresh read. History undo rechecks the affected revisions.
 
@@ -40,15 +62,26 @@ The agent may explain available evidence. It cannot request a provider download,
 | Missing grant, expired or revoked token, excluded race or invalid query | Access fails before delivery. No provider request runs. |
 | Sensor opt-out and a long recording | The bounded response omits sensor fields and all raw data. |
 | New profile, reset, narrower preset or existing grant | Full coaching selects both available grants. Explicit opt-outs and existing narrower access remain effective. |
+| Switch axis at a recorded pause | The selected point stays selected. Arrow keys reach the next point at the same distance. |
+| Missing position or sensor reading | No straight line bridges disconnected GPS fixes. Available measurements remain readable. |
+| GPS dropout during a continuous watch recording | The chart and agent keep the full device distance, elevation changes, moving time and sensor coverage. |
+| Disabled Race analysis with a saved proposal | The owner can read the interval and revision without a link to an unavailable page. |
+| Scoped interval comparison with hidden sensors | The response matches the owner calculation and omits sensors. An explicit sensor request is denied. |
+| Recording replaced after a lesson suggestion | The selection link reports stale evidence and the proposal cannot be applied. |
+| New owner chart read with existing agent grant | Only the owner receives chart points. Agent reads still return coverage. |
 
 ## Observed implementation
 
 The [decoder](../../plugins/race-analysis/parse.ts) and [normalizer](../../plugins/race-analysis/recording-data.ts) feed the [Activity Records store](../../plugins/activity-records/race-recordings.ts). The [coverage projection](../../plugins/race-analysis/recording-coverage.ts) reads metadata only. Agent Bridge checks grant liveness before and after the read. The [owner view](../../plugins/race-analysis/match-dialog.tsx) retries failed reads and discards results for a replaced link.
+
+The session-gated `recording-traces` operation uses the same selected link and a [chart projection](../../plugins/race-analysis/trace-projection.ts) with relative time, coordinates and available readings. No raw file, UTC timestamp, sensor stream identifier or original timer message is returned. The [Analysis tab](../../plugins/race-analysis/recording-analysis.tsx) discards stale reads. The [projection tests](../../tests/unit/trace-projection.test.ts) and [interval tests](../../tests/unit/race-intervals.test.ts) cover stationary distance, sensor loss and gaps.
 
 ## Contracts and constraints
 
 See [public schemas](../../packages/contracts/src/race-recording.ts), [generated reference](../reference/contracts.json), [storage decision](../decisions/060-race-recording-data.md) and [upgrade](../development.md#race-recording-upgrade). Files are limited to 10 MiB, 100,000 samples and 100,000 timer events. The FIT decoder limits total messages to 300,000. The separate compressed recording store allows 16 MiB per payload and 512 MiB total. Existing race asset limits apply to the map. Retained versions support undo. Removing a link does not purge the underlying data.
 
 ## Verification and release details
+
+Run `pnpm db:migrate` to refresh the composition and apply Activity Records migration 009 if pending. Rebuild and restart web and worker together, then refresh the standalone agent.
 
 See the [implementation record](../plans/race-recording-data.md), [parser tests](../../tests/unit/race-recording.test.ts), [transaction tests](../../tests/integration/race-matching.test.ts), [permission tests](../../tests/unit/coaching-access.test.ts) and [browser tests](../../tests/e2e/race-matching.spec.ts). Verification uses synthetic files and simulated provider responses.

@@ -122,7 +122,7 @@ export function nextPreparationAction(
   } as const;
 }
 
-function recordingFacts(row: RaceHistoryRow, source: string) {
+export function recordingFacts(row: RaceHistoryRow, source: string) {
   const watch = row.result?.watch;
   return {
     source,

@@ -21,11 +21,11 @@ export const raceHistoryGrantSchema = z
     to: z.iso.date(),
     raceIds: z.union([z.literal('all'), ids]),
     raceAnalysis: z
-      .object({ read: z.literal(true) })
+      .object({ read: z.literal(true), intervals: z.literal(true).optional() })
       .strict()
       .optional(),
     raceSensors: z
-      .object({ read: z.literal(true) })
+      .object({ read: z.literal(true), intervals: z.literal(true).optional() })
       .strict()
       .optional(),
     raceLessons: z
@@ -45,6 +45,10 @@ export const raceHistoryGrantSchema = z
   .refine(
     (v) => !v.raceSensors || !!v.raceAnalysis,
     'Share recording analysis before sensor coverage.',
+  )
+  .refine(
+    (v) => !v.raceSensors?.intervals || !!v.raceAnalysis?.intervals,
+    'Share recording intervals before sensor summaries.',
   )
   .refine(
     (v) => !v.raceResults?.propose || !!v.raceResults.structured,

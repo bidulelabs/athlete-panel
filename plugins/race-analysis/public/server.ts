@@ -97,6 +97,6 @@ export { recordingGpx, decodeRecording, decodeStoredRoute } from '../parse';
 export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
 
 export { simulateRaceResult } from '../agent-results';
-export { readRecordingCoverage } from '../recording-coverage';
+export { readRecordingCoverage, readRaceIntervals } from '../recording-coverage';
 export { readRaceHistory } from '../race-history';
 export { agentMatches, simulateRaceLinks, storeRecordedRoutes } from '../race-links';

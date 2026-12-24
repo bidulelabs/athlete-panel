@@ -274,7 +274,10 @@ function ReviewRow({
 }
 
 export function PastRaceDialog({ start, today, close, changed }: Props) {
-  const { request, refresh, data } = useWorkspace();
+  const { request, refresh, data, envelope } = useWorkspace();
+  const unavailable =
+    !!start.correction &&
+    !envelope.plugins.some((plugin) => plugin.id === 'agent-bridge' && plugin.enabled);
   const [rows, setRows] = useState<ImportRow[]>(() => [inputRow()]);
   const [mode, setMode] = useState<'manual' | 'paste' | 'preview' | 'loading'>(
     start.activity || start.correction ? 'loading' : 'manual',
@@ -326,14 +329,14 @@ export function PastRaceDialog({ start, today, close, changed }: Props) {
       }
       if (active) setMode('manual');
     }
-    if (start.activity || start.correction)
+    if (!unavailable && (start.activity || start.correction))
       void load().catch((e) => {
         if (active) setError(errorText(e));
       });
     return () => {
       active = false;
     };
-  }, [start, request, attempt]);
+  }, [start, request, attempt, unavailable]);
   useEffect(() => {
     top.current?.focus();
   }, [mode, editing]);
@@ -416,14 +419,19 @@ export function PastRaceDialog({ start, today, close, changed }: Props) {
             : mode === 'paste'
               ? 'Paste results'
               : mode === 'loading'
-                ? 'Checking source…'
+                ? unavailable
+                  ? 'Correction unavailable'
+                  : 'Checking source…'
                 : 'Race details'}
         </h3>
         <p className="form-footnote">
           Race dates and start times · {data.profile?.timezone ?? 'UTC'}
           {mode === 'preview' && ' · Race links open in a new tab to keep your list here.'}
         </p>
-        {error && (
+        {unavailable && mode === 'loading' && (
+          <p role="alert">Enable Agent Workspace to open this correction.</p>
+        )}
+        {error && !unavailable && (
           <div role="alert">
             {error}{' '}
             <Button
@@ -521,7 +529,19 @@ export function PastRaceDialog({ start, today, close, changed }: Props) {
                   setNotice('');
                 }}
                 choose={(activityId) => void perform(() => update(i, { ...r.fields, activityId }))}
-                skip={() => setRows(replace(i, { ...r, key: crypto.randomUUID(), skipped: true }))}
+                skip={() =>
+                  void perform(async () => {
+                    // A skipped row may be the only cause of an ambiguity or repeat.
+                    // Clear all confirmations even if the new preview fails.
+                    const next = replace(i, { ...r, skipped: true }).map((row) => ({
+                      ...row,
+                      preview: undefined,
+                      key: crypto.randomUUID(),
+                    }));
+                    setRows(next);
+                    await preview(next);
+                  })
+                }
                 undo={() =>
                   void perform(async () => {
                     await request('training', 'undo', {

@@ -22,6 +22,7 @@ import {
   savePastRace,
   sourceActivity,
 } from '../../plugins/race-analysis/past-races';
+import { evaluateProposal } from '../../plugins/agent-bridge/proposal-review';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { mutate, undoChange } from '../../plugins/training/service';
 import { syntheticDay } from '../fixtures/historical';
@@ -39,7 +40,7 @@ const draft = (fields: Partial<PastRaceDraft> = {}): PastRaceDraft => ({
 });
 const owner = async (...rows: PastRaceDraft[]) =>
   readSnapshot((tx) => inspectPastRaces(tx, { rows }));
-const grant = (create = true, recordings = true, ids: 'all' | string[] = 'all') =>
+const grant = (create = true, recordings = true, ids: 'all' | string[] = 'all', results = false) =>
   createGrant({
     version: 2,
     label: 'Synthetic past race import',
@@ -51,6 +52,7 @@ const grant = (create = true, recordings = true, ids: 'all' | string[] = 'all') 
       raceHistory: {
         ...period,
         raceIds: ids,
+        ...(results && { raceResults: { read: true } }),
         read: true,
         ...(create && { managePastRaces: { from: '2024-05-01', to: period.to } }),
       },
@@ -224,9 +226,18 @@ it('checks history, creation, activities, clipped dates, ID-only grants, read-on
       submitProposal(allowed.token, await agentDraft(allowed.token, d)),
     ).rejects.toMatchObject({ code: 'forbidden' });
   const selected = await event('Visible', '2024-07-15');
-  const hidden = await event('Hidden original');
   const limited = await grant(false, true, [selected.changes[0]!.id]);
-  const privateRow = await pastRacesForToken(limited.token, { rows: [draft()] });
+  const probes = [draft(), draft({ title: 'Visible', date: '2024-07-15' })];
+  const preview = async () => (await api(limited.token, probes)).json();
+  const baseline = await preview();
+  const hidden = await event('Hidden original');
+  await event('Unshared same day', '2024-07-15');
+  const privateRow = await preview();
+  expect(privateRow).toEqual(baseline);
+  expect(privateRow.rows[1]).toMatchObject({
+    disposition: 'existing',
+    existing: [{ title: 'Visible' }],
+  });
   expect(privateRow.rows[0]?.disposition).toBe('blocked');
   expect(JSON.stringify(privateRow)).not.toContain(hidden.changes[0]!.id);
   expect(JSON.stringify(privateRow)).not.toContain('Hidden original');
@@ -250,23 +261,110 @@ it('keeps unsourced editions distinct in a list and after saving while deduplica
   expect(result.rows[0]?.existing[0]?.date).toBe('2024-07-16');
   expect((await loadWorkspace()).events).toHaveLength(4);
 });
-it('blocks a hidden duplicate by stable identity without exposing the name, date or recording', async () => {
+it('excludes withheld edition fields from matching decisions and reasons before classification', async () => {
+  const existing = await event('Trail Étoile');
+  const id = existing.changes[0]!.id;
+  const limited = await grant();
+  const full = await grant(true, true, 'all', true);
+  const values = draft({ distanceMeters: 10000, variant: 'Loop' });
+  const preview = async (token: string) => (await api(token, [values])).json();
+  const baseline = await preview(limited.token);
+  expect(baseline.rows[0].disposition).toBe('ambiguous');
+  for (const [revision, variant, distanceMeters] of [
+    [1, 'Loop', 10000],
+    [2, 'Ridge', 24000],
+  ] as const) {
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          action: 'event.update',
+          id,
+          expectedRevision: revision,
+          values: { raceEdition: { series: 'Series', variant, distanceMeters } },
+        },
+      ],
+    });
+    expect(await preview(limited.token)).toEqual(baseline);
+    expect((await preview(full.token)).rows[0].disposition).toBe(
+      revision === 1 ? 'existing' : 'ambiguous',
+    );
+    await expect(
+      submitProposal(limited.token, await agentDraft(limited.token, values)),
+    ).rejects.toMatchObject({ code: 'uncertain_race' });
+  }
+});
+it('keeps hidden source evidence out of preview, preflight, submission and agent status, while blocking owner Apply', async () => {
   const previous = draft({
     title: 'Not disclosed',
     date: '2023-02-25',
     sourceUrl: 'https://example.test/results',
     editionId: 'TR-7',
   });
-  const saved = await savePastRace(await ownerDraft(previous));
   const { token } = await grant();
   const values = draft({ sourceUrl: 'https://example.test/results/season-24', editionId: 'tr 7' });
-  const row = (await pastRacesForToken(token, { rows: [values] })).rows[0]!;
-  expect(row).toMatchObject({ disposition: 'blocked', existing: [], recordings: null });
-  for (const value of [previous.title, previous.date, saved.raceId])
-    expect(JSON.stringify(row)).not.toContain(value);
-  await expect(submitProposal(token, await agentDraft(token, values))).rejects.toMatchObject({
-    code: 'uncertain_race',
+  const preview = async () => (await api(token, [values])).json();
+  const original = await preview();
+  expect(original.rows[0]).toMatchObject({
+    disposition: 'new',
+    existing: [],
+    contextDigest: expect.any(String),
   });
+  const input = await agentDraft(token, values);
+  const previewGuard = async () => (await preflightProposal(token, input)).status;
+  expect(await previewGuard()).toBe('checked');
+  const { id, digest } = await submitProposal(token, input);
+  const status = () =>
+    readSnapshot(
+      async (tx) => (await evaluateProposal(tx, { id, digest }, undefined, true)).review,
+    );
+  const before = await status();
+  expect(before.applicability).toBe('ready');
+  const { currentContextDigest } = await reviewProposal({ id, digest });
+  const saved = await savePastRace(await ownerDraft(previous));
+  expect(await preview()).toEqual(original);
+  expect(await status()).toEqual(before);
+  expect(await previewGuard()).toBe('checked');
+  const review = await reviewProposal({ id, digest });
+  expect(review.conflicts).toMatchObject([{ code: 'uncertain_race' }]);
+  await expect(
+    applyProposal({
+      id,
+      digest,
+      ...key(),
+      confirmedPastRace: true,
+      reviewedContextDigest: currentContextDigest,
+    }),
+  ).rejects.toMatchObject({ code: 'uncertain_race' });
+  await rejectProposal({ id });
+  expect(await submitProposal(token, { ...input, ...key() })).toMatchObject({ status: 'pending' });
+  // A normal date/title edit moves this race into scope. Private source identity
+  // is still withheld even for a connection that can now see the race itself.
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'event.update',
+        id: saved.raceId,
+        expectedRevision: 1,
+        values: { date: '2024-05-30', title: 'Visible now' },
+      },
+    ],
+  });
+  expect(await preview()).toEqual(original);
+  const exposed = draft({
+    date: '2024-05-30',
+    title: 'Visible now',
+    sourceUrl: values.sourceUrl,
+    editionId: values.editionId,
+  });
+  const row = await api(token, [exposed]);
+  expect((await row.json()).rows[0].existing).toEqual([
+    expect.objectContaining({
+      id: saved.raceId,
+      reason: 'Same date, name and type with no conflicting variant',
+    }),
+  ]);
   expect((await loadWorkspace()).events).toHaveLength(1);
 });
 it('refuses expired access between exact review and apply', async () => {

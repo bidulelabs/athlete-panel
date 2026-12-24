@@ -106,7 +106,7 @@ export function pastRaceRange(range: Range, today: string): Range | undefined {
 // A read range edit never expands or re-enables a creation permission.
 export function intersectPastRaceRange(current: Range | undefined, history: Range, today: string) {
   const bounds = pastRaceRange(history, today);
-  if (!bounds || !current) return;
+  if (!bounds || !current?.from || !current.to || current.from > current.to) return;
   const from = current.from > bounds.from ? current.from : bounds.from;
   const to = current.to < bounds.to ? current.to : bounds.to;
   return from <= to ? { from, to } : undefined;

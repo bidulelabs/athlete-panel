@@ -91,7 +91,7 @@ export async function sourceActivity(tx: Transaction, id: string) {
   return result;
 }
 type Evidence = Awaited<ReturnType<typeof raceImportIdentities>>;
-function selectMatches(d: PastRaceDraft, facts: Evidence, allowed?: 'all' | string[]) {
+function selectMatches(d: PastRaceDraft, facts: Evidence) {
   const matches = facts.flatMap(({ event: e, activity }) => {
     if (e.raceType === 'cycling') return [];
     const match = compareRace(d, e, activity);
@@ -104,7 +104,6 @@ function selectMatches(d: PastRaceDraft, facts: Evidence, allowed?: 'all' | stri
         title: e.title,
         date: e.date,
         raceType: e.raceType ?? 'trail',
-        selected: !allowed || allowed === 'all' || allowed.includes(e.id),
       },
     ];
   });
@@ -151,12 +150,13 @@ function inspectRow(
     )
   )
     return blocked(d, missing);
-  const matches = selectMatches(
-    d,
-    facts,
-    agent ? historicalScope(agent.access)?.raceHistory?.raceIds : undefined,
-  );
-  if (matches.some((m) => !m.selected || !inside(m.date, access.races)))
+  const matches = selectMatches(d, facts);
+  if (!matches.length && access.selection === 'selected')
+    return blocked(
+      d,
+      'No match among the selected races. This selection cannot establish completeness or authorize creation.',
+    );
+  if (matches.some((m) => !inside(m.date, access.races)))
     return blocked(
       d,
       'Unable to verify this identity within the shared selection. Ask the owner to check it.',
@@ -229,12 +229,23 @@ export async function inspectPastRaces(tx: Transaction, body: unknown, agent?: A
       inside(a.localDate, access.activities) &&
       inside(formatDateInTimeZone(new Date(a.startedAt), timezone), access.activities),
   );
-  // A private duplicate can block a new identity, but never appears in an agent projection.
-  const facts = await raceImportIdentities(
-    tx,
-    rows.map((r) => r.date).filter((date) => inside(date, access.races)),
-    eligible.map((a) => a.id),
-  );
+  const history = agent && historicalScope(agent.access)?.raceHistory;
+  // Do not consult hidden events or import evidence in an agent read. Even a
+  // changed disposition, reason or missing digest would disclose the match.
+  const facts = access.races
+    ? await raceImportIdentities(
+        tx,
+        rows.map((r) => r.date).filter((date) => inside(date, access.races)),
+        eligible.map((a) => a.id),
+        agent
+          ? {
+              ...access.races,
+              raceIds: history?.raceIds ?? [],
+              editions: !!history?.raceResults?.read,
+            }
+          : 'owner',
+      )
+    : [];
   const checked = rows.map((d, i) => {
     const row = inspectRow(d, access, timezone, facts, eligible, agent);
     if (row.disposition === 'blocked' || row.disposition === 'existing') return row;
@@ -254,7 +265,7 @@ export async function simulatePastRace(
   tx: Transaction,
   values: PastRaceDraft,
   expected: string,
-  agent?: Agent,
+  agent?: Agent & { ownerReview?: boolean },
   prior: EntityChange[] = [],
   distinct = false,
 ) {
@@ -286,6 +297,22 @@ export async function simulatePastRace(
     'Refresh past-races and review the current sources and possible duplicates.',
     409,
   );
+  // Owner review and Apply alone can reject on private evidence. An assistant
+  // cannot probe the guard via preview, preflight, submission or status.
+  if (agent?.ownerReview) {
+    const privateFacts = await raceImportIdentities(
+      tx,
+      [values.date],
+      values.activityId ? [values.activityId] : [],
+      'owner',
+    );
+    assert(
+      !selectMatches(values, privateFacts).length,
+      'uncertain_race',
+      'A possible duplicate needs your review. Check Race history before creating a separate race.',
+      409,
+    );
+  }
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   return {
     ...createPastRace(state, values, prior[0]?.id),

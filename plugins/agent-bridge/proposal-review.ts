@@ -133,11 +133,13 @@ export async function evaluateProposal(
   tx: Transaction,
   input: { id: string; digest: string },
   owner?: OperationContext,
+  // Agent status and duplicate checks may use only the shared projection.
+  agentReadOnly = false,
 ) {
   const [proposal] = await tx<
     ProposalRow[]
   >`select p.id,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.expires_at <= clock_timestamp() as "grantExpired",g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id}
-    ${visibleGrant(tx, tx`p.grant_id`, owner?.demoSessionHash)} for update`;
+    ${visibleGrant(tx, tx`p.grant_id`, owner?.demoSessionHash)} ${agentReadOnly ? tx`` : tx`for update`}`;
   assert(proposal, 'proposal_unavailable', 'This proposal is missing.', 404);
   assert(
     proposal.digest === input.digest,
@@ -210,7 +212,7 @@ export async function evaluateProposal(
         tx,
         pastRaces[0]!.values,
         context.digest,
-        { access, grantId: proposal.grant_id },
+        { access, grantId: proposal.grant_id, ownerReview: !agentReadOnly },
         changes,
       );
       assert(
@@ -223,7 +225,13 @@ export async function evaluateProposal(
         canonical({ proposal: proposal.digest, changes, source: context.digest }),
       );
       review.pastRaceEvidence = checked.evidence;
-      return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
+      return {
+        proposal,
+        result: agentReadOnly ? undefined : checked,
+        review,
+        workoutCopies,
+        workoutFiles: undefined,
+      };
     } catch (error) {
       if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
       return blocked('conflict', error.code, error.message, error.status);

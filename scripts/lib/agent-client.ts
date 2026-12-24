@@ -327,7 +327,7 @@ async function connect(
         );
       if (historicalScope(status.grant)?.raceHistory)
         console.log(
-          'Use past-races --file <rows.json> for source checks and authorized date windows. Submit pastRace.create only for a new row with a current contextDigest and Manage past races.',
+          'Use past-races --file <rows.json> for source checks and authorized date windows. Submit pastRace.create only for a new row with a current contextDigest and Manage past races. Owner review checks for additional private duplicates.',
         );
       if (historicalScope(status.grant)?.raceHistory?.raceResults?.propose)
         console.log(

@@ -257,6 +257,9 @@ it('never expands a narrower creation window when race-history dates change', ()
   const wide = { from: '2025-06-01', to: '2025-12-31' };
   const end = '2025-12-31';
   expect(intersectPastRaceRange(limited, wide, end)).toEqual(limited);
+  expect(intersectPastRaceRange({ ...limited, from: '' }, wide, end)).toBeUndefined();
+  expect(intersectPastRaceRange({ ...limited, to: '' }, wide, end)).toBeUndefined();
+  expect(intersectPastRaceRange({ ...limited, from: '2025-08-16' }, wide, end)).toBeUndefined();
   expect(intersectPastRaceRange(limited, { ...wide, from: '2025-08-10' }, end)).toEqual({
     ...limited,
     from: '2025-08-10',

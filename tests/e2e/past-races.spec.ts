@@ -135,6 +135,35 @@ for (const theme of ['light', 'dark']) {
     },
   );
 }
+test('skipping releases repeated and same-day rows, including after a retry', async ({ page }) => {
+  await signIn(page, 'light');
+  const day = (await unusedDays())();
+  await page.goto('/races?history=1');
+  await btn(page, 'Add past race').click();
+  const dialog = page.getByRole('dialog', { name: 'Add past race' });
+  await dialog.getByRole('button', { name: 'Paste a list' }).click();
+  await dialog
+    .getByLabel('Results table', { exact: false })
+    .fill(['Hill', 'Hill', 'Valley'].map((name) => day + ',' + name + ',road').join('\n'));
+  await btn(page, 'Preview entries').click();
+  const states = dialog.locator('article header strong');
+  const rows = dialog.locator('article');
+  await expect(states).toHaveText(['Check identity', 'Blocked', 'Check identity']);
+  await rows.last().getByRole('checkbox').check();
+  await rows.last().getByRole('button', { name: 'Review creation' }).click();
+  await page.route('**/api/plugins/race-analysis/past-races', (r) => r.abort(), { times: 1 });
+  await rows.first().getByRole('button', { name: 'Skip' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(states).toHaveText(['Skipped', 'Needs review', 'Needs review']);
+  await expect(btn(page, 'Confirm creation')).toHaveCount(0);
+  await btn(page, 'Retry preview').click();
+  await expect(states).toHaveText(['Skipped', 'Check identity', 'Check identity']);
+  await expect(rows.last().getByRole('checkbox')).not.toBeChecked();
+  await rows.last().getByRole('button', { name: 'Skip' }).click();
+  await expect(states).toHaveText(['Skipped', 'New race', 'Skipped']);
+  await expect(btn(page, 'Review creation')).toBeEnabled();
+});
+
 for (const allow of [false, true]) {
   test(
     allow
@@ -176,9 +205,28 @@ for (const allow of [false, true]) {
         await manage.uncheck();
         if (allow) {
           await manage.check();
-          await page
-            .getByLabel('First date for new past races', { exact: true })
-            .fill('2010-01-01');
+          const first = page.getByLabel('First date for new past races', { exact: true });
+          const last = page.getByLabel('Last date for new past races', { exact: true });
+          const scope = page.locator('input[name="scope"]');
+          for (const field of [first, last]) {
+            const previous = await field.inputValue();
+            await field.fill('');
+            await expect(field).toHaveValue('');
+            await expect(manage).toBeChecked();
+            expect(
+              JSON.parse(await scope.inputValue()).history.raceHistory.managePastRaces,
+            ).toBeUndefined();
+            await field.fill(previous);
+          }
+          await last.fill('2011-01-01');
+          await first.fill('2012-01-01');
+          await expect(manage).toBeChecked();
+          await expect(first).toHaveValue('2012-01-01');
+          await expect(last).toHaveValue('2011-01-01');
+          expect(
+            JSON.parse(await scope.inputValue()).history.raceHistory.managePastRaces,
+          ).toBeUndefined();
+          await first.fill('2010-01-01');
           await page.getByLabel('First race date', { exact: true }).fill('2008-01-01');
           await expect(
             page.getByLabel('First date for new past races', { exact: true }),
@@ -225,6 +273,25 @@ for (const allow of [false, true]) {
             .before,
         ).toBeNull();
         const rejected = JSON.parse(await agent.success('propose', '--file', 'draft.json'));
+        let disabled = 'race-analysis';
+        const workspace = '**/api/workspace?*';
+        await page.route(workspace, async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          body.plugins = body.plugins.map((p: { id: string }) =>
+            p.id === disabled ? { ...p, enabled: false } : p,
+          );
+          await route.fulfill({ response, json: body });
+        });
+        const unavailable = async () => {
+          await page.goto(rejected.ownerPath);
+          await expect(page.getByText('Enable Race analysis to correct this entry.')).toBeVisible();
+          await expect(page.getByText('Correct a field', { exact: true })).toHaveCount(0);
+          await expect(btn(page, 'Reject and correct')).toHaveCount(0);
+          await expect(page.getByRole('link', { name: 'Correct and review' })).toHaveCount(0);
+        };
+        await unavailable();
+        disabled = '';
         await page.goto(rejected.ownerPath);
         await page.getByText('Correct a field', { exact: true }).click();
         await btn(page, 'Reject and correct').click();
@@ -238,6 +305,19 @@ for (const allow of [false, true]) {
           'New race',
         );
         await btn(page, 'Done').click();
+        disabled = 'race-analysis';
+        await unavailable();
+        disabled = 'agent-bridge';
+        let lookups = 0;
+        page.on('request', (req) => {
+          if (req.url().endsWith('/agent-bridge/details')) lookups++;
+        });
+        await page.goto('/races?history=1&correctPastRace=' + rejected.id);
+        await expect(
+          page.getByText('Enable Agent Workspace to open this correction.'),
+        ).toBeVisible();
+        expect(lookups).toBe(0);
+        await page.unroute(workspace);
         expect((await read()).rows[0].disposition).toBe('new');
         await writeFile(
           join(agent.home, 'draft.json'),

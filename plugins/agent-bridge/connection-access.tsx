@@ -225,6 +225,8 @@ export function ConnectionAccess({
   });
   const historyRead = scope.history?.raceHistory;
   const creationPeriod = historyRead && pastRaceRange(historyRead, today);
+  // Keep the draft editable when an empty or reversed interval has no grant.
+  const creationInput = customHistory?.managePastRaces ?? historyRead?.managePastRaces;
   function adjustHistory(range: Pick<RaceHistoryGrant, 'from' | 'to'>) {
     if (!historyRead) return;
     const { managePastRaces, ...read } = historyRead;
@@ -486,7 +488,7 @@ export function ConnectionAccess({
                         <label className="checkbox-row">
                           <Checkbox
                             name="managePastRaces"
-                            checked={!!historyRead.managePastRaces}
+                            checked={!!creationInput}
                             onCheckedChange={(v) =>
                               setHistoryRead({
                                 ...historyRead,
@@ -500,21 +502,24 @@ export function ConnectionAccess({
                           Propose missing race entries only. Each needs your approval. No workouts,
                           links, downloads or results.
                         </p>
-                        {historyRead.managePastRaces && (
+                        {creationInput && (
                           <>
+                            {!historyRead.managePastRaces && (
+                              <ErrorMessage error="Choose both dates, with the first on or before the last, inside the shared past dates." />
+                            )}
                             <label>
                               First date for new past races
                               <Input
                                 type="date"
                                 min={creationPeriod.from}
-                                max={historyRead.managePastRaces.to}
+                                max={creationInput.to}
                                 required
-                                value={historyRead.managePastRaces.from}
+                                value={creationInput.from}
                                 onChange={(e) =>
                                   setHistoryRead({
                                     ...historyRead,
                                     managePastRaces: {
-                                      ...historyRead.managePastRaces!,
+                                      ...creationInput,
                                       from: e.target.value,
                                     },
                                   })
@@ -525,15 +530,15 @@ export function ConnectionAccess({
                               Last date for new past races
                               <Input
                                 type="date"
-                                min={historyRead.managePastRaces.from}
+                                min={creationInput.from}
                                 max={creationPeriod.to}
                                 required
-                                value={historyRead.managePastRaces.to}
+                                value={creationInput.to}
                                 onChange={(e) =>
                                   setHistoryRead({
                                     ...historyRead,
                                     managePastRaces: {
-                                      ...historyRead.managePastRaces!,
+                                      ...creationInput,
                                       to: e.target.value,
                                     },
                                   })

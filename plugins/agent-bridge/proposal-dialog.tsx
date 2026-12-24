@@ -142,6 +142,9 @@ export function ProposalDialog({
   const eventChange = proposal.changes.find((c) => c.entity === 'event');
   const raceEvent = eventChange?.before ? null : eventChange?.after;
   const past = raceEvent?.pastRace;
+  const raceAnalysisEnabled = envelope.plugins.some(
+    (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
+  );
   const resultDiff = raceResult?.after && raceResultDiff(raceResult.before, raceResult.after);
   const lessonLabel = resultDiff?.lessonsOnly
     ? resultDiff.lessons.length === 1
@@ -484,7 +487,10 @@ export function ProposalDialog({
                 Creates only this event and its source details. No change to workouts, links, tracks
                 or results.
               </p>
-              {pending && !proposal.demoSample && !decided && !expired && (
+              {!raceAnalysisEnabled && (pending || proposal.status === 'rejected') && (
+                <p>Enable Race analysis to correct this entry.</p>
+              )}
+              {raceAnalysisEnabled && pending && !proposal.demoSample && !decided && !expired && (
                 <details>
                   <summary>Correct a field</summary>
                   <p>
@@ -512,16 +518,14 @@ export function ProposalDialog({
                   </Button>
                 </details>
               )}
-              {proposal.status === 'rejected' && (
+              {raceAnalysisEnabled && proposal.status === 'rejected' && (
                 <a href={'/races?history=1&correctPastRace=' + proposal.id}>Correct and review</a>
               )}
             </section>
           )}
           {raceResult?.after ? (
             <ProposalRaceResult
-              raceAnalysisEnabled={envelope.plugins.some(
-                (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
-              )}
+              raceAnalysisEnabled={raceAnalysisEnabled}
               before={raceResult.before}
               after={raceResult.after}
               title={data.events.find((e) => e.id === raceResult.after?.eventId)?.title ?? 'Race'}

@@ -214,7 +214,7 @@ Use `pnpm agent race-history --file filters.json` in a checkout or `node athlete
 
 ## Add missing past races
 
-Ask “Which races from my shared seasons are missing? Show the evidence and draft only the new entries.” Share race history for those dates, include activities if useful and choose **Manage past races** with explicit dates for proposals. Use **all races** in that period. Selecting individual IDs allows no creation. A connection can read without proposing. Today and future dates belong in Calendar.
+Ask “Which races from my shared seasons are missing? Show the evidence and draft only the new entries.” Share race history for those dates, include activities if useful and choose **Manage past races** with explicit dates for proposals. Use **all races** in that period. Selecting individual IDs allows no creation. Even a new match is provisional. The assistant checks only shared evidence, and your review can catch a duplicate from a private source. A connection can read without proposing. Today and future dates belong in Calendar.
 
 Run `pnpm agent past-races --file rows.json` or `node athlete-panel.mjs --url ORIGIN past-races --file rows.json` with up to 25 entries. For example, `{"rows":[{"draftRef":"8aa4727b-8214-43b4-9c46-06d3e2aa26b5","date":"2024-06-08","title":"River Trail","raceType":"trail","distanceMeters":21100}]}`. Preserve the UUID, use local dates and leave unknown fields out. Check windows and matching reasons. A null window means no access.
 

@@ -78,6 +78,7 @@ import {
 } from './race-analysis';
 import { cyclingPacingSchema, cyclingPacingSettingsSchema } from './cycling-pacing';
 import { raceWeatherOverviewSchema, raceWeatherSaveSchema } from './race-weather';
+import { racePowerReviewRequestSchema, racePowerReviewSchema } from './race-power-review';
 import {
   mutationResponseSchema,
   savedCommandsResponseSchema,
@@ -425,6 +426,10 @@ export const operationContracts = {
     'race-weather': operation(raceWeatherSaveSchema, raceMutationResultSchema),
     'weather-overview': {
       ...operation(raceSelectionSchema, raceWeatherOverviewSchema),
+      readOnly: true,
+    },
+    'power-review': {
+      ...operation(racePowerReviewRequestSchema, racePowerReviewSchema),
       readOnly: true,
     },
   },

@@ -90,6 +90,31 @@ describe('mean-maximal power', () => {
     expect(at(curve.meanMax, 3600)).toBe(120);
   });
 
+  it('calls a thinned bucket a gap unless every sample in it was read', () => {
+    // Past the thinning threshold the stored watts are the average of a zero-filled window,
+    // which is what the mean-maximal derivation wants. A reader of single samples must not
+    // take a window that is part gap for a reading: 400 W beside nothing averages to a
+    // measured 200 W, and a comparison would read that as recovery the rider never had.
+    const stream = steadyRideStream({
+      activityId: activityIdFor(9),
+      seconds: maxPowerSamples + 1000,
+      baseWatts: 400,
+      withDistance: true,
+      unrecordedFromSecond: 10,
+      unrecordedSeconds: 1,
+    });
+    const normalized = normalizePowerStream(stream);
+    expect(normalized.sampleSeconds).toBe(2);
+    const bucket = Math.floor(10 / normalized.sampleSeconds);
+    expect(normalized.watts[bucket]).toBeLessThan(400);
+    expect(normalized.recorded[bucket]).toBe(false);
+    // The ground either side of it was read in full, and still reads as a reading.
+    expect(normalized.recorded[bucket - 1]).toBe(true);
+    expect(normalized.recorded[bucket + 1]).toBe(true);
+    // The curve is unaffected: it reads the zero-filled watts, as it always has.
+    expect(at(derivePowerCurve(stream).meanMax, 3600)).toBe(400);
+  });
+
   it('lets a thirteen-hour recording through the door it is thinned behind', () => {
     // The cap belongs on the stored row, not on what an importer hands in. Enforcing
     // `maxPowerSamples` at the door turned away the very recordings the thinning exists for,

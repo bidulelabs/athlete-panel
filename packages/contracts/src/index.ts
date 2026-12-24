@@ -30,3 +30,4 @@ export * from './race-recording';
 export * from './race-intervals';
 export * from './race-splits';
 export * from './race-weather';
+export * from './race-power-review';

@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.18.0",
+    "version": "2.19.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.18.0",
+      "version": "2.19.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -152,7 +152,8 @@ export const registry = [
         "migrations/007-trainer.sql",
         "migrations/008-automatic-ride-links.sql",
         "migrations/009-race-recordings.sql",
-        "migrations/010-power.sql"
+        "migrations/010-power.sql",
+        "migrations/011-power-gaps.sql"
       ],
       "services": [],
       "jobs": [],
@@ -442,15 +443,15 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.40.0",
+    "version": "1.41.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.40.0",
+      "version": "1.41.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.18.0",
+        "activity-records": "^2.19.0",
         "athlete": "^1.6.0",
         "training": "^2.49.0"
       },
@@ -486,7 +487,8 @@ export const registry = [
         "migrations/001-initial.sql",
         "migrations/002-section-ends.sql",
         "migrations/003-cycling-pacing.sql",
-        "migrations/004-race-weather.sql"
+        "migrations/004-race-weather.sql",
+        "migrations/005-review-pacing.sql"
       ],
       "services": [],
       "jobs": [],
@@ -881,6 +883,11 @@ export const migrationPlan = [
     "checksum": "00cf88e6665713cc72390bf62157719a3486615e0a3ed136cf0dfa3c8d994053"
   },
   {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/011-power-gaps.sql",
+    "checksum": "0a2990e1cdacf8cb72a2fee07c0ec813ba9317d75d4496e29657ecc757d293f4"
+  },
+  {
     "id": "garmin",
     "file": "plugins/garmin/migrations/001-initial.sql",
     "checksum": "763ac518e1e5e9d46a86334c8b2dc434ee859429661e4a2cca61435bbf5f2630"
@@ -956,6 +963,11 @@ export const migrationPlan = [
     "checksum": "04490257ac86e03ba48cc6945aba104342759f1fd87cbaa1d43695b8d9a38374"
   },
   {
+    "id": "race-analysis",
+    "file": "plugins/race-analysis/migrations/005-review-pacing.sql",
+    "checksum": "0e3c447e82e962546db75497a24f326b546a2a6db458035fd8265e05496bfd14"
+  },
+  {
     "id": "agent-bridge",
     "file": "plugins/agent-bridge/migrations/001-connections.sql",
     "checksum": "dc5d49656781e0c2e0677b770bc6c6d11a2cc1db5515d9d05ad0ea3318cbdcca"
@@ -996,4 +1008,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="12061bb12d18e909d6ab7c090c59307c1c55e3923c7e937ec3681abfcd92b9ce";
+export const schemaSignature="871cc1c56b037714a59cc42520e705df6fa9385d36293484d362547ddafc2935";

@@ -32,6 +32,8 @@ import { WatchSummary, watchDifferenceText } from './result-fields';
 import { withAnalysisReload } from './use-analysis';
 import { RaceLessons } from './race-review-lessons';
 import { ReviewComparisonView } from './race-review-comparison-view';
+import { PowerReviewView } from './power-review-view';
+import { isCyclingRace } from './race-tabs';
 import { reviewComparison } from './race-review-comparison';
 import {
   freezePlan,
@@ -448,6 +450,15 @@ export function RaceReviewTab({
           })
         }
       />
+      {isCyclingRace(data.events.find((event) => event.id === race.id) ?? {}) && (
+        <PowerReviewView
+          raceId={race.id}
+          request={request}
+          units={data.profile?.units ?? 'metric'}
+          reviewKey={`${review.revision}:${review.activity?.id ?? 'none'}`}
+          timezone={review.timezone}
+        />
+      )}
       <RaceLessons review={review} refresh={refresh} onSave={send} />
     </div>
   );

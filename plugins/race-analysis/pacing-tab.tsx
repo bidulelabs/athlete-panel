@@ -349,7 +349,7 @@ export function PacingTab({
    * the Course tab holds, so reloading only the plan left that tab a revision behind and
    * its next save refused as stale.
    */
-  reloadAll: () => Promise<unknown>;
+  reloadAll: (options?: { keepDraft?: boolean }) => Promise<unknown>;
   /**
    * The revision the course analysis is on. A plan is solved for one revision, and a failed
    * plan reload keeps the previous answer in the hook, so without this the tab would show
@@ -400,8 +400,12 @@ export function PacingTab({
         idempotencyKey: crypto.randomUUID(),
         reading: forecast,
       });
+      // Storing a forecast bumps the revision the course and the plan share, so both sides
+      // are reloaded: reloading the plan alone left the parent holding the revision before
+      // the reading, which reads as a replaced course — the tab then hid the very plan and
+      // warnings the reading had just produced, and refused to save until a manual reload.
       // The entries stay as typed: this stored a forecast, it did not save them.
-      await reload({ keepDraft: true });
+      await reloadAll({ keepDraft: true });
     } finally {
       setReading(false);
     }

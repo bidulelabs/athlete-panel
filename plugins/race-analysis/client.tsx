@@ -635,15 +635,20 @@ function SelectedRace({
   // screen. Every mutation below reloads both, and the course analysis is what it answers
   // with, because that is what the callers read.
   const reloadPacing = pacingState.reload;
-  const reloadAll = useCallback(async () => {
-    const [analysis, plan] = await Promise.all([reload(), reloadPacing()]);
-    if (!analysis || !cyclingRace) return analysis;
-    // Callers read the finish off what this returns — the scenarios recompute their
-    // replacement preview from it — so it carries the cycling projection too. Returning the
-    // stored analysis alone handed them an estimate of null after every reload, which is
-    // the running answer a cycling race cannot have.
-    return analysisWithPacingEstimate(analysis, plan);
-  }, [reload, reloadPacing, cyclingRace]);
+  // `keepDraft` reaches the pacing side: storing a forecast is not saving the entries, so a
+  // reload that followed one must leave what is typed and unsaved exactly where it is.
+  const reloadAll = useCallback(
+    async (options?: { keepDraft?: boolean }) => {
+      const [analysis, plan] = await Promise.all([reload(), reloadPacing(options)]);
+      if (!analysis || !cyclingRace) return analysis;
+      // Callers read the finish off what this returns — the scenarios recompute their
+      // replacement preview from it — so it carries the cycling projection too. Returning the
+      // stored analysis alone handed them an estimate of null after every reload, which is
+      // the running answer a cycling race cannot have.
+      return analysisWithPacingEstimate(analysis, plan);
+    },
+    [reload, reloadPacing, cyclingRace],
+  );
   const hasReview = props.data.raceReviews.some((review) => review.eventId === raceId);
   const reviewIsOpen = reviewTabIsOpen(selectedRace.date, today, hasReview);
   const [cursor, onCursor] = useState<CourseCursor>({ index: 0 });

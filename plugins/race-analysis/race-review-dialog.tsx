@@ -113,6 +113,10 @@ export function ResultDialog({
   const [preview, setPreview] = useState<ResultPreview | null>(null);
   const opened = initial.review;
   const [problem, setProblem] = useState<string | null>(null);
+  const invalidatePreview = () => {
+    setPreview(null);
+    setProblem(null);
+  };
   const [outcome, setOutcome] = useState(opened.outcome ?? '');
   const [station, setStation] = useState(opened.outcomeStationId ?? '');
   // Keep the finish clock mounted once offered. A change of outcome must not erase a draft.
@@ -250,14 +254,28 @@ export function ResultDialog({
                         (e) => e.source !== 'owner' && e.values[k] !== undefined,
                       ))),
               ));
+          const draft = { source: resultSource, edited, keys };
           if (reviewChanges && !preview) {
-            setPreview({ source: resultSource, edited, keys });
+            setPreview(draft);
             return;
           }
           if (preview && previous.revision !== opened.revision)
             return setProblem(
               'The saved result changed. Reopen the form before choosing a source.',
             );
+          // Programmatic edits may skip native change events. Never treat a missing
+          // choice or an altered value as consent to overwrite a saved field.
+          if (
+            preview &&
+            (JSON.stringify(preview) !== JSON.stringify(draft) ||
+              keys.some((k) => {
+                const choice = fields.get('choice-' + k);
+                return previous[k] != null && choice !== 'keep' && choice !== 'use';
+              }))
+          ) {
+            setPreview(null);
+            return setProblem('The draft changed. Review your changes again before confirming.');
+          }
           const use = keys.filter((k) => fields.get('choice-' + k) !== 'keep');
           for (const k of keys) if (!use.includes(k)) Object.assign(edited, { [k]: previous[k] });
           if (keys.includes('outcome') && !use.includes('outcome')) {
@@ -373,7 +391,13 @@ export function ResultDialog({
             busy={action.busy}
           />
         )}
-        <FinishFields review={opened} outcome={outcome} units={units} busy={action.busy} />
+        <FinishFields
+          review={opened}
+          outcome={outcome}
+          units={units}
+          busy={action.busy}
+          onClear={invalidatePreview}
+        />
         {creating && planned && (
           <p className="race-hint">
             Saving this result keeps a copy of the current plan for comparison.
@@ -419,6 +443,7 @@ export function ResultDialog({
                     review.raceDate,
                     review.timezone,
                   );
+                  invalidatePreview();
                   setWatchTimes({
                     ...watchClock,
                     appliedCount: (watchTimes?.appliedCount ?? 0) + 1,

@@ -119,6 +119,31 @@ for (const theme of ['light', 'dark']) {
       await expect(dialog).toHaveCount(0);
       await expect(result).toContainText('Masters');
       await expect(result).toContainText('1:39:50');
+      await button(page, 'Edit result').click();
+      await fill('Category label', 'M40');
+      await button(page, 'Save result').click();
+      await dialog.getByRole('radio', { name: /Use M40/ }).check();
+      // Same keys, different values with no change event. Never reuse consent.
+      await dialog.getByLabel('Category label', { exact: true }).evaluate((el) => {
+        (el as HTMLInputElement).value = 'M45';
+      });
+      await button(page, 'Confirm result').click();
+      await expect(dialog.getByRole('alert')).toContainText('The draft changed');
+      await button(page, 'Save result').click();
+      await expect(dialog.getByRole('radio', { name: /Use M45/ })).not.toBeChecked();
+      await button(page, 'Cancel').click();
+      // Bulk clearing does not emit a native change on each input.
+      await button(page, 'Edit result').click();
+      await dialog.getByRole('radio', { name: /Did not finish/ }).check();
+      await button(page, 'Save result').click();
+      await dialog.getByRole('radio', { name: /Use Did not finish/ }).check();
+      await button(page, 'Clear official time and placing').click();
+      await expect(button(page, 'Confirm result')).toHaveCount(0);
+      await button(page, 'Save result').click();
+      await expect(dialog.getByRole('radio', { name: /Keep 1:39:50/ })).toBeVisible();
+      await expect(dialog.getByRole('radio', { name: /Keep Masters/ })).toBeVisible();
+      await expect(dialog.getByRole('radio', { name: /Use Did not finish/ })).not.toBeChecked();
+      await button(page, 'Cancel').click();
       await page.goto('/races?race=' + id + '&tab=overview');
       await expect(page.getByLabel('Published result')).toContainText('39 of 410 Men');
       await expect(page.getByLabel('Published result')).toContainText('7 of 92 Masters');

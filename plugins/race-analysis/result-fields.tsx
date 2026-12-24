@@ -91,7 +91,9 @@ export function FinishFields({
   outcome,
   units,
   busy,
+  onClear,
 }: {
+  onClear: () => void;
   review: RaceReview;
   outcome: string;
   units: string;
@@ -183,6 +185,7 @@ export function FinishFields({
                 input.value = '';
               });
               setHasFinishDraft(false);
+              onClear();
             }}
           >
             Clear official time and placing

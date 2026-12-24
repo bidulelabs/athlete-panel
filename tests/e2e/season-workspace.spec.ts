@@ -18,6 +18,8 @@ for (const theme of ['dark', 'light']) {
     const send = (command: Record<string, unknown>) => ownerCommand(page, baseURL!, command);
     const tab = (name: string) => page.getByRole('tab', { name, exact: true });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    // Other suites schedule races of their own; read the card for this race alone.
+    const planRace = page.locator(`.plan-race[href="/races?race=${eventId}&tab=overview"]`);
     const state = async () =>
       (await (await page.request.get('/api/workspace?from=2021-10-04&to=2021-10-18')).json())
         .state as WorkspaceState;
@@ -61,7 +63,7 @@ for (const theme of ['dark', 'light']) {
       await page.getByRole('link', { name: `Open plan · ${title} · Week 2 ↗` }).click();
       await expect(page.getByRole('heading', { name: 'Week 2 of 2' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Week workouts' })).toBeVisible();
-      await expect(page.locator('.plan-race')).toContainText('Summit trail');
+      await expect(planRace).toContainText('Summit trail');
       await send({
         action: 'workout.create',
         values: {
@@ -224,7 +226,7 @@ for (const theme of ['dark', 'light']) {
         .getByRole('link', { name: /Week 2/ })
         .click();
       await expect(button('Week workouts')).toHaveAttribute('aria-expanded', 'true');
-      await expect(page.locator('.plan-race')).toContainText('Est. finish');
+      await expect(planRace).toContainText('Est. finish');
     } finally {
       const data = await state();
       const w = data.workouts.find((w) => w.id === workoutId);

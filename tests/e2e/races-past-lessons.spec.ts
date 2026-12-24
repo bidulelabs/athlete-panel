@@ -15,7 +15,9 @@ async function createRaceOn(page: Page, baseURL: string, title: string, date: st
 }
 
 async function reviewedPastRace(page: Page, baseURL: string, lessons: string[]) {
-  const date = day(Date.UTC(2010, 0, 1) + Math.floor(Math.random() * 5000) * dayInMilliseconds);
+  // A race inside a plan's weeks also shows on that plan's pages, so keep these well
+  // before the earliest plan any suite schedules; 3650 days ends in December 2019.
+  const date = day(Date.UTC(2010, 0, 1) + Math.floor(Math.random() * 3650) * dayInMilliseconds);
   const title = `Spring 10 km ${randomUUID().slice(0, 8)}`;
   const pastRaceId = await createRaceOn(page, baseURL, title, date);
   await page.goto(`/races?race=${pastRaceId}`);

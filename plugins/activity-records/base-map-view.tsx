@@ -17,8 +17,13 @@ import './base-map.css';
  * Turning them on makes that browser tell a public tile server where the ride went, which is
  * nobody's business but theirs: it is asked for plainly, once, beside the control.
  */
-const baseMapStorageKey = 'athlete-panel-base-map';
-const reliefStorageKey = 'athlete-panel-relief';
+// These keys still say "race" because a reader opted in under them before this component moved
+// here, and the choice is theirs to keep: renaming the key would silently reset the opt-in to off
+// and make them ask for the base map again. One key covers every route, a course and a ride
+// recording alike, because the decision is the same one — whether this instance may fetch tiles
+// from IGN at all.
+const baseMapStorageKey = 'athlete-panel-race-base-map';
+const reliefStorageKey = 'athlete-panel-race-relief';
 const tileOverlap = 0.5;
 
 export function useBaseMap<T extends MapPoint>(points: readonly T[]) {

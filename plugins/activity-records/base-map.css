@@ -5,6 +5,8 @@
 .base-map .checkbox-row {
   margin: 0 0 6px;
 }
+/* The values `.race-base-map .race-hint` carried before this component moved here, not the
+   looser `.race-hint` default, so a course looks exactly as it did. */
 .base-map-hint {
   color: var(--muted);
   font-size: 12px;

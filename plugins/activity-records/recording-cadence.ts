@@ -1,6 +1,6 @@
 /**
  * How often a recording actually sampled, shared by every importer that lays one out on an even
- * grid. [ADR 062](../../docs/decisions/062-recorded-activity-streams.md)
+ * grid. [ADR 064](../../docs/decisions/064-recorded-activity-streams.md)
  *
  * Reading the cadence off the recording matters more than it looks. A head unit that samples
  * every four seconds, laid out on a grid of one, leaves three slots in four empty — and an empty

@@ -35,7 +35,7 @@ export type FitTrackPoint = {
  * The recording itself, on an even grid of `sampleSeconds` from the session start. Every series
  * is one value per slot, or null when the device recorded nothing of that kind at all; a null
  * *inside* a series is a slot the sensor said nothing about, which a reader draws as a break.
- * [ADR 062](../../docs/decisions/062-recorded-activity-streams.md)
+ * [ADR 064](../../docs/decisions/064-recorded-activity-streams.md)
  */
 export type FitSampleStream = {
   sampleSeconds: number;

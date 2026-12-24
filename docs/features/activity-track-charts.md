@@ -15,7 +15,7 @@ Requirement source: [Issue 486](https://github.com/bidulelabs/athlete-panel/issu
 
 ### The stored recording
 
-One row per activity holds every series the device recorded, in `activity_records.power_streams`, under the thinning and the one-row-per-activity key [ADR 061](../decisions/061-recorded-power-streams.md) established and [ADR 062](../decisions/062-recorded-activity-streams.md) widens.
+One row per activity holds every series the device recorded, in `activity_records.power_streams`, under the thinning and the one-row-per-activity key [ADR 062](../decisions/062-recorded-power-streams.md) established and [ADR 064](../decisions/064-recorded-activity-streams.md) widens.
 
 1. A recording keeps its watts, cumulative distance, heart rate, cadence, speed over the ground, elevation and a lap index per sample. Every series has one value per stored sample and is indexed by the row's own sample interval.
 2. **A missing reading is missing, never nought.** A series the recording never carried at all is absent (SQL null). A reading the sensor failed to take is null *inside* the series. The two are different and both survive storage and thinning, because a reader has to draw "no sensor" and "the sensor said nothing" differently, and must never draw either as a value.
@@ -28,7 +28,7 @@ One row per activity holds every series the device recorded, in `activity_record
 
 ### Reading the recording
 
-The activity detail shows a **Track** section for an activity that has a stored recording, and nothing at all for one that has not — which is every activity imported before the store existed, and every provider that does not fill it. The recording is read through one owner-only operation that lays every series on a single drawing grid; [ADR 064](../decisions/064-reading-a-recording.md) records why the server does the laying out.
+The activity detail shows a **Track** section for an activity that has a stored recording, and nothing at all for one that has not — which is every activity imported before the store existed, and every provider that does not fill it. The recording is read through one owner-only operation that lays every series on a single drawing grid; [ADR 065](../decisions/065-reading-a-recording.md) records why the server does the laying out.
 
 9. **Every series is on one grid.** A single cursor position addresses the speed, the heart rate, the elevation and the place on the route at the same instant. The grid is at most 1500 points, which for a ride over about twenty-five minutes is coarser than the recording.
 10. **The figures beside a line are measured over the whole recording.** Average, maximum, lowest, seconds recorded and seconds in dropout come from the stored samples, not from the drawn points, so thinning never moves a number and resizing the window never changes one.
@@ -97,7 +97,7 @@ The store, the iGPSPORT ingest and the three reading screens are implemented.
 - `plugins/activity-records/base-map.ts`, `base-map-view.tsx` and `base-map.css` are the base map moved down from Race Analysis, which now re-exports them from its own paths.
 
 Evidence: `pnpm check` (format, lint, registry, contracts, skills, boundaries, both typechecks, unit tests, docs) and `pnpm test:integration` on the synthetic test database; `pnpm build`. The screens were checked in a browser against a synthetic recorded ride, on a desktop and at 375px, in both themes: overlay and stacked, both axes, the cursor and its readout, a dragged range, the laps table and both zone tabs. Results are in the pull request record.
-Limits: verified against synthetic FIT fixtures built with the Garmin FIT SDK encoder and a synthetic seeded ride, never against a real device file or a real account. The storage growth in ADR 062 is a prediction, not a measurement. Map tiles were never requested, so the base map behind a route is unverified here; the Race Analysis figure that shares it is unchanged. No automated browser test covers the chart.
+Limits: verified against synthetic FIT fixtures built with the Garmin FIT SDK encoder and a synthetic seeded ride, never against a real device file or a real account. The storage growth in ADR 064 is a prediction, not a measurement. Map tiles were never requested, so the base map behind a route is unverified here; the Race Analysis figure that shares it is unchanged. No automated browser test covers the chart.
 
 ## Discrepancies and open questions
 
@@ -115,7 +115,7 @@ Limits: verified against synthetic FIT fixtures built with the Garmin FIT SDK en
 
 - Contract or entry point: [`packages/contracts/src/power.ts`](../../packages/contracts/src/power.ts) — `powerStreamInputSchema`, `PowerStreamSubmission`, `streamSeriesKeys` and the per-sensor bounds.
 - Architecture: [Activity records](../architecture.md).
-- Rationale: [ADR 062](../decisions/062-recorded-activity-streams.md), widening [ADR 061](../decisions/061-recorded-power-streams.md).
+- Rationale: [ADR 064](../decisions/064-recorded-activity-streams.md), widening [ADR 062](../decisions/062-recorded-power-streams.md).
 
 Privacy: these series are measurements of the owner's body and follow [ADR 048](../decisions/048-trainer-recordings.md) — they stay out of workspace state, audit payloads and agent payloads, exactly as the trainer samples and the watts already do. Nothing here is readable by an agent connection.
 

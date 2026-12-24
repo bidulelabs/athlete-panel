@@ -1,4 +1,4 @@
-# ADR 062: Widen the recorded stream to the series a session's shape is read from
+# ADR 064: Widen the recorded stream to the series a session's shape is read from
 
 ## Record — required
 
@@ -8,7 +8,7 @@ Status basis: Owner instruction to implement [issue 486](https://github.com/bidu
 
 ## Context — required
 
-[ADR 061](061-recorded-power-streams.md) created `activity_records.power_streams` and deliberately kept it to two series: "Only watts and distance are kept: no heart rate, no cadence, no coordinates." That was the right boundary for what it was built for, pacing a cycling race in watts.
+[ADR 062](062-recorded-power-streams.md) created `activity_records.power_streams` and deliberately kept it to two series: "Only watts and distance are kept: no heart rate, no cadence, no coordinates." That was the right boundary for what it was built for, pacing a cycling race in watts.
 
 Issue 486 asks for something the per-activity totals cannot answer: the shape of one session. A speed graph read against the elevation profile, heart rate on the same time axis instead of only time in zone, and time in power and in cadence. Every one of those needs a reading per sample, and only the watts and the distance exist today.
 
@@ -30,11 +30,11 @@ Three rules carry the "missing is missing" requirement through:
 
 - **An absent column is a sensor that was never there. A null inside a series is a dropout.** A ride recorded without a strap stores `heart_rate_bpm` as SQL null; a ride whose strap cut out for five seconds stores five nulls inside the array. Readers need both, and only this shape gives them both.
 - **A bucket that was all dropout stays a dropout.** Thinning averages what was actually measured and yields null when a whole bucket was a gap, rather than averaging a null as nought.
-- **Watts keep the older convention,** counting a dropout as nought, because the mean-maximal table derived in the same write was defined on that and a power meter reports coasting the same way. This is the one series where the two are deliberately alike, and ADR 061 already says so.
+- **Watts keep the older convention,** counting a dropout as nought, because the mean-maximal table derived in the same write was defined on that and a power meter reports coasting the same way. This is the one series where the two are deliberately alike, and ADR 062 already says so.
 
 A lap is a label rather than a quantity, so a bucket straddling a lap boundary is attributed to the lap it started in; averaging two lap numbers would name a lap that never ran.
 
-**A recording with no power meter gets a stream row and no curve.** The store now accepts rides nobody measured watts on, for the sake of their heart rate, speed and cadence, which breaks ADR 061's invariant that a stored stream always has its derived table. Keeping the curve would be worse: a ride with no power meter would be read back as a ride the athlete held nought on, and counted among the metered rides a critical-power fit draws its confidence from. A recording that loses its power meter on re-import loses its curve with it.
+**A recording with no power meter gets a stream row and no curve.** The store now accepts rides nobody measured watts on, for the sake of their heart rate, speed and cadence, which breaks ADR 062's invariant that a stored stream always has its derived table. Keeping the curve would be worse: a ride with no power meter would be read back as a ride the athlete held nought on, and counted among the metered rides a critical-power fit draws its confidence from. A recording that loses its power meter on re-import loses its curve with it.
 
 **The grid comes from the recording's own cadence, and is never finer than it.** A head unit sampling every four seconds, laid on a grid of one, leaves three slots in four empty — which the mean-maximal table would read as nought watts and quietly report a quarter of what the rider held, and which a chart would draw as a dropout covering three quarters of the ride. The gap-detection `densePowerSeries` already used for trainer rides moved to `plugins/activity-records/recording-cadence.ts` and is now shared by both importers.
 
@@ -49,18 +49,18 @@ The first caller is the **iGPSPORT** importer, which already decoded the FIT and
 ## Consequences — required
 
 - Benefits: one session's shape becomes readable — speed, heart rate, cadence, power and laps on one time axis. Heart rate per sample exists outside Trainer for the first time. **Pacing** and the power curve get their first outdoor rides. Any importer gains the series by filling fields it already parses.
-- Costs and risks: a row grows by roughly four series, so a ride's stored samples grow about threefold against ADR 061's prediction of under 100 MB for a decade on this instance (prediction, not measured). The `power_streams` name no longer says what the table holds. ADR 061's "a stored stream always has its table" no longer holds, by the deliberate exception above, so any future reader of `power_curves` must not infer a stream's absence from a missing curve. Garmin and Apple Health remain unfilled, for the reasons below.
+- Costs and risks: a row grows by roughly four series, so a ride's stored samples grow about threefold against ADR 062's prediction of under 100 MB for a decade on this instance (prediction, not measured). The `power_streams` name no longer says what the table holds. ADR 062's "a stored stream always has its table" no longer holds, by the deliberate exception above, so any future reader of `power_curves` must not infer a stream's absence from a missing curve. Garmin and Apple Health remain unfilled, for the reasons below.
 - Reconsider when: the stack above #467 lands and the table can be renamed; or a provider needs a series this row has no column for, which would argue for one `jsonb` of named series instead of a column each.
 
 ## Alternatives — conditional
 
 - **A second table for the non-power series.** Rejected, and argued against in issue 486 itself: two rows per recording, two thinning passes that must agree on `sample_seconds`, and every reader joining them to draw one cursor.
-- **Keep the original FIT and re-derive on demand.** Rejected for the reasons ADR 061 gives — `.fit` is never committed, parsing is expensive, and an importer-specific format in the store ties the model to one provider. The owner's decision on issue 486 kept the thinned stream only.
+- **Keep the original FIT and re-derive on demand.** Rejected for the reasons ADR 062 gives — `.fit` is never committed, parsing is expensive, and an importer-specific format in the store ties the model to one provider. The owner's decision on issue 486 kept the thinned stream only.
 - **One `jsonb` object of named series rather than a column each.** Rejected for now: a column is typed, indexable and says in the schema what it holds, and the set of series a recording can carry is small and slow-moving. Named in "Reconsider when" above.
 - **Nulls as nought, with a separate mask of where the gaps were.** Rejected: two structures that must stay the same length, where one nullable array already says it.
 
 ## Relationships — conditional
 
-- Related decision: [ADR 061](061-recorded-power-streams.md), whose "watts and distance only" scope this record widens, and whose reasoning for the stream and its derived table otherwise stands.
+- Related decision: [ADR 062](062-recorded-power-streams.md), whose "watts and distance only" scope this record widens, and whose reasoning for the stream and its derived table otherwise stands.
 - Related decision: [ADR 048](048-trainer-recordings.md), which keeps measurement series out of workspace and agent payloads; these columns follow it.
 - Related requirements: [Activity track charts](../features/activity-track-charts.md), [Cycling race pacing](../features/cycling-race-pacing.md).

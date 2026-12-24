@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Weekly training stress (TSS) — mockups</title>
+<style>
+:root{
+  --accent:#e85a0c; --accent-ink:#b74200; --accent-soft:#fdeee3; --accent-line:#f3c8a8;
+  --bg:#fbfbfa; --surface:#ffffff; --raised:#f3f4f2; --text:#172028; --muted:#59636e;
+  --faint:#66717b; --line:#e2e5e3; --success:#356c40; --danger:#bc443a;
+  --grid:#edefed;
+  --measured:#1f8f74; --estimated:#8b959e; --avg:#46525d; --race:#b9740f; --planned:#46525d;
+}
+[data-theme="dark"]{
+  --accent:#ff751f; --accent-ink:#ff751f; --accent-soft:#2a1a10; --accent-line:#4a2a14;
+  --bg:#111315; --surface:#1a1d20; --raised:#202428; --text:#f4f3ef; --muted:#939ba5;
+  --faint:#8b949e; --line:#2b3035; --success:#8eaa8e; --danger:#f29187;
+  --grid:#23282c;
+  --measured:#26ab88; --estimated:#6f7882; --avg:#c3c8ce; --race:#cf8f2e; --planned:#c3c8ce;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;}
+.page{max-width:1240px;margin:0 auto;padding:32px}
+h1{font-size:34px;font-weight:620;line-height:1.15;margin:0 0 4px}
+h2{font-size:19px;font-weight:600;margin:44px 0 6px}
+h3{font-size:15px;font-weight:600;margin:22px 0 10px}
+.lede{color:var(--muted);margin:0 0 24px;max-width:72ch}
+.note{color:var(--muted);font-size:13px;line-height:1.7;margin:0 0 16px;max-width:82ch}
+.note b{color:var(--text);font-weight:600}
+.callout{border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--raised);
+  border-radius:6px;padding:14px 16px;margin:0 0 20px;max-width:82ch}
+.callout p{margin:0 0 8px}
+.callout p:last-child{margin:0}
+.callout table{margin:8px 0 2px;width:auto}
+.callout td,.callout th{padding:4px 18px 4px 0;border:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:20px;
+  box-shadow:0 10px 30px rgba(0,0,0,.06)}
+[data-theme="dark"] .panel{box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.eyebrow{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin:0 0 3px}
+.figure-title{font-size:17px;font-weight:600;margin:0 0 6px}
+.answer{font-size:14px;color:var(--text);margin:0 0 4px;max-width:78ch}
+.caption{font-size:12.5px;color:var(--muted);margin:0 0 14px;max-width:78ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 8px;padding:0;list-style:none;font-size:12px}
+.legend li{display:flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.legend i.line{height:0;width:14px;border-top:2px dashed var(--avg);border-radius:0}
+.legend i.tick{height:0;width:14px;border-top:2px solid var(--planned);border-radius:0}
+.legend i.hatch{background:repeating-linear-gradient(-45deg,var(--estimated),var(--estimated) 2px,transparent 2px,transparent 5px);
+  border:1px solid var(--estimated)}
+.legend i.outline{background:none;border:1.5px solid var(--accent)}
+.plot{position:relative;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:10px 12px 4px}
+svg{display:block;width:100%;height:auto;overflow:visible}
+.axis{font-size:10px;fill:var(--faint)}
+.axis-week{font-size:10px;fill:var(--muted)}
+.gridline{stroke:var(--grid);stroke-width:1;shape-rendering:crispEdges}
+.readout{position:absolute;background:var(--surface);border:1px solid var(--line);border-radius:6px;
+  padding:9px 11px;font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.12);pointer-events:none;min-width:186px}
+[data-theme="dark"] .readout{box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.readout dl{margin:0;display:grid;grid-template-columns:auto auto;gap:3px 14px}
+.readout dt{color:var(--muted);display:flex;align-items:center;gap:6px}
+.readout dt i{width:8px;height:8px;border-radius:2px}
+.readout dd{margin:0;text-align:right;font-weight:600}
+.readout .when{font-size:11px;color:var(--faint);border-bottom:1px solid var(--line);
+  padding-bottom:5px;margin-bottom:6px}
+.selected{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin-top:14px}
+.selected div{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.selected span{display:block;font-size:11px;color:var(--faint)}
+.selected strong{display:block;font-size:16px;font-weight:600;margin-top:2px}
+.selected em{font-style:normal;font-size:12px;color:var(--muted)}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+summary{font-size:13px;font-weight:600;color:var(--accent-ink);cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+th{text-align:left;font-size:11px;font-weight:600;color:var(--faint);text-transform:uppercase;
+  letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid var(--line)}
+tbody tr:nth-child(even){background:var(--raised)}
+td.n,th.n{text-align:right}
+td .dim{color:var(--muted)}
+.themebar{display:flex;gap:8px;align-items:center;margin-bottom:28px}
+.themebar button{border:1px solid var(--line);background:var(--surface);color:var(--text);
+  border-radius:7px;padding:8px 13px;font:500 12px/1 inherit;cursor:pointer}
+.period{display:flex;gap:10px;align-items:flex-end;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.period label{display:block;font-size:11px;color:var(--faint);margin-bottom:4px}
+.period select{min-height:38px;border:1px solid var(--line);border-radius:6px;background:var(--surface);
+  color:var(--text);font:14px inherit;padding:0 10px;min-width:170px}
+.shortcuts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.shortcuts button{border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  border-radius:7px;padding:8px 13px;font:500 12px/1 inherit;cursor:default;min-height:32px}
+.shortcuts button[aria-current="true"]{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.empty{border:1px dashed var(--line);border-radius:6px;padding:18px;background:var(--raised);
+  color:var(--muted);font-size:13px;line-height:1.7}
+.empty b{color:var(--text);display:block;font-size:14px;margin-bottom:4px}
+.flag{display:inline-block;font-size:11px;color:var(--faint);border:1px solid var(--line);
+  border-radius:4px;padding:2px 6px;margin-left:8px;vertical-align:middle}
+.weekstrip{display:flex;align-items:center;gap:18px;flex-wrap:wrap;border:1px solid var(--line);
+  border-radius:6px;background:var(--surface);padding:12px 14px;font-size:13px}
+.weekstrip .wk{font-weight:600}
+.weekstrip .this{color:var(--accent-ink);font-weight:600;font-size:12px}
+.weekstrip .m{color:var(--muted);display:flex;align-items:center;gap:7px}
+.weekstrip .m b{color:var(--text);font-weight:600}
+.weekstrip .tss{border:1px solid var(--accent-line);background:var(--accent-soft);border-radius:6px;
+  padding:4px 9px;color:var(--text)}
+.weekstrip .tss b{font-weight:600}
+.weekstrip .tss em{font-style:normal;color:var(--muted);font-size:12px}
+.sparkline{display:inline-block;width:92px;height:22px;vertical-align:middle}
+.wkpanel{margin-top:10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:16px}
+.wkpanel h4{margin:0 0 10px;font-size:14px;font-weight:600}
+.sessions{width:100%;border-collapse:collapse;font-size:13px}
+.sessions td{padding:7px 8px;border-bottom:1px solid var(--line)}
+.sessions td.n{text-align:right}
+.sessions .src{font-size:11px;color:var(--faint)}
+.phone{width:380px;border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+[data-theme="dark"] .phone{box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.phone h4{margin:0 0 2px;font-size:19px;font-weight:600}
+ol.decisions{max-width:82ch;color:var(--muted);font-size:13.5px;line-height:1.8;padding-left:20px}
+.before{border:1px dashed var(--line);border-radius:6px;background:var(--raised);padding:12px 14px;font-size:13px;color:var(--muted)}
+.before b{color:var(--text);display:block;margin-bottom:4px;font-size:13px}
+.metricgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px}
+.metricgrid div{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:9px 11px}
+.metricgrid span{display:block;font-size:11px;color:var(--faint)}
+.metricgrid strong{display:block;font-size:17px;font-weight:600;margin-top:2px}
+.metricgrid em{font-style:normal;font-size:11.5px;color:var(--muted);display:block;margin-top:2px}
+.metricgrid div.key{border-color:var(--accent-line);background:var(--accent-soft)}
+.metricgrid div.key strong{color:var(--accent-ink)}
+.howto{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:14px 16px;
+  box-shadow:0 6px 18px rgba(0,0,0,.1);max-width:420px;font-size:12.5px;color:var(--muted)}
+[data-theme="dark"] .howto{box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.howto b{color:var(--text)}
+.howto code{font-size:12px;color:var(--text);background:var(--raised);border:1px solid var(--line);
+  border-radius:4px;padding:1px 5px;display:inline-block;margin:4px 0}
+.card{width:228px;border:1px solid var(--line);border-left:3px solid var(--measured);border-radius:6px;
+  background:var(--surface);padding:10px 12px;font-size:13px}
+.card .sport{font-size:11px;color:var(--faint);display:block;margin-bottom:2px}
+.card b{display:block;font-weight:600;margin-bottom:4px}
+.card .line{color:var(--muted);font-size:12.5px}
+.card .tsschip{display:inline-block;margin-top:7px;border:1px solid var(--line);background:var(--raised);
+  border-radius:5px;padding:2px 7px;font-size:12px}
+.card .tsschip b{display:inline;font-weight:600}
+.est{color:var(--muted);font-size:12px}
+.formulas td code{font-size:12.5px}
+.formulas td:first-child{white-space:nowrap;font-weight:600;color:var(--text)}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:11px 13px}
+.stat span{display:block;font-size:11px;color:var(--faint)}
+.stat strong{display:block;font-size:21px;font-weight:600;margin-top:3px}
+.stat strong small{font-size:12px;font-weight:500;color:var(--muted);margin-left:5px}
+.stat .hint{font-size:11.5px;color:var(--muted);margin-top:3px;display:block}
+.stat.key{border-color:var(--accent-line);background:var(--accent-soft)}
+.searchbar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.searchbar input,.searchbar select{min-height:38px;border:1px solid var(--line);border-radius:6px;
+  background:var(--surface);color:var(--text);font:13px inherit;padding:0 10px}
+.searchbar input{flex:1;min-width:200px}
+.weekbars{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:10px 12px 4px;margin-bottom:16px}
+.weekbars .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.weekbars .head b{font-size:13px;font-weight:600}
+.weekbars .head span{font-size:12px;color:var(--muted)}
+tr.weekhead td{background:var(--raised);border-bottom:1px solid var(--line);padding:8px 10px;font-size:12.5px}
+tr.weekhead b{font-weight:600}
+tr.weekhead .right{float:right;color:var(--muted)}
+tr.weekhead .right b{color:var(--text)}
+tr.weekhead.sel td{box-shadow:inset 3px 0 0 var(--accent)}
+td.act strong{display:block;font-weight:600}
+td.act small{color:var(--faint);font-size:11.5px}
+ol.decisions b{color:var(--text);font-weight:600}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="themebar">
+    <button onclick="document.documentElement.dataset.theme='light'">Light</button>
+    <button onclick="document.documentElement.dataset.theme='dark'">Dark</button>
+  </div>
+
+  <h1>Weekly training stress (TSS)</h1>
+  <p class="lede">Four proposals: a new Charts section in two data policies (A and B), the weekly number in the
+  Calendar week header (C), and the score on each activity (D), plus a reference on how TSS is computed. Synthetic data, Athlete Panel
+  tokens, light and dark. Nothing here is implemented.</p>
+
+  <div class="callout">
+    <p><b>The constraint that decides the design.</b> TSS is a stored provider fact
+    (<code>trainingStressScore</code> on an activity, from Garmin, iGPSPORT or the trainer), not something the
+    app computes today. In this instance, coverage splits exactly along sport:</p>
+    <table>
+      <tr><th>Sport</th><th class="n">Sessions</th><th class="n">With a stored TSS</th></tr>
+      <tr><td>Cycling</td><td class="n">48</td><td class="n">48 (100%)</td></tr>
+      <tr><td>Running</td><td class="n">16</td><td class="n">0</td></tr>
+      <tr><td>Hiking / winter sports</td><td class="n">5</td><td class="n">0</td></tr>
+    </table>
+    <p>So a weekly sum of stored TSS alone is <b>a cycling chart</b>, and half your recent weeks would read
+    “no score”. A and B answer that differently: A adds an estimate from heart rate and keeps it visibly
+    separate; B stays strictly factual and shows the coverage instead.</p>
+  </div>
+
+  <!-- ============================================================= MOCKUP A -->
+  <h2>Mockup A — Charts section: measured TSS and heart-rate estimate, stacked and kept apart</h2>
+  <p class="note">A fifth section on <code>/charts</code>, under <b>Load</b>. One bar per week: the solid part is
+  the stress score the provider stored, the hatched part is estimated from heart rate for the sessions that carry
+  no score (runs, hikes, ski). The two are never merged into one undifferentiated number — the caption, the
+  tooltip, the readout and the table all name which is which. The dashed line is the 4-week average of the
+  week total. The week in progress is an outline; races get a vertical line, as in the other charts.</p>
+
+  <div class="panel">
+    <div class="period">
+      <div><label for="pa">Period</label>
+        <select id="pa"><option>Last 12 weeks</option><option>Last 4 weeks</option><option>Last 52 weeks</option><option>This season</option><option>Plan phases</option><option>Custom dates</option></select>
+      </div>
+    </div>
+    <div class="shortcuts">
+      <button>Volume</button><button>Load</button><button aria-current="true">Stress</button><button>HR &amp; HRV</button><button>Zones</button>
+    </div>
+
+    <p class="eyebrow">Charts · Progress → Training</p>
+    <p class="figure-title">Weekly training stress</p>
+    <p class="answer">Last week <b>160 TSS</b>, against 450 the week before. This week so far <b>115</b>.</p>
+    <p class="caption">Sum per week of the stress score stored with each session, plus an estimate from heart rate
+    for sessions without one. Over these 12 weeks: 302 TSS a week on average, 33% of it estimated.
+    One week had no session.</p>
+
+    <ul class="legend">
+      <li><i style="background:var(--measured)"></i>Measured (provider)</li>
+      <li><i class="hatch"></i>Estimated from heart rate</li>
+      <li><i class="line"></i>4-week average</li>
+      <li><i class="outline"></i>Week in progress</li>
+      <li><i style="background:var(--race)"></i>Race</li>
+    </ul>
+
+    <div class="plot" id="plotA">
+      <div class="readout" style="left:120px;top:8px">
+        <p class="when">30 Nov – 6 Dec 2026 · 5 sessions</p>
+        <dl>
+          <dt><i style="background:var(--measured)"></i>Measured</dt><dd>190</dd>
+          <dt><i class="hatch" style="width:8px;height:8px;border-radius:2px;display:inline-block"></i>Estimated</dt><dd>80</dd>
+          <dt>Week total</dt><dd>270</dd>
+          <dt>4-week average</dt><dd>339</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="selected">
+      <div><span>Week</span><strong>30 Nov – 6 Dec</strong><em>5 sessions</em></div>
+      <div><span>Measured TSS</span><strong>190</strong><em>4 rides</em></div>
+      <div><span>Estimated TSS</span><strong>80</strong><em>1 run, from heart rate</em></div>
+      <div><span>Week total</span><strong>270</strong><em>−26% on the week before</em></div>
+      <div><span>4-week average</span><strong>339</strong><em>weeks 7–10</em></div>
+    </div>
+
+    <details open>
+      <summary>View values</summary>
+      <table>
+        <thead><tr><th>Week</th><th class="n">Sessions</th><th class="n">Measured</th><th class="n">Estimated</th><th class="n">Week total</th><th class="n">4-week average</th></tr></thead>
+        <tbody id="tableA"></tbody>
+      </table>
+    </details>
+  </div>
+
+  <h3>States, in the same section</h3>
+  <div class="two">
+    <div class="panel">
+      <p class="eyebrow">A week where no session carries a score</p>
+      <p class="note" style="margin:0 0 10px">The bar is entirely hatched and the tooltip says so, so the week is
+      never read as a measured 165.</p>
+      <div class="readout" style="position:static;box-shadow:none">
+        <p class="when">9 – 15 Nov 2026 · 4 sessions</p>
+        <dl>
+          <dt><i style="background:var(--measured)"></i>Measured</dt><dd>Not measured</dd>
+          <dt><i class="hatch" style="width:8px;height:8px;border-radius:2px;display:inline-block"></i>Estimated</dt><dd>165</dd>
+          <dt>Week total</dt><dd>165 (estimated)</dd>
+        </dl>
+      </div>
+    </div>
+    <div class="panel">
+      <p class="eyebrow">Missing inputs</p>
+      <p class="note" style="margin:0 0 10px">A session with neither a score nor usable heart rate is left out of
+      the week and counted in words, never as zero — the rule the Load chart already follows.</p>
+      <div class="empty"><b>Profile incomplete</b>Estimating from heart rate needs your resting and maximum heart
+      rate. Set them in Settings → Profile &amp; zones, or switch this chart to measured scores only.</div>
+    </div>
+  </div>
+
+  <h3>Phone</h3>
+  <div class="phone">
+    <p class="eyebrow">Charts</p>
+    <h4>Weekly training stress</h4>
+    <p class="caption" style="margin:6px 0 10px">Last week 160 TSS. This week so far 115.</p>
+    <ul class="legend" style="font-size:11px"><li><i style="background:var(--measured)"></i>Measured</li><li><i class="hatch"></i>Estimated</li><li><i class="line"></i>4-week avg</li></ul>
+    <div class="plot" id="plotPhone"></div>
+    <div class="selected" style="grid-template-columns:1fr 1fr">
+      <div><span>Week total</span><strong>270</strong><em>30 Nov – 6 Dec</em></div>
+      <div><span>Of it estimated</span><strong>80</strong><em>1 run</em></div>
+    </div>
+  </div>
+
+  <!-- ============================================================= MOCKUP B -->
+  <h2>Mockup B — Charts section: measured scores only, with coverage shown</h2>
+  <p class="note">The same section with no estimate at all: the bar is only what a device actually recorded, and
+  the chart is honest that it is, in practice, a cycling chart. Under each week, a coverage row says how many
+  sessions carried a score (<b>2/5</b>); a week where none did reads <b>No stress score (4 sessions)</b> with a
+  hollow circle on the baseline, exactly like <i>Duration missing</i> in Volume and climbing. Cheapest to build —
+  it adds no new calculation, only a sum — and it never shows a number the data cannot support.</p>
+
+  <div class="panel">
+    <p class="eyebrow">Charts · Progress → Training</p>
+    <p class="figure-title">Weekly training stress <span class="flag">measured only</span></p>
+    <p class="answer">Last week <b>120 TSS</b> over 2 of 3 sessions. This week so far <b>85</b>, 2 of 3 sessions.</p>
+    <p class="caption">The stress score each device stored, summed per week. Runs, hikes and ski sessions carry no
+    score and are not in the bars: over these 12 weeks, 42 of 64 sessions had one. One week had no session, and
+    one week had no session with a score.</p>
+    <ul class="legend">
+      <li><i style="background:var(--measured)"></i>Measured TSS</li>
+      <li><i class="line"></i>4-week average</li>
+      <li><i class="outline"></i>Week in progress</li>
+      <li><i style="background:var(--race)"></i>Race</li>
+    </ul>
+    <div class="plot" id="plotB">
+      <div class="readout" style="left:112px;top:6px">
+        <p class="when">23 – 29 Nov 2026 · 8 sessions</p>
+        <dl>
+          <dt><i style="background:var(--measured)"></i>Measured TSS</dt><dd>355</dd>
+          <dt>Sessions with a score</dt><dd>6 of 8</dd>
+          <dt>Without a score</dt><dd>2 runs</dd>
+          <dt>4-week average</dt><dd>296</dd>
+        </dl>
+      </div>
+    </div>
+    <p class="caption" style="margin-top:10px">The small figures under each week label are the coverage row: the
+    share of that week's sessions that carried a score. It is the honest counterpart of the missing hatched part in Mockup A.</p>
+    <details>
+      <summary>View values</summary>
+      <table>
+        <thead><tr><th>Week</th><th class="n">Sessions</th><th class="n">With a score</th><th class="n">Measured TSS</th><th class="n">4-week average</th></tr></thead>
+        <tbody id="tableB"></tbody>
+      </table>
+    </details>
+  </div>
+
+  <!-- ============================================================= MOCKUP C -->
+  <h2>Mockup C — The weekly number where the week is planned: the Calendar week header</h2>
+  <p class="note">Not a chart: one more metric in the week strip, beside target hours, distance and climbing, with
+  the same popover explanation the other header metrics have. This is the view you are in while planning, so it
+  answers “how hard was this week” without leaving the Calendar. The 12-week sparkline inside the week panel gives
+  the trend; the full chart stays in Charts. C is additive — it works on top of A or B, and it reuses their sum.</p>
+
+  <div class="panel">
+    <div class="weekstrip">
+      <span class="wk">30 Nov – 6 Dec 2026</span>
+      <span class="m">Target <b>7.8–9.8 h</b> · Planned <b>4 h</b> · Recorded <b>8.4 h</b></span>
+      <span class="m">31.4 km / 21.5 km</span>
+      <span class="m">139.0 km / —</span>
+      <span class="m">Run <b>1,000 m</b> · Ride <b>1,640 m</b></span>
+      <span class="tss">TSS <b>270</b> <em>· 190 measured + 80 est.</em></span>
+      <span class="m">7h 48m</span>
+    </div>
+    <div class="weekstrip" style="margin-top:8px">
+      <span class="wk">7 – 13 Dec 2026</span><span class="this">This week</span>
+      <span class="m">Target <b>8.2–10.2 h</b> · Planned <b>5.9 h</b> · Recorded <b>3.2 h</b></span>
+      <span class="m">22.4 km / —</span>
+      <span class="m">34.2 km / —</span>
+      <span class="tss">TSS <b>115</b> <em>· so far</em></span>
+      <span class="m">6h 56m</span>
+    </div>
+
+    <div class="wkpanel">
+      <h4>30 Nov – 6 Dec 2026 · training stress</h4>
+      <table class="sessions">
+        <tr><td>Tue 1 Dec · Steady road ride<div class="src">Garmin · stored score</div></td><td class="n">62</td></tr>
+        <tr><td>Wed 2 Dec · Threshold intervals<div class="src">iGPSPORT · stored score</div></td><td class="n">78</td></tr>
+        <tr><td>Fri 4 Dec · Trail run<div class="src">No score · estimated from heart rate</div></td><td class="n"><span class="dim">80 est.</span></td></tr>
+        <tr><td>Sat 5 Dec · Long endurance ride<div class="src">Garmin · stored score</div></td><td class="n">50</td></tr>
+        <tr><td>Sun 6 Dec · Trail strength &amp; stability<div class="src">Logged manually · no heart rate</div></td><td class="n"><span class="dim">Not counted</span></td></tr>
+        <tr><td><b>Week</b><div class="src">4 of 5 sessions counted</div></td><td class="n"><b>270</b></td></tr>
+      </table>
+      <p class="caption" style="margin:12px 0 0">Last 12 weeks
+        <svg class="sparkline" id="spark" viewBox="0 0 92 22" aria-hidden="true"></svg>
+        <span style="color:var(--muted)"> · 302 a week on average</span>
+      </p>
+    </div>
+  </div>
+
+
+  <!-- ============================================================= MOCKUP D -->
+  <h2>Mockup D — The score on the activity itself</h2>
+  <p class="note">The weekly chart only makes sense if you can open the week and see which session produced the
+  number. The score is already stored on rides, but today it is hard to reach: in <b>Activity details</b> it sits
+  inside the collapsed <i>More details</i> block, in the workout inspector it is only rendered when the completion
+  came from Garmin (so your iGPSPORT and trainer rides never show it), and the <b>Activities</b> list and the
+  Calendar cards do not show it at all. D promotes it on four surfaces, with its provenance always attached.</p>
+
+  <h3>D1 — Activity details: out of “More details”, into the metric grid</h3>
+  <div class="two">
+    <div class="before"><b>Today</b>Duration · Distance · Ascent · Average heart rate · Average power in the grid.
+    TSS, intensity factor and normalized power are three rows inside <i>More details</i>, collapsed, and only when
+    the provider stored them.</div>
+    <div class="howto"><b>How this is computed</b> — the popover behind the value
+      <code>TSS = hours × IF² × 100</code>
+      <p style="margin:6px 0 0">Stored by the device, not computed here. IF is normalized power divided by your
+      FTP; one hour at FTP is 100. This ride: 1h 00m at IF 0.65 → 42.</p>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <p class="eyebrow">Activities → Z2 avec le T · Trainer · Cycling</p>
+    <p class="figure-title">Z2 avec le T <span class="flag">Tue 15 Dec 2026</span></p>
+    <div class="metricgrid">
+      <div><span>Duration</span><strong>1h 00m</strong></div>
+      <div><span>Average power</span><strong>177 W</strong></div>
+      <div class="key"><span>Training stress</span><strong>42</strong><em>Trainer · stored score</em></div>
+      <div><span>Intensity factor</span><strong>0.65</strong><em>65% of FTP</em></div>
+      <div><span>Average heart rate</span><strong>Unavailable</strong></div>
+      <div><span>Distance</span><strong>Unavailable</strong></div>
+    </div>
+    <p class="caption" style="margin:14px 0 0">Two sources on one ride (trainer and iGPSPORT) keep the existing
+    rule: the ride is counted once and the <b>Ride sources</b> dialog already says which source gave the TSS.</p>
+  </div>
+
+  <h3>D2 — A run: the same slot, filled three different ways</h3>
+  <div class="two">
+    <div class="panel">
+      <p class="eyebrow">Garmin · Running — with an estimate (policy A)</p>
+      <div class="metricgrid">
+        <div><span>Duration</span><strong>1h 04m</strong></div>
+        <div><span>Average heart rate</span><strong>148 bpm</strong></div>
+        <div class="key"><span>Training stress</span><strong>80 <span class="est">est.</span></strong><em>From heart rate · no stored score</em></div>
+      </div>
+      <p class="caption" style="margin:12px 0 0">The word <b>est.</b> is part of the value, never dropped: in the
+      list, in the week total, in the table.</p>
+    </div>
+    <div class="panel">
+      <p class="eyebrow">Garmin · Running — strictly factual (policy B)</p>
+      <div class="metricgrid">
+        <div><span>Duration</span><strong>1h 04m</strong></div>
+        <div><span>Average heart rate</span><strong>148 bpm</strong></div>
+        <div><span>Training stress</span><strong>Not available</strong><em>Garmin stored no score for this run</em></div>
+      </div>
+      <p class="caption" style="margin:12px 0 0">Same slot, same place in the grid, so the gap is visible instead
+      of silent — the rule the rest of the app already follows for unknown measurements.</p>
+    </div>
+  </div>
+  <p class="note" style="margin-top:12px">A manually logged session with no heart rate reads <b>Not available ·
+  logged manually</b> under either policy: nothing to compute from.</p>
+
+  <h3>D3 — Activities list and Calendar card</h3>
+  <div class="panel">
+    <table>
+      <thead><tr><th>Date</th><th>Activity</th><th>Sport</th><th class="n">Duration</th><th class="n">Distance</th><th class="n">TSS</th></tr></thead>
+      <tbody>
+        <tr><td>Tue 15 Dec</td><td>Z2 avec le T</td><td>Cycling</td><td class="n">1h 00m</td><td class="n">—</td><td class="n">42</td></tr>
+        <tr><td>Wed 16 Dec</td><td>Threshold intervals</td><td>Cycling</td><td class="n">45m</td><td class="n">24.1 km</td><td class="n">48</td></tr>
+        <tr><td>Fri 18 Dec</td><td>River path run</td><td>Running</td><td class="n">1h 04m</td><td class="n">12.6 km</td><td class="n">80 <span class="est">est.</span></td></tr>
+        <tr><td>Sat 19 Dec</td><td>Trail strength &amp; stability</td><td>Gym &amp; fitness</td><td class="n">45m</td><td class="n">—</td><td class="n"><span class="est">—</span></td></tr>
+      </tbody>
+    </table>
+    <p class="caption" style="margin:14px 0 10px">And on the Calendar card, one line under the recorded facts —
+    the densest surface, so it stays a single short chip:</p>
+    <div class="card">
+      <span class="sport">Cycling</span>
+      <b>Z2 avec le T</b>
+      <span class="line">Recorded 1h 0m · 177 W</span><br>
+      <span class="tsschip"><b>42</b> TSS</span>
+    </div>
+  </div>
+
+  <h3>D4 — Workout inspector, where a recorded activity is linked</h3>
+  <p class="note">The inspector already has a <b>Training stress score (TSS)</b> row, but it is rendered only when
+  <code>completion.source === 'garmin'</code>, so a linked iGPSPORT or trainer ride — the ones that actually carry
+  a score — shows nothing. Showing the row whenever the linked activity has a value (and <i>Unavailable</i>
+  otherwise) is a small change with no new calculation, worth doing whichever policy you pick.</p>
+
+
+  <!-- ============================================================= MOCKUP E -->
+  <h2>Mockup E — Week by week inside the Activities page</h2>
+  <p class="note">The global activity view is already a chronological list over a chosen date range, with a
+  summary strip above it (<b>Imported sessions</b>, <b>Recorded time</b>, <b>Recorded distance</b>). E adds the
+  weekly stress where you are already scanning what you did: one more stat, a compact week strip that doubles as
+  a filter, and week subtotals in the list itself. No period control of its own — it follows the range already
+  chosen in <b>Activity dates</b>, so the first and last week can be partial and say so.</p>
+
+  <h3>E1 — Summary strip and the week strip over the selected range</h3>
+  <div class="panel">
+    <p class="eyebrow">Activities · 1 Oct – 24 Dec 2026</p>
+    <div class="strip">
+      <div class="stat"><span>Imported sessions</span><strong>64</strong><span class="hint">All 64 activities recorded</span></div>
+      <div class="stat"><span>Recorded time</span><strong>56h 40m</strong><span class="hint">All 64 activities recorded</span></div>
+      <div class="stat"><span>Recorded distance</span><strong>612.4 km</strong><span class="hint"><span style="color:var(--danger)">Partial</span> · 11 activities missing distance</span></div>
+      <div class="stat key"><span>Training stress</span><strong>3,620 <small>TSS</small></strong><span class="hint">302 a week · 42 of 64 sessions scored</span></div>
+    </div>
+    <div class="weekbars">
+      <div class="head"><b>By week</b><span>Click a week to filter the list below · partial weeks are outlined</span></div>
+      <div id="plotE"></div>
+    </div>
+    <div class="searchbar">
+      <input value="Search activities" readonly>
+      <select><option>All sports</option></select>
+      <select><option>All weeks</option><option selected>Week of 30 Nov</option></select>
+      <select><option>Linked and unlinked</option></select>
+    </div>
+    <p class="caption">The week select is the keyboard-reachable twin of clicking a bar; choosing a week filters
+    the list and leaves the strip in place, so the week stays in context. <b>All weeks</b> clears it.</p>
+  </div>
+
+  <h3>E2 — The list grouped by week, with the week's stress in the group header</h3>
+  <p class="note">The same rows as today, with a subtotal line per week. This is the version that needs no new
+  control at all: the header carries hours and stress, the <b>est.</b> suffix travels with the number, and a week
+  cut by the range edge is marked <i>partial week</i>.</p>
+  <div class="panel">
+    <table>
+      <thead><tr><th>Activity</th><th>Date</th><th class="n">Duration</th><th class="n">Distance</th><th class="n">TSS</th><th>Planned session</th></tr></thead>
+      <tbody>
+        <tr class="weekhead sel"><td colspan="6"><b>Week of 14 Dec</b> · 3 sessions
+          <span class="right">2h 45m · <b>160 TSS</b> <span class="est">(40 est.)</span></span></td></tr>
+        <tr><td class="act"><strong>Z2 avec le T</strong><small>Cycling · Trainer</small></td><td>Tue 15 Dec</td><td class="n">1h 00m</td><td class="n"><span class="est">Not recorded</span></td><td class="n">42</td><td><span class="est">Linked</span></td></tr>
+        <tr><td class="act"><strong>Threshold intervals</strong><small>Cycling · iGPSPORT</small></td><td>Wed 16 Dec</td><td class="n">45m</td><td class="n">24.1 km</td><td class="n">78</td><td><span class="est">Linked</span></td></tr>
+        <tr><td class="act"><strong>River path run</strong><small>Running · Garmin</small></td><td>Fri 18 Dec</td><td class="n">1h 00m</td><td class="n">12.6 km</td><td class="n">40 <span class="est">est.</span></td><td><span class="est">Unlinked</span></td></tr>
+        <tr class="weekhead"><td colspan="6"><b>Week of 7 Dec</b> · 5 sessions
+          <span class="right">4h 10m · <b>450 TSS</b> <span class="est">(150 est.)</span></span></td></tr>
+        <tr><td class="act"><strong>Long endurance ride</strong><small>Cycling · iGPSPORT</small></td><td>Sat 12 Dec</td><td class="n">2h 10m</td><td class="n">63.5 km</td><td class="n">120</td><td><span class="est">Linked</span></td></tr>
+        <tr><td class="act"><strong>Trail strength &amp; stability</strong><small>Gym &amp; fitness · Logged manually</small></td><td>Sun 13 Dec</td><td class="n">45m</td><td class="n"><span class="est">Not recorded</span></td><td class="n"><span class="est">—</span></td><td><span class="est">Linked</span></td></tr>
+        <tr class="weekhead"><td colspan="6"><b>Week of 30 Nov</b> · 4 sessions · <span class="est">partial week, the range starts Wed 2 Dec</span>
+          <span class="right">3h 20m · <b>215 TSS</b></span></td></tr>
+      </tbody>
+    </table>
+    <p class="caption" style="margin-top:12px">A week where nothing carried a score reads <b>No stress score (4
+    sessions)</b> in the header instead of a total, under policy B; under policy A it reads
+    <b>165 TSS (all estimated)</b>. A week with no session has no header at all — the list stays a list.</p>
+  </div>
+
+  <h2>How TSS is computed, for reference</h2>
+  <p class="note">TSS® is TrainingPeaks' metric. The principle is always the same: take the intensity relative to
+  your threshold, square it, multiply by the duration in hours, scale so that <b>one hour at threshold = 100</b>.
+  Only the measure of intensity changes with the sport and the sensor.</p>
+  <table class="formulas">
+    <thead><tr><th>Variant</th><th>Formula</th><th>Needs</th><th>Available here</th></tr></thead>
+    <tbody>
+      <tr><td>Power TSS<br><span class="est">cycling, the original</span></td>
+        <td><code>TSS = h × IF² × 100</code><br><span class="est">IF = NP / FTP · NP = (30-second rolling mean of P⁴)<sup>¼</sup></span></td>
+        <td>Power per second, FTP</td>
+        <td><b>Already stored</b> by the trainer and iGPSPORT, both with IF. Verified on your own rides: 1h at IF 0.65 → 42.</td></tr>
+      <tr><td>hrTSS<br><span class="est">heart rate fallback</span></td>
+        <td><code>TSS = h × (HR<sub>avg</sub> / HR<sub>threshold</sub>)² × 100</code><br><span class="est">or a TSS/hour factor per heart-rate zone, summed over time in zone</span></td>
+        <td>Threshold heart rate (LTHR), or zones</td>
+        <td>Heart rate is on every run. The profile stores resting and maximum heart rate and zones, <b>not a threshold heart rate</b> — it would have to be added, or approximated from the zone 4 bound.</td></tr>
+      <tr><td>rTSS<br><span class="est">running, the proper one</span></td>
+        <td><code>TSS = h × (NGP / threshold pace)² × 100</code></td>
+        <td>Threshold pace and grade-adjusted pace from the track</td>
+        <td>No threshold pace in the profile, and grade-adjusted pace needs the per-point track. The most work by far.</td></tr>
+      <tr><td>Banister TRIMP<br><span class="est">not TSS</span></td>
+        <td><code>min × ΔHR × 0.64 × e^(1.92 × ΔHR)</code></td>
+        <td>Average heart rate, resting and maximum</td>
+        <td><b>Already computed</b> by the Estimated training load chart. Different unit, same intent — the reason D and A overlap with it.</td></tr>
+      <tr><td>Garmin training load</td><td><span class="est">EPOC-based, Firstbeat</span></td><td>—</td>
+        <td>Garmin's own number, not TSS and not imported today.</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Rough scale, for the captions: an easy hour ≈ 40–60, a solid interval session ≈ 70–100, a long
+  endurance ride ≈ 150–250, a full week ≈ 300–600. Your recent real weeks sit around 150–250.</p>
+
+  <!-- ============================================================= DECISIONS -->
+  <h2>What you have to decide</h2>
+  <ol class="decisions">
+    <li><b>Estimate, or stay factual?</b> A gives one comparable weekly number across sports but computes a value
+    for sessions the device never scored; B never invents a number but leaves your running weeks empty. PRODUCT.md
+    says missing measurements stay unknown — which argues for B, or for A with the estimate always drawn and named
+    apart, as shown.</li>
+    <li><b>If A: which estimate?</b> hrTSS from heart rate (reuses the resting/max heart rate the Load chart
+    already needs) or power-based TSS from normalized power and FTP. Your records carry heart rate on nearly every
+    run but normalized power on almost no ride, so heart rate is the one with coverage.</li>
+    <li><b>Where does it live?</b> A fifth Charts section, or a replacement for <b>Estimated training load</b>
+    (TRIMP) — two load views side by side risk saying the same thing twice in different units.</li>
+    <li><b>Planned TSS too?</b> Cycling workouts carry % FTP targets, so a planned weekly TSS is computable and
+    could appear as the short tick Volume and climbing uses for planned hours. Extra work, and nothing to compare
+    against for running.</li>
+    <li><b>Ramp.</b> The 4-week average is drawn as a line and said in words. No CTL/ATL/TSB and no ratio:
+    charts.md puts workload ratios out of scope.</li>
+    <li><b>One week grouping or two?</b> E2 groups the Activities list by week; the Calendar already groups by
+    week and Charts draws the weeks. Three surfaces must agree on the week start preference and on the same sum,
+    which argues for one shared weekly calculation rather than three local ones.</li>
+    <li><b>Per activity (D) is independent of the weekly chart</b> and smaller: promoting the stored score out of
+    <i>More details</i>, adding it to the list and the card, and fixing the Garmin-only condition in the inspector
+    need no new calculation and no contract change. If you only want to start somewhere, start there.</li>
+    <li><b>If you estimate for runs, a threshold heart rate has to exist.</b> Settings stores resting, maximum and
+    zones, not LTHR. Either add the field, or derive it from the zone 4 lower bound and say so in the popover.</li>
+  </ol>
+  <p class="note">Next step if you pick one: a feature spec under <code>docs/features/</code>, a
+  <code>charts.summary</code> template (<code>weekly-training-stress</code>) returning per-week sums with
+  known/missing counts, and the figure. Mockup C alone is much smaller: the weekly sum in the Calendar weekly
+  summary, no new contract shape beyond the metric.</p>
+</div>
+
+<script>
+const weeks = [
+  { label:'5 Oct',  m:210, e:95,  sm:3, se:2 },
+  { label:'12 Oct', m:245, e:110, sm:4, se:2 },
+  { label:'19 Oct', m:null, e:null, sm:0, se:0, none:true },
+  { label:'26 Oct', m:290, e:120, sm:5, se:2 },
+  { label:'2 Nov',  m:310, e:130, sm:5, se:2 },
+  { label:'9 Nov',  m:null, e:165, sm:0, se:4 },
+  { label:'16 Nov', m:330, e:140, sm:6, se:2 },
+  { label:'23 Nov', m:355, e:125, sm:6, se:2 },
+  { label:'30 Nov', m:190, e:80,  sm:4, se:1 },
+  { label:'7 Dec',  m:300, e:150, sm:5, se:3, race:'Cross des Vignes' },
+  { label:'14 Dec', m:120, e:40,  sm:2, se:1 },
+  { label:'21 Dec', m:85,  e:30,  sm:2, se:1, progress:true },
+];
+const total = w => (w.m || 0) + (w.e || 0);
+const avg4 = i => i < 3 ? null : Math.round(weeks.slice(i - 3, i + 1).reduce((s, w) => s + total(w), 0) / 4);
+const avg4m = i => i < 3 ? null : Math.round(weeks.slice(i - 3, i + 1).reduce((s, w) => s + (w.m || 0), 0) / 4);
+
+function chart(node, opt) {
+  const W = opt.w, H = opt.h, L = 42, R = 10, T = 12, B = opt.coverage ? 46 : 30;
+  const data = opt.weeks;
+  const max = opt.max, step = opt.step;
+  const ph = H - T - B, bw = (W - L - R) / data.length, bar = Math.min(38, bw * 0.52);
+  const y = v => T + ph - (v / max) * ph;
+  const cx = i => L + bw * i + bw / 2;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly training stress">`;
+  s += `<defs><pattern id="hatch${opt.id}" width="6" height="6" patternTransform="rotate(-45)" patternUnits="userSpaceOnUse">
+    <rect width="6" height="6" fill="var(--surface)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--estimated)" stroke-width="3"/></pattern></defs>`;
+  for (let v = 0; v <= max; v += step) {
+    s += `<line class="gridline" x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}"/>`;
+    s += `<text class="axis" x="${L - 7}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+  }
+  data.forEach((w, i) => {
+    const x = cx(i) - bar / 2;
+    if (w.race) {
+      s += `<line x1="${cx(i) + bw * 0.34}" y1="${T - 6}" x2="${cx(i) + bw * 0.34}" y2="${T + ph}" stroke="var(--race)" stroke-width="1.5"/>`;
+      if (opt.raceLabel) s += `<text class="axis" x="${cx(i) + bw * 0.34 - 4}" y="${T - 1}" text-anchor="end" fill="var(--race)">${w.race}</text>`;
+    }
+    if (w.none) {
+      s += `<text class="axis" x="${cx(i)}" y="${T + ph - 7}" text-anchor="middle" fill="var(--faint)">No</text>`;
+      s += `<text class="axis" x="${cx(i)}" y="${T + ph + 1}" text-anchor="middle" fill="var(--faint)">sessions</text>`;
+    } else if (opt.mode === 'provenance') {
+      const mh = (w.m || 0) / max * ph, eh = (w.e || 0) / max * ph;
+      if (w.progress) {
+        s += `<rect x="${x}" y="${y(total(w))}" width="${bar}" height="${mh + eh}" fill="none" stroke="var(--accent)" stroke-width="1.5" rx="2"/>`;
+      } else {
+        if (mh) s += `<rect x="${x}" y="${y(w.m)}" width="${bar}" height="${mh}" fill="var(--measured)" rx="1.5"/>`;
+        if (eh) s += `<rect x="${x}" y="${y(total(w))}" width="${bar}" height="${eh}" fill="url(#hatch${opt.id})" stroke="var(--estimated)" stroke-width=".8" rx="1.5"/>`;
+      }
+    } else {
+      if (w.m == null) {
+        s += `<circle cx="${cx(i)}" cy="${T + ph}" r="4" fill="none" stroke="var(--estimated)" stroke-width="1.4"/>`;
+        if (opt.noScoreLabel) s += `<text class="axis" x="${cx(i)}" y="${T + ph - 9}" text-anchor="middle" fill="var(--faint)">No score</text>`;
+      } else if (w.progress) {
+        s += `<rect x="${x}" y="${y(w.m)}" width="${bar}" height="${w.m / max * ph}" fill="none" stroke="var(--accent)" stroke-width="1.5" rx="2"/>`;
+      } else {
+        s += `<rect x="${x}" y="${y(w.m)}" width="${bar}" height="${w.m / max * ph}" fill="var(--measured)" rx="1.5"/>`;
+      }
+    }
+  });
+  const pts = data.map((w, i) => [cx(i), opt.mode === 'provenance' ? avg4(i) : avg4m(i)]).filter(p => p[1] != null);
+  if (pts.length > 1 && opt.average)
+    s += `<polyline fill="none" stroke="var(--avg)" stroke-width="1.6" stroke-dasharray="5 4"
+      points="${pts.map(p => p[0] + ',' + y(p[1])).join(' ')}"/>`;
+  s += `<line class="gridline" x1="${L}" y1="${T + ph}" x2="${W - R}" y2="${T + ph}" stroke="var(--line)"/>`;
+  data.forEach((w, i) => {
+    s += `<text class="axis-week" x="${cx(i)}" y="${T + ph + 15}" text-anchor="middle">${w.label}</text>`;
+    if (opt.coverage) {
+      const txt = w.none ? '—' : `${w.sm}/${w.sm + w.se}`;
+      s += `<text class="axis" x="${cx(i)}" y="${T + ph + 31}" text-anchor="middle" fill="${w.sm === 0 && !w.none ? 'var(--danger)' : 'var(--faint)'}">${txt}</text>`;
+    }
+  });
+  s += `</svg>`;
+  node.insertAdjacentHTML('afterbegin', s);
+}
+
+chart(document.getElementById('plotA'), { id:'a', w:920, h:270, weeks, max:500, step:100, mode:'provenance', average:true, raceLabel:true });
+chart(document.getElementById('plotB'), { id:'b', w:920, h:280, weeks, max:400, step:100, mode:'measured', average:true, coverage:true, noScoreLabel:true, raceLabel:true });
+chart(document.getElementById('plotPhone'), { id:'p', w:340, h:190, weeks:weeks.slice(-8), max:500, step:250, mode:'provenance', average:true });
+
+const fmt = v => v == null ? '<span class="dim">—</span>' : v;
+document.getElementById('tableA').innerHTML = weeks.map((w, i) => {
+  if (w.none) return `<tr><td>${w.label}</td><td class="n">0</td><td class="n" colspan="3"><span class="dim">No sessions recorded</span></td><td class="n">${fmt(avg4(i))}</td></tr>`;
+  const t = `${total(w)}${w.m == null ? ' <span class="dim">(estimated)</span>' : ''}${w.progress ? ' <span class="dim">(in progress)</span>' : ''}`;
+  return `<tr><td>${w.label}</td><td class="n">${w.sm + w.se}</td><td class="n">${w.m == null ? '<span class="dim">Not measured</span>' : w.m}</td><td class="n">${w.e == null ? '<span class="dim">—</span>' : w.e}</td><td class="n">${t}</td><td class="n">${fmt(avg4(i))}</td></tr>`;
+}).join('');
+document.getElementById('tableB').innerHTML = weeks.map((w, i) => {
+  if (w.none) return `<tr><td>${w.label}</td><td class="n">0</td><td class="n">—</td><td class="n"><span class="dim">No sessions recorded</span></td><td class="n">${fmt(avg4m(i))}</td></tr>`;
+  return `<tr><td>${w.label}</td><td class="n">${w.sm + w.se}</td><td class="n">${w.sm} of ${w.sm + w.se}</td><td class="n">${w.m == null ? '<span class="dim">No stress score</span>' : w.m + (w.progress ? ' <span class="dim">(in progress)</span>' : '')}</td><td class="n">${fmt(avg4m(i))}</td></tr>`;
+}).join('');
+
+// E — compact week strip on the Activities page, following the chosen date range
+(() => {
+  const node = document.getElementById('plotE');
+  if (!node) return;
+  const W = 920, H = 118, L = 10, R = 10, T = 10, B = 26;
+  const data = weeks, max = 500, ph = H - T - B;
+  const bw = (W - L - R) / data.length, bar = Math.min(34, bw * 0.5);
+  const y = v => T + ph - (v / max) * ph, cx = i => L + bw * i + bw / 2;
+  const selected = 8; // week of 30 Nov
+  let g = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Training stress by week over the selected range">`;
+  g += `<defs><pattern id="hatchE" width="6" height="6" patternTransform="rotate(-45)" patternUnits="userSpaceOnUse">
+    <rect width="6" height="6" fill="var(--surface)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--estimated)" stroke-width="3"/></pattern></defs>`;
+  data.forEach((w, i) => {
+    const x = cx(i) - bar / 2, partial = i === 0 || i === data.length - 1;
+    if (i === selected) g += `<rect x="${cx(i) - bw / 2 + 1}" y="${T - 4}" width="${bw - 2}" height="${ph + 8}"
+      fill="var(--accent-soft)" stroke="var(--accent-line)" rx="4"/>`;
+    if (w.none) { g += `<text class="axis" x="${cx(i)}" y="${T + ph - 6}" text-anchor="middle" fill="var(--faint)">—</text>`; }
+    else {
+      const mh = (w.m || 0) / max * ph, eh = (w.e || 0) / max * ph;
+      if (mh) g += `<rect x="${x}" y="${y(w.m)}" width="${bar}" height="${mh}" fill="var(--measured)" rx="1.5"/>`;
+      if (eh) g += `<rect x="${x}" y="${y(total(w))}" width="${bar}" height="${eh}" fill="url(#hatchE)" stroke="var(--estimated)" stroke-width=".8" rx="1.5"/>`;
+      if (partial) g += `<rect x="${x - 2}" y="${y(total(w)) - 2}" width="${bar + 4}" height="${mh + eh + 4}"
+        fill="none" stroke="var(--faint)" stroke-dasharray="3 3" rx="2.5"/>`;
+      g += `<text class="axis" x="${cx(i)}" y="${y(total(w)) - 6}" text-anchor="middle" fill="var(--muted)">${total(w)}</text>`;
+    }
+  });
+  g += `<line x1="${L}" y1="${T + ph}" x2="${W - R}" y2="${T + ph}" stroke="var(--line)"/>`;
+  data.forEach((w, i) => g += `<text class="axis-week" x="${cx(i)}" y="${T + ph + 15}" text-anchor="middle"
+    fill="${i === selected ? 'var(--accent-ink)' : 'var(--muted)'}">${w.label}</text>`);
+  node.innerHTML = g + `</svg>`;
+})();
+const sp = weeks.map(total), mx = Math.max(...sp);
+document.getElementById('spark').innerHTML = sp.map((v, i) =>
+  `<rect x="${i * 7.6}" y="${22 - (v / mx) * 20}" width="5.4" height="${(v / mx) * 20}" rx="1"
+    fill="${i === sp.length - 1 ? 'var(--accent)' : 'var(--measured)'}" opacity="${v ? 1 : .25}"/>`).join('');
+</script>
+</body>
+</html>

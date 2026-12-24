@@ -11,24 +11,34 @@ type Timers = RecordingData['timers'];
 const valid = (value: number | null, min: number, max: number) =>
   value !== null && value >= min && value <= max ? value : null;
 
-function pauses(timers: Timers, first: number, last: number) {
-  let stopped: number | null = null,
-    count = 0,
-    duration = 0;
+export function timerWindows(timers: Timers, first: number, last: number) {
+  let stopped: number | null = null;
+  const windows: { start: number; end: number }[] = [];
   if (!timers.length) return null;
   for (const [time, action] of timers) {
     if (action === 'stop') stopped ??= time;
     else if (stopped !== null) {
       const overlap = Math.min(last, time) - Math.max(first, stopped);
       if (overlap > 0) {
-        count++;
-        duration += overlap;
+        windows.push({
+          start: (Math.max(first, stopped) - first) / 1000,
+          end: (Math.min(last, time) - first) / 1000,
+        });
       }
       stopped = null;
     }
   }
   // An unmatched stop inside the observed range has no known duration.
-  return stopped !== null && stopped < last ? null : { count, seconds: duration / 1000 };
+  return stopped !== null && stopped < last ? null : windows;
+}
+function pauses(timers: Timers, first: number, last: number) {
+  const windows = timerWindows(timers, first, last);
+  return (
+    windows && {
+      count: windows.length,
+      seconds: Math.round(windows.reduce((sum, w) => sum + w.end - w.start, 0) * 1000) / 1000,
+    }
+  );
 }
 
 export class RecordingBuilder {

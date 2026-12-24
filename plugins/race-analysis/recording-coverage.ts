@@ -1,5 +1,10 @@
 import {
   historicalScope,
+  analysisVersion,
+  intervalPath,
+  raceIntervalsQuerySchema,
+  raceIntervalsResultSchema,
+  sameRecording,
   raceRecordingSchema,
   raceSelectionSchema,
   type GrantScope,
@@ -10,7 +15,14 @@ import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { loadProfile } from '../../instance/services';
-import { recordingMetadata, visibleRaceActivities } from '../activity-records/public/server';
+import { digest } from '../../packages/host/src/crypto';
+import { intervalStats } from './interval-stats';
+import { projectTraces } from './trace-projection';
+import {
+  recordedMeasurements,
+  recordingMetadata,
+  visibleRaceActivities,
+} from '../activity-records/public/server';
 import { raceHistoryFacts } from '../training/public/server';
 import { formatDateInTimeZone, todayInTimeZone } from '../training/public/shared';
 
@@ -91,11 +103,7 @@ function projectRecording(
   return { source, provenance, status, sensorsShared, coverage };
 }
 
-export async function readRecordingCoverage(
-  tx: Transaction,
-  body: unknown,
-  access: GrantScope | null,
-) {
+async function loadRecording(tx: Transaction, body: unknown, access: GrantScope | null) {
   const { raceId } = raceSelectionSchema.parse(body);
   const zone = (await loadProfile(tx))?.timezone ?? 'UTC';
   const { from, to, manual, sensorsShared } = recordingWindow(
@@ -117,9 +125,87 @@ export async function readRecordingCoverage(
     requireInScope(formatDateInTimeZone(new Date(metadata.first), zone) === race.date);
     requireInScope(formatDateInTimeZone(new Date(metadata.last), zone) <= to);
   }
-  return raceRecordingSchema.parse({
+  const grant = access === null ? null : historicalScope(access)?.raceHistory;
+  const intervalAccess =
+    link &&
+    id &&
+    metadata?.coverage.timestampedSamples &&
+    (access === null || grant?.raceAnalysis?.intervals)
+      ? {
+          stamp: {
+            version: analysisVersion,
+            recordingRevision: link.revision,
+            key: digest(
+              JSON.stringify([
+                raceId,
+                link.id,
+                link.revision,
+                id,
+                metadata.coverage.processingVersion,
+              ]),
+            ),
+          },
+          sensors: access === null || !!grant?.raceSensors?.intervals,
+        }
+      : undefined;
+  const recording = raceRecordingSchema.parse({
+    ...(intervalAccess && { intervalAccess }),
     raceId,
     recordingRevision: link?.revision ?? null,
     ...projectRecording(source, metadata, !!activityId, sensorsShared),
+  });
+  return { recording, id };
+}
+
+export async function readRecordingCoverage(
+  tx: Transaction,
+  body: unknown,
+  access: GrantScope | null,
+) {
+  return (await loadRecording(tx, body, access)).recording;
+}
+
+export async function readOwnerTraces(tx: Transaction, body: unknown) {
+  const { recording, id } = await loadRecording(tx, body, null);
+  const data = id && recording.status === 'recorded' ? await recordedMeasurements(tx, id) : null;
+  return { recording, ...projectTraces(data) };
+}
+
+export async function readRaceIntervals(tx: Transaction, body: unknown, access: GrantScope) {
+  const { raceId, stamp, intervals, includeSensors = false } = raceIntervalsQuerySchema.parse(body);
+  const grant = historicalScope(access)?.raceHistory;
+  requireInScope(
+    grant?.raceAnalysis?.intervals && (!includeSensors || grant.raceSensors?.intervals),
+  );
+  const { recording, id } = await loadRecording(tx, { raceId }, access);
+  assert(
+    id && sameRecording(recording.intervalAccess?.stamp, stamp),
+    'stale_context',
+    'Refresh race-recording and select the section on the current recording.',
+    409,
+  );
+  const trace = projectTraces(await recordedMeasurements(tx, id));
+  const sections = intervals.map((interval) => {
+    const stats = intervalStats(
+      trace,
+      interval,
+      !!recording.coverage?.recordedPauses,
+      includeSensors,
+    );
+    assert(
+      stats &&
+        stats.elapsedSeconds >= 30 &&
+        (interval.axis === 'seconds' || interval.to - interval.from >= 100),
+      'invalid_interval',
+      'Choose a recorded section of at least 30 seconds, and at least 100 m for distance selections. Keep distance endpoints outside gaps and pauses.',
+      400,
+    );
+    return { interval, stats, ownerPath: intervalPath(raceId, { stamp, interval }) };
+  });
+  return raceIntervalsResultSchema.parse({
+    raceId,
+    stamp,
+    partialDistance: trace.partialDistance,
+    sections,
   });
 }

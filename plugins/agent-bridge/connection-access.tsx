@@ -516,18 +516,56 @@ export function ConnectionAccess({
                           Read recording coverage, timing, gaps and pauses
                         </label>
                         {historyRead.raceAnalysis && (
-                          <label className="checkbox-row">
-                            <Checkbox
-                              checked={!!historyRead.raceSensors}
-                              onCheckedChange={(v) =>
-                                setHistoryRead({
-                                  ...historyRead,
-                                  raceSensors: v === true ? { read: true } : undefined,
-                                })
-                              }
-                            />
-                            Include heart rate and cadence coverage
-                          </label>
+                          <>
+                            <label className="checkbox-row">
+                              <Checkbox
+                                checked={!!historyRead.raceAnalysis.intervals}
+                                onCheckedChange={(v) =>
+                                  setHistoryRead({
+                                    ...historyRead,
+                                    raceAnalysis: {
+                                      read: true,
+                                      ...(v === true && { intervals: true as const }),
+                                    },
+                                    raceSensors:
+                                      v === true || !historyRead.raceSensors
+                                        ? historyRead.raceSensors
+                                        : { read: true },
+                                  })
+                                }
+                              />
+                              Compare recording intervals by time and distance
+                            </label>
+                            <label className="checkbox-row">
+                              <Checkbox
+                                checked={!!historyRead.raceSensors}
+                                onCheckedChange={(v) =>
+                                  setHistoryRead({
+                                    ...historyRead,
+                                    raceSensors: v === true ? { read: true } : undefined,
+                                  })
+                                }
+                              />
+                              Include heart rate and cadence coverage
+                            </label>
+                            {historyRead.raceSensors && historyRead.raceAnalysis.intervals && (
+                              <label className="checkbox-row">
+                                <Checkbox
+                                  checked={!!historyRead.raceSensors.intervals}
+                                  onCheckedChange={(v) =>
+                                    setHistoryRead({
+                                      ...historyRead,
+                                      raceSensors: {
+                                        read: true,
+                                        ...(v === true && { intervals: true as const }),
+                                      },
+                                    })
+                                  }
+                                />
+                                Share interval heart rate and cadence averages
+                              </label>
+                            )}
+                          </>
                         )}
                       </>
                     )}

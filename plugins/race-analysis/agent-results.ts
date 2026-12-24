@@ -11,6 +11,7 @@ import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
 import { applyCommands } from '../training/public/server';
+import { readRaceIntervals } from './recording-coverage';
 import { readRaceHistory } from './race-history';
 import { freezePlan, writtenForEarlierCourse } from './race-review';
 import { analysisInTransaction } from './service';
@@ -46,6 +47,25 @@ export async function simulateRaceResult(
     'Refresh race-history and check the race, recording and result again.',
     409,
   );
+  // Recheck the recording, grant and exact range on submit, owner review and apply.
+  const evidence = suggestedLessons.flatMap((l) => (l.evidence ? [l.evidence] : []));
+  if (evidence.length) {
+    const stamp = evidence[0]!.stamp;
+    assert(
+      evidence.length <= 4 &&
+        evidence.every(
+          (e) => e.stamp.key === stamp.key && e.stamp.recordingRevision === stamp.recordingRevision,
+        ),
+      'invalid_interval',
+      'Use up to four lessons from the same recording.',
+      400,
+    );
+    await readRaceIntervals(
+      tx,
+      { raceId, stamp, intervals: evidence.map((e) => e.interval) },
+      access,
+    );
+  }
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const saved = state.raceReviews.find((r) => r.eventId === raceId);
   const proposed = prior.find((c) => c.entity === 'raceReview')?.after as RaceReview | undefined;

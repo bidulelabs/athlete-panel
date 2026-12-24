@@ -71,7 +71,10 @@ export function ImportedActivityDetails({
   onLinkWorkout?: () => void;
   closeText?: string;
 }) {
-  const { data } = useWorkspace();
+  const { data, envelope } = useWorkspace();
+  const race =
+    envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled) &&
+    data.raceLinks.find((l) => l.activityId === activity.id);
   const date = dateLabel(activity.localDate, {
     weekday: 'long',
     day: 'numeric',
@@ -97,6 +100,13 @@ export function ImportedActivityDetails({
           units={data.profile?.units}
           timeZone={data.profile?.timezone}
         />
+        {race && (
+          <Button asChild variant="outline">
+            <a href={`/races?race=${race.eventId}&tab=analysis`}>
+              Analyze race recording <ArrowUpRight />
+            </a>
+          </Button>
+        )}
         {hasStoredRoute(activity) && <DownloadActivityRoute id={activity.id} />}
         {activity.dateSource === 'inferred' && (
           <p className="form-footnote">The activity’s calendar date was inferred during import.</p>

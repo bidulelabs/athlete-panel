@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.47.0",
+    "version": "2.48.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.47.0",
+      "version": "2.48.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.16.0",
+    "version": "2.17.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.16.0",
+      "version": "2.17.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -441,17 +441,17 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.37.0",
+    "version": "1.38.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.37.0",
+      "version": "1.38.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.16.0",
+        "activity-records": "^2.17.0",
         "athlete": "^1.6.0",
-        "training": "^2.47.0"
+        "training": "^2.48.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -537,17 +537,17 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.47.0",
+    "version": "2.48.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.47.0",
+      "version": "2.48.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.47.0",
+        "training": "^2.48.0",
         "athlete": "^1.3.0",
-        "activity-records": "^2.16.0"
+        "activity-records": "^2.17.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -977,4 +977,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="916c398083311a4d8e4613b6172776c41e81b69decf4d970ea3c86ea5429f7f7";
+export const schemaSignature="60d5c8908d1de8c6b581966bbe5f09788e7d05c643183f9c3ea787eaeef1e26a";

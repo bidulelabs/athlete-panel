@@ -230,10 +230,7 @@ test('a road race shows its plan and sends the addresses of absent tabs to Prepa
   }
 });
 
-test('a road race gets the Review tab once its date has come, and only then', async ({
-  page,
-  baseURL,
-}) => {
+test('a road race gets Analysis and Review once its date has come', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const pastTitle = `Spring 10K ${randomUUID().slice(0, 8)}`;
   const pastId = randomUUID();
@@ -246,10 +243,13 @@ test('a road race gets the Review tab once its date has come, and only then', as
     await page.goto(`/races?race=${pastId}`);
     await expect(tabNames(page)).toHaveText([
       'Overview',
+      'Analysis',
       'Preparation',
       'Review',
       'Season planner',
     ]);
+    await page.getByRole('tab', { name: 'Analysis', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'No recording linked' })).toBeVisible();
     await page.getByRole('tab', { name: 'Review', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
       'aria-selected',

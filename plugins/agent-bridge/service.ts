@@ -89,6 +89,7 @@ import {
   queryRaceHistory,
   queryRaceOverview,
   queryRaceRecording,
+  queryRaceIntervals,
   writeRecordedRoutes,
   applyRaceEffortsOrRefuse,
   readRaceEffortOutcomesOrRefuse,
@@ -225,6 +226,9 @@ async function scopedRaceRead<T>(
   return result;
 }
 
+export function raceIntervalsForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access) => queryRaceIntervals(tx, body, access));
+}
 export function raceRecordingForToken(token: string, body: unknown) {
   return scopedRaceRead(token, (tx, access) => queryRaceRecording(tx, body, access));
 }

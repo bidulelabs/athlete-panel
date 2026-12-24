@@ -539,6 +539,11 @@ function RecordedRoute({ link }: { link: RaceLink }) {
     <section className="race-analysis match-summary">
       <strong>Recorded · {link.recording ?? recordedRouteLabel(link.route?.source)}</strong>
       {link.route?.source !== 'course' && <MeasurementSummary link={link} />}
+      {link.route?.source !== 'course' && (
+        <Button variant="link" asChild>
+          <a href={`/races?race=${link.eventId}&tab=analysis`}>Analyze recording</a>
+        </Button>
+      )}
       {link.route && (
         <Button
           ref={routeButton}

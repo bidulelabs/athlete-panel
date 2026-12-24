@@ -153,7 +153,8 @@ export const registry = [
         "migrations/008-automatic-ride-links.sql",
         "migrations/009-race-recordings.sql",
         "migrations/010-power.sql",
-        "migrations/011-power-gaps.sql"
+        "migrations/011-activity-streams.sql",
+        "migrations/012-power-gaps.sql"
       ],
       "services": [],
       "jobs": [],
@@ -884,7 +885,12 @@ export const migrationPlan = [
   },
   {
     "id": "activity-records",
-    "file": "plugins/activity-records/migrations/011-power-gaps.sql",
+    "file": "plugins/activity-records/migrations/011-activity-streams.sql",
+    "checksum": "624452c408fb1b90d7b5bdc2fd7ad9978a3b4026e57a59a100bcf9647dacfd50"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/012-power-gaps.sql",
     "checksum": "0a2990e1cdacf8cb72a2fee07c0ec813ba9317d75d4496e29657ecc757d293f4"
   },
   {
@@ -1008,4 +1014,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="871cc1c56b037714a59cc42520e705df6fa9385d36293484d362547ddafc2935";
+export const schemaSignature="3b94ad2d3c1c65f785f5a12be20102284d2f480a85eca24dfe2255501142a31a";

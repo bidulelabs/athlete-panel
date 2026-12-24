@@ -169,6 +169,7 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `ATHLETE_PANEL_PUBLIC_DEMO=true DEMO_DATABASE_RESET_CONFIRM=reset-public-demo pnpm demo:reset` | Erases non-system schemas in `athlete_panel_demo`. A local test target must end in `_test` and use `localhost` or `127.0.0.1`. |
 | `ATHLETE_PANEL_PUBLIC_DEMO=true pnpm demo:seed` | Seeds the migrated `athlete_panel_demo` database. Set `ATHLETE_PANEL_DEMO=true` as well to seed a loopback `*_test` database with public demo entry for browser tests. See [public demo setup](demo-deployment.md). |
 | `ATHLETE_PANEL_DEMO=true pnpm demo:seed` | Creates synthetic owner/training/history in a local `_test` database. |
+| `pnpm seed:recorded-ride` | Adds one synthetic recorded ride — every series, four laps, a strap dropout and a route — to a local `_test` database, for looking at the [activity track charts](features/activity-track-charts.md). Refuses any other database. |
 | `pnpm ops maintenance on` | Waits for in-flight domain mutations and blocks subsequent domain writes. |
 | `pnpm ops maintenance off` | Checks installed composition/schema compatibility before reopening mutations. |
 | `pnpm ops verify-schema` | Checks that the current release matches the installed composition/schema. |

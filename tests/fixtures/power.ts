@@ -1,7 +1,7 @@
 import type {
   PowerConfidence,
   PowerProfile,
-  PowerStreamInput,
+  PowerStreamSubmission,
   TrainingEvent,
 } from '@athlete-panel/contracts';
 import type { CourseTrack } from '../../plugins/race-analysis/estimate';
@@ -55,7 +55,7 @@ export function steadyRideStream({
   /** Seconds genuinely ridden at zero watts, which is a reading and not a gap. */
   coastedFromSecond?: number | null;
   coastedSeconds?: number;
-}): PowerStreamInput {
+}): PowerStreamSubmission {
   const within = (second: number, from: number | null, length: number) =>
     from !== null && second >= from && second < from + length;
   const watts = Array.from({ length: seconds }, (_, second) => {

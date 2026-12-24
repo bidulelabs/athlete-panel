@@ -5,6 +5,7 @@ import {
   workerHeartbeat,
   workerFailure,
   failClaimedJob,
+  renewLease,
 } from '../../packages/host/src/jobs';
 import {
   dispatchJob,
@@ -40,7 +41,7 @@ while (!stopping) {
     const schedulerFailures = await schedule(servers);
     const job = await claimJob(workerId);
     if (job) {
-      await dispatchJob(job, servers as Record<string, ServerPlugin>, failClaimedJob);
+      await dispatchJob(job, servers as Record<string, ServerPlugin>, failClaimedJob, renewLease);
     } else await setTimeout(1000);
     if (workerHeartbeatDue(Date.now(), lastHeartbeat)) {
       await workerHeartbeat(

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { connection, transaction, closeDatabase } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
-import { claimJob, enqueue, failClaimedJob } from '../../packages/host/src/jobs';
+import { claimJob, enqueue, failClaimedJob, renewLease } from '../../packages/host/src/jobs';
 
 const url = isolatedDatabaseUrl();
 beforeAll(async () => {
@@ -94,4 +94,31 @@ it('claims by priority and fences concurrent claims and old failures', async () 
   expect(
     (await connection()`select status,attempts,error from host.jobs where id=${high}`)[0],
   ).toEqual({ status: 'queued', attempts: 3, error: 'handler_failed' });
+});
+
+it('renews a running claim, and refuses to take one back once it has lapsed', async () => {
+  const id = await insert('queued');
+  const job = (await claimJob('worker'))!;
+  expect(job.id).toBe(id);
+
+  // A download that outlives the lease: renewal keeps the claim, so the run can still settle.
+  await connection()`update host.jobs set lease_until=now()+interval '2 seconds' where id=${id}`;
+  expect(await renewLease(job)).toBe(true);
+  const renewed =
+    await connection()`select lease_until>now()+interval '1 minute' as ahead from host.jobs where id=${id}`;
+  expect(renewed[0]!.ahead).toBe(true);
+
+  // Once the lease has lapsed the job is anyone's. Renewing must not reach back for it, or two
+  // workers would import the same rides at once.
+  await connection()`update host.jobs set lease_until=now()-interval '1 second' where id=${id}`;
+  expect(await renewLease(job)).toBe(false);
+
+  // Nor may a worker that has been replaced renew the claim out from under its replacement.
+  await connection()`update host.jobs set lease_owner='replacement',lease_until=now()+interval '3 minutes' where id=${id}`;
+  expect(await renewLease(job)).toBe(false);
+  expect(await renewLease({ ...job, lease_owner: 'replacement' })).toBe(true);
+
+  // A settled job is not revived by a renewal that arrives late.
+  await connection()`update host.jobs set status='completed' where id=${id}`;
+  expect(await renewLease({ ...job, lease_owner: 'replacement' })).toBe(false);
 });

@@ -1,5 +1,15 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
-import { raceFileLimit } from '@athlete-panel/contracts';
+import {
+  maxCadenceRpm,
+  maxHeartRateBpm,
+  maxLapCount,
+  maxPowerWatts,
+  maxRecordedSamples,
+  maxSpeedMps,
+  powerSampleSecondsSteps,
+  raceFileLimit,
+} from '@athlete-panel/contracts';
+import { commonGap } from '../activity-records/public/shared';
 import { IgpsportError } from './transport';
 
 /** A ride at 1 Hz stays well inside this; longer recordings are thinned, never refused. */
@@ -21,6 +31,24 @@ export type FitTrackPoint = {
   elevation: number | null;
   time: string | null;
 };
+/**
+ * The recording itself, on an even grid of `sampleSeconds` from the session start. Every series
+ * is one value per slot, or null when the device recorded nothing of that kind at all; a null
+ * *inside* a series is a slot the sensor said nothing about, which a reader draws as a break.
+ * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
+ */
+export type FitSampleStream = {
+  /** One of `powerSampleSecondsSteps`: the only widths the power store's thinning steps through. */
+  sampleSeconds: (typeof powerSampleSecondsSteps)[number];
+  watts: (number | null)[];
+  distanceMeters: (number | null)[] | null;
+  heartRateBpm: (number | null)[] | null;
+  cadenceRpm: (number | null)[] | null;
+  speedMps: (number | null)[] | null;
+  lapIndex: (number | null)[] | null;
+  elevationMeters: (number | null)[] | null;
+};
+
 export type FitFacts = {
   startedAt: string;
   /** Present when the device recorded its own UTC offset, so the calendar day is the rider's. */
@@ -41,6 +69,8 @@ export type FitFacts = {
   /** Identity of the recording, used to detect the same ride arriving by the other route. */
   fileIdentity: string;
   points: FitTrackPoint[];
+  /** Null when the recording holds too few readings to say anything about the session. */
+  samples: FitSampleStream | null;
 };
 
 const object = (value: unknown): Record<string, unknown> =>
@@ -169,6 +199,272 @@ function routePoints(records: unknown[]): FitTrackPoint[] {
   return thinned;
 }
 
+/**
+ * A reading the device actually took, or null. The SDK leaves an invalid field undefined, and
+ * an absent field is a sensor that said nothing — never a zero. Heart rate starts at one beat
+ * for that reason: a head unit writes nought when the strap drops out, and nought beats is not
+ * a measurement. Cadence and speed do start at nought, which is a rider coasting or stopped.
+ */
+function reading(value: unknown, maximum: number, minimum = 0): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return value >= minimum && value <= maximum ? value : null;
+}
+
+/** The moment each lap ended, in order, so a record can be told which lap it fell in. */
+function lapEnds(laps: readonly unknown[]): number[] {
+  const ends = laps
+    .map((raw) => instant(object(raw).timestamp)?.getTime())
+    .filter((value): value is number => value !== undefined)
+    .sort((a, b) => a - b);
+  return ends.slice(0, maxLapCount);
+}
+
+type RecordReading = {
+  second: number;
+  watts: number | null;
+  distanceMeters: number | null;
+  heartRateBpm: number | null;
+  cadenceRpm: number | null;
+  speedMps: number | null;
+  lapIndex: number | null;
+  elevationMeters: number | null;
+};
+
+function recordReading(
+  raw: unknown,
+  startedAt: Date,
+  ends: readonly number[],
+): RecordReading | null {
+  const record = object(raw);
+  const time = instant(record.timestamp);
+  if (!time) return null;
+  const second = Math.round((time.getTime() - startedAt.getTime()) / 1000);
+  // A record stamped before the session started belongs to no slot of this recording.
+  if (second < 0) return null;
+  const at = time.getTime();
+  let lap = 0;
+  while (lap < ends.length && at > ends[lap]!) lap++;
+  return {
+    second,
+    watts: reading(record.power, maxPowerWatts),
+    distanceMeters: reading(record.distance, 100_000_000),
+    // A dropped strap reads as nought on the wire, which is not a heart rate.
+    heartRateBpm: reading(record.heartRate, maxHeartRateBpm, 1),
+    cadenceRpm: reading(record.cadence, maxCadenceRpm),
+    speedMps: reading(
+      typeof record.enhancedSpeed === 'number' ? record.enhancedSpeed : record.speed,
+      maxSpeedMps,
+    ),
+    // A record written after the last lap closed still belongs to it: there is no later lap
+    // for it to name, and inventing one would put a sample in a lap that never ran.
+    lapIndex: ends.length ? Math.min(lap, ends.length - 1) : null,
+    // The altimeter reading, bounded the same way the route's own elevation is.
+    elevationMeters: elevationOf(record),
+  };
+}
+
+/** The continuous series of a recording, in the order the grid below fills them. */
+const seriesOrder = [
+  'watts',
+  'distanceMeters',
+  'heartRateBpm',
+  'cadenceRpm',
+  'speedMps',
+  'elevationMeters',
+] as const;
+type SeriesKey = (typeof seriesOrder)[number];
+
+/**
+ * The slot width for a recording sampled every `cadence` seconds: the finest supported step
+ * that is no finer than the recording itself, so a slot always holds a reading.
+ *
+ * Taking the widest step *below* the cadence instead is what a reasonable reading of "preserve
+ * the recording" suggests, and it is wrong. A head unit on smart recording samples every three
+ * or five seconds; on a two- or four-second grid, every other slot would hold nothing, and an
+ * empty slot counts as nought watts in the mean-maximal table — a 3 s recording of a steady
+ * 210 W would be read back as 140 W. The grid is therefore never finer than the recording.
+ */
+function slotSeconds(cadence: number, span: number): (typeof powerSampleSecondsSteps)[number] {
+  const widest = powerSampleSecondsSteps.at(-1)!;
+  const fits = (step: number) => Math.floor(span / step) + 1 <= maxRecordedSamples;
+  const matched = powerSampleSecondsSteps.find((step) => step >= cadence && fits(step));
+  if (matched) return matched;
+  // Coarser than any supported step — a device recording every ten seconds. The widest grid is
+  // the nearest to the recording; a finer one would only store the same readings repeatedly.
+  if (cadence > widest) return [...powerSampleSecondsSteps].reverse().find(fits) ?? widest;
+  // The recording's own step is supported but the ride is too long for it: lose as little as
+  // possible by taking the finest grid the row still holds.
+  return powerSampleSecondsSteps.find(fits) ?? widest;
+}
+
+/**
+ * Fills a slot the device wrote no record for with the reading still in force, and leaves every
+ * other empty slot a dropout.
+ *
+ * Three cases have to be told apart, and only the first may be filled:
+ *
+ * - **No record in the slot.** A device recording every ten seconds has no eight-second step to
+ *   sit on, so some slots get no record at all while the sensors were working throughout. The
+ *   reading in force is what was true then, and leaving a gap would destroy a measurement. It is
+ *   carried for at most `dropoutSlots` — three times the recording's own cadence, never less
+ *   than two slots — after which the recording has genuinely stopped speaking.
+ * - **A record whose sensor said nothing.** The strap dropped out while the device kept writing
+ *   records. That is a real dropout and is never filled: carrying a heart rate across it would
+ *   invent beats nobody measured, which is the one thing these series must not do.
+ * - **After such a dropout.** The held reading is stale, so it is forgotten rather than
+ *   resurrected into the slots that follow.
+ */
+function carryForward(
+  series: readonly (number | null)[],
+  hasRecord: readonly boolean[],
+  dropoutSlots: number,
+): (number | null)[] {
+  let held: number | null = null;
+  let since = 0;
+  return series.map((value, slot) => {
+    if (value !== null) {
+      held = value;
+      since = 0;
+      return value;
+    }
+    // The device spoke and this sensor did not: a dropout, and the held reading is now stale.
+    if (hasRecord[slot]) {
+      held = null;
+      return null;
+    }
+    return ++since <= dropoutSlots ? held : null;
+  });
+}
+
+/**
+ * The recording as even slots from the session start, each series one value per slot.
+ *
+ * A slot holding several readings takes their mean, so no reading is silently dropped; a
+ * cumulative distance takes the last reading in the slot instead, being a position rather than
+ * a rate. A series that holds no reading at all is returned as null — the device carried no such
+ * sensor — which is a different thing from a series of nulls, where the sensor was there and
+ * dropped out. Only the watts are optional in the other direction: a ride recorded without a
+ * power meter still has a shape worth drawing, so the stream is kept as long as any series
+ * says something.
+ */
+type Buckets = {
+  sum: Record<SeriesKey, Float64Array>;
+  count: Record<SeriesKey, Int32Array>;
+  /** The furthest distance reached in the slot, distance being a position rather than a rate. */
+  distance: Float64Array;
+  /** The lap the slot's first record fell in. */
+  lap: (number | null)[];
+  /** Whether the device wrote any record at all in the slot. */
+  hasRecord: boolean[];
+};
+
+/** Totals each slot's readings, so a slot holding several of them can take their mean. */
+function accumulate(
+  readings: readonly RecordReading[],
+  slots: number,
+  sampleSeconds: number,
+): Buckets {
+  const series = <T>(make: () => T) =>
+    Object.fromEntries(seriesOrder.map((key) => [key, make()])) as Record<SeriesKey, T>;
+  const buckets: Buckets = {
+    sum: series(() => new Float64Array(slots)),
+    count: series(() => new Int32Array(slots)),
+    distance: new Float64Array(slots),
+    lap: Array.from({ length: slots }, () => null),
+    hasRecord: Array.from({ length: slots }, () => false),
+  };
+  for (const entry of readings) {
+    const slot = Math.min(slots - 1, Math.floor(entry.second / sampleSeconds));
+    buckets.hasRecord[slot] = true;
+    for (const key of seriesOrder) {
+      const value = entry[key];
+      if (value === null) continue;
+      const sum = buckets.sum[key];
+      const count = buckets.count[key];
+      sum[slot] = (sum[slot] ?? 0) + value;
+      count[slot] = (count[slot] ?? 0) + 1;
+    }
+    if (entry.distanceMeters !== null) buckets.distance[slot] = entry.distanceMeters;
+    if (entry.lapIndex !== null && buckets.lap[slot] === null) buckets.lap[slot] = entry.lapIndex;
+  }
+  return buckets;
+}
+
+/** One series read back off the buckets, or null when the recording carried no such sensor. */
+function seriesFrom(
+  buckets: Buckets,
+  key: SeriesKey,
+  decimals: number,
+  dropoutSlots: number,
+): (number | null)[] | null {
+  const count = buckets.count[key];
+  const sum = buckets.sum[key];
+  if (!count.some((value) => value > 0)) return null;
+  const raw = Array.from({ length: count.length }, (_, slot) => {
+    const taken = count[slot] ?? 0;
+    if (!taken) return null;
+    if (key === 'distanceMeters') return buckets.distance[slot] ?? null;
+    const mean = (sum[slot] ?? 0) / taken;
+    return decimals ? Number(mean.toFixed(decimals)) : Math.round(mean);
+  });
+  return carryForward(raw, buckets.hasRecord, dropoutSlots);
+}
+
+/**
+ * The recording as even slots from the session start, each series one value per slot.
+ *
+ * A slot holding several readings takes their mean, so no reading is silently dropped; a
+ * cumulative distance takes the furthest reading in the slot instead, being a position rather
+ * than a rate. A series that holds no reading at all is returned as null — the device carried no
+ * such sensor — which is a different thing from a series of nulls, where the sensor was there and
+ * dropped out. Only the watts are optional in the other direction: a ride recorded without a
+ * power meter still has a shape worth drawing, so the stream is kept as long as any series
+ * says something.
+ */
+export function sampleStream(
+  records: readonly unknown[],
+  startedAt: Date,
+  laps: readonly unknown[],
+): FitSampleStream | null {
+  const ends = lapEnds(laps);
+  const readings: RecordReading[] = [];
+  for (const raw of records) {
+    const entry = recordReading(raw, startedAt, ends);
+    if (entry) readings.push(entry);
+  }
+  if (readings.length < 2) return null;
+  readings.sort((a, b) => a.second - b.second);
+  const span = readings[readings.length - 1]!.second;
+  const cadence = commonGap(readings.map((entry) => entry.second));
+  const sampleSeconds = slotSeconds(cadence, span);
+  const slots = Math.min(maxRecordedSamples, Math.floor(span / sampleSeconds) + 1);
+  if (slots < 2) return null;
+  const buckets = accumulate(readings, slots, sampleSeconds);
+  const dropoutSlots = Math.max(2, Math.ceil((3 * cadence) / sampleSeconds));
+  const watts = seriesFrom(buckets, 'watts', 0, dropoutSlots);
+  const stream: FitSampleStream = {
+    sampleSeconds,
+    watts: watts ?? Array.from({ length: slots }, () => null),
+    distanceMeters: seriesFrom(buckets, 'distanceMeters', 1, dropoutSlots),
+    heartRateBpm: seriesFrom(buckets, 'heartRateBpm', 0, dropoutSlots),
+    cadenceRpm: seriesFrom(buckets, 'cadenceRpm', 0, dropoutSlots),
+    speedMps: seriesFrom(buckets, 'speedMps', 2, dropoutSlots),
+    elevationMeters: seriesFrom(buckets, 'elevationMeters', 1, dropoutSlots),
+    // A lap covers every slot until the next one begins, so it is carried the whole way.
+    lapIndex: buckets.lap.some((value) => value !== null)
+      ? carryForward(buckets.lap, [], slots)
+      : null,
+  };
+  const anything =
+    watts ??
+    stream.distanceMeters ??
+    stream.heartRateBpm ??
+    stream.cadenceRpm ??
+    stream.speedMps ??
+    stream.elevationMeters;
+  return anything ? stream : null;
+}
+
 export function trackGpx(points: readonly FitTrackPoint[]): string | null {
   if (points.length < 2) return null;
   const xml = [
@@ -252,5 +548,10 @@ export function readFitFacts(bytes: Uint8Array): FitFacts {
     deviceName: deviceLabel(fileId),
     fileIdentity: fileIdentity(fileId, startedAt),
     points: routePoints(records),
+    samples: sampleStream(
+      records,
+      startedAt,
+      Array.isArray(messages.lapMesgs) ? messages.lapMesgs : [],
+    ),
   };
 }

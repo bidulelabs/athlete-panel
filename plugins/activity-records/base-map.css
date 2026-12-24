@@ -1,0 +1,24 @@
+/* The opt-in control and credit of a shared base map, wherever a route is drawn. */
+.base-map {
+  margin-top: 10px;
+}
+.base-map .checkbox-row {
+  margin: 0 0 6px;
+}
+/* The values `.race-base-map .race-hint` carried before this component moved here, not the
+   looser `.race-hint` default, so a course looks exactly as it did. */
+.base-map-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+/* Sits inside whichever figure draws the route, over its own text styling. */
+.base-map-attribution {
+  fill: var(--text);
+  font-size: 10px;
+  font-weight: 400;
+  paint-order: stroke;
+  stroke: var(--surface-raised);
+  stroke-width: 3px;
+}

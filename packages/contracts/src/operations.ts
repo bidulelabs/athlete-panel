@@ -29,6 +29,7 @@ import {
   trainerCandidatesSchema,
   trainerCardioSchema,
 } from './trainer';
+import { activityTrackSchema } from './activity-track';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   decisionVisibilitySchema,
@@ -309,6 +310,7 @@ export const operationContracts = {
     'change-ride-sources': operation(rideSourceDecision, ok),
     'resolve-ride': operation(trainerMatchSchema, ok),
     'ride-cardio': { ...operation(id.strict(), trainerCardioSchema), readOnly: true },
+    'activity-track': { ...operation(id.strict(), activityTrackSchema.nullable()), readOnly: true },
     'set-sport': operation(
       id
         .extend({

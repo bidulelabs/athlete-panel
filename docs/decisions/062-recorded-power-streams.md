@@ -23,7 +23,7 @@ Constraints and material assumptions:
 
 Power recordings live in the Activity records plugin, in two tables written in the same transaction by `savePowerStream`:
 
-- `activity_records.power_streams` — the samples themselves: watts and, when the recording carries it, cumulative distance. One second a sample up to twelve hours (`maxPowerSamples = 43200`); past that the stream is averaged into 2, 4 or 8 second buckets so a 24-hour ride still fits one row. Only watts and distance are kept: no heart rate, no cadence, no coordinates.
+- `activity_records.power_streams` — the samples themselves: watts and, when the recording carries it, cumulative distance. One second a sample up to twelve hours (`maxPowerSamples = 43200`); past that the stream is averaged into 2, 4 or 8 second buckets so a 24-hour ride still fits one row. Only watts and distance are kept: no heart rate, no cadence, no coordinates. **Widened by [ADR 065](065-recorded-activity-streams.md)**, which adds heart rate, cadence, speed and a lap index to this row for reading the shape of one session, and which states the one exception it makes to the invariant below.
 - `activity_records.power_curves` — the mean-maximal table derived from that stream over the 22 durations of `meanMaxDurationsSeconds` (5 s to 12 h), plus the same table restricted to the part of the ride after the third hour for rides past four hours, a `has_distance` flag and a `model_version`.
 
 Every read that plans or presents reads the tables only. The streams have no reader in this change at all: the hold-out check replays a past ride from the `averagePowerWatts` already carried on the activity, not from its samples. They are stored for one named consumer that does need them section by section — comparing a plan with the ride that was actually done, [issue 464](https://github.com/bidulelabs/athlete-panel/issues/464) part 3 — and until that lands they are written and never read.
@@ -52,3 +52,4 @@ Rationale: the derived table is what every hot path needs, it is three orders of
 - Related requirements: [Cycling race pacing](../features/cycling-race-pacing.md).
 - Related decision: [ADR 063](063-cycling-pacing-model.md), which uses these tables.
 - Related decision: [ADR 048](048-trainer-recordings.md), which keeps other measurement series out of workspace and agent payloads for the same reason.
+- Related decision: [ADR 065](065-recorded-activity-streams.md), which widens the stream row beyond watts and distance.

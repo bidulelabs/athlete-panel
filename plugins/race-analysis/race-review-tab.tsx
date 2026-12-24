@@ -27,6 +27,7 @@ import {
   type RaceReview,
 } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
+import { ResultSource } from './result-source';
 import { ResultDialog } from './race-review-dialog';
 import { WatchSummary, watchDifferenceText } from './result-fields';
 import { withAnalysisReload } from './use-analysis';
@@ -258,6 +259,7 @@ export function RaceReviewTab({
     onRecordChange: (v: boolean) => void;
     onOpenTab: (tab: 'preparation') => void;
   }) {
+  const event = data.events.find((e) => e.id === race.id);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
   const link = data.raceLinks.find((l) => l.eventId === race.id);
@@ -328,8 +330,24 @@ export function RaceReviewTab({
       'Check the plan in Preparation and choose Mark as reviewed before starting the race review.',
       <Button onClick={() => onOpenTab('preparation')}>Open Preparation</Button>,
     );
+  const selection = event && event.date === raceDate && (
+    <ResultSource
+      key={event.id + ':' + event.revision}
+      race={event}
+      onSave={async (resultDesignation) => {
+        await send({
+          action: 'event.update',
+          id: event.id,
+          expectedRevision: event.revision,
+          values: { resultDesignation },
+        });
+      }}
+    />
+  );
   const dialog = (record || editing) && (review || !link?.activityId || activities.state) && (
     <ResultDialog
+      designation={event?.resultDesignation}
+      today={localDate(new Date(), data.profile?.timezone ?? 'UTC')}
       analysisRevision={revision}
       creating={!review}
       review={
@@ -359,6 +377,7 @@ export function RaceReviewTab({
     return (
       <div className="race-analysis">
         {header}
+        {selection}
         {dialog}
         <StartPanel
           matchedId={link?.activityId}
@@ -391,6 +410,7 @@ export function RaceReviewTab({
   return (
     <div className="race-analysis">
       {header}
+      {selection}
       {dialog}
       {link && link.activityId !== (review.activity?.id ?? null) && (
         <div role="status">

@@ -2,20 +2,11 @@ import {
   intervalLabel,
   intervalPath,
   type RaceReview,
-  type RaceResultCommand,
+  resultLabels as labels,
+  safeResultsUrl,
 } from '@athlete-panel/contracts';
-import { snapshotTiming } from '../training/public/shared';
+import { currentEvidence, resultDiscrepancies, snapshotTiming } from '../training/public/shared';
 
-const labels = {
-  outcome: 'Outcome',
-  officialSeconds: 'Official time',
-  overallRank: 'Overall place',
-  overallFieldSize: 'Overall field size',
-  categoryRank: 'Category place',
-  categoryFieldSize: 'Category field size',
-  resultsUrl: 'Results URL',
-  partialDistanceMeters: 'Partial distance (m)',
-} satisfies Record<keyof RaceResultCommand['values'], string>;
 const outcomes = {
   finished: 'Finished',
   didNotFinish: 'Did not finish',
@@ -35,16 +26,39 @@ type Field = keyof typeof labels;
 // Result proposals can only patch these fields and append lessons. Base consent
 // on the actual diff, including explicit clears and unchanged existing results.
 export function raceResultDiff(before: RaceReview | null, after: RaceReview) {
+  const added =
+    (after.resultEvidence?.length ?? 0) > (before?.resultEvidence?.length ?? 0)
+      ? after.resultEvidence?.at(-1)?.values
+      : undefined;
   const fields = (Object.keys(labels) as Field[]).filter(
-    (key) => (before?.[key] ?? null) !== (after[key] ?? null),
+    (key) => added?.[key] !== undefined || (before?.[key] ?? null) !== (after[key] ?? null),
   );
   const lessons = after.lessons.slice(before?.lessons.length ?? 0);
-  return { fields, lessons, lessonsOnly: fields.length === 0 && lessons.length > 0 };
+  const source = fields.length ? after.resultEvidence?.at(-1)?.source : undefined;
+  const clears = fields.filter((key) => after[key] == null);
+  const confirmation = [
+    source && source !== 'owner'
+      ? 'I confirm the selected source, runner and official facts.'
+      : 'I confirm the official facts.',
+    clears.length > 0 && 'I approve clearing the indicated fields.',
+    lessons.length > 0 &&
+      'I approve adding the proposed ' + (lessons.length === 1 ? 'lesson.' : 'lessons.'),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return {
+    fields,
+    lessons,
+    source,
+    confirmation,
+    lessonsOnly: fields.length === 0 && lessons.length > 0,
+  };
 }
 
 function display(key: Field, review: RaceReview | null) {
   const value = review?.[key];
   if (value == null) return 'Empty';
+  if (key === 'resultsUrl' && !safeResultsUrl(String(value))) return 'Hidden link';
   if (key === 'outcome' && review?.outcome) return outcomes[review.outcome];
   return key === 'officialSeconds' ? elapsed(Number(value)) : String(value);
 }
@@ -62,7 +76,9 @@ export function ProposalRaceResult({
   watch?: number | null;
 }) {
   const snapshot = snapshotTiming(after);
-  const { fields, lessons, lessonsOnly } = raceResultDiff(before, after);
+  const saved = currentEvidence(before ?? undefined);
+  const { fields, lessons, lessonsOnly, source } = raceResultDiff(before, after);
+  const external = source && source !== 'owner' ? source : null;
   return (
     <article
       className="proposal-recordings"
@@ -88,13 +104,65 @@ export function ProposalRaceResult({
               : 'Create a result without a plan.'}
         {lessonsOnly && ' The official result stays unchanged.'}
       </p>
-      {fields.map((key) => (
-        <p key={key}>
-          <strong>{labels[key]}</strong> · Owner input
+      {external && (
+        <p>
+          <strong>
+            Selected {external.kind} · {external.provider}
+          </strong>
           <br />
-          {display(key, before)} → {after[key] == null ? 'Clear' : display(key, after)}
+          {external.eventName} · {external.date} · {external.variant} {external.editionRef} · Runner{' '}
+          {external.runnerRef}
+          <br />
+          <a target="_blank" rel="noreferrer" href={external.url}>
+            {external.url}
+          </a>{' '}
+          · Checked {external.checkedOn}
+          <br />
+          Confirm the runner and each change. Reject and request a revision to retain any disputed
+          field.
         </p>
-      ))}
+      )}
+      {fields.length > 0 && resultDiscrepancies(after).map((m) => <p key={m}>{m}</p>)}
+      {fields.map((key) => {
+        const previous = saved.find((e) => e.values[key] !== undefined);
+        const prior = previous?.source;
+        const sameValue = before?.[key] != null && before[key] === after[key];
+        return (
+          <p key={key}>
+            <strong>{labels[key]}</strong>
+            {sameValue && ' · Source only'}
+            <br />
+            {previous && (
+              <>
+                Saved ·{' '}
+                {previous.status === 'legacy' ? (
+                  'Earlier entry'
+                ) : prior && prior !== 'owner' ? (
+                  <>
+                    <a target="_blank" rel="noreferrer" href={prior.url}>
+                      {prior.provider}
+                    </a>{' '}
+                    · {prior.kind} · {prior.eventName} · {prior.date} · {prior.variant}{' '}
+                    {prior.editionRef} · Runner {prior.runnerRef} · Checked {prior.checkedOn}
+                  </>
+                ) : (
+                  'Owner entry'
+                )}
+                <br />
+              </>
+            )}
+            Proposed · {external ? external.provider : 'Owner input'}
+            <br />
+            {sameValue ? (
+              <>{display(key, before)} stays unchanged</>
+            ) : (
+              <>
+                {display(key, before)} → {after[key] == null ? 'Clear' : display(key, after)}
+              </>
+            )}
+          </p>
+        );
+      })}
       {watch != null && (
         <p>
           Watch duration · {elapsed(watch)}
@@ -103,7 +171,8 @@ export function ProposalRaceResult({
               {' '}
               · {elapsed(Math.abs(watch - after.officialSeconds))}{' '}
               {watch > after.officialSeconds ? 'longer' : 'shorter'} than the official time. Check
-              both times.
+              both times. Watch minus official · {watch > after.officialSeconds ? '+' : ''}
+              {watch - after.officialSeconds} s.
             </>
           )}
         </p>

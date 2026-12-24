@@ -19,6 +19,8 @@ Open **Races**, select a race, or use **Open race** in Season planner or the tit
 
 **Opening effort** only shows guidance from a current pacing section beginning at zero metres. A plan for a later section still counts as saved pacing. After a DNF, **Partial distance** can come from the athlete. **Recorded distance** requires a distance on the recording itself.
 
+When published evidence is shared, `result.published` adds [standings, edition details and sources](race-results.md#published-results). Review carries the full owner history. Overview omits the selected lookup, watch payload and proposal digest. Use Race history for a fresh proposal baseline. A watch difference is signed in seconds and recorded pace still uses recorded duration and distance.
+
 Check a stale plan in Preparation. If the race and saved review dates disagree, check the review before editing. A finish comparison uses elapsed seconds including planned stops from the [frozen plan](race-results.md). A positive difference means a longer finish. After-start and uncertain snapshots have separate labels. A watch duration can differ from official time and cannot supply an elapsed forecast comparison. Open [Analysis](race-recording-data.md#analysis-tab) to see recorded charts and compare intervals.
 
 ## Acceptance scenarios

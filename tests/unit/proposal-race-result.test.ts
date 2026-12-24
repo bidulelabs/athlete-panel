@@ -3,7 +3,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { emptyRaceReviewFields, raceReviewSchema } from '@athlete-panel/contracts';
-import { ProposalRaceResult } from '../../plugins/agent-bridge/proposal-race-result';
+import {
+  ProposalRaceResult,
+  raceResultDiff,
+} from '../../plugins/agent-bridge/proposal-race-result';
 
 it('keeps interval evidence readable without linking to a disabled Race analysis page', () => {
   const after = raceReviewSchema.parse({
@@ -60,6 +63,12 @@ it('shows a cleared result field alongside a new lesson on an existing review', 
     officialSeconds: 6128,
     lessons: [{ id: randomUUID(), kind: 'repeat', text: 'Already saved' }],
   });
+  expect(raceResultDiff(before, { ...before, officialSeconds: null }).confirmation).toBe(
+    'I confirm the official facts. I approve clearing the indicated fields.',
+  );
+  expect(raceResultDiff(before, { ...before, officialSeconds: 6400 }).confirmation).toBe(
+    'I confirm the official facts.',
+  );
   const html = renderToStaticMarkup(
     createElement(ProposalRaceResult, {
       before,

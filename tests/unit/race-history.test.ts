@@ -34,12 +34,13 @@ it.each([false, true])(
           ...dates,
           read: true,
           raceIds: 'all',
-          raceResults: { read: true, structured: true, propose: true },
+          raceResults: { read: true, structured: true, published: true, propose: true },
         },
       },
     });
     const description = describeAgentAccess(grant).join(' ');
     expect(description).toContain('Result proposals allowed');
+    expect(description).toContain('selected competitor references shared');
     expect(description).not.toMatch(
       /Only race recording proposals|Proposal submission is not permitted/,
     );

@@ -1,3 +1,4 @@
+import { PublishedDetails, signedDifference } from './published-details';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Flag, Timer } from 'lucide-react';
 import type {
@@ -143,7 +144,8 @@ function TimeComparison({
       {r.watchDifferenceSeconds != null && (
         <p>
           Watch duration · {clockText(a?.durationSeconds ?? null)} ·{' '}
-          {direction(r.watchDifferenceSeconds)} compared with official time
+          {direction(r.watchDifferenceSeconds)} compared with official time ·{' '}
+          {signedDifference(r.watchDifferenceSeconds)}
         </p>
       )}
       {r.forecastDifferenceSeconds != null && (
@@ -164,7 +166,8 @@ function TimeComparison({
 
 function Actuals({ view, units }: { view: RaceOverviewData; units: string }) {
   const { result: r, recording: a } = view;
-  if (!r || r.status === 'dns') return null;
+  if (!r) return null;
+  if (r.status === 'dns') return r.published ? <PublishedDetails summary={r.published} /> : null;
 
   return (
     <>
@@ -189,6 +192,7 @@ function Actuals({ view, units }: { view: RaceOverviewData; units: string }) {
         </dl>
       )}
       <TimeComparison result={r} recording={a} />
+      {r.published && <PublishedDetails summary={r.published} />}
     </>
   );
 }

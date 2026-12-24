@@ -51,7 +51,9 @@ function sharedSelection(query: RaceHistoryQuery) {
       : query.hideManual && 'Manual workouts not shared',
     query.hideResults
       ? 'Result metrics not shared'
-      : query.hideStructured && 'Official details not shared',
+      : query.hideStructured
+        ? 'Official details not shared'
+        : query.hidePublished && 'Published evidence not shared',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -218,8 +220,16 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     );
   }
   function reset(season: RaceHistoryQuery['year']) {
-    const { scopeFrom, scopeTo, raceIds, hideManual, hideActivities, hideResults, hideStructured } =
-      query;
+    const {
+      scopeFrom,
+      scopeTo,
+      raceIds,
+      hideManual,
+      hideActivities,
+      hideResults,
+      hideStructured,
+      hidePublished,
+    } = query;
     apply({
       year: season,
       scopeFrom,
@@ -229,6 +239,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
       hideActivities,
       hideResults,
       hideStructured,
+      hidePublished,
     });
   }
   function follow(path: string, focus: string) {
@@ -555,6 +566,20 @@ function HistoryRow({
           <small>
             {r.result.overallRank}
             {r.result.overallFieldSize ? ' of ' + r.result.overallFieldSize : ''} overall
+          </small>
+        )}
+        {r.result?.genderRank && (
+          <small>
+            {r.result.genderRank}
+            {r.result.genderFieldSize ? ' of ' + r.result.genderFieldSize : ''}{' '}
+            {r.result.genderLabel ?? 'gender'}
+          </small>
+        )}
+        {r.result?.categoryRank && (
+          <small>
+            {r.result.categoryRank}
+            {r.result.categoryFieldSize ? ' of ' + r.result.categoryFieldSize : ''}{' '}
+            {r.result.categoryLabel ?? 'category'}
           </small>
         )}
         {r.best && <small>Best time</small>}

@@ -6,6 +6,7 @@ import {
   type RaceReview,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
+import { evidenceForChange, sourceProblem } from '../../result-evidence';
 import { todayInTimeZone } from '../../dates';
 import type { CommandContext } from '../context';
 import { fail } from '../errors';
@@ -100,6 +101,29 @@ export function handleRaceReview(
   >,
 ): void {
   const { state, createId, get } = context;
+  function addEvidence(review: RaceReview, prior?: RaceReview) {
+    if (command.action === 'raceReview.delete') return;
+    if (command.resultSource) {
+      const race = state.events.find((e) => e.id === review.eventId);
+      if (!race || race.date !== review.raceDate) fail('INVALID_STATE', 'Check the race date.');
+      const problem = sourceProblem(
+        race,
+        race.resultDesignation,
+        command.resultSource,
+        todayInTimeZone(state.profile?.timezone),
+      );
+      if (problem) fail('INVALID_STATE', problem);
+      if (command.values.resultsUrl && command.values.resultsUrl !== command.resultSource.url)
+        fail('INVALID_STATE', 'The results link differs from the selected source.');
+    }
+    const evidence = evidenceForChange(
+      prior,
+      command.values,
+      command.resultSource,
+      context.options.resultRecordedOn ?? todayInTimeZone(state.profile?.timezone),
+    );
+    if (evidence) review.resultEvidence = evidence;
+  }
   switch (command.action) {
     case 'raceReview.create': {
       const { values } = command;
@@ -122,12 +146,14 @@ export function handleRaceReview(
         revision: 1,
       });
       assertNoNewSkippedTime({ ...created, ...emptyRaceReviewFields }, created);
+      addEvidence(created);
       state.raceReviews.push(created);
       break;
     }
     case 'raceReview.update': {
       const review = get(state.raceReviews, command.id, command.expectedRevision);
       assertNoNewSkippedTime(review, command.values);
+      addEvidence(review, review);
       Object.assign(review, command.values);
       break;
     }

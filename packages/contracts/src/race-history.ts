@@ -46,6 +46,7 @@ export const raceHistoryGrantSchema = z
       .object({
         read: z.literal(true),
         structured: z.literal(true).optional(),
+        published: z.literal(true).optional(),
         propose: z.literal(true).optional(),
       })
       .strict()
@@ -63,6 +64,10 @@ export const raceHistoryGrantSchema = z
   .refine(
     (v) => !v.raceSensors?.intervals || !!v.raceAnalysis?.intervals,
     'Share recording intervals before sensor summaries.',
+  )
+  .refine(
+    (v) => !v.raceResults?.published || !!v.raceResults.structured,
+    'Share structured results before sharing published evidence.',
   )
   .refine(
     (v) => !v.raceResults?.propose || !!v.raceResults.structured,
@@ -107,6 +112,7 @@ export const raceHistoryQuerySchema = z
     hideManual: z.boolean().optional(),
     hideResults: z.boolean().optional(),
     hideStructured: z.boolean().optional(),
+    hidePublished: z.boolean().optional(),
     search: z.string().trim().max(160).optional(),
     type: raceTypeSchema.optional(),
     status: status.optional(),
@@ -225,6 +231,7 @@ export const raceHistoryResultSchema = z
         raceHistory: z.literal(true),
         raceResults: z.boolean(),
         structured: z.boolean().optional(),
+        published: z.boolean().optional(),
         activities: z.boolean(),
         manual: z.boolean(),
       })
@@ -264,7 +271,13 @@ export function raceHistoryFromSearch(search: string): RaceHistoryQuery {
   if (params.has('alsoMissing'))
     raw.alsoMissing = params.get('alsoMissing')!.split(',').filter(Boolean);
   if (params.has('raceIds')) raw.raceIds = params.get('raceIds')!.split(',').filter(Boolean);
-  for (const field of ['hideActivities', 'hideManual', 'hideResults', 'hideStructured'])
+  for (const field of [
+    'hideActivities',
+    'hideManual',
+    'hideResults',
+    'hideStructured',
+    'hidePublished',
+  ])
     if (params.has(field)) raw[field] = raw[field] === 'true';
   if (params.has('bestOnly')) raw.bestOnly = raw.bestOnly === 'true';
   return raceHistoryQuerySchema.parse(raw);

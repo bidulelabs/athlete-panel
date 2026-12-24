@@ -714,10 +714,11 @@ export async function preflightProposal(
 ) {
   return withProposal(token, body, uploads, async (tx, grant, _scope, input, simulate) => {
     await revisionFor(tx, grant.id, input);
-    const { raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
+    const { result, raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
     const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...('resultPreview' in result && { raceResult: result.resultPreview }),
       ...(past && {
         pastRace: { before: null, after: { kind: 'race', ...past.values }, createsOnlyEvent: true },
       }),
@@ -769,6 +770,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
+          ...(commands[0]?.action === 'raceResult.patch' && { ownerPath: '/agent?proposal=' + id }),
           ...(commands[0]?.action === 'pastRace.create'
             ? {
                 draftRef: commands[0].values.draftRef,

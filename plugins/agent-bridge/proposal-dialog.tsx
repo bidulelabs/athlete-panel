@@ -682,8 +682,8 @@ export function ProposalDialog({
                 ? 'I confirm this new past race and its source details.'
                 : lessonLabel
                   ? `I approve adding the suggested ${lessonLabel} to my race review.`
-                  : raceResult
-                    ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
+                  : resultDiff
+                    ? resultDiff.confirmation
                     : review?.fileDeletes?.length
                       ? 'I have reviewed the changes and any files selected for deletion.'
                       : review?.applicability === 'review-required'
@@ -776,11 +776,13 @@ export function ProposalDialog({
                   ? 'Applying…'
                   : lessonLabel
                     ? `Apply ${lessonLabel}`
-                    : review?.fileDeletes?.length
-                      ? 'Apply selected changes'
-                      : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
-                        ? 'Apply change'
-                        : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
+                    : changeCount === 1 && resultDiff
+                      ? 'Apply result'
+                      : review?.fileDeletes?.length
+                        ? 'Apply selected changes'
+                        : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
+                          ? 'Apply change'
+                          : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
               </Button>
             </>
           ) : (

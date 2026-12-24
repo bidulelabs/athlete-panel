@@ -6,7 +6,15 @@ import {
   type RaceLink,
 } from './race-matching';
 import { z } from 'zod';
-import { raceReviewOutcomes, resultFields, raceResultCommandSchema } from './race-results';
+import {
+  raceReviewOutcomes,
+  resultFields,
+  raceResultCommandSchema,
+  publishedSourceSchema,
+  resultDesignationSchema,
+  resultEvidenceSchema,
+  legacyResultsUrl,
+} from './race-results';
 import { pastRaceSourceSchema, pastRaceCommandSchema } from './past-races';
 import { raceEditionSchema, raceHistoryGrantSchema } from './race-history';
 import { raceTypeSchema, type RaceType } from './race-type';
@@ -766,6 +774,7 @@ export const eventSchema = eventValuesSchema
     ...base,
     raceEdition: raceEditionSchema.optional(),
     pastRace: pastRaceSourceSchema.optional(),
+    resultDesignation: resultDesignationSchema.optional(),
   })
   .refine((e) => !e.raceEdition || e.kind === 'race', 'Only races have editions.');
 export type TrainingEvent = z.infer<typeof eventSchema>;
@@ -1287,7 +1296,13 @@ const raceReviewIdentityFields = {
   planned: raceReviewPlannedSchema,
 };
 export const raceReviewSchema = z
-  .object({ ...raceReviewIdentityFields, timezone: timezoneSchema, ...raceReviewFields })
+  .object({
+    ...raceReviewIdentityFields,
+    timezone: timezoneSchema,
+    ...raceReviewFields,
+    resultsUrl: legacyResultsUrl.optional(),
+    resultEvidence: z.array(resultEvidenceSchema).optional(),
+  })
   .strict()
   .extend(base);
 export type RaceReview = z.infer<typeof raceReviewSchema>;
@@ -1639,7 +1654,13 @@ const eventPatchFields = {
   raceType: raceTypeSchema,
 };
 const eventPatchSchema = nonemptyPatch(
-  z.object({ ...eventPatchFields, raceEdition: raceEditionSchema.nullable() }).strict(),
+  z
+    .object({
+      ...eventPatchFields,
+      raceEdition: raceEditionSchema.nullable(),
+      resultDesignation: resultDesignationSchema.nullable(),
+    })
+    .strict(),
 );
 const periodPatchSchema = nonemptyPatch(z.object(periodFieldsWithoutDefaults).strict());
 const injuryPatchSchema = nonemptyPatch(
@@ -2086,6 +2107,7 @@ export const storedAgentProposalCommandsSchema = z
 export const raceReviewCreateCommandSchema = z
   .object({
     action: z.literal('raceReview.create'),
+    resultSource: publishedSourceSchema.optional(),
     values: reviewValuesSchema
       .partial()
       .extend({ ...createId, ...raceReviewIdentityFields })
@@ -2208,6 +2230,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('raceReview.update'),
+      resultSource: publishedSourceSchema.optional(),
       ...existing,
       values: nonemptyPatch(reviewValuesSchema.strict()),
     })
@@ -2619,7 +2642,7 @@ export function describeRaceHistory(
   categories: HistoryScope['categories'],
   raceTitles: Readonly<Record<string, string>>,
 ) {
-  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. ${historyRead.managePastRaces ? 'Manage past races · ' + historyRead.managePastRaces.from + ' – ' + historyRead.managePastRaces.to + '. Propose missing race entries only. Each creation requires owner review. ' : 'Past race creation excluded. '}${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + (historyRead.raceAnalysis.splits ? ' Read recorded splits, terrain and pacing comparisons.' + (historyRead.raceSensors?.splits ? ' Split heart rate and cadence averages included.' : ' Split sensor averages excluded.') : ' Recorded splits excluded.') + ' No raw samples or GPS coordinates.' : 'Recording analysis excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'No changes through this read.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
+  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. ${historyRead.managePastRaces ? 'Manage past races · ' + historyRead.managePastRaces.from + ' – ' + historyRead.managePastRaces.to + '. Propose missing race entries only. Each creation requires owner review. ' : 'Past race creation excluded. '}${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + (historyRead.raceAnalysis.splits ? ' Read recorded splits, terrain and pacing comparisons.' + (historyRead.raceSensors?.splits ? ' Split heart rate and cadence averages included.' : ' Split sensor averages excluded.') : ' Recorded splits excluded.') + ' No raw samples or GPS coordinates.' : 'Recording analysis excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.published ? 'Published classifications, statistics, source links and selected competitor references shared.' : 'Published evidence excluded.'} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'No changes through this read.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
 }
 export function describeAgentAccess(
   scope: GrantScope,

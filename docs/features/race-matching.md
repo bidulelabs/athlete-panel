@@ -22,7 +22,7 @@ Draft for review against [issue #449](https://github.com/bidulelabs/athlete-pane
 
 Only owner confirmation or Apply for the selected action can start retrieval. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route remains available when sync is paused, after a refresh drops the GPS flag or when the Garmin plugin is disabled. Downloading a missing track or enriching a saved track requires an enabled Garmin plugin and verified, unpaused sync. Disabled and paused providers are identified separately. Local reuse and manual uploads require zero Garmin downloads. A pending disable prevents new requests and blocks a batch in progress before it can commit. Unlink and undo change the association and retain the saved track. Manual uploads bind to this race only. Course copies supply no measured series.
 
-A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay, choose **Link only, no route** or upload a GPX or FIT for one race. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
+A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay or use **Change selection** to refresh local evidence. Unchanged choices are retained. Select changed recordings again and review **Link only, no route** or a GPX or FIT upload for one race. Both options work during a download cooldown. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
 
 ### Matching evidence
 

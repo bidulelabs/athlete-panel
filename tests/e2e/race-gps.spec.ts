@@ -145,7 +145,9 @@ for (const theme of ['light', 'dark']) {
         });
       });
       await button('Confirm changes').click();
-      await expect(modal.getByRole('alert')).toContainText('Retry or change the selection');
+      await expect(modal.getByRole('alert')).toContainText(
+        'Use Change selection to refresh recordings',
+      );
       await snapshot('retry');
       await button('Retry confirmation').click();
       await expect.poll(() => attempts.length).toBe(2);
@@ -154,6 +156,88 @@ for (const theme of ['light', 'dark']) {
       await attempt.press('Space');
       await button('Review changes (1)').click();
       await expect(modal).toContainText('0 Garmin downloads on confirmation');
+    },
+  );
+}
+
+for (const replacement of ['none', 'manual']) {
+  test(
+    'refreshes after a Garmin 429 before confirming ' + replacement,
+    async ({ page, baseURL }, info) => {
+      await signIn(page, 'light');
+      const day = (replacement === 'none' ? 20 : 22) + (info.project.name === 'mobile' ? 1 : 0);
+      const date = '2024-01-' + day;
+      const activity = await run(date, 18);
+      await fixture(page, baseURL!, date, 'Cooldown recovery');
+      const modal = page.getByRole('dialog');
+      const button = (name: string) => modal.getByRole('button', { name, exact: true });
+      let requests = 0;
+      let searches = 0;
+      await page.route('**/race-analysis/match-candidates', async (route) => {
+        const response = await route.fetch();
+        const rows = await response.json();
+        const row = rows[0];
+        const candidate = row.candidates.find((c: { id: string }) => c.id === activity.id);
+        // The first request uses simulated ready evidence. Leave the refreshed server
+        // digest intact to exercise a real save with no Garmin connection.
+        if (++searches === 1) row.matchDigest = 'a'.repeat(64);
+        candidate.routeAvailable = !requests;
+        candidate.garminGps = requests
+          ? {
+              evidence: 'hint',
+              availability: 'rateLimited',
+              action: null,
+              reason: 'Garmin is limiting downloads.',
+            }
+          : {
+              evidence: 'hint',
+              availability: 'ready',
+              action: 'provider',
+              reason: 'Garmin reports a GPS track.',
+            };
+        await route.fulfill({ response, json: rows });
+      });
+      await page.route('**/race-analysis/save-matches', async (route) => {
+        const command = route.request().postDataJSON().commands[0];
+        if (command.route === 'none') return route.continue();
+        expect(command.route).toBe('provider');
+        requests++;
+        await route.fulfill({
+          status: 429,
+          headers: { 'Retry-After': '90' },
+          json: { error: { code: 'rate_limited', message: 'Retry in 90 seconds.' } },
+        });
+      });
+      await page.getByRole('button', { name: 'Find matching activities' }).click();
+      await button('Find recordings').click();
+      await modal.getByRole('radio', { name: /Garmin reports a GPS track/ }).check();
+      await button('Review changes (1)').click();
+      await button('Confirm changes').click();
+      await expect(modal.getByRole('alert')).toContainText('refresh recordings');
+      await button('Change selection').click();
+      const refreshed = modal.getByRole('radio', { name: /Garmin is limiting downloads/ });
+      await expect(refreshed).not.toBeChecked();
+      await refreshed.check();
+      await expect(modal.getByRole('checkbox', { name: /Save GPS track/ })).toHaveCount(0);
+      if (replacement === 'manual') {
+        await modal.getByRole('combobox', { name: 'Recorded route' }).selectOption('manual');
+        await modal.getByLabel('Recorded GPX or FIT file').setInputFiles({
+          name: 'recovery.gpx',
+          mimeType: 'application/gpx+xml',
+          buffer: Buffer.from(
+            syntheticGpx({ km: 18, count: 125, seconds: 7560 }).replaceAll('2027-06-01', date),
+          ),
+        });
+      }
+      await button('Review changes (1)').click();
+      await expect(modal).toContainText('0 Garmin downloads on confirmation');
+      await expect(modal).toContainText(
+        replacement === 'none' ? 'No recorded route' : 'recovery.gpx',
+      );
+      await button('Confirm changes').click();
+      await expect(modal).toHaveCount(0);
+      expect(searches).toBe(2);
+      expect(requests).toBe(1);
     },
   );
 }

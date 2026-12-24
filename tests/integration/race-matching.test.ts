@@ -14,6 +14,7 @@ import {
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
+import { RateLimitError } from '../../packages/host/src/errors';
 import { migrate } from '../../packages/host/src/migrations';
 import { setPluginActivation } from '../../packages/host/src/plugins';
 import { advanceActivation } from '../../packages/host/src/plugin-manager';
@@ -51,7 +52,7 @@ import { recordingGpx } from '../../plugins/race-analysis/parse';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
 const access = vi.hoisted(() =>
-  vi.fn(() => ({ revision: 'fixture', status: (): 'ready' | 'paused' => 'ready' })),
+  vi.fn(() => ({ revision: 'fixture', status: (): 'ready' | 'paused' | 'rateLimited' => 'ready' })),
 );
 const provider = vi.hoisted(() =>
   vi.fn<typeof import('../../plugins/garmin/public/server').downloadGarminRaceFile>(),
@@ -238,6 +239,35 @@ function api(token: string, operation: string, body?: unknown) {
   return (body ? POST : GET)(request, { params: Promise.resolve({ operation }) });
 }
 describe('race recording links', () => {
+  it('accepts a newly reviewed link without another download during a Garmin cooldown', async () => {
+    const current = async () => (await ownerMatches({ raceIds: [first] }))[0]!;
+    const ready = await current();
+    const priorCache = await cacheRows();
+    provider.mockImplementationOnce(async () => {
+      access.mockReturnValue({ revision: 'fixture', status: () => 'rateLimited' });
+      throw new RateLimitError(90, 'Garmin is limiting downloads.');
+    });
+    await expect(
+      saveMatches({ ...key(), commands: [choice(ready, 'provider')] }),
+    ).rejects.toMatchObject({
+      status: 429,
+    });
+    await expect(saveMatches({ ...key(), commands: [choice(ready)] })).rejects.toMatchObject({
+      code: 'stale_context',
+    });
+    const refreshed = await current();
+    expect(refreshed.activityId).toBeNull();
+    expect(refreshed.matchDigest).not.toBe(ready.matchDigest);
+    expect(refreshed.candidates[0]!.garminGps).toMatchObject({
+      availability: 'rateLimited',
+      action: null,
+    });
+    await saveMatches({ ...key(), commands: [choice(refreshed)] });
+    expect(await current()).toMatchObject({ activityId: ready.candidates[0]!.id, route: null });
+    expect(provider).toHaveBeenCalledOnce();
+    expect(await cacheRows()).toEqual(priorCache);
+  });
+
   it('requires explicit consent and import permission to try a legacy run through the agent API', async () => {
     const activityId = await unknownGps();
     const [row] = await ownerMatches({ raceIds: [first] });

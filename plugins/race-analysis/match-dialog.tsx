@@ -320,12 +320,21 @@ export function MatchDialog({
     }
   }
   async function search() {
+    // A failed download can change availability and the match digest for several races.
+    // Show the search state first so a failed refresh cannot leave a stale choice active.
+    setPreview(false);
+    setRows([]);
+    setFile(undefined);
     await run(async () => {
       const found = await request('race-analysis', 'match-candidates', { raceIds: ids });
+      const retained: Record<string, Choice> = {};
+      for (const row of found) {
+        const previous = rows.find((r) => r.raceId === row.raceId);
+        const choice = choices[row.raceId];
+        if (choice && previous?.matchDigest === row.matchDigest) retained[row.raceId] = choice;
+      }
       setRows(found);
-      setChoices({});
-      setFile(undefined);
-      setPreview(false);
+      setChoices(retained);
     });
   }
   async function save() {
@@ -448,7 +457,7 @@ export function MatchDialog({
             {preview &&
               !saved &&
               retrievals.some(Boolean) &&
-              'Retry or change the selection to review a link without a track. For a manual upload, select one race.'}
+              'Use Change selection to refresh recordings. Select changed recordings again. You can link without a track or upload a file for one race.'}
           </p>
         )}
         <div className="dialog-actions">
@@ -460,6 +469,7 @@ export function MatchDialog({
               variant="outline"
               disabled={busy}
               onClick={() => {
+                if (preview && error) return search();
                 setError('');
                 if (preview) {
                   if (manual) setFile(undefined);

@@ -1,4 +1,4 @@
-import { activitySourceChoiceSchema } from '@athlete-panel/contracts';
+import { chooseActivitySourceInputSchema } from '@athlete-panel/contracts';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { updateOnboarding } from '../../instance/onboarding';
 import { chooseActivitySource } from '../../instance/activity-sources';
@@ -11,7 +11,8 @@ export default {
     },
     async 'choose-activity-source'(body, context) {
       assert(context.actor === 'owner', 'forbidden', 'Owner approval is required.', 403);
-      return chooseActivitySource(activitySourceChoiceSchema.parse(body).source);
+      const choice = chooseActivitySourceInputSchema.parse(body);
+      return chooseActivitySource(choice.source, 'fileImport' in choice);
     },
   },
 } satisfies ServerPlugin;

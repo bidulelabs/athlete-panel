@@ -3,7 +3,8 @@
   "name": "COROS import",
   "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP and the Training Hub",
   "version": "1.0.0",
-  "hostApi": "^1.11.0",
+  "activation": "managed",
+  "hostApi": "^1.12.0",
   "dependencies": {
     "activity-records": "^2.15.0",
     "training": "^2.14.0"
@@ -34,6 +35,11 @@
     "server": "public/server.ts"
   },
   "slots": [
+    {
+      "id": "connection",
+      "kind": "onboarding",
+      "title": "COROS connection"
+    },
     {
       "id": "watch-sync",
       "kind": "workout-badge",

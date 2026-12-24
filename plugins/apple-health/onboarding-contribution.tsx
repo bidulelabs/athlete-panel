@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ConnectionActions,
   ErrorMessage,
   useAction,
   type OnboardingConnectionProps,
@@ -17,6 +18,15 @@ export function AppleHealthOnboarding({
   const action = useAction();
   const status = onboarding?.appleHealth;
   if (!onboarding || !status) return null;
+  if (onboarding.variant === 'manage')
+    return (
+      <ConnectionActions
+        controls={onboarding}
+        disconnectLabel="Disconnect iPhone"
+        detail="Revoke the upload token. Keep your imported workouts."
+        disconnect={() => request('apple-health', 'disconnect', {})}
+      />
+    );
   const label = status.connected ? appleHealthConnectionLabel(status) : 'Ready to pair your iPhone';
   const uploads = status.connected
     ? status.lastUploadAt

@@ -1,4 +1,6 @@
 import type { ServerPlugin } from '../../plugin-sdk/src';
+import { withServerPlugin, manifests } from './plugins';
+import { connection } from './db';
 import { AppError } from './errors';
 import type { Job } from './jobs';
 
@@ -6,6 +8,15 @@ export const workerHeartbeatIntervalMs = 5_000;
 
 export const workerHeartbeatDue = (now: number, lastHeartbeat: number) =>
   now - lastHeartbeat > workerHeartbeatIntervalMs;
+
+async function whileEnabled(id: string, work: () => Promise<void>) {
+  if (!manifests.some((m) => m.id === id && m.activation === 'managed')) return work();
+  try {
+    await withServerPlugin(id, work);
+  } catch (error) {
+    if (!(error instanceof AppError && error.code === 'plugin_disabled')) throw error;
+  }
+}
 
 /** Per-plugin scheduler state survives iterations, including failures. */
 export function schedulerRunner(interval = 30_000) {
@@ -16,7 +27,7 @@ export function schedulerRunner(interval = 30_000) {
       if (!plugin.schedule || now - (attempted.get(id) ?? -Infinity) < interval) continue;
       attempted.set(id, now);
       try {
-        await plugin.schedule();
+        await whileEnabled(id, () => plugin.schedule!());
         failed.delete(id);
       } catch (error) {
         if (error instanceof AppError && error.code === 'maintenance') throw error;
@@ -40,7 +51,15 @@ export async function dispatchJob(
     operations && Object.hasOwn(operations, job.kind) ? operations[job.kind] : undefined;
   if (typeof handler !== 'function') return fail(job, 'missing_handler', true);
   try {
-    await handler(job);
+    await whileEnabled(job.plugin_id, async () => {
+      if (manifests.some((m) => m.id === job.plugin_id && m.activation === 'managed')) {
+        const [claim] =
+          await connection()`select 1 from host.jobs where id=${job.id} and plugin_id=${job.plugin_id}
+          and status='running' and lease_owner=${job.lease_owner} and lease_until>now()`;
+        if (!claim) return;
+      }
+      await handler(job);
+    });
   } catch (error) {
     if (error instanceof AppError && error.code === 'maintenance') throw error;
     await fail(job, 'handler_failed');

@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
@@ -26,6 +27,7 @@ beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = url;
   await migrate();
+  await seedProviders('garmin');
 });
 beforeEach(async () => {
   await connection()`truncate host.jobs`;

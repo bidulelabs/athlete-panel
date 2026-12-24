@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const completeSleepAuthorization = vi.fn(async () => '/coros?sleep=connected');
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
-vi.mock('../../packages/host/src/plugins', () => ({ isDeployedPluginEnabled: () => true }));
+vi.mock('../../packages/host/src/plugins', () => ({
+  withServerPlugin: (_id: string, run: () => Promise<unknown>) => run(),
+}));
 vi.mock('../../packages/host/src/schema', () => ({ checkSchema: async () => undefined }));
 vi.mock('../../plugins/coros/public/server', () => ({ completeSleepAuthorization }));
 const { GET } = await import('../../apps/web/app/api/coros/oauth/route');

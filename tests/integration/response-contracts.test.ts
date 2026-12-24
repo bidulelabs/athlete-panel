@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { persistAndAudit } from '../../instance/commit';
 import { applyCommands } from '../../plugins/training/engine';
@@ -25,6 +26,7 @@ describe('typed database responses', () => {
     await closeDatabase();
     process.env.DATABASE_URL = supplied;
     await migrate();
+    await seedProviders('garmin');
   });
   beforeEach(async () => {
     await connection()`truncate agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,garmin.coverage`;
@@ -186,6 +188,7 @@ describe('audit summaries and owner details', () => {
     await closeDatabase();
     process.env.DATABASE_URL = supplied;
     await migrate();
+    await seedProviders('garmin');
   });
   afterAll(closeDatabase);
   it('keeps readable headings and visible counts while excluding stored diffs from workspace responses', async () => {

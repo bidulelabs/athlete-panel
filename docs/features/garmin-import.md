@@ -10,6 +10,8 @@ The [Garmin sport planning specification](garmin-sport-planning.md) defines pres
 
 ## Intended behavior
 
+In welcome setup or **Settings → Activity sources**, choose **Set up** beside Garmin, then **Continue** to enter a Personal API key. [Managed activation](plugins.md#managed-server-integrations) preserves existing keys, pause choices and import progress.
+
 Specification status: approved product scope; transport and normalization choices below describe this implementation.
 
 Requirement sources: the owner's approved scope recorded in the [execution record](../plans/mvp-execution.md#authority-and-scope), and the owner's subsequent request on 2026-10-24 to remove the history-start input and automatically import all available past data. Selected health data is sleep duration, deep/light/REM/awake stages and score; resting heart rate; overnight HRV; steps; stress; and Body Battery.

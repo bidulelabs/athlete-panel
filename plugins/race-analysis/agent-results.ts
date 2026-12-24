@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   historicalScope,
   raceReviewLessonLimit,
+  sameRecording,
   type EntityChange,
   type GrantScope,
   type RaceResultCommand,
@@ -11,7 +12,7 @@ import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
 import { applyCommands } from '../training/public/server';
-import { readRaceIntervals } from './recording-coverage';
+import { readRaceIntervals, verifySplitEvidence } from './recording-coverage';
 import { readRaceHistory } from './race-history';
 import { freezePlan, writtenForEarlierCourse } from './race-review';
 import { analysisInTransaction } from './service';
@@ -52,19 +53,23 @@ export async function simulateRaceResult(
   if (evidence.length) {
     const stamp = evidence[0]!.stamp;
     assert(
-      evidence.length <= 4 &&
-        evidence.every(
-          (e) => e.stamp.key === stamp.key && e.stamp.recordingRevision === stamp.recordingRevision,
-        ),
+      evidence.length <= 4 && evidence.every((e) => sameRecording(e.stamp, stamp)),
       'invalid_interval',
       'Use up to four lessons from the same recording.',
       400,
     );
-    await readRaceIntervals(
-      tx,
-      { raceId, stamp, intervals: evidence.map((e) => e.interval) },
-      access,
+    const sections = evidence.flatMap(({ split, interval }) =>
+      split ? [{ split, interval }] : [],
     );
+    if (sections.length)
+      await verifySplitEvidence(tx, access, { sourceRaceId: raceId, stamp, sections });
+    const ranges = evidence.filter((e) => !e.split);
+    if (ranges.length)
+      await readRaceIntervals(
+        tx,
+        { raceId, stamp, intervals: ranges.map((e) => e.interval) },
+        access,
+      );
   }
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const saved = state.raceReviews.find((r) => r.eventId === raceId);

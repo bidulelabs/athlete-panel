@@ -29,3 +29,4 @@ export * from './activity-track';
 export * from './cycling-pacing';
 export * from './race-recording';
 export * from './race-intervals';
+export * from './race-splits';

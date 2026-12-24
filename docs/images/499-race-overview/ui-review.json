@@ -1,0 +1,25 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/races?race=00000499-0049-4000-8000-000000000001&tab=overview",
+    "ready": "[aria-label=\"Pending race proposals\"]"
+  },
+  "after": {
+    "path": "/races?race=00000499-0049-4000-8000-000000000001&tab=overview",
+    "ready": "[aria-label=\"Pending race proposals\"]:has-text(\"Awaiting approval\")"
+  },
+  "interaction": {
+    "path": "/races?race=00000499-0049-4000-8000-000000000001&tab=overview",
+    "ready": "[role=dialog] button:text-is(\"Apply result\")",
+    "click": [
+      "[aria-label=\"Pending race proposals\"] div:has-text(\"Result\") button >> nth=0"
+    ]
+  },
+  "empty": {
+    "path": "/races?race=00000499-0049-4000-8000-000000000003&tab=overview",
+    "ready": "button:text-is(\"Record result\") >> nth=0"
+  }
+}

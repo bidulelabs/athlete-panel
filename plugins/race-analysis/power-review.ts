@@ -112,9 +112,6 @@ export function replayWorkCapacity(
   let elapsed = 0;
   let stopped = false;
   let replayed = 0;
-  /** The grid block the fade was last read for, so it is read once per block and not per sample. */
-  let gridBlock: number | null = null;
-  let criticalNow = model.criticalPowerWatts * fadeFactor(model, 0);
   const perSection = new Map<string, number | null>();
   const samplesOf = sampleIndexesBySection(plan, recording);
   for (const section of plan.sections) {
@@ -127,8 +124,11 @@ export function replayWorkCapacity(
     // The plan cuts each section at the grid lines *inside* it, so a section boundary starts
     // a block of its own even where it falls between two lines. Carrying the block across
     // the boundary left the replay on the previous section's critical power until the next
-    // line, which reads as less spent than the plan said it would cost.
-    gridBlock = null;
+    // line, which reads as less spent than the plan said it would cost — so the block, and
+    // with it the fade, begins again at every section.
+    /** The grid block the fade was last read for: once per block, never per sample. */
+    let gridBlock: number | null = null;
+    let criticalNow = model.criticalPowerWatts;
     for (const index of indexes) {
       const block = Math.floor((recording.distanceMeters?.[index] ?? 0) / fadeGridMeters);
       if (block !== gridBlock) {

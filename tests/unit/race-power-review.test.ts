@@ -17,11 +17,7 @@ import {
   verdictFor,
   type RideRecording,
 } from '../../plugins/race-analysis/power-review';
-import {
-  fadeGridMeters,
-  planCourse,
-  workCapacityAfter,
-} from '../../plugins/race-analysis/pacing';
+import { fadeGridMeters, planCourse, workCapacityAfter } from '../../plugins/race-analysis/pacing';
 import { fadeFactor } from '../../plugins/activity-records/public/shared';
 import { planChangedSince, snapshotCameLate } from '../../plugins/race-analysis/review-pacing';
 import { PowerReviewPanel, powerReviewReader } from '../../plugins/race-analysis/power-review-view';

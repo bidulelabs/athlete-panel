@@ -119,6 +119,7 @@ function Official({
                 <span className="import-note">Resolve {resultLabels[field]}</span>
                 <select
                   aria-label={'Resolve ' + resultLabels[field] + ' for ' + row.title}
+                  data-unanswered={!keep && !choice.replaceFields.includes(field) ? '' : undefined}
                   value={keep ? 'keep' : choice.replaceFields.includes(field) ? 'use' : ''}
                   onChange={(event) => {
                     const value = event.currentTarget.value;
@@ -149,6 +150,7 @@ function Official({
       {!readOnly && !keeping(choice, row) && (
         <label className="checkbox-row">
           <Checkbox
+            data-unanswered={choice.confirmFacts ? undefined : ''}
             checked={choice.confirmFacts}
             aria-label={'Confirm official facts for ' + row.title}
             onCheckedChange={(v) => update({ confirmFacts: v === true })}
@@ -323,6 +325,7 @@ export function ImportRow({
             {editable && row.identity === 'confirm' && (
               <label className="checkbox-row">
                 <Checkbox
+                  data-unanswered={choice.confirmIdentity ? undefined : ''}
                   checked={choice.confirmIdentity}
                   aria-label={'Confirm identity for ' + row.title}
                   onCheckedChange={(v) => update({ confirmIdentity: v === true })}

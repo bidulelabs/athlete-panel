@@ -130,11 +130,14 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         await expect(preview).toBeDisabled();
         const consent = box('Confirm official facts for River series 1');
         await expect(consent).not.toBeChecked();
+        await btn('Check 1 selected race').press('Enter');
+        await expect(consent).toBeFocused();
         await consent.press('Space');
         await btn('Next').press('Enter');
         await box('Include River series 11').press('Space');
         await expect(modal).toContainText('10 of 11 selected');
         await btn('Previous').press('Enter');
+        await expect(modal).toContainText('Page 1 of 2');
         await expect(preview).toBeEnabled();
         await modal.locator('summary').first().press('Enter');
         await expect(consent).toBeChecked();
@@ -165,6 +168,7 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         await expect(modal).toContainText('Confirm 10 selected races');
         await expect(modal.getByRole('checkbox')).toHaveCount(0);
         expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect(await modal.locator('.import-review').evaluate((el) => el.scrollTop)).toBe(0);
         await shot('preview');
         await btn('Approve selected changes').press('Enter');
         await expect(btn('View race decisions')).toBeVisible();

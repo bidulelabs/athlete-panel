@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, ErrorMessage, useAction, useWorkspace, requestId } from '@athlete-panel/ui';
 import {
   raceImportLimits,
@@ -127,6 +127,7 @@ export function ImportDialog({
         prior.current = data;
         setCurrent(data);
         if (!previous) setOpen(sorted(data.rows).find(ready)?.request.ref);
+        else setNotice('Evidence refreshed. Check any changed rows, then preview again.');
       })
       .catch((reason: Error) => {
         if (active) setError(reason.message);
@@ -157,17 +158,32 @@ export function ImportDialog({
   ).length;
   const refresh = () => {
     action.setError(null);
-    setNotice('Evidence refreshed. Check any changed rows, then preview again.');
+    setNotice('');
     setRetry((v) => v + 1);
   };
-  const move = (next: number, ref?: string) => {
+  // Move focus with the rendered page. A callback in the next animation frame
+  // can steal the user's next keystroke on a fast page change.
+  const [focus, requestFocus] = useState<{ field?: string }>();
+  useLayoutEffect(() => {
+    const region = body.current;
+    if (!focus || !region) return;
+    if (focus.field) {
+      const row = region.querySelector('#row-' + focus.field);
+      const target =
+        row?.querySelector<HTMLElement>('[data-unanswered]') ??
+        row?.querySelector<HTMLElement>('summary');
+      if (target) {
+        target.focus();
+        return;
+      }
+    }
+    region.focus({ preventScroll: true });
+    region.scrollTo(0, 0);
+  }, [focus]);
+  const move = (next: number, ref?: string, answer = false) => {
     setPage(next);
     setOpen(ref);
-    requestAnimationFrame(() => {
-      body.current?.focus();
-      body.current?.scrollTo(0, 0);
-      if (ref) document.getElementById('row-' + ref)?.scrollIntoView({ block: 'nearest' });
-    });
+    requestFocus({ field: answer ? ref : undefined });
   };
   const submit = () => {
     if (!current || busy) return;
@@ -396,14 +412,7 @@ export function ImportDialog({
             variant="ghost"
             onClick={() => {
               const ref = choice.missing[0]!;
-              move(Math.floor(rows.findIndex((r) => r.request.ref === ref) / size), ref);
-              requestAnimationFrame(() =>
-                (
-                  document.querySelector<HTMLElement>(
-                    '#row-' + ref + ' select, #row-' + ref + ' .import-detail [aria-checked=false]',
-                  ) ?? document.querySelector<HTMLElement>('#row-' + ref + ' summary')
-                )?.focus(),
-              );
+              move(Math.floor(rows.findIndex((r) => r.request.ref === ref) / size), ref, true);
             }}
           >
             Check {number(choice.missing.length, 'selected race')}

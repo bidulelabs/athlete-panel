@@ -9,11 +9,11 @@
     "ready": ".proposal-review-dialog button:has-text(\"Reject proposal\")"
   },
   "after": {
-    "path": "/agent?proposal=aa899395-f33f-4763-840c-ba2f1b208205",
+    "path": "/agent?proposal=2b5005c9-d248-41b2-a437-03d10803a987",
     "ready": ".import-review h3:has-text(\"Autumn race results\")"
   },
   "interaction": {
-    "path": "/agent?proposal=aa899395-f33f-4763-840c-ba2f1b208205",
+    "path": "/agent?proposal=2b5005c9-d248-41b2-a437-03d10803a987",
     "ready": ".import-review h3:has-text(\"Confirm 2 selected races\")",
     "click": [
       "[aria-label=\"Confirm official facts for Riverside Half Marathon\"]",
@@ -21,7 +21,7 @@
     ]
   },
   "empty": {
-    "path": "/agent?proposal=aa899395-f33f-4763-840c-ba2f1b208205",
+    "path": "/agent?proposal=2b5005c9-d248-41b2-a437-03d10803a987",
     "ready": ".import-review h3",
     "click": [
       "button:has-text(\"Clear selection\")"

@@ -22,8 +22,25 @@ export type NormalizedPowerStream = {
    * reads blank and stops the work-capacity replay, where a measured zero does not.
    */
   recorded: boolean[];
-  distanceMeters: number[] | null;
+  /**
+   * Distance from the start at each sample, parallel to `watts`, and null for a sample the
+   * recording gave no position for. A dropout is not the start line: filling it with zero
+   * placed those samples at the course's first metre, which lent their watts and their
+   * seconds to the opening section and replayed them out of the order they were ridden in.
+   * Null for the whole stream where no sample carries a position at all, which is what lets
+   * a reader say the recording cannot be placed on a course rather than place it wrongly.
+   */
+  distanceMeters: (number | null)[] | null;
   gapShare: number;
+};
+
+/** The last value of a window that was actually read, or null when none of it was. */
+export const lastKnown = (values: readonly (number | null)[]): number | null => {
+  for (let index = values.length - 1; index >= 0; index--) {
+    const value = values[index];
+    if (value !== null && value !== undefined) return value;
+  }
+  return null;
 };
 
 const average = (values: readonly number[]) =>
@@ -42,7 +59,8 @@ export function normalizePowerStream(stream: PowerStreamInput): NormalizedPowerS
   let sampleSeconds: number = stream.sampleSeconds;
   let watts = stream.watts.map((value) => value ?? 0);
   let recorded = stream.watts.map((value) => value !== null);
-  let distanceMeters = stream.distanceMeters?.map((value) => value ?? 0) ?? null;
+  // Kept nullable, never zero-filled: see `NormalizedPowerStream.distanceMeters`.
+  let distanceMeters: (number | null)[] | null = stream.distanceMeters?.slice() ?? null;
   while (watts.length > maxPowerSamples) {
     const next = powerSampleSecondsSteps.find((step) => step > sampleSeconds);
     const factor = next ? next / sampleSeconds : 2;
@@ -62,16 +80,21 @@ export function normalizePowerStream(stream: PowerStreamInput): NormalizedPowerS
     recorded = Array.from({ length: buckets }, (_, index) =>
       sourceRecorded.slice(index * factor, (index + 1) * factor).every(Boolean),
     );
-    // Distance is cumulative, so a bucket keeps the distance reached at its last sample.
+    // Distance is cumulative, so a bucket keeps the distance reached at its last sample that
+    // carries one. A bucket of nothing but dropouts stays null rather than borrowing the
+    // position of a sample outside it.
     distanceMeters =
       sourceDistance &&
-      Array.from(
-        { length: buckets },
-        (_, index) => sourceDistance[Math.min((index + 1) * factor, sourceDistance.length) - 1]!,
+      Array.from({ length: buckets }, (_, index) =>
+        lastKnown(sourceDistance.slice(index * factor, (index + 1) * factor)),
       );
     sampleSeconds = next ?? sampleSeconds * 2;
   }
   if (distanceMeters && distanceMeters.length !== watts.length) distanceMeters = null;
+  // A distance array in which nothing was ever read is no distance at all. Kept as an array,
+  // it answered "does this recording carry distance?" with yes and then placed every sample
+  // at the start line.
+  if (distanceMeters?.every((value) => value === null)) distanceMeters = null;
   return {
     sampleSeconds,
     watts,
@@ -129,9 +152,10 @@ export function derivePowerCurve(stream: PowerStreamInput): DerivedPowerCurve {
  * Power held between two distances of a recording, for comparing a plan with the ride.
  *
  * Samples with no power recorded are left out, not averaged in as zero: a stretch the
- * recording covered but the power meter did not would otherwise read as coasting. Null
- * where nothing was recorded between those distances, which is what lets a section read
- * blank rather than as 0 W.
+ * recording covered but the power meter did not would otherwise read as coasting. Samples
+ * with no position are left out too, for the same reason read the other way round: the
+ * course cannot say where they were ridden. Null where nothing was recorded between those
+ * distances, which is what lets a section read blank rather than as 0 W.
  */
 export function heldPowerBetween(
   stream: Pick<NormalizedPowerStream, 'watts' | 'recorded' | 'distanceMeters' | 'sampleSeconds'>,
@@ -140,7 +164,9 @@ export function heldPowerBetween(
 ): { watts: number; seconds: number } | null {
   if (!stream.distanceMeters) return null;
   const inside = stream.watts.filter((_, index) => {
-    const meters = stream.distanceMeters![index]!;
+    const meters = stream.distanceMeters![index];
+    // A sample with no position is nowhere on the course, so it belongs to no section.
+    if (meters === null || meters === undefined) return false;
     return stream.recorded[index] !== false && meters >= fromMeters && meters < toMeters;
   });
   if (!inside.length) return null;

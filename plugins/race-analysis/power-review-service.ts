@@ -15,6 +15,13 @@ import { readReviewPacing } from './review-pacing-repository';
 import { planChangedSince, snapshotCameLate } from './review-pacing';
 import { requireRace } from './service';
 
+/**
+ * An answer with nothing compared, and the reason why. `comparedAgainst` only echoes what the
+ * request asked for and `withoutSnapshot` is not a finding: the branches that stop before a
+ * ride, its power or its distance never read a snapshot at all. A reader must not turn either
+ * into a statement about a frozen plan — `model` is null here, which is what says no plan was
+ * read, and the panel keeps its basis sentence for answers that carry one.
+ */
 const empty = (
   race: RacePowerReview['race'],
   reasons: string[],

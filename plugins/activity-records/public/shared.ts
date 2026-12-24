@@ -4,7 +4,12 @@ import {
   type HealthRecord,
 } from '@athlete-panel/contracts';
 export { earthRadiusMeters, groundDistance, smoothTrackElevation } from '../track-elevation';
-export { heldPowerBetween, normalizePowerStream, powerCurveModelVersion } from '../power-curve';
+export {
+  heldPowerBetween,
+  lastKnown,
+  normalizePowerStream,
+  powerCurveModelVersion,
+} from '../power-curve';
 export {
   assumedFadePerHour,
   bestEfforts,

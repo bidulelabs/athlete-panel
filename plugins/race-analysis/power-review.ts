@@ -8,7 +8,7 @@ import {
   type RacePowerSection,
   type RidingVerdict,
 } from '@athlete-panel/contracts';
-import { fadeFactor, heldPowerBetween } from '../activity-records/public/shared';
+import { fadeFactor, heldPowerBetween, lastKnown } from '../activity-records/public/shared';
 import { fadeGridMeters, workCapacityAfter } from './pacing';
 
 /**
@@ -35,7 +35,8 @@ export type RideRecording = {
   sampleSeconds: number;
   watts: readonly number[];
   recorded: readonly boolean[];
-  distanceMeters: readonly number[] | null;
+  /** Null for a sample the recording gave no position for; never a zero standing in for one. */
+  distanceMeters: readonly (number | null)[] | null;
 };
 
 /**
@@ -74,7 +75,7 @@ export function heldBySection(plan: CyclingPacingPlan, recording: RideRecording)
         {
           watts: recording.watts as number[],
           recorded: recording.recorded as boolean[],
-          distanceMeters: recording.distanceMeters as number[] | null,
+          distanceMeters: recording.distanceMeters as (number | null)[] | null,
           sampleSeconds: recording.sampleSeconds,
         },
         section.fromMeters,
@@ -130,6 +131,7 @@ export function replayWorkCapacity(
     let gridBlock: number | null = null;
     let criticalNow = model.criticalPowerWatts;
     for (const index of indexes) {
+      // Present by construction: `sampleIndexesBySection` keeps only placed samples.
       const block = Math.floor((recording.distanceMeters?.[index] ?? 0) / fadeGridMeters);
       if (block !== gridBlock) {
         gridBlock = block;
@@ -173,6 +175,10 @@ export function sampleIndexesBySection(plan: CyclingPacingPlan, recording: RideR
   const bySection = new Map<string, number[]>(plan.sections.map((section) => [section.id, []]));
   if (!recording.distanceMeters) return bySection;
   for (const [index, meters] of recording.distanceMeters.entries()) {
+    // A sample with no position cannot be placed on the course. Read as the start line it
+    // handed its watts and its seconds to the opening section, out of the order it was
+    // ridden in, which is exactly what the replay below must not do.
+    if (meters === null) continue;
     const section = plan.sections.find(
       (candidate) => meters >= candidate.fromMeters && meters < candidate.toMeters,
     );
@@ -216,7 +222,8 @@ export function reviewExplanations({
   basis: ReviewBasis;
 }) {
   const aligned = sections.filter((section) => section.heldWatts !== null).length;
-  const rideMeters = recording.distanceMeters?.at(-1) ?? null;
+  // The last sample may be a dropout, so this is the last position the recording did read.
+  const rideMeters = recording.distanceMeters ? lastKnown(recording.distanceMeters) : null;
   const lines = [
     `Sections are matched to the recording by distance along the course, not by elapsed time, so a stop or a slower ride still lines up with the right part of the course. A wrong turn or a restarted recording shifts everything after it.`,
     `${shareWords(aligned, sections.length)} carry recorded power; the rest are left blank rather than filled in.`,

@@ -273,7 +273,8 @@ describe('replaying the work capacity over the power actually held', () => {
       for (const section of sections) {
         if (resetAtBoundary) block = null;
         for (const [index, meters] of ridden.distanceMeters!.entries()) {
-          if (meters < section.fromMeters || meters >= section.toMeters) continue;
+          if (meters === null || meters < section.fromMeters || meters >= section.toMeters)
+            continue;
           const now = Math.floor(meters / fadeGridMeters);
           if (now !== block) {
             block = now;

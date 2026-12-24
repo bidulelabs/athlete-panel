@@ -286,6 +286,12 @@ export function PowerReviewPanel({
   timezone?: string;
 }) {
   const ridden = value.sectionsAligned > 0;
+  /**
+   * Whether a plan was read and compared at all. The model is the plan's own, so it is
+   * present exactly when this answer came from a comparison rather than from a reason it
+   * could not be made.
+   */
+  const compared = value.model !== null;
   const frozenOn =
     value.frozenAt && timezone
       ? dateLabel(localDate(new Date(value.frozenAt), timezone))
@@ -298,16 +304,26 @@ export function PowerReviewPanel({
       data-busy={busy || undefined}
     >
       <h3 id="power-review-title">Power against the plan</h3>
-      {/* Named as the pacing plan: the tab already says the race plan was frozen too. */}
-      <p className="pacing-note" data-stale={value.comparedAgainst === 'current' || undefined}>
-        {value.comparedAgainst === 'current'
-          ? value.withoutSnapshot
-            ? 'This review froze no pacing plan, so this compares against the plan saved now.'
-            : 'What if: the plan saved now, not the pacing plan this review froze.'
-          : `The pacing plan this review froze${
-              frozenOn ? ` on ${frozenOn}` : ''
-            }. Later edits cannot change it.`}
-      </p>
+      {/*
+        Named as the pacing plan: the tab already says the race plan was frozen too.
+
+        Only where a plan was actually compared. An answer that got as far as no linked ride,
+        no recorded power or no distance carries a basis because the request asked for one,
+        not because a plan was read: saying "the pacing plan this review froze" there claimed
+        a freeze that may never have happened, in front of figures that are all blank. What
+        is missing is said in `reasons` below instead.
+      */}
+      {compared ? (
+        <p className="pacing-note" data-stale={value.comparedAgainst === 'current' || undefined}>
+          {value.comparedAgainst === 'current'
+            ? value.withoutSnapshot
+              ? 'This review froze no pacing plan, so this compares against the plan saved now.'
+              : 'What if: the plan saved now, not the pacing plan this review froze.'
+            : `The pacing plan this review froze${
+                frozenOn ? ` on ${frozenOn}` : ''
+              }. Later edits cannot change it.`}
+        </p>
+      ) : null}
       {/*
         Only against the frozen plan: on the what-if, the frozen plan is not what is being
         shown, so warning about when it was frozen would point at nothing on screen. The full

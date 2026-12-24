@@ -104,7 +104,9 @@ export async function countCyclingRides(tx: Transaction, range: { from: string; 
 /**
  * One stored recording, with its samples as they were written: watts, whether each one was
  * recorded at all, and the distance reached at each. `watts` of an unrecorded sample is the
- * zero the curve wants; `recorded` is what tells a reader that the zero means nothing.
+ * zero the curve wants; `recorded` is what tells a reader that the zero means nothing. A
+ * sample the recording gave no position for keeps a null distance, never a zero, so it is
+ * not read as the course's first metre.
  */
 export async function readPowerStream(tx: Transaction, activityId: string) {
   const [row] = await tx<
@@ -127,7 +129,7 @@ export async function readPowerStream(tx: Transaction, activityId: string) {
     sampleSeconds: storedSampleSeconds(row.sample_seconds),
     watts,
     recorded: watts.map((_, index) => !gaps.has(index)),
-    distanceMeters: (row.distance_meters as number[] | null) ?? null,
+    distanceMeters: (row.distance_meters as (number | null)[] | null) ?? null,
   };
 }
 

@@ -47,6 +47,8 @@ The [interval command](../ai-agents.md#compare-recorded-intervals) additionally 
 
 A lesson suggestion can attach an `evidence` object containing the exact `stamp` and `interval`. The [existing result workflow](race-results.md) still checks lesson and result proposal access. At most four evidence references from one recording are accepted. Submission, review and application revalidate the evidence. The owner preview shows the interval, units and recording revision. It links to the interval only while Race analysis is enabled. Approval persists the reference on the lesson. Existing planning lesson exports continue to share text only.
 
+For equal measured distances with complete timing, compare changes in moving and stopped seconds to explain the elapsed difference. Identify recorded and detected stops separately. With incomplete timing, report the excluded duration and leave the cause unknown. See the [worked example](../ai-agents.md#compare-recorded-intervals).
+
 The agent may explain available evidence. It cannot request a provider download, enrich a recording, upload a file, change telemetry, save selections, edit the course or change results via this read. Use the existing [reviewed link proposal](race-matching.md#agent-workspace) or [result and lesson workflow](race-results.md) for a separate authorized change. The owner reviews the diff and can reject or explicitly apply it. Stale decisions require a fresh read. History undo rechecks the affected revisions.
 
 ## Acceptance scenarios
@@ -67,7 +69,9 @@ The agent may explain available evidence. It cannot request a provider download,
 | GPS dropout during a continuous watch recording | The chart and agent keep the full device distance, elevation changes, moving time and sensor coverage. |
 | Disabled Race analysis with a saved proposal | The owner can read the interval and revision without a link to an unavailable page. |
 | Scoped interval comparison with hidden sensors | The response matches the owner calculation and omits sensors. An explicit sensor request is denied. |
+| Standalone agent compares km 2–5 and 12–15, then proposes a lesson | Of the extra 150 seconds, 60 are moving and 90 are a recorded stop. A separate 90-second gap has unknown movement. The owner can inspect the same section before and after approval. |
 | Recording replaced after a lesson suggestion | The selection link reports stale evidence and the proposal cannot be applied. |
+| Undo after replacement or a later review edit | Undo leaves the replacement recording intact. A later review edit blocks undo and preserves the edited lesson. |
 | New owner chart read with existing agent grant | Only the owner receives chart points. Agent reads still return coverage. |
 
 ## Observed implementation
@@ -84,4 +88,4 @@ See [public schemas](../../packages/contracts/src/race-recording.ts), [generated
 
 Run `pnpm db:migrate` to refresh the composition and apply Activity Records migration 009 if pending. Rebuild and restart web and worker together, then refresh the standalone agent.
 
-See the [implementation record](../plans/race-recording-data.md), [parser tests](../../tests/unit/race-recording.test.ts), [transaction tests](../../tests/integration/race-matching.test.ts), [permission tests](../../tests/unit/coaching-access.test.ts) and [browser tests](../../tests/e2e/race-matching.spec.ts). Verification uses synthetic files and simulated provider responses.
+See the [implementation record](../plans/race-recording-data.md), [parser tests](../../tests/unit/race-recording.test.ts), [transaction tests](../../tests/integration/race-matching.test.ts), [permission tests](../../tests/unit/coaching-access.test.ts), [recording controls](../../tests/e2e/race-matching.spec.ts) and [standalone agent to saved lesson](../../tests/e2e/race-interval-coaching.spec.ts). Verification uses synthetic files and simulated provider responses.

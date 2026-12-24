@@ -160,7 +160,7 @@ Read the revision, units, timing and gap counts. If `sensorsShared` is false, se
 
 Ask “Was I slower from km 12 to 15 than from km 2 to 5 because I stopped?” Under **Customize permissions → Shared data → Race history**, select **Compare recording intervals by time and distance**. Sensor averages require both sensor coverage and **Share interval heart rate and cadence averages**. These options start checked on new eligible private Full coaching approvals. Existing grants require reconnection.
 
-Read the recording first. If it has `intervalAccess`, copy its `stamp` verbatim. Save a query like this as `intervals.json`, substituting your approved race ID and stamp.
+Read the recording first. If it has `intervalAccess`, copy its `stamp` verbatim. Save a query like this as `intervals.json`, substituting your approved race ID and stamp. The third section illustrates how to handle a gap.
 
 ```json
 {
@@ -168,14 +168,25 @@ Read the recording first. If it has `intervalAccess`, copy its `stamp` verbatim.
   "stamp": { "version": 1, "recordingRevision": 1, "key": "replace with the returned key" },
   "intervals": [
     { "axis": "meters", "from": 2000, "to": 5000 },
-    { "axis": "meters", "from": 12000, "to": 15000 }
+    { "axis": "meters", "from": 12000, "to": 15000 },
+    { "axis": "meters", "from": 7000, "to": 10000 }
   ]
 }
 ```
 
 Run `pnpm agent race-intervals --file intervals.json`. The standalone command accepts the same file. Use `seconds` for elapsed time. Include `"includeSensors": true` only if `intervalAccess.sensors` is true. Ask for up to four intervals. Each must span at least 30 seconds and distance selections must cover at least 100 m. Use [the calculation rules](features/race-recording-data.md#interval-calculations) when explaining missing or partial data. Open each `ownerPath` on your instance to inspect the section. A stale selection needs a new recording read.
 
-To save a lesson, separately request a reviewed `raceResult.patch` with `values: {}` and a suggested lesson. Supply its `evidence` with the returned `stamp` and the selected section’s `interval`. Use the race history result digest and the [result approval flow](#draft-a-race-result). The interval read cannot change a race.
+For example, the [synthetic recording](../tests/fixtures/race-recording.ts) gives these times for three equal distances.
+
+| Section | Elapsed | Moving | Recorded stop | Excluded |
+| --- | ---: | ---: | ---: | ---: |
+| km 2–5 | 15:00 | 15:00 | 0:00 | 0:00 |
+| km 12–15 | 17:30 | 16:00 | 1:30 | 0:00 |
+| km 7–10 | 16:30 | Unknown | 0:00 | 1:30 |
+
+The second section took 2:30 longer than the first. Moving time increased by 1:00 and the watch timer stopped for 1:30. For the third section, a gap leaves 1:30 unaccounted for. The recording cannot tell us whether the athlete stopped during that gap.
+
+To save a lesson, ask for a separate `raceResult.patch` with `values: {}` and a suggested lesson. Supply its `evidence` with the returned `stamp` and the selected section’s `interval`. Use the fresh race history result digest and the [result approval flow](#draft-a-race-result). In **Agent workspace**, choose **Inspect** to check the section in a separate tab. Reject the proposal or tick the confirmation and choose **Apply lesson**. Open **Review → Lessons for the next race** to revisit the interval. Replacing the recording requires a fresh comparison and proposal. **Change history** can undo the lesson if the review has no later edits.
 
 ## Read race history
 

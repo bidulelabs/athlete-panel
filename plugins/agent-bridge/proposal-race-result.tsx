@@ -1,4 +1,9 @@
-import { intervalLabel, intervalPath, type RaceReview } from '@athlete-panel/contracts';
+import {
+  intervalLabel,
+  intervalPath,
+  type RaceReview,
+  type RaceResultCommand,
+} from '@athlete-panel/contracts';
 import { snapshotTiming } from '../training/public/shared';
 
 const labels = {
@@ -10,7 +15,7 @@ const labels = {
   categoryFieldSize: 'Category field size',
   resultsUrl: 'Results URL',
   partialDistanceMeters: 'Partial distance (m)',
-};
+} satisfies Record<keyof RaceResultCommand['values'], string>;
 const outcomes = {
   finished: 'Finished',
   didNotFinish: 'Did not finish',
@@ -27,6 +32,16 @@ function elapsed(seconds: number) {
   ].join(':');
 }
 type Field = keyof typeof labels;
+// Result proposals can only patch these fields and append lessons. Base consent
+// on the actual diff, including explicit clears and unchanged existing results.
+export function raceResultDiff(before: RaceReview | null, after: RaceReview) {
+  const fields = (Object.keys(labels) as Field[]).filter(
+    (key) => (before?.[key] ?? null) !== (after[key] ?? null),
+  );
+  const lessons = after.lessons.slice(before?.lessons.length ?? 0);
+  return { fields, lessons, lessonsOnly: fields.length === 0 && lessons.length > 0 };
+}
+
 function display(key: Field, review: RaceReview | null) {
   const value = review?.[key];
   if (value == null) return 'Empty';
@@ -47,8 +62,12 @@ export function ProposalRaceResult({
   watch?: number | null;
 }) {
   const snapshot = snapshotTiming(after);
+  const { fields, lessons, lessonsOnly } = raceResultDiff(before, after);
   return (
-    <article className="proposal-recordings" aria-label="Race result changes">
+    <article
+      className="proposal-recordings"
+      aria-label={lessonsOnly ? 'Race lesson changes' : 'Race result changes'}
+    >
       <h3>
         {title} · {after.raceDate}
       </h3>
@@ -64,17 +83,18 @@ export function ProposalRaceResult({
                 : snapshot === 'afterStart'
                   ? 'Captured after the start.'
                   : 'Timing relative to start unknown.')
-            : 'Create a result without a plan.'}
+            : lessonsOnly
+              ? 'Create a race review.'
+              : 'Create a result without a plan.'}
+        {lessonsOnly && ' The official result stays unchanged.'}
       </p>
-      {(Object.keys(labels) as Field[])
-        .filter((key) => (before?.[key] ?? null) !== (after[key] ?? null))
-        .map((key) => (
-          <p key={key}>
-            <strong>{labels[key]}</strong> · Owner input
-            <br />
-            {display(key, before)} → {after[key] == null ? 'Clear' : display(key, after)}
-          </p>
-        ))}
+      {fields.map((key) => (
+        <p key={key}>
+          <strong>{labels[key]}</strong> · Owner input
+          <br />
+          {display(key, before)} → {after[key] == null ? 'Clear' : display(key, after)}
+        </p>
+      ))}
       {watch != null && (
         <p>
           Watch duration · {elapsed(watch)}
@@ -88,7 +108,7 @@ export function ProposalRaceResult({
           )}
         </p>
       )}
-      {after.lessons.slice(before?.lessons.length ?? 0).map((l) => (
+      {lessons.map((l) => (
         <p key={l.id}>
           <strong>Assistant suggestion · {l.kind === 'repeat' ? 'Repeat' : 'Change'}</strong>
           <br />

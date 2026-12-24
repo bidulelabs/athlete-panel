@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.17.0",
+    "version": "2.18.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.17.0",
+      "version": "2.18.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -151,7 +151,8 @@ export const registry = [
         "migrations/006-apple-sport-aliases.sql",
         "migrations/007-trainer.sql",
         "migrations/008-automatic-ride-links.sql",
-        "migrations/009-race-recordings.sql"
+        "migrations/009-race-recordings.sql",
+        "migrations/010-power.sql"
       ],
       "services": [],
       "jobs": [],
@@ -284,15 +285,15 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": false,
-    "version": "1.4.0",
+    "version": "1.5.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.5.0",
+        "activity-records": "^2.18.0",
         "training": "^2.13.0"
       },
       "optionalDependencies": {},
@@ -441,15 +442,15 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.38.0",
+    "version": "1.39.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.38.0",
+      "version": "1.39.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.17.0",
+        "activity-records": "^2.18.0",
         "athlete": "^1.6.0",
         "training": "^2.48.0"
       },
@@ -483,7 +484,8 @@ export const registry = [
       "schema": "race_analysis",
       "migrations": [
         "migrations/001-initial.sql",
-        "migrations/002-section-ends.sql"
+        "migrations/002-section-ends.sql",
+        "migrations/003-cycling-pacing.sql"
       ],
       "services": [],
       "jobs": [],
@@ -711,17 +713,17 @@ export const registry = [
   {
     "path": "personal-plugins/trainer-control",
     "enabled": false,
-    "version": "0.2.0",
+    "version": "0.3.0",
     "manifest": {
       "id": "trainer-control",
       "name": "Smart trainer control",
       "description": "Ride structured workouts, control an FTMS trainer and record power and Bluetooth heart rate",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.37.0",
         "athlete": "^1.14.0",
-        "activity-records": "^2.9.0"
+        "activity-records": "^2.18.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -872,6 +874,11 @@ export const migrationPlan = [
     "checksum": "6ac2ec72c766d8f787ac0b5a34fc98daeeb76d046701e58c2c851ba47c0c98b8"
   },
   {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/010-power.sql",
+    "checksum": "00cf88e6665713cc72390bf62157719a3486615e0a3ed136cf0dfa3c8d994053"
+  },
+  {
     "id": "garmin",
     "file": "plugins/garmin/migrations/001-initial.sql",
     "checksum": "763ac518e1e5e9d46a86334c8b2dc434ee859429661e4a2cca61435bbf5f2630"
@@ -937,6 +944,11 @@ export const migrationPlan = [
     "checksum": "13a847b7fbcdee1b3c3323c115851ced7e188014b7d5417a35b581d380b3e017"
   },
   {
+    "id": "race-analysis",
+    "file": "plugins/race-analysis/migrations/003-cycling-pacing.sql",
+    "checksum": "5f446806d18f9a43152f6f7c96d9630c51c8848b1e6c6f39a3fe0a2a486bc32d"
+  },
+  {
     "id": "agent-bridge",
     "file": "plugins/agent-bridge/migrations/001-connections.sql",
     "checksum": "dc5d49656781e0c2e0677b770bc6c6d11a2cc1db5515d9d05ad0ea3318cbdcca"
@@ -977,4 +989,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="60d5c8908d1de8c6b581966bbe5f09788e7d05c643183f9c3ea787eaeef1e26a";
+export const schemaSignature="8652b7f661a25cdb024d12610b9431b1dd14200e5174e20124f58ca3eda3ead5";

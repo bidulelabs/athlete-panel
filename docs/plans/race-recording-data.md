@@ -53,6 +53,16 @@ Six tests reproduced the GPS, vertical speed, sensor threshold and disabled-plug
 
 The [road race test](../../tests/e2e/race-type.spec.ts) now checks the past race tab order and opens Analysis on a race without a recording. The [FIT workflow](../../tests/e2e/race-matching.spec.ts) distinguishes a 90-second timer stop from a 90-second gap with a running timer. It also checks the warning for a blank interval endpoint. The upgrade instructions cover the composition refresh even on an installation that already ran Activity Records migration 009.
 
+## Part 3 standalone interval coaching
+
+PR #493 already supplied the scoped interval read, recording references and reviewed lesson command. The first run with the standalone agent exposed a misleading approval. Adding a lesson to a race without a review asked the owner to confirm official facts and create a result. The dialog now identifies the new lesson and the review it affects. Changing or clearing an official field still requires full result confirmation. The proposal and saved review both highlight the supporting interval.
+
+- The [standalone workflow](../../tests/e2e/race-interval-coaching.spec.ts) used a synthetic 15 km FIT and a single selected race. The agent received no heart rate or cadence. The owner could inspect the exact 12–15 km interval with heart rate before approval and reopen it afterward. The [worked comparison](../ai-agents.md#compare-recorded-intervals) accounts for 60 more seconds moving and a 90-second timer stop. A separate 90-second gap remains unexplained.
+- Replacing the recording after acknowledgement blocked application. The owner rejected the pending suggestion and saw a warning on the saved link. Undo removed the new review and left the replacement recording in place. [Integration cases](../../tests/integration/race-matching.test.ts) verified that a later owner edit blocks undo, a known recording stamp cannot substitute for interval permission and evidence must be within the recording.
+- The production build and `pnpm check` passed with 2,583 unit tests and non-blocking lint warnings. All 1,046 integration tests passed on an isolated synthetic database. All 52 targeted browser checks passed, including desktop planning and phone logging in both themes. Rechecked the four standalone cases after adding approval, receipt and Connected agents assertions. Inspected proposal and saved lesson captures on both screen sizes in both themes.
+
+The [planning skill](../../.agents/skills/athlete-panel-training-planning/SKILL.md) and its generated instructions now describe the comparison and approval flow. This work adds no permission, public contract or migration. Verification used the built CLI and web app with synthetic data. No live provider, language model or deployment was involved.
+
 ## Release
 
 Follow the [coordinated upgrade](../development.md#race-recording-upgrade) before using new approvals or saving measurements. Review the retained data limits in the [feature specification](../features/race-recording-data.md#contracts-and-constraints).

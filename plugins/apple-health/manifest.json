@@ -2,11 +2,11 @@
   "id": "apple-health",
   "name": "Apple Health import",
   "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "activation": "managed",
   "hostApi": "^1.12.0",
   "dependencies": {
-    "activity-records": "^2.5.0",
+    "activity-records": "^2.18.0",
     "training": "^2.13.0"
   },
   "routes": [

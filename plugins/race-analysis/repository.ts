@@ -3,7 +3,9 @@ import {
   racePointSchema,
   sectionEndSchema,
   trackAnalysisSchema,
+  defaultTerrainFor,
   terrainLevelSchema,
+  type RaceType,
   type RaceAsset,
   type ReferenceEffort,
 } from '@athlete-panel/contracts';
@@ -23,7 +25,14 @@ const referenceMeasurements = trackAnalysisSchema.pick({
   movingSeconds: true,
 });
 
-export async function readCourse(raceId: string, tx: Transaction) {
+/**
+ * The saved course for a race, or the empty course it starts as.
+ *
+ * `raceType` only decides the terrain a course with no stored row starts at. Pass `null`
+ * where terrain is not read — the revision or the asset id — rather than guessing a type:
+ * a wrong type here would be a wrong rolling resistance in a plan.
+ */
+export async function readCourse(raceId: string, tx: Transaction, raceType: RaceType | null) {
   const rows =
     await tx`select revision,asset_id,terrain,section_terrain,sections from race_analysis.courses where race_id=${raceId}`;
   const row = rows[0];
@@ -35,7 +44,13 @@ export async function readCourse(raceId: string, tx: Transaction) {
         sections: z.array(sectionEndSchema).parse(row.sections),
         sectionTerrain: z.record(z.uuid(), terrainLevelSchema).parse(row.section_terrain),
       }
-    : { revision: 0, assetId: null, terrain: 3, sections: [], sectionTerrain: {} };
+    : {
+        revision: 0,
+        assetId: null,
+        terrain: defaultTerrainFor(raceType),
+        sections: [],
+        sectionTerrain: {},
+      };
 }
 export async function readAsset(id: string, tx: Transaction): Promise<RaceAsset | null> {
   const [row] =

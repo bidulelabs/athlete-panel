@@ -2,7 +2,7 @@
 
 ## Scope
 
-[Issue #485](https://github.com/bidulelabs/athlete-panel/issues/485) covers activation of reviewed server integrations in the standard image. The [plugin specification](../features/plugins.md#managed-server-integrations) defines owner behavior. [Proposed ADR 061](../decisions/061-managed-plugin-activation.md) describes the release and privilege boundaries. The [operator guide](../development.md#managed-integrations) covers migration, manual operation and rollback.
+[Issue #485](https://github.com/bidulelabs/athlete-panel/issues/485) covers activation of reviewed server integrations in the standard image. The [plugin specification](../features/plugins.md#managed-server-integrations) defines owner behavior. [Proposed ADR 064](../decisions/064-managed-plugin-activation.md) describes the release and privilege boundaries. The [operator guide](../development.md#managed-integrations) covers migration, manual operation and rollback.
 
 ## Implementation
 

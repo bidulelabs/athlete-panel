@@ -50,7 +50,7 @@ export async function readPastEffortsToCopy(body: unknown) {
   const { raceId } = raceSelectionSchema.parse(body);
   return connection().begin('isolation level repeatable read read only', async (tx) => {
     await requireRace(raceId, tx);
-    const { revision } = await readCourse(raceId, tx);
+    const { revision } = await readCourse(raceId, tx, null);
     const fileHashesInRace = (await readEfforts(raceId, tx)).map((effort) => effort.sha256);
     const otherRacesEfforts = await tx<
       OtherRaceEffort[]
@@ -81,7 +81,7 @@ export async function copyFromRace(body: unknown) {
   return writeCourse('copy-from-race', input, async (current, tx) => {
     await requireRace(input.sourceRaceId, tx);
     assert(
-      (await readCourse(input.sourceRaceId, tx)).revision === input.expectedSourceRevision,
+      (await readCourse(input.sourceRaceId, tx, null)).revision === input.expectedSourceRevision,
       'STALE_REVISION',
       'The past efforts of the race to copy from changed. Reload saved data and review them before copying.',
       409,
@@ -152,7 +152,7 @@ export async function undoCopyFromRace(body: unknown) {
           'No copy into this race matches this undo.',
           409,
         );
-        const current = await readCourse(input.raceId, tx);
+        const current = await readCourse(input.raceId, tx, null);
         assert(current.revision === copy.data.revision, 'undo_conflict', undoConflictMessage, 409);
         const removed = await tx`delete from race_analysis.reference_efforts
           where id=any(${copy.data.referenceIds}) and race_id=${input.raceId} returning id`;

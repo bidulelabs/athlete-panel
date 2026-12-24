@@ -33,7 +33,7 @@ for (const theme of ['light', 'dark']) {
       const dialog = page.getByRole('dialog', { name: 'Add event', exact: true });
       const raceType = dialog.getByLabel('Race type');
       await expect(raceType).toHaveValue('trail');
-      await expect(raceType.locator('option')).toHaveText(['Trail', 'Road']);
+      await expect(raceType.locator('option')).toHaveText(['Trail', 'Road', 'Cycling']);
       await dialog.getByLabel('Event type').selectOption('goal');
       await expect(raceType).toHaveCount(0);
       await dialog.getByLabel('Event type').selectOption('race');

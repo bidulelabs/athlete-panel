@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { maxTrainerSamples, type TrainerRide, type Workout } from '@athlete-panel/contracts';
+import {
+  maxPowerWatts,
+  maxTrainerSamples,
+  type TrainerRide,
+  type Workout,
+} from '@athlete-panel/contracts';
 import { localDate, requestId, useWorkspace } from '@athlete-panel/ui';
 import {
   submitTrainerRide,
@@ -58,6 +63,11 @@ export class RideSamples {
   private powerCount = 0;
   private samples: TrainerRide['heartSamples'] = [];
   private stride = 1;
+  // The watts the trainer reported, second by second, kept for the power curve the way the
+  // heart readings are kept for cardio. Thinned on the same rule so a long ride stays inside
+  // the JSON transport, which also keeps the gap between samples a whole number of seconds.
+  private powerReadings: TrainerRide['powerSamples'] = [];
+  private powerStride = 1;
   private lastPowerAt = -1;
   private lastHeartAt = -1;
   private lastSource?: HeartReading['source'];
@@ -113,9 +123,30 @@ export class RideSamples {
     power: { watts: number; at: number } | null,
   ) {
     if (power && power.at >= since && power.at > this.lastPowerAt && power.watts >= 0) {
-      this.powerSum += power.watts;
-      this.powerCount++;
       this.lastPowerAt = power.at;
+      const watts = Math.round(power.watts);
+      // A reading the power store will not take is left out of the series, which leaves a gap
+      // where it would have sat, and out of the average with it. FTMS reports a signed 16-bit
+      // value, so a sensor spike can run far past `maxPowerWatts`, and one of those would
+      // otherwise make the whole ride unsubmittable — losing its heart series and its summary
+      // with it, and losing them for good, since the offline queue retries the same payload.
+      // Dropped rather than clamped: clamping would record 2500 W as something the rider
+      // actually held. The average leaves it out for the same reason, and because a pacing
+      // plan rides a past course at `averagePowerWatts`: one spike in the sum would hand the
+      // plan an hour the rider never rode.
+      if (watts <= maxPowerWatts) {
+        this.powerSum += power.watts;
+        this.powerCount++;
+        const second = Math.floor(elapsedMs / 1000);
+        const last = this.powerReadings.at(-1);
+        if (!last || second - last[0] >= this.powerStride) {
+          if (this.powerReadings.length === maxTrainerSamples) {
+            this.powerReadings = this.powerReadings.filter((_, i) => i % 2 === 0);
+            this.powerStride *= 2;
+          }
+          this.powerReadings.push([second, watts]);
+        }
+      }
     }
     if (!heart || heart.at < since || heart.at < this.lastHeartAt) return;
     const directUpgrade = heart.source === 'sensor' && this.lastSource === 'trainer';
@@ -149,6 +180,7 @@ export class RideSamples {
       durationSeconds,
       averagePowerWatts: this.powerCount ? Math.round(this.powerSum / this.powerCount) : null,
       heartSamples: this.samples.filter(([sec]) => sec < durationSeconds),
+      powerSamples: this.powerReadings.filter(([sec]) => sec < durationSeconds),
     };
   }
 }

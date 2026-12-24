@@ -31,7 +31,7 @@ import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
-import { ProposalRaceResult } from './proposal-race-result';
+import { ProposalRaceResult, raceResultDiff } from './proposal-race-result';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
 import { RaceScenarioOutcomes } from './proposal-race-scenarios';
 import { changeAction, describeTypes } from './proposal-presentation';
@@ -126,6 +126,14 @@ export function ProposalDialog({
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const raceResult = proposal.changes.find((c) => c.entity === 'raceReview');
+  const resultDiff = raceResult?.after && raceResultDiff(raceResult.before, raceResult.after);
+  const lessonLabel = resultDiff?.lessonsOnly
+    ? resultDiff.lessons.length === 1
+      ? 'lesson'
+      : 'lessons'
+    : null;
+  const describeEdits = (changes: ProposalDetails['changes']) =>
+    lessonLabel && changes.length === 1 ? '1 race review' : describeTypes(changes);
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
   const [fileDeletes, setFileDeletes] = useState<string[]>([]);
@@ -297,7 +305,7 @@ export function ProposalDialog({
                 changes.length > 0 && (
                   <div key={action} className={action === 'delete' ? 'proposal-deletions' : ''}>
                     <dt>{{ create: 'Add', update: 'Update', delete: 'Delete' }[action]}</dt>
-                    <dd>{describeTypes(changes)}</dd>
+                    <dd>{describeEdits(changes)}</dd>
                   </div>
                 )
               );
@@ -565,15 +573,17 @@ export function ProposalDialog({
               checked={acknowledged}
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            {raceResult
-              ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
-              : review?.fileDeletes?.length
-                ? 'I have reviewed the changes and any files selected for deletion.'
-                : review?.applicability === 'review-required'
-                  ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                  : proposal.changes[0]?.entity === 'raceLink'
-                    ? 'I have reviewed the recording and route changes and want to apply them.'
-                    : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+            {lessonLabel
+              ? `I approve adding the suggested ${lessonLabel} to my race review.`
+              : raceResult
+                ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
+                : review?.fileDeletes?.length
+                  ? 'I have reviewed the changes and any files selected for deletion.'
+                  : review?.applicability === 'review-required'
+                    ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                    : proposal.changes[0]?.entity === 'raceLink'
+                      ? 'I have reviewed the recording and route changes and want to apply them.'
+                      : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -634,7 +644,7 @@ export function ProposalDialog({
                             ? `${raceEffortCount} past effort${raceEffortCount === 1 ? '' : 's'}`
                             : !proposal.changes.length && fileDeletes.length
                               ? 'File cleanup'
-                              : describeTypes(proposal.changes),
+                              : describeEdits(proposal.changes),
                         from: overview.from,
                         count: changeCount,
                         undoable: raceEffortCount === 0 && !fileDeletes.length,
@@ -653,11 +663,13 @@ export function ProposalDialog({
                 <CheckCircle2 size={16} />
                 {action.busy
                   ? 'Applying…'
-                  : review?.fileDeletes?.length
-                    ? 'Apply selected changes'
-                    : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
-                      ? 'Apply change'
-                      : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
+                  : lessonLabel
+                    ? `Apply ${lessonLabel}`
+                    : review?.fileDeletes?.length
+                      ? 'Apply selected changes'
+                      : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
+                        ? 'Apply change'
+                        : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
               </Button>
             </>
           ) : (

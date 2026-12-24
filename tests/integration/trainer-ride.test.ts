@@ -5,6 +5,7 @@ import { libraryFileSchema, operationContracts, type TrainerRide } from '@athlet
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { contractJson } from '../../packages/host/src/http';
+import { canonical, digest } from '../../packages/host/src/crypto';
 import { migrate } from '../../packages/host/src/migrations';
 import { setPluginActivation, readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { mutate } from '../../plugins/training/service';
@@ -47,6 +48,7 @@ function input(): TrainerRide {
       [0, 125],
       [3, 155],
     ],
+    powerSamples: [],
   };
 }
 let enabled = false;
@@ -727,5 +729,38 @@ describe('Workout ride recordings', () => {
       changeRideSources({ ...req, workout: ref(req.workout.id) }, owner),
     ).rejects.toThrow('Reopen');
     expect((await loadWorkspace()).activities).toHaveLength(2);
+  });
+});
+
+describe('a ride that committed just before this version and lost its acknowledgement', () => {
+  it('is answered with the stored result, not a conflict, when the queue retries it', async () => {
+    // The queued copy of a finished ride is retried with the same key and payload until the
+    // server acknowledges it. A ride saved by the previous version was fingerprinted without a
+    // powerSamples key at all; if the parsed default put an empty array into the payload, this
+    // retry would be answered with a permanent 409 and the ride would never leave the queue.
+    const ride = input();
+    const { powerSamples: _none, ...legacy } = ride;
+    const stored = { id: randomUUID(), link: 'independent' as const };
+    await transaction(
+      (tx) => tx`insert into host.idempotency(key,fingerprint,result)
+        values(${ride.idempotencyKey},
+               ${digest(canonical({ operation: 'trainer.save', ride: legacy }))},
+               ${tx.json(stored)})`,
+    );
+    expect(await saveRide(ride, owner)).toEqual(stored);
+  });
+
+  it('still tells apart a key reused for a ride that does carry watts', async () => {
+    const ride = input();
+    const { powerSamples: _none, ...legacy } = ride;
+    await transaction(
+      (tx) => tx`insert into host.idempotency(key,fingerprint,result)
+        values(${ride.idempotencyKey},
+               ${digest(canonical({ operation: 'trainer.save', ride: legacy }))},
+               ${tx.json({ id: randomUUID(), link: 'independent' })})`,
+    );
+    await expect(saveRide({ ...ride, powerSamples: [[0, 200]] }, owner)).rejects.toThrow(
+      /idempotency key/i,
+    );
   });
 });

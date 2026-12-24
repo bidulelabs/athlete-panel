@@ -24,7 +24,13 @@ import {
   type PluginPageProps,
   type ExtensionSelection,
 } from '@athlete-panel/ui';
-import { racePriorityLabels, type RaceAnalysis, type RacePlan } from '@athlete-panel/contracts';
+import {
+  racePriorityLabels,
+  raceTypeLabels,
+  type CyclingPacingPlan,
+  type RaceAnalysis,
+  type RacePlan,
+} from '@athlete-panel/contracts';
 import { ContextEditor } from '../athlete/public/client';
 import { todayInTimeZone } from '../training/public/shared';
 import { CourseRoute, ElevationProfile, nearestCoursePoint } from './course-figures';
@@ -37,9 +43,11 @@ import { PreparationSections } from './preparation-sections';
 import { RaceCard } from './race-card-tab';
 import { RaceDay } from './race-day-tab';
 import { RaceReviewTab } from './race-review-tab';
+import { PacingTab } from './pacing-tab';
 import {
   destinationOpening,
   openingFromSearch,
+  isCyclingRace,
   isRoadRace,
   raceTabsFor,
   renamedRaceTabs,
@@ -52,7 +60,13 @@ import { HistoryPage } from './history-page';
 import { useAddressValue, useWorkspace } from '@athlete-panel/ui';
 import { SeasonPlanner } from './season-block';
 import { useRaceAction, useRaceAnalysis } from './use-analysis';
-import { estimateCourse } from './estimate';
+import {
+  analysisWithPacingEstimate,
+  estimateCourse,
+  estimateFromPlan,
+  planForRevision,
+} from './estimate';
+import { useCyclingPacing } from './use-cycling-pacing';
 import { SectionList } from './section-list';
 import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
 import { adjustedEstimate, stationArrivals } from './race-day';
@@ -77,7 +91,7 @@ type TerrainDraft = SectionDraft & { terrain: number; revision: number };
 type EditorChange = (dirty: boolean, busy: boolean) => void;
 type ReferenceChange = (fromRevision: number, toRevision: number) => void;
 const dateWithYear = { day: 'numeric', month: 'short', year: 'numeric' } as const;
-function AnalysisView({
+export function AnalysisView({
   cursor,
   onCursor,
   onRaceDay,
@@ -92,6 +106,8 @@ function AnalysisView({
   setDraft,
   onReferenceChanged,
   onEditorChange,
+  pacing,
+  plan,
 }: {
   cursor: CourseCursor;
   onCursor: (cursor: CourseCursor) => void;
@@ -107,6 +123,10 @@ function AnalysisView({
   setDraft: (draft: TerrainDraft | null) => void;
   onReferenceChanged: ReferenceChange;
   onEditorChange: EditorChange;
+  /** The race's pacing plan for a cycling race, null for any other type. */
+  pacing: ReturnType<typeof useCyclingPacing> | null;
+  /** The plan itself, already checked against this course's revision by the race view. */
+  plan: CyclingPacingPlan | null;
 }) {
   const [upload, setUpload] = useState<'course' | 'reference' | null>(null);
   const [notice, setNotice] = useState('');
@@ -132,7 +152,15 @@ function AnalysisView({
         : value,
     [draft, track, sections, terrain, sectionTerrain, value],
   );
-  const estimate = preview.estimate;
+  // A cycling race is planned in watts, so its finish comes from the pacing plan and not from
+  // a fit on past running efforts, which it can never have: `pacing` is null for every other
+  // race type. The race view loads the plan so that this tab, Preparation, Race day,
+  // nutrition and the scenarios all read one finish instead of none at all.
+  const planEstimate = useMemo(
+    () => (pacing ? estimateFromPlan(plan, track) : null),
+    [pacing, plan, track],
+  );
+  const estimate = pacing ? planEstimate : preview.estimate;
   const displayPace = (estimate?.paceSecondsPerKm ?? 0) * (units === 'imperial' ? 1.609344 : 1);
   const lastPointIndex = (track?.points.length ?? 1) - 1;
   const chosen =
@@ -224,8 +252,10 @@ function AnalysisView({
           title="See what the course asks of you"
           action={<Button onClick={() => setUpload('course')}>Choose a GPX file</Button>}
         >
-          Upload the race route to see distance, climbing and its elevation profile. Add past
-          efforts when you are ready for a personal estimate.
+          Upload the race route to see distance, climbing and its elevation profile.{' '}
+          {pacing
+            ? 'Pacing then works out the power to hold on each section, and the finish time it implies.'
+            : 'Add past efforts when you are ready for a personal estimate.'}
         </EmptyState>
       ) : (
         <>
@@ -313,7 +343,25 @@ function AnalysisView({
                   <p className="race-hint">Before effort and weather</p>
                 )}
                 <p className="race-hint">
-                  From {estimate.referenceCount} of your past efforts · moving time
+                  {estimate.source === 'pacing-plan'
+                    ? 'From your pacing plan in watts · moving time'
+                    : `From ${estimate.referenceCount} of your past efforts · moving time`}
+                </p>
+              </>
+            ) : pacing ? (
+              // Asking a cyclist for running or hiking efforts is the wrong question: a
+              // cycling race has no usable references and never will, since a reference
+              // above 30 km/h is rejected. Its finish comes from Pacing or from nowhere.
+              <>
+                <h2 className="race-estimate-empty">This race is planned in watts</h2>
+                {(pacing.value?.reasons ?? []).map((reason) => (
+                  <p className="race-hint" key={reason}>
+                    {reason}
+                  </p>
+                ))}
+                <p className="race-hint">
+                  The finish time for a cycling race comes from the Pacing tab, not from past
+                  running efforts.
                 </p>
               </>
             ) : (
@@ -450,59 +498,81 @@ function AnalysisView({
           <ErrorMessage error={error} />
         </>
       )}
-      <details
-        className="race-disclosure race-method"
-        open={!track || value.references.length === 0}
-      >
-        <summary>
-          <span>How we worked this out</span>
-          <small>
-            {value.references.length
-              ? `${value.references.length} past ${value.references.length === 1 ? 'effort' : 'efforts'} and model assumptions`
-              : 'Add reference efforts for a personal estimate'}
-          </small>
-        </summary>
-        <div className="race-disclosure-body">
-          {estimate && (
-            <>
-              <dl className="race-model">
-                <div>
-                  <dt>Fitted flat pace</dt>
-                  <dd>
-                    {Math.floor(Math.round(displayPace) / 60)}:
-                    {String(Math.round(displayPace) % 60).padStart(2, '0')} /{' '}
-                    {units === 'imperial' ? 'mi' : 'km'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Climbing cost</dt>
-                  <dd>
-                    {Math.round(estimate.climbSecondsPer100m * (units === 'imperial' ? 0.3048 : 1))}{' '}
-                    s / 100 {units === 'imperial' ? 'ft' : 'm'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Slowdown</dt>
-                  <dd>{Math.round(estimate.fatiguePerHour * 100)}% / hour</dd>
-                </div>
-              </dl>
-              <ul className="race-assumptions">
-                {estimate.explanations.map((explanation) => (
-                  <li key={explanation}>{explanation}</li>
-                ))}
-              </ul>
-            </>
-          )}
-          <ReferenceEfforts
-            value={{ ...value, references: preview.references }}
-            request={request}
-            units={units}
-            reload={reload}
-            onAdd={() => setUpload('reference')}
-            onReferenceChanged={onReferenceChanged}
-          />
-        </div>
-      </details>
+      {/* For a cycling race the references are not the way in: an empty list is the normal
+          state, so it neither opens this by itself nor asks for efforts that would do nothing.
+          Its body is then the model rows alone, so before a plan exists there is nothing to
+          disclose and the whole block is left out rather than opened on an empty panel. */}
+      {(!pacing || estimate) && (
+        <details
+          className="race-disclosure race-method"
+          open={!track || (!pacing && value.references.length === 0)}
+        >
+          <summary>
+            <span>How we worked this out</span>
+            <small>
+              {value.references.length
+                ? `${value.references.length} past ${value.references.length === 1 ? 'effort' : 'efforts'} and model assumptions`
+                : pacing
+                  ? 'Model assumptions'
+                  : 'Add reference efforts for a personal estimate'}
+            </small>
+          </summary>
+          <div className="race-disclosure-body">
+            {estimate && (
+              <>
+                <dl className="race-model">
+                  <div>
+                    <dt>Fitted flat pace</dt>
+                    <dd>
+                      {Math.floor(Math.round(displayPace) / 60)}:
+                      {String(Math.round(displayPace) % 60).padStart(2, '0')} /{' '}
+                      {units === 'imperial' ? 'mi' : 'km'}
+                    </dd>
+                  </div>
+                  {/* A plan in watts fits neither of these: its model is power against
+                    duration. The rows are left out rather than shown as zero. */}
+                  {estimate.climbSecondsPer100m !== null && (
+                    <div>
+                      <dt>Climbing cost</dt>
+                      <dd>
+                        {Math.round(
+                          estimate.climbSecondsPer100m * (units === 'imperial' ? 0.3048 : 1),
+                        )}{' '}
+                        s / 100 {units === 'imperial' ? 'ft' : 'm'}
+                      </dd>
+                    </div>
+                  )}
+                  {estimate.fatiguePerHour !== null && (
+                    <div>
+                      <dt>Slowdown</dt>
+                      <dd>{Math.round(estimate.fatiguePerHour * 100)}% / hour</dd>
+                    </div>
+                  )}
+                </dl>
+                <ul className="race-assumptions">
+                  {estimate.explanations.map((explanation) => (
+                    <li key={explanation}>{explanation}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {/* Past efforts are GPX and FIT files of this course run or hiked, which is how a trail
+              race is estimated. A cycling race is planned in watts on Pacing and reads none of
+              them, so offering the upload here would ask a cyclist for something that cannot
+              move their finish time. */}
+            {!pacing && (
+              <ReferenceEfforts
+                value={{ ...value, references: preview.references }}
+                request={request}
+                units={units}
+                reload={reload}
+                onAdd={() => setUpload('reference')}
+                onReferenceChanged={onReferenceChanged}
+              />
+            )}
+          </div>
+        </details>
+      )}
       {upload && (
         <UploadDialog
           value={value}
@@ -540,6 +610,11 @@ function SelectedRace({
   undoing: ReturnType<typeof useAction>;
 }) {
   const { value, error, loading, reload } = useRaceAnalysis(raceId, props.request);
+  const pacingState = useCyclingPacing(
+    raceId,
+    props.request,
+    isCyclingRace(props.data.events.find((event) => event.id === raceId) ?? {}),
+  );
   const [courseDraft, setCourseDraft] = useState<TerrainDraft | null>(null);
   // Only advance across our own reference-only edits, never a competing course edit.
   const keepDraftAfterReferenceChange: ReferenceChange = (fromRevision, toRevision) =>
@@ -548,6 +623,25 @@ function SelectedRace({
     );
   const selectedRace = props.data.events.find((event) => event.id === raceId)!;
   const roadRace = isRoadRace(selectedRace);
+  const cyclingRace = isCyclingRace(selectedRace);
+  // One plan per cycling race, loaded here so every tab shows the same finish time.
+  const pacing = cyclingRace ? pacingState : null;
+  // Course and pacing share one revision on `race_analysis.courses`: saving terrain or
+  // sections bumps it, and so does saving the pacing setup. Reloading only the side that
+  // saved left the other holding a revision the server had already moved past, so the next
+  // save there was refused as stale, and targets solved for a replaced course stayed on
+  // screen. Every mutation below reloads both, and the course analysis is what it answers
+  // with, because that is what the callers read.
+  const reloadPacing = pacingState.reload;
+  const reloadAll = useCallback(async () => {
+    const [analysis, plan] = await Promise.all([reload(), reloadPacing()]);
+    if (!analysis || !cyclingRace) return analysis;
+    // Callers read the finish off what this returns — the scenarios recompute their
+    // replacement preview from it — so it carries the cycling projection too. Returning the
+    // stored analysis alone handed them an estimate of null after every reload, which is
+    // the running answer a cycling race cannot have.
+    return analysisWithPacingEstimate(analysis, plan);
+  }, [reload, reloadPacing, cyclingRace]);
   const hasReview = props.data.raceReviews.some((review) => review.eventId === raceId);
   const reviewIsOpen = reviewTabIsOpen(selectedRace.date, today, hasReview);
   const [cursor, onCursor] = useState<CourseCursor>({ index: 0 });
@@ -659,7 +753,7 @@ function SelectedRace({
           {error ? (
             <div role="alert">
               <p>{error}</p>
-              <Button variant="outline" onClick={() => void reload()}>
+              <Button variant="outline" onClick={() => void reloadAll()}>
                 Try again
               </Button>
             </div>
@@ -673,7 +767,16 @@ function SelectedRace({
       </>
     );
   const racePlan = props.data.racePlans.find((candidate) => candidate.eventId === value.race.id);
-  const estimateWithEffortAndWeather = adjustedEstimate(value.estimate, {
+  // A plan is solved for one course revision. Where the two have drifted apart — another
+  // tab saved, or one of the two fetches landed either side of a save — the targets belong
+  // to a course that no longer exists, so the race shows no finish rather than a wrong one.
+  const pacingPlan = planForRevision(pacing?.value, value.revision);
+  // Overview, Scenarios, Race day and Review read the finish and its reasons off the
+  // analysis. For a cycling race that analysis carries no estimate at all and reasons that
+  // ask for running or hiking efforts, which no cyclist can supply — so they are given the
+  // plan's finish and the plan's own reasons instead of two different answers for one race.
+  const effectiveAnalysis = pacing ? analysisWithPacingEstimate(value, pacing.value) : value;
+  const estimateWithEffortAndWeather = adjustedEstimate(effectiveAnalysis.estimate, {
     effortPercent: racePlan?.effortPercent ?? 0,
     weatherPercent: racePlan?.weatherPercent ?? 0,
   });
@@ -706,6 +809,11 @@ function SelectedRace({
             {!roadRace && (
               <TabsTrigger value="course" disabled={undoing.busy}>
                 Course
+              </TabsTrigger>
+            )}
+            {cyclingRace && (
+              <TabsTrigger value="pacing" disabled={undoing.busy}>
+                Pacing
               </TabsTrigger>
             )}
             <TabsTrigger value="preparation" disabled={undoing.busy}>
@@ -751,7 +859,7 @@ function SelectedRace({
               race={selectedRace}
               today={today}
               plan={racePlan}
-              analysis={value}
+              analysis={effectiveAnalysis}
               onOpen={go}
               onRecord={() => {
                 setRecord(true);
@@ -760,7 +868,8 @@ function SelectedRace({
               onMatch={onMatch}
             >
               <RaceOverview
-                value={value}
+                cycling={cyclingRace}
+                value={effectiveAnalysis}
                 plan={racePlan}
                 units={props.data.profile?.units ?? 'metric'}
                 onOpen={go}
@@ -795,6 +904,8 @@ function SelectedRace({
           {(tab === 'course' || courseDraft) && (
             <div hidden={tab !== 'course'}>
               <AnalysisView
+                pacing={pacing}
+                plan={pacingPlan}
                 cursor={cursor}
                 onCursor={onCursor}
                 onRaceDay={(id) => {
@@ -807,13 +918,24 @@ function SelectedRace({
                 onReferenceChanged={keepDraftAfterReferenceChange}
                 value={value}
                 request={props.request}
-                reload={reload}
+                reload={reloadAll}
                 loading={loading}
                 loadError={error}
                 units={props.data.profile?.units ?? 'metric'}
                 racePlan={racePlan}
               />
             </div>
+          )}
+          {tab === 'pacing' && (
+            <PacingTab
+              raceId={raceId}
+              request={props.request}
+              units={props.data.profile?.units ?? 'metric'}
+              onOpenCourse={() => go('course')}
+              pacing={pacingState}
+              reloadAll={reloadAll}
+              courseRevision={value.revision}
+            />
           )}
           {tab === 'race-day' ? (
             cardOpen ? (
@@ -840,10 +962,11 @@ function SelectedRace({
                 course={value.course}
                 sections={value.sections}
                 estimate={estimateWithEffortAndWeather}
-                estimateReasons={value.estimateReasons}
+                estimateReasons={effectiveAnalysis.estimateReasons}
                 data={props.data}
                 request={props.request}
                 onOpenCourse={() => go('course')}
+                onOpenPacing={cyclingRace ? () => go('pacing') : undefined}
                 onOpenNutrition={() => go('nutrition')}
                 onOpenCard={() => go('race-card')}
               />
@@ -855,12 +978,12 @@ function SelectedRace({
               race={value.race}
               course={value.course}
               sections={value.sections}
-              estimate={value.estimate}
+              estimate={effectiveAnalysis.estimate}
               revision={value.revision}
               data={props.data}
               request={props.request}
               refresh={props.refresh}
-              reloadAnalysis={reload}
+              reloadAnalysis={reloadAll}
               onOpenTab={go}
             />
           ) : null}
@@ -874,7 +997,7 @@ function SelectedRace({
               course={value.course}
               data={props.data}
               request={props.request}
-              reload={reload}
+              reload={reloadAll}
               undoing={undoing}
               visible={tab === 'preparation'}
               roadRace={roadRace}
@@ -882,11 +1005,11 @@ function SelectedRace({
             {!roadRace && (
               <PreparationSections
                 onReviewDraft={preparationDirty ? reviewDraft : undefined}
-                analysis={value}
+                analysis={effectiveAnalysis}
                 estimateWithEffortAndWeather={estimateWithEffortAndWeather}
                 data={props.data}
                 request={props.request}
-                reload={reload}
+                reload={reloadAll}
                 openSection={preparationSection}
                 onToggle={(section, open) =>
                   setPreparationSection((current) =>
@@ -1036,7 +1159,7 @@ function RaceDetails({
             <CalendarDays size={15} />
             {dateLabel(selected.date, { ...dateWithYear, weekday: 'short' })}
           </span>
-          <span>{isRoadRace(selected) ? 'Road' : 'Trail'}</span>
+          <span>{raceTypeLabels[selected.raceType ?? 'trail']}</span>
           {selected.priority && <span>{racePriorityLabels[selected.priority]}</span>}
           <strong>
             {selected.date < today ? 'Past race' : daysToRaceText(today, selected.date)}

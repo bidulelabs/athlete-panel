@@ -34,7 +34,10 @@ describe('race plan skills', () => {
     const skill = await readFile(planningSkillPath, 'utf8');
     expect(skill).toContain('Always set it when you create a race');
     expect(skill).toContain('never from a GPX file');
-    expect(skill).toContain("A road race (`raceType: 'road'`) shows only Preparation and Review");
+    expect(skill).toContain(
+      "A road race (`raceType: 'road'`) offers Analysis and Review from race day",
+    );
+    expect(skill).toContain('Keep Preparation short');
     expect(skill).toContain('Write no aid stations, gear or detailed nutrition for it');
   });
 });

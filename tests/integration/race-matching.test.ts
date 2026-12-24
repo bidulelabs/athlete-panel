@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import {
   activitySchema,
   recordingTracesSchema,
+  type IntervalEvidence,
   type MatchRow,
   type RaceLinkCommand,
   type RaceReview,
@@ -161,7 +162,7 @@ beforeAll(async () => {
 afterAll(closeDatabase);
 beforeEach(async () => {
   provider.mockReset().mockResolvedValue(originalFile);
-  await connection()`truncate activity_records.recording_data,activity_records.race_recordings,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
+  await connection()`truncate activity_records.recording_data,activity_records.race_recordings,race_analysis.reference_efforts,race_analysis.pacing,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
   for (const [i, id] of races.entries()) {
     await mutate({
       ...key(),
@@ -882,13 +883,8 @@ describe('race recording measurements', () => {
     expect(provider).toHaveBeenCalledOnce();
   });
 
-  it('requires review to save interval evidence, supports undo and rejects replaced recordings', async () => {
-    provider.mockResolvedValue(recordedFit());
-    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
-    const { token } = await read(true, true, true, true);
-    const stamp = (await raceRecordingForToken(token, request)).intervalAccess!.stamp;
-    const evidence = { stamp, interval: { axis: 'seconds', from: 0, to: 210 } };
-    const draftLesson = async () => ({
+  async function draftLesson(token: string, evidence: IntervalEvidence) {
+    return {
       ...key(),
       contextDigest: (await raceHistoryForToken(token, { raceIds: [first] })).rows[0]!.result!
         .contextDigest,
@@ -904,8 +900,36 @@ describe('race recording measurements', () => {
           ],
         },
       ],
-    });
-    const proposal = await submitProposal(token, await draftLesson());
+    };
+  }
+
+  it('checks interval access and bounds even when a lesson contains a valid recording stamp', async () => {
+    provider.mockResolvedValue(recordedFit());
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const { token } = await read(false, true, true, true);
+    const stamp = (await raceRecordingForToken(token, request)).intervalAccess!.stamp;
+    const evidence: IntervalEvidence = { stamp, interval: { axis: 'seconds', from: 0, to: 210 } };
+    const limited = await read(false, true, false, true);
+    await expect(
+      submitProposal(limited.token, await draftLesson(limited.token, evidence)),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      submitProposal(
+        token,
+        await draftLesson(token, { stamp, interval: { ...evidence.interval, to: 211 } }),
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_interval' });
+    expect((await loadWorkspace()).raceReviews).toHaveLength(0);
+    expect(provider).toHaveBeenCalledOnce();
+  });
+
+  it('requires review to save interval evidence, supports undo and rejects replaced recordings', async () => {
+    provider.mockResolvedValue(recordedFit());
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const { token } = await read(true, true, true, true);
+    const stamp = (await raceRecordingForToken(token, request)).intervalAccess!.stamp;
+    const evidence: IntervalEvidence = { stamp, interval: { axis: 'seconds', from: 0, to: 210 } };
+    const proposal = await submitProposal(token, await draftLesson(token, evidence));
     const review = await reviewProposal({ id: proposal.id, digest: proposal.digest });
     const input = {
       id: proposal.id,
@@ -919,7 +943,7 @@ describe('race recording measurements', () => {
     expect((await loadWorkspace()).raceReviews[0]?.lessons[0]?.evidence).toEqual(evidence);
     await undoChange({ id: applied.id, ...key() });
     expect((await loadWorkspace()).raceReviews).toHaveLength(0);
-    const { id, digest } = await submitProposal(token, await draftLesson());
+    const { id, digest } = await submitProposal(token, await draftLesson(token, evidence));
     const pending = await reviewProposal({ id, digest });
     await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
     await expect(
@@ -930,11 +954,46 @@ describe('race recording measurements', () => {
         confirmedRaceResult: true,
         ...key(),
       }),
-    ).rejects.toThrow();
-    await expect(submitProposal(token, await draftLesson())).rejects.toMatchObject({
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    await expect(submitProposal(token, await draftLesson(token, evidence))).rejects.toMatchObject({
       code: 'stale_context',
     });
     expect((await loadWorkspace()).raceReviews).toHaveLength(0);
+  });
+
+  it('preserves a later owner edit when undoing an accepted interval lesson would overwrite it', async () => {
+    provider.mockResolvedValue(recordedFit());
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const reviewId = await addReview(first, null);
+    const { token } = await read(false, true, true, true);
+    const stamp = (await raceRecordingForToken(token, request)).intervalAccess!.stamp;
+    const evidence: IntervalEvidence = { stamp, interval: { axis: 'meters', from: 100, to: 300 } };
+    const { id, digest } = await submitProposal(token, await draftLesson(token, evidence));
+    const review = await reviewProposal({ id, digest });
+    const applied = await applyProposal({
+      ...key(),
+      id,
+      digest,
+      reviewedContextDigest: review.currentContextDigest,
+      confirmedRaceResult: true,
+    });
+    const saved = (await loadWorkspace()).raceReviews[0]!;
+    const edited = { ...saved.lessons[0]!, text: 'Owner correction' };
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          action: 'raceReview.update',
+          id: reviewId,
+          expectedRevision: saved.revision,
+          values: { lessons: [edited] },
+        },
+      ],
+    });
+    await expect(undoChange({ id: applied.id, ...key() })).rejects.toMatchObject({
+      code: 'undo_conflict',
+    });
+    expect((await loadWorkspace()).raceReviews[0]?.lessons).toEqual([{ ...edited, evidence }]);
   });
   it('caches a confirmed original, enforces both read grants and never returns raw telemetry', async () => {
     provider.mockResolvedValue(recordedFit());

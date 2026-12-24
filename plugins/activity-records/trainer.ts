@@ -18,6 +18,8 @@ import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { applyCommands, DomainError, effectiveDate } from '../training/public/server';
 import { addDays, formatDateInTimeZone } from '../training/public/shared';
 import { possibleRideMatch } from './ride-matching';
+import { densePowerSeries } from './trainer-power';
+import { savePowerStream } from './power-repository';
 import { pairSavedTrainer } from './automatic-ride-links';
 import { reconcileTrainerMatches } from './trainer-reconciliation';
 
@@ -81,6 +83,19 @@ async function storeRide(
   await persistChanges([{ entity: 'activity', id, before: null, after: activity }], tx);
   await tx`insert into activity_records.trainer_rides(activity_id,heart_samples,metrics)
    values(${id},${tx.json(ride.heartSamples)},${tx.json(metrics)})`;
+  // A trainer ride is the first recording to reach the power store through the application.
+  // It carries no route, so it can never be replayed against a course, but its watts are
+  // what the critical-power fit is built on — and that fit is what a pacing plan waits for.
+  const series = densePowerSeries(ride.powerSamples, ride.durationSeconds);
+  if (series)
+    await savePowerStream(tx, {
+      activityId: id,
+      startedAt: activity.startedAt,
+      sampleSeconds: series.sampleSeconds,
+      watts: series.watts,
+      distanceMeters: null,
+      localDate: activity.localDate,
+    });
   if (await pairSavedTrainer(tx, activity, state.workouts, ride.workout?.id))
     return { id, link: 'linked' };
   if (!ride.workout || (workout && !effectiveDate(workout, state.plans)))
@@ -133,10 +148,30 @@ export function saveRide(body: unknown, context: OperationContext) {
   requireOwner(context);
   const ride = contracts['save-ride'].input.parse(body);
   return transaction((tx) =>
-    idempotent(tx, ride.idempotencyKey, { operation: 'trainer.save', ride }, () =>
-      storeRide(tx, ride),
+    idempotent(
+      tx,
+      ride.idempotencyKey,
+      { operation: 'trainer.save', ride: fingerprinted(ride) },
+      () => storeRide(tx, ride),
     ),
   );
+}
+
+/**
+ * The ride as the idempotency fingerprint sees it.
+ *
+ * A ride with no recorded watts is fingerprinted without the `powerSamples` key at all, which
+ * is the shape every ride had before this version. The queued copy of a finished ride is
+ * retried with the same key until the server acknowledges it, so a ride that committed just
+ * before an upgrade and lost its acknowledgement is retried just after one. Letting the parsed
+ * default put an empty array into the payload would change the fingerprint and answer that
+ * retry with a permanent 409, stranding a ride that is already saved. A ride that does carry
+ * watts is new by definition and is fingerprinted whole.
+ */
+function fingerprinted(ride: TrainerRide) {
+  if (ride.powerSamples.length) return ride;
+  const { powerSamples: _omitted, ...legacy } = ride;
+  return legacy;
 }
 
 export function rideCardio(body: unknown, context: OperationContext) {

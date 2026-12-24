@@ -1,0 +1,26 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/races?history=1&year=2024",
+    "ready": "section[aria-label=\"Filtered totals\"]"
+  },
+  "after": {
+    "path": "/races?history=1&year=2024",
+    "ready": ".race-history:has(button:has-text(\"Review proposal\")) section[aria-label=\"Filtered totals\"]"
+  },
+  "interaction": {
+    "path": "/races?history=1&year=2024",
+    "click": [
+      "summary[aria-label=\"More actions for North Ridge Trail\"]",
+      ".rh-row:has-text(\"North Ridge Trail\") button:has-text(\"Manage GPS track\")"
+    ],
+    "ready": "[role=\"dialog\"] input[type=\"radio\"]:checked"
+  },
+  "empty": {
+    "path": "/races?history=1&year=2024&search=Forest",
+    "ready": ".rh-empty h2:has-text(\"No races match\")"
+  }
+}

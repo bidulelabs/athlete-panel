@@ -546,7 +546,11 @@ export async function garminRaceAccess(tx: Transaction) {
     retryAt: retryAt ? (new Date(retryAt).toJSON() ?? undefined) : undefined,
   };
 }
-export async function downloadGarminRaceFile(externalId: string, expectedRevision?: string) {
+export async function downloadGarminRaceFile(
+  externalId: string,
+  expectedRevision?: string,
+  beforeDispatch?: () => Promise<void>,
+) {
   const config = await getConfiguration();
   assert(
     config?.encryptedKey &&
@@ -565,9 +569,11 @@ export async function downloadGarminRaceFile(externalId: string, expectedRevisio
     409,
   );
   try {
-    const archive = await clientFor(config).downloadActivity(garminActivityId);
+    const archive = await clientFor(config).downloadActivity(garminActivityId, beforeDispatch);
     return archive && (await extractGarminActivity(archive));
   } catch (error) {
+    if (error instanceof AppError && ['invalid_grant', 'stale_context'].includes(error.code))
+      throw error;
     if (error instanceof GarminError && error.code === 'rate_limited')
       throw new RateLimitError(
         Math.ceil((error.retryAfterMs ?? 60_000) / 1000),

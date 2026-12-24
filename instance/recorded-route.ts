@@ -48,11 +48,13 @@ function unavailable() {
 // Share only concurrent reads of the same original for the same verified
 // connection. Each transaction still validates the full decision independently.
 const pending = new Map<string, Promise<Original>>();
-async function readOriginal(id: string, revision: string) {
+async function readOriginal(id: string, revision: string, beforeDispatch: () => Promise<void>) {
   const key = JSON.stringify([revision, id]);
   const active = pending.get(key);
   if (active) return active;
-  const read = withServerPlugin('garmin', () => downloadGarminRaceFile(id, revision))
+  const read = withServerPlugin('garmin', () =>
+    downloadGarminRaceFile(id, revision, beforeDispatch),
+  )
     .then((file) => {
       if (!file) throw unavailable();
       const original = decodeRecording(file);
@@ -74,8 +76,35 @@ async function readOriginal(id: string, revision: string) {
 // including idempotency, grant, review and revision checks, before committing.
 export async function withRecordedRoutes<T>(
   run: (tx: Transaction, downloaded: DownloadedRoutes) => Promise<T>,
+  checkLiveGrant?: () => Promise<void>,
 ) {
   const downloaded = new Map<string, Original>();
+  // The provider queue, token refresh or request spacing may take time. Replay
+  // the decision after those waits. Only the exact same outstanding request is
+  // permitted. Always roll back this probe before any network I/O.
+  async function beforeDispatch(expected: GarminRequest) {
+    try {
+      await transaction(async (tx) => {
+        await run(tx, downloaded);
+        throw unavailable();
+      });
+    } catch (current) {
+      if (current instanceof AppError && current.code === 'invalid_grant') throw current;
+      if (
+        !(current instanceof GarminRequest) ||
+        current.id !== expected.id ||
+        current.revision !== expected.revision
+      )
+        throw new AppError(
+          'stale_context',
+          'Recording access or evidence changed. Review the selection again.',
+          409,
+        );
+    }
+    // Grant expiry can also pass during the replay itself.
+    await checkLiveGrant?.();
+  }
+
   // A grant can change while a previous file is in flight. Validate the
   // complete batch before each next request as well as before the write.
   while (true) {
@@ -85,11 +114,15 @@ export async function withRecordedRoutes<T>(
       if (!(error instanceof GarminRequest)) throw error;
       if (downloaded.has(error.id) || downloaded.size >= RACE_MATCH_BATCH_SIZE) throw unavailable();
       try {
-        downloaded.set(error.id, await readOriginal(error.id, error.revision));
+        downloaded.set(
+          error.id,
+          await readOriginal(error.id, error.revision, () => beforeDispatch(error)),
+        );
       } catch (reason) {
         if (
           reason instanceof RateLimitError ||
-          (reason instanceof AppError && reason.code === 'no_gps')
+          (reason instanceof AppError &&
+            ['no_gps', 'invalid_grant', 'stale_context'].includes(reason.code))
         )
           throw reason;
         if (

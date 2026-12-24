@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- **[Garmin race GPS](features/race-matching.md#garmin-track-retention)**. Save a GPS track with a confirmed recording, opt out per race or explicitly try Garmin when an older run has no GPS hint. Review the download count and reuse saved tracks even while sync is paused. Existing permissions stay unchanged. Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and plugin manager together, then refresh the standalone CLI. See the [upgrade guide](development.md#race-recording-upgrade).
+- **[Garmin race GPS](features/race-matching.md#garmin-track-retention)**. Save a GPS track with a confirmed recording, opt out per race or explicitly try Garmin when an older run has no GPS hint. Review the download count and reuse saved tracks even while sync is paused. Queued downloads stop if agent access expires or is revoked. Existing permissions stay unchanged. Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and plugin manager together, then refresh the standalone CLI. See the [upgrade guide](development.md#race-recording-upgrade).
 
 - **Agent client on Windows.** The CLI can read its saved connection again, so commands work after `connect` and `disconnect` revokes the access. Windows relies on the account's file permissions for that file. Refresh the standalone agent. If an earlier attempt failed, remove the old entry under **Connected agents**, then run `connect` again.
 

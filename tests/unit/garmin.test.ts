@@ -252,6 +252,35 @@ describe('Garmin Personal transport', () => {
       'https://personal.connectapi.garmin.com/download-service/files/activity/9007199254740993123',
     );
   });
+  it.each([1, 2, 3, 4])(
+    'rechecks consent after pacing before dispatch %i of a 401 retry',
+    async (denied) => {
+      const { fetcher, mock } = transport([
+        reply(token()),
+        reply('expired', 401),
+        reply(token()),
+        new Response('must not fetch'),
+      ]);
+      let waits = 0;
+      const client = createGarminClient({
+        apiKey: 'key',
+        credentialGeneration: 1,
+        fetch: fetcher,
+        now: () => NOW,
+        sleep: async () => {
+          waits++;
+        },
+      });
+      const guard = vi.fn(async () => {
+        if (waits === denied - 1) throw new Error('Access withdrawn');
+      });
+      await expect(client.downloadActivity('1', guard)).rejects.toThrow('Access withdrawn');
+      expect(guard).toHaveBeenCalledTimes(denied);
+      expect(mock).toHaveBeenCalledTimes(denied - 1);
+      expect(waits).toBe(denied - 1);
+    },
+  );
+
   it('observes Retry-After for queued downloads and resumes when the delay expires', async () => {
     let now = NOW;
     const { fetcher, mock } = transport([

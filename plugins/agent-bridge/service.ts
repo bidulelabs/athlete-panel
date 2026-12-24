@@ -30,7 +30,7 @@ import {
 import { withMemory } from './coaching-memory';
 import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
-import { withRecordedRoutes } from '../../instance/recorded-route';
+import { withRecordedRoutes, type DownloadedRoutes } from '../../instance/recorded-route';
 import { persistAndAudit } from '../../instance/commit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -754,7 +754,7 @@ function assertCurrentReview(review: ProposalReview, reviewedContextDigest: stri
 
 export async function applyProposal(body: unknown, context?: OperationContext) {
   const input = proposalApplyInputSchema.parse(body);
-  return withRecordedRoutes(async (tx, downloaded) => {
+  const apply = async (tx: Transaction, downloaded: DownloadedRoutes) => {
     await requireDemoOwnership(tx, 'proposal', [input.id], context?.demoSessionHash);
     return idempotent(tx, input.idempotencyKey, { operation: 'apply', ...input }, async () => {
       const { proposal, result, review, workoutCopies, workoutFiles } = await evaluateProposal(
@@ -861,6 +861,20 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       );
       return output;
     });
+  };
+  return withRecordedRoutes(apply, async () => {
+    // The full proposal and its scope were revalidated under the domain lock.
+    // Check the grant clock once more after releasing that lock, at dispatch.
+    const sql = connection();
+    const [active] = await sql`select 1 from host.proposals p join host.grants g on g.id=p.grant_id
+      where p.id=${input.id} and p.digest=${input.digest} and p.status='pending'
+        and ${unexpired(sql, true, true)} and not g.revoked and g.expires_at>clock_timestamp()`;
+    assert(
+      active,
+      'invalid_grant',
+      'Route import approval expired or was withdrawn. Request a new proposal.',
+      403,
+    );
   });
 }
 

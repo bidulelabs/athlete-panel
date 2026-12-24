@@ -1,3 +1,4 @@
+import { pacingEvidenceSchema } from './race-splits';
 import { raceLinkSchema } from './race-matching';
 import { z } from 'zod';
 import { raceCopyActor, raceEffortProposalActor } from './race-analysis';
@@ -135,6 +136,7 @@ export const proposalSummarySchema = z.object({
 });
 export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
 export const proposalDetailsSchema = z.object({
+  splitEvidence: pacingEvidenceSchema.optional(),
   coachingDecision: coachingDecisionSchema.optional(),
   ...proposalFields,
   changes: z.array(entityChangeSchema),

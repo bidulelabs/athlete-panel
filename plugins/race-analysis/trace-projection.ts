@@ -51,6 +51,33 @@ function rates(point: TracePoint, base: TracePoint, altitude: TracePoint, grade:
     point.gradient = (100 * (point.elevation - grade.elevation)) / (point.meters - grade.meters);
 }
 
+// Discard an isolated barometer excursion only on a short continuous edge
+// when both neighbours agree. The stored recording is untouched.
+function filteredElevation(
+  samples: RecordingSample[],
+  i: number,
+  h: number | null,
+  broken: boolean,
+) {
+  const a = samples[i - 1],
+    b = samples[i + 1];
+  if (
+    broken ||
+    !a ||
+    !b ||
+    b[7] ||
+    h === null ||
+    a[3] === null ||
+    b[3] === null ||
+    b[0] - a[0] > 30000 ||
+    Math.abs(a[3] - b[3]) > 2 ||
+    Math.abs(h - a[3]) < 10 ||
+    Math.abs(h - b[3]) < 10
+  )
+    return h;
+  return (a[3] + b[3]) / 2;
+}
+
 export function projectTraces(data: RecordingData | null): Omit<RecordingTraces, 'recording'> {
   const points: TracePoint[] = [];
   if (!data?.samples.length) return { points, pauses: [], partialDistance: false };
@@ -73,7 +100,21 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
       while (pauses[pause] && pauses[pause]!.end <= points[i - 1]!.seconds) pause++;
       const stopped = pause < pauses.length && pauses[pause]!.start < seconds;
       breakBefore = interruption(sample, previous, stopped);
-      const delta = distanceDelta(sample, previous, !!breakBefore);
+      let delta = distanceDelta(sample, previous, !!breakBefore);
+      // Reject impossible GPS-only jumps without discarding valid device distance.
+      if (
+        delta !== null &&
+        (sample[4] === null || previous[4] === null) &&
+        delta > 100 &&
+        delta > (50 * (time - previous[0])) / 1000
+      ) {
+        delta = null;
+        breakBefore = 'gap';
+      }
+      if (delta !== null && delta > 10000000 - meters) {
+        delta = null;
+        breakBefore = 'gap';
+      }
       distanceKnown = delta !== null;
       if (delta === null) partialDistance = true;
       else meters += delta;
@@ -85,7 +126,7 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
       meters,
       distanceKnown,
       position: fix(sample),
-      elevation,
+      elevation: filteredElevation(samples, i, elevation, breakBefore !== null),
       heartRate,
       cadence,
       breakBefore,

@@ -31,6 +31,7 @@ import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
+import { ProposalSplitEvidence } from './proposal-split-evidence';
 import { ProposalRaceResult, raceResultDiff } from './proposal-race-result';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
 import { RaceScenarioOutcomes } from './proposal-race-scenarios';
@@ -125,6 +126,11 @@ export function ProposalDialog({
     useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
+  const evidence = proposal.splitEvidence;
+  const raceLabel = (id: string) => {
+    const event = data.events.find((e) => e.id === id);
+    return event ? event.title + ' · ' + event.date : id;
+  };
   const raceResult = proposal.changes.find((c) => c.entity === 'raceReview');
   const resultDiff = raceResult?.after && raceResultDiff(raceResult.before, raceResult.after);
   const lessonLabel = resultDiff?.lessonsOnly
@@ -411,6 +417,13 @@ export function ProposalDialog({
             decision still fits.
           </p>
         )}
+        {evidence && (
+          <ProposalSplitEvidence
+            evidence={evidence}
+            changes={proposal.changes}
+            raceLabel={raceLabel}
+          />
+        )}
         {proposal.coachingDecision && (
           <section aria-label="Coaching decision">
             <h3>Coaching decision</h3>
@@ -573,17 +586,21 @@ export function ProposalDialog({
               checked={acknowledged}
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            {lessonLabel
-              ? `I approve adding the suggested ${lessonLabel} to my race review.`
-              : raceResult
-                ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
-                : review?.fileDeletes?.length
-                  ? 'I have reviewed the changes and any files selected for deletion.'
-                  : review?.applicability === 'review-required'
-                    ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                    : proposal.changes[0]?.entity === 'raceLink'
-                      ? 'I have reviewed the recording and route changes and want to apply them.'
-                      : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+            {evidence
+              ? 'I have reviewed the recorded splits and approve pacing changes for ' +
+                raceLabel(evidence.targetRaceId) +
+                '.'
+              : lessonLabel
+                ? `I approve adding the suggested ${lessonLabel} to my race review.`
+                : raceResult
+                  ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
+                  : review?.fileDeletes?.length
+                    ? 'I have reviewed the changes and any files selected for deletion.'
+                    : review?.applicability === 'review-required'
+                      ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                      : proposal.changes[0]?.entity === 'raceLink'
+                        ? 'I have reviewed the recording and route changes and want to apply them.'
+                        : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -625,6 +642,9 @@ export function ProposalDialog({
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
+                        ...(evidence && acknowledged
+                          ? { confirmedSplitEvidence: true as const }
+                          : {}),
                         ...(raceResult && acknowledged
                           ? { confirmedRaceResult: true as const }
                           : {}),

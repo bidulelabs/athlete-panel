@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
 // Changes to the analysis algorithm invalidate all older selection links.
-export const analysisVersion = 1 as const;
+export const analysisVersion = 2 as const;
 export const recordingStampSchema = z
   .object({
-    version: z.literal(analysisVersion),
+    // Keep saved lessons readable. sameRecording rejects obsolete calculations.
+    version: z.union([z.literal(1), z.literal(analysisVersion)]),
     recordingRevision: z.int().positive(),
     key: z.string().regex(/^[a-f0-9]{64}$/),
   })
@@ -19,8 +20,21 @@ export const intervalSchema = z
   .strict()
   .refine((i) => i.from < i.to, 'The end must follow the start.');
 export type RaceInterval = z.infer<typeof intervalSchema>;
+export const splitVersion = 1 as const;
+export const splitPresetSchema = z.enum(['km', '5km', 'mile', 'halves', 'terrain']);
+export const splitReferenceSchema = z
+  .object({
+    version: z.literal(splitVersion),
+    preset: splitPresetSchema,
+    id: z.string().regex(/^(km|5km|mile|halves|terrain)-[1-9]\d{0,5}$/),
+  })
+  .strict();
 export const intervalEvidenceSchema = z
-  .object({ stamp: recordingStampSchema, interval: intervalSchema })
+  .object({
+    stamp: recordingStampSchema,
+    interval: intervalSchema,
+    split: splitReferenceSchema.optional(),
+  })
   .strict();
 export type IntervalEvidence = z.infer<typeof intervalEvidenceSchema>;
 export const raceIntervalsQuerySchema = z
@@ -85,8 +99,9 @@ export function intervalPath(raceId: string, { stamp, interval }: IntervalEviden
   });
   return '/races?' + params.toString();
 }
-export function intervalLabel({ interval, stamp }: IntervalEvidence) {
+export function intervalLabel({ interval, stamp, split }: IntervalEvidence) {
   return (
+    (split ? split.id + ' · ' : '') +
     [interval.from, interval.to].map((value) => Number(value.toFixed(3))).join('–') +
     (interval.axis === 'meters' ? ' m' : ' s') +
     ' · recording revision ' +

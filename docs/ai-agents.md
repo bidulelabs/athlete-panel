@@ -156,6 +156,18 @@ Use `pnpm agent race-recording <race-id>` with an ID from shared history to chec
 
 Read the revision, units, timing and gap counts. If `sensorsShared` is false, sensor availability is unknown. A gap cannot confirm a stop. The read gives no raw samples, route coordinates or interval statistics and triggers no download. For a missing recording use the [separate matching workflow](#match-past-races). The owner can enrich a saved Garmin recording or supply a FIT or GPX.
 
+## Compare recorded splits
+
+Ask “Was my second half faster?” or “How did my last comparable climb go?” The [recorded splits](features/race-splits.md) read needs access to activities, race history, recording analysis and `raceAnalysis.splits`. Check the selected race and expiry in **Connected agents**.
+
+Read `race-recording` first. Use its `raceId` and copy `splitAccess.stamp` to `stamp` in a file named `splits.json`. Set `preset` to `km`, `5km`, `mile`, `halves` or `terrain`. Run `pnpm agent race-splits --file splits.json` or the standalone equivalent. Follow `nextPage` by setting `page`. Request `includeSensors: true` only with `splitAccess.sensors`. The output contains aggregate values and owner links. Never reconstruct sample streams.
+
+For two 5 km halves in 26 and 24 minutes, say the second recorded half was 2 minutes faster on elapsed time including stops. Cite the section links, distance coverage, source and calculation version. For slopes use the returned comparable pair and moving seconds per kilometre. If the comparison is missing, report its limitation. Keep DNF distance, watch summary and official result separate.
+
+When asked to save a lesson, check [result and lesson permissions](#draft-a-race-result). Use an empty result patch for a lesson alone. Copy a complete row into `evidence` with `stamp`, `interval` and `split` containing the returned `version`, `preset` and row `id`.
+
+A [pacing proposal](#prepare-a-race-with-an-assistant) for another upcoming race needs its own selected planning race and dates. Use the planning context digest with one `racePlan.create` or `racePlan.update` command containing pacing. Add top-level `splitEvidence` with `sourceRaceId`, `targetRaceId`, `stamp` and `sections`, an array of one to four objects containing the exact `interval` and `split` above. The owner reviews the source links, target and changes in Proposals before acknowledging and applying or rejecting them. If a stamp goes stale, read both contexts again and recalculate before resubmitting.
+
 ## Compare recorded intervals
 
 Ask “Was I slower from km 12 to 15 than from km 2 to 5 because I stopped?” Under **Customize permissions → Shared data → Race history**, select **Compare recording intervals by time and distance**. Sensor averages require both sensor coverage and **Share interval heart rate and cadence averages**. These options start checked on new eligible private Full coaching approvals. Existing grants require reconnection.
@@ -165,7 +177,7 @@ Read the recording first. If it has `intervalAccess`, copy its `stamp` verbatim.
 ```json
 {
   "raceId": "45300000-0490-4000-8000-000000000020",
-  "stamp": { "version": 1, "recordingRevision": 1, "key": "replace with the returned key" },
+  "stamp": { "version": 2, "recordingRevision": 1, "key": "replace with the returned key" },
   "intervals": [
     { "axis": "meters", "from": 2000, "to": 5000 },
     { "axis": "meters", "from": 12000, "to": 15000 },

@@ -596,6 +596,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await shared.click();
     const raceHistory = page.getByRole('group', { name: 'Race history', exact: true });
     const readHistory = raceHistory.getByRole('checkbox', { name: 'Read race history' });
+    const splits = raceHistory.getByRole('checkbox', { name: /Read recorded splits/ });
+    const splitSensors = raceHistory.getByRole('checkbox', { name: /Share split heart/ });
     const intervals = raceHistory.getByRole('checkbox', { name: /Compare recording intervals/ });
     const intervalSensors = raceHistory.getByRole('checkbox', {
       name: /Share interval heart rate/,
@@ -618,6 +620,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       sensors,
       intervals,
       intervalSensors,
+      splits,
+      splitSensors,
     ])
       await expect(control).toBeChecked();
     await expect(raceHistory.getByLabel('First race date')).toHaveValue(firstRaceDate);
@@ -633,6 +637,12 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await intervals.uncheck();
     await expect(summary).toContainText('Interval comparison excluded');
     await expect(sensors).toBeChecked();
+    await expect(splitSensors).toBeChecked();
+    await splits.uncheck();
+    await expect(splitSensors).toHaveCount(0);
+    await expect(summary).toContainText('Recorded splits excluded');
+    await splits.check();
+    await expect(splitSensors).not.toBeChecked();
     await intervals.check();
     await expect(intervalSensors).not.toBeChecked();
     await sensors.uncheck();
@@ -655,6 +665,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(analysis).toBeChecked();
     await expect(intervals).toBeChecked();
     await expect(intervalSensors).toBeChecked();
+    await expect(splits).toBeChecked();
+    await expect(splitSensors).toBeChecked();
     await expect(sensors).toBeChecked();
     await expect(lessons).toBeChecked();
     const matching = page.getByRole('group', { name: 'Match past races' });
@@ -765,8 +777,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       read: true,
       raceResults: { read: true, structured: true, propose: true },
       raceLessons: { propose: true },
-      raceAnalysis: { read: true, intervals: true },
-      raceSensors: { read: true, intervals: true },
+      raceAnalysis: { read: true, intervals: true, splits: true },
+      raceSensors: { read: true, intervals: true, splits: true },
     });
     expect(exported.capabilities.raceMatching).toMatchObject({
       read: true,

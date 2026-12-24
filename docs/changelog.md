@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **[Recorded race splits](features/race-splits.md)**. Compare kilometres, miles, halves, climbs and descents in Analysis. Select a row to highlight it. New private Full coaching connections preselect split access and sensor averages. Existing grants stay unchanged. Review linked evidence before saving an assistant’s lesson or future pacing change. Refresh older interval links after the GPS and elevation filtering update. Run `pnpm db:migrate`, rebuild and restart web and worker together, then refresh the standalone agent. See the [coordinated upgrade](development.md#race-recording-upgrade).
+
 - **[Review a suggested race lesson](ai-agents.md#compare-recorded-intervals)**. When only lessons change, the approval names the lessons and makes clear that the official result stays unchanged. Open the highlighted interval link from the proposal or saved review. Refresh the standalone planning guide for advice on distinguishing slower movement, timer stops and gaps.
 
 - **[Analyze a recorded race](features/race-recording-data.md#analysis-tab)**. Follow the route and charts together, compare sections and open the interval behind a proposed lesson. A GPS dropout preserves other watch measurements. Eligible new Full coaching connections preselect interval comparisons and optional sensor averages. Existing approvals stay unchanged. Run `pnpm db:migrate` to refresh the composition, rebuild and restart web and worker together, then refresh the standalone agent. See the [coordinated upgrade](development.md#race-recording-upgrade).

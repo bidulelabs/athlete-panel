@@ -42,8 +42,19 @@ function sensor() {
   };
 }
 
-function pauseOverlap(pauses: Series['pauses']) {
-  let cursor = 0;
+function lowerBound<T>(list: T[], before: (value: T) => boolean) {
+  let lo = 0,
+    hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (before(list[mid]!)) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function pauseOverlap(pauses: Series['pauses'], start: number) {
+  let cursor = lowerBound(pauses, (p) => p.end <= start);
   return (start: number, end: number) => {
     while (pauses[cursor] && pauses[cursor]!.end <= start) cursor++;
     let seconds = 0;
@@ -70,17 +81,28 @@ function stationary(points: TracePoint[]) {
   return held;
 }
 
+// Batch split requests share stationary detection and seek straight to each boundary.
+export function intervalCalculator(trace: Series, timerKnown: boolean, includeSensors: boolean) {
+  const held = timerKnown ? null : stationary(trace.points);
+  return (interval: RaceInterval) =>
+    intervalStats(trace, interval, timerKnown, includeSensors, held);
+}
 export function intervalStats(
   { points, pauses }: Series,
   interval: RaceInterval,
   timerKnown: boolean,
   includeSensors: boolean,
+  held?: Set<number> | null,
 ): IntervalStats | null {
   const { axis, from, to } = interval;
   const total = points.at(-1)?.[axis] ?? 0;
   if (from < 0 || to <= from || to > total || !Number.isFinite(from + to)) return null;
-  const overlap = pauseOverlap(pauses);
-  const detected = timerKnown ? null : stationary(points);
+  const first = Math.max(
+    1,
+    lowerBound(points, (p) => p[axis] < from),
+  );
+  const overlap = pauseOverlap(pauses, points[first - 1]!.seconds);
+  const detected = timerKnown ? null : (held ?? stationary(points));
   const hr = sensor(),
     cadence = sensor();
   let elapsed = 0,
@@ -96,7 +118,8 @@ export function intervalStats(
   let hasDistance = false,
     hasElevation = false,
     unknownMotion = false;
-  for (let i = 1; i < points.length; i++) {
+  for (let i = first; i < points.length; i++) {
+    if (points[i - 1]![axis] > to) break;
     const a = points[i - 1]!,
       b = points[i]!;
     const part = fractions(a, b, interval, total);
@@ -115,6 +138,11 @@ export function intervalStats(
       continue;
     }
     if (detected?.has(i)) detectedTime += seconds;
+    // A positive displacement with no clock advance cannot support a pace.
+    // On the distance axis an unmeasured edge cannot establish motion even
+    // when the timer is running.
+    if (axis === 'meters' && (!b.distanceKnown || (dt === 0 && b.meters > a.meters)))
+      unknownMotion = true;
     if (b.distanceKnown) {
       distance += (right - left) * (b.meters - a.meters);
       paceTime += seconds;

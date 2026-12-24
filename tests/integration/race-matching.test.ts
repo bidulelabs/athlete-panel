@@ -30,6 +30,8 @@ import {
   raceMatchesForToken,
   raceRecordingForToken,
   raceIntervalsForToken,
+  raceSplitsForToken,
+  proposalDetails,
   raceHistoryForToken,
   revokeGrant,
   rejectProposal,
@@ -37,6 +39,7 @@ import {
 import { freezePlan, reviewActivity } from '../../plugins/race-analysis/race-review';
 import { analysis, upload } from '../../plugins/race-analysis/service';
 import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
+import { calculateSplits } from '../../plugins/race-analysis/recorded-splits';
 import { readOwnerTraces } from '../../plugins/race-analysis/recording-coverage';
 import { recordedFit } from '../fixtures/race-recording';
 import { recordingGpx } from '../../plugins/race-analysis/parse';
@@ -783,11 +786,18 @@ describe('race recording links', () => {
 });
 
 describe('race recording measurements', () => {
-  const read = (sensors = false, analysis = true, intervals = false, lessons = false) =>
+  const read = (
+    sensors = false,
+    analysis = true,
+    intervals = false,
+    lessons = false,
+    splits = false,
+    planning: { from: string; to: string; includeNotes: boolean; raceIds: string[] } | null = null,
+  ) =>
     createGrant({
       version: 2,
       label: 'Recording availability',
-      planning: null,
+      planning,
       history: {
         from: date,
         to: date,
@@ -800,10 +810,18 @@ describe('race recording measurements', () => {
           read: true,
           raceIds: [first],
           ...(analysis && {
-            raceAnalysis: { read: true, ...(intervals && { intervals: true as const }) },
+            raceAnalysis: {
+              read: true,
+              ...(splits && { splits: true as const }),
+              ...(intervals && { intervals: true as const }),
+            },
           }),
           ...(sensors && {
-            raceSensors: { read: true, ...(intervals && { intervals: true as const }) },
+            raceSensors: {
+              read: true,
+              ...(splits && { splits: true as const }),
+              ...(intervals && { intervals: true as const }),
+            },
           }),
           ...(lessons && {
             raceResults: { read: true as const, structured: true as const, propose: true as const },
@@ -877,6 +895,196 @@ describe('race recording measurements', () => {
       code: 'invalid_grant',
     });
     expect(provider).toHaveBeenCalledOnce();
+  });
+
+  it('keeps DNF facts and watch summary separate from measured splits, including legacy links', async () => {
+    provider.mockResolvedValue(recordedFit());
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const id = await addReview(first, null);
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          action: 'raceReview.update',
+          id,
+          expectedRevision: 1,
+          values: { outcome: 'didNotFinish', partialDistanceMeters: 5130 },
+        },
+      ],
+    });
+    const before = await loadWorkspace();
+    const { token } = await read(false, true, false, false, true);
+    const stamp = (await raceRecordingForToken(token, request)).splitAccess!.stamp;
+    const query = { ...request, preset: 'km', stamp };
+    const result = await raceSplitsForToken(token, query);
+    expect(result).toMatchObject({ measuredMeters: 400, rows: [{ partial: true }] });
+    expect(JSON.stringify(result)).not.toMatch(
+      /didNotFinish|partialDistanceMeters|officialSeconds|watchSeconds/,
+    );
+    await expect(
+      raceSplitsForToken(token, { ...query, stamp: { ...stamp, version: 1 } }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    const after = await loadWorkspace();
+    expect(after.raceReviews).toEqual(before.raceReviews);
+    expect(after.racePlans).toEqual(before.racePlans);
+    expect(after.raceLinks).toEqual(before.raceLinks);
+    expect(provider).toHaveBeenCalledOnce();
+  });
+
+  it('shares only selected split aggregates and closes access on expiry or revocation', async () => {
+    provider.mockResolvedValue(recordedFit());
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const old = await read(true, true, true);
+    const limited = await read(false, true, false, false, true);
+    const full = await read(true, true, false, false, true);
+    expect((await raceRecordingForToken(old.token, request)).splitAccess).toBeUndefined();
+    const recording = await raceRecordingForToken(limited.token, request);
+    expect(recording.intervalAccess).toBeUndefined();
+    const query = { ...request, stamp: recording.splitAccess!.stamp, preset: 'km' };
+    await expect(raceSplitsForToken(old.token, query)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      raceSplitsForToken(limited.token, { ...query, includeSensors: true }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      raceSplitsForToken(full.token, { ...query, raceId: second }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(raceSplitsForToken(full.token, { ...query, page: 2 })).rejects.toMatchObject({
+      code: 'invalid_page',
+    });
+    const output = await raceSplitsForToken(limited.token, query);
+    expect(JSON.stringify(output)).not.toMatch(
+      /sensors|heartRate|cadence|samples|position|latitude|longitude|private-source/i,
+    );
+    const trace = await transaction((tx) => readOwnerTraces(tx, request));
+    expect(output).toEqual(calculateSplits(trace, 'km', false));
+    const withSensors = await raceSplitsForToken(full.token, { ...query, includeSensors: true });
+    expect(withSensors).toEqual(calculateSplits(trace, 'km', true));
+    expect(withSensors.rows[0]?.stats.sensors?.cadenceCyclesPerMinute.mean).not.toBeNull();
+    await revokeGrant({ id: full.grant.id });
+    await connection()`update host.grants set expires_at=now() where id=${limited.grant.id}`;
+    for (const grant of [limited, full])
+      await expect(raceSplitsForToken(grant.token, query)).rejects.toMatchObject({
+        code: 'invalid_grant',
+      });
+  });
+
+  async function citation(token: string) {
+    const stamp = (await raceRecordingForToken(token, request)).splitAccess!.stamp;
+    const splits = await raceSplitsForToken(token, { ...request, stamp, preset: 'halves' });
+    const row = splits.rows[1]!;
+    return {
+      stamp,
+      interval: row.interval,
+      split: { id: row.id, preset: splits.preset, version: splits.version },
+    };
+  }
+
+  it('requires an exact cited split for a lesson and leaves a rejected review unchanged', async () => {
+    provider.mockResolvedValue(recordedFit());
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const { token } = await read(false, true, false, true, true);
+    const evidence = await citation(token);
+    const wrong = { ...evidence, split: { ...evidence.split, id: 'halves-1' } };
+    await expect(submitProposal(token, await draftLesson(token, wrong))).rejects.toMatchObject({
+      code: 'stale_context',
+    });
+    const narrow = await read(false, true, true, true);
+    await expect(
+      submitProposal(narrow.token, await draftLesson(narrow.token, evidence)),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    const { id, digest } = await submitProposal(token, await draftLesson(token, evidence));
+    expect((await reviewProposal({ id, digest })).conflicts).toEqual([]);
+    await rejectProposal({ id });
+    expect((await loadWorkspace()).raceReviews).toEqual([]);
+    const next = await submitProposal(token, await draftLesson(token, evidence));
+    const review = await reviewProposal({ id: next.id, digest: next.digest });
+    const result = await applyProposal({
+      id: next.id,
+      digest: next.digest,
+      confirmedRaceResult: true,
+      reviewedContextDigest: review.currentContextDigest,
+      ...key(),
+    });
+    expect((await loadWorkspace()).raceReviews[0]?.lessons[0]?.evidence).toEqual(evidence);
+    await undoChange({ id: result.id, ...key() });
+  });
+  it('binds split pacing to the approved future event and rechecks the recording at apply', async () => {
+    provider.mockResolvedValue(recordedFit());
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const target = randomUUID(),
+      other = randomUUID(),
+      day = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    for (const id of [target, other])
+      await mutate({
+        ...key(),
+        commands: [
+          {
+            action: 'event.create',
+            values: { id, date: day, title: 'Upcoming ' + id.slice(0, 5), kind: 'race' },
+          },
+        ],
+      });
+    const { token } = await read(false, true, false, false, true, {
+      from: day,
+      to: day,
+      includeNotes: false,
+      raceIds: [target],
+    });
+    const { stamp, ...section } = await citation(token);
+    const proposal = async (targetRaceId: string) => ({
+      ...key(),
+      contextDigest: (await contextForToken(token)).contextDigest,
+      summary: 'Start more steadily.',
+      splitEvidence: { stamp, sourceRaceId: first, targetRaceId, sections: [section] },
+      commands: [
+        {
+          action: 'racePlan.create',
+          values: {
+            eventId: targetRaceId,
+            courseId: null,
+            briefing: 'Controlled opening.',
+            pacing: [{ fromMeters: 0, toMeters: 500, effort: 'Steady' }],
+          },
+        },
+      ],
+    });
+    await expect(submitProposal(token, await proposal(other))).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    const draft = await proposal(target);
+    await expect(
+      preflightProposal(token, {
+        ...draft,
+        splitEvidence: { ...draft.splitEvidence, targetRaceId: other },
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await preflightProposal(token, draft);
+    const { id, digest } = await submitProposal(token, draft);
+    expect((await proposalDetails({ id })).splitEvidence).toEqual(draft.splitEvidence);
+    const review = await reviewProposal({ id, digest });
+    expect(review.conflicts).toEqual([]);
+    const input = { id, digest, reviewedContextDigest: review.currentContextDigest };
+    await expect(applyProposal({ ...input, ...key() })).rejects.toMatchObject({
+      code: 'confirmation_required',
+    });
+    const applied = await applyProposal({ ...input, confirmedSplitEvidence: true, ...key() });
+    expect(
+      (await loadWorkspace()).racePlans.find((p) => p.eventId === target)?.pacing[0]?.effort,
+    ).toBe('Steady');
+    await undoChange({ id: applied.id, ...key() });
+    const stale = await submitProposal(token, await proposal(target));
+    const pending = await reviewProposal({ id: stale.id, digest: stale.digest });
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    await expect(
+      applyProposal({
+        id: stale.id,
+        digest: stale.digest,
+        reviewedContextDigest: pending.currentContextDigest,
+        confirmedSplitEvidence: true,
+        ...key(),
+      }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    expect((await loadWorkspace()).racePlans.some((p) => p.eventId === target)).toBe(false);
   });
 
   async function draftLesson(token: string, evidence: IntervalEvidence) {

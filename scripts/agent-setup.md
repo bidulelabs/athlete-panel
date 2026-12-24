@@ -35,6 +35,8 @@ node athlete-panel.mjs --url ORIGIN propose --check --file proposal.json
 node athlete-panel.mjs --url ORIGIN propose --file proposal.json
 ```
 
+For measured race splits, use `node athlete-panel.mjs --url ORIGIN race-splits --file splits.json` with `raceId`, the current `splitAccess.stamp` as `stamp` and `preset` set to `km`, `5km`, `mile`, `halves` or `terrain`. Split averages have a separate sensor permission. Follow the [planning guide](planning.md#race-overview) to cite complete rows in an owner-reviewed lesson or pacing proposal.
+
 For [recorded race analysis](planning.md#race-overview), start with `node athlete-panel.mjs --url ORIGIN race-recording <race-id>`. If allowed, use `node athlete-panel.mjs --url ORIGIN race-intervals --file intervals.json` with that recording's stamp and up to four time or distance ranges. Sensor averages require separate access. Give the athlete the returned links. Saving a lesson requires a separate proposal and owner approval.
 
 For a [race overview](planning.md#race-overview), use `node athlete-panel.mjs --url ORIGIN race-overview <race-id>`. Read `raceOverview` for authorized facts, owner paths and proposal options. A missing section may be private. A separate fresh context and the owner's decision are required for changes.

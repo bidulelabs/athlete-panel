@@ -6,7 +6,7 @@ This is the command authority for the repository. The executable definitions are
 
 | Task | Start here |
 | --- | --- |
-| Work on a change | [Local development](#local-development) · [Troubleshooting](#local-setup-troubleshooting) · [Verification](#verification) · [Browser checks](#isolated-browser-checks) |
+| Work on a change | [Local development](#local-development) · [Troubleshooting](#local-setup-troubleshooting) · [Verification](#verification) · [Browser checks](#isolated-browser-checks) · [Visual review](#visual-review) |
 | Look up a command | [Command reference](#command-reference) · [Agent CLI](#external-agent-cli) · [Historical review](#historical-review-and-annual-planning-commands) |
 | Operate an instance | [Install](#private-server-installation) · [Adopt Compose](#adopting-an-existing-compose-installation) · [Backups](#backup-policy-and-monitoring) · [Recovery](#restore-and-owner-recovery) |
 | Upgrade or release | [Local checkout](#updating-a-local-checkout) · [Server and plugins](#coordinated-upgrades-and-plugin-activation) · [Release procedure](#preparing-a-release-image-and-bundle) |
@@ -161,6 +161,8 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm test:unit` | Synthetic contract, domain-engine, transport and plugin-tool tests; no provider credentials. |
 | `pnpm test:integration` | Destructive isolated database tests; requires explicit loopback `_test` storage. Includes actual PostgreSQL dump/restore and failure cases. |
 | `pnpm test:e2e` | Desktop/mobile Chromium checks against an already running synthetic loopback instance. |
+| `pnpm ui:capture docs/images/<slug>/ui-review.json <side>` | Capture one side of the [visual review](#visual-review) on the selected synthetic server. Writes PNGs locally. |
+| `pnpm ui:check [base] [head]` | Verify committed UI evidence against the merge base and print a Markdown gallery. Defaults to `origin/main` and `HEAD`. |
 | `pnpm test` | All Vitest tests, including integration prerequisites; not a database-free shortcut. |
 | `pnpm docs:check` | Checks active document sections, placeholders, local file links and links to headings on the same page or in another document. |
 | `pnpm check` | Registry/contract/skill adapter drift, import boundaries, TypeScript, unit tests and documentation checks as defined in `package.json`. Run additional relevant integration/build/browser checks separately. |
@@ -578,6 +580,50 @@ E2E_PUBLIC_DEMO=true pnpm test:e2e tests/e2e/workspace.spec.ts --project=desktop
 ```
 
 The offline iPhone project exercises the saved calendar in mobile WebKit. Playwright requires an explicit loopback `PLAYWRIGHT_BASE_URL` and checks readiness for isolated synthetic storage before mutations. `ATHLETE_PANEL_E2E=true` leaves authentication and permissions intact. Keep `E2E_DATABASE_URL` identical to the browser server’s loopback `_test` database. Onboarding resets synthetic setup, profile and connection fixtures there. Review desktop and mobile layouts, keyboard use, both themes and failure states alongside the assertions. [CI sequence](../.github/workflows/verify.yml)
+
+### Visual review
+
+Every PR that changes the interface needs screenshots of the running application, whoever authored it. For a major feature (a new screen or substantially changed workflow), first share synthetic desktop and phone mockups in an issue or design PR and get them reviewed. Link that discussion in the implementation review file. Every new page needs a major review with its own matching after path.
+
+Run `pnpm ui:check origin/main HEAD` after committing the code to list missing screens. For example, a change to Calendar, Settings and Charts needs three folders with separate galleries for `/calendar`, `/settings` and `/charts`. A screenshot from one screen cannot double as another screen's evidence. Enable optional plugins in the synthetic instance when their pages need review.
+
+1. Create a new folder per changed screen under `docs/images/`, using lowercase letters, digits and hyphens. Save `ui-review.json` there before running capture. The command writes the PNGs alongside it. The example below captures an existing calendar. Use a selector that identifies the **finished** state on both desktop and mobile.
+2. Follow [Isolated browser checks](#isolated-browser-checks) for the base and proposed builds. Use the same synthetic fixtures in separate disposable databases. Run the capture commands from the proposed checkout before stopping each server. Set `PLAYWRIGHT_BASE_URL` and `E2E_PASSWORD` for the selected build. The helper checks for an isolated loopback test instance before signing in.
+3. Review each image for layout, relevance and private information. Commit the review file and its PNGs. Keep other captures under `.runtime/`. Run the check after committing and paste its Markdown into the PR description. On a fork, set `UI_HEAD_REPOSITORY=owner/athlete-panel` for the links. Recapture and update the gallery when the UI changes.
+
+```json
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": { "path": "/calendar", "ready": "h1" },
+  "after": { "path": "/calendar", "ready": "h1" }
+}
+```
+
+```sh
+# Point PLAYWRIGHT_BASE_URL at the base build for this command.
+pnpm ui:capture docs/images/calendar-layout/ui-review.json before
+# Switch PLAYWRIGHT_BASE_URL to the proposed build for this command.
+pnpm ui:capture docs/images/calendar-layout/ui-review.json after
+# After inspecting and committing the review files, compare with the target branch.
+pnpm ui:check origin/main HEAD
+```
+
+| Change | Required views |
+| --- | --- |
+| New page | Set `change` to `new` and capture `after`. |
+| Existing page, including a new component | Set `change` to `existing`. Include `before` and `after` on the same route in one review. Queries and fragments may differ. |
+| Removed or renamed page | Capture `before` on the old path and `after` on the replacement or a surviving page. A new replacement path also needs its major review. |
+| New interactive feature | Set `interactive` to true and add `interaction` and `empty` scenes. The after command captures both. |
+| Major feature | Set `major` to true and add `mockup` with the full GitHub issue, PR or review comment URL in this repository. |
+
+Each scene opens its relative `path` in a fresh browser context, clicks the optional `click` array of Playwright selectors in order, then waits for the `ready` selector. For example, use `"click": ["button:has-text('Add a race')"]` and `"ready": "[role=dialog]"` on the races page. For flows requiring additional setup, use the existing synthetic browser fixtures and Playwright tests to produce the same PNGs. Each state needs `<state>-<desktop|mobile>-<light|dark>.png` at 1440 × 1000 and 390 × 844 CSS pixels respectively. Capture PNGs at CSS scale. Taller pages are supported up to eight megapixels and 8 MiB per file.
+
+The [PR check](../.github/workflows/verify.yml) runs under the required `verify` gate. It reads both committed trees and traces runtime imports from browser entry points, including shared packages, aliases and re-exports. It uses plugin routes, extension slots and app pages to find affected screens. Type-only imports do not count. Shared modules can affect several routes, and global styles can require every page. This analysis works at file and route level, so a change to one export in a widely used module can request extra screens. It checks files changed in the PR itself and publishes a gallery in the Actions summary. A checkbox, an external link or a previous PR's unchanged gallery cannot satisfy the check. Docs, tests and backend-only changes need no screenshots.
+
+Reviewers check that each affected screen, tab and dialog is represented, the captures actually show the stated themes and synthetic data, and major designs were reviewed first. Call out visible changes from server-generated content even when the file detector cannot infer them. A review file opts those changes into the same checks.
 
 ### Additional operational checks
 

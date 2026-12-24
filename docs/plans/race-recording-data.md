@@ -47,6 +47,12 @@ Based on the FIT relink and short-track fixes from PR #490. The owner and scoped
 - Rechecked interval links and drag comparisons on synthetic recordings at 390 and 1,440 px in both themes. Replaying a link with an incorrect revision shows the stale selection warning. The browser recorded no external requests with tiles disabled.
 - The [domain tests](../../tests/unit/race-intervals.test.ts) exercise stationary boundaries, partial edges, 100,000 points and time-weighted readings. The [integration tests](../../tests/integration/race-matching.test.ts) check access, expiry, replacement, lesson approval and undo.
 
+## Part 2 review fixes
+
+Six tests reproduced the GPS, vertical speed, sensor threshold and disabled-plugin findings. All 45 focused unit and integration cases passed after the fixes. The synthetic watch recording kept all 400 m, four metres of ascent and 90 seconds of heart rate coverage when a single GPS position was missing. The [proposal test](../../tests/unit/proposal-race-result.test.ts) checks that the interval and revision remain readable with Race analysis disabled.
+
+The [road race test](../../tests/e2e/race-type.spec.ts) now checks the past race tab order and opens Analysis on a race without a recording. The [FIT workflow](../../tests/e2e/race-matching.spec.ts) distinguishes a 90-second timer stop from a 90-second gap with a running timer. It also checks the warning for a blank interval endpoint. The upgrade instructions cover the composition refresh even on an installation that already ran Activity Records migration 009.
+
 ## Release
 
 Follow the [coordinated upgrade](../development.md#race-recording-upgrade) before using new approvals or saving measurements. Review the retained data limits in the [feature specification](../features/race-recording-data.md#contracts-and-constraints).

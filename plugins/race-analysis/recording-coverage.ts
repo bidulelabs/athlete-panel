@@ -197,7 +197,7 @@ export async function readRaceIntervals(tx: Transaction, body: unknown, access: 
         stats.elapsedSeconds >= 30 &&
         (interval.axis === 'seconds' || interval.to - interval.from >= 100),
       'invalid_interval',
-      'Choose a recorded section of at least 30 seconds, and at least 100 m for distance selections. Keep endpoints outside gaps.',
+      'Choose a recorded section of at least 30 seconds, and at least 100 m for distance selections. Keep distance endpoints outside gaps and pauses.',
       400,
     );
     return { interval, stats, ownerPath: intervalPath(raceId, { stamp, interval }) };

@@ -3,7 +3,7 @@ import { Encoder, Profile, type FileIdMesg, type EventMesg, type RecordMesg } fr
 export function recordedFit(
   gps: boolean | 'stationary' | 'short' = true,
   date = '2024-06-02',
-  options: { sensors?: boolean; pause?: boolean } = {},
+  options: { sensors?: boolean; pause?: boolean; missingFix?: number } = {},
 ) {
   const encoder = new Encoder();
   const time = (seconds: number) => new Date(Date.parse(date + 'T07:00:00Z') + seconds * 1000);
@@ -29,10 +29,11 @@ export function recordedFit(
         cadence: i === 3 ? 0 : 80,
         ...(i !== 2 && { heartRate: 130 + i }),
       }),
-      ...(gps && {
-        positionLat: Math.round(((45 + gpsMeters / 111195) * 2 ** 31) / 180),
-        positionLong: Math.round((6 * 2 ** 31) / 180),
-      }),
+      ...(gps &&
+        i !== options.missingFix && {
+          positionLat: Math.round(((45 + gpsMeters / 111195) * 2 ** 31) / 180),
+          positionLong: Math.round((6 * 2 ** 31) / 180),
+        }),
     };
     encoder.onMesg(Profile.MesgNum.RECORD, record);
   }

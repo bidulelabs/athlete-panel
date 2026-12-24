@@ -18,7 +18,8 @@ function interruption(
   stopped: boolean,
 ): TracePoint['breakBefore'] {
   if (stopped) return 'pause';
-  if (sample[7] || Boolean(fix(previous)) !== Boolean(fix(sample))) return 'gap';
+  // A missing GPS fix breaks the map, but the watch can keep recording other series.
+  if (sample[7]) return 'gap';
   if (sample[4] !== null && previous[4] !== null && sample[4] < previous[4]) return 'reset';
   return null;
 }
@@ -34,21 +35,20 @@ function distanceDelta(sample: RecordingSample, previous: RecordingSample, inter
   return groundDistance({ latitude: a[0], longitude: a[1] }, { latitude: b[0], longitude: b[1] });
 }
 
-function rates(point: TracePoint, base: TracePoint, prior?: TracePoint) {
+function rates(point: TracePoint, base: TracePoint, altitude: TracePoint, grade: TracePoint) {
   const elapsed = point.seconds - base.seconds;
   const distance = point.meters - base.meters;
   if (distance > 0 && elapsed > 0) point.pace = (elapsed * 1000) / distance;
+  if (point.elevation === null) return;
+  if (altitude.elevation !== null && point.seconds > altitude.seconds)
+    point.vertical =
+      (3600 * (point.elevation - altitude.elevation)) / (point.seconds - altitude.seconds);
   if (
-    point.elevation === null ||
-    !prior ||
-    prior.elevation === null ||
-    point.seconds <= prior.seconds
+    grade.elevation !== null &&
+    point.seconds > grade.seconds &&
+    point.meters - grade.meters >= 10
   )
-    return;
-  const rise = point.elevation - prior.elevation;
-  if (point.meters - prior.meters >= 10)
-    point.gradient = (100 * rise) / (point.meters - prior.meters);
-  point.vertical = (3600 * rise) / (point.seconds - prior.seconds);
+    point.gradient = (100 * (point.elevation - grade.elevation)) / (point.meters - grade.meters);
 }
 
 export function projectTraces(data: RecordingData | null): Omit<RecordingTraces, 'recording'> {
@@ -61,6 +61,7 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
     partialDistance = false,
     pause = 0,
     start = 0,
+    distanceStart = 0,
     elevationStart = 0;
   for (const [i, sample] of samples.entries()) {
     const [time, , , elevation, , heartRate, cadence] = sample;
@@ -76,7 +77,8 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
       distanceKnown = delta !== null;
       if (delta === null) partialDistance = true;
       else meters += delta;
-      if (breakBefore || delta === null) start = i;
+      if (breakBefore) start = i;
+      if (delta === null) distanceStart = i;
     }
     const p: TracePoint = {
       seconds,
@@ -92,10 +94,17 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
       vertical: null,
     };
     points.push(p);
-    // Trailing 30 s, bounded by the most recent interruption or missing altitude.
+    // Intersect independent distance and elevation windows only for gradient.
     while (start < i && seconds - points[start]!.seconds > 30) start++;
-    elevationStart = elevation === null ? i + 1 : Math.max(elevationStart, start);
-    rates(p, points[start]!, points[elevationStart]);
+    distanceStart = Math.max(start, distanceStart);
+    elevationStart =
+      elevation === null || points[i - 1]?.elevation === null ? i : Math.max(elevationStart, start);
+    rates(
+      p,
+      points[distanceStart]!,
+      points[elevationStart]!,
+      points[Math.max(distanceStart, elevationStart)]!,
+    );
   }
   return { points, pauses, partialDistance };
 }

@@ -23,8 +23,8 @@ export function openingInterval(trace: RecordingTraces) {
     },
     interval: {
       axis: query.get('axis'),
-      from: Number(query.get('from') ?? NaN),
-      to: Number(query.get('to') ?? NaN),
+      from: Number(query.get('from')?.trim() || NaN),
+      to: Number(query.get('to')?.trim() || NaN),
     },
   });
   if (
@@ -269,7 +269,7 @@ export function IntervalPanel({
       {error && <p role="alert">{error}</p>}
       {range && !stats && (
         <p role="alert">
-          This boundary falls inside a recording gap. Choose another point or use elapsed time.
+          This boundary falls inside a gap or pause. Choose another point or use elapsed time.
         </p>
       )}
       {pinned && baseline && (

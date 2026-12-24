@@ -427,6 +427,9 @@ export function ProposalDialog({
         <section aria-label="Proposed edits">
           {raceResult?.after ? (
             <ProposalRaceResult
+              raceAnalysisEnabled={envelope.plugins.some(
+                (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
+              )}
               before={raceResult.before}
               after={raceResult.after}
               title={data.events.find((e) => e.id === raceResult.after?.eventId)?.title ?? 'Race'}

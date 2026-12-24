@@ -173,6 +173,16 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('checkbox', { name: 'Cadence' }).uncheck();
     await page.keyboard.press('Escape');
     await expect(page.locator('.trace-lane[data-series="cadence"]')).toHaveCount(0);
+    const invalid = new URL(
+      (await page.getByRole('link', { name: 'Interval link' }).getAttribute('href')) ?? '',
+      page.url(),
+    );
+    invalid.searchParams.set('from', ' ');
+    await page.goto(invalid.href);
+    await expect(
+      page.getByText('This recording changed or the link is invalid. Select a new interval.'),
+    ).toBeVisible();
+    await expect(row).toHaveCount(0);
   });
 
   test('match GPX and approve an agent unlink in ' + theme, async ({ page, baseURL }, info) => {
@@ -376,10 +386,18 @@ for (const theme of ['light', 'dark']) {
         );
         const result = JSON.parse(await agent.success('race-intervals', '--file', file));
         const [section] = result.sections;
-        expect(section.stats.recordedPauseSeconds).toBe(90);
+        // This paired FIT has a 90-second sample gap with a running watch timer.
+        expect(section.stats).toMatchObject({
+          recordedPauseSeconds: 0,
+          movingSeconds: null,
+          gaps: 1,
+          excludedSeconds: 90,
+        });
         expect(section.stats).not.toHaveProperty('sensors');
         await page.goto(section.ownerPath);
-        await expect(page.locator('.interval-row')).toContainText('Recorded stop1:30');
+        const row = page.locator('.interval-row');
+        await expect(row).toContainText('Recorded stop0:00');
+        await expect(row).toContainText('1 gap · 1:30 excluded');
       }
       const summary = 'Unlink ' + format.toUpperCase() + ' for ' + title;
       const proposal = await proposeUnlink(agent, id, summary);

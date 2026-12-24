@@ -45,7 +45,23 @@ it('does not bridge a missing GPS fix or an explicit segment break', () => {
     ['GPS gap', 0, 10],
     ['Gap', 10, 15],
   ]);
-  expect(seriesPlot(result.points, 'seconds', 'elevation').line.match(/M/g)).toHaveLength(4);
+  expect(seriesPlot(result.points, 'seconds', 'elevation').line.match(/M/g)).toHaveLength(2);
+  expect(result.points[2]).toMatchObject({ vertical: 720, gradient: null, pace: null });
+});
+it('computes vertical speed independently of distance and requires both for gradient', () => {
+  const { points } = trace(
+    [0, null, null, 100, null, null, null, null],
+    [10000, null, null, 104, null, null, null, null],
+    [20000, null, null, 105, 20, null, null, null],
+    [30000, null, null, 108, 50, null, null, null],
+    [40000, null, null, 110, 80, null, null, null],
+    [50000, null, null, null, 110, null, null, null],
+    [60000, null, null, 114, 140, null, null, null],
+  );
+  expect(points[1]).toMatchObject({ vertical: 1440, gradient: null, pace: null });
+  expect(points[3]).toMatchObject({ vertical: 960, gradient: 10 });
+  expect(points[4]!.vertical).toBe(720);
+  expect(points[6]).toMatchObject({ vertical: null, gradient: null });
 });
 it('retains a sensor-only timeline without creating artificial GPS gaps', () => {
   const result = trace(

@@ -32,10 +32,13 @@ function sensor() {
       seconds += dt;
       segments++;
     },
-    summary: () => ({
-      coveredSeconds: round(seconds),
-      mean: seconds >= 30 && segments >= 3 ? round(integral / seconds) : null,
-    }),
+    summary() {
+      const coveredSeconds = round(seconds);
+      return {
+        coveredSeconds,
+        mean: coveredSeconds >= 30 && segments >= 3 ? round(integral / seconds) : null,
+      };
+    },
   };
 }
 

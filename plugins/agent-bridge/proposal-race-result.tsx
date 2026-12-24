@@ -38,7 +38,9 @@ export function ProposalRaceResult({
   after,
   title,
   watch,
+  raceAnalysisEnabled,
 }: {
+  raceAnalysisEnabled: boolean;
   before: RaceReview | null;
   after: RaceReview;
   title: string;
@@ -94,9 +96,13 @@ export function ProposalRaceResult({
           {l.evidence && (
             <>
               <br />
-              <a href={intervalPath(after.eventId, l.evidence)} target="_blank" rel="noreferrer">
-                Inspect {intervalLabel(l.evidence)}
-              </a>
+              {raceAnalysisEnabled ? (
+                <a href={intervalPath(after.eventId, l.evidence)} target="_blank" rel="noreferrer">
+                  Inspect {intervalLabel(l.evidence)}
+                </a>
+              ) : (
+                <span>{intervalLabel(l.evidence)} · Race analysis unavailable</span>
+              )}
             </>
           )}
         </p>

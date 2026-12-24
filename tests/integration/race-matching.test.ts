@@ -814,7 +814,7 @@ describe('race recording measurements', () => {
   const match = async () => (await ownerMatches({ raceIds: [first] }))[0]!;
   const request = { raceId: first };
   it('scopes interval calculations, separate sensor averages and revision links', async () => {
-    provider.mockResolvedValue(recordedFit());
+    provider.mockResolvedValue(recordedFit(true, date, { missingFix: 4 }));
     await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
     const old = await read(true),
       limited = await read(false, true, true),
@@ -845,7 +845,12 @@ describe('race recording measurements', () => {
     );
     const result = await raceIntervalsForToken(full.token, { ...input, includeSensors: true });
     expect(result.sections).toHaveLength(2);
+    expect(coverage.coverage?.series.position?.samples).toBe(5);
+    expect(result.partialDistance).toBe(false);
     expect(result.sections[0]!.stats).toMatchObject({
+      distanceMeters: 400,
+      ascentMeters: 4,
+      gaps: 0,
       movingSeconds: 120,
       recordedPauseSeconds: 90,
       sensors: {

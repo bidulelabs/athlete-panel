@@ -97,6 +97,49 @@ it('weights irregular measurements by covered time, ignoring duplicate clocks an
   expect(intervalStats(trace, seconds(0, 20), false, true)?.sensors?.heartRateBpm.mean).toBeNull();
   expect(intervalStats(trace, seconds(0, 70), false, false)).not.toHaveProperty('sensors');
 });
+it('keeps continuous watch readings when GPS alone drops out', () => {
+  const trace = project(
+    [0, 10, 20, 30].map((time, i) => {
+      const sample = point(time, time * 4, 120 + i * 10);
+      if (i !== 1) {
+        sample[1] = 45 + i * 0.0003;
+        sample[2] = 6;
+      }
+      sample[6] = 85;
+      return sample;
+    }),
+  );
+  expect(trace.partialDistance).toBe(false);
+  expect(trace.points[1]).toMatchObject({
+    position: null,
+    pace: 250,
+    gradient: 10,
+    vertical: 1440,
+  });
+  expect(seriesPlot(trace.points, 'seconds', 'heartRate').line.match(/M/g)).toHaveLength(1);
+  for (const interval of [meters(0, 120), seconds(0, 30)]) {
+    expect(intervalStats(trace, interval, false, true)).toMatchObject({
+      elapsedSeconds: 30,
+      movingSeconds: 30,
+      distanceMeters: 120,
+      paceSecondsPerKm: 250,
+      ascentMeters: 12,
+      gaps: 0,
+      excludedSeconds: 0,
+      sensors: {
+        heartRateBpm: { mean: 135, coveredSeconds: 30 },
+        cadenceCyclesPerMinute: { mean: 85, coveredSeconds: 30 },
+      },
+    });
+  }
+});
+it('applies the 30 second sensor threshold at the reported millisecond precision', () => {
+  const trace = project([point(0, 0), point(31, 100), point(32, 105), point(43, 155)]);
+  const hr = (from: number) =>
+    intervalStats(trace, seconds(from, 43), false, true)?.sensors?.heartRateBpm;
+  expect(hr(13)).toEqual({ mean: 100, coveredSeconds: 30 });
+  expect(hr(13.001)).toEqual({ mean: null, coveredSeconds: 29.999 });
+});
 it('distinguishes detected stops from timer stops and clips a stationary run', () => {
   const trace = project([point(0, 0), point(10, 40), point(20, 40), point(25, 40), point(30, 60)]);
   expect(intervalStats(trace, seconds(12, 30), false, false)).toMatchObject({

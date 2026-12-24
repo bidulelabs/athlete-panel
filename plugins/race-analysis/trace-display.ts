@@ -79,7 +79,7 @@ export function traceEvents({ points, pauses }: Pick<RecordingTraces, 'points' |
     index: nearest(points, 'seconds', p.start),
   }));
   for (const [i, p] of points.entries()) {
-    if (!i || !p.breakBefore || p.breakBefore === 'pause') continue;
+    if (!i || p.breakBefore === 'pause') continue;
     const prev = points[i - 1]!;
     if (!p.position && prev.position) {
       let end = i;
@@ -90,7 +90,8 @@ export function traceEvents({ points, pauses }: Pick<RecordingTraces, 'points' |
         index: i - 1,
         label: 'GPS gap',
       });
-    } else if (p.position === null || prev.position !== null) {
+    }
+    if (p.breakBefore) {
       events.push({
         start: prev.seconds,
         end: p.seconds,

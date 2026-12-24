@@ -5,6 +5,7 @@ import type { Fragment, ISql } from 'postgres';
 import {
   agentArchiveInputSchema,
   inboxQuerySchema,
+  pendingRaceQuerySchema,
   type InboxQuery,
   agentArchivePageSize,
   grantScopeSchema,
@@ -229,6 +230,20 @@ export function inactiveGrantsPage(body: unknown, context?: OperationContext) {
     context?.demoSessionHash,
     agentArchiveInputSchema.parse(body).before,
   );
+}
+
+// This is an owner inbox operation. Agent tokens cannot request proposal IDs here.
+// Project at most one exact review target per visible race, even beyond the first inbox page.
+export async function pendingRaces(body: unknown, context?: OperationContext) {
+  const { raceIds } = pendingRaceQuerySchema.parse(body);
+  const sql = connection();
+  return sql<{ raceId: string; proposalId: string }[]>`select distinct on (race.id)
+   race.id as "raceId", p.id as "proposalId"
+   from host.proposals p cross join lateral jsonb_array_elements(p.changes) c
+   cross join lateral (values(coalesce(c#>>'{after,eventId}', c#>>'{before,eventId}'))) race(id)
+   where p.status='pending' and ${unexpired(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
+     and c->>'entity' in ('raceReview','raceLink') and race.id=any(${raceIds}::text[])
+   order by race.id, (c->>'entity'='raceReview') desc, p.created_at desc, p.id desc`;
 }
 
 async function proposalPage(group: ProposalGroup, body: unknown, context?: OperationContext) {

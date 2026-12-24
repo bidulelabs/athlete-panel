@@ -81,6 +81,7 @@ export const raceResultContextSchema = z
   .strict();
 export type RaceHistoryGrant = z.infer<typeof raceHistoryGrantSchema>;
 
+export const historyMissing = z.enum(['result', 'activity', 'review', 'route', 'any']);
 const status = z.enum(['finished', 'dnf', 'dns', 'unknown']);
 const measurement = z.number().nonnegative().nullable();
 const source = z.enum(['official', 'owner', 'watch', 'manual']);
@@ -101,7 +102,9 @@ export const raceHistoryQuerySchema = z
     status: status.optional(),
     minMeters: z.number().nonnegative().optional(),
     maxMeters: z.number().nonnegative().optional(),
-    missing: z.enum(['result', 'activity', 'review', 'route', 'any']).optional(),
+    missing: historyMissing.optional(),
+    // Preserve a previously selected missing filter when following a coverage link.
+    alsoMissing: z.array(historyMissing).max(5).optional(),
     bestOnly: z.boolean().optional(),
     sort: z.enum(['date', 'time', 'distance']).optional(),
     direction: z.enum(['asc', 'desc']).optional(),
@@ -130,6 +133,18 @@ const row = race.extend({
   timeSource: source.nullable(),
   distanceMeters: measurement,
   recordedDistanceMeters: measurement.optional(),
+  recording: z
+    .object({
+      source: z.enum(['watch', 'manual']),
+      durationSeconds: measurement,
+      distanceMeters: measurement,
+      ascentMeters: measurement,
+      paceSecondsPerKm: measurement,
+    })
+    .strict()
+    .optional(),
+  track: z.enum(['recorded', 'courseCopy', 'missing']).optional(),
+  missing: z.array(historyMissing).max(4).optional(),
   ascentMeters: measurement,
   paceSecondsPerKm: measurement,
   edition: raceEditionSchema.nullable(),
@@ -141,6 +156,17 @@ const row = race.extend({
 });
 export type RaceHistoryRow = z.infer<typeof row>;
 const total = z.object({ count: z.number().int().nonnegative(), value: measurement }).strict();
+const coverage = z
+  .object({ count: z.int().nonnegative(), eligible: z.int().nonnegative() })
+  .strict();
+const recordingTotals = z
+  .object({
+    recordings: z.int().nonnegative(),
+    durationSeconds: total,
+    distanceMeters: total,
+    ascentMeters: total,
+  })
+  .strict();
 const raceTotals = z
   .object({
     events: z.number(),
@@ -149,6 +175,21 @@ const raceTotals = z
     dnf: z.number(),
     dns: z.number(),
     unknown: z.number(),
+    recorded: recordingTotals
+      .optional()
+      .describe(
+        'Unique non-DNS watch recordings, regardless of displayed time. Null value means no measurement.',
+      ),
+    manual: recordingTotals.optional(),
+    reportedPartialMeters: total.optional(),
+    coverage: z
+      .object({
+        results: coverage,
+        activities: coverage.optional(),
+        tracks: coverage.optional(),
+      })
+      .strict()
+      .optional(),
     distanceMeters: total,
     ascentMeters: total,
     times: z.object({ official: total, owner: total, watch: total, manual: total }).strict(),
@@ -179,6 +220,21 @@ export const raceHistoryResultSchema = z
       })
       .strict(),
     ownerPath: z.string().startsWith('/races?history=1'),
+    incomplete: z
+      .object({
+        count: z.int().nonnegative(),
+        preview: z.array(race.extend({ missing: z.array(historyMissing).max(3) })).max(5),
+      })
+      .strict()
+      .optional(),
+    missingPaths: z
+      .object({
+        result: z.string().startsWith('/races?history=1').optional(),
+        activity: z.string().startsWith('/races?history=1').optional(),
+        route: z.string().startsWith('/races?history=1').optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type RaceHistoryResult = z.infer<typeof raceHistoryResultSchema>;
@@ -195,6 +251,8 @@ export function raceHistoryFromSearch(search: string): RaceHistoryQuery {
   const raw: Record<string, unknown> = Object.fromEntries(params);
   for (const key of ['year', 'minMeters', 'maxMeters', 'limit', 'page'])
     if (params.has(key) && !(key === 'year' && raw.year === 'all')) raw[key] = Number(raw[key]);
+  if (params.has('alsoMissing'))
+    raw.alsoMissing = params.get('alsoMissing')!.split(',').filter(Boolean);
   if (params.has('raceIds')) raw.raceIds = params.get('raceIds')!.split(',').filter(Boolean);
   for (const field of ['hideActivities', 'hideManual', 'hideResults', 'hideStructured'])
     if (params.has(field)) raw[field] = raw[field] === 'true';

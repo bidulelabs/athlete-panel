@@ -302,7 +302,7 @@ async function connect(
         );
       if (historicalScope(status.grant)?.raceHistory)
         console.log(
-          'Use race-history with a raceHistoryQuery JSON file for filtered results, totals and a link for the owner.',
+          'Use race-history with a raceHistoryQuery JSON file for filtered results, totals.recorded, coverage and missingPaths for the owner.',
         );
       if (requestedLog) {
         const scope = planningScope(status.grant);
@@ -386,7 +386,7 @@ function printHelp() {
       `${command} race-intervals --file <intervals.json> [--out <file>] (raceIntervalsQuery, up to 4 sections in seconds or meters, use intervalAccess.stamp from race-recording)`,
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
-      `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1)`,
+      `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       '  Check garminGps.action and importRoutes. Use tryGarmin only for explicitly requested unknown GPS. Downloads require owner Apply.',
       `${command} propose [--check] --file <file> [--attach <path> ...]`,

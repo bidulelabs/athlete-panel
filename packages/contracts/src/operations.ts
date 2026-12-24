@@ -85,6 +85,7 @@ import {
   grantSummarySchema,
   proposalSummarySchema,
   inboxQuerySchema,
+  pendingRaceQuerySchema,
   rejectProposalsSchema,
   proposalDetailsSchema,
   agentArchiveInputSchema,
@@ -363,6 +364,13 @@ export const operationContracts = {
     revoke: operation(id, ok),
     reject: operation(id, ok),
     'reject-proposals': operation(rejectProposalsSchema, ok),
+    'pending-races': {
+      ...operation(
+        pendingRaceQuerySchema,
+        z.array(z.object({ raceId: z.uuid(), proposalId: z.uuid() }).strict()).max(50),
+      ),
+      readOnly: true,
+    },
     'proposal-inbox': { ...operation(inboxQuerySchema, proposalListPage), readOnly: true },
     undo: operation(undo, mutationResponseSchema),
     review: { ...operation(proposalReviewRequestSchema, proposalReviewSchema), readOnly: true },

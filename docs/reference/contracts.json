@@ -39995,6 +39995,63 @@
           "additionalProperties": false
         }
       },
+      "pending-races": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "raceIds": {
+              "minItems": 1,
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema0"
+              }
+            }
+          },
+          "required": [
+            "raceIds"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema0"
+          },
+          "$defs": {
+            "__schema0": {
+              "type": "object",
+              "properties": {
+                "raceId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "proposalId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "raceId",
+                "proposalId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
       "proposal-inbox": {
         "input": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -59416,20 +59473,23 @@
             "missing": {
               "$ref": "#/$defs/__schema16"
             },
-            "bestOnly": {
-              "$ref": "#/$defs/__schema17"
-            },
-            "sort": {
+            "alsoMissing": {
               "$ref": "#/$defs/__schema18"
             },
-            "direction": {
+            "bestOnly": {
               "$ref": "#/$defs/__schema19"
             },
-            "page": {
+            "sort": {
               "$ref": "#/$defs/__schema20"
             },
-            "limit": {
+            "direction": {
               "$ref": "#/$defs/__schema21"
+            },
+            "page": {
+              "$ref": "#/$defs/__schema22"
+            },
+            "limit": {
+              "$ref": "#/$defs/__schema23"
             }
           },
           "additionalProperties": false,
@@ -59522,6 +59582,9 @@
               "minimum": 0
             },
             "__schema16": {
+              "$ref": "#/$defs/__schema17"
+            },
+            "__schema17": {
               "type": "string",
               "enum": [
                 "result",
@@ -59531,10 +59594,17 @@
                 "any"
               ]
             },
-            "__schema17": {
+            "__schema18": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema17"
+              }
+            },
+            "__schema19": {
               "type": "boolean"
             },
-            "__schema18": {
+            "__schema20": {
               "type": "string",
               "enum": [
                 "date",
@@ -59542,19 +59612,19 @@
                 "distance"
               ]
             },
-            "__schema19": {
+            "__schema21": {
               "type": "string",
               "enum": [
                 "asc",
                 "desc"
               ]
             },
-            "__schema20": {
+            "__schema22": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100000
             },
-            "__schema21": {
+            "__schema23": {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
@@ -59583,10 +59653,10 @@
               "maximum": 9007199254740991
             },
             "totals": {
-              "$ref": "#/$defs/__schema7"
+              "$ref": "#/$defs/__schema8"
             },
             "seasonTotals": {
-              "$ref": "#/$defs/__schema7"
+              "$ref": "#/$defs/__schema8"
             },
             "proposals": {
               "type": "object",
@@ -59595,7 +59665,7 @@
                   "maxItems": 50,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema12"
                   }
                 },
                 "results": {
@@ -59643,6 +59713,49 @@
               "type": "string",
               "format": "starts_with",
               "pattern": "^\\/races\\?history=1.*"
+            },
+            "incomplete": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "preview": {
+                  "maxItems": 5,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema13"
+                  }
+                }
+              },
+              "required": [
+                "count",
+                "preview"
+              ],
+              "additionalProperties": false
+            },
+            "missingPaths": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "type": "string",
+                  "format": "starts_with",
+                  "pattern": "^\\/races\\?history=1.*"
+                },
+                "activity": {
+                  "type": "string",
+                  "format": "starts_with",
+                  "pattern": "^\\/races\\?history=1.*"
+                },
+                "route": {
+                  "type": "string",
+                  "format": "starts_with",
+                  "pattern": "^\\/races\\?history=1.*"
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
@@ -59915,6 +60028,53 @@
                 "recordedDistanceMeters": {
                   "$ref": "#/$defs/__schema5"
                 },
+                "recording": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "watch",
+                        "manual"
+                      ]
+                    },
+                    "durationSeconds": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "distanceMeters": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "ascentMeters": {
+                      "$ref": "#/$defs/__schema5"
+                    },
+                    "paceSecondsPerKm": {
+                      "$ref": "#/$defs/__schema5"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "durationSeconds",
+                    "distanceMeters",
+                    "ascentMeters",
+                    "paceSecondsPerKm"
+                  ],
+                  "additionalProperties": false
+                },
+                "track": {
+                  "type": "string",
+                  "enum": [
+                    "recorded",
+                    "courseCopy",
+                    "missing"
+                  ]
+                },
+                "missing": {
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema6"
+                  }
+                },
                 "ascentMeters": {
                   "$ref": "#/$defs/__schema5"
                 },
@@ -59967,14 +60127,14 @@
                   "maxItems": 10,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   }
                 },
                 "suggestions": {
                   "maxItems": 10,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   }
                 }
               },
@@ -60040,6 +60200,16 @@
               ]
             },
             "__schema6": {
+              "type": "string",
+              "enum": [
+                "result",
+                "activity",
+                "review",
+                "route",
+                "any"
+              ]
+            },
+            "__schema7": {
               "type": "object",
               "properties": {
                 "id": {
@@ -60059,7 +60229,7 @@
               ],
               "additionalProperties": false
             },
-            "__schema7": {
+            "__schema8": {
               "type": "object",
               "properties": {
                 "events": {
@@ -60080,26 +60250,54 @@
                 "unknown": {
                   "type": "number"
                 },
+                "recorded": {
+                  "description": "Unique non-DNS watch recordings, regardless of displayed time. Null value means no measurement.",
+                  "$ref": "#/$defs/__schema9"
+                },
+                "manual": {
+                  "$ref": "#/$defs/__schema9"
+                },
+                "reportedPartialMeters": {
+                  "$ref": "#/$defs/__schema10"
+                },
+                "coverage": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "$ref": "#/$defs/__schema11"
+                    },
+                    "activities": {
+                      "$ref": "#/$defs/__schema11"
+                    },
+                    "tracks": {
+                      "$ref": "#/$defs/__schema11"
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ],
+                  "additionalProperties": false
+                },
                 "distanceMeters": {
-                  "$ref": "#/$defs/__schema8"
+                  "$ref": "#/$defs/__schema10"
                 },
                 "ascentMeters": {
-                  "$ref": "#/$defs/__schema8"
+                  "$ref": "#/$defs/__schema10"
                 },
                 "times": {
                   "type": "object",
                   "properties": {
                     "official": {
-                      "$ref": "#/$defs/__schema8"
+                      "$ref": "#/$defs/__schema10"
                     },
                     "owner": {
-                      "$ref": "#/$defs/__schema8"
+                      "$ref": "#/$defs/__schema10"
                     },
                     "watch": {
-                      "$ref": "#/$defs/__schema8"
+                      "$ref": "#/$defs/__schema10"
                     },
                     "manual": {
-                      "$ref": "#/$defs/__schema8"
+                      "$ref": "#/$defs/__schema10"
                     }
                   },
                   "required": [
@@ -60124,7 +60322,33 @@
               ],
               "additionalProperties": false
             },
-            "__schema8": {
+            "__schema9": {
+              "type": "object",
+              "properties": {
+                "recordings": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "durationSeconds": {
+                  "$ref": "#/$defs/__schema10"
+                },
+                "distanceMeters": {
+                  "$ref": "#/$defs/__schema10"
+                },
+                "ascentMeters": {
+                  "$ref": "#/$defs/__schema10"
+                }
+              },
+              "required": [
+                "recordings",
+                "durationSeconds",
+                "distanceMeters",
+                "ascentMeters"
+              ],
+              "additionalProperties": false
+            },
+            "__schema10": {
               "type": "object",
               "properties": {
                 "count": {
@@ -60142,10 +60366,58 @@
               ],
               "additionalProperties": false
             },
-            "__schema9": {
+            "__schema11": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "eligible": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "count",
+                "eligible"
+              ],
+              "additionalProperties": false
+            },
+            "__schema12": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "__schema13": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "date": {
+                  "$ref": "#/$defs/__schema2"
+                },
+                "title": {
+                  "$ref": "#/$defs/__schema3"
+                },
+                "missing": {
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema6"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "date",
+                "title",
+                "missing"
+              ],
+              "additionalProperties": false
             }
           }
         }
@@ -77444,20 +77716,23 @@
       "missing": {
         "$ref": "#/$defs/__schema16"
       },
-      "bestOnly": {
-        "$ref": "#/$defs/__schema17"
-      },
-      "sort": {
+      "alsoMissing": {
         "$ref": "#/$defs/__schema18"
       },
-      "direction": {
+      "bestOnly": {
         "$ref": "#/$defs/__schema19"
       },
-      "page": {
+      "sort": {
         "$ref": "#/$defs/__schema20"
       },
-      "limit": {
+      "direction": {
         "$ref": "#/$defs/__schema21"
+      },
+      "page": {
+        "$ref": "#/$defs/__schema22"
+      },
+      "limit": {
+        "$ref": "#/$defs/__schema23"
       }
     },
     "additionalProperties": false,
@@ -77550,6 +77825,9 @@
         "minimum": 0
       },
       "__schema16": {
+        "$ref": "#/$defs/__schema17"
+      },
+      "__schema17": {
         "type": "string",
         "enum": [
           "result",
@@ -77559,10 +77837,17 @@
           "any"
         ]
       },
-      "__schema17": {
+      "__schema18": {
+        "maxItems": 5,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema17"
+        }
+      },
+      "__schema19": {
         "type": "boolean"
       },
-      "__schema18": {
+      "__schema20": {
         "type": "string",
         "enum": [
           "date",
@@ -77570,19 +77855,19 @@
           "distance"
         ]
       },
-      "__schema19": {
+      "__schema21": {
         "type": "string",
         "enum": [
           "asc",
           "desc"
         ]
       },
-      "__schema20": {
+      "__schema22": {
         "type": "integer",
         "minimum": 1,
         "maximum": 100000
       },
-      "__schema21": {
+      "__schema23": {
         "type": "integer",
         "minimum": 1,
         "maximum": 50
@@ -77611,10 +77896,10 @@
         "maximum": 9007199254740991
       },
       "totals": {
-        "$ref": "#/$defs/__schema7"
+        "$ref": "#/$defs/__schema8"
       },
       "seasonTotals": {
-        "$ref": "#/$defs/__schema7"
+        "$ref": "#/$defs/__schema8"
       },
       "proposals": {
         "type": "object",
@@ -77623,7 +77908,7 @@
             "maxItems": 50,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema9"
+              "$ref": "#/$defs/__schema12"
             }
           },
           "results": {
@@ -77671,6 +77956,49 @@
         "type": "string",
         "format": "starts_with",
         "pattern": "^\\/races\\?history=1.*"
+      },
+      "incomplete": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "preview": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema13"
+            }
+          }
+        },
+        "required": [
+          "count",
+          "preview"
+        ],
+        "additionalProperties": false
+      },
+      "missingPaths": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": "string",
+            "format": "starts_with",
+            "pattern": "^\\/races\\?history=1.*"
+          },
+          "activity": {
+            "type": "string",
+            "format": "starts_with",
+            "pattern": "^\\/races\\?history=1.*"
+          },
+          "route": {
+            "type": "string",
+            "format": "starts_with",
+            "pattern": "^\\/races\\?history=1.*"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "required": [
@@ -77943,6 +78271,53 @@
           "recordedDistanceMeters": {
             "$ref": "#/$defs/__schema5"
           },
+          "recording": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "watch",
+                  "manual"
+                ]
+              },
+              "durationSeconds": {
+                "$ref": "#/$defs/__schema5"
+              },
+              "distanceMeters": {
+                "$ref": "#/$defs/__schema5"
+              },
+              "ascentMeters": {
+                "$ref": "#/$defs/__schema5"
+              },
+              "paceSecondsPerKm": {
+                "$ref": "#/$defs/__schema5"
+              }
+            },
+            "required": [
+              "source",
+              "durationSeconds",
+              "distanceMeters",
+              "ascentMeters",
+              "paceSecondsPerKm"
+            ],
+            "additionalProperties": false
+          },
+          "track": {
+            "type": "string",
+            "enum": [
+              "recorded",
+              "courseCopy",
+              "missing"
+            ]
+          },
+          "missing": {
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema6"
+            }
+          },
           "ascentMeters": {
             "$ref": "#/$defs/__schema5"
           },
@@ -77995,14 +78370,14 @@
             "maxItems": 10,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema6"
+              "$ref": "#/$defs/__schema7"
             }
           },
           "suggestions": {
             "maxItems": 10,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema6"
+              "$ref": "#/$defs/__schema7"
             }
           }
         },
@@ -78068,6 +78443,16 @@
         ]
       },
       "__schema6": {
+        "type": "string",
+        "enum": [
+          "result",
+          "activity",
+          "review",
+          "route",
+          "any"
+        ]
+      },
+      "__schema7": {
         "type": "object",
         "properties": {
           "id": {
@@ -78087,7 +78472,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema7": {
+      "__schema8": {
         "type": "object",
         "properties": {
           "events": {
@@ -78108,26 +78493,54 @@
           "unknown": {
             "type": "number"
           },
+          "recorded": {
+            "description": "Unique non-DNS watch recordings, regardless of displayed time. Null value means no measurement.",
+            "$ref": "#/$defs/__schema9"
+          },
+          "manual": {
+            "$ref": "#/$defs/__schema9"
+          },
+          "reportedPartialMeters": {
+            "$ref": "#/$defs/__schema10"
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "results": {
+                "$ref": "#/$defs/__schema11"
+              },
+              "activities": {
+                "$ref": "#/$defs/__schema11"
+              },
+              "tracks": {
+                "$ref": "#/$defs/__schema11"
+              }
+            },
+            "required": [
+              "results"
+            ],
+            "additionalProperties": false
+          },
           "distanceMeters": {
-            "$ref": "#/$defs/__schema8"
+            "$ref": "#/$defs/__schema10"
           },
           "ascentMeters": {
-            "$ref": "#/$defs/__schema8"
+            "$ref": "#/$defs/__schema10"
           },
           "times": {
             "type": "object",
             "properties": {
               "official": {
-                "$ref": "#/$defs/__schema8"
+                "$ref": "#/$defs/__schema10"
               },
               "owner": {
-                "$ref": "#/$defs/__schema8"
+                "$ref": "#/$defs/__schema10"
               },
               "watch": {
-                "$ref": "#/$defs/__schema8"
+                "$ref": "#/$defs/__schema10"
               },
               "manual": {
-                "$ref": "#/$defs/__schema8"
+                "$ref": "#/$defs/__schema10"
               }
             },
             "required": [
@@ -78152,7 +78565,33 @@
         ],
         "additionalProperties": false
       },
-      "__schema8": {
+      "__schema9": {
+        "type": "object",
+        "properties": {
+          "recordings": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "durationSeconds": {
+            "$ref": "#/$defs/__schema10"
+          },
+          "distanceMeters": {
+            "$ref": "#/$defs/__schema10"
+          },
+          "ascentMeters": {
+            "$ref": "#/$defs/__schema10"
+          }
+        },
+        "required": [
+          "recordings",
+          "durationSeconds",
+          "distanceMeters",
+          "ascentMeters"
+        ],
+        "additionalProperties": false
+      },
+      "__schema10": {
         "type": "object",
         "properties": {
           "count": {
@@ -78170,10 +78609,58 @@
         ],
         "additionalProperties": false
       },
-      "__schema9": {
+      "__schema11": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "eligible": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "count",
+          "eligible"
+        ],
+        "additionalProperties": false
+      },
+      "__schema12": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "__schema13": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/__schema1"
+          },
+          "date": {
+            "$ref": "#/$defs/__schema2"
+          },
+          "title": {
+            "$ref": "#/$defs/__schema3"
+          },
+          "missing": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema6"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "title",
+          "missing"
+        ],
+        "additionalProperties": false
       }
     }
   },

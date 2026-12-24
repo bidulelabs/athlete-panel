@@ -161,6 +161,21 @@ it('requires a before and after pair per affected route, including new files on 
   );
 });
 
+async function pngs(matrix: Change[]) {
+  const data = new Map<string, Buffer>();
+  for (const [i, file] of matrix.entries()) {
+    const size = viewports[file.path.includes('mobile') ? 'mobile' : 'desktop'];
+    const pixels = Buffer.alloc(size.width * size.height * 3);
+    pixels.fill(40 + i, 0, 5000);
+    data.set(
+      file.id,
+      await sharp(pixels, { raw: { ...size, channels: 3 } })
+        .png()
+        .toBuffer(),
+    );
+  }
+  return data;
+}
 it('keeps new routes separate from unchanged siblings and requires a baseline for a removed route', async () => {
   const manifest = change('plugins/calendar/manifest.json');
   const expanded = index({ [manifest.path]: manifestFor('/calendar', '/week') });
@@ -182,14 +197,19 @@ it('keeps new routes separate from unchanged siblings and requires a baseline fo
       (id === 'base') === removal ? manifestFor('/calendar', '/week') : manifestFor('/calendar'),
     );
   };
-  await expect(
-    check(
-      [manifest, change('instance/registry.client.ts'), review],
-      load(false),
-      calendar,
-      expanded,
-    ),
-  ).rejects.toThrow('after-desktop-light.png');
+  const matrix = files('after');
+  const data = await pngs(matrix);
+  const added = [manifest, change('instance/registry.client.ts'), review, ...matrix];
+  const loadAdded = (id: string) => data.get(id) ?? load(false)(id);
+  const gallery = await check(added, loadAdded, calendar, expanded);
+  expect(gallery.match(/!\[/g)).toHaveLength(4);
+  expect(gallery).toContain('/week');
+  await expect(check([...added, ui], loadAdded, calendar, expanded)).rejects.toThrow(
+    '/calendar requires matching',
+  );
+  await expect(check(added.slice(0, -1), loadAdded, calendar, expanded)).rejects.toThrow(
+    'after-mobile-dark.png',
+  );
   await expect(check([manifest], load(true), expanded, calendar)).rejects.toThrow(
     'Removed page /week',
   );
@@ -279,18 +299,7 @@ it('fails on placeholders, omitted files, unchanged files and symlinks', async (
 });
 it('requires four decoded images per scene and a baseline for modifications', async () => {
   const matrix = files('after');
-  const data = new Map<string, Buffer>();
-  for (const [i, file] of matrix.entries()) {
-    const size = viewports[file.path.includes('mobile') ? 'mobile' : 'desktop'];
-    const pixels = Buffer.alloc(size.width * size.height * 3);
-    pixels.fill(40 + i, 0, 5000);
-    data.set(
-      file.id,
-      await sharp(pixels, { raw: { ...size, channels: 3 } })
-        .png()
-        .toBuffer(),
-    );
-  }
+  const data = await pngs(matrix);
   const load = (id: string) => data.get(id) ?? read(id);
   const added = [change(ui.path, 'A'), review, ...matrix];
   const result = await check(added, load);

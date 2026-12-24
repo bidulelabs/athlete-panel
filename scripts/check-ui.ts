@@ -9,7 +9,7 @@ const commit = execFileSync(
   ['rev-parse', '--verify', '--end-of-options', head + '^{commit}'],
   { encoding: 'utf8' },
 ).trim();
-const repo = process.env.UI_HEAD_REPOSITORY ?? 'bidulelabs/athlete-panel';
+const repo = process.env.UI_HEAD_REPOSITORY || 'bidulelabs/athlete-panel';
 if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo))
   throw new Error('Invalid UI_HEAD_REPOSITORY.');
 const help = 'See docs/development.md#visual-review for the Playwright capture steps.';

@@ -1,6 +1,6 @@
 /** Capture one side of a PR on the explicitly selected, isolated build. No upload or commit. */
 import { chromium, expect, type Browser } from '@playwright/test';
-import { mkdir, mkdtemp, readFile, realpath, rename, writeFile, rmdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, writeFile, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { requireSyntheticServer } from '../tests/e2e/setup';
 import { signIn } from '../tests/support/browser-login';
@@ -74,7 +74,7 @@ if (!url || !reviewPath.test(path) || !['before', 'after'].includes(side) || ext
 await requireSyntheticServer(url);
 const origin = new URL(url).origin;
 const directory = dirname(path);
-if ((await realpath(path)) !== resolve(path))
+if ((await realpath(path)) !== resolve(await realpath('.'), path))
   throw new Error('Use a regular review file inside docs/images.');
 const review = reviewSchema.parse(JSON.parse(await readFile(path, 'utf8')));
 if (side === 'before' && !review.before)
@@ -82,8 +82,9 @@ if (side === 'before' && !review.before)
 const staged: string[] = [];
 await mkdir('.runtime', { recursive: true });
 const temp = await mkdtemp('.runtime/ui-review-');
-const browser = await chromium.launch();
+let browser: Browser | undefined;
 try {
+  browser = await chromium.launch();
   for (const state of states) {
     const scene = review[state];
     if (!scene || (side === 'before') !== (state === 'before')) continue;
@@ -96,10 +97,13 @@ try {
       }
   }
   for (const file of staged) await rename(`${temp}/${file}`, `${directory}/${file}`);
-  await rmdir(temp);
   console.log(
     `Captured ${staged.length} screenshots in ${directory}. Inspect every image before staging.`,
   );
 } finally {
-  await browser.close();
+  try {
+    await browser?.close();
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
 }

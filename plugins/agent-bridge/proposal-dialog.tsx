@@ -20,6 +20,7 @@ import {
   proposalReviewSchema,
   type ProposalReview,
   type ProposalDetails,
+  type RaceLink,
 } from '@athlete-panel/contracts';
 import {
   summarizeProposal,
@@ -96,6 +97,17 @@ export function ProposalLoader({
       )}
     </Modal>
   );
+}
+
+function proposedRecordingLabel(before: RaceLink | null | undefined, after: RaceLink) {
+  if (after.sampleId) return 'Keep FIT measurements without a route';
+  const route = after.route;
+  const label = !route
+    ? 'No recorded route'
+    : before?.route?.assetId === route.assetId
+      ? 'Keep route'
+      : 'Import ' + recordedRouteLabel(route.source);
+  return before?.sampleId ? label + ' · Detach previous FIT measurements' : label;
 }
 
 export function ProposalDialog({
@@ -415,6 +427,9 @@ export function ProposalDialog({
         <section aria-label="Proposed edits">
           {raceResult?.after ? (
             <ProposalRaceResult
+              raceAnalysisEnabled={envelope.plugins.some(
+                (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
+              )}
               before={raceResult.before}
               after={raceResult.after}
               title={data.events.find((e) => e.id === raceResult.after?.eventId)?.title ?? 'Race'}
@@ -445,15 +460,11 @@ export function ProposalDialog({
                         : saved
                           ? 'Review recording from ' + dateTimeLabel(saved.startedAt)
                           : 'No activity'}{' '}
-                      · {recordedRouteLabel(old?.route?.source)}
+                      · {recordedRouteLabel(old?.route?.source, !!old?.sampleId)}
                     </p>
                     <p>
                       After · {c.after.recording ?? 'Unlinked'} ·{' '}
-                      {c.after.route
-                        ? old?.route?.assetId === c.after.route.assetId
-                          ? 'Keep route'
-                          : 'Import ' + recordedRouteLabel(c.after.route.source)
-                        : 'No recorded route'}
+                      {proposedRecordingLabel(old, c.after)}
                     </p>
                   </article>
                 );
@@ -470,7 +481,8 @@ export function ProposalDialog({
                     c.entity === 'raceLink' &&
                     c.after?.route &&
                     c.after.route.assetId !== c.before?.route?.assetId,
-                ) && ' If a track import fails, request a link-only proposal.'}
+                ) &&
+                  ' Import keeps available GPS, timing, elevation, distance, heart rate and cadence data on your server. If a track import fails, request a link-only proposal.'}
               </p>
             </section>
           ) : (

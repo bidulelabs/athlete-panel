@@ -1,3 +1,4 @@
+import { readRecordingCoverage, readOwnerTraces } from './recording-coverage';
 import { readRaceHistory } from './race-history';
 import { ownerMatches, saveMatches, readRecordedAsset } from './race-links';
 import { readSnapshot } from '../../packages/host/src/db';
@@ -29,6 +30,10 @@ const ownerOperation =
   };
 export default {
   operations: {
+    'recording-traces': ownerOperation((body) => readSnapshot((tx) => readOwnerTraces(tx, body))),
+    'race-recording': ownerOperation((body) =>
+      readSnapshot((tx) => readRecordingCoverage(tx, body, null)),
+    ),
     'race-history': ownerOperation((body) => readSnapshot((tx) => readRaceHistory(tx, body))),
     'match-candidates': ownerOperation(ownerMatches),
     'save-matches': ownerOperation(saveMatches),

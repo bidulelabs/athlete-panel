@@ -1,4 +1,4 @@
-# ADR 061: Store recorded power as a stream plus a derived mean-maximal table
+# ADR 062: Store recorded power as a stream plus a derived mean-maximal table
 
 ## Record — required
 
@@ -50,5 +50,5 @@ Rationale: the derived table is what every hot path needs, it is three orders of
 ## Relationships — conditional
 
 - Related requirements: [Cycling race pacing](../features/cycling-race-pacing.md).
-- Related decision: [ADR 062](062-cycling-pacing-model.md), which uses these tables.
+- Related decision: [ADR 063](063-cycling-pacing-model.md), which uses these tables.
 - Related decision: [ADR 048](048-trainer-recordings.md), which keeps other measurement series out of workspace and agent payloads for the same reason.

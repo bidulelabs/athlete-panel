@@ -26,3 +26,5 @@ export * from './race-analysis';
 export * from './workout-validator';
 export * from './power';
 export * from './cycling-pacing';
+export * from './race-recording';
+export * from './race-intervals';

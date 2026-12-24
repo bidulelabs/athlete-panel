@@ -232,7 +232,7 @@ export function predictPower(profile: PowerProfile, seconds: number): PowerPredi
  * and this FTP arrived by hand from an unknown one, so a factor would add precision the
  * input has not got. The work capacity cannot be derived from it at all and is assumed.
  *
- * Recorded in [ADR 060](../../docs/decisions/060-critical-power-from-profile-ftp.md).
+ * Recorded in [ADR 061](../../docs/decisions/061-critical-power-from-profile-ftp.md).
  */
 function modelFromFtp(ftpWatts: number, curves: readonly PowerCurve[]): CriticalPowerModel {
   return {

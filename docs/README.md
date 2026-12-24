@@ -37,6 +37,7 @@
 | [Race overview](features/race-overview.md) | Check preparation, race-day actions, saved outcomes and proposals for one race |
 | [Race results](features/race-results.md) | Record official times, DNF distance, placings and lessons, and approve scoped result drafts |
 | [Race history](features/race-history.md) | Search results, confirm comparable editions and share a scoped read with an assistant |
+| [Recorded race measurements](features/race-recording-data.md) | Explore a recorded race, compare sections and review an assistant’s interval evidence |
 | [Race recordings](features/race-matching.md) | Match past races to recordings, compare suggestions and keep the recorded GPX separate from the course |
 | [Race preparation](features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
 | [Garmin import and health](features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |

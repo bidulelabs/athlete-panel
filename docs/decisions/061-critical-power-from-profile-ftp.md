@@ -1,4 +1,4 @@
-# ADR 060: Critical power seeded from the profile FTP when no maximal effort was recorded
+# ADR 061: Critical power seeded from the profile FTP when no maximal effort was recorded
 
 ## Record
 
@@ -8,7 +8,7 @@ Status basis: Owner instruction in response to [review of PR 467](https://github
 
 ## Context
 
-[ADR 062](062-cycling-pacing-model.md) fits critical power and work capacity from the athlete's own recorded efforts between 2 and 20 minutes. Review of that implementation found the fit would accept three easy hours at 110 W as a model, and the fix was to refuse a fit landing outside the stated bounds rather than clamp it into them.
+[ADR 063](063-cycling-pacing-model.md) fits critical power and work capacity from the athlete's own recorded efforts between 2 and 20 minutes. Review of that implementation found the fit would accept three easy hours at 110 W as a model, and the fix was to refuse a fit landing outside the stated bounds rather than clamp it into them.
 
 Refusing is correct and it has a cost: an athlete who has not ridden a hard 2-to-20-minute effort in the lookback window now gets no model at all, and therefore no pacing plan, no matter how much riding they have recorded. For a rider preparing a long event on long steady rides — the rider this feature exists for — that is the normal state, not an edge case.
 
@@ -26,7 +26,7 @@ Consequences for the plan: the planning range widens by its own contribution, th
 
 The power curve page's claim that nothing there reads the profile FTP is corrected rather than quietly falsified.
 
-This reverses the scope line in the feature specification, which is why it is recorded here rather than folded into [ADR 062](062-cycling-pacing-model.md).
+This reverses the scope line in the feature specification, which is why it is recorded here rather than folded into [ADR 063](063-cycling-pacing-model.md).
 
 ## Consequences
 
@@ -47,5 +47,5 @@ This reverses the scope line in the feature specification, which is why it is re
 ## Relationships
 
 - Related requirements: [Cycling race pacing](../features/cycling-race-pacing.md).
-- Builds on: [ADR 062: Cycling pacing model](062-cycling-pacing-model.md).
+- Builds on: [ADR 063: Cycling pacing model](063-cycling-pacing-model.md).
 - Implementation or migration tracking: [Issue 477](https://github.com/bidulelabs/athlete-panel/issues/477).

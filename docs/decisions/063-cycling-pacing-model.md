@@ -1,4 +1,4 @@
-# ADR 062: Plan cycling power from critical power and a physical speed solve
+# ADR 063: Plan cycling power from critical power and a physical speed solve
 
 ## Record — required
 
@@ -21,7 +21,7 @@ Constraints:
 
 The plan is produced in two separable layers.
 
-**Physiology — what the athlete can hold.** A critical-power model (`criticalPowerWatts`, `workCapacityJoules`) fitted by a straight-line fit of work against time over the 2–20 minute window, from the mean-maximal tables of [ADR 061](061-recorded-power-streams.md), over a bounded 365-day lookback. A fit landing outside 50–600 W of critical power or 5–40 kJ of work capacity is refused rather than pulled back to the bound, because that is the shape steady riding produces. Below three rides with power no model is produced at all and the screen says what is missing, rather than planning from a generic table. Decline in sustainable power past the first hour ("fade") is measured inside the athlete's own four-hour-plus rides when any exist — each ride's best effort after its third hour against its best over the whole ride, divided by three, median across rides — and otherwise assumed at 2% an hour and labelled `assumed`.
+**Physiology — what the athlete can hold.** A critical-power model (`criticalPowerWatts`, `workCapacityJoules`) fitted by a straight-line fit of work against time over the 2–20 minute window, from the mean-maximal tables of [ADR 062](062-recorded-power-streams.md), over a bounded 365-day lookback. A fit landing outside 50–600 W of critical power or 5–40 kJ of work capacity is refused rather than pulled back to the bound, because that is the shape steady riding produces. Below three rides with power no model is produced at all and the screen says what is missing, rather than planning from a generic table. Decline in sustainable power past the first hour ("fade") is measured inside the athlete's own four-hour-plus rides when any exist — each ride's best effort after its third hour against its best over the whole ride, divided by three, median across rides — and otherwise assumed at 2% an hour and labelled `assumed`.
 
 **Physics — what that power produces on this course.** For each *gradient the course actually holds*, not for each section, the speed that balances `P_wheel = v·(m·g·(sinθ + Crr·cosθ)) + ½·ρ·CdA·v³` with `P_rider·(1 − loss)`, solved by bracketed bisection. Air density comes from the barometric formula at the average altitude of the course, at 15 °C. Rolling resistance is read from the existing editable terrain level 1–5 as a resistance class (0.004 to 0.017).
 
@@ -71,5 +71,5 @@ Rationale: separating the two layers is what makes either one auditable. The phy
 ## Relationships — conditional
 
 - Related requirements: [Cycling race pacing](../features/cycling-race-pacing.md).
-- Related decision: [ADR 061](061-recorded-power-streams.md), which owns the stored evidence.
+- Related decision: [ADR 062](062-recorded-power-streams.md), which owns the stored evidence.
 - Related decision: [ADR 022](022-race-course-analysis.md), which established course analysis and the planning-range discipline this follows.

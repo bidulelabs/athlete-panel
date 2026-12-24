@@ -1,5 +1,6 @@
 'use client';
 
+import { intervalLabel, intervalPath } from '@athlete-panel/contracts';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import {
@@ -51,6 +52,7 @@ function LessonDialog({
           const form = new FormData(event.currentTarget);
           const written = {
             id: lesson?.id ?? crypto.randomUUID(),
+            ...(lesson?.evidence && { evidence: lesson.evidence }),
             kind: String(form.get('kind')) as Lesson['kind'],
             text: String(form.get('text')).trim(),
           };
@@ -140,7 +142,17 @@ export function RaceLessons({
               <Badge variant={lesson.kind === 'repeat' ? 'secondary' : 'outline'}>
                 {kindLabels[lesson.kind]}
               </Badge>
-              <p>{lesson.text}</p>
+              <p>
+                {lesson.text}
+                {lesson.evidence && (
+                  <>
+                    <br />
+                    <a href={intervalPath(review.eventId, lesson.evidence)}>
+                      {intervalLabel(lesson.evidence)}
+                    </a>
+                  </>
+                )}
+              </p>
               <NativeSelect
                 aria-label={`Actions for the ${kindLabels[lesson.kind].toLowerCase()} lesson: ${lesson.text.slice(0, 40)}`}
                 value=""

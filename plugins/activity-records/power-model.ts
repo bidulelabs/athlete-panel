@@ -250,6 +250,7 @@ export function powerProfileFrom({
   from,
   to,
   ftpWatts = null,
+  trainerRecording = false,
 }: {
   curves: readonly PowerCurve[];
   rideCount: number;
@@ -257,6 +258,12 @@ export function powerProfileFrom({
   to: string;
   /** The FTP in the athlete profile, used only where the fit is refused. */
   ftpWatts?: number | null;
+  /**
+   * Whether this instance can record power at all: the trainer control is the only source
+   * that writes watts, and it is an optional plugin. Advice that names a source the owner
+   * does not have is worse than no advice, so the sentence changes rather than the figure.
+   */
+  trainerRecording?: boolean;
 }): PowerProfile {
   const curve = bestEfforts(curves);
   const meteredRideCount = curves.length;
@@ -274,7 +281,9 @@ export function powerProfileFrom({
   const reasons: string[] = [];
   if (meteredRideCount === 0)
     reasons.push(
-      'No ride in this range carries recorded power. Connect a bike computer or import FIT files, then this page fills itself in.',
+      trainerRecording
+        ? 'No ride in this range carries recorded power. A ride recorded here with the trainer control carries its watts, and this page then fills itself in; an imported ride carries none yet, whatever its own file holds.'
+        : 'No ride in this range carries recorded power, and nothing in this instance records any: the trainer control is the only source that writes watts, and it is off. An imported ride carries none yet, whatever its own file holds.',
     );
   else if (meteredRideCount < meteredRidesForCurve)
     reasons.push(

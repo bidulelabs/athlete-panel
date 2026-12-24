@@ -241,7 +241,7 @@ export async function pendingRaces(body: unknown, context?: OperationContext) {
    race.id as "raceId", p.id as "proposalId"
    from host.proposals p cross join lateral jsonb_array_elements(p.changes) c
    cross join lateral (values(coalesce(c#>>'{after,eventId}', c#>>'{before,eventId}'))) race(id)
-   where p.status='pending' and ${unexpired(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
+   where p.status='pending' and ${unexpired(sql, false, true)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
      and c->>'entity' in ('raceReview','raceLink') and race.id=any(${raceIds}::text[])
    order by race.id, (c->>'entity'='raceReview') desc, p.created_at desc, p.id desc`;
 }

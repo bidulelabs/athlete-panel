@@ -550,9 +550,8 @@ it('filters pending proposals by the exact race and leaves a rejected overview u
   expect(await read()).toEqual(before);
 });
 
-it('lets a new Full coaching grant draft results and lessons without extending a prior read grant', async () => {
-  const legacy = await grant('all');
-  const { token } = await createGrant({
+const fullCoachingGrant = () =>
+  createGrant({
     label: 'New Full coaching',
     ...assistantAccess({
       profile: 'Full coaching',
@@ -564,6 +563,64 @@ it('lets a new Full coaching grant draft results and lessons without extending a
       weekStartsOn: 1,
     }),
   });
+
+it('offers the newest result first, then the older result, then the recording proposal', async () => {
+  const { raceId, date } = await linkManualRace();
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'raceReview.create',
+        values: { eventId: raceId, raceDate: date, planned: null, outcome: 'finished' },
+      },
+    ],
+  });
+  const { token } = await fullCoachingGrant();
+  const other = await resultGrant(raceId);
+  const first = await submitProposal(other.token, await resultDraft(other.token, raceId));
+  const correction = await resultDraft(token, raceId);
+  correction.commands[0]!.values.officialSeconds++;
+  const second = await submitProposal(token, correction);
+  const { races, contextDigest } = await raceMatchesForToken(token);
+  const race = races.find((r) => r.raceId === raceId)!;
+  const recording = await submitProposal(token, {
+    ...key(),
+    contextDigest,
+    summary: 'Remove the incorrect recording.',
+    commands: [
+      {
+        action: 'raceLink.set',
+        operation: 'unlink',
+        route: 'none',
+        raceId,
+        matchDigest: race.matchDigest,
+        expectedRaceRevision: race.expectedRaceRevision,
+        expectedLinkRevision: race.expectedLinkRevision,
+        activityId: null,
+        expectedActivityRevision: null,
+      },
+    ],
+  });
+  // Both edits target an existing row. New records have only the after side.
+  for (const [id, entity] of [
+    [second.id, 'raceReview'],
+    [recording.id, 'raceLink'],
+  ] as const) {
+    const [row] = await connection()`select changes from host.proposals where id=${id}`;
+    expect(row?.changes).toMatchObject([
+      { entity, before: { eventId: raceId }, after: { eventId: raceId } },
+    ]);
+  }
+  for (const { id } of [second, first, recording]) {
+    expect(await pendingRaces({ raceIds: ids })).toEqual([{ raceId, proposalId: id }]);
+    await rejectProposal({ id });
+  }
+  expect(await pendingRaces({ raceIds: ids })).toEqual([]);
+});
+
+it('lets a new Full coaching grant draft results and lessons without extending a prior read grant', async () => {
+  const legacy = await grant('all');
+  const { token } = await fullCoachingGrant();
   const raceId = ids[4]!;
   const input = await resultDraft(token, raceId);
   Object.assign(input.commands[0]!, {

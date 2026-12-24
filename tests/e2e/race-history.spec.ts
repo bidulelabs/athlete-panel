@@ -483,6 +483,50 @@ for (const flow of ['read', 'review', 'back'] as const)
     },
   );
 
+test('a refreshed inbox hides a resolved race proposal while other drafts remain pending', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const raceId = randomUUID();
+  await ownerCommand(page, baseURL!, {
+    action: 'event.create',
+    values: { id: raceId, date: '2024-06-11', title: 'Ridge refresh', kind: 'race' },
+  });
+  await page.clock.install();
+  // The navigation poll still reports other proposals after this one was resolved in another tab.
+  await page.route('**/api/workspace?*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const query = new URL(route.request().url()).searchParams;
+    body.pendingProposalsPage.remaining = query.get('from') === query.get('to') ? 1 : 2;
+    await route.fulfill({ response, json: body });
+  });
+  const endpoint = '**/api/plugins/agent-bridge/pending-races';
+  await page.route(endpoint, (route) =>
+    route.fulfill({ json: [{ raceId, proposalId: randomUUID() }] }),
+  );
+  await page.goto('/races?history=1&year=all&raceIds=' + raceId);
+  const review = page.getByRole('button', { name: 'Review proposal', exact: true });
+  await expect(review).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(endpoint, async (route) => {
+    await held;
+    await route.fulfill({ json: [] });
+  });
+  try {
+    await page.clock.fastForward(31_000);
+    await expect(page.getByText('Checking for pending race proposals…')).toBeVisible();
+    await expect(review).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'View race', exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('button', { name: 'Record result', exact: true })).toBeVisible();
+  await expect(review).toHaveCount(0);
+});
+
 test('the standalone agent and owner count every recording across pages before a GPS review', async ({
   page,
   baseURL,

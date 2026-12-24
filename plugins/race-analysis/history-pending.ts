@@ -11,6 +11,7 @@ export function usePendingRaces(result?: RaceHistoryResult) {
     (!!feed.pendingProposalsPage.remaining || feed.proposals.some((p) => p.status === 'pending'));
   const [lookup, setLookup] = useState<{
     result: RaceHistoryResult;
+    feed: typeof feed;
     items?: Map<string, string>;
   }>();
   const [attempt, retry] = useState(0);
@@ -23,17 +24,21 @@ export function usePendingRaces(result?: RaceHistoryResult) {
     request('agent-bridge', 'pending-races', { raceIds: result.rows.map((r) => r.id) }).then(
       (rows) => {
         if (active)
-          setLookup({ result, items: new Map(rows.map((row) => [row.raceId, row.proposalId])) });
+          setLookup({
+            result,
+            feed,
+            items: new Map(rows.map((row) => [row.raceId, row.proposalId])),
+          });
       },
       () => {
-        if (active) setLookup({ result });
+        if (active) setLookup({ result, feed });
       },
     );
     return () => {
       active = false;
     };
   }, [request, result, enabled, feed, attempt]);
-  const current = enabled && lookup?.result === result ? lookup : undefined;
+  const current = enabled && lookup?.feed === feed && lookup.result === result ? lookup : undefined;
   return {
     checking: enabled && !!result?.rows.length && !current,
     items: current?.items,

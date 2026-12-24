@@ -140,6 +140,36 @@ ol.decisions{max-width:82ch;color:var(--muted);font-size:13.5px;line-height:1.8;
 .card .tsschip{display:inline-block;margin-top:7px;border:1px solid var(--line);background:var(--raised);
   border-radius:5px;padding:2px 7px;font-size:12px}
 .card .tsschip b{display:inline;font-weight:600}
+.weekgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:12px}
+.weekgrid .day{border:1px solid var(--line);border-radius:6px;background:var(--surface);min-height:148px;
+  padding:7px 7px 9px}
+.weekgrid .day.off{background:var(--raised)}
+.weekgrid .dnum{display:flex;align-items:baseline;gap:6px;margin-bottom:6px}
+.weekgrid .dnum span{font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.04em}
+.weekgrid .dnum b{font-size:13px;font-weight:600}
+.weekgrid .dnum em{font-style:normal;margin-left:auto;font-size:11.5px;color:var(--muted)}
+.gcard{border:1px solid var(--line);border-left:3px solid var(--measured);border-radius:5px;
+  background:var(--surface);padding:6px 7px;margin-bottom:5px;font-size:11.5px;line-height:1.45}
+.gcard.plan{border-left-color:var(--planned);background:var(--raised)}
+.gcard strong{display:block;font-weight:600;font-size:11.5px}
+.gcard .f{color:var(--muted);font-size:11px;display:block;margin-top:1px}
+.gcard .chip{display:inline-block;margin-top:5px;border:1px solid var(--accent-line);
+  background:var(--accent-soft);color:var(--accent-ink);border-radius:4px;padding:1px 6px;font-size:11px}
+.gcard .chip b{font-weight:600}
+.gcard .chip.dim{border-color:var(--line);background:var(--raised);color:var(--muted)}
+.monthcell{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:7px;width:150px}
+.monthcell .mline{display:flex;align-items:center;gap:6px;font-size:11px;margin-top:4px}
+.monthcell .mline i{font-style:normal;width:3px;height:12px;border-radius:2px;background:var(--measured);flex:none}
+.monthcell .mline i.plan{background:var(--planned)}
+.monthcell .mline span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.monthcell .mline em{font-style:normal;font-weight:600;color:var(--accent-ink)}
+.monthcell .mline em.dim{color:var(--muted);font-weight:500}
+.phonerow{border:1px solid var(--line);border-radius:6px;background:var(--surface);
+  display:grid;grid-template-columns:44px minmax(0,1fr);width:330px}
+.phonerow .rail{border-right:1px solid var(--line);padding:8px 0;text-align:center;background:var(--raised)}
+.phonerow .rail span{display:block;font-size:10px;color:var(--faint);text-transform:uppercase}
+.phonerow .rail b{font-size:14px;font-weight:600}
+.phonerow .body{padding:8px}
 .est{color:var(--muted);font-size:12px}
 .formulas td code{font-size:12.5px}
 .formulas td:first-child{white-space:nowrap;font-weight:600;color:var(--text)}
@@ -344,6 +374,7 @@ ol.decisions b{color:var(--text);font-weight:600}
   answers “how hard was this week” without leaving the Calendar. The 12-week sparkline inside the week panel gives
   the trend; the full chart stays in Charts. C is additive — it works on top of A or B, and it reuses their sum.</p>
 
+  <h3>C1 — The week header strip and the week panel</h3>
   <div class="panel">
     <div class="weekstrip">
       <span class="wk">30 Nov – 6 Dec 2026</span>
@@ -377,6 +408,77 @@ ol.decisions b{color:var(--text);font-weight:600}
         <svg class="sparkline" id="spark" viewBox="0 0 92 22" aria-hidden="true"></svg>
         <span style="color:var(--muted)"> · 302 a week on average</span>
       </p>
+    </div>
+  </div>
+
+
+  <h3>C2 — The unit value on each day card</h3>
+  <p class="note">The header answers “how hard was this week”; the number on the card answers “which day did
+  that”. It is the same chip as <b>D3</b>, shown where it is actually read — in the grid, under the recorded
+  facts — so the week is a column of numbers that visibly adds up to the header. The chip follows a recorded
+  fact: a card with nothing recorded carries no number, and nothing is computed to fill the slot.</p>
+  <div class="panel">
+    <div class="weekstrip">
+      <span class="wk">30 Nov – 6 Dec 2026</span>
+      <span class="m">Recorded <b>8.4 h</b></span>
+      <span class="tss">TSS <b>270</b> <em>· 190 measured + 80 est.</em></span>
+    </div>
+    <div class="weekgrid">
+      <div class="day off"><div class="dnum"><span>Mon</span><b>30</b></div></div>
+      <div class="day"><div class="dnum"><span>Tue</span><b>1</b><em>62</em></div>
+        <div class="gcard"><strong>Steady road ride</strong><span class="f">Recorded 1h 32m · 41.2 km</span>
+          <span class="chip"><b>62</b> TSS</span></div></div>
+      <div class="day"><div class="dnum"><span>Wed</span><b>2</b><em>78</em></div>
+        <div class="gcard"><strong>Threshold intervals</strong><span class="f">Completed · 45m · 24.1 km</span>
+          <span class="chip"><b>78</b> TSS</span></div></div>
+      <div class="day"><div class="dnum"><span>Thu</span><b>3</b></div>
+        <div class="gcard plan"><strong>Endurance 1h30</strong><span class="f">Planned 1h 30m</span></div></div>
+      <div class="day"><div class="dnum"><span>Fri</span><b>4</b><em>80 est.</em></div>
+        <div class="gcard"><strong>Trail run</strong><span class="f">Recorded 1h 04m · 12.6 km</span>
+          <span class="chip dim"><b>80</b> TSS est.</span></div></div>
+      <div class="day"><div class="dnum"><span>Sat</span><b>5</b><em>50</em></div>
+        <div class="gcard"><strong>Long endurance ride</strong><span class="f">Recorded 2h 10m · 63.5 km</span>
+          <span class="chip"><b>50</b> TSS</span></div></div>
+      <div class="day"><div class="dnum"><span>Sun</span><b>6</b></div>
+        <div class="gcard"><strong>Trail strength &amp; stability</strong><span class="f">Recorded 45m</span></div></div>
+    </div>
+    <p class="caption" style="margin:14px 0 0">Four rules hold the surface together: the chip appears only on a
+    card that has a recorded activity, so <b>Thu 3</b> (planned, not done) and <b>Sun 6</b> (logged by hand, no
+    heart rate) show none rather than a zero; a completed session keeps <b>one</b> card, so a linked ride is
+    counted once, on the session, never twice; <b>est.</b> stays glued to the value, in the chip and in the day
+    number; and the figure beside the day number is the day total, shown only when the day has a score, which is
+    what makes the column add up to 270 by eye.</p>
+  </div>
+
+  <p class="caption" style="max-width:82ch">The grid is the roomy case. Month view and the phone rail are
+  tighter, and the chip has to shrink without losing the <b>est.</b> mark:</p>
+  <div class="two">
+    <div>
+      <p class="eyebrow">Month view · the chip collapses to the end of the fact line</p>
+      <div class="monthcell">
+        <div class="dnum" style="display:flex;gap:6px;align-items:baseline"><b>2</b><em style="margin-left:auto;font-style:normal;font-size:11.5px;color:var(--muted)">78</em></div>
+        <div class="mline"><i></i><span>Threshold intervals</span><em>78</em></div>
+        <div class="mline"><i class="plan"></i><span>Endurance 1h30</span></div>
+        <div class="mline"><i></i><span>Trail run</span><em class="dim">80e</em></div>
+      </div>
+      <p class="caption" style="margin-top:10px">A bare right-aligned number, the estimate marked with a single
+      <b>e</b> and its full wording in the card’s tooltip and in the day detail. If even that is too much at this
+      density, the fallback is the day total beside the day number only — one number per day instead of one per
+      session.</p>
+    </div>
+    <div>
+      <p class="eyebrow">Phone · the day rail already carries the number</p>
+      <div class="phonerow">
+        <div class="rail"><span>Tue</span><b>1</b><span style="margin-top:4px;color:var(--accent-ink);font-weight:600">62</span></div>
+        <div class="body">
+          <div class="gcard" style="margin:0"><strong>Steady road ride</strong>
+            <span class="f">Recorded 1h 32m · 41.2 km</span>
+            <span class="chip"><b>62</b> TSS</span></div>
+        </div>
+      </div>
+      <p class="caption" style="margin-top:10px">On the phone the day head is a 44 px rail, which is exactly where
+      a day total fits; the card below keeps the labelled chip because there is width for it. The rail number is
+      dropped on a day with no score, not shown as 0.</p>
     </div>
   </div>
 
@@ -453,7 +555,8 @@ ol.decisions b{color:var(--text);font-weight:600}
       </tbody>
     </table>
     <p class="caption" style="margin:14px 0 10px">And on the Calendar card, one line under the recorded facts —
-    the densest surface, so it stays a single short chip:</p>
+    the densest surface, so it stays a single short chip
+    (<b>C2</b> shows it in place, in the week grid, with the month and phone variants):</p>
     <div class="card">
       <span class="sport">Cycling</span>
       <b>Z2 avec le T</b>
@@ -576,6 +679,9 @@ ol.decisions b{color:var(--text);font-weight:600}
     <li><b>One week grouping or two?</b> E2 groups the Activities list by week; the Calendar already groups by
     week and Charts draws the weeks. Three surfaces must agree on the week start preference and on the same sum,
     which argues for one shared weekly calculation rather than three local ones.</li>
+    <li><b>How dense does the calendar number get?</b> C2 puts the score on every day card and a day total beside
+    the day number. In month view that is up to three numbers in a cell the width of a weekday column, so either
+    the per-session number shrinks to a bare figure (shown) or only the day total survives at that density.</li>
     <li><b>Per activity (D) is independent of the weekly chart</b> and smaller: promoting the stored score out of
     <i>More details</i>, adding it to the list and the card, and fixing the Garmin-only condition in the inspector
     need no new calculation and no contract change. If you only want to start somewhere, start there.</li>

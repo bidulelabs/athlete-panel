@@ -94,7 +94,8 @@ export function ImportDialog({
   onApplied: (receipt: ProposalReceipt) => void;
   onReject?: () => void;
 }) {
-  const { request } = useWorkspace();
+  const { request, envelope } = useWorkspace();
+  const raceAnalysisEnabled = envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled);
   const action = useAction();
   const pending = proposal.status === 'pending';
   const { id, digest } = proposal;
@@ -383,6 +384,7 @@ export function ImportDialog({
                   </h4>
                 )}
                 <ImportRow
+                  raceAnalysisEnabled={raceAnalysisEnabled}
                   row={r}
                   choice={
                     readOnly

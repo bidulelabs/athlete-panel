@@ -88,12 +88,13 @@ export function submitImport(token: string, body: unknown) {
       { operation: 'race-import', grantId, access, input },
       async () => {
         const revision = await revisionFor(tx, grantId, input);
+        const id = randomUUID();
         const frozenAt = new Date().toISOString();
         const { rows, contextDigest, summary } = input;
         const { projection, changes } = await checkRaceImport(
           tx,
           rows,
-          simulation(grantId, access, rows, frozenAt),
+          simulation(grantId, access, rows, frozenAt, { id }),
         );
         assert(
           projection.contextDigest === contextDigest,
@@ -126,7 +127,6 @@ export function submitImport(token: string, body: unknown) {
           commands,
           changes,
         );
-        const id = randomUUID();
         const checksum = hash({
           ...revisionFields(revision),
           commands,
@@ -280,14 +280,10 @@ async function evaluate(
     'This connection expired or changed. Request a fresh proposal.',
     403,
   );
-  const ctx = simulation(
-    p.grant_id,
-    access,
-    command.rows,
-    command.frozenAt,
-    true,
-    p.context.digest,
-  );
+  const ctx = simulation(p.grant_id, access, command.rows, command.frozenAt, {
+    id: p.id,
+    original: p.context.digest,
+  });
   const simulated = await checkRaceImport(tx, command.rows, ctx, selection);
   return { ...simulated, p };
 }

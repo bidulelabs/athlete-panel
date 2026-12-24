@@ -48,6 +48,7 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         expect(await pairing.done, pairing.output()).toBe(0);
         connected = true;
         const yr = 2006 + Number(theme === 'dark') + 2 * Number(info.project.name === 'mobile');
+        const totals = { starters: 100, finishers: 90, dnfs: 20 };
         const rows = Array.from({ length: 11 }, (_, i) => {
           const ref = randomUUID();
           const date = yr + '-' + String(i + 1).padStart(2, '0') + '-07';
@@ -58,7 +59,7 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
             ...(i === 0 && {
               result: {
                 source: 'owner',
-                values: { outcome: 'finished', officialSeconds: 3590, overallRank: 12 },
+                values: { ...totals, outcome: 'finished', officialSeconds: 3590, overallRank: 12 },
               },
             }),
           };
@@ -92,7 +93,35 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         }
         const check = await invoke('race-import-check', { rows });
         expect(check.counts.creations).toBe(11);
+        const message =
+          'Finishers plus DNFs differ from starters. Verify the reported populations.';
+        expect(check.rows[0].discrepancies).toEqual([message]);
+        const earlier = rows.slice(0, 10).map((r, i) =>
+          i === 0
+            ? {
+                ...r,
+                result: {
+                  source: 'owner',
+                  values: {
+                    ...totals,
+                    outcome: 'finished',
+                    officialSeconds: 3650,
+                    overallRank: 14,
+                  },
+                },
+              }
+            : r,
+        );
+        const firstCheck = await invoke('race-import-check', { rows: earlier });
+        const prior = await invoke('race-import', {
+          rows: earlier,
+          contextDigest: firstCheck.contextDigest,
+          summary: 'Check the first ten races.',
+          title: 'River draft',
+          idempotencyKey: randomUUID(),
+        });
         const input = {
+          replaces: [prior.id],
           rows,
           contextDigest: check.contextDigest,
           summary: 'Review the recorded starts and the opening result.',
@@ -104,6 +133,24 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         const read = async (page = 1) =>
           invoke('race-import-status', { proposalId: draft.id, page });
         expect(await read()).toMatchObject({ status: 'pending', nextPage: 2 });
+        await page.goto('/agent');
+        await page
+          .getByRole('button', { name: /Compare with previous.*River series/ })
+          .first()
+          .click();
+        const comparison = page.getByRole('dialog', { name: 'Compare with previous' });
+        await expect(comparison).toContainText('Differences · 2');
+        await expect(comparison).toContainText('Added · River series 11');
+        await comparison
+          .locator('summary')
+          .filter({ hasText: 'Changed · River series 1' })
+          .press('Enter');
+        await expect(comparison.getByText('1:00:50 → 0:59:50')).toBeVisible();
+        await expect(comparison.getByText('14 → 12')).toBeVisible();
+        expect(await comparison.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await shot('comparison');
+        await page.keyboard.press('Escape');
+        await expect(comparison).toHaveCount(0);
         const modal = page.getByRole('dialog', { name: 'Review race import' });
         let unlock!: () => void;
         const hold = new Promise<void>((resolve) => {
@@ -132,6 +179,8 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         await expect(consent).not.toBeChecked();
         await btn('Check 1 selected race').press('Enter');
         await expect(consent).toBeFocused();
+        const warning = modal.getByText(message);
+        await expect(warning).toBeVisible();
         await consent.press('Space');
         await btn('Next').press('Enter');
         await box('Include River series 11').press('Space');
@@ -185,13 +234,69 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
         expect(await modal.locator('.import-review').evaluate((el) => el.scrollTop)).toBe(0);
         await shot('preview');
+        await expect(warning).toBeVisible();
         await btn('Approve selected changes').press('Enter');
         await expect(btn('View race decisions')).toBeVisible();
         await btn('View race decisions').click();
         await expect(modal).toContainText('Race import · applied');
         await shot('receipt');
+        await modal.locator('summary').first().press('Enter');
+        await expect(warning).toBeVisible();
         await expect.poll(async () => (await read()).status).toBe('applied');
         expect((await read(2)).rows).toEqual([{ ref: rows[10]!.ref, decision: 'skipped' }]);
+
+        // Keep one genuine duplicate as an unresolved row in a new receipt.
+        const corrected = [
+          {
+            ref: randomUUID(),
+            raceId: (await read()).rows[0].raceId,
+            evidence: 'Corrected totals',
+            result: { source: 'owner', values: { dnfs: 10 } },
+          },
+          rows[1],
+        ];
+        const next = await invoke('race-import-check', { rows: corrected });
+        expect(next.rows[1].identity).toBe('blocked');
+        const correction = await invoke('race-import', {
+          rows: corrected,
+          contextDigest: next.contextDigest,
+          summary: 'Check corrected finish totals.',
+          title: 'Corrections',
+          idempotencyKey: randomUUID(),
+        });
+        await page.goto(correction.ownerPath);
+        await box('Include River series 1').press('Space');
+        const resolve = modal.getByLabel('Resolve DNFs for River series 1');
+        await resolve.selectOption('keep');
+        await expect(warning).toBeVisible();
+        await resolve.selectOption('use');
+        await expect(warning).toHaveCount(0);
+        await box('Confirm identity for River series 1').press('Space');
+        await consent.press('Space');
+        await preview.click();
+        await expect(modal).toContainText('Confirm 1 selected race');
+        await expect(warning).toHaveCount(0);
+        await btn('Approve selected changes').click();
+        await btn('View race decisions').click();
+        await expect(modal).toContainText('Race import · applied');
+        await expect(warning).toHaveCount(0);
+        const blocked = modal.locator('summary').filter({ hasText: 'River series 2' });
+        await blocked.press('Enter');
+        const recovery = modal.getByRole('link', { name: /Check River series 2 in Races/ });
+        await expect(recovery).toBeVisible();
+        await page.route('**/api/workspace?*', async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          body.plugins = body.plugins.map((p: { id: string }) =>
+            p.id === 'race-analysis' ? { ...p, enabled: false } : p,
+          );
+          await route.fulfill({ response, json: body });
+        });
+        await page.goto(correction.ownerPath);
+        await expect(modal).toContainText('Race import · applied');
+        await blocked.press('Enter');
+        await expect(modal.getByText(/Correct this source or use the existing race/)).toBeVisible();
+        await expect(recovery).toHaveCount(0);
       } finally {
         if (connected) await agent.success('disconnect');
         else pairing.child.kill();

@@ -10,6 +10,7 @@ import {
   type PublishedSource,
   type ResultField,
 } from '@athlete-panel/contracts';
+import { resultDiscrepancies } from '../training/public/shared';
 
 export type Choice = ImportChoice & { included: boolean };
 export const ready = (row: ImportView) => row.group === 'new' || row.group === 'matched';
@@ -75,6 +76,17 @@ function Official({
 }) {
   const result = row.request.result!;
   const { source } = result;
+  const discrepancies = readOnly
+    ? row.discrepancies
+    : row.current?.discrepancies &&
+      resultDiscrepancies({
+        ...row.current,
+        ...Object.fromEntries(
+          row.changed
+            .filter((k) => !choice.keepFields.includes(k))
+            .map((k) => [k, result.values[k]]),
+        ),
+      });
   return (
     <div className="import-official">
       <strong>Official result</strong>
@@ -90,8 +102,10 @@ function Official({
           </p>
         </>
       )}
-      {row.current?.discrepancies?.map((issue) => (
-        <p key={issue}>{issue}</p>
+      {discrepancies?.map((issue) => (
+        <p role="status" key={issue}>
+          {issue}
+        </p>
       ))}
       {!row.changed.length && <p>No official fields to update.</p>}
       {row.changed.map((field) => {
@@ -172,7 +186,9 @@ export function ImportRow({
   open,
   onToggle,
   undone,
+  raceAnalysisEnabled,
 }: {
+  raceAnalysisEnabled: boolean;
   row: ImportView;
   choice: Choice;
   update: (patch: Partial<Choice>) => void;
@@ -334,7 +350,7 @@ export function ImportRow({
                 replacements.
               </label>
             )}
-            {row.identity === 'blocked' && (
+            {raceAnalysisEnabled && row.identity === 'blocked' && (
               <p>
                 <a
                   href={raceId ? '/races?race=' + raceId + '&tab=overview' : '/races?history=1'}

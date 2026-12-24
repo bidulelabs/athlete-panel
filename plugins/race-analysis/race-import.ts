@@ -28,6 +28,7 @@ import { loadWorkspace } from '../../instance/services';
 import { createPastRace } from '../training/public/server';
 import {
   resultSummary,
+  resultDiscrepancies,
   attributedChanges,
   currentEvidence,
   sourceProblem,
@@ -543,6 +544,11 @@ async function simulateRow(
     state = simulated.state;
     changes.push(...simulated.changes);
     view.resultValues = values;
+    if (simulated.resultPreview.discrepancies)
+      view.discrepancies = simulated.resultPreview.discrepancies;
+  } else if (view.current?.discrepancies) {
+    // All proposed facts were declined, but another operation remains.
+    view.discrepancies = view.current.discrepancies;
   }
   view.operations = changes.map((change) =>
     change.entity === 'event' ? 'create' : change.entity === 'raceLink' ? 'link' : 'result',
@@ -579,6 +585,10 @@ export async function simulateRaceImport(
   let state = checked.state;
   const counts = { selected: 0, creations: 0, links: 0, downloads: 0, results: 0 };
   for (const view of views) {
+    // Warnings derive from already-bound fields. Adding one must not
+    // change the evidence digest or reveal a withheld published count.
+    if (view.current?.discrepancies)
+      view.discrepancies = resultDiscrepancies({ ...view.current, ...view.request.result?.values });
     const { ref, raceId } = view.request;
     const ready = view.group === 'new' || view.group === 'matched';
     const chosen = selection

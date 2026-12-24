@@ -146,6 +146,7 @@ const view = z
     candidate: matchRowSchema.shape.candidates.element.optional(),
     track: z.enum(['download', 'attempt', 'existing', 'local', 'unavailable', 'none']),
     current: resultSummarySchema.optional(),
+    discrepancies: resultSummarySchema.shape.discrepancies,
     changed: fields,
     conflicts: fields,
     chosen: choice.optional(),

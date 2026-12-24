@@ -1,3 +1,4 @@
+import { compareImportRows } from './import-comparison';
 import type { ProposalSummary, ProposalDetails, EntityChange } from '@athlete-panel/contracts';
 import { dateLabel, dateTimeLabel } from '@athlete-panel/ui';
 import { changeTitle, changeAction } from './proposal-presentation';
@@ -44,12 +45,22 @@ const describe = (c: EntityChange) =>
     .join(' · ');
 export function compareRevisions(previous: ProposalDetails, current: ProposalDetails) {
   const older = new Map(previous.changes.map((c) => [key(c), c]));
-  const result: { label: string; fields: string[]; before?: EntityChange; after?: EntityChange }[] =
-    [];
+  const result: {
+    label: string;
+    fields: string[];
+    before?: EntityChange;
+    after?: EntityChange;
+    values?: { field: string; before: string; after: string }[];
+  }[] = compareImportRows(previous.raceImport, current.raceImport);
+  const mixed = !!previous.raceImport !== !!current.raceImport;
   for (const change of current.changes) {
     const prior = older.get(key(change));
     if (!prior) {
-      result.push({ label: 'New in revision · ' + describe(change), fields: [], after: change });
+      result.push({
+        label: (mixed ? 'Individual edit · ' : 'New in revision · ') + describe(change),
+        fields: [],
+        after: change,
+      });
       continue;
     }
     older.delete(key(change));
@@ -62,6 +73,10 @@ export function compareRevisions(previous: ProposalDetails, current: ProposalDet
     result.push({ label: 'Changed · ' + describe(change), fields, before: prior, after: change });
   }
   for (const prior of older.values())
-    result.push({ label: 'Omitted from revision · ' + describe(prior), fields: [], before: prior });
+    result.push({
+      label: (mixed ? 'Individual edit · ' : 'Omitted from revision · ') + describe(prior),
+      fields: [],
+      before: prior,
+    });
   return result;
 }

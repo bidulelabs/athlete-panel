@@ -56,7 +56,13 @@ const result: RaceImportRow['result'] = {
   source: 'owner',
   values: { outcome: 'finished', officialSeconds: 3995, overallRank: 5, overallFieldSize: 200 },
 };
-const connect = (routes = true, status = true, results = true, ids: 'all' | string[] = 'all') =>
+const connect = (
+  routes = true,
+  status = true,
+  results = true,
+  ids: 'all' | string[] = 'all',
+  published = true,
+) =>
   createGrant({
     version: 2,
     label: 'Synthetic season review',
@@ -73,7 +79,12 @@ const connect = (routes = true, status = true, results = true, ids: 'all' | stri
         raceIds: ids,
         ...(ids === 'all' && { managePastRaces: period }),
         ...(results && {
-          raceResults: { read: true, structured: true, propose: true, published: true },
+          raceResults: {
+            read: true,
+            structured: true,
+            propose: true,
+            ...(published && { published: true }),
+          },
         }),
       },
     },
@@ -299,6 +310,114 @@ it('resolves a stable reference once and protects the recording and later edits 
     code: 'undo_conflict',
   });
 });
+it('can reimport the same draft after undo without reclaiming tombstones or changing match evidence', async () => {
+  const { token } = await connect();
+  const row = await draft(1);
+  const previous = new Set<string>();
+  for (const attempt of [1, 2]) {
+    const { target, request, check } = await submit(token, [row]);
+    expect(await submitImport(token, request)).toMatchObject(target);
+    expect((await inspectImport(target)).refreshed).toBe(false);
+    expect((await checkImportForToken(token, { rows: [row] })).contextDigest).toBe(
+      check.contextDigest,
+    );
+    const status = await importStatusForToken(token, { proposalId: target.id });
+    expect(status.recovery).toContain('Ask the owner to review');
+    const { apply, preview } = await selection(target, [approved(row.ref)]);
+    expect(preview.refreshed).toBe(false);
+    const saved = await applyImport(apply);
+    expect(await applyImport(apply)).toEqual(saved);
+    const state = await loadWorkspace();
+    for (const records of [state.events, state.raceLinks, state.raceReviews]) {
+      expect(records).toHaveLength(1);
+      expect(previous.has(records[0]!.id)).toBe(false);
+      previous.add(records[0]!.id);
+    }
+    const race = state.events[0]!;
+    expect(race.pastRace?.draftRef).toBe(row.ref);
+    expect(state.raceLinks[0]?.eventId).toBe(race.id);
+    expect(state.raceReviews[0]?.eventId).toBe(race.id);
+    if (attempt === 1) await undoChange({ id: saved.id, ...key() });
+  }
+});
+
+it('reimports the same GPS request after undo, retaining both immutable assets and reusing cached bytes', async () => {
+  const { token } = await connect();
+  const row = await link(1, { download: true });
+  const retained = new Set<string>();
+  for (const attempt of [1, 2]) {
+    const { target, request } = await submit(token, [row]);
+    expect(await submitImport(token, request)).toMatchObject(target);
+    const { apply, preview } = await selection(target, [approved(row.ref, { includeTrack: true })]);
+    expect(preview.refreshed).toBe(false);
+    expect(preview.counts.downloads).toBe(attempt === 1 ? 1 : 0);
+    const saved = await applyImport(apply);
+    expect(await applyImport(apply)).toEqual(saved);
+    expect(provider).toHaveBeenCalledTimes(1);
+    const assets = await connection()`select id from race_analysis.assets`;
+    const records =
+      await connection()`select recording_id as id from activity_records.race_recordings`;
+    expect(assets).toHaveLength(attempt);
+    expect(records).toHaveLength(attempt);
+    for (const { id } of assets) retained.add(id);
+    expect(new Set(records.map((r) => r.id))).toEqual(retained);
+    if (attempt === 1) await undoChange({ id: saved.id, ...key() });
+  }
+});
+it('projects only shared discrepancies and freezes the warnings for each selected correction or clearing', async () => {
+  const { token } = await connect();
+  const raceId = await existing(date(1));
+  const row: RaceImportRow = {
+    ref: randomUUID(),
+    raceId,
+    evidence: 'Source totals',
+    result: {
+      source: 'owner',
+      values: {
+        outcome: 'finished',
+        officialSeconds: 3600,
+        starters: 100,
+        finishers: 90,
+        dnfs: 20,
+      },
+    },
+  };
+  const mismatch = ['Finishers plus DNFs differ from starters. Verify the reported populations.'];
+  const first = await submit(token, [row]);
+  expect(first.check.rows[0]?.discrepancies).toEqual(mismatch);
+  const review = await selection(first.target, [approved(row.ref)]);
+  expect(review.preview.rows[0]?.current?.discrepancies).toEqual([]);
+  expect(review.preview.rows[0]?.discrepancies).toEqual(mismatch);
+  expect((await applyImport(review.apply)).receipt.rows[0]?.discrepancies).toEqual(mismatch);
+  const narrow = await connect(true, true, true, 'all', false);
+  const input = { ...row, result: { source: 'owner' as const, values: { overallRank: 5 } } };
+  const withheld = await checkImportForToken(narrow.token, { rows: [input] });
+  expect(withheld.rows[0]?.discrepancies).toBeUndefined();
+  expect(withheld.rows[0]?.current?.discrepancies).toBeUndefined();
+  expect(JSON.stringify(withheld)).not.toContain('Finishers');
+  await expect(checkImportForToken(narrow.token, { rows: [row] })).rejects.toMatchObject({
+    code: 'forbidden',
+  });
+  const correction = (dnfs: number | null) => ({
+    ...input,
+    result: { ...input.result, values: { overallRank: 5, dnfs } },
+  });
+  const clear = await submit(token, [correction(null)]);
+  const replace = [approved(row.ref, { replaceFields: ['dnfs'] })];
+  const cleared = await selection(clear.target, replace);
+  expect(cleared.preview.rows[0]?.discrepancies).toEqual([
+    'Incomplete totals. Missing counts remain unknown.',
+  ]);
+  const fixed = await submit(token, [correction(10)], { replaces: [clear.target.id] });
+  expect(fixed.check.rows[0]?.discrepancies).toEqual([]);
+  const kept = await selection(fixed.target, [approved(row.ref, { keepFields: ['dnfs'] })]);
+  expect(kept.preview.rows[0]?.discrepancies).toEqual(mismatch);
+  const corrected = await selection(fixed.target, replace);
+  expect(corrected.preview.rows[0]?.current?.discrepancies).toEqual(mismatch);
+  expect(corrected.preview.rows[0]?.discrepancies).toEqual([]);
+  expect((await applyImport(corrected.apply)).receipt.rows[0]?.discrepancies).toEqual([]);
+});
+
 it('binds two whole matching windows, including untouched members, for a 21-row approval', async () => {
   const { token } = await connect();
   const rows: RaceImportRow[] = [];

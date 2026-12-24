@@ -446,7 +446,12 @@ export async function matchCandidates(
       ...row,
       matchDigest: digest(
         canonical({
-          row,
+          // A prospective event has no saved ID. Its draft reference is
+          // stable from read-only preflight through the owner's decision.
+          row:
+            prospective && 'pastRace' in race && race.pastRace
+              ? { ...row, raceId: race.pastRace.draftRef }
+              : row,
           // Bind a remote action to the verified connection without exporting its identity.
           garminRevision:
             candidates.some((c) => c.garminGps?.availability === 'ready') || row.canEnrich

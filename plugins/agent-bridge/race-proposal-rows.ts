@@ -84,7 +84,7 @@ export function raceRows(sql: ISql, where: Fragment, limit?: number) {
        else p.status end as status,
      p.result->'created' as "createdRaces",p.result->'appliedTargets' as "appliedTargets",
      p.context->'scope' as scope,p.context#>>'{splitEvidence,sourceRaceId}' as "sourceRaceId",p.commands,
-     (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+     coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'entity', c->>'entity',
         'priorPlan', case when c->>'entity'='racePlan' and c#>>'{before,id}' is not null then
           jsonb_build_object('id', c#>>'{before,id}',
@@ -95,7 +95,7 @@ export function raceRows(sql: ISql, where: Fragment, limit?: number) {
         'draftRef', c#>>'{after,pastRace,draftRef}',
         'manual', (c#>>'{after,provider}'='manual' or c#>>'{before,provider}'='manual'),
         'date', coalesce(c#>>'{after,raceDate}', c#>>'{after,date}', c#>>'{before,date}')
-     ))) from jsonb_array_elements(p.changes) c) as changes
+     ))) from jsonb_array_elements(p.changes) c),'[]'::jsonb) as changes
    from host.proposals p where ${where}
    order by p.created_at desc,p.id desc ${limit ? sql`limit ${limit}` : sql``}`;
 }

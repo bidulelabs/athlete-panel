@@ -32,10 +32,13 @@ export function simulation(
   access: GrantScope,
   rows: RaceImportRow[],
   frozenAt: string,
-  owner = false,
-  original?: string,
+  submission?: { id: string; original?: string },
 ) {
-  return { grantId, access, seed: digest(canonical({ grantId, rows })), frozenAt, owner, original };
+  // Undo reserves the old record IDs. Scope every new submission to its
+  // server-issued proposal ID, including preview, apply and any replay.
+  const seed = digest(canonical({ grantId, rows, proposalId: submission?.id }));
+  const original = submission?.original;
+  return { grantId, access, seed, frozenAt, owner: original !== undefined, original };
 }
 export function importCapabilities(access: GrantScope) {
   const h = historicalScope(access);

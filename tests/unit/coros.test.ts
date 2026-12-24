@@ -353,8 +353,7 @@ Steps: 8,000 | Calories: 900 kcal
 
 describe('COROS FIT import', () => {
   type Message = Parameters<Encoder['onMesg']>[1];
-  function fit(sessions: object[], offsetSeconds = 3600) {
-    const start = new Date('2026-03-10T08:00:00Z');
+  function fit(sessions: object[], offsetSeconds = 3600, start = new Date('2026-03-10T08:00:00Z')) {
     const encoder = new Encoder();
     encoder.onMesg(Profile.MesgNum.FILE_ID, { type: 'activity', timeCreated: start } as Message);
     for (const session of sessions)
@@ -401,6 +400,27 @@ describe('COROS FIT import', () => {
     expect(() =>
       activitySchema.parse({ ...activity, id: crypto.randomUUID(), revision: 1 }),
     ).not.toThrow();
+  });
+
+  it.each([15, -15, 400])(
+    'dates the activity in the athlete time zone when the watch clock is %i hours off',
+    (hours) => {
+      const late = new Date('2026-03-10T23:30:00Z');
+      const file = fit([{ sport: 'running' }], hours * 3600, late);
+      expect(parseFitActivity(file, 'Europe/Zurich', '123')).toMatchObject({
+        startedAt: '2026-03-10T23:30:00.000Z',
+        localDate: '2026-03-11',
+        dateSource: 'inferred',
+      });
+    },
+  );
+
+  it('keeps the largest offset a time zone can have', () => {
+    const file = fit([{ sport: 'running' }], 14 * 3600);
+    expect(parseFitActivity(file, 'Europe/Zurich', '123')).toMatchObject({
+      startedAt: '2026-03-10T22:00:00+14:00',
+      dateSource: 'provider',
+    });
   });
 
   it('rejects damaged files', () => {

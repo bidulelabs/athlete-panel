@@ -66,6 +66,7 @@ import {
   estimateFromPlan,
   planForRevision,
 } from './estimate';
+import { unsavedEditsSentence } from './forecast-lines';
 import { useCyclingPacing } from './use-cycling-pacing';
 import { SectionList } from './section-list';
 import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
@@ -1111,13 +1112,11 @@ function RaceDetails({
   const switchingDisabled = undoing.busy || preparation.busy || course.busy || pacing.busy;
   const chooseRace = async (chosenRaceId: string, season = false) => {
     if (switchingDisabled || chosenRaceId === selected?.id) return;
-    const edits = [
+    const edits = unsavedEditsSentence([
       course.dirty && 'course changes',
       preparation.dirty && 'preparation',
       pacing.dirty && 'pacing entries',
-    ]
-      .filter(Boolean)
-      .join(', ');
+    ]);
     if (
       edits &&
       !(await confirm(`Discard unsaved ${edits} for ${selected?.title}?`, 'Discard changes'))

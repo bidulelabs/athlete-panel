@@ -114,6 +114,8 @@ export function assistantAccess({
         raceIds: 'all',
         raceResults: { read: true, structured: true, propose: true },
         raceLessons: { propose: true },
+        raceAnalysis: { read: true },
+        raceSensors: { read: true },
       }
     : null,
   planning,
@@ -149,6 +151,11 @@ export function assistantAccess({
           importRoutes: r.raceLinks && r.recordedRoutes,
         }
       : undefined;
+  if (raceHistory && !categories.includes('activities')) {
+    raceHistory = { ...raceHistory };
+    delete raceHistory.raceAnalysis;
+    delete raceHistory.raceSensors;
+  }
   const range =
     injuries ??
     (history && start && start <= today
@@ -266,7 +273,9 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.raceResults?.read &&
         raceHistory.raceResults.structured &&
         raceHistory.raceResults.propose &&
-        raceHistory.raceLessons?.propose;
+        raceHistory.raceLessons?.propose &&
+        raceHistory.raceAnalysis?.read &&
+        raceHistory.raceSensors?.read;
   return fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&

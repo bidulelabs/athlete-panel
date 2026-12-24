@@ -11,6 +11,7 @@ import { fixedSectionLimits, terrainSectionLimits } from './terrain-sections';
 
 export { earthRadiusMeters, groundDistance };
 
+export const minimumTrackMeters = 100;
 const slowestMovingMetersPerSecond = 0.3;
 const slowestClimbingMetersPerSecond = 0.05;
 const shortestWindowSeconds = 60;
@@ -86,7 +87,7 @@ export function analyzeTrack(track: ParsedTrack): TrackAnalysis {
     });
   });
   assert(
-    distance >= 100,
+    distance >= minimumTrackMeters,
     'short_track',
     'The track is shorter than 100 m. Choose the complete course or effort.',
   );

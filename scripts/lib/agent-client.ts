@@ -286,6 +286,10 @@ async function connect(
         console.log(
           'Use race-overview <race-id> for shared facts and next actions. Omitted fields are not evidence of missing data.',
         );
+      if (historicalScope(status.grant)?.raceHistory?.raceAnalysis)
+        console.log(
+          'Use race-recording <race-id> to check timing, gaps and available series. Hidden sensors are unknown.',
+        );
       if (historicalScope(status.grant)?.raceHistory)
         console.log(
           'Use race-history with a raceHistoryQuery JSON file for filtered results, totals and a link for the owner.',
@@ -368,6 +372,7 @@ function printHelp() {
       `${command} context --out <file>`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
+      `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
@@ -477,7 +482,7 @@ export async function runAgentCli(args: string[]) {
   if (
     (action === 'history'
       ? positionals.length > 2
-      : action === 'race-overview'
+      : action === 'race-overview' || action === 'race-recording'
         ? positionals.length !== 2
         : positionals.length !== 1) ||
     ![
@@ -488,6 +493,7 @@ export async function runAgentCli(args: string[]) {
       'file-download',
       'race-history',
       'race-overview',
+      'race-recording',
       'race-matches',
       'propose',
       'history',
@@ -581,7 +587,7 @@ export async function runAgentCli(args: string[]) {
   if (action === 'propose' && !values.file)
     throw new Error(`Use ${command} propose --file <proposal.json>.`);
   const payload =
-    action === 'race-overview'
+    action === 'race-overview' || action === 'race-recording'
       ? { raceId: z.uuid().parse(positionals[1]) }
       : action === 'race-history' || action === 'file-library'
         ? values.file

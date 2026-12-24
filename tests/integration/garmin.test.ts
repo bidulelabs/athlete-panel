@@ -227,6 +227,28 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     ).rejects.toMatchObject({ code: 'disconnected' });
   });
 
+  it('logs the type of an unexpected import failure, not its message', async () => {
+    await bootstrap();
+    // A recovery task that does not parse fails outside the known Garmin errors.
+    await connection()`update host.jobs set payload=payload || '{"recovery":{}}'::jsonb where plugin_id='garmin'`;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { saved } = await takeStep();
+      expect(saved.status).toBe('failed');
+      expect(log.mock.calls.map(([line]) => JSON.parse(line))).toEqual([
+        {
+          level: 'error',
+          event: 'garmin_import_failed',
+          job: saved.id,
+          kind: saved.kind,
+          type: 'ZodError',
+        },
+      ]);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   async function takeStep(): Promise<{ job: Job; saved: Record<string, any> }> {
     await connection()`update host.jobs set next_run_at=now() where status='queued'`;
     let job = await claimJob(randomUUID());

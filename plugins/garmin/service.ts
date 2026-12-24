@@ -14,7 +14,7 @@ import {
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { encrypt, decrypt, canonical, digest } from '../../packages/host/src/crypto';
 import { idempotent } from '../../packages/host/src/idempotency';
-import { AppError, RateLimitError, assert } from '../../packages/host/src/errors';
+import { AppError, RateLimitError, assert, errorDiagnostics } from '../../packages/host/src/errors';
 import { enqueue, MAX_JOB_ATTEMPTS, retryDelay, type Job } from '../../packages/host/src/jobs';
 import {
   loadWorkspace,
@@ -722,6 +722,16 @@ export async function runGarminJob(job: Job) {
     });
   } catch (error) {
     const known = error instanceof GarminError ? error : null;
+    if (!known)
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          event: 'garmin_import_failed',
+          job: job.id,
+          kind: job.kind,
+          ...errorDiagnostics(error),
+        }),
+      );
     const message =
       known?.message ??
       'Import failed validation or persistence. The current window was not committed.';

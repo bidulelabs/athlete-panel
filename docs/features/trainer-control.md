@@ -133,6 +133,7 @@ Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plug
 | Finish a ride whose trainer reported watts | The ride's watts are saved beside it as a power recording with its mean-maximal table, and count towards the rides [cycling race pacing](cycling-race-pacing.md) needs |
 | Finish a ride with one watt reading or none | No power recording is stored, because a single reading says nothing about what the rider can hold |
 | Finish a ride in a tab opened before this version | The ride still saves, with its metrics and heart series and without a power recording |
+| An importer retracts an activity that carries a power recording | The recording goes with it, stream and derived table together, so no plan is fitted on a ride that no longer exists |
 | A trainer reports one watt reading far above the accepted range | That second is a gap in the stored recording, the average power ignores it, and the ride saves normally, with its heart series and summary intact |
 | A ride saved by the previous version is retried from the offline queue after an upgrade | The stored result is returned and the ride leaves the queue, rather than a conflict that would strand it |
 

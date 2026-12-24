@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import type { CorosStatus, IgpsportStatus, WorkspaceEnvelope } from '@athlete-panel/contracts';
 import { signIn } from './race-helpers';
 
+// A confirmed change can also start a background refresh of the offline calendar.
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'wait' }));
+
 // Keep the real workspace, contribution slots and forms. Model the saved connections
 // without enabling a plugin in the shared fixture or contacting a provider.
 async function connectedSource(page: Page, id: 'coros' | 'igpsport', connected: () => boolean) {
@@ -167,7 +170,10 @@ for (const id of ['coros', 'igpsport'] as const) {
     expect(changes).toEqual([]);
     await disconnect.click();
     await prompt.getByRole('button', { name: 'Disconnect', exact: true }).click();
-    await expect(disconnect).toHaveCount(0);
+    // The confirmation can temporarily hide the original button from the accessibility tree.
+    // Wait for the provider's new form, which only mounts after the workspace refresh.
+    const name = id === 'coros' ? 'Connect COROS' : 'Connect iGPSPORT';
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
     expect(changes).toEqual(['disconnect']);
   });
 }

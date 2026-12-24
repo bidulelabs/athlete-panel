@@ -93,7 +93,13 @@ it.each(providers)(
     await request(id);
     expect((await state(id)).managed!.operationId).toBe(op);
     await Promise.all([advanceActivation(role), advanceActivation(role)]);
-    await advanceActivation(role);
+    // Both managers may read the queued request, or the second may pick up
+    // the migration after the first commits. Stop before granting access.
+    if ((await state(id)).managed?.phase === 'migrating') await advanceActivation(role);
+    expect(await state(id)).toMatchObject({
+      enabled: false,
+      managed: { phase: 'permissions', operationId: op },
+    });
     expect(await readRuntimePluginEnabled(id)).toBe(false);
     expect(await schemas()).toEqual([id.replace('-', '_')]);
     await closeDatabase();

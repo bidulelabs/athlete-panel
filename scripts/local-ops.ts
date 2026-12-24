@@ -12,11 +12,14 @@ import { requireFreePort, runCommand } from './lib/local-process';
 import { localDatabase } from './lib/local-database';
 import { createBackup } from './backup';
 import { verifyBackup } from './restore';
+import { activePluginRemovals } from './lib/plugin-upgrade';
+import { installedPlugin } from '../packages/plugin-sdk/src';
+import { registry } from '../instance/registry.metadata';
 import { closeDatabase } from '../packages/host/src/db';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const usage =
-  'pnpm local:ops maintenance on|off | backup --key-file PATH --destination DIR | migrate --backup ARCHIVE --key-file PATH';
+  'pnpm local:ops maintenance on|off | backup --key-file PATH --destination DIR | migrate --backup ARCHIVE --key-file PATH [--accept-plugin-removals]';
 let unlock: (() => Promise<void>) | undefined;
 try {
   const [command, ...args] = process.argv.slice(2);
@@ -24,6 +27,8 @@ try {
     console.log(usage);
   } else {
     if (!['maintenance', 'backup', 'migrate'].includes(command)) throw new LocalError(usage);
+    const acceptRemovals = command === 'migrate' && args.at(-1) === '--accept-plugin-removals';
+    if (acceptRemovals) args.pop();
     const options: Record<string, string> = {};
     if (command === 'maintenance') {
       if (args.length !== 1 || !['on', 'off'].includes(args[0])) throw new LocalError(usage);
@@ -84,6 +89,11 @@ try {
           if (maintenance?.value !== true)
             throw new LocalError(
               'Enable maintenance in the installed checkout and create its backup before upgrading.',
+            );
+          const removed = await activePluginRemovals(sql, registry.map(installedPlugin));
+          if (removed.length && !acceptRemovals)
+            throw new LocalError(
+              `The candidate removes or disables active plugins (${removed.join(', ')}). Preserve their code or review the change and append --accept-plugin-removals. No migration started.`,
             );
           const current =
             await sql`select plugin_id,name,checksum from host.migrations order by plugin_id,name`;

@@ -1,7 +1,7 @@
 /** Composition only: every query and date/projection rule belongs to its owning plugin. */
 import type { HistoryScope, HistorySelection } from '../packages/contracts/src';
 import type { Transaction } from '../packages/host/src/db';
-import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
+import { readRuntimePluginEnabled } from '../packages/host/src/plugins';
 import {
   readRecordsHistory,
   recordsHistoryVersion,
@@ -41,7 +41,7 @@ export async function historicalAvailability(
     return recordsHistoryAvailability(tx, q);
   if (q.category === 'injuries') return athleteHistoryAvailability(tx, q);
   if (q.category === 'coverage')
-    return isDeployedPluginEnabled('garmin')
+    return (await readRuntimePluginEnabled('garmin', tx))
       ? garminHistoryAvailability(tx, q, coverageStreams(scope))
       : { category: 'coverage' as const, count: 0, from: null, to: null };
   return trainingHistoryAvailability(tx, q);
@@ -50,7 +50,7 @@ export async function historyVersions(tx: Transaction, scope: HistoryScope) {
   const versions: Record<string, string> = {};
   if (scope.categories.some((c) => c === 'activities' || c === 'health')) {
     versions.records = await recordsHistoryVersion(tx);
-    versions.coverage = isDeployedPluginEnabled('garmin')
+    versions.coverage = (await readRuntimePluginEnabled('garmin', tx))
       ? await garminHistoryVersion(tx)
       : 'disabled';
   }
@@ -65,7 +65,7 @@ export async function historicalRecords(tx: Transaction, q: HistorySelection, sc
   if (q.category === 'activities' || q.category === 'health') return readRecordsHistory(tx, q);
   if (q.category === 'injuries') return readAthleteHistory(tx, q);
   if (q.category === 'coverage') {
-    if (!isDeployedPluginEnabled('garmin')) return [];
+    if (!(await readRuntimePluginEnabled('garmin', tx))) return [];
     return readHistoryCoverage(tx, q, coverageStreams(scope));
   }
   return readTrainingHistory(tx, q);

@@ -32,6 +32,8 @@ def scenario(image, candidate, ingress, reports):
     test = {'port': port, 'platform': 'linux/amd64'}
     fixture = Hosted(stage / 'fixture-controller', test=test)
     roles = {'web': 'dashboard', 'worker': 'jobs', 'db': 'postgres', 'backup': 'archives', 'admin': 'admin', 'recovery': 'recovery', 'caddy': 'gateway'}
+    roles['manager'] = 'integrations' if ingress == 'external' else 'manager'
+    serving = ['web', 'worker', 'manager']
     config_path = stage / 'manual.json'; env_path = stage / 'app.env'; backup = stage / 'backup'; backup.mkdir(mode=0o700)
     key = stage / 'backup-key'; key.write_text(base64.b64encode(secrets.token_bytes(32)).decode()); key.chmod(0o600)
     marker = str(uuid.uuid4())
@@ -57,7 +59,7 @@ def scenario(image, candidate, ingress, reports):
         caddyfile.write_text('localhost {\n tls internal\n reverse_proxy dashboard:3000 {\n header_up X-Athlete-Panel-Client-IP {remote_host}\n }\n}\n')
         for name, service in config['services'].items():
             service.pop('build', None)
-            if name in {'web', 'worker', 'backup', 'admin', 'recovery'}:
+            if name in [*serving, 'backup', 'admin', 'recovery']:
                 service.update(image=selected, platform='linux/amd64', pull_policy='never')
                 service['environment']['DATABASE_URL'] = service['environment']['DATABASE_URL'].replace('@db:', '@postgres:')
             if service.get('depends_on'): service['depends_on'] = {roles[name]: value for name, value in service['depends_on'].items()}
@@ -92,7 +94,7 @@ def scenario(image, candidate, ingress, reports):
         fixture.console({}, 'admin', 'scripts/migrate.ts')
         password = 'Synthetic-adoption-' + secrets.token_hex(12)
         fixture.console({}, 'admin', 'scripts/owner.ts', 'bootstrap', '--password-stdin', data=password + '\n')
-        fixture.compose({}, ['up', '-d', '--wait', '--no-deps', 'web', 'worker', 'backup'])
+        fixture.compose({}, ['up', '-d', '--wait', '--no-deps', *serving, 'backup'])
         fixture.compose({}, ['up', '-d', '--no-deps', 'caddy'])
         fixture.running_health({'image': selected}, timestamp())
         browser = helpers.Browser(fixture); browser.request('/api/auth/login', {'password': password})
@@ -152,13 +154,14 @@ def scenario(image, candidate, ingress, reports):
             except RuntimeError: pass
             else: raise AssertionError('Expected missing-backup interruption')
         assert 'reopen-application' in instance.pending['completed']
-        serving_ids = instance.compose(instance.pending['candidate'], ['ps', '-q', 'web', 'worker']).stdout
+        serving_ids = instance.compose(instance.pending['candidate'], ['ps', '-q', *serving]).stdout.split()
+        assert len(serving_ids) == len(serving)
         instance = Hosted(state, test=test); instance.lock_root = stage
         with instance.lock(): instance.resume()
         assert instance.backup_mode() == backup_mode
         assert instance.backup_status(instance.record['active'])['lastBackup']['storage'] == ('local' if backup_mode == 'local' else 'isolated-test')
         with instance.lock(): instance.restore_test()
-        assert instance.compose(instance.record['active'], ['ps', '-q', 'web', 'worker']).stdout == serving_ids
+        assert set(instance.compose(instance.record['active'], ['ps', '-q', *serving]).stdout.split()) == set(serving_ids)
         browser = helpers.Browser(instance); browser.request('/api/auth/login', {'password': password})
         assert persisted() == before_record
         assert instance.compose(instance.record['active'], ['exec', '-T', 'db', 'psql', '-U', 'fixture_admin', '-d', 'adoption_test', '-Atc', 'select count(*) from athlete.adoption_rehearsal']).stdout.strip() == '1'

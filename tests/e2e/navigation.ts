@@ -31,6 +31,7 @@ export async function navigate(page: Page, name: string, keyboard = false) {
       await open(directory.getByRole('link', { name: /^Activity sources/ }));
       const source = name === 'Garmin import' ? 'Garmin' : name;
       await open(page.getByRole('button', { name: `Manage ${source}`, exact: true }));
+      await open(page.getByRole('button', { name: `Open ${source}`, exact: true }));
     }
   } else if (
     name === 'Activities' ||

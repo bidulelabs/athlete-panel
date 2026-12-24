@@ -9,6 +9,7 @@ import {
   ErrorMessage,
   PageHeader,
   useAction,
+  useConfirm,
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { RefreshCw } from 'lucide-react';
@@ -81,6 +82,7 @@ function ImportSummary({ status, zone }: { status: IgpsportStatus; zone?: string
 }
 
 export default function IgpsportPage({ data, request, refresh }: PluginPageProps) {
+  const confirm = useConfirm();
   const [status, setStatus] = useState<IgpsportStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -172,14 +174,21 @@ export default function IgpsportPage({ data, request, refresh }: PluginPageProps
                 <Button
                   variant="outline"
                   disabled={action.busy}
-                  onClick={() =>
-                    action.run(async () => {
+                  onClick={async () => {
+                    if (
+                      !(await confirm(
+                        'Remove the saved iGPSPORT password and stop automatic sync? Your imported rides and routes stay in your history.',
+                        'Disconnect',
+                      ))
+                    )
+                      return;
+                    await action.run(async () => {
                       accept(await request('igpsport', 'disconnect', {}));
                       setNotice(
                         'Disconnected. The stored credential is gone; imported rides stay in your history.',
                       );
-                    })
-                  }
+                    });
+                  }}
                 >
                   Disconnect
                 </Button>

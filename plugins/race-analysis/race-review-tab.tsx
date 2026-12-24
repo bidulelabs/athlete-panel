@@ -65,10 +65,12 @@ function useRaceDayRead(raceDate: string, matchedId: string | null) {
       });
       if (!response.ok) throw new Error('The activities could not be loaded.');
       const envelope = workspaceEnvelopeSchema.parse(await response.json());
-      const importCheck = await garminImportFailedOn(raceDate).then(
-        (importFailed) => ({ importFailed, importCheckFailed: false }),
-        () => ({ importFailed: false, importCheckFailed: true }),
-      );
+      const importCheck = envelope.plugins.some((p) => p.id === 'garmin' && p.enabled)
+        ? await garminImportFailedOn(raceDate).then(
+            (importFailed) => ({ importFailed, importCheckFailed: false }),
+            () => ({ importFailed: false, importCheckFailed: true }),
+          )
+        : { importFailed: false, importCheckFailed: false };
       if (sequence.current !== request) return;
       setState({
         activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),

@@ -541,7 +541,7 @@ export async function supervise(
           });
           child.once('exit', () => {
             resolveStop(
-              `${service.name} stopped unexpectedly. Both application processes have been stopped; review the output above.`,
+              `${service.name} stopped unexpectedly. Application processes have been stopped. Review the output above.`,
             );
             resolve();
           });

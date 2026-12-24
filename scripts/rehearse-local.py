@@ -202,6 +202,15 @@ def main():
         request('/api/auth/logout', {}, browser_origin=localhost_origin)
         request('/api/auth/login', {'password': password}, expected=403, browser_origin='http://untrusted.invalid')
         request('/api/auth/login', {'password': password})
+        providers = "select distinct plugin_id from host.migrations where plugin_id in ('garmin','apple-health','coros','igpsport')"
+        if sql(providers): raise RuntimeError('Fresh setup ran optional provider migrations.')
+        request('/api/plugins/host/plugins', {'id': 'igpsport', 'enabled': True})
+        activation = "select enabled and phase='idle' from host.plugin_activation where id='igpsport'"
+        deadline = time.monotonic() + 20
+        while sql(activation) != 't':
+            if time.monotonic() > deadline: raise RuntimeError('Local manager did not activate iGPSPORT.')
+            time.sleep(.5)
+        if sql(providers) != 'igpsport': raise RuntimeError('Local manager ran the wrong provider migrations.')
         workout = str(uuid.uuid4())
         request('/api/plugins/training/mutate', {'idempotencyKey': str(uuid.uuid4()), 'commands': [{'action': 'workout.create', 'values': {'id': workout, 'title': 'Synthetic setup ride', 'sport': 'cycling', 'schedule': {'kind': 'independent', 'date': '2026-10-25'}, 'durationSeconds': 1800}}]})
         if not sql("select value from host.settings where key='worker'"): raise RuntimeError('Worker did not start.')
@@ -239,6 +248,9 @@ def main():
         run(['pnpm', 'local:ops', 'migrate', '--backup', str(archive), '--key-file', str(backup_key)])
         if sql("select value from host.settings where key='maintenance'") != 'true': raise RuntimeError('Upgrade reopened writes automatically.')
         if sql("select to_regclass('athlete.local_upgrade_probe')") != 'athlete.local_upgrade_probe': raise RuntimeError('Local forward migration did not apply.')
+        if sql(activation) != 't' or sql(providers) != 'igpsport':
+            raise RuntimeError('Local restart or upgrade changed managed integrations.')
+        print('Verified local manager activation of iGPSPORT alone and retention across restart and upgrade.', flush=True)
         run(['pnpm', 'local:ops', 'maintenance', 'off'])
         print('Verified local maintenance, encrypted backup authentication and explicit forward upgrade; writes remain closed until requested.', flush=True)
 

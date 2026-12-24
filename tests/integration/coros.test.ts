@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
@@ -7,6 +8,7 @@ import { workoutSchema } from '@athlete-panel/contracts';
 import { encrypt } from '../../packages/host/src/crypto';
 import type { Job } from '../../packages/host/src/jobs';
 import { loadProfile, loadWorkspace } from '../../instance/services';
+import { todayInTimeZone } from '../../plugins/training/dates';
 import { applyOwnerCommands, undoChange } from '../../plugins/training/public/server';
 import { applyProfile } from '../../plugins/coros/profile-sync';
 import { normalizeActivity, type ImportedActivity } from '../../plugins/coros/normalize';
@@ -32,27 +34,21 @@ import {
 } from '../../plugins/coros/workout-sync';
 import { passwordDigest } from '../../plugins/coros/transport';
 
-// COROS ships disabled: these tests run the instance of an owner who enabled it.
-vi.mock('../../instance/registry.metadata', async (load) => {
-  const metadata = await load<typeof import('../../instance/registry.metadata')>();
-  const registry = metadata.registry.map((entry) =>
-    entry.manifest.id === 'coros' ? { ...entry, enabled: true } : entry,
-  );
-  return { ...metadata, registry };
-});
-
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  await seedProviders('coros');
 });
 beforeEach(async () => {
-  await connection()`truncate host.settings,host.jobs,athlete.records,training.records,activity_records.records`;
+  await connection()`delete from host.settings where key like 'coros%'`;
+  await connection()`truncate host.jobs,athlete.records,training.records,activity_records.records`;
 });
 // Other files share this database, where a leftover connection reads as a chosen source.
 afterAll(async () => {
-  await connection()`truncate host.settings,host.jobs`;
+  await connection()`delete from host.settings where key like 'coros%'`;
+  await connection()`truncate host.jobs`;
   await closeDatabase();
 });
 
@@ -1139,7 +1135,8 @@ describe('COROS with the MCP alone', () => {
     await storeWorkouts({ a: tracked('mcp') });
     await configure(account);
     expect(await storedWorkouts()).toEqual(['a']);
-    await connection()`truncate host.settings,host.jobs`;
+    await connection()`delete from host.settings where key like 'coros%'`;
+    await connection()`truncate host.jobs`;
     await storeWorkouts({ a: tracked('mcp') });
     await configure(account);
     expect(await storedWorkouts()).toBeNull();
@@ -1170,7 +1167,8 @@ describe('COROS heart rate copied into the profile', () => {
       applyOwnerCommands(tx, [{ action: 'profile.set', expectedRevision, values }]),
     );
   const savedProfile = () => transaction((tx) => loadProfile(tx));
-  const estimate = () => ({ source: 'device_estimate', date: day(0) });
+  // The profile's time zone, Europe/Paris by default, can already be on the next UTC day.
+  const estimate = () => ({ source: 'device_estimate', date: todayInTimeZone('Europe/Paris') });
 
   beforeEach(async () => {
     await connection()`truncate host.changes cascade`;

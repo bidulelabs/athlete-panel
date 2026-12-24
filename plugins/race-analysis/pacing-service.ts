@@ -284,7 +284,7 @@ const secondsOfClock = (time: string) => {
 /**
  * Store a forecast the browser read. The server makes no outbound request: it keeps what
  * the browser brought, with its provider and the time it was read.
- * [ADR 064](../../docs/decisions/064-race-weather-forecast.md)
+ * [ADR 065](../../docs/decisions/065-race-weather-forecast.md)
  */
 export async function saveRaceWeather(body: unknown) {
   const input = raceWeatherSaveSchema.parse(body);

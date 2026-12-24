@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,6 +13,8 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { GET } from '../../apps/web/app/api/agent/[operation]/route';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
+import { setPluginActivation } from '../../packages/host/src/plugins';
+import { advanceActivation } from '../../packages/host/src/plugin-manager';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import {
   saveActivityRoute,
@@ -154,6 +157,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = isolatedDatabaseUrl();
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  await seedProviders('garmin');
 });
 afterAll(closeDatabase);
 beforeEach(async () => {
@@ -1087,6 +1091,32 @@ describe('race recording measurements', () => {
     expect((await match()).canEnrich).toBeUndefined();
     expect((await transaction((tx) => readActivityRoute(tx, id)))?.gpx).toBe(saved);
     expect(provider).not.toHaveBeenCalled();
+  });
+
+  it('keeps saved tracks usable but blocks downloads and stale enrichment after Garmin is disabled', async () => {
+    const row = await match();
+    const id = row.candidates[0]!.id;
+    await transaction((tx) => saveActivityRoute(tx, id, recordingGpx(recordedFit())));
+    await saveMatches({ ...key(), commands: [choice(row, 'provider')] });
+    const before = await match();
+    expect(before.canEnrich).toBe(true);
+    try {
+      await setPluginActivation({ id: 'garmin', enabled: false });
+      await advanceActivation('athlete_panel_app', process.cwd(), 'garmin');
+      const disabled = await match();
+      expect(disabled.canEnrich).toBeUndefined();
+      expect(
+        disabled.candidates.filter((c) => c.provider === 'garmin' && c.routeAvailable),
+      ).toMatchObject([{ id }]);
+      await expect(
+        saveMatches({ ...key(), commands: [{ ...choice(before), route: 'enrich' }] }),
+      ).rejects.toMatchObject({ code: 'stale_context' });
+      await saveMatches({ ...key(), commands: [choice(disabled, 'provider')] });
+      expect((await match()).route).toBe('garmin');
+      expect(provider).not.toHaveBeenCalled();
+    } finally {
+      await seedProviders('garmin');
+    }
   });
 
   it('checks enrichment against the exact saved and uncached tracks across a race batch', async () => {

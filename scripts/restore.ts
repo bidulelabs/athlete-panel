@@ -182,6 +182,18 @@ export async function verifyBackup(
       if (archivedDigest !== metadata.release.sourceDigest)
         throw new Error('Archived source differs from its recorded image.');
     }
+    for (const entry of metadata.migrationPlan ?? []) {
+      if (
+        !/^(?:packages\/host|(?:personal-)?plugins\/[a-z0-9-]+)\/[a-zA-Z0-9_./-]+$/.test(
+          entry.file,
+        ) ||
+        entry.file.split('/').includes('..')
+      )
+        throw new Error('Invalid bundled migration path.');
+      const source = await readFile(join(extracted, 'source', entry.file));
+      if (createHash('sha256').update(source).digest('hex') !== entry.checksum)
+        throw new Error('Archived release migration mismatch.');
+    }
     for (const migration of metadata.migrations) {
       if (
         typeof migration.name !== 'string' ||
@@ -289,9 +301,14 @@ export async function restoreBackup(options: RestoreOptions): Promise<BackupMeta
         throw new Error(
           'Restored migration journal differs from the archive metadata. Keep the instance offline.',
         );
+      if (verified.metadata.schemaSignature) {
+        const [signature] = await tx`select value from host.settings where key='schemaSignature'`;
+        if (signature?.value !== verified.metadata.schemaSignature)
+          throw new Error('Restored release differs from the archive.');
+      }
       await tx`insert into host.settings(key,value) values('maintenance','true'::jsonb) on conflict(key) do update set value='true'::jsonb`;
       await tx`delete from host.sessions`;
-      await tx`delete from host.settings where key in ('worker','lastBackup','backupAttempt','backupSchedule','backupNotification')`;
+      await tx`delete from host.settings where key in ('worker','pluginManager','lastBackup','backupAttempt','backupSchedule','backupNotification')`;
       await tx`update host.grants set revoked=true`;
       await tx`update host.jobs set status='queued',lease_owner=null,lease_until=null where status='running'`;
     });

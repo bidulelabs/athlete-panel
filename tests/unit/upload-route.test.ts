@@ -8,7 +8,15 @@ vi.mock('../../packages/host/src/auth', () => ({
   requireSession: vi.fn(),
   SESSION_COOKIE: 'session',
 }));
-vi.mock('../../packages/host/src/plugins', () => ({ isDeployedPluginEnabled: enabled }));
+vi.mock('../../packages/host/src/plugins', async () => {
+  const { AppError } = await import('../../packages/host/src/errors');
+  return {
+    withServerPlugin: (id: string, run: () => Promise<unknown>) => {
+      if (!enabled(id)) throw new AppError('plugin_disabled', 'This plugin is not enabled.', 404);
+      return run();
+    },
+  };
+});
 vi.mock('../../instance/registry.server', () => ({
   servers: { 'race-analysis': { operations: {}, uploads: { track: { maxBytes: 32, handle } } } },
 }));

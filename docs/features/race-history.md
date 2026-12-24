@@ -17,10 +17,30 @@ A season starts on January 1 in the profile timezone. Race history opens on this
 - Selecting a race opens [Overview](race-overview.md). Opening the race or Review stores the filters, page, position and focus for return. One next action leads each row. Pending results and recording proposals open the exact owner review. Without Agent workspace the other actions still work. **More actions** offers activity, analysis, calendar, review and edition tools in context. **Manage GPS track** loads local matching evidence and selects only the current compatible recording. Review availability, paused connections, cooldowns or unknown GPS before making a decision. A new search can recover an unavailable candidate. Only owner confirmation can save a link or initiate a download. Editing a series uses revision-checked Training event updates and supports undo.
 - The matching picker lists the most recent races first. After a sport edit or **Reload saved data**, the open recording refreshes from the race date, including its linked workout. **Edit sport** waits for that refresh before another edit can start.
 
+### Add past race
+
+Open **Add past race** here or on a past run or hike in Activities. Enter a date before today in the athlete’s timezone, a title and road or trail. Use Calendar for today or later. A recording helps identify a race and never establishes a finish. Provide the nominal distance independently of the watch. Unknown distance and ascent stay blank. A measured zero ascent is valid. The activity shortcut keeps the recording ID while allowing corrections to race details.
+
+**Paste a list** accepts 1–25 physical lines separated into fields by tabs or commas. The header is optional. Quote a title containing commas and double any embedded quote. Use decimal kilometres, whole metres of ascent, an HTTP(S) source without credentials, an edition identifier, a course variant and yes or no for a multi-stage total. Each field after type is optional. Source URLs are inert text.
+
+```csv
+date,title,type,km,ascent,url,edition,variant,stageTotal
+2024-06-08,"River Trail, South",trail,21.1,900,https://example.test/results,RT24,Long,no
+2024-08-25,Harbour Run,road
+```
+
+Preview retains the original input alongside invalid rows. Correct or skip individual rows. Check the source date, local start, sport, elapsed time, distance and ascent. A stable draft reference, linked recording, imported source recording or edition ID and provider can identify an existing race. A provider URL alone cannot. A normalized name, type, local date and compatible variant and distance support reuse. A same-day race with missing or competing course evidence requires an explicit identity decision. Differences exceeding the larger of 100 m and 2% of the shorter nominal distance indicate separate courses. Check renamed races, midnight starts, warm-ups, multiple recordings and different source dates. Resolve a combined stage total into individual rows before proceeding. A private conflict blocks the row without disclosing the protected race.
+
+Reuse opens the race in a separate tab. **Review creation** shows the change before confirmation. Saving rechecks the evidence under the Training write lock. Stale rows require a fresh preview. Retrying the same write returns its original receipt. Each approval adds one event and immutable source evidence. Independent approvals handle [recording links and tracks](race-matching.md) and [results](race-results.md). There is no new workout, registration, activity, route, result, training volume, plan or confirmed edition. Keep reviewing the list or open Calendar, History or Overview. Undo removes just that entry. A subsequent edit, review, link, course or plan blocks undo and leaves all data intact.
+
+The [assistant workflow](agent-training.md#past-race-creation) uses the same matching and fresh single-row confirmation. See the [upgrade instructions](../development.md#past-race-import-upgrade).
+
 ## Acceptance scenarios
 
 | Scenario | Expected behavior | Evidence |
 | --- | --- | --- |
+| Pasted list with an existing race, missing entries with and without a run, an invalid date and competing races | Correct or skip per row. Only the two chosen events appear. Retry keeps other rows editable | [Browser tests](../../tests/e2e/past-races.spec.ts) |
+| Concurrent create, later edit, protected data, revoked access, conflicting courses or a midnight start | Fresh evidence, explicit choice and dependent undo guards preserve separate entries and the source run | [Integration tests](../../tests/integration/past-races.test.ts), [matching tests](../../tests/unit/past-races.test.ts) |
 | Four runs of 20, 30, 40 and 50 minutes, two official results at 19 and 29 minutes, one track | Both CLI and owner report 2h 20m, 4/4 activities, 2/4 results, 1/4 GPS. The GPS link opens three entries | [Browser and standalone tests](../../tests/e2e/race-history.spec.ts) |
 | 25 matches, a course copy, a standalone upload or a duplicated run | Totals precede pagination. Each watch measurement counts once. Only actual GPS qualifies | [Coverage tests](../../tests/unit/race-history.test.ts) |
 | Pending result, rejection, approval and undo | No pending or rejected result increases coverage. Idempotent application increases it once and undo restores it | [Proposal tests](../../tests/integration/race-history.test.ts) |
@@ -51,5 +71,7 @@ The optional [owner inbox lookup](../../plugins/agent-bridge/workspace-lists.ts)
 The [agent read](../ai-agents.md#read-race-history) is local and read-only. Training selects eligible race data by kind, date and authorized IDs in one query. Events, reviews, links and measurements share one consistent snapshot. Agent Bridge checks live credentials and maintenance status before and after the snapshot. A read cannot grant matching, import, editing or application rights. The [decision](../decisions/055-race-history.md) records the original defaults and the [architecture](../architecture.md#race-course-analysis) describes ownership.
 
 ## Verification and release details
+
+The [past-race review](https://github.com/bidulelabs/athlete-panel/pull/507#visual-review) shows synthetic examples of importing races and resolving uncertain matches.
 
 Use the [coordinated upgrade](../development.md#race-history-upgrade). See the [verification record](../plans/race-history.md) for the synthetic checks.

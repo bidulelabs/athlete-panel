@@ -21,6 +21,7 @@ export const raceHistoryGrantSchema = z
     from: z.iso.date(),
     to: z.iso.date(),
     raceIds: z.union([z.literal('all'), ids]),
+    managePastRaces: z.object({ from: z.iso.date(), to: z.iso.date() }).strict().optional(),
     raceAnalysis: z
       .object({
         read: z.literal(true),
@@ -71,7 +72,16 @@ export const raceHistoryGrantSchema = z
     (v) => !v.raceLessons || !!v.raceResults?.propose,
     'Allow result proposals before lesson suggestions.',
   )
-  .refine((v) => v.from <= v.to, 'Choose an ordered race history period.');
+  .refine((v) => v.from <= v.to, 'Choose an ordered race history period.')
+  .refine(
+    (v) =>
+      !v.managePastRaces ||
+      (v.raceIds === 'all' &&
+        v.from <= v.managePastRaces.from &&
+        v.managePastRaces.from <= v.managePastRaces.to &&
+        v.managePastRaces.to <= v.to),
+    'Creation requires all races in the approved date range and a past period within it.',
+  );
 export const raceResultContextSchema = z
   .object({
     kind: z.literal('raceResult'),

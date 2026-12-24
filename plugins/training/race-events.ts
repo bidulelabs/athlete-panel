@@ -57,6 +57,30 @@ export async function racePreparationInPeriod(
   };
 }
 
+/** Server-only duplicate guard. No notes, plans, metrics or review content.
+ * Include earlier imports even outside the requested dates to catch reused stable identities.
+ * Race analysis must check the caller's scope before disclosing a match. */
+export async function raceImportIdentities(
+  tx: Transaction,
+  dates: string[],
+  activityIds: string[],
+) {
+  const rows = await tx<{ data: unknown; activity: string | null }[]>`
+    select e.data - 'notes' as data,
+      case when l.id is not null then l.data->>'activityId' else r.data->'activity'->>'id' end as activity
+    from training.records e
+    left join training.records l on l.kind='raceLink' and not l.deleted and l.data->>'eventId'=e.id
+    left join training.records r on r.kind='raceReview' and not r.deleted and r.data->>'eventId'=e.id
+    where e.kind='event' and not e.deleted and e.data->>'kind'='race'
+      and (e.data->>'date'=any(${dates}::text[]) or e.data ? 'pastRace'
+      or l.data->>'activityId'=any(${activityIds}::text[])
+      or r.data->'activity'->>'id'=any(${activityIds}::text[]))`;
+  return rows.map(({ data, activity }) => ({
+    event: eventSchema.parse(data),
+    activity: activity ?? undefined,
+  }));
+}
+
 /** Read only eligible event IDs and their associated records for history. */
 export async function raceHistoryFacts(
   tx: Transaction,

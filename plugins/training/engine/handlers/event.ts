@@ -1,3 +1,4 @@
+import { fail } from '../errors';
 import { eventSchema, type Command } from '@athlete-panel/contracts';
 import type { CommandContext } from '../context';
 import { deleteRehearsalsWithoutRaceOrSession } from './rehearsal';
@@ -20,6 +21,8 @@ export function handleEvent(
       const { priority, raceEdition, ...otherValues } = command.values;
       const event = get(state.events, command.id, command.expectedRevision);
       Object.assign(event, otherValues);
+      if (event.kind !== 'race' && event.pastRace)
+        fail('HISTORY_CONFLICT', 'An imported race must remain a race. Undo the import instead.');
       if (event.kind !== 'race' || raceEdition === null) delete event.raceEdition;
       else if (raceEdition) event.raceEdition = raceEdition;
       if (priority === null || (priority === undefined && event.kind !== 'race'))

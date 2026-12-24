@@ -139,6 +139,9 @@ export function ProposalDialog({
     return event ? event.title + ' · ' + event.date : id;
   };
   const raceResult = proposal.changes.find((c) => c.entity === 'raceReview');
+  const eventChange = proposal.changes.find((c) => c.entity === 'event');
+  const raceEvent = eventChange?.before ? null : eventChange?.after;
+  const past = raceEvent?.pastRace;
   const resultDiff = raceResult?.after && raceResultDiff(raceResult.before, raceResult.after);
   const lessonLabel = resultDiff?.lessonsOnly
     ? resultDiff.lessons.length === 1
@@ -449,6 +452,71 @@ export function ProposalDialog({
           </section>
         )}
         <section aria-label="Proposed edits">
+          {past && raceEvent && (
+            <section aria-label="Past race evidence" className="proposal-context">
+              <h3>New past race · {raceEvent.title}</h3>
+              <p>
+                Before · No race entry
+                <br />
+                After · {raceEvent.date} · {raceEvent.raceType} ·{' '}
+                {past.distanceMeters ? past.distanceMeters / 1000 + ' km' : 'Distance unknown'} ·{' '}
+                {past.ascentMeters != null ? past.ascentMeters + ' m ascent' : 'Ascent unknown'}{' '}
+                {past.variant}
+              </p>
+              {past.sourceDate && <p>Source date · {past.sourceDate}</p>}
+              {past.sourceUrl && (
+                <p style={{ overflowWrap: 'anywhere' }}>Source · {past.sourceUrl}</p>
+              )}
+              {past.editionId && <p>Edition · {past.editionId}</p>}
+              {review?.pastRaceEvidence?.reasons.map((r) => (
+                <p key={r}>{r}</p>
+              ))}
+              {review?.pastRaceEvidence?.recordings?.map((r) => (
+                <p key={r.id}>
+                  {r.id === past.activityId ? 'Source activity' : 'Possible recording'} · {r.title}{' '}
+                  · {r.localDate} · {r.start} · {r.sport} ·{' '}
+                  {r.ascentMeters == null ? 'Ascent unknown' : r.ascentMeters + ' m ascent'} ·{' '}
+                  {r.distanceMeters == null ? 'Distance unknown' : r.distanceMeters / 1000 + ' km'}{' '}
+                  · {r.durationSeconds == null ? 'Duration unknown' : r.durationSeconds + ' s'}
+                </p>
+              ))}
+              <p>
+                Creates only this event and its source details. No change to workouts, links, tracks
+                or results.
+              </p>
+              {pending && !proposal.demoSample && !decided && !expired && (
+                <details>
+                  <summary>Correct a field</summary>
+                  <p>
+                    Reject this proposal, then review the corrected entry as a new owner edit.
+                    Nothing is created until you confirm.
+                  </p>
+                  <Button
+                    variant="outline"
+                    disabled={action.busy}
+                    onClick={() =>
+                      action.run(
+                        () =>
+                          request('agent-bridge', 'reject-proposals', {
+                            ids: [proposal.id],
+                            idempotencyKey: requestId(),
+                          }),
+                        () => {
+                          onClose();
+                          navigate('/races?history=1&correctPastRace=' + proposal.id);
+                        },
+                      )
+                    }
+                  >
+                    Reject and correct
+                  </Button>
+                </details>
+              )}
+              {proposal.status === 'rejected' && (
+                <a href={'/races?history=1&correctPastRace=' + proposal.id}>Correct and review</a>
+              )}
+            </section>
+          )}
           {raceResult?.after ? (
             <ProposalRaceResult
               raceAnalysisEnabled={envelope.plugins.some(
@@ -606,17 +674,19 @@ export function ProposalDialog({
                 (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
                 raceLabel(evidence.targetRaceId) +
                 '.'
-              : lessonLabel
-                ? `I approve adding the suggested ${lessonLabel} to my race review.`
-                : raceResult
-                  ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
-                  : review?.fileDeletes?.length
-                    ? 'I have reviewed the changes and any files selected for deletion.'
-                    : review?.applicability === 'review-required'
-                      ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                      : proposal.changes[0]?.entity === 'raceLink'
-                        ? 'I have reviewed the recording and route changes and want to apply them.'
-                        : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+              : past
+                ? 'I confirm this new past race and its source details.'
+                : lessonLabel
+                  ? `I approve adding the suggested ${lessonLabel} to my race review.`
+                  : raceResult
+                    ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
+                    : review?.fileDeletes?.length
+                      ? 'I have reviewed the changes and any files selected for deletion.'
+                      : review?.applicability === 'review-required'
+                        ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                        : proposal.changes[0]?.entity === 'raceLink'
+                          ? 'I have reviewed the recording and route changes and want to apply them.'
+                          : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -661,6 +731,7 @@ export function ProposalDialog({
                         ...(evidence && acknowledged
                           ? { confirmedSplitEvidence: true as const }
                           : {}),
+                        ...(past && acknowledged ? { confirmedPastRace: true as const } : {}),
                         ...(raceResult && acknowledged
                           ? { confirmedRaceResult: true as const }
                           : {}),

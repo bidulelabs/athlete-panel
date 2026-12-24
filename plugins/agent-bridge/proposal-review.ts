@@ -9,6 +9,7 @@ import { splitRaceEffortCommands } from './race-efforts';
 import { assertMatchContext } from './race-match-context';
 import {
   checkRaceResult,
+  checkPastRace,
   checkRaceLinks,
   readRaceEffortOutcomesOrRefuse,
 } from '../../instance/race-context';
@@ -20,6 +21,7 @@ import {
   grantScopeSchema,
   raceLinkContextSchema,
   raceResultContextSchema,
+  pastRaceContextSchema,
   historicalScope,
   planningScope,
   storedAgentProposalCommandsSchema,
@@ -178,8 +180,55 @@ export async function evaluateProposal(
     raceEffortCommands,
     links,
     results,
+    pastRaces,
   } = splitRaceEffortCommands(storedProposalCommands(proposal));
   const changes = entityChangeSchema.array().parse(proposal.changes);
+  if (pastRaces.length) {
+    if (proposal.grantExpired)
+      return blocked(
+        'expired',
+        'invalid_grant',
+        'Past race access expired. Request a new proposal.',
+        403,
+      );
+    const context = pastRaceContextSchema.parse(proposal.context),
+      access = grantScopeSchema.parse(proposal.scope);
+    verifyContent({ ...proposal, context });
+    assert(
+      pastRaces.length === 1 &&
+        !commands.length &&
+        !links.length &&
+        !raceEffortCommands.length &&
+        !results.length &&
+        canonical(context.scope) === canonical(historicalScope(access)?.raceHistory),
+      'out_of_scope',
+      'Past race access changed.',
+      403,
+    );
+    try {
+      const checked = await checkPastRace(
+        tx,
+        pastRaces[0]!.values,
+        context.digest,
+        { access, grantId: proposal.grant_id },
+        changes,
+      );
+      assert(
+        canonical(checked.changes) === canonical(changes),
+        'proposal_changed',
+        'The race entry changed. Review a new draft.',
+        409,
+      );
+      review.currentContextDigest = digest(
+        canonical({ proposal: proposal.digest, changes, source: context.digest }),
+      );
+      review.pastRaceEvidence = checked.evidence;
+      return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
+    } catch (error) {
+      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
   if (results.length) {
     if (proposal.grantExpired)
       return blocked(

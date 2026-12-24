@@ -24,14 +24,16 @@ import { EditionDialog } from './history-edition';
 import { MatchDialog } from './match-dialog';
 import './history-page.css';
 
+import { PastRaceDialog } from './past-race-dialog';
 import { Totals, sources } from './history-summary';
 import { usePendingRaces } from './history-pending';
 
 function initialQuery(year: number): RaceHistoryQuery {
   try {
-    const query = raceHistoryFromSearch(
-      typeof window === 'undefined' ? '' : window.location.search,
-    );
+    const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+    params.delete('fromRun');
+    params.delete('correctPastRace');
+    const query = raceHistoryFromSearch(params.toString());
     return { year: query.from || query.to ? 'all' : year, ...query };
   } catch {
     return { year };
@@ -115,6 +117,15 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
   const units = data.profile?.units ?? 'metric';
   const year = Number(today.slice(0, 4));
   const [query, setQuery] = useState(() => initialQuery(year));
+  const [adding, setAdding] = useState<{ activity?: string; correction?: string } | undefined>(
+    () => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      const activity = params.get('fromRun'),
+        correction = params.get('correctPastRace');
+      return activity ? { activity } : correction ? { correction } : undefined;
+    },
+  );
   const [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [retry, setRetry] = useState(0);
@@ -287,10 +298,24 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
       </header>
       <div className="rh-title">
         <h1>Race history</h1>
-        <Button variant="ghost" onClick={() => reset(year)}>
-          Reset filters
-        </Button>
+        <div className="rh-context">
+          <Button variant="ghost" onClick={() => reset(year)}>
+            Reset filters
+          </Button>
+          <Button onClick={() => setAdding({})}>Add past race</Button>
+        </div>
       </div>
+      {adding && (
+        <PastRaceDialog
+          start={adding}
+          today={today}
+          changed={redo}
+          close={() => {
+            setAdding(undefined);
+            window.history.replaceState(window.history.state, '', raceHistoryPath(query));
+          }}
+        />
+      )}
       {scoped && <p className="rh-muted">Shared selection · {scoped}</p>}
       {isMobile ? (
         <details className="rh-mobile" key={raceHistoryPath(query)}>

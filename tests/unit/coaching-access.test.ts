@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   assistantAccess,
+  intersectPastRaceRange,
   recommendedPermissions,
   effectiveProfile,
   agentAccessSchema,
@@ -128,6 +129,7 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
             read: true,
             raceIds: 'all',
             raceResults: { read: true, structured: true, propose: true },
+            managePastRaces: { from: history.from, to: '2025-01-29' },
             raceLessons: { propose: true },
             raceAnalysis: { read: true, intervals: true, splits: true },
             raceSensors: { read: true, intervals: true, splits: true },
@@ -231,9 +233,14 @@ it('bounds result defaults by the approval year and preserves narrower or older 
     { ...recommended, raceSensors: { read: true } } as const,
     { ...recommended, raceSensors: undefined },
     { ...recommended, raceAnalysis: undefined, raceSensors: undefined },
-    { ...recommended, raceIds: [randomUUID()] },
-    { ...recommended, from: '2025-01-02' },
-    { ...recommended, to: '2025-01-28' },
+    { ...recommended, managePastRaces: undefined },
+    { ...recommended, raceIds: [randomUUID()], managePastRaces: undefined },
+    {
+      ...recommended,
+      from: '2025-01-02',
+      managePastRaces: { from: '2025-01-02', to: '2025-01-29' },
+    },
+    { ...recommended, to: '2025-01-28', managePastRaces: { from: '2025-01-01', to: '2025-01-28' } },
   ]) {
     const saved = agentAccessSchema.parse(assistantAccess({ ...full, raceHistory }));
     expect(saved.history?.raceHistory).toEqual(raceHistory ?? undefined);
@@ -244,6 +251,45 @@ it('bounds result defaults by the approval year and preserves narrower or older 
       'Customized',
     );
   }
+});
+it('never expands a narrower creation window when race-history dates change', () => {
+  const limited = { from: '2025-08-01', to: '2025-08-15' };
+  const wide = { from: '2025-06-01', to: '2025-12-31' };
+  const end = '2025-12-31';
+  expect(intersectPastRaceRange(limited, wide, end)).toEqual(limited);
+  expect(intersectPastRaceRange(limited, { ...wide, from: '2025-08-10' }, end)).toEqual({
+    ...limited,
+    from: '2025-08-10',
+  });
+  expect(intersectPastRaceRange(limited, { ...wide, to: '2025-07-31' }, end)).toBeUndefined();
+  expect(intersectPastRaceRange(undefined, wide, end)).toBeUndefined();
+  const full = options('Full coaching');
+  const jan = '2025-01-01';
+  const scope = assistantAccess({ ...full, today: jan, history: { from: null, to: jan } });
+  expect(scope.history?.raceHistory?.managePastRaces).toBeUndefined();
+  const custom = {
+    ...scope.history!.raceHistory!,
+    from: '2024-01-01',
+    managePastRaces: { from: '2024-01-01', to: '2024-12-31' },
+  };
+  expect(
+    assistantAccess({ ...full, today: jan, history: { from: null, to: jan }, raceHistory: custom })
+      .history?.raceHistory?.managePastRaces,
+  ).toEqual(custom.managePastRaces);
+  expect(
+    assistantAccess({ ...full, raceHistory: { ...custom, raceIds: [randomUUID()] } }).history
+      ?.raceHistory?.managePastRaces,
+  ).toBeUndefined();
+  expect(
+    assistantAccess({ ...full, rights: { ...full.rights, managePastRaces: false } }).history
+      ?.raceHistory?.managePastRaces,
+  ).toBeUndefined();
+  expect(
+    agentAccessSchema.safeParse({
+      ...scope,
+      history: { ...scope.history, raceHistory: { ...custom, raceIds: [randomUUID()] } },
+    }).success,
+  ).toBe(false);
 });
 it('only includes advanced race permissions for selected races and honors each opt-out', () => {
   const full = options('Full coaching');

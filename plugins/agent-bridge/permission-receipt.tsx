@@ -161,11 +161,13 @@ export function PermissionReceipt({
                 Propose changes
               </dt>
               <dd>
-                {!planning && history?.raceHistory?.raceResults?.propose
-                  ? 'Race results' + (history.raceMatching?.propose ? ' and recordings' : '')
-                  : !planning && history?.raceMatching?.propose
-                    ? 'Race recording links only'
-                    : periodLabel(planning)}
+                {!planning && history?.raceHistory?.managePastRaces
+                  ? 'Past race proposals'
+                  : !planning && history?.raceHistory?.raceResults?.propose
+                    ? 'Race results' + (history.raceMatching?.propose ? ' and recordings' : '')
+                    : !planning && history?.raceMatching?.propose
+                      ? 'Race recording links only'
+                      : periodLabel(planning)}
                 {history?.raceMatching && (
                   <span className="permission-receipt-caption">
                     {describeRaceMatching(history.raceMatching, eventTitlesById(data.events))}
@@ -225,7 +227,10 @@ export function PermissionReceipt({
       <footer className="permission-receipt-footer">
         <p>
           <ShieldCheck size={16} aria-hidden="true" />
-          {planning || history?.raceHistory?.raceResults?.propose || history?.raceMatching?.propose
+          {planning ||
+          history?.raceHistory?.managePastRaces ||
+          history?.raceHistory?.raceResults?.propose ||
+          history?.raceMatching?.propose
             ? 'Review proposals in Agent workspace. Only you can apply them.'
             : 'This connection allows history analysis only.'}
         </p>

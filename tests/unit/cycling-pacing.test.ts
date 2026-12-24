@@ -5,6 +5,7 @@ import {
   descentGradePercent,
   descentSpeedCapKmh,
   meteredRidesForCurve,
+  minPlannedSpeedKmh,
   rollingResistanceByTerrain,
   workCapacityFloorShare,
   type BikeSetup,
@@ -24,6 +25,7 @@ import {
   pacingProfileTrack,
   pacingTrack,
   powerProfileFixture,
+  sectionIdFor,
   type SectionSpec,
 } from '../fixtures/power';
 import type { CourseTrack } from '../../plugins/race-analysis/estimate';
@@ -150,6 +152,81 @@ describe('section kinds', () => {
     expect(shapes[2]!.gradePercent).toBeCloseTo(-7, 6);
     expect(shapes[0]!.terrain).toBe(5);
     expect(shapes[3]!.terrain).toBe(3);
+  });
+});
+
+describe('a section the wind stalls', () => {
+  /**
+   * The reported case: 80 kg at terrain 1 on a −2% descent into a 30 km/h headwind at sea
+   * level. Coasting, drag beat gravity and the solver converged on standing still. The time
+   * was taken at a floor of 0.5 m/s while the speed reported stayed as solved, so the section
+   * was published at 0.00 km/h — which `pacingSectionSchema` refuses, leaving every later read
+   * of the stored plan failing validation and the forecast controls out of reach.
+   *
+   * Two things answer it. A descent the wind slows below the speed this rider descends at is
+   * now pedalled rather than coasted, so that very case has a speed of its own again; and the
+   * one named floor below carries the time and the speed reported together, so no section can
+   * reach the schema at no speed whatever the forecast says.
+   */
+  const windyPlan = (headwindKmh: number) => {
+    const specs: SectionSpec[] = [
+      { lengthMeters: 10000 },
+      { lengthMeters: 10000, descentMeters: 200 },
+    ];
+    const track = pacingTrack(specs);
+    return planCourse({
+      track,
+      terrain: 1,
+      sectionTerrain: {},
+      setup: { ...defaultBikeSetup, totalMassKg: 80 },
+      objective: 'recommended',
+      arriveBySeconds: null,
+      evidence: evidenceFor(),
+      weather: track.sections.map((section, index) => ({
+        sectionId: sectionIdFor(index),
+        at: '2027-07-11T07:00:00.000Z',
+        temperatureCelsius: 15,
+        headwindKmh,
+        crosswindKmh: 0,
+        rainProbabilityPercent: 0,
+        bearingDegrees: 0,
+        airDensityKgPerM3: 1.225,
+      })),
+    });
+  };
+
+  it('pedals the reported descent instead of publishing it at no speed', () => {
+    const { plan } = windyPlan(30);
+    expect(plan).not.toBeNull();
+    for (const section of plan!.sections) expect(section.speedKmh).toBeGreaterThan(0);
+    const descent = plan!.sections.find((section) => section.kind === 'descent')!;
+    expect(descent.speedKmh).toBeGreaterThan(minPlannedSpeedKmh);
+    expect(descent.targetWatts).not.toBeNull();
+    expect(plan!.explanations.join(' ')).not.toContain('would not move at all');
+  });
+
+  /**
+   * No forecast says this, and none needs to: the floor is a guard on the solver, and the
+   * only way to see it bind is to ask for a wind no rider meets. What it proves is that the
+   * time a section takes and the speed published for it come from one floor, not two.
+   */
+  it('holds a stalled section to the floor speed, in time as well as in words', () => {
+    const { plan } = windyPlan(150);
+    for (const section of plan!.sections) {
+      // Every stretch of it was floored, so the section lands on the floor and no lower.
+      expect(section.speedKmh).toBeGreaterThanOrEqual(minPlannedSpeedKmh);
+      expect(section.speedKmh).toBeLessThan(minPlannedSpeedKmh * 1.1);
+      // The time agrees with the speed reported: one floor, not one for each.
+      expect(section.seconds).toBeCloseTo(
+        Math.round(section.toMeters - section.fromMeters) / (section.speedKmh / 3.6),
+        -1,
+      );
+    }
+    expect(plan!.explanations.join(' ')).toContain('would not move at all against the forecast');
+  });
+
+  it('says nothing about stalling on a course the wind does not stop', () => {
+    expect(plan().plan!.explanations.join(' ')).not.toContain('would not move at all');
   });
 });
 

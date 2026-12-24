@@ -57446,7 +57446,8 @@
                 "volume-and-climbing",
                 "resting-heart-rate-hrv",
                 "estimated-training-load",
-                "weekly-heart-rate-zones"
+                "weekly-heart-rate-zones",
+                "power-curve"
               ]
             },
             "weekStart": {
@@ -57515,9 +57516,7 @@
                 "type": "object",
                 "properties": {
                   "id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    "$ref": "#/$defs/__schema5"
                   },
                   "date": {
                     "$ref": "#/$defs/__schema0"
@@ -57571,10 +57570,10 @@
               "type": "object",
               "properties": {
                 "restingHeartRateBpm": {
-                  "$ref": "#/$defs/__schema5"
+                  "$ref": "#/$defs/__schema6"
                 },
                 "hrvMilliseconds": {
-                  "$ref": "#/$defs/__schema5"
+                  "$ref": "#/$defs/__schema6"
                 }
               },
               "required": [
@@ -57630,7 +57629,7 @@
                         "maxItems": 5,
                         "type": "array",
                         "items": {
-                          "$ref": "#/$defs/__schema7"
+                          "$ref": "#/$defs/__schema8"
                         }
                       },
                       "activitiesWithZones": {
@@ -57658,6 +57657,178 @@
                   "type": "null"
                 }
               ]
+            },
+            "powerProfile": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    "to": {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    "rideCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "meteredRideCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "durabilityRideCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "confidence": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "fair",
+                        "good"
+                      ]
+                    },
+                    "longestMeasuredSeconds": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "curve": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "durationSeconds": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "watts": {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          "activityId": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/__schema5"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "localDate": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/__schema0"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "durationSeconds",
+                          "watts",
+                          "activityId",
+                          "localDate"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "model": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "criticalPowerWatts": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "workCapacityJoules": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "fittedDurationsSeconds": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "fadePerHour": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 0.2
+                            },
+                            "fadeSource": {
+                              "type": "string",
+                              "enum": [
+                                "measured",
+                                "assumed"
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "measured",
+                                "profile-ftp"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "criticalPowerWatts",
+                            "workCapacityJoules",
+                            "fittedDurationsSeconds",
+                            "fadePerHour",
+                            "fadeSource",
+                            "source"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "explanations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "rideCount",
+                    "meteredRideCount",
+                    "durabilityRideCount",
+                    "confidence",
+                    "longestMeasuredSeconds",
+                    "curve",
+                    "model",
+                    "reasons",
+                    "explanations"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -57667,7 +57838,8 @@
             "nights",
             "nightSources",
             "trainingLoadSessions",
-            "heartRateZoneWeeks"
+            "heartRateZoneWeeks",
+            "powerProfile"
           ],
           "additionalProperties": false,
           "$defs": {
@@ -57852,17 +58024,22 @@
               "additionalProperties": false
             },
             "__schema5": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "__schema6": {
               "anyOf": [
                 {
                   "type": "object",
                   "properties": {
                     "provider": {
-                      "$ref": "#/$defs/__schema6"
+                      "$ref": "#/$defs/__schema7"
                     },
                     "leftOut": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/$defs/__schema6"
+                        "$ref": "#/$defs/__schema7"
                       }
                     }
                   },
@@ -57877,14 +58054,14 @@
                 }
               ]
             },
-            "__schema6": {
+            "__schema7": {
               "type": "string",
               "enum": [
                 "garmin",
                 "coros"
               ]
             },
-            "__schema7": {
+            "__schema8": {
               "type": "number"
             }
           }

@@ -21,6 +21,7 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
+import { PowerCurveFigure } from './power-curve-figure';
 import { RestingHeartRateHrvFigure } from './resting-heart-rate-hrv-figure';
 import { seasonStart } from './season';
 import { TrainingLoadFigure } from './training-load-figure';
@@ -42,6 +43,7 @@ const sections: {
   { template: 'estimated-training-load', label: 'Load', Figure: TrainingLoadFigure },
   { template: 'resting-heart-rate-hrv', label: 'HR & HRV', Figure: RestingHeartRateHrvFigure },
   { template: 'weekly-heart-rate-zones', label: 'Zones', Figure: WeeklyHeartRateZonesFigure },
+  { template: 'power-curve', label: 'Power', Figure: PowerCurveFigure },
 ];
 const periods = {
   '4': 'Last 4 weeks',

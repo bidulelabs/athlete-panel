@@ -2,9 +2,9 @@
 
 ## Purpose and scope
 
-The athlete answers four questions about training over one period, on one page: how much volume and climbing was done against the plan (**Volume and climbing**), how the load builds up (**Estimated training load**), how the nights look against the usual range (**Resting heart rate** and **Heart rate variability (HRV)**) and how much time each week held in each heart rate zone (**Time in heart rate zones**). Each question has one chart, one sentence or caption above it and a **View values** table below it.
+The athlete answers five questions about training over one period, on one page: how much volume and climbing was done against the plan (**Volume and climbing**), how the load builds up (**Estimated training load**), how the nights look against the usual range (**Resting heart rate** and **Heart rate variability (HRV)**) how much time each week held in each heart rate zone (**Time in heart rate zones**) and what the athlete can hold on a bike over each duration (**Power**, specified in [Power curve](power-curve.md)). Each question has one chart, one sentence or caption above it and a **View values** table below it.
 
-Outside scope: a chart builder, an **Add metric** control, readiness scores, workload ratios, pace or power curves, a template picker, a choice of sports and a choice of day or month buckets. Selecting a chart never grants an agent access or sends data anywhere.
+Outside scope: a chart builder, an **Add metric** control, readiness scores, workload ratios, a pace curve, a template picker, a choice of sports and a choice of day or month buckets. The cycling power curve is on this page but has [its own specification](power-curve.md), and the model behind it belongs to Activity Records. Selecting a chart never grants an agent access or sends data anywhere.
 
 ## Intended behavior
 
@@ -12,7 +12,7 @@ Specification status: approved scope for the charts on one page. The earlier tem
 
 Requirement source: [issue #79](https://github.com/bidulelabs/athlete-panel/issues/79) for the built-in plugin and the dedicated read-only summary request; [issue #215](https://github.com/bidulelabs/athlete-panel/issues/215) for the single page.
 
-- **Charts** is a built-in, optional plugin with one page. It shows the four charts one under the other, with no template list. One **Period** control at the top applies to all of them.
+- **Charts** is a built-in, optional plugin with one page. It shows the five charts one under the other, with no template list. One **Period** control at the top applies to all of them, the power curve included.
 - When the optional [Health](health-history.md) plugin is enabled, one line under the charts says `Sleep duration, Body Battery, steps and stress are in Health.` with an **Open Health** button. The line is not shown when Health is disabled. Resting heart rate and HRV are charted on this page, against their usual range.
 - The plugin also adds the **Your 2026** button to the Calendar in December and January, which opens a recap of the year. It has its own specification: [Your year recap](year-recap.md).
 - Weeks are the Calendar's weeks: the same week start preference, the same planned and recorded duration totals (the Calendar [weekly summary](training-workspace.md) calculation, run on the server for every week), and the same duration format.

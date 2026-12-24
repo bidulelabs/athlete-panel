@@ -138,8 +138,10 @@ jobs:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_ui_test
         run: |
           PGPASSWORD=synthetic-test-only createdb -h 127.0.0.1 -p 55439 -U athlete_panel_test athlete_panel_ui_test
-          pnpm db:migrate
+          APP_DATABASE_PASSWORD=$(openssl rand -hex 32) pnpm db:migrate
+          pnpm exec tsx tests/support/seed-browser-providers.ts
           ATHLETE_PANEL_DEMO=true pnpm demo:seed
+          node --import tsx scripts/plugin-manager.ts run > /tmp/athlete-panel-manager.log 2>&1 &
           mkdir -p apps/web/.next/standalone/apps/web/.next
           cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
           cp -R apps/web/public apps/web/.next/standalone/apps/web/public
@@ -161,7 +163,7 @@ jobs:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3001
         run: |
           PGPASSWORD=synthetic-test-only createdb -h 127.0.0.1 -p 55439 -U athlete_panel_test athlete_panel_demo_ui_test
-          pnpm db:migrate && pnpm demo:seed
+          pnpm db:migrate && pnpm exec tsx tests/support/seed-browser-providers.ts && pnpm demo:seed
           HOSTNAME=127.0.0.1 PORT=3001 node apps/web/.next/standalone/apps/web/server.js > /tmp/athlete-panel-demo-web.log 2>&1 &
           curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent "$APP_ORIGIN/api/health"
           pnpm test:e2e tests/e2e/workspace.spec.ts --project=${{ matrix.project }} --grep 'create, edit, log completion|public demo'

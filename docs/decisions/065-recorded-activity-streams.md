@@ -1,4 +1,4 @@
-# ADR 064: Widen the recorded stream to the series a session's shape is read from
+# ADR 065: Widen the recorded stream to the series a session's shape is read from
 
 ## Record — required
 

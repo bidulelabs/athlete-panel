@@ -35,7 +35,13 @@ async function uploadFit(file: File): Promise<string> {
   return `${verb} · ${title} · ${dateLabel(localDate)}${routeStored ? ' · route saved' : ''}`;
 }
 
-export function FitFileImport({ onImported }: { onImported: () => Promise<void> | void }) {
+export function FitFileImport({
+  onImported,
+  onBusy,
+}: {
+  onImported: () => Promise<void> | void;
+  onBusy?: (busy: boolean) => void;
+}) {
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
   const [busy, setBusy] = useState(false);
   const id = useId();
@@ -63,6 +69,7 @@ export function FitFileImport({ onImported }: { onImported: () => Promise<void> 
             event.target.value = '';
             if (!files.length) return;
             setBusy(true);
+            onBusy?.(true);
             setOutcomes([]);
             const results: Outcome[] = [];
             for (const file of files) {
@@ -87,6 +94,7 @@ export function FitFileImport({ onImported }: { onImported: () => Promise<void> 
               setOutcomes([...results]);
             }
             setBusy(false);
+            onBusy?.(false);
             await onImported();
           }}
         />

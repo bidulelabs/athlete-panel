@@ -48,7 +48,7 @@ import {
 } from './domain';
 import { validSportSelection } from './sports';
 import { onboardingActionSchema, onboardingSchema } from './onboarding';
-import { activitySourceChoiceSchema } from './activity-sources';
+import { activitySourceChoiceSchema, chooseActivitySourceInputSchema } from './activity-sources';
 import {
   chartsSummaryInputSchema,
   chartsSummarySchema,
@@ -105,13 +105,18 @@ const operation = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O
 export const operationContracts = {
   host: {
     plugins: operation(
-      z.object({ id: z.string(), enabled: z.boolean() }).strict(),
+      z
+        .object({ id: z.string(), enabled: z.boolean(), expectedOperationId: z.uuid().optional() })
+        .strict(),
       z.object({ pending: z.boolean(), message: z.string() }),
     ),
   },
   athlete: {
     onboarding: operation(onboardingActionSchema, onboardingSchema),
-    'choose-activity-source': operation(activitySourceChoiceSchema, activitySourceChoiceSchema),
+    'choose-activity-source': operation(
+      chooseActivitySourceInputSchema,
+      activitySourceChoiceSchema,
+    ),
   },
   training: {
     ...fileOperations,

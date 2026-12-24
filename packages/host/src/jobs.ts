@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { connection, transaction, type Transaction } from './db';
-import { registry } from '../../../instance/registry.metadata';
+import { pluginStatus } from './plugins';
 import { canonical } from './crypto';
 export const MAX_JOB_ATTEMPTS = 8;
 export const retryDelay = (attempts: number) => Math.min(3_600_000, 2000 * 2 ** attempts);
@@ -55,16 +55,21 @@ export async function enqueue(
 }
 export async function claimJob(workerId: string): Promise<Job | null> {
   return transaction(async (tx) => {
-    const enabled = registry
-      .filter((e) => e.enabled && e.manifest.activation === 'deployment')
-      .map((e) => e.manifest.id);
-    await tx`update host.jobs set status='disabled',lease_owner=null,lease_until=null where plugin_id not in ${tx(enabled)} and status in ('queued','running')`;
+    const plugins = await pluginStatus(tx);
+    const enabled = plugins.filter((p) => p.enabled && p.activation !== 'live').map((p) => p.id);
+    // Let existing handlers finish while their shared lease drains. The manager
+    // releases any undispatched claims when disable actually commits.
+    const retained = [
+      ...enabled,
+      ...plugins.filter((p) => p.managed && p.pending && !p.desiredEnabled).map((p) => p.id),
+    ];
+    await tx`update host.jobs set status='disabled',lease_owner=null,lease_until=null where plugin_id not in ${tx(retained)} and status in ('queued','running')`;
     await tx`update host.jobs j set status='queued' where j.status='disabled' and j.plugin_id in ${tx(enabled)}
       and not exists(select 1 from host.jobs live where live.plugin_id=j.plugin_id and live.kind=j.kind and live.status in ('queued','running','paused'))
       and j.id=(select retained.id from host.jobs retained where retained.plugin_id=j.plugin_id and retained.kind=j.kind and retained.status='disabled' order by retained.created_at,retained.id limit 1)`;
     await tx`update host.jobs set attempts=attempts+1,status=case when attempts+1>=${MAX_JOB_ATTEMPTS} then 'failed' else 'queued' end,
       error='lease_expired',next_run_at=now()+least(3600000,2000*power(2,least(attempts+1,20)))*interval '1 millisecond',
-      lease_owner=null,lease_until=null,updated_at=now() where status='running' and lease_until<=now()`;
+      lease_owner=null,lease_until=null,updated_at=now() where status='running' and plugin_id in ${tx(enabled)} and lease_until<=now()`;
     const [job] =
       await tx`select * from host.jobs j where status='queued' and next_run_at<=now() and plugin_id in ${tx(enabled)}
       and not exists(select 1 from host.jobs active where active.plugin_id=j.plugin_id and active.status='running' and active.lease_until>now())

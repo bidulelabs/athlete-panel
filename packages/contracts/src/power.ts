@@ -44,7 +44,7 @@ export const elevationBoundsMeters = { min: -500, max: 9000 } as const;
 
 /**
  * The series a recording may carry beside its watts, each one value per sample.
- * [ADR 064](../../../docs/decisions/064-recorded-activity-streams.md)
+ * [ADR 065](../../../docs/decisions/065-recorded-activity-streams.md)
  *
  * A whole series is null when the recording never carried it. A null *inside* a series is a
  * sensor dropout, and stays a dropout all the way to the reader, which draws a break rather
@@ -120,7 +120,7 @@ export const powerStreamInputSchema = z
 export type PowerStreamInput = z.infer<typeof powerStreamInputSchema>;
 /**
  * What an importer hands in, before the schema fills what it left out. The series added by
- * [ADR 064](../../../docs/decisions/064-recorded-activity-streams.md) default to null, so an
+ * [ADR 065](../../../docs/decisions/065-recorded-activity-streams.md) default to null, so an
  * importer that has only watts — a trainer ride, which has no sensors to speak of — submits
  * exactly what it did before.
  */

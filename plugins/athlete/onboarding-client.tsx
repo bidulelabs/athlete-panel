@@ -311,8 +311,8 @@ function ActiveOnboardingDialog() {
           )}
           {step === 2 && (
             <>
-              <p>Set up either source or both.</p>
-              <ActivitySourceOptions selection={selected} setup={connectionProps} />
+              <p>Choose your sources now or set them up later in Settings.</p>
+              <ActivitySourceOptions activitySources={activitySources} setup={connectionProps} />
               {connection.connected && !connection.verified && !connection.paused && (
                 <p className="muted-text">We'll keep checking in the background.</p>
               )}
@@ -354,6 +354,11 @@ function ActiveOnboardingDialog() {
                         {...connectionProps}
                         pluginId={source}
                         variant="summary"
+                        method={
+                          activitySources.fileImports?.some((id) => id === source)
+                            ? 'fit'
+                            : undefined
+                        }
                       />
                     </dd>
                   </div>

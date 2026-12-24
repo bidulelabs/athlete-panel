@@ -1,6 +1,6 @@
 'use client';
 import type { AppleHealthConnection } from '@athlete-panel/contracts';
-import { Button, Field, Input } from '@athlete-panel/ui';
+import { Button, Field, Input, useConfirm } from '@athlete-panel/ui';
 import { Copy } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import './page.css';
@@ -68,6 +68,7 @@ export function PhoneSetup({
   onIssue: () => void;
   onDisconnect?: () => void;
 }) {
+  const confirm = useConfirm();
   return (
     <div className="apple-phone-setup">
       <ol>
@@ -96,11 +97,36 @@ export function PhoneSetup({
         <p>Configure an HTTPS address your iPhone can reach to generate an upload URL.</p>
       )}
       <div className="apple-health-actions">
-        <Button disabled={busy || !status.uploadUrl} onClick={onIssue}>
+        <Button
+          disabled={busy || !status.uploadUrl}
+          onClick={async () => {
+            if (
+              status.connected &&
+              !(await confirm(
+                'Replace the upload token? The current token will stop working. Enter the new token in Sync for Health on your iPhone to resume uploads.',
+                'Rotate upload token',
+              ))
+            )
+              return;
+            onIssue();
+          }}
+        >
           {status.connected ? 'Rotate upload token' : 'Create upload token'}
         </Button>
         {status.connected && onDisconnect && (
-          <Button variant="outline" disabled={busy} onClick={onDisconnect}>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={async () => {
+              if (
+                await confirm(
+                  'Revoke the upload token and stop iPhone uploads? Imported workouts stay in your history.',
+                  'Disconnect',
+                )
+              )
+                onDisconnect();
+            }}
+          >
             Disconnect
           </Button>
         )}

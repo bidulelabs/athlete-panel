@@ -1,5 +1,5 @@
+import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandInput } from '@athlete-panel/contracts';
 import { loadWorkspace } from '../../instance/services';
@@ -173,10 +173,7 @@ describe('iGPSPORT ride imports', () => {
     vi.stubEnv('APP_ORIGIN', origin);
     vi.stubEnv('ENCRYPTION_KEY', Buffer.alloc(32, 9).toString('base64'));
     await migrate();
-    // The owner decides when to enable this plugin, so the composition does not list it
-    // and the shared migration run skips its schema. The suite applies it itself.
-    const body = await readFile('plugins/igpsport/migrations/001-initial.sql', 'utf8');
-    await connection().unsafe(`drop schema if exists igpsport cascade; ${body}`);
+    await seedProviders('igpsport');
   });
   beforeEach(async () => {
     const sql = connection();
@@ -190,7 +187,6 @@ describe('iGPSPORT ride imports', () => {
     vi.unstubAllGlobals();
   });
   afterAll(async () => {
-    await connection().unsafe('drop schema if exists igpsport cascade');
     await closeDatabase();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();

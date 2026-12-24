@@ -17,6 +17,9 @@ import {
   NativeSelect,
   PageHeader,
   useAction,
+  useConfirm,
+  ConnectionActions,
+  type OnboardingConnectionProps,
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import {
@@ -36,7 +39,88 @@ import './page.css';
 import { syncActive, syncProgress } from './sync-progress';
 import { WatchSyncBadge } from './watch-badge';
 
-export const contributions = { 'watch-sync': WatchSyncBadge };
+const disconnectCoros =
+  'Remove saved COROS credentials and stop sync? Imported data stays here. Remove previously sent workouts in the COROS app if needed.';
+
+function ConnectionGuide({
+  onboarding,
+  request,
+  data,
+}: PluginPageProps & { onboarding?: OnboardingConnectionProps }) {
+  const [status, setStatus] = useState<CorosStatus>();
+  const [error, setError] = useState<string>();
+  const files = onboarding?.method === 'fit' && onboarding.variant === 'setup';
+  useEffect(() => {
+    if (files) return;
+    let current = true;
+    void request('coros', 'status', {})
+      .then((s) => {
+        if (current) setStatus(s);
+      })
+      .catch(() => {
+        if (current) setError('Could not read the COROS connection.');
+      });
+    return () => {
+      current = false;
+    };
+  }, [request, files]);
+  if (!onboarding) return null;
+  if (files) return <FitImport onImported={onboarding.onRefresh} onBusy={onboarding.onBusy} />;
+  if (!status) return <span role="status">{error ?? 'Checking COROS…'}</span>;
+  if (onboarding.variant === 'summary')
+    return (
+      <>
+        {status.paused
+          ? 'Imports paused'
+          : status.connected
+            ? 'Connected'
+            : status.sleep.connected
+              ? 'Sleep data connected'
+              : onboarding.method === 'fit'
+                ? 'File import'
+                : 'Setup incomplete'}
+      </>
+    );
+  if (onboarding.variant === 'manage')
+    return (
+      <ConnectionActions
+        controls={onboarding}
+        pause={
+          status.connected
+            ? {
+                paused: status.paused,
+                change: async (paused) => setStatus(await request('coros', 'pause', { paused })),
+              }
+            : undefined
+        }
+        disconnectLabel="Disconnect COROS"
+        detail={disconnectCoros}
+        disconnect={() => request('coros', 'disconnect', {})}
+      />
+    );
+  if (onboarding.method === 'sleep')
+    return (
+      <SleepSection
+        status={status}
+        request={request}
+        onStatus={setStatus}
+        onBusy={onboarding.onBusy}
+        zone={data.profile?.timezone}
+      />
+    );
+  if (status.connected) return <p role="status">COROS is connected.</p>;
+  return (
+    <ConnectForm
+      request={request}
+      onBusy={onboarding.onBusy}
+      onSaved={(s) => {
+        setStatus(s);
+        void onboarding.onRefresh();
+      }}
+    />
+  );
+}
+export const contributions = { 'watch-sync': WatchSyncBadge, connection: ConnectionGuide };
 
 type Request = PluginPageProps['request'];
 
@@ -49,10 +133,12 @@ const sleepNotices: Record<string, string> = {
 
 function ConnectForm({
   request,
+  onBusy,
   onSaved,
 }: {
   request: Request;
   onSaved: (s: CorosStatus) => void;
+  onBusy?: (busy: boolean) => void;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -64,9 +150,14 @@ function ConnectForm({
       onSubmit={(event) => {
         event.preventDefault();
         void action.run(async () => {
-          const next = await request('coros', 'configure', { email, password, region });
-          setPassword('');
-          onSaved(next);
+          onBusy?.(true);
+          try {
+            const next = await request('coros', 'configure', { email, password, region });
+            setPassword('');
+            onSaved(next);
+          } finally {
+            onBusy?.(false);
+          }
         });
       }}
     >
@@ -130,7 +221,13 @@ async function uploadFit(file: File) {
   return corosFitImportSchema.parse(body);
 }
 
-function FitImport({ onImported }: { onImported: () => void }) {
+function FitImport({
+  onImported,
+  onBusy,
+}: {
+  onImported: () => void;
+  onBusy?: (busy: boolean) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const action = useAction();
   const [notice, setNotice] = useState('');
@@ -151,12 +248,17 @@ function FitImport({ onImported }: { onImported: () => void }) {
           const files = [...(event.target.files ?? [])];
           event.target.value = '';
           void action.run(async () => {
-            let created = 0;
-            for (const file of files) if ((await uploadFit(file)).created) created++;
-            setNotice(
-              `${files.length} file(s) imported, ${created} new activit${created === 1 ? 'y' : 'ies'}.`,
-            );
-            onImported();
+            onBusy?.(true);
+            try {
+              let created = 0;
+              for (const file of files) if ((await uploadFit(file)).created) created++;
+              setNotice(
+                `${files.length} file(s) imported, ${created} new activit${created === 1 ? 'y' : 'ies'}.`,
+              );
+              onImported();
+            } finally {
+              onBusy?.(false);
+            }
           });
         }}
       />
@@ -175,14 +277,32 @@ function SleepSection({
   status,
   request,
   onStatus,
+  onBusy,
   zone,
 }: {
   status: CorosStatus;
   request: Request;
   onStatus: (s: CorosStatus) => void;
+  onBusy?: (busy: boolean) => void;
   zone?: string;
 }) {
   const action = useAction();
+  const confirm = useConfirm();
+  async function disconnectSleep() {
+    const confirmed = await confirm(
+      'Remove the saved COROS sleep authorization? Athlete Panel will stop tracking workouts sent through this connection. They may remain in COROS and be sent again if you reconnect. Training Hub and imported data are unchanged.',
+      'Disconnect sleep data',
+    );
+    if (!confirmed) return;
+    await action.run(async () => {
+      onBusy?.(true);
+      try {
+        onStatus(await request('coros', 'sleep-disconnect', {}));
+      } finally {
+        onBusy?.(false);
+      }
+    });
+  }
   return (
     <section className="coros-section" aria-labelledby="coros-sleep">
       <h2 id="coros-sleep">Sleep, steps and stress</h2>
@@ -199,7 +319,7 @@ function SleepSection({
           )}
         </p>
       ) : null}
-      <ErrorMessage error={status.sleep.lastError ?? action.error} />
+      <ErrorMessage error={action.error ?? status.sleep.lastError} />
       <div className="coros-actions">
         <Button
           variant={status.sleep.connected ? 'outline' : 'default'}
@@ -215,13 +335,7 @@ function SleepSection({
           {status.sleep.connected ? 'Reconnect sleep data' : 'Connect sleep data'}
         </Button>
         {status.sleep.connected && (
-          <Button
-            variant="ghost"
-            disabled={action.busy}
-            onClick={() =>
-              void action.run(async () => onStatus(await request('coros', 'sleep-disconnect', {})))
-            }
-          >
+          <Button variant="ghost" disabled={action.busy} onClick={disconnectSleep}>
             Disconnect sleep data
           </Button>
         )}
@@ -425,6 +539,7 @@ function SyncSection({
   zone?: string;
 }) {
   const action = useAction();
+  const confirm = useConfirm();
   const [requestedAt, setRequestedAt] = useState<number | null>(null);
   const run = (operation: 'sync' | 'pause' | 'disconnect', body: object) =>
     void action.run(async () => {
@@ -502,7 +617,13 @@ function SyncSection({
           {status.paused ? <Play size={15} /> : <Pause size={15} />}{' '}
           {status.paused ? 'Resume' : 'Pause'}
         </Button>
-        <Button variant="ghost" disabled={action.busy} onClick={() => run('disconnect', {})}>
+        <Button
+          variant="ghost"
+          disabled={action.busy}
+          onClick={async () => {
+            if (await confirm(disconnectCoros, 'Disconnect')) run('disconnect', {});
+          }}
+        >
           <Unplug size={15} /> Disconnect
         </Button>
       </div>
@@ -574,7 +695,8 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
       {status && (
         <SleepSection status={status} request={request} onStatus={setStatus} zone={zone} />
       )}
-      {anyConnection && <WatchSection request={request} />}
+      {/* Reload the list of previously sent workouts when sleep authorization changes. */}
+      {anyConnection && <WatchSection key={String(status.sleep.connected)} request={request} />}
       {status && <FitImport onImported={() => void Promise.all([fetchStatus(), refresh()])} />}
     </div>
   );

@@ -10,6 +10,8 @@ export type BackupMetadata = {
   kind: 'manual' | 'daily';
   encryptionKeyFingerprint: string;
   postgresVersion: string;
+  schemaSignature?: string;
+  migrationPlan?: Array<{ id: string; file: string; checksum: string }>;
   migrations: Array<{ plugin_id: string; name: string; checksum: string }>;
   tables: string[];
   composition: Array<{ id: string; version: string; enabled: boolean; defaultEnabled?: boolean }>;

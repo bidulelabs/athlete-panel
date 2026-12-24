@@ -6,7 +6,7 @@ import { rideFit } from '../fixtures/igpsport';
 
 /**
  * The series recorded beside the watts, from the FIT the device wrote to the row the store
- * keeps. [ADR 064](../../docs/decisions/064-recorded-activity-streams.md). What every test here
+ * keeps. [ADR 065](../../docs/decisions/065-recorded-activity-streams.md). What every test here
  * guards is one rule: a reading nobody took stays missing all the way through, because a chart
  * that draws it as nought says the rider's heart stopped.
  */

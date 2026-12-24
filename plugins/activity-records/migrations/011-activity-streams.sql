@@ -1,6 +1,6 @@
 -- Recorded streams beside the watts, for reading one session's shape: speed against the
 -- elevation profile, heart rate on the same time axis, and time in power and cadence.
--- [ADR 064](../../../docs/decisions/064-recorded-activity-streams.md) widens
+-- [ADR 065](../../../docs/decisions/065-recorded-activity-streams.md) widens
 -- [ADR 062](../../../docs/decisions/062-recorded-power-streams.md), which kept this row to
 -- watts and distance alone. The table keeps its name: renaming it would churn three stacked
 -- changes that already read it, and the name is recorded as historical in ADR 062.

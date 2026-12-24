@@ -15,7 +15,7 @@ import { derivePowerCurve, powerCurveModelVersion, normalizePowerStream } from '
  * that measured power never exists without the table every read uses. Replaying an import
  * replaces both. The caller supplies the rider's calendar day for the recording.
  *
- * Since [ADR 064](../../docs/decisions/064-recorded-activity-streams.md) the store also takes
+ * Since [ADR 065](../../docs/decisions/065-recorded-activity-streams.md) the store also takes
  * recordings with no power meter at all, for the sake of their heart rate, speed and cadence.
  * Those get a stream row and no curve: a ride nobody measured watts on must not be read back as
  * a ride on which the athlete held nought, nor counted among the metered rides a critical-power
@@ -127,7 +127,7 @@ export async function countCyclingRides(tx: Transaction, range: { from: string; 
 /**
  * The stored samples of one recording: the watts a plan is compared against, and the series
  * recorded beside them for reading the shape of the session.
- * [ADR 064](../../docs/decisions/064-recorded-activity-streams.md)
+ * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
  */
 export async function readPowerStream(tx: Transaction, activityId: string) {
   const [row] = await tx<

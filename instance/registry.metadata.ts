@@ -209,21 +209,21 @@ export const registry = [
   },
   {
     "path": "plugins/garmin",
-    "enabled": true,
+    "enabled": false,
     "version": "2.11.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
       "version": "2.11.0",
-      "hostApi": "^1.10.0",
+      "hostApi": "^1.12.0",
       "dependencies": {
         "activity-records": "^2.13.0",
         "training": "^2.41.0"
       },
       "optionalDependencies": {},
       "required": false,
-      "activation": "deployment",
+      "activation": "managed",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -285,21 +285,21 @@ export const registry = [
   },
   {
     "path": "plugins/apple-health",
-    "enabled": true,
+    "enabled": false,
     "version": "1.5.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
       "version": "1.5.0",
-      "hostApi": "^1.5.0",
+      "hostApi": "^1.12.0",
       "dependencies": {
         "activity-records": "^2.18.0",
         "training": "^2.13.0"
       },
       "optionalDependencies": {},
       "required": false,
-      "activation": "deployment",
+      "activation": "managed",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -348,14 +348,14 @@ export const registry = [
       "name": "COROS import",
       "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP and the Training Hub",
       "version": "1.0.0",
-      "hostApi": "^1.11.0",
+      "hostApi": "^1.12.0",
       "dependencies": {
         "activity-records": "^2.15.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
       "required": false,
-      "activation": "deployment",
+      "activation": "managed",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -369,6 +369,11 @@ export const registry = [
         }
       ],
       "slots": [
+        {
+          "id": "connection",
+          "kind": "onboarding",
+          "title": "COROS connection"
+        },
         {
           "id": "watch-sync",
           "kind": "workout-badge",
@@ -588,14 +593,14 @@ export const registry = [
       "name": "iGPSPORT import",
       "description": "Rides and original FIT files from an iGPSPORT bike computer",
       "version": "1.0.0",
-      "hostApi": "^1.10.0",
+      "hostApi": "^1.12.0",
       "dependencies": {
         "activity-records": "^2.7.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
       "required": false,
-      "activation": "deployment",
+      "activation": "managed",
       "client": "client.tsx",
       "server": "server.ts",
       "public": {
@@ -753,4 +758,241 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="b2349955b6ace1806e243ee2088d3cfa7f42ebb3412a8aa16ffd47d85ae23270";
+export const migrationPlan = [
+  {
+    "id": "host",
+    "file": "packages/host/migrations/001-host.sql",
+    "checksum": "bd92f1048ee22d7429ca5e5c6815b13730f363fc9fa1263275a658027b881454"
+  },
+  {
+    "id": "host",
+    "file": "packages/host/migrations/002-job-priority.sql",
+    "checksum": "b963da734e30bea9912c8ba57e894e6fb7ec3a45cd4a5d17b5c19322563c4241"
+  },
+  {
+    "id": "host",
+    "file": "packages/host/migrations/003-request-budgets.sql",
+    "checksum": "9a4040b17216b92b7551d57b6affcee40b457a8e5dd824f1ea21645ae6805d5f"
+  },
+  {
+    "id": "host",
+    "file": "packages/host/migrations/004-password-upgrade.sql",
+    "checksum": "9d25565e25ebb49e8ef0715a5133ad33e7d312b0e5ff8f8dc93482371cd3033b"
+  },
+  {
+    "id": "host",
+    "file": "packages/host/migrations/005-changes-created-at.sql",
+    "checksum": "f5ecd4cf672265561636d3f433e9fbc799253f977ecb437d69c258ec0b173c02"
+  },
+  {
+    "id": "host",
+    "file": "packages/host/migrations/006-plugin-activation.sql",
+    "checksum": "664775c2df474ec48e8e4649c28e9eb1a0e8cae9f90f4034052f45c5e36654c8"
+  },
+  {
+    "id": "training",
+    "file": "plugins/training/migrations/001-initial.sql",
+    "checksum": "d050fb80f75708e4ba4876bb8682c0c3393e15f0105927f58fb0a9df0d3d6212"
+  },
+  {
+    "id": "training",
+    "file": "plugins/training/migrations/002-identity-index.sql",
+    "checksum": "284eaee8057310b8dca2b4d7e3a1ea5eeedd30ae6bddcc529167857ca574f689"
+  },
+  {
+    "id": "training",
+    "file": "plugins/training/migrations/003-history-reads.sql",
+    "checksum": "0ff7518a1bbf1a9e0a05ff6874d51f9de25a713dce6fd436b0096f994a340620"
+  },
+  {
+    "id": "training",
+    "file": "plugins/training/migrations/004-workout-files.sql",
+    "checksum": "c52ae72204e06bc6942ade5b0aecf60573de6e08dbb9c38a1b5ae0e70de5094b"
+  },
+  {
+    "id": "athlete",
+    "file": "plugins/athlete/migrations/001-initial.sql",
+    "checksum": "84f42d205ba51406e2d7a180ca54befa5783d1766bb0d503aa8a0bfb058b8570"
+  },
+  {
+    "id": "athlete",
+    "file": "plugins/athlete/migrations/002-identity-index.sql",
+    "checksum": "9cb9319012c0db1f6b6f46dd4a75d04895d92a5ce98bf0ae36fee3efdcdae80a"
+  },
+  {
+    "id": "athlete",
+    "file": "plugins/athlete/migrations/003-onboarding.sql",
+    "checksum": "69023298f48cf17d4ee9ebc887470553fdb7d8605b3558e724690a717e2bc1c4"
+  },
+  {
+    "id": "athlete",
+    "file": "plugins/athlete/migrations/004-history-reads.sql",
+    "checksum": "85a44a78e979278c5d4e235da35062fb6a612e852475053b794c5a03e50b1f1c"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/001-initial.sql",
+    "checksum": "d52ea75cfb81121169d86d9a8be5115d905b1aef0df67f5809b736f603b41270"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/002-identity-index.sql",
+    "checksum": "19ca714e1adbf04172b0661e0719f9c18861386f93a59aa4c8a3ab21e17c74cc"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/003-history-reads.sql",
+    "checksum": "2b2ee8780e7a2d15da009a8601b1588372a88e63e2071391a8e3bd58087360a7"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/004-activity-routes.sql",
+    "checksum": "6b2a561bbd2c421ab71a013a0de52915e832b5b3fe14d7e8ca6c2eb2c28e803a"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/005-apple-workout-sports.sql",
+    "checksum": "dabc5613d232ba7859a3498cbb67fa8297c6a7d1a1ec42d6153517c006430d71"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/006-apple-sport-aliases.sql",
+    "checksum": "1019d5d028a94e1c085581bdc26281ca385f1c96444c531a259b48f4fdf76c57"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/007-trainer.sql",
+    "checksum": "a1bf8a7b5b4cfccd07161917c1225a0a1d83ba08633deb76d4698fecadf05171"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/008-automatic-ride-links.sql",
+    "checksum": "201ad30c6de492a799d0bdce0ca5b1a11a1ea00a96c3332c9fa781012b254f00"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/009-race-recordings.sql",
+    "checksum": "6ac2ec72c766d8f787ac0b5a34fc98daeeb76d046701e58c2c851ba47c0c98b8"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/010-power.sql",
+    "checksum": "00cf88e6665713cc72390bf62157719a3486615e0a3ed136cf0dfa3c8d994053"
+  },
+  {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/011-activity-streams.sql",
+    "checksum": "624452c408fb1b90d7b5bdc2fd7ad9978a3b4026e57a59a100bcf9647dacfd50"
+  },
+  {
+    "id": "garmin",
+    "file": "plugins/garmin/migrations/001-initial.sql",
+    "checksum": "763ac518e1e5e9d46a86334c8b2dc434ee859429661e4a2cca61435bbf5f2630"
+  },
+  {
+    "id": "garmin",
+    "file": "plugins/garmin/migrations/002-coverage-quality.sql",
+    "checksum": "09cb85ddfbb6e93a299e923c6bc31b48f3a095db9c25ae9e626e0495fad03bd6"
+  },
+  {
+    "id": "garmin",
+    "file": "plugins/garmin/migrations/003-scan-diagnostics.sql",
+    "checksum": "b61e1fec7421e1f1815fb885fb164d4ea76a563ad3af5bf06847a580b68152c9"
+  },
+  {
+    "id": "garmin",
+    "file": "plugins/garmin/migrations/004-recovery-scheduling.sql",
+    "checksum": "7977490b316ee4601784a22dc8e69d99af0a60ea2628f8b3f0afaca5eee644bb"
+  },
+  {
+    "id": "garmin",
+    "file": "plugins/garmin/migrations/005-history-reads.sql",
+    "checksum": "b40a8a756cecb12ccc0a93d387d2d8554d5fb3ddab65331c703c8ccb4166317f"
+  },
+  {
+    "id": "garmin",
+    "file": "plugins/garmin/migrations/006-automatic-linking.sql",
+    "checksum": "eb813c54ee82091bba0b928ab4d297426b9393f0e69bb57c14271bf5857fb720"
+  },
+  {
+    "id": "apple-health",
+    "file": "plugins/apple-health/migrations/001-initial.sql",
+    "checksum": "bceb7b655d2d9c32b60c53d0422a514f0ad0eaffc9ce9aa2980e3d0cb5765924"
+  },
+  {
+    "id": "apple-health",
+    "file": "plugins/apple-health/migrations/002-import-state.sql",
+    "checksum": "b73c6f098a1eff9842d654a4aec58fb2b634a2215088b6ea8588ce9a4206c90f"
+  },
+  {
+    "id": "apple-health",
+    "file": "plugins/apple-health/migrations/003-heart-rate.sql",
+    "checksum": "8d9c6db5fe9eb155bc475ae1478c8b3501e2427baf1789e0ca1094c840aa3c70"
+  },
+  {
+    "id": "apple-health",
+    "file": "plugins/apple-health/migrations/004-workout-window-sports.sql",
+    "checksum": "fe342fa68059f852dfb2e4a00fda6588151a377c64d79f1baf3f629c086470fe"
+  },
+  {
+    "id": "coros",
+    "file": "plugins/coros/migrations/001-initial.sql",
+    "checksum": "2ef1e51c2a0dc1c5a306be25d541efa8edb9661b829c6817520f5e1b0d81a5a6"
+  },
+  {
+    "id": "race-analysis",
+    "file": "plugins/race-analysis/migrations/001-initial.sql",
+    "checksum": "8bb33d8b976f89b8acc5f05dec82403bb3d1f0dcd4c8ac9659147bd712491bb5"
+  },
+  {
+    "id": "race-analysis",
+    "file": "plugins/race-analysis/migrations/002-section-ends.sql",
+    "checksum": "13a847b7fbcdee1b3c3323c115851ced7e188014b7d5417a35b581d380b3e017"
+  },
+  {
+    "id": "race-analysis",
+    "file": "plugins/race-analysis/migrations/003-cycling-pacing.sql",
+    "checksum": "5f446806d18f9a43152f6f7c96d9630c51c8848b1e6c6f39a3fe0a2a486bc32d"
+  },
+  {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/001-connections.sql",
+    "checksum": "dc5d49656781e0c2e0677b770bc6c6d11a2cc1db5515d9d05ad0ea3318cbdcca"
+  },
+  {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/002-planning-reads.sql",
+    "checksum": "e94573e56fecf5df7bc2bd667ca581aa4e269fbf9eb47e73fe14e320f08525b5"
+  },
+  {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/003-requested-workout-log.sql",
+    "checksum": "214db3ad0ca0980df2e83516799dbaf1b8d182e5792304d4cd02ee52c400736a"
+  },
+  {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/004-race-ids.sql",
+    "checksum": "aaa0a36b82cff6181b992c7e3db4b36357a47eeb80d1001a688ee416c4b81015"
+  },
+  {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/005-proposal-inbox.sql",
+    "checksum": "8ea52ebf3c97abb3ba9ba2b8bb18026feca54c9b2b99c45ad50e645f474a53c9"
+  },
+  {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/006-coaching-decisions.sql",
+    "checksum": "96410ff9911235ba724345dea99a3b54b433ee77528d441e4192f7e2a1d8ac58"
+  },
+  {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/007-proposal-files.sql",
+    "checksum": "02c8f6c25f92e5a411a61f0b4b3756a99249134ba4f2d4361514ac22235a33dd"
+  },
+  {
+    "id": "igpsport",
+    "file": "plugins/igpsport/migrations/001-initial.sql",
+    "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
+  }
+] as const;
+export const schemaSignature="9aa3edffdf1d50472ba004b59b83f2f31a0416c8854a9808a5c7a07d1a9f5dda";

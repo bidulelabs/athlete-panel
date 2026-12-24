@@ -1,16 +1,16 @@
-# ADR 065: A recording is read on a drawing grid, with its figures measured off the whole
+# ADR 066: A recording is read on a drawing grid, with its figures measured off the whole
 
 ## Record
 
 Status: accepted
 Recorded on: 2026-12-23
-Status basis: Owner instruction to implement [issue 486](https://github.com/bidulelabs/athlete-panel/issues/486) in full, in one pull request, after the ingest of [ADR 064](064-recorded-activity-streams.md) had landed on the same branch.
-Related decisions: [ADR 062](062-recorded-power-streams.md), [ADR 064](064-recorded-activity-streams.md)
+Status basis: Owner instruction to implement [issue 486](https://github.com/bidulelabs/athlete-panel/issues/486) in full, in one pull request, after the ingest of [ADR 065](065-recorded-activity-streams.md) had landed on the same branch.
+Related decisions: [ADR 062](062-recorded-power-streams.md), [ADR 065](065-recorded-activity-streams.md)
 Related feature: [Activity track charts](../features/activity-track-charts.md)
 
 ## Context
 
-[ADR 064](064-recorded-activity-streams.md) widened the stored recording to every series a head
+[ADR 065](065-recorded-activity-streams.md) widened the stored recording to every series a head
 unit writes. Reading it in the activity detail raised a question the store did not: a row may
 hold forty thousand samples across six series, and a chart in a dialog is about a thousand
 pixels wide. Sending the row as it stands is megabytes of JSON to draw a line that cannot show

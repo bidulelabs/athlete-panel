@@ -20,7 +20,7 @@ export type NormalizedPowerStream = {
    * The series recorded beside the watts, each one value per stored sample, or null where the
    * recording carried none. Unlike the watts, these keep their dropouts: a null stays null so a
    * reader can draw a break in the line instead of a value nobody measured.
-   * [ADR 064](../../docs/decisions/064-recorded-activity-streams.md)
+   * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
    */
   heartRateBpm: (number | null)[] | null;
   cadenceRpm: (number | null)[] | null;

@@ -14,6 +14,8 @@ const composition = JSON.parse(
 if (composition.apiVersion !== 1) throw new Error('Unsupported composition API');
 const entries = await Promise.all(
   composition.plugins.map(async (entry) => {
+    if (typeof entry.enabled !== 'boolean')
+      throw new Error('Plugin activation defaults must be boolean.');
     if (!/^(plugins|personal-plugins)\/[a-z0-9-]+$/.test(entry.path))
       throw new Error('Plugin source must be a local plugin directory');
     const manifest = manifestSchema.parse(
@@ -33,18 +35,23 @@ const banner =
 const client = selected.filter((e) => e.manifest.client);
 const server = selected.filter((e) => e.manifest.server);
 const migrationFiles = [
-  ...hostMigrationFiles,
-  ...selected.flatMap((e) => e.manifest.migrations.map((f) => `${e.path}/${f}`)),
+  ...hostMigrationFiles.map((file) => ({ file, id: 'host' })),
+  ...selected.flatMap((e) =>
+    e.manifest.migrations.map((f) => ({ id: e.manifest.id, file: `${e.path}/${f}` })),
+  ),
 ];
 const migrationHashes = await Promise.all(
-  migrationFiles.map(async (file) => ({
+  migrationFiles.map(async ({ id, file }) => ({
+    id,
     file,
     checksum: createHash('sha256')
       .update(await readFile(resolve(root, file)))
       .digest('hex'),
   })),
 );
-const schemaSignature = createHash('sha256').update(JSON.stringify(migrationHashes)).digest('hex');
+const schemaSignature = createHash('sha256')
+  .update(JSON.stringify({ entries, migrationHashes }))
+  .digest('hex');
 const validators = selected.filter((e) => e.manifest.workoutValidator);
 const outputs: Record<string, string> = {
   'instance/registry.workout-validators.ts':
@@ -103,7 +110,7 @@ const outputs: Record<string, string> = {
     '\n};\n',
   'instance/registry.metadata.ts':
     banner +
-    `export const registry = ${JSON.stringify(entries, null, 2)} as const;\nexport const schemaSignature=${JSON.stringify(schemaSignature)};\n`,
+    `export const registry = ${JSON.stringify(entries, null, 2)} as const;\nexport const migrationPlan = ${JSON.stringify(migrationHashes, null, 2)} as const;\nexport const schemaSignature=${JSON.stringify(schemaSignature)};\n`,
 };
 for (const [name, source] of Object.entries(outputs)) {
   if (process.argv.includes('--check')) {

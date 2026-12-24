@@ -8,15 +8,13 @@ Bring COROS watch activities, sleep and fitness metrics into the same calendar, 
 
 ### Enable
 
-COROS is listed in **Plugins**, switched off. Until it is enabled, its page is absent, no COROS job runs and its migration is not applied. Enabling it takes a deployment:
-
-1. Turn COROS on in **Plugins**. This saves a request for the server operator.
-2. In the source checkout, set `"enabled": true` for `plugins/coros` in `instance/composition.json`, or [stage the request](../development.md#advanced-manual-upgrades-and-plugin-activation). The published image keeps COROS disabled, so a managed installation needs a [custom image](../development.md#custom-images-and-source-upgrades).
-3. Build, run `pnpm db:migrate`, then restart web and worker together.
+Choose **Set up** beside COROS in **Settings → Activity sources** or welcome setup. Select **Import FIT files**, **Sync activities** or **Sync sleep and daily health**, then **Continue**. The same activation is available in **Plugins**. Until enabled, the application blocks callbacks, imports and watch sync. Existing connections, permissions and sync checkpoints survive a disable. Re-enable can resume previously approved exports. See [managed integrations](../development.md#managed-integrations).
 
 ### Connect
 
 Open **COROS import** in the sidebar.
+
+Both the guided setup and the COROS page ask for confirmation before removing saved access. **Cancel** or Escape leaves the connection and workout tracking unchanged. Confirming **Disconnect sleep data** removes only the sleep authorization and stops tracking workouts sent through it. Training Hub stays connected, and imported history stays available. Previously sent workouts may remain in COROS and be sent again after reconnection. **Disconnect COROS** removes both connections.
 
 - **Connection and sync**: enter the COROS account email, password and region (**Europe**, **Americas and rest of world** or **China**), and the earliest date to import (one year back by default). The password is encrypted with the instance key and removed on **Disconnect**, which also forgets the workouts sent to the watch and keeps imported history.
 - **Sleep, steps and stress**: **Connect** opens COROS's own sign-in (OAuth). The link is valid for 15 minutes and works once. **Disconnect** removes the tokens. Disconnecting or connecting again also forgets the workouts sent through this connection, since the next one may be another account; the page lists those still ahead, to delete in the COROS app. It works without the COROS password: the last 7 days are then imported every hour and workouts can be sent, but there are no activities, no older history and no profile values.
@@ -60,6 +58,7 @@ The [public demo](public-demo.md) allows reading only: connecting, importing, se
 ## Acceptance scenarios
 
 - Unit: [normalization and parsing](../../tests/unit/coros.test.ts), [unreadable replies](../../tests/unit/coros-replies.test.ts), [sync progress](../../tests/unit/coros-sync-progress.test.ts), [public demo](../../tests/unit/public-demo-hardening.test.ts).
+- [Browser checks](../../tests/e2e/source-disconnect.spec.ts) cover cancellation and confirmation for sleep data and the full COROS account.
 - Integration: [disconnection, sending and removal, skipped workouts, a batch stopped midway, a refused connection, MCP alone, FIT and API order, OAuth callback, profile copy](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
 
 ## Observed implementation
@@ -71,7 +70,7 @@ The [public demo](public-demo.md) allows reading only: connecting, importing, se
 
 ## Upgrade
 
-Follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout) procedure: back up, run `pnpm db:migrate`, then restart web and worker together. The command records COROS, disabled by default, and the new versions of the other plugins, Activity Records 2.15.0 included, in the stored composition. It applies the COROS migration only when COROS is [enabled](#enable). Until it has run, the web readiness check returns 503 and the worker does not start. Reload open browser tabs afterwards.
+Back up and follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout). The host migration records the previous COROS state. It applies COROS SQL during the upgrade only if the previous release had it enabled. Start the [plugin manager](../development.md#managed-integrations) alongside web and worker. For a first activation from **Plugins**, choose **Enable** beside COROS. The manager runs its migration without another rebuild or restart.
 
 ## Known limits
 

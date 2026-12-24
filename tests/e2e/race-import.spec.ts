@@ -156,7 +156,22 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         await preview.press('Enter');
         await expect(btn('Refresh evidence')).toBeVisible();
         await shot('retry');
+        let resume!: () => void;
+        const refreshing = new Promise<void>((resolve) => {
+          resume = resolve;
+        });
+        await page.route(
+          '**/api/plugins/agent-bridge/import-inspect',
+          async (route) => {
+            await refreshing;
+            await route.continue();
+          },
+          { times: 1 },
+        );
         await btn('Refresh evidence').click();
+        await expect(btn('Checking races…')).toBeDisabled();
+        resume();
+        await expect(modal).toContainText('Evidence refreshed.');
         await expect(preview).toBeEnabled();
         await modal.locator('summary').first().press('Enter');
         await expect(consent).toBeChecked();

@@ -157,6 +157,7 @@ export function ImportDialog({
     (r) => r.group === 'attention' && !(readOnly ? r.chosen : choices[r.request.ref]?.included),
   ).length;
   const refresh = () => {
+    setLoading(true);
     action.setError(null);
     setNotice('');
     setRetry((v) => v + 1);

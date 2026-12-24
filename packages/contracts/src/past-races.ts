@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { raceHistoryGrantSchema } from './race-history';
+import { raceEditionTextSchema } from './race-results';
 
 // Import evidence stays with the event. It is not a recording link or an official result.
-const label = z.string().trim().min(1).max(120);
 const evidence = z
   .object({
     draftRef: z.uuid(),
@@ -22,8 +22,8 @@ const evidence = z
         }
       }, 'Choose a public results URL without credentials.')
       .optional(),
-    editionId: label.optional(),
-    variant: label.optional(),
+    editionId: raceEditionTextSchema.optional(),
+    variant: raceEditionTextSchema.optional(),
     activityId: z.uuid().optional(),
     distanceMeters: z.int().positive().max(2000000).optional(),
     ascentMeters: z.int().nonnegative().max(200000).optional(),

@@ -44,9 +44,9 @@ export function ResultSource({
                 kind: f.get('kind'),
                 url: f.get('url'),
                 provider: f.get('provider'),
-                variant: f.get('variant'),
+                variant: race.pastRace?.variant ?? f.get('variant'),
                 runnerRef: f.get('runnerRef'),
-                editionRef: f.get('editionRef') || undefined,
+                editionRef: race.pastRace?.editionId ?? (f.get('editionRef') || undefined),
                 eventName: race.title,
                 date: race.date,
               });
@@ -81,8 +81,9 @@ export function ResultSource({
           <Input
             required
             name="variant"
-            maxLength={100}
-            defaultValue={current?.variant ?? race.pastRace?.variant ?? race.raceEdition?.variant}
+            maxLength={120}
+            readOnly={!!race.pastRace?.variant}
+            defaultValue={race.pastRace?.variant ?? current?.variant ?? race.raceEdition?.variant}
           />
         </Field>
         <div className="race-result-grid">
@@ -92,9 +93,9 @@ export function ResultSource({
           <Field label="Edition ID">
             <Input
               name="editionRef"
-              maxLength={80}
-              required={!!race.pastRace?.editionId}
-              defaultValue={current?.editionRef ?? race.pastRace?.editionId}
+              maxLength={120}
+              readOnly={!!race.pastRace?.editionId}
+              defaultValue={race.pastRace?.editionId ?? current?.editionRef}
             />
           </Field>
         </div>

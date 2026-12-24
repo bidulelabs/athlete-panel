@@ -2,6 +2,7 @@ import {
   intervalLabel,
   intervalPath,
   type RaceReview,
+  type ProposalDetails,
   resultLabels as labels,
   safeResultsUrl,
 } from '@athlete-panel/contracts';
@@ -25,17 +26,26 @@ function elapsed(seconds: number) {
 type Field = keyof typeof labels;
 // Result proposals can only patch these fields and append lessons. Base consent
 // on the actual diff, including explicit clears and unchanged existing results.
-export function raceResultDiff(before: RaceReview | null, after: RaceReview) {
+export function raceResultDiff(
+  before: RaceReview | null,
+  after: RaceReview,
+  hiddenLinks?: ProposalDetails['withheldResultLinks'],
+) {
   const added =
     (after.resultEvidence?.length ?? 0) > (before?.resultEvidence?.length ?? 0)
       ? after.resultEvidence?.at(-1)?.values
       : undefined;
   const fields = (Object.keys(labels) as Field[]).filter(
-    (key) => added?.[key] !== undefined || (before?.[key] ?? null) !== (after[key] ?? null),
+    (key) =>
+      added?.[key] !== undefined ||
+      (before?.[key] ?? null) !== (after[key] ?? null) ||
+      (key === 'resultsUrl' && hiddenLinks?.before !== hiddenLinks?.after),
   );
   const lessons = after.lessons.slice(before?.lessons.length ?? 0);
   const source = fields.length ? after.resultEvidence?.at(-1)?.source : undefined;
-  const clears = fields.filter((key) => after[key] == null);
+  const clears = fields.filter(
+    (key) => after[key] == null && !(key === 'resultsUrl' && hiddenLinks?.after),
+  );
   const confirmation = [
     source && source !== 'owner'
       ? 'I confirm the selected source, runner and official facts.'
@@ -65,19 +75,21 @@ function display(key: Field, review: RaceReview | null) {
 export function ProposalRaceResult({
   before,
   after,
+  hiddenLinks,
   title,
   watch,
   raceAnalysisEnabled,
 }: {
   raceAnalysisEnabled: boolean;
   before: RaceReview | null;
+  hiddenLinks?: ProposalDetails['withheldResultLinks'];
   after: RaceReview;
   title: string;
   watch?: number | null;
 }) {
   const snapshot = snapshotTiming(after);
   const saved = currentEvidence(before ?? undefined);
-  const { fields, lessons, lessonsOnly, source } = raceResultDiff(before, after);
+  const { fields, lessons, lessonsOnly, source } = raceResultDiff(before, after, hiddenLinks);
   const external = source && source !== 'owner' ? source : null;
   return (
     <article
@@ -157,7 +169,13 @@ export function ProposalRaceResult({
               <>{display(key, before)} stays unchanged</>
             ) : (
               <>
-                {display(key, before)} → {after[key] == null ? 'Clear' : display(key, after)}
+                {key === 'resultsUrl' && hiddenLinks?.before ? 'Hidden link' : display(key, before)}{' '}
+                →{' '}
+                {key === 'resultsUrl' && hiddenLinks?.after
+                  ? 'Hidden link'
+                  : after[key] == null
+                    ? 'Clear'
+                    : display(key, after)}
               </>
             )}
           </p>

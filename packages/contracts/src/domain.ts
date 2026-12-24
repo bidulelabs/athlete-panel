@@ -10,6 +10,7 @@ import {
   raceReviewOutcomes,
   resultFields,
   raceResultCommandSchema,
+  storedRaceResultCommandSchema,
   publishedSourceSchema,
   resultDesignationSchema,
   resultEvidenceSchema,
@@ -776,7 +777,11 @@ export const eventSchema = eventValuesSchema
     pastRace: pastRaceSourceSchema.optional(),
     resultDesignation: resultDesignationSchema.optional(),
   })
-  .refine((e) => !e.raceEdition || e.kind === 'race', 'Only races have editions.');
+  .refine((e) => !e.raceEdition || e.kind === 'race', 'Only races have editions.')
+  .refine(
+    (e) => !e.resultDesignation || e.kind === 'race',
+    'Only races have published result sources.',
+  );
 export type TrainingEvent = z.infer<typeof eventSchema>;
 const racePlanLine = z.string().trim().min(1).max(300);
 const racePlanTarget = z
@@ -2098,7 +2103,7 @@ export const storedAgentProposalCommandsSchema = z
       ...storedAgentCommandSchema.options,
       ...raceEffortCommandSchema.options,
       raceLinkCommandSchema,
-      raceResultCommandSchema,
+      storedRaceResultCommandSchema,
       pastRaceCommandSchema,
     ]),
   )

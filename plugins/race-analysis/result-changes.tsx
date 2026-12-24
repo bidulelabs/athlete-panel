@@ -77,6 +77,16 @@ export function UseSource({
   );
 }
 export type ResultPreview = { source?: PublishedSource; keys: ResultField[]; edited: ResultValues };
+function sourceDetails(source: PublishedSource) {
+  return [
+    source.variant,
+    source.editionRef && 'Edition ' + source.editionRef,
+    'Runner ' + source.runnerRef,
+    'Checked ' + source.checkedOn,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 export function ResultChanges({ preview, review }: { preview: ResultPreview; review: RaceReview }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -93,11 +103,7 @@ export function ResultChanges({ preview, review }: { preview: ResultPreview; rev
   return (
     <div className="race-changes" ref={ref} tabIndex={-1} aria-label="Review changed result fields">
       <strong>Check each change · {incoming}</strong>
-      {source && (
-        <span>
-          {source.variant} · Runner {source.runnerRef} · Checked {source.checkedOn}
-        </span>
-      )}
+      {source && <span>{sourceDetails(source)}</span>}
       {watch != null && resolved.officialSeconds != null && (
         <span>Watch minus official · {signedDifference(watch - resolved.officialSeconds)}</span>
       )}
@@ -128,6 +134,9 @@ export function ResultChanges({ preview, review }: { preview: ResultPreview; rev
                     required
                   />
                   Keep {factText(key, saved)} · {old}
+                  {prior?.status === 'confirmed' &&
+                    prior.source !== 'owner' &&
+                    ' · ' + sourceDetails(prior.source)}
                 </label>
                 <label>
                   <input
@@ -138,6 +147,10 @@ export function ResultChanges({ preview, review }: { preview: ResultPreview; rev
                     required
                   />
                   {next === 'Clear' ? 'Clear' : 'Use ' + next} · {incoming}
+                  {source &&
+                    prior?.status === 'confirmed' &&
+                    prior.source !== 'owner' &&
+                    ' · ' + sourceDetails(source)}
                 </label>
               </>
             )}

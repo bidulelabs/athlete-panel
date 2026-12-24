@@ -13,6 +13,7 @@ import {
 } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
+import { canonical, digest } from '../../packages/host/src/crypto';
 import { migrate } from '../../packages/host/src/migrations';
 import {
   createGrant,
@@ -1256,6 +1257,62 @@ it('does not disclose old signed URLs in history, planning or a result preflight
     ]),
   });
   expect(check.raceResult).not.toHaveProperty('watchDifferenceSeconds');
+  const pending = await submitProposal(token, clear);
+  const detail = await proposalDetails({ id: pending.id });
+  expect(detail.withheldResultLinks).toEqual({ before: true });
+  expect(JSON.stringify(detail)).not.toContain('donotdisclose');
+  expect((await reviewProposal({ id: pending.id, digest: pending.digest })).applicability).toBe(
+    'ready',
+  );
+});
+
+it('blocks pre-upgrade signed results links without returning the URL or changing stored evidence', async () => {
+  const { token } = await publishedGrant(false);
+  const submitted = await submitProposal(
+    token,
+    await publishedDraft(token, { resultsUrl: selection.url }, { source: 'owner' }),
+  );
+  const id = submitted.id;
+  const sql = connection();
+  const [stored] =
+    await sql`select commands, changes, context, summary from host.proposals where id=${id}`;
+  // Simulate the pre-evidence schema, including the original immutable digest.
+  const link = 'https://timing.example.test/race?token=donotdisclose';
+  const { commands, changes, context, summary } = stored!;
+  commands[0].values.resultsUrl = link;
+  changes[0].after.resultsUrl = link;
+  delete changes[0].after.resultEvidence;
+  const checksum = digest(canonical({ summary, commands, changes, contextDigest: context.digest }));
+  await sql`update host.proposals set digest=${checksum},commands=${sql.json(commands)},changes=${sql.json(changes)} where id=${id}`;
+  const ref = { id, digest: checksum };
+  const review = await reviewProposal(ref);
+  expect(review).toMatchObject({
+    applicability: 'conflict',
+    conflicts: [{ code: 'unsafe_result_link', status: 409 }],
+  });
+  const detail = await proposalDetails({ id });
+  expect(detail.withheldResultLinks).toEqual({ after: true });
+  const status = await inboxPage({ section: 'pending' });
+  const incoming = await publishedDraft(token, { resultsUrl: link }, { source: 'owner' });
+  const api = await requestAgent(token, 'propose-check', incoming);
+  expect(api.status).toBe(400);
+  const error = await applyProposal({ ...key(), ...ref, confirmedRaceResult: true }).catch(
+    (e: unknown) => e,
+  );
+  expect(error).toMatchObject({ code: 'unsafe_result_link' });
+  expect(
+    JSON.stringify([
+      review,
+      detail,
+      status,
+      await api.text(),
+      String(error),
+      await raceHistoryForToken(token, {}),
+    ]),
+  ).not.toContain('donotdisclose');
+  const [unchanged] =
+    await sql`select commands,changes,digest,status from host.proposals where id=${id}`;
+  expect(unchanged).toEqual({ commands, changes, digest: checksum, status: 'pending' });
 });
 
 it('rejects mismatched identities and a changed source after preflight or owner review', async () => {

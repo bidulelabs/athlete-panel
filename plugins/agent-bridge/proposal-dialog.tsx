@@ -145,7 +145,9 @@ export function ProposalDialog({
   const raceAnalysisEnabled = envelope.plugins.some(
     (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
   );
-  const resultDiff = raceResult?.after && raceResultDiff(raceResult.before, raceResult.after);
+  const resultDiff =
+    raceResult?.after &&
+    raceResultDiff(raceResult.before, raceResult.after, proposal.withheldResultLinks);
   const lessonLabel = resultDiff?.lessonsOnly
     ? resultDiff.lessons.length === 1
       ? 'lesson'
@@ -527,6 +529,7 @@ export function ProposalDialog({
             <ProposalRaceResult
               raceAnalysisEnabled={raceAnalysisEnabled}
               before={raceResult.before}
+              hiddenLinks={proposal.withheldResultLinks}
               after={raceResult.after}
               title={data.events.find((e) => e.id === raceResult.after?.eventId)?.title ?? 'Race'}
               watch={review?.resultWatchSeconds}

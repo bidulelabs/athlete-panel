@@ -155,22 +155,54 @@ for (const theme of ['light', 'dark']) {
 for (const allow of [false, true]) {
   test('standalone published result permission ' + allow, async ({ page, baseURL }, info) => {
     await signIn(page, 'light');
-    const { id, title } = await create(page, baseURL!);
+    const title = 'River 20 ' + randomUUID().slice(0, 5);
+    const date = '2024-06-' + ((info.project.name === 'desktop' ? 10 : 20) + Number(allow));
+    const editionId = ('tr 7 / North: ' + date + ' (20 km) #7 ').padEnd(120, '1');
+    const variant = 'Along the river: north / south #7, course B (alternate) '.padEnd(120, 'X');
+    const values = {
+      draftRef: randomUUID(),
+      title,
+      date,
+      raceType: 'road',
+      variant,
+      editionId,
+      sourceUrl: url,
+    };
+    const request = async (operation: string, data: unknown) => {
+      const response = await page.request.post('/api/plugins/race-analysis/' + operation, {
+        headers: { Origin: baseURL! },
+        data,
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+      return response.json();
+    };
+    const preview = (await request('past-races', { rows: [values] })).rows[0];
+    const { raceId: id } = await request('create-past-race', {
+      idempotencyKey: randomUUID(),
+      values,
+      contextDigest: preview.contextDigest,
+      ...(preview.disposition === 'ambiguous' && { confirmedDistinct: true }),
+    });
     const selection = {
       kind: 'directory',
       provider: 'River Timing',
       url,
       eventName: title,
       date,
-      variant: '20 km',
+      variant,
+      editionRef: editionId,
       runnerRef: '415',
     };
-    await ownerCommand(page, baseURL!, {
-      action: 'event.update',
-      id,
-      expectedRevision: 1,
-      values: { resultDesignation: selection },
-    });
+    await page.goto('/races?race=' + id + '&tab=review');
+    await page.getByText('Select a published result source').press('Enter');
+    await page.getByLabel('Source type').selectOption(selection.kind);
+    await page.getByLabel('Provider name').fill(selection.provider);
+    await page.getByLabel('Public results link').fill(selection.url);
+    await page.getByLabel('My bib or runner ID').fill(selection.runnerRef);
+    await expect(page.getByLabel('Edition ID')).toHaveValue(editionId);
+    await expect(page.getByLabel('Course variant')).toHaveValue(variant);
+    await button(page, 'Confirm source and runner').click();
+    await expect(page.getByText(/Selected source · River Timing/)).toBeVisible();
     await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
     const agent = await standaloneAgent(baseURL!);
     const pairing = agent.invoke('connect', '--no-open', '--label', 'Published timing');
@@ -251,7 +283,7 @@ for (const allow of [false, true]) {
         genderFieldSize: 410,
         categoryRank: null,
         categoryLabel: null,
-        evidence: [{ source: { runnerRef: '415' } }],
+        evidence: [{ source: { ...selection, checkedOn: date } }],
       });
     } finally {
       if (connected) await agent.success('disconnect');

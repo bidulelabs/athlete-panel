@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { it, expect } from 'vitest';
 import {
   emptyRaceReviewFields,
+  resultDesignationSchema,
+  eventSchema,
   raceHistoryGrantSchema,
   raceReviewSchema,
   raceResultCommandSchema,
@@ -20,6 +22,7 @@ import {
   evidenceForChange,
   currentEvidence,
 } from '../../plugins/training/public/shared';
+import { ResultChanges } from '../../plugins/race-analysis/result-changes';
 import {
   ProposalRaceResult,
   raceResultDiff,
@@ -124,6 +127,29 @@ it('rejects invalid denominators, nonpositive ranks, hidden readings and placing
     }).success,
   ).toBe(false);
 });
+it('accepts imported race labels at their limit without weakening the runner ID or race boundary', () => {
+  const full = 'tr 7 / Loop #1: Étoile'.padEnd(120, 'A');
+  const selected = { ...identity, variant: full, editionRef: full };
+  expect(resultDesignationSchema.parse(selected)).toEqual(selected);
+  for (const change of [
+    { variant: full + 'X' },
+    { editionRef: full + 'X' },
+    { runnerRef: 'tr 7' },
+    { runnerRef: 'x'.repeat(81) },
+  ]) {
+    expect(resultDesignationSchema.safeParse({ ...selected, ...change }).success).toBe(false);
+  }
+  const event = {
+    id: randomUUID(),
+    revision: 1,
+    date: identity.date,
+    title: identity.eventName,
+    resultDesignation: selected,
+  };
+  expect(eventSchema.safeParse({ ...event, kind: 'race' }).success).toBe(true);
+  for (const kind of ['goal', 'other'])
+    expect(eventSchema.safeParse({ ...event, kind }).success).toBe(false);
+});
 it('requires a selected competitor for the exact edition, course variant and source', () => {
   const race: TrainingEvent = {
     id: randomUUID(),
@@ -220,6 +246,20 @@ it('makes the before and after attribution explicit for an unchanged time', () =
     revision: 3,
     resultEvidence: evidenceForChange(before, values, source),
   };
+  const direct = renderToStaticMarkup(
+    createElement(ResultChanges, {
+      review: before,
+      preview: {
+        source: { ...source, provider: earlier.provider },
+        edited: after,
+        keys: ['officialSeconds'],
+      },
+    }),
+  );
+  expect(direct).toContain('Keep 1:39:50');
+  expect(direct).toContain('Use 1:39:50');
+  expect(direct).toContain('Edition Old · Runner 56 · Checked 2024-06-08');
+  expect(direct).toContain('Edition 2024 · Runner 415 · Checked 2024-06-09');
   const html = renderToStaticMarkup(
     createElement(ProposalRaceResult, { before, after, title: 'River', raceAnalysisEnabled: true }),
   );
@@ -235,4 +275,23 @@ it('makes the before and after attribution explicit for an unchanged time', () =
     'Checked 2024-06-09',
   ])
     expect(html).toContain(label);
+});
+
+it('shows a withheld link in the owner diff without mistaking it for a clear', () => {
+  for (const side of ['before', 'after'] as const) {
+    const hiddenLinks = { [side]: true as const };
+    const diff = raceResultDiff(review, review, hiddenLinks);
+    expect(diff.fields).toEqual(['resultsUrl']);
+    expect(diff.confirmation.includes('clearing')).toBe(side === 'before');
+    const html = renderToStaticMarkup(
+      createElement(ProposalRaceResult, {
+        before: review,
+        after: review,
+        title: 'River',
+        raceAnalysisEnabled: true,
+        hiddenLinks,
+      }),
+    );
+    expect(html).toContain(side === 'before' ? 'Hidden link → Clear' : 'Empty → Hidden link');
+  }
 });

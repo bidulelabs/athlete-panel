@@ -55,6 +55,8 @@ const reference = z
   .min(1)
   .max(80)
   .regex(/^[\p{L}\p{N}_.-]+$/u, 'Use a bib or public ID.');
+// Share the exact import contract. An imported identity must be selectable without normalizing it.
+export const raceEditionTextSchema = z.string().trim().min(1).max(120);
 export const resultDesignationSchema = z
   .object({
     kind: z.enum(['organizer', 'directory']),
@@ -62,8 +64,8 @@ export const resultDesignationSchema = z
     url: publicUrl,
     eventName: z.string().trim().min(1).max(255),
     date: z.iso.date(),
-    variant: label,
-    editionRef: reference.optional(),
+    variant: raceEditionTextSchema,
+    editionRef: raceEditionTextSchema.optional(),
     runnerRef: reference,
   })
   .strict();
@@ -163,6 +165,10 @@ export const raceResultCommandSchema = z
     (c) => Object.keys(c.values).length > 0 || !!c.suggestedLessons,
     'Supply a result change or a lesson suggestion.',
   );
+// Only persisted proposals may include a pre-upgrade link. Review and Apply block it.
+export const storedRaceResultCommandSchema = raceResultCommandSchema.safeExtend({
+  values: resultValuesSchema.extend({ resultsUrl: legacyResultsUrl.optional() }),
+});
 export type RaceResultCommand = z.infer<typeof raceResultCommandSchema>;
 
 export const resultSummarySchema = z

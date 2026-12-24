@@ -18,7 +18,7 @@ Draft for review against [issue #449](https://github.com/bidulelabs/athlete-pane
 
 ### Garmin track retention
 
-**Import from Garmin** fetches a missing recording only when the owner confirms the selected race or applies an approved link proposal. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route remains available while Garmin sync is paused and after a refresh drops the GPS flag. Unlink and undo change the association and retain the saved track. Manual uploads bind to this race only. Course copies supply no measured series.
+**Import from Garmin** fetches a missing recording only when the owner confirms the selected race or applies an approved link proposal. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route remains available when sync is paused, after a refresh drops the GPS flag or when the Garmin plugin is disabled. Downloading a missing track or enriching a saved track requires an enabled Garmin plugin. Unlink and undo change the association and retain the saved track. Manual uploads bind to this race only. Course copies supply no measured series.
 
 A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay, choose **Link only, no route** or upload a GPX or FIT for one race. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
 

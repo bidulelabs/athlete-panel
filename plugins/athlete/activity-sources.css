@@ -1,51 +1,314 @@
 .activity-source-chooser {
-  max-inline-size: 670px;
+  max-inline-size: 810px;
+  container-type: inline-size;
+}
+.source-group + .source-group {
+  margin-top: 32px;
+}
+.source-group > :is(h2, h4) {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin-bottom: 13px;
 }
 .activity-source-options {
-  margin: 0 0 16px;
+  margin: 0;
   padding: 0;
   border-top: 1px solid var(--line);
   list-style: none;
 }
-.activity-source-options > li {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
-}
 .activity-source-option {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 10.5rem;
+  grid-template-columns: 42px minmax(0, 1fr) 116px;
   align-items: center;
-  gap: 8px 16px;
+  gap: 16px;
+  padding: 21px 0;
+  border-bottom: 1px solid var(--line);
+}
+.source-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: var(--surface-raised);
+  border-radius: 10px;
+}
+.source-identity {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.source-identity strong {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.source-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.source-status:empty {
+  display: none;
+}
+.source-status:is([data-state='Connected'], [data-state='File import']) {
+  color: var(--success);
+}
+.source-status:is(
+  [data-state='Imports paused'],
+  [data-state='Review request'],
+  [data-state='Setup incomplete']
+) {
+  color: var(--accent-ink);
+}
+.source-status[data-state='Needs attention'] {
+  color: var(--danger);
 }
 .activity-source-option p {
   margin: 4px 0 0;
   color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
-.activity-source-option > [data-slot='button'] {
+.activity-source-actions > [data-slot='button'] {
+  width: 100%;
   min-height: 44px;
+  font-size: 13px;
+  gap: 8px;
+  background: var(--surface);
+}
+.activity-source-actions [data-action='Set up'] svg {
+  color: var(--accent-ink);
+}
+.activity-source-chooser .source-help {
+  font-size: 13px;
+  padding-inline: 0;
+  margin-top: 14px;
+  min-height: 44px;
+  color: var(--muted);
+}
+.source-dialog.ui-modal {
+  width: min(475px, calc(100vw - 32px));
+  overflow: hidden;
+}
+.source-dialog > .dialog-head {
+  align-items: center;
+  padding-block: 12px;
+}
+.source-dialog > .dialog-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.source-dialog > .dialog-body > p {
+  line-height: 1.55;
+  color: var(--muted);
+}
+.source-dialog > .dialog-body > p + p {
+  margin-top: 12px;
+}
+.source-dialog .source-info {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  margin: 17px 0 0;
+}
+.source-info svg {
+  flex: none;
+  margin-top: 2px;
+}
+.source-dialog [data-slot='button'],
+.source-dialog input:not([type='radio']),
+.source-dialog select {
+  min-height: 44px;
+}
+.source-dialog .dialog-head button {
+  min-width: 44px;
+}
+.source-dialog > .dialog-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 15px 24px;
+}
+.source-methods {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+.source-methods legend {
+  font-size: 14px;
+  font-weight: 600;
+}
+.source-methods label {
+  cursor: pointer;
+  display: flex;
+  gap: 11px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  padding: 13px;
+  border-radius: 8px;
+}
+.source-methods label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.source-methods input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 3px;
+  accent-color: var(--accent-ink);
+}
+.source-controls,
+.source-disable,
+.source-review {
+  margin-top: 16px;
+}
+.source-review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.source-controls .source-disable {
+  margin-top: 0;
+}
+.source-dialog .source-control,
+.source-disable > [data-slot='button'] {
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 14px 3px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 12px;
+  white-space: normal;
+  text-align: left;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+}
+.source-control svg,
+.source-disable svg {
+  margin-top: 2px;
+}
+.source-disable > [data-slot='button'] {
+  color: var(--danger);
+}
+.source-dialog :is(.source-control, .source-disable button):hover,
+.activity-source-actions button:hover {
+  background: var(--hover);
+}
+.source-dialog :is(.source-methods, .source-control, .source-disable) strong {
+  font-size: 14px;
+  display: block;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.source-dialog :is(.source-methods, .source-control, .source-disable) small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  margin-top: 3px;
+}
+.source-dialog .dialog-body > :is(.coros-section, .igpsport-section) {
+  border: 0;
+  padding: 0;
+}
+.onboarding-dialog .activity-source-option {
+  padding-block: 13px;
 }
 .onboarding-dialog .activity-source-option p {
   margin-bottom: 0;
 }
-.activity-source-setup {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+.onboarding-dialog .source-group + .source-group {
+  margin-top: 20px;
 }
-.activity-source-setup-title {
-  font-size: 14px;
-  font-weight: 600;
+.onboarding-dialog .source-group h4 {
+  font-size: 15px;
   margin-bottom: 8px;
 }
-.activity-source-setup-title:focus {
-  outline: none;
-}
-@media (max-width: 480px) {
+@container (max-width: 555px) {
   .activity-source-option {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 34px minmax(0, 1fr) 94px;
+    gap: 11px;
+    padding: 17px 0;
   }
-  .activity-source-option > [data-slot='button'] {
-    justify-self: start;
-    width: min(100%, 10.5rem);
+  .source-icon {
+    height: 34px;
+    width: 34px;
+    align-self: start;
+    border-radius: 8px;
+  }
+  .source-icon svg {
+    width: 20px;
+  }
+  .source-identity {
+    font-size: 15px;
+    display: block;
+  }
+  .source-identity .source-status:not(:empty) {
+    display: flex;
+    margin-top: 3px;
+  }
+  .source-group h2 {
+    font-size: 16px;
+    margin-bottom: 11px;
+  }
+  .activity-source-option p {
+    font-size: 13px;
+  }
+  .activity-source-actions > [data-slot='button'] {
+    padding-inline: 6px;
+    gap: 6px;
+  }
+  .source-group + .source-group {
+    margin-top: 26px;
+  }
+}
+@container (max-width: 345px) {
+  .activity-source-option {
+    grid-template-columns: minmax(0, 1fr) 92px;
+  }
+  .source-icon {
+    display: none;
+  }
+  .activity-source-actions > [data-slot='button'] {
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) {
+  /* Keep the tab strip while keyboard users are moving between settings tabs. */
+  .source-mobile-tabs[data-slot='tabs-list']:not(:focus-within) {
+    display: none;
+  }
+  .source-dialog.ui-modal {
+    width: 100%;
+    top: auto;
+    bottom: 0;
+    max-height: 92dvh;
+    /* Reset the shared dialog's centering at the source, before CSS minification. */
+    --tw-translate-x: 0px;
+    --tw-translate-y: 0px;
+    left: 0;
+    border-radius: 14px 14px 0 0;
+  }
+  .source-dialog > .dialog-actions {
+    padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
+  }
+  .source-dialog > .dialog-actions [data-slot='button'] {
+    flex: 1;
   }
 }

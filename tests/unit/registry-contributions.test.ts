@@ -10,7 +10,7 @@ const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-it('omits disabled optional contributions from generated imports without changing migration files', () => {
+it('bundles managed contributions until omitted from the reviewed build', () => {
   const root = mkdtempSync(join(tmpdir(), 'athlete-registry-'));
   roots.push(root);
   const composition = JSON.parse(readFileSync('instance/composition.json', 'utf8'));
@@ -82,7 +82,7 @@ it('omits disabled optional contributions from generated imports without changin
     (entry: { path: string }) => entry.path === 'plugins/coros',
   );
   expect(coros.enabled).toBe(false);
-  expect(enabled).not.toContain('../plugins/coros/client');
+  expect(enabled).toContain('../plugins/coros/client');
   coros.enabled = true;
   expect(generate()).toContain('../plugins/coros/client');
   coros.enabled = false;
@@ -92,8 +92,9 @@ it('omits disabled optional contributions from generated imports without changin
   expect(generate()).not.toContain('trainer-control');
   expect(enabled).toContain('../plugins/garmin/client');
   expect(enabled).toContain('"kind":"onboarding"');
-  composition.plugins.find((entry: { path: string }) => entry.path === 'plugins/garmin').enabled =
-    false;
+  composition.plugins = composition.plugins.filter(
+    (entry: { path: string }) => entry.path !== 'plugins/garmin',
+  );
   const disabled = generate();
   expect(disabled).not.toContain('../plugins/garmin/client');
   expect(disabled).toContain('Apple Health connection');
@@ -103,9 +104,10 @@ it('omits disabled optional contributions from generated imports without changin
   expect(disabled).not.toContain('"import-controls"');
   expect(disabled).toContain('"zwo-guide"');
   expect(disabled).toContain('../plugins/athlete/client');
-  composition.plugins.find(
-    (entry: { path: string }) => entry.path === 'plugins/apple-health',
-  ).enabled = false;
+  composition.plugins = composition.plugins.filter(
+    (entry: { path: string }) =>
+      !['plugins/apple-health', 'plugins/coros', 'plugins/igpsport'].includes(entry.path),
+  );
   const withoutProviders = generate();
   expect(withoutProviders).not.toContain('"kind":"onboarding"');
   expect(withoutProviders).not.toContain('"kind":"activity-detail"');

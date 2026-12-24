@@ -1,7 +1,7 @@
 import type { OwnerMatchCommand } from '@athlete-panel/contracts';
 import { transaction, type Transaction } from '../packages/host/src/db';
 import { AppError, RateLimitError } from '../packages/host/src/errors';
-import { isDeployedPluginEnabled } from '../packages/host/src/plugins';
+import { readRuntimePluginEnabled, withServerPlugin } from '../packages/host/src/plugins';
 import {
   readActivityRoute,
   saveActivityRoute,
@@ -46,7 +46,7 @@ export async function withRecordedRoutes<T>(
     if (!(error instanceof GarminRequest)) throw error;
     for (const id of new Set(error.ids)) {
       try {
-        const file = await downloadGarminRaceFile(id);
+        const file = await withServerPlugin('garmin', () => downloadGarminRaceFile(id));
         if (!file) throw unavailable();
         const original = decodeRecording(file);
         if (!original.gpx) throw unavailable();
@@ -88,7 +88,7 @@ export async function recordedRoutes(
     }
     if (
       !garmin ||
-      !isDeployedPluginEnabled('garmin') ||
+      !(await readRuntimePluginEnabled('garmin', tx)) ||
       (!record.gpx && !record.activity.garminRouteAvailable)
     )
       throw unavailable();

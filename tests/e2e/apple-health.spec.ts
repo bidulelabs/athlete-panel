@@ -82,8 +82,19 @@ test('shows one line and the setup steps until an iPhone is paired, then folds t
   await expect(page.getByText('Waiting for iPhone test', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Rotate upload token' })).toBeHidden();
   await page.getByText('Set up the iPhone', { exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Rotate upload token' })).toBeVisible();
-  await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  const rotate = page.getByRole('button', { name: 'Rotate upload token' });
+  const prompt = page.getByRole('alertdialog');
+  await rotate.click();
+  await expect(prompt).toContainText('current token will stop working');
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(rotate).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Upload token', exact: true })).toHaveCount(0);
+  const disconnect = page.getByRole('button', { name: 'Disconnect', exact: true });
+  await disconnect.click();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(disconnect).toBeFocused();
+  await disconnect.click();
+  await prompt.getByRole('button', { name: 'Disconnect', exact: true }).click();
   await expect(page.getByText('Not connected', { exact: true })).toBeVisible();
   await expect(
     page.getByText('Disconnected. Imported workouts are still in your history.'),
@@ -105,7 +116,14 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(setupFold).toBeVisible();
     if (!(await setupFold.evaluate((fold: HTMLDetailsElement) => fold.open)))
       await setupFold.locator('summary').click();
-    await page.getByRole('button', { name: /^(Create|Rotate) upload token$/ }).click();
+    const issue = page.getByRole('button', { name: /^(Create|Rotate) upload token$/ });
+    const rotating = (await issue.innerText()).includes('Rotate');
+    await issue.click();
+    if (rotating)
+      await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Rotate upload token' })
+        .click();
     const token = page.getByRole('textbox', { name: 'Upload token', exact: true });
     await expect(token).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
     const headers = { Authorization: `Bearer ${await token.inputValue()}` };

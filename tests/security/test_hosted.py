@@ -91,7 +91,7 @@ class HostedSafety(unittest.TestCase):
             candidate = Path(root) / 'Caddyfile'
             candidate.write_text('synthetic ingress')
             candidate.chmod(0o600)
-            template={'services':{name:{'environment':{},'image':'fixture'} for name in ['web','worker','admin','backup','recovery','db','caddy']}}
+            template={'services':{name:{'environment':{},'image':'fixture'} for name in ['web','worker','manager','admin','backup','recovery','db','caddy']}}
             template['services']['db']['image']='postgres:17-bookworm';template['services']['db']['healthcheck']={}
             template['services']['worker'].update(init=True, pids_limit=12334, healthcheck={
                 'test': ['CMD', 'pnpm', 'exec', 'tsx', 'scripts/operations.ts', 'worker-health'],
@@ -116,6 +116,12 @@ class HostedSafety(unittest.TestCase):
             deployment=json.loads((Path(root)/'deployment.json').read_text())
             self.assertEqual(deployment['name'],instance.record['project'])
             self.assertIn('://athlete_panel_app:',deployment['services']['web']['environment']['DATABASE_URL'])
+            manager = deployment['services']['manager']
+            self.assertEqual(manager['image'],release['image'])
+            self.assertEqual(manager['environment']['DATABASE_URL'],deployment['services']['admin']['environment']['DATABASE_URL'])
+            self.assertEqual(manager['environment']['APP_DATABASE_ROLE'],'athlete_panel_app')
+            self.assertNotIn('ENCRYPTION_KEY',manager['environment'])
+            self.assertNotIn('APP_DATABASE_PASSWORD',manager['environment'])
             self.assertEqual(deployment['services']['admin']['environment']['APP_DATABASE_ROLE'],'athlete_panel_app')
             self.assertEqual(deployment['services']['db']['environment']['POSTGRES_USER'],'athlete_panel')
             self.assertIn('$$POSTGRES_USER',deployment['services']['db']['healthcheck']['test'][1])

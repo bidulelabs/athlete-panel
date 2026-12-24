@@ -1,3 +1,5 @@
+import { seedProviders } from '../support/providers';
+import { checkSchema } from '../../packages/host/src/schema';
 import { libraryOperations, libraryUpload } from '../../plugins/training/file-library';
 import { libraryFileSchema } from '@athlete-panel/contracts';
 import { mutate } from '../../plugins/training/service';
@@ -74,6 +76,8 @@ describe('matched encrypted backup and isolated database restore', () => {
     process.env.DATABASE_URL = sourceUrl;
     process.env.ENCRYPTION_KEY = encryptionKey;
     await migrate();
+    await seedProviders('apple-health', 'garmin');
+    await source`update host.plugin_activation set target=false,enabled=false where id='garmin'`;
     const fixtureFile = libraryFileSchema.parse(
       await libraryUpload.handle(
         {
@@ -171,6 +175,13 @@ describe('matched encrypted backup and isolated database restore', () => {
     });
     expect(metadata.release).toBeUndefined(); // Local source backups do not require an image identity.
     expect(metadata.tables).toContain('host.settings');
+    await checkSchema(target);
+    expect(await target`select * from host.plugin_activation order by id`).toEqual(
+      await source`select * from host.plugin_activation order by id`,
+    );
+    expect(
+      await target`select distinct plugin_id from host.migrations where plugin_id in ('apple-health','garmin','coros','igpsport') order by plugin_id`,
+    ).toEqual([{ plugin_id: 'apple-health' }, { plugin_id: 'garmin' }]);
     expect(metadata.tables).toContain('training.files');
     const originals =
       await source`select f.*,l.workout_id,l.usage from training.files f join training.workout_files l on f.id=l.file_id`;

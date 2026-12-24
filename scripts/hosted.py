@@ -528,16 +528,16 @@ class Hosted:
             raise OperationError('This controller supports PostgreSQL 17 only. A database major-version upgrade requires its own tested procedure.')
         config['name'] = self.record['project']
         origin = self.origin()
-        for name in ['web', 'worker', 'admin', 'backup', 'recovery']:
+        for name in ['web', 'worker', 'admin', 'backup', 'recovery'] + (['manager'] if 'manager' in config['services'] else []):
             service = config['services'][name]; service['image'] = release['image']; service.pop('build', None)
             service['pull_policy'] = 'never'
-            service['environment']['APP_ORIGIN'] = origin
+            if name != 'manager': service['environment']['APP_ORIGIN'] = origin
             role = values['APP_DATABASE_ROLE']
-            administrative = name in {'admin', 'recovery'}
+            administrative = name in {'admin', 'recovery', 'manager'}
             user = values['POSTGRES_USER'] if administrative else role
             password = values['POSTGRES_PASSWORD'] if administrative else values['APP_DATABASE_PASSWORD']
             service['environment']['DATABASE_URL'] = f"postgresql://{user}:{password}@db:5432/{release['database']}"
-            if name == 'admin': service['environment']['APP_DATABASE_ROLE'] = role
+            if name in {'admin','manager'}: service['environment']['APP_DATABASE_ROLE'] = role
             if release.get('metadata'):
                 service['environment']['ATHLETE_PANEL_RELEASE_IDENTITY'] = json.dumps(self.release_identity(release))
         for name in ['backup', 'recovery']:
@@ -585,16 +585,24 @@ class Hosted:
         return ['docker', 'compose', '-p', self.record['project'], '-f', str(path)]
 
     def compose(self, release, args, **kwargs):
+        command_line = self.deployment(release)
+        # Reuse the resolved model so older images and adopted topologies without
+        # a manager keep their original service list.
+        command = next((word for word in args if word in {'up', 'stop', 'ps', 'logs', 'run', 'exec'}), None)
+        if command in {'up', 'stop'} and 'worker' in args and 'manager' not in args:
+            profile = self.record.get('profile')
+            managed = ('manager' in profile['roles'] if profile else
+                       'manager' in read_json(self.state / 'deployment.json')['services'])
+            if managed: args = [*args, 'manager']
         if self.record.get('profile'):
             roles = self.record['profile']['roles']; args = list(args)
             # Service selectors end at the selected service for run/exec; command
             # arguments after it are application data, never role names.
-            command = next((word for word in args if word in {'up', 'stop', 'ps', 'logs', 'run', 'exec'}), None)
             if command in {'run', 'exec'}:
                 for index, word in enumerate(args):
                     if word in roles: args[index] = roles[word]; break
             else: args = [roles.get(word, word) for word in args]
-        return self.run(self.deployment(release) + args, **kwargs)
+        return self.run(command_line + args, **kwargs)
 
     def configuration(self):
         if not self.record.get('profile'): return parse_configuration(self.state / '.env')
@@ -1094,7 +1102,7 @@ def main():
     confirmation = reconcile.add_mutually_exclusive_group(required=True)
     confirmation.add_argument('--dry-run', action='store_true'); confirmation.add_argument('--confirm')
     commands.add_parser('resume'); commands.add_parser('backup'); commands.add_parser('status'); commands.add_parser('cancel')
-    logs = commands.add_parser('logs'); logs.add_argument('--service', choices=['web','worker','backup','caddy'], default='worker')
+    logs = commands.add_parser('logs'); logs.add_argument('--service', choices=['web','worker','manager','backup','caddy'], default='worker')
     verify = commands.add_parser('verify-backup'); verify.add_argument('--archive', type=Path, required=True)
     restore_test = commands.add_parser('restore-test'); restore_test.add_argument('--archive', type=Path)
     recover = commands.add_parser('recover'); recover.add_argument('--archive', type=Path, required=True); recover.add_argument('--confirm-recovery', action='store_true', required=True)
@@ -1131,7 +1139,7 @@ def main():
             roles = {}
             for mapping in args.service:
                 role, separator, name = mapping.partition('=')
-                if not separator or role not in {*ROLES, 'caddy'} or role in roles: raise OperationError('Use each --service ROLE=NAME once for a documented role.')
+                if not separator or not name or role not in {*ROLES, 'caddy', 'manager'} or role in roles: raise OperationError('Use each --service ROLE=NAME once for a documented role.')
                 roles[role] = name
             inputs = {'project': args.project, 'directory': args.project_directory, 'context': args.context, 'ingress': args.ingress, 'files': args.compose_file, 'envFiles': args.env_file, 'roles': roles}
             if args.backup_mode: inputs['backupMode'] = args.backup_mode

@@ -15,11 +15,11 @@ iGPSPORT publishes no self-service API. The official OpenAPI is granted to a com
 
 ### Connect the account
 
-1. Enable the plugin and follow the coordinated upgrade, which applies its migration. `instance/composition.json` lists it with `enabled: false`, so it appears in **Plugins** without touching an instance that does not use it; set that entry to `true`, or request it in **Plugins** and stage the composition. Activating it is the owner's decision. [Coordinated upgrades](../development.md#coordinated-upgrades-and-plugin-activation)
-2. Choose **Add iGPSPORT** in **Settings → Activity sources**, or **iGPSPORT connection** during welcome setup, then enter the account and its password. The form states that the password stays on the server, encrypted, and the owner must accept that before it will submit. Without that acceptance the operation is refused before any request reaches iGPSPORT.
+1. Choose **Set up** beside iGPSPORT during welcome setup or in **Settings → Activity sources**. Select **Sync rides** or **Import FIT files**, then **Continue**. [Managed integrations](../development.md#managed-integrations)
+2. For **Sync rides**, enter the account and its password. The form states that the password stays on the server, encrypted, and the owner must accept that before it will submit. Without that acceptance the operation is refused before any request reaches iGPSPORT.
 3. Keep the worker running. A first pass walks the whole ride history; later passes watch the newest page.
 
-Because the account route issues no refresh token, there is no credential that could replace the password: keeping sync running requires the password at rest, encrypted with `ENCRYPTION_KEY` through `encrypt()`, exactly as the Garmin Personal API key is stored. The page states plainly what is kept. **Disconnect** erases the credential and stops sync while imported rides, their routes and their links stay. Use a password unique to iGPSPORT: anyone who reaches the server or its backups can act on the connected account.
+Because the account route issues no refresh token, there is no credential that could replace the password: keeping sync running requires the password at rest, encrypted with `ENCRYPTION_KEY` through `encrypt()`, exactly as the Garmin Personal API key is stored. The page states plainly what is kept. **Disconnect** asks for confirmation. Canceling keeps the connection. Confirming erases the credential and stops sync while imported rides, their routes and their links stay. Use a password unique to iGPSPORT: anyone who reaches the server or its backups can act on the connected account.
 
 The password and the access token are never logged, never returned to a client and never included in an error. Provider failures are reported by code with the plugin's own wording; no response body, URL or token reaches the owner.
 
@@ -92,7 +92,7 @@ Connecting a different account cancels the run in flight along with the jobs wai
 
 ## Observed implementation
 
-Implemented in `plugins/igpsport`, listed in `instance/composition.json` with `enabled: false`. A disabled deployment-activated entry contributes no page, no server handler, no job and no migration, and leaves the schema signature unchanged. Startup does compare the whole installed composition, disabled entries included, so an upgrade refreshes it through the `pnpm db:migrate` step it already runs; no SQL migration is applied and nothing an athlete or an operator sees changes until the owner enables the plugin.
+The release bundles `plugins/igpsport` with `enabled: false`. Activation applies its missing SQL and checks permissions. Disable stops account imports and file uploads, retaining credentials, progress and ride history. Disconnect first to remove the stored password.
 
 - Transport: one origin, an allowlist of the four paths, request spacing, per-request deadlines that also cover reading the body, a bounded response reader, a download-host allowlist that refuses a redirect, and errors that carry no response body, URL or secret. [`transport.ts`](../../plugins/igpsport/transport.ts)
 - Sign-in posts the published `appId` constant with the account and password to `/service/auth/account/login` and reads `data.access_token`. There is no refresh token, so the stored password mints each new session.
@@ -108,7 +108,7 @@ Three behaviors are implementation decisions rather than requirements issue #461
 
 Evidence: [unit](../../tests/unit/igpsport-fit.test.ts), [transport and parsing](../../tests/unit/igpsport-transport.test.ts), [page states](../../tests/unit/igpsport-page-status.test.ts) and [integration](../../tests/integration/igpsport.test.ts) checks, all against synthetic FIT fixtures and synthetic responses. [`tests/fixtures/igpsport.ts`](../../tests/fixtures/igpsport.ts)
 
-Limits: static inspection and synthetic fixtures only. No test reaches iGPSPORT, and the integration suite applies this plugin's migration itself because the shared migration run covers only the enabled composition. The endpoint shapes come from the site's own front-end bundle and a community implementation, not from documentation; the login response's envelope, whether it reports `expires_in`, and the host that serves `data.fitUrl` are all unverified against the live service. The session lifetime falls back to one hour when the provider reports none.
+Limits: static inspection and synthetic fixtures only. No test reaches iGPSPORT, and the integration fixtures explicitly enable the provider. The endpoint shapes come from the site's own front-end bundle and a community implementation, not from documentation; the login response's envelope, whether it reports `expires_in`, and the host that serves `data.fitUrl` are all unverified against the live service. The session lifetime falls back to one hour when the provider reports none.
 
 ## Discrepancies and open questions
 

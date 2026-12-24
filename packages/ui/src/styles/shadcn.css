@@ -258,12 +258,14 @@
 }
 .ui-confirm-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
 }
 @media (max-width: 760px) {
   [data-slot='button']:not([data-variant='unstyled']),
+  .ui-confirm-actions button,
   [data-slot='toggle-group-item'],
   [data-slot='input'],
   [data-slot='native-select'] {

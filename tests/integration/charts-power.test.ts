@@ -180,7 +180,7 @@ describe('the page when nothing was ridden to the limit', () => {
   });
 });
 
-describe('the page filled by the one source that records power', () => {
+describe('the page filled by a source that records power', () => {
   /** A ride as the trainer control saves it, through the operation the application uses. */
   const recordRide = (day: string, options: { surgeSeconds?: number } = {}) => {
     const { surgeSeconds = 120 } = options;
@@ -205,11 +205,11 @@ describe('the page filled by the one source that records power', () => {
   };
 
   it('draws a curve from rides recorded through Trainer, with nothing seeded into the store', async () => {
-    // The empty state names the trainer control, so this walks that advice end to end: three
-    // rides through the production save, no row written to the power store by the test.
+    // The empty state tells the owner to record a ride, so this walks that advice end to end:
+    // three rides through the production save, no row written to the power store by the test.
     const empty = (await read()).powerProfile!;
     expect(empty.meteredRideCount).toBe(0);
-    expect(empty.reasons.join(' ')).toContain('trainer control');
+    expect(empty.reasons.join(' ')).toContain('No ride in this range carries recorded power.');
     for (const day of ['2029-01-09', '2029-01-16', '2029-01-23']) await recordRide(day);
     const profile = (await read()).powerProfile!;
     expect(profile.meteredRideCount).toBe(3);
@@ -218,12 +218,17 @@ describe('the page filled by the one source that records power', () => {
     expect(profile.reasons).toEqual([]);
   });
 
-  it('says nothing records power at all where the trainer control is off', async () => {
+  it('names no source of its own, whichever of them the instance has turned off', async () => {
+    // Which sources record power is a question about this instance's composition, and the
+    // page answers it from the plugins the envelope already carries. The server states what
+    // is missing and nothing more: a server-side lookup here named the trainer control alone
+    // and went on doing so once the iGPSPORT import began writing watts too.
     await setPluginActivation({ id: 'trainer-control', enabled: false });
     try {
       const profile = (await read()).powerProfile!;
-      expect(profile.reasons.join(' ')).toContain('nothing in this instance records any');
-      expect(profile.reasons.join(' ')).not.toContain('A ride recorded here');
+      expect(profile.reasons).toEqual(['No ride in this range carries recorded power.']);
+      expect(profile.reasons.join(' ')).not.toContain('trainer');
+      expect(profile.reasons.join(' ')).not.toContain('iGPSPORT');
     } finally {
       await setPluginActivation({ id: 'trainer-control', enabled: true });
     }

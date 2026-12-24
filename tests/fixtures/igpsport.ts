@@ -49,6 +49,11 @@ export type RideFixture = {
   /** Seconds between records. One is a normal recording. */
   recordSeconds?: number;
   /**
+   * Metres climbed per record. The default climbs steadily, which a long recording cannot do
+   * without leaving the altitudes a recording is allowed to carry.
+   */
+  altitudeStep?: number;
+  /**
    * A stretch where the device wrote no record at all, as `[from, count]` in record indexes:
    * the recording stopped rather than a sensor dropping out, which readers treat differently.
    */
@@ -79,6 +84,7 @@ export function rideFit(options: RideFixture = {}): Uint8Array {
     laps = 0,
     heartRateDropoutFrom = null,
     recordSeconds = 1,
+    altitudeStep = 2,
     recordGap = null,
   } = options;
   const encoder = new Encoder();
@@ -102,7 +108,7 @@ export function rideFit(options: RideFixture = {}): Uint8Array {
       timestamp: new Date(start + index * recordSeconds * 1000),
       positionLat: Math.round(((45.1 + index * 0.0005) * 2 ** 31) / 180),
       positionLong: Math.round(((6.2 + index * 0.0003) * 2 ** 31) / 180),
-      altitude: 900 + index * 2,
+      altitude: 900 + index * altitudeStep,
       // Nought beats is what a head unit writes when the strap drops out, not a heart rate.
       ...(heartRate ? { heartRate: dropped(index) ? 0 : 140 + (index % 7) } : {}),
       ...(cadence ? { cadence: 86 } : {}),

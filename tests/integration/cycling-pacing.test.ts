@@ -28,10 +28,12 @@ import {
   weatherOverview,
 } from '../../plugins/race-analysis/pacing-service';
 import { powerReview } from '../../plugins/race-analysis/power-review-service';
+import { importRideFile } from '../../plugins/igpsport/import';
 import { startReview } from '../../plugins/race-analysis/service';
 import { readReviewPacing } from '../../plugins/race-analysis/review-pacing-repository';
 import { raceReviewOf } from '../../plugins/training/public/server';
 import { courseRace, courseRaceId, profileGpx } from '../fixtures/race-analysis';
+import { rideFit } from '../fixtures/igpsport';
 import {
   activityIdFor,
   cyclingActivity,
@@ -73,7 +75,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   const sql = connection();
-  await sql`truncate race_analysis.pacing,race_analysis.race_weather,race_analysis.review_pacing,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,training.records,activity_records.records,activity_records.routes,activity_records.power_streams,activity_records.power_curves,activity_records.trainer_rides,athlete.records,host.idempotency cascade`;
+  await sql`truncate race_analysis.pacing,race_analysis.race_weather,race_analysis.review_pacing,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,training.records,activity_records.records,activity_records.routes,activity_records.power_streams,activity_records.power_curves,activity_records.trainer_rides,athlete.records,igpsport.rides,host.idempotency cascade`;
   for (const race of [
     cyclingRace(),
     { ...cyclingRace(), id: secondRaceId },
@@ -1149,6 +1151,41 @@ describe('the power axis of a race review', () => {
     expect(value.withoutSnapshot).toBe(true);
     expect(value.sectionsAligned).toBe(0);
     expect(value.reasons.join(' ')).not.toBe('');
+  });
+
+  /**
+   * The whole way in, with nothing seeded into the power store: a FIT file off a head unit,
+   * read by the importer the application actually ships, linked to a review, and compared
+   * section by section. Every other case here writes the stream itself, so none of them says
+   * whether a recording can reach this comparison at all — and for as long as the only writer
+   * was the trainer, which records no distance, none could.
+   */
+  it('compares a ride imported from a head unit file, with nothing seeded into the store', async () => {
+    await uploadCourse();
+    await importRides(3);
+    // Eight metres a second over the whole forty kilometres of the course.
+    const bytes = rideFit({
+      points: 5000,
+      altitudeStep: 0.4,
+      startTime: '2027-07-11T05:00:00Z',
+      timeCreated: '2027-07-11T04:59:00Z',
+      localWallTime: '2027-07-11T07:00:00Z',
+    });
+    const imported = await transaction((tx) =>
+      importRideFile(tx, { ride: { rideId: '908070', title: 'Gran Fondo' }, bytes }),
+    );
+    expect(imported.outcome).toBe('imported');
+    await saveReview(imported.activityId);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    expect(racePowerReviewSchema.parse(value)).toEqual(value);
+    expect(value.reasons).toEqual([]);
+    expect(value.activity!.id).toBe(imported.activityId);
+    // The fixture rides 205 W to 215 W, record by record.
+    expect(value.heldAverageWatts).toBeGreaterThanOrEqual(205);
+    expect(value.heldAverageWatts).toBeLessThanOrEqual(215);
+    expect(value.sectionsAligned).toBe(value.sections.length);
+    for (const section of value.sections) expect(section.heldWatts).not.toBeNull();
+    expect(value.heldLowestWorkCapacityJoules).not.toBeNull();
   });
 
   it('writes nothing: the comparison is read-only', async () => {

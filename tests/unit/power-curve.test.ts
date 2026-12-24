@@ -168,4 +168,63 @@ describe('power held between two distances', () => {
     expect(heldPowerBetween({ ...stream, distanceMeters: null }, 0, 1000)).toBeNull();
     expect(heldPowerBetween(stream, 90000, 91000)).toBeNull();
   });
+
+  it('leaves a stretch the positions dropped out of nowhere on the course', () => {
+    // The surge is exactly the stretch with no position. Its watts were read, so the curve
+    // keeps them; but read as nought metres they would hand their watts and their seconds to
+    // the opening stretch, out of the order they were ridden in.
+    const dropout = normalizePowerStream(
+      steadyRideStream({
+        activityId: activityIdFor(8),
+        seconds: 600,
+        baseWatts: 150,
+        surgeWatts: 350,
+        surgeSeconds: 100,
+        surgeAtSecond: 200,
+        unplacedFromSecond: 200,
+        unplacedSeconds: 100,
+      }),
+    );
+    expect(dropout.distanceMeters!.slice(200, 300)).toEqual(
+      Array.from({ length: 100 }, () => null),
+    );
+    expect(dropout.watts[250]).toBe(350);
+    // The opening kilometre is the 150 W it was ridden at, not a blend with the lost surge.
+    expect(heldPowerBetween(dropout, 0, 1000)).toEqual({ watts: 150, seconds: 100 });
+  });
+
+  it('calls a recording whose positions are all missing one with no distance at all', () => {
+    const unplaced = steadyRideStream({
+      activityId: activityIdFor(9),
+      seconds: 600,
+      baseWatts: 200,
+      unplacedFromSecond: 0,
+      unplacedSeconds: 600,
+    });
+    const normalized = normalizePowerStream(unplaced);
+    // An array of nothing but holes is not a distance series. Carried through as one, it
+    // passed every reader's check for a distance and then matched no section at all.
+    expect(normalized.distanceMeters).toBeNull();
+    expect(derivePowerCurve(unplaced).hasDistance).toBe(false);
+    expect(heldPowerBetween(normalized, 0, 1000)).toBeNull();
+  });
+
+  it('keeps a hole in the positions through the thinning of a long recording', () => {
+    const thinned = normalizePowerStream(
+      powerStreamInputSchema.parse(
+        steadyRideStream({
+          activityId: activityIdFor(10),
+          seconds: 13 * 3600,
+          baseWatts: 150,
+          unplacedFromSecond: 3600,
+          unplacedSeconds: 600,
+        }),
+      ),
+    );
+    // Thinned two seconds to the bucket: the hole covers buckets 1800 up to 2100.
+    expect(thinned.sampleSeconds).toBe(2);
+    expect(thinned.distanceMeters![1900]).toBeNull();
+    expect(thinned.distanceMeters![1799]).toBeTypeOf('number');
+    expect(thinned.distanceMeters![2100]).toBeTypeOf('number');
+  });
 });

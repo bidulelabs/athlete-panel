@@ -40,6 +40,8 @@ export function steadyRideStream({
   unrecordedSeconds = 0,
   coastedFromSecond = null,
   coastedSeconds = 0,
+  unplacedFromSecond = null,
+  unplacedSeconds = 0,
 }: {
   activityId: string;
   seconds: number;
@@ -55,6 +57,12 @@ export function steadyRideStream({
   /** Seconds genuinely ridden at zero watts, which is a reading and not a gap. */
   coastedFromSecond?: number | null;
   coastedSeconds?: number;
+  /**
+   * Seconds the recording carries no position for: null distance, not nought metres. The
+   * watts keep coming, so these samples are read but nowhere on the course.
+   */
+  unplacedFromSecond?: number | null;
+  unplacedSeconds?: number;
 }): PowerStreamSubmission {
   const within = (second: number, from: number | null, length: number) =>
     from !== null && second >= from && second < from + length;
@@ -72,7 +80,11 @@ export function steadyRideStream({
     watts,
     // Ten metres a second, measured at the start of each sample, keeps the distances
     // in a test easy to reason about.
-    distanceMeters: withDistance ? watts.map((_, second) => second * 10) : null,
+    distanceMeters: withDistance
+      ? watts.map((_, second) =>
+          within(second, unplacedFromSecond, unplacedSeconds) ? null : second * 10,
+        )
+      : null,
   };
 }
 

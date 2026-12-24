@@ -49,8 +49,9 @@ Assumptions of this implementation, not stated by the requirement source:
 | The same rides with an FTP in the profile | A model marked `profile-ftp`, shown as coming from the profile rather than a fit, with the refusal still on screen | [Integration](../../tests/integration/charts-power.test.ts) "stands the typed FTP in for the fit" and [unit](../../tests/unit/charts-power-curve.test.ts) "never calls an FTP-seeded model a fit" |
 | One of those rides ridden hard, with an FTP still in the profile | The fit comes from the rides; nothing leans on the FTP | [Integration](../../tests/integration/charts-power.test.ts) "fits from the rides themselves once one of them was ridden hard" |
 | A typed FTP well above every measured bucket | Its reference line, its label and the dashed curve all stay inside the drawing | [Unit](../../tests/unit/charts-power-curve.test.ts) "keeps a typed FTP standing well above the rides inside the drawing" |
-| No ride with power, the trainer control on | The page names the trainer control, the one source that records watts | [Unit](../../tests/unit/power-model.test.ts) "names the trainer control where this instance has it" and [integration](../../tests/integration/charts-power.test.ts) "draws a curve from rides recorded through Trainer" |
-| No ride with power, the trainer control off | The page says nothing in this instance records any, instead of naming a source the owner does not have | [Unit](../../tests/unit/power-model.test.ts) "says plainly that nothing records power" and [integration](../../tests/integration/charts-power.test.ts) "says nothing records power at all where the trainer control is off" |
+| No ride with power | The server states what is missing and names no source: which plugins record watts is read on the client, from the envelope it already carries | [Unit](../../tests/unit/power-model.test.ts) "states what is missing without naming a source it cannot check" and [integration](../../tests/integration/charts-power.test.ts) "names no source of its own, whichever of them the instance has turned off" |
+| No ride with power, a source of watts installed and on | The page names the sources this instance actually has — a ride recorded with **Trainer**, a ride imported from an **iGPSPORT** head unit — and only those | [Unit](../../tests/unit/power-model.test.ts) "names only the recording sources this instance actually has" and [integration](../../tests/integration/charts-power.test.ts) "draws a curve from rides recorded through Trainer" |
+| No ride with power, neither source on | The page says nothing in this instance records any, instead of naming a source the owner does not have | [Unit](../../tests/unit/power-model.test.ts) "says plainly that nothing records power where neither source is on" |
 | The plot on a phone | Keeps its drawn height in a scroller a keyboard can reach, rather than shrinking the labels to a sliver | [Unit](../../tests/unit/charts-power-curve.test.ts) "sits in a scroller that a keyboard can reach" |
 
 ## Observed implementation — required
@@ -72,8 +73,8 @@ Limits: no browser verification, in either theme or at phone width — the phone
 - Resolution: the Charts specification is updated in this change to name the fifth section and link here.
 
 - Expected behavior and source: issue 461 brings the second-by-second power in.
-- Observed behavior and evidence: it defers power streams; [cycling race pacing](cycling-race-pacing.md) took the store, and [Trainer](trainer-control.md) recordings are the first production writer of `savePowerStream`.
-- Impact: on a real instance this page fills itself in from trainer rides; a ride imported from a watch or a bike computer still carries no stream, so an owner who records only outdoors sees the "record more rides with power" state.
+- Observed behavior and evidence: it defers power streams; [cycling race pacing](cycling-race-pacing.md) took the store, [Trainer](trainer-control.md) recordings were its first production writer, and the [iGPSPORT](activity-track-charts.md) import is the first to write one with a distance beside the watts.
+- Impact: on a real instance this page fills itself in from trainer rides and from imported iGPSPORT rides. A ride imported from Garmin or Apple Health still carries no stream, so an owner who records outdoors on another provider sees the "record more rides with power" state.
 - Resolution: the remaining importers belong to issue 461.
 
 ## Contracts and constraints — conditional

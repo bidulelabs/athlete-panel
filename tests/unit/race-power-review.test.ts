@@ -74,6 +74,11 @@ function recording(
     samples = 3000,
     /** Where the power meter read nothing, by distance along the course. */
     unrecordedBetween = null as { fromMeters: number; toMeters: number } | null,
+    /**
+     * Where the recording lost its position, by the distance those samples were really
+     * ridden at. The watts keep coming; it is the distance that goes missing.
+     */
+    unplacedBetween = null as { fromMeters: number; toMeters: number } | null,
   } = {},
 ): RideRecording {
   const wattsAt = typeof watts === 'number' ? () => watts : watts;
@@ -93,7 +98,16 @@ function recording(
       recorded[index] ? Math.round(wattsAt(metersAt(index))) : 0,
     ),
     recorded,
-    distanceMeters: Array.from({ length: samples }, (_, index) => metersAt(index)),
+    distanceMeters: Array.from({ length: samples }, (_, index) => {
+      const meters = metersAt(index);
+      if (
+        unplacedBetween &&
+        meters >= unplacedBetween.fromMeters &&
+        meters < unplacedBetween.toMeters
+      )
+        return null;
+      return meters;
+    }),
   };
 }
 
@@ -150,6 +164,23 @@ describe('reading the power held on each section', () => {
     const held = heldBySection(saved, recording(250, { meters: 9000 }));
     expect(held.get(sectionIdFor(0))).not.toBeNull();
     expect(held.get(sectionIdFor(3))).toBeNull();
+  });
+
+  it('leaves a stretch the positions dropped out of off the opening section', () => {
+    const saved = plan();
+    // 500 W over the stretch the recording lost its position for, 200 W everywhere else.
+    // Those samples sit nowhere on the course: read as the start line they would drag the
+    // opening section's average up and lend it seconds it was never ridden for.
+    const held = heldBySection(
+      saved,
+      recording((meters) => (meters >= 12000 && meters < 14000 ? 500 : 200), {
+        unplacedBetween: { fromMeters: 12000, toMeters: 14000 },
+      }),
+    );
+    expect(held.get(sectionIdFor(0))).toEqual({ watts: 200, seconds: 720 });
+    // The stretch belongs to the third section by distance, and it is missing from that one
+    // too: an unplaced sample is read nowhere, not somewhere else.
+    expect(held.get(sectionIdFor(2))!.watts).toBe(200);
   });
 });
 
@@ -344,6 +375,27 @@ describe('replaying the work capacity over the power actually held', () => {
     expect(replayedGap.perSection.get(sectionIdFor(1))).toBeNull();
     expect(replayedZeros.completeToTheFinish).toBe(true);
     expect(replayedZeros.perSection.get(sectionIdFor(1))).toBeTypeOf('number');
+  });
+
+  it('spends nothing on a hard stretch the recording lost its position for', () => {
+    const saved = plan();
+    const model = saved.model;
+    const hardStretch = { fromMeters: 12000, toMeters: 14000 };
+    const wattsAt = (meters: number) =>
+      meters >= hardStretch.fromMeters && meters < hardStretch.toMeters ? 600 : 150;
+    const unplaced = replayWorkCapacity(
+      saved,
+      model,
+      recording(wattsAt, { unplacedBetween: hardStretch }),
+    );
+    const placed = replayWorkCapacity(saved, model, recording(wattsAt));
+    // Placed, the stretch is well above critical power and costs the reserve dearly. With no
+    // position it is replayed nowhere at all — and above all not at the start of the course,
+    // ahead of the kilometres that were in fact ridden before it.
+    expect(placed.lowestJoules).toBeLessThan(model.workCapacityJoules * 0.5);
+    expect(unplaced.lowestJoules).toBeGreaterThan(model.workCapacityJoules * 0.9);
+    // The ride still reached the finish: it is the positions that went missing, not the ride.
+    expect(unplaced.completeToTheFinish).toBe(true);
   });
 
   it('reads the samples, not the section average, so hard intervals still cost', () => {

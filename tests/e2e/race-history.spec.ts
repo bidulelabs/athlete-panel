@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { signIn, ownerCommand } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
 import postgres from 'postgres';
@@ -214,12 +214,50 @@ for (const theme of ['light', 'dark']) {
     },
   );
 }
-for (const drafts of [false, true])
+// Return while the rejection is still refreshing the workspace. Release both
+// real JSON responses in one turn so the first history result is superseded
+// in the same commit in which the row would normally regain focus.
+async function backDuringRejection(page: Page) {
+  await page.evaluate(() => {
+    const json = Response.prototype.json;
+    let release!: () => void;
+    const together = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let rejecting = false;
+    Response.prototype.json = async function () {
+      const body = await json.call(this);
+      const path = new URL(this.url).pathname;
+      if (path === '/api/plugins/agent-bridge/reject-proposals') rejecting = true;
+      if (rejecting && path === '/api/workspace') {
+        document.documentElement.dataset.refreshHeld = 'yes';
+        await together;
+      } else if (rejecting && path === '/api/plugins/race-analysis/race-history') {
+        Response.prototype.json = json;
+        release();
+      }
+      return body;
+    };
+  });
+  await page.getByRole('button', { name: 'Confirm rejection' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-refresh-held', 'yes');
+  let reads = 0;
+  const refreshed = page.waitForResponse(
+    (response) => response.url().endsWith('/race-analysis/race-history') && ++reads === 2,
+  );
+  await page.goBack();
+  await refreshed;
+}
+
+for (const flow of ['read', 'review', 'back'] as const)
   test(
-    drafts
-      ? 'owner reviews and applies a scoped race result from the standalone agent'
-      : 'owner opts in and standalone agent reads only the selected race',
+    {
+      read: 'owner opts in and standalone agent reads only the selected race',
+      review: 'owner reviews and applies a scoped race result from the standalone agent',
+      back: 'Back during proposal rejection keeps the race history URL and final row focus',
+    }[flow],
     async ({ page, baseURL }, info) => {
+      const drafts = flow !== 'read';
       await signIn(page, drafts ? 'dark' : 'light');
       const id = randomUUID(),
         title = 'Bridge Run ' + id.slice(0, 6);
@@ -349,12 +387,24 @@ for (const drafts of [false, true])
           } finally {
             resume();
           }
+          const historyUrl = new URL(page.url());
+          historyUrl.searchParams.sort();
           await page.getByRole('button', { name: 'Review proposal', exact: true }).press('Enter');
           await expect(page).toHaveURL(new RegExp('proposal=' + pending.id));
           await page.getByRole('button', { name: 'Reject proposal', exact: true }).click();
-          await page.getByRole('button', { name: 'Confirm rejection' }).click();
-          await expect(page.getByRole('dialog')).toHaveCount(0);
-          await page.goBack();
+          if (flow === 'back') {
+            await backDuringRejection(page);
+          } else {
+            await page.getByRole('button', { name: 'Confirm rejection' }).click();
+            await expect(page).toHaveURL('/agent');
+            await expect(page.getByRole('alertdialog')).toHaveCount(0);
+            await expect(page.getByRole('dialog')).toHaveCount(0);
+            await page.goBack();
+          }
+          await expect(page).toHaveURL((url) => {
+            url.searchParams.sort();
+            return url.href === historyUrl.href;
+          });
           await expect(page.getByRole('region', { name: 'Filtered totals' })).toContainText(
             'Results recorded 0/1',
           );
@@ -364,6 +414,7 @@ for (const drafts of [false, true])
           expect(
             JSON.parse(await agent.success('race-history')).totals.coverage.results.count,
           ).toBe(0);
+          if (flow === 'back') return;
           const replacement = JSON.parse(await readFile(join(agent.home, 'result.json'), 'utf8'));
           await writeFile(
             join(agent.home, 'result.json'),

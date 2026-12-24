@@ -119,6 +119,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     [notice, setNotice] = useState(''),
     [retry, setRetry] = useState(0);
   const [result, setResult] = useState<RaceHistoryResult>();
+  const latest = useRef<RaceHistoryResult | null>(null);
   const pending = usePendingRaces(result);
   const [edition, setEdition] = useState<TrainingEvent>(),
     [matching, setMatching] = useState<{ id: string; track?: boolean }>();
@@ -151,10 +152,13 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     const activeElement = document.activeElement;
     if (!restore.current && activeElement?.closest('.rh-row') && activeElement.id)
       restore.current = activeElement.id;
+    latest.current = null;
     setResult(undefined);
     request('race-analysis', 'race-history', query)
       .then((r) => {
-        if (active) setResult(r);
+        if (!active) return;
+        latest.current = r;
+        setResult(r);
       })
       .catch(() => {
         if (active) setError('Could not load race history. Check your connection and try again.');
@@ -164,7 +168,9 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     };
   }, [query, request, retry, data.events]);
   useEffect(() => {
-    if (!result || !restore.current) return;
+    // A workspace refresh can start another read in the very commit that
+    // rendered this result. Keep the saved target for the replacement row.
+    if (!result || result !== latest.current || !restore.current) return;
     const target =
       document.getElementById(restore.current) ??
       document.getElementById(window.history.state?.raceFallback ?? '') ??

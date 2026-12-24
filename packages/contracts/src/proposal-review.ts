@@ -1,3 +1,4 @@
+import { pacingEvidenceSchema } from './race-splits';
 import { z } from 'zod';
 import {
   coachingDecisionSchema,
@@ -120,6 +121,7 @@ export const proposalSubmissionSchema = z
       .optional(),
     contextDigest: z.string().length(64),
     idempotencyKey: z.uuid(),
+    splitEvidence: pacingEvidenceSchema.optional(),
     requirements: proposalRequirementsSchema.optional(),
   })
   .strict()
@@ -145,6 +147,7 @@ export const proposalContextSchema = z.union([
       coachingDecisionDigest: z.string().length(64).optional(),
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(3),
+      splitEvidence: pacingEvidenceSchema.optional(),
       scope: planningScopeSchema,
       digest: z.string().length(64),
       snapshot: contextSnapshotSchema,
@@ -164,6 +167,7 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     idempotencyKey: z.uuid(),
     confirmedFileDeletes: cleanupIds.optional(),
     confirmedWorkoutFiles: z.literal(true).optional(),
+    confirmedSplitEvidence: z.literal(true).optional(),
     confirmedRaceResult: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
     reviewedContextDigest: z.string().length(64).optional(),

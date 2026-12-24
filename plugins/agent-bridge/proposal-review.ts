@@ -1,3 +1,4 @@
+import { checkPacingSource } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { visibleGrant } from './demo';
 import { markFileChanges } from '../training/public/server';
@@ -323,6 +324,21 @@ export async function evaluateProposal(
       changedLessonRaces.length > 0;
   }
   try {
+    if ('splitEvidence' in context && context.splitEvidence) {
+      assert(
+        !proposal.grantExpired,
+        'invalid_grant',
+        'Split access expired. Request a new review.',
+        403,
+      );
+      await checkPacingSource(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        context.splitEvidence,
+        before,
+        commands,
+      );
+    }
     assertReadableSources(commands, before, context.scope);
     result = commands.length
       ? applyCommands(before, commands, {

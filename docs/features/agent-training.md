@@ -553,6 +553,10 @@ Dates are inclusive calendar dates. The [access contract](../../packages/contrac
 
 Legacy grants, saved CLI credentials and proposal snapshots retain their original meaning. New annual snapshots have version 3. Agent proposals support up to 1,500 commands and 4 MiB, while owner mutation requests retain their existing limits. An oversized annual proposal fails clearly without changing training or silently shortening/splitting the requested program. List responses carry required counts/date bounds and no `changes` field; opening a proposal returns a separate details contract with the exact diff, with large reviews collapsed by month and week. Seven-day proposal lifetime, revocation, stale-context review, idempotency, atomic apply and whole-batch undo remain unchanged.
 
+### Recorded splits and pacing evidence
+
+Use `POST /api/agent/race-splits` with the [split query and result schemas](../../packages/contracts/src/race-splits.ts). The [recorded splits specification](race-splits.md#agent-workspace) covers approval, replay of source evidence and the additional target grant for future pacing. The [agent guide](../ai-agents.md#compare-recorded-splits) shows how to cite the returned rows.
+
 ### Race overview read
 
 The bounded [recording read](race-recording-data.md#agent-workspace) uses `POST /api/agent/race-recording` with `raceRecordingQuery` and returns `raceRecording`. The optional `raceAnalysis.read` and `raceSensors.read` grants live inside `history.raceHistory`. Activity history and the selected race period constrain both. No planning access or mutation authority is implicit. The [interval operation](race-recording-data.md#interval-calculations) uses `POST /api/agent/race-intervals` with `raceIntervalsQuery` and returns `raceIntervalsResult`. Require `raceAnalysis.intervals` in addition to recording coverage and `raceSensors.intervals` in addition to sensor coverage for requested sensor averages. Legacy grants remain coverage-only.

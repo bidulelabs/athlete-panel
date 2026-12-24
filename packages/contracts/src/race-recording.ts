@@ -68,6 +68,10 @@ export const raceRecordingSchema = z
     provenance: z.enum(['owner-upload', 'provider-original', 'stored-track']).nullable(),
     status: z.enum(['unlinked', 'summary-only', 'route-only', 'recorded']),
     sensorsShared: z.boolean(),
+    splitAccess: z
+      .object({ stamp: recordingStampSchema, sensors: z.boolean() })
+      .strict()
+      .optional(),
     intervalAccess: z
       .object({ stamp: recordingStampSchema, sensors: z.boolean() })
       .strict()

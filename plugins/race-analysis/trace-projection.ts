@@ -51,6 +51,32 @@ function rates(point: TracePoint, base: TracePoint, altitude: TracePoint, grade:
     point.gradient = (100 * (point.elevation - grade.elevation)) / (point.meters - grade.meters);
 }
 
+// Discard an isolated barometer excursion only on a short continuous edge
+// when both neighbours agree. The stored recording is untouched.
+function filteredElevation(
+  samples: RecordingSample[],
+  i: number,
+  h: number | null,
+  broken: boolean,
+) {
+  const a = samples[i - 1],
+    b = samples[i + 1];
+  if (
+    broken ||
+    !a ||
+    !b ||
+    h === null ||
+    a[3] === null ||
+    b[3] === null ||
+    b[0] - a[0] > 30000 ||
+    Math.abs(a[3] - b[3]) > 2 ||
+    Math.abs(h - a[3]) < 10 ||
+    Math.abs(h - b[3]) < 10
+  )
+    return h;
+  return (a[3] + b[3]) / 2;
+}
+
 export function projectTraces(data: RecordingData | null): Omit<RecordingTraces, 'recording'> {
   const points: TracePoint[] = [];
   if (!data?.samples.length) return { points, pauses: [], partialDistance: false };
@@ -59,10 +85,7 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
   const pauses = timerWindows(timers, first, samples.at(-1)![0]) ?? [];
   let meters = 0,
     partialDistance = false,
-    pause = 0,
-    start = 0,
-    distanceStart = 0,
-    elevationStart = 0;
+    pause = 0;
   for (const [i, sample] of samples.entries()) {
     const [time, , , elevation, , heartRate, cadence] = sample;
     const seconds = (time - first) / 1000;
@@ -73,12 +96,24 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
       while (pauses[pause] && pauses[pause]!.end <= points[i - 1]!.seconds) pause++;
       const stopped = pause < pauses.length && pauses[pause]!.start < seconds;
       breakBefore = interruption(sample, previous, stopped);
-      const delta = distanceDelta(sample, previous, !!breakBefore);
+      let delta = distanceDelta(sample, previous, !!breakBefore);
+      // Reject impossible GPS-only jumps without discarding valid device distance.
+      if (
+        delta !== null &&
+        (sample[4] === null || previous[4] === null) &&
+        delta > 100 &&
+        delta > (50 * (time - previous[0])) / 1000
+      ) {
+        delta = null;
+        breakBefore = 'gap';
+      }
+      if (delta !== null && delta > 10000000 - meters) {
+        delta = null;
+        breakBefore = 'gap';
+      }
       distanceKnown = delta !== null;
       if (delta === null) partialDistance = true;
       else meters += delta;
-      if (breakBefore) start = i;
-      if (delta === null) distanceStart = i;
     }
     const p: TracePoint = {
       seconds,
@@ -94,6 +129,22 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
       vertical: null,
     };
     points.push(p);
+  }
+  // Resolve both adjoining breaks before filtering. Always compare the raw
+  // neighbours, even if a previous elevation has already been smoothed.
+  let start = 0,
+    distanceStart = 0,
+    elevationStart = 0;
+  for (const [i, p] of points.entries()) {
+    const { seconds, elevation } = p;
+    if (p.breakBefore) start = i;
+    if (!p.distanceKnown) distanceStart = i;
+    p.elevation = filteredElevation(
+      samples,
+      i,
+      elevation,
+      !!p.breakBefore || !!points[i + 1]?.breakBefore,
+    );
     // Intersect independent distance and elevation windows only for gradient.
     while (start < i && seconds - points[start]!.seconds > 30) start++;
     distanceStart = Math.max(start, distanceStart);

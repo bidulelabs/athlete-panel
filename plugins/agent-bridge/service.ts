@@ -1,3 +1,4 @@
+import { checkPacingSource } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import {
   checkDemoAgentStorage,
@@ -90,6 +91,7 @@ import {
   queryRaceOverview,
   queryRaceRecording,
   queryRaceIntervals,
+  queryRaceSplits,
   writeRecordedRoutes,
   applyRaceEffortsOrRefuse,
   readRaceEffortOutcomesOrRefuse,
@@ -226,6 +228,9 @@ async function scopedRaceRead<T>(
   return result;
 }
 
+export function raceSplitsForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access) => queryRaceSplits(tx, body, access));
+}
 export function raceIntervalsForToken(token: string, body: unknown) {
   return scopedRaceRead(token, (tx, access) => queryRaceIntervals(tx, body, access));
 }
@@ -389,6 +394,18 @@ async function simulateProposal(
   const { trainingCommands, raceEffortCommands, links, results } = splitRaceEffortCommands(
     input.commands,
   );
+  if (input.splitEvidence)
+    assert(
+      input.commands.length === 1 &&
+        trainingCommands.length === 1 &&
+        !input.requirements &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds,
+      'invalid_pacing_target',
+      'Use split evidence with a single race pacing change.',
+      400,
+    );
   if (results.length) {
     assert(
       input.commands.length === 1 &&
@@ -484,6 +501,8 @@ async function simulateProposal(
   const submittedCommands = assignIds(trainingCommands);
   assertReadableSources(submittedCommands, before, scope);
   const commands = await withStoredRaceScenarios(submittedCommands, before, tx);
+  if (input.splitEvidence)
+    await checkPacingSource(tx, access, input.splitEvidence, before, commands);
   assertKnownProducts(commands, before);
   const racePlanCommands = commands.filter(
     (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
@@ -681,6 +700,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
         const revision = await revisionFor(tx, grant.id, input);
         const { result, snapshot, commands, prepared, raceContext } = await simulate();
         const requirements = {
+          ...(input.splitEvidence ? { splitEvidence: input.splitEvidence } : {}),
           ...(prepared ? { workoutFiles: prepared.files } : {}),
           ...(input.requirements ? { requirements: input.requirements } : {}),
           ...(input.coachingDecision
@@ -750,6 +770,14 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       );
       assert(result, 'proposal_unavailable', 'This proposal cannot be applied.', 409);
       assertCurrentReview(review, input.reviewedContextDigest);
+      if ((proposal.context as { splitEvidence?: unknown }).splitEvidence)
+        assert(
+          input.confirmedSplitEvidence &&
+            input.reviewedContextDigest === review.currentContextDigest,
+          'confirmation_required',
+          'Review and confirm the source splits and target race.',
+          400,
+        );
       await acceptUploads(
         tx,
         proposal.id,
@@ -894,7 +922,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const sql = connection();
   const rows =
-    await sql`select p.id,${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+    await sql`select p.id,${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
       p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}
       ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}`;
@@ -908,6 +936,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
       409,
     );
   return proposalDetailsSchema.parse({
+    ...(row.splitEvidence ? { splitEvidence: row.splitEvidence } : {}),
     ...(row.decision ? { coachingDecision: row.decision } : {}),
     id: row.id,
     ...(row.sample && { demoSample: true }),

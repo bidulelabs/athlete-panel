@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { committedScreens, screenIndex } from '../../scripts/lib/ui-impact';
 import { afterEach, expect, it, vi } from 'vitest';
-import { affectsUI, changesSince, checkEvidence, type Change } from '../../scripts/lib/ui-evidence';
+import {
+  affectsUI,
+  changedFraction,
+  changesSince,
+  checkEvidence,
+  type Change,
+} from '../../scripts/lib/ui-evidence';
 import {
   devices,
   reviewSchema,
@@ -297,6 +303,16 @@ it('fails on placeholders, omitted files, unchanged files and symlinks', async (
     await expect(check([added, review, entry])).rejects.toThrow('Missing or unchanged');
   await expect(check([added, review, first])).rejects.toThrow('expected a PNG');
 });
+it('measures changed pixels once across RGBA channels and handles taller screenshots', () => {
+  const before = Buffer.alloc(800);
+  const after = Buffer.from(before);
+  expect(changedFraction(before, after)).toBe(0);
+  after.fill(255, 0, 4);
+  expect(changedFraction(before, after)).toBe(0.005);
+  after[799] = 1;
+  expect(changedFraction(before, after)).toBe(0.01);
+  expect(changedFraction(before, Buffer.alloc(804))).toBe('resized');
+});
 it('requires four decoded images per scene and a baseline for modifications', async () => {
   const matrix = files('after');
   const data = await pngs(matrix);
@@ -315,9 +331,12 @@ it('requires four decoded images per scene and a baseline for modifications', as
   for (const [i, file] of baseline.entries()) data.set(file.id, load(matrix[i].id));
   const existing = [ui, review, ...matrix, ...baseline];
   const unchanged = await check(existing, load);
-  expect(unchanged).toContain('8 screenshots checked · 4 identical pairs hidden');
+  expect(unchanged).toContain('8 screenshots checked');
+  expect(unchanged).toContain('No preview');
   expect(unchanged).not.toMatch(/!\[|<img /);
-  expect(unchanged).toContain('https://github.com/owner/project/tree/commit/docs/images/calendar');
+  expect(unchanged).toContain(
+    '[All captures](https://github.com/owner/project/tree/commit/docs/images)',
+  );
   // Distinct PNG encodings of the same pixels must still count as identical.
   const recoded = await sharp(load(matrix[0].id)).png({ compressionLevel: 1 }).toBuffer();
   expect(recoded.equals(load(matrix[0].id))).toBe(false);
@@ -326,7 +345,7 @@ it('requires four decoded images per scene and a baseline for modifications', as
   const updated = await sharp(load(matrix[3].id)).negate().png().toBuffer();
   data.set(matrix[3].id, updated);
   const phoneOnly = await check(existing, load);
-  expect(phoneOnly).toContain('3 identical pairs hidden');
+  expect(phoneOnly).toContain('8 screenshots checked');
   expect(phoneOnly).toContain('before-mobile-dark.png');
   expect(phoneOnly).toContain('after-mobile-dark.png');
   expect(phoneOnly).not.toContain('desktop-light.png');
@@ -344,6 +363,41 @@ it('requires four decoded images per scene and a baseline for modifications', as
   data.set(matrix[1].id, load(matrix[0].id).subarray(0, 40));
   await expect(check(existing, load)).rejects.toThrow('after-desktop-dark.png');
 });
+it('validates hidden files and reports a subtle change without printing unrelated screens', async () => {
+  const existing = [review, ...files('before'), ...files('after')];
+  const related = existing.map((c) => change(c.path.replace('calendar/', 'other/'), 'A'));
+  const all = [...existing, ...related];
+  const data = await pngs(all.filter((c) => c.path.endsWith('.png')));
+  for (const file of [review, related[0]]) {
+    const path = file === review ? '/calendar' : '/other';
+    data.set(
+      file.id,
+      Buffer.from(
+        JSON.stringify({
+          ...config,
+          change: 'existing',
+          before: { ...scene, path },
+          after: { ...scene, path },
+        }),
+      ),
+    );
+  }
+  const warnings: string[] = [];
+  const opts = {
+    read: (path: string) => data.get(path)!,
+    focus: ['calendar'],
+    warn: (msg: string) => warnings.push(msg),
+  };
+  const text = await checkEvidence(all, undefined, root, opts);
+  expect(text).toContain('16 screenshots checked');
+  expect(text).toContain('calendar/before-desktop-light.png');
+  expect(text).not.toContain('other/');
+  expect(warnings.join('\n')).toContain('--focus other');
+  await expect(checkEvidence(all.slice(0, -1), undefined, root, opts)).rejects.toThrow(
+    'other/after-mobile-dark.png',
+  );
+});
+
 it('uses both committed graphs across renames and divergent base commits', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'visual-diff-'));
   const git = (...args: string[]) =>

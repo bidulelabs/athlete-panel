@@ -9,8 +9,8 @@ List checks actually run, their results, and anything not verified.
 ## Visual review
 
 <!-- For UI changes by people or agents, replace this section (including its heading) with the output of pnpm ui:check.
-     Use --focus to feature the main workflow. Keep at most six images visible in the whole description.
-     Keep the collapsible views and original links. Replace old previews on updates.
+     Check small-change warnings. Use --focus to include only the main workflows. Keep at most six images visible.
+     Keep related states collapsed and retain the All captures link. Replace old previews on updates.
      Commit a separate ui-review.json and synthetic PNGs for each affected route. See docs/development.md#visual-review.
      For a non-UI PR, replace this section with “No UI changes” and the reason. -->
 

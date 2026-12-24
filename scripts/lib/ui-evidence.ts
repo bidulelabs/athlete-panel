@@ -83,7 +83,17 @@ async function inspectPng(bytes: Buffer, device: Device) {
     throw new Error(`expected ${width}px wide and at least ${height}px tall`);
   const pixels = await image.ensureAlpha().raw().toBuffer();
   if (pixels.every((b, i) => b === pixels[i % 4])) throw new Error('blank screenshot');
-  return createHash('sha256').update(pixels).digest('hex');
+  return { pixels, hash: createHash('sha256').update(pixels).digest('hex') };
+}
+
+// Each device has a fixed width. Different heights are always a layout change.
+// Compare RGBA pixels once per pair, even if several channels changed.
+export function changedFraction(before: Buffer, after: Buffer) {
+  if (before.length !== after.length) return 'resized' as const;
+  let changed = 0;
+  for (let offset = 0; offset < after.length; offset += 4)
+    if (before.readUInt32LE(offset) !== after.readUInt32LE(offset)) changed++;
+  return changed / (after.length / 4);
 }
 
 async function inspectGallery(
@@ -91,28 +101,34 @@ async function inspectGallery(
   dir: string,
   fresh: typeof readBlob,
   seen: Map<string, string>,
-) {
-  const identical = new Set<string>();
-  for (const state of states) {
-    if (!config[state]) continue;
-    for (const device of devices)
-      for (const theme of themes) {
-        const path = dir + '/' + screenshot(state, device, theme);
-        const bytes = fresh(path);
-        const hash = await inspectPng(bytes, device).catch((e) => {
+): Promise<Gallery> {
+  const differences: Gallery['differences'] = new Map();
+  // Hold just the current baseline in memory, even for large multi-route reviews.
+  for (const device of devices)
+    for (const theme of themes) {
+      let before: Buffer | undefined;
+      for (const state of states) {
+        if (!config[state]) continue;
+        const name = screenshot(state, device, theme);
+        const path = dir + '/' + name;
+        const { hash, pixels } = await inspectPng(fresh(path), device).catch((e) => {
           throw new Error(`${path} — ${e.message}`);
         });
-        // A phone-only change may leave the matching desktop view pixel-identical.
         const previous = seen.get(hash);
-        if (previous) {
-          if (state !== 'after' || previous !== dir + '/' + screenshot('before', device, theme))
-            throw new Error(`${path} duplicates ${previous}`);
-          identical.add(screenshot(state, device, theme));
+        if (
+          previous &&
+          (state !== 'after' || previous !== dir + '/' + screenshot('before', device, theme))
+        )
+          throw new Error(`${path} duplicates ${previous}`);
+        if (state === 'before') before = pixels;
+        if (state === 'after' && before) {
+          differences.set(name, previous ? 0 : changedFraction(before, pixels));
+          before = undefined;
         }
         seen.set(hash, path);
       }
-  }
-  return { dir, config, identical };
+    }
+  return { dir, config, differences };
 }
 
 type Impact = { before: ScreenIndex; after: ScreenIndex };
@@ -192,7 +208,11 @@ export async function checkEvidence(
   changes: Change[],
   impact: Impact | undefined,
   source: string,
-  { read = readBlob, focus = [] }: { read?: typeof readBlob; focus?: string[] } = {},
+  {
+    read = readBlob,
+    focus = [],
+    warn,
+  }: { read?: typeof readBlob; focus?: string[]; warn?: (message: string) => void } = {},
 ) {
   const browser = new Set([
     ...(impact?.before.browser.keys() ?? []),
@@ -229,5 +249,5 @@ export async function checkEvidence(
   const galleries: Gallery[] = [];
   for (const { dir, config } of plans)
     galleries.push(await inspectGallery(config, dir, fresh, seen));
-  return compactGallery(galleries, source, focus);
+  return compactGallery(galleries, source, focus, warn);
 }

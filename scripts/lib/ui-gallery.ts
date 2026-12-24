@@ -1,10 +1,18 @@
-import { devices, screenshot, themes, type Device, type Review, type State } from './ui-review';
+import {
+  devices,
+  screenshot,
+  states,
+  themes,
+  type Device,
+  type Review,
+  type State,
+} from './ui-review';
 
 export type Gallery = {
   dir: string;
   config: Review;
-  // Filenames whose decoded pixels match the corresponding before capture.
-  identical: Set<string>;
+  // After filenames mapped to the fraction of changed pixels in their matched pair.
+  differences: Map<string, number | 'resized'>;
 };
 
 type View = { device: Device; theme: (typeof themes)[number]; states: State[] };
@@ -20,11 +28,18 @@ const details = (summary: string, body: string) =>
   ['<details>', '<summary>' + summary + '</summary>', '', body, '', '</details>'].join('\n');
 const count = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's');
 
-function visibleViews({ config, identical }: Gallery) {
+const threshold = 0.005;
+function visibleViews({ config, differences }: Gallery, keepSmall: boolean) {
   const views: View[] = [];
   for (const theme of themes)
     for (const device of devices) {
-      if (!identical.has(screenshot('after', device, theme)))
+      const delta = differences.get(screenshot('after', device, theme));
+      if (
+        delta === undefined ||
+        delta === 'resized' ||
+        delta >= threshold ||
+        (keepSmall && delta > 0)
+      )
         views.push({ device, theme, states: config.before ? ['before', 'after'] : ['after'] });
       if (config.interaction) views.push({ device, theme, states: ['interaction'] });
       if (config.empty) views.push({ device, theme, states: ['empty'] });
@@ -72,6 +87,12 @@ function table(g: Gallery, views: View[], source: string, compact = false) {
   ].join('\n');
 }
 
+function priority(g: Gallery) {
+  // Prefer a new screen or an explicitly reviewed workflow over incidental shell changes.
+  const extent = Math.max(0, ...[...g.differences.values()].map((d) => (d === 'resized' ? 1 : d)));
+  return (g.config.major || !g.config.before ? 4 : g.config.interactive ? 2 : 0) + extent;
+}
+
 function selectGalleries(galleries: Gallery[], focus: string[]) {
   if (
     focus.length > 2 ||
@@ -82,81 +103,93 @@ function selectGalleries(galleries: Gallery[], focus: string[]) {
       'Choose one or two distinct review folder names with --focus. Available folders: ' +
         galleries.map(slug).join(', '),
     );
-  const priority = (g: Gallery) => (g.config.major ? 2 : g.config.interactive ? 1 : 0);
-  const groups = galleries
-    .map((g) => ({ g, views: visibleViews(g) }))
-    .sort((a, b) => priority(b.g) - priority(a.g));
-  const candidates = groups.filter((group) => group.views.length);
-  const featured = focus.length
-    ? focus
-        .map((id) => candidates.find(({ g }) => slug(g) === id))
-        .filter((group) => group !== undefined)
-    : candidates.filter(({ g }, i) => i === 0 || priority(g) > 0).slice(0, 2);
-  return { groups, featured, candidates };
+  // An explicit choice also limits the folded views. Shared dependencies can reach
+  // unrelated screens that should stay in the complete evidence only.
+  const ordered = focus.length
+    ? focus.map((id) => galleries.find((g) => slug(g) === id)!)
+    : [...galleries].sort((a, b) => priority(b) - priority(a));
+  return ordered
+    .map((g) => ({
+      g,
+      views: visibleViews(g, focus.length > 0 || galleries.length === 1 || g.config.major),
+    }))
+    .filter((group) => group.views.length)
+    .slice(0, 2);
 }
 
-export function compactGallery(galleries: Gallery[], source: string, focus: string[] = []) {
-  const { groups, featured, candidates } = selectGalleries(galleries, focus);
-  const hidden = galleries.reduce((n, g) => n + g.identical.size, 0);
-  const checked = groups.reduce(
-    (n, { views }) => n + views.reduce((total, v) => total + v.states.length, 0),
-    2 * hidden,
+function reviewSmallChanges(galleries: Gallery[], warn: (message: string) => void) {
+  for (const g of galleries) {
+    const small: string[] = [];
+    for (const [file, change] of g.differences)
+      if (typeof change === 'number' && change > 0 && change < threshold)
+        small.push(file + ' (' + (change * 100).toPrecision(3) + '%)');
+    if (small.length)
+      warn(
+        'Review small changes in ' +
+          g.dir +
+          ' with --focus ' +
+          slug(g) +
+          '. A label or control may have changed. ' +
+          small.join(', '),
+      );
+  }
+}
+
+function feature(g: Gallery, views: View[], source: string, primary: boolean) {
+  const title = label(g) + ' · ' + encodeURI(route(g));
+  const shown = preview(views, primary);
+  const remaining = views.filter((v) => !shown.includes(v));
+  return {
+    main: '### ' + title + '\n\n' + table(g, shown, source, true),
+    more: remaining.length ? details('More views · ' + title, table(g, remaining, source)) : '',
+  };
+}
+
+export function compactGallery(
+  galleries: Gallery[],
+  source: string,
+  focus: string[] = [],
+  warn?: (message: string) => void,
+) {
+  const featured = selectGalleries(galleries, focus);
+  if (warn) reviewSmallChanges(galleries, warn);
+  const checked = galleries.reduce(
+    (n, g) => n + states.filter((state) => g.config[state]).length * devices.length * themes.length,
+    0,
   );
   const routes = new Set(galleries.map(route));
+  const tree = source.replace(
+    /^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\//,
+    'https://github.com/$1/tree/',
+  );
+  const panels = featured.map(({ g, views }, i) => feature(g, views, source, i === 0));
   const sections = [
     '## Visual review',
     '**' +
       count(routes.size, 'route') +
       '** · ' +
       count(checked, 'screenshot') +
-      ' checked · ' +
-      count(hidden, 'identical pair') +
-      ' hidden',
+      ' checked · [All captures](' +
+      tree +
+      '/docs/images)',
+    ...panels.map((panel) => panel.main),
+    ...panels.map((panel) => panel.more).filter(Boolean),
   ];
-  const extra: string[] = [];
-  // Leave room for the rest of the PR. Overflow remains available in the pinned file index.
-  let remainingBudget = 36000;
-  const originals: string[] = [];
-  const tree = source.replace(
-    /^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\//,
-    'https://github.com/$1/tree/',
-  );
-  for (const group of [...featured, ...groups.filter((group) => !featured.includes(group))]) {
-    const { g, views } = group;
-    const rank = featured.indexOf(group);
-    const shown = rank === -1 ? [] : preview(views, rank === 0);
-    const title = label(g) + ' · ' + encodeURI(route(g));
-    if (shown.length) sections.push('### ' + title, table(g, shown, source, true));
-    const remaining = views.filter((v) => !shown.includes(v));
-    if (remaining.length) {
-      const block = details(
-        title + ' · ' + count(remaining.length, 'view'),
-        table(g, remaining, source),
-      );
-      if (block.length <= remainingBudget) {
-        extra.push(block);
-        remainingBudget -= block.length;
-      }
-    }
-    const mockup = g.config.mockup ? ' · [Mockup review](' + g.config.mockup + ')' : '';
-    originals.push(
-      '- [' +
-        title +
-        '](' +
-        tree +
-        '/' +
-        g.dir +
-        ')' +
-        mockup +
-        (views.length ? '' : ' · unchanged'),
-    );
-  }
-  if (!candidates.length) sections.push('All before and after screenshots are pixel-identical.');
-  else if (!featured.length)
+  if (!featured.length)
     sections.push(
-      'The selected screens are unchanged. Expand the additional screenshots to review other screens.',
+      'No preview to show. Check the original captures for identical or small differences.',
     );
-  if (extra.length) sections.push(details('Additional screenshots by screen', extra.join('\n\n')));
-  sections.push(details('All reviewed screens and original captures', originals.join('\n')));
+  const mockups = [
+    ...new Set(galleries.flatMap(({ config }) => (config.mockup ? [config.mockup] : []))),
+  ];
+  if (mockups.length)
+    sections.push(
+      mockups
+        .map(
+          (url, i) =>
+            '[Mockup review' + (mockups.length > 1 ? ' ' + (i + 1) : '') + '](' + url + ')',
+        )
+        .join(' · '),
+    );
   return sections.join('\n\n');
 }

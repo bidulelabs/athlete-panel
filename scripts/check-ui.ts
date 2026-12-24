@@ -1,10 +1,16 @@
 import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
 import { committedScreens, uiSource } from './lib/ui-impact';
 import { changesSince, checkEvidence } from './lib/ui-evidence';
 
-const [base = 'origin/main', head = 'HEAD', flag, selection, ...extra] = process.argv.slice(2);
-if (flag !== undefined && (flag !== '--focus' || !selection || extra.length))
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { focus: { type: 'string', multiple: true } },
+});
+const [base = 'origin/main', head = 'HEAD'] = positionals;
+const [selection, ...extra] = values.focus ?? [];
+if (positionals.length > 2 || extra.length || selection === '')
   throw new Error('Usage: pnpm ui:check [base] [head] [--focus folder1,folder2]');
 const commit = execFileSync(
   'git',
@@ -24,7 +30,7 @@ try {
     changes,
     screens,
     `https://raw.githubusercontent.com/${repo}/${commit}`,
-    { focus: selection?.split(',') },
+    { focus: selection?.split(','), warn: (message) => console.warn(message) },
   );
   console.log(result);
   if (process.env.GITHUB_STEP_SUMMARY)

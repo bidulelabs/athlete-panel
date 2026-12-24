@@ -610,7 +610,7 @@ pnpm ui:capture docs/images/calendar-layout/ui-review.json after
 # After inspecting and committing the review files, compare with the target branch.
 pnpm ui:check origin/main HEAD
 # Optional for a race PR with two main workflows. Use the actual folder names.
-pnpm ui:check origin/main HEAD --focus race-history,agent-review
+pnpm ui:check --focus race-history,agent-review
 ```
 
 | Change | Required views |
@@ -625,11 +625,13 @@ Each scene opens its relative `path` in a fresh browser context, clicks the opti
 
 #### Compact screenshot review
 
-The preview prioritizes major features, then interactive changes. It shows desktop and mobile views of the first workflow and one view of a second workflow when available. Before and after stay together. The check prefers light mode and can show a dark-only or phone-only change. If only an interaction changed, it can lead the preview.
+The preview shows at most six images from up to two workflows. By default, new and major screens come first, followed by interactive screens. Larger pixel changes win ties. Each workflow has at most one expandable section for its other views, including dark mode, interactions and empty states.
 
-Use `--focus` after both revisions to select one or two distinct review folder names in order. This controls presentation only. The check still verifies every required view. In a stack of PRs compare each branch with its own base. Run the check again and replace the old section when the branch changes.
+Use `--focus` to limit the entire gallery to one or two review folder names in order. You can omit both revisions to compare `origin/main` and `HEAD`. Select the workflows the reviewer should try. A change to a shared helper can require evidence from many other screens. Those screens still get checked and remain available through **All captures**, a single link to `docs/images` at the reviewed commit. Preserve any separate design review links. In a stack of PRs compare each branch with its own base. Run the check again and replace the old section when the branch changes.
 
-All screenshots count toward verification. The preview omits a before/after pair only when its decoded pixels match for the same folder, device and theme. Expand **Additional screenshots by screen** for other comparisons, interactions and empty states. **All reviewed screens and original captures** links to every folder at the reviewed commit, including identical pairs, mockup links and any views beyond the inline gallery size budget. Review the actual differences, since timestamps and fixture variations can also change pixels.
+For matching devices and themes the check counts pixels whose decoded RGBA values differ. Identical pairs are omitted. Automatic selection filters comparisons below 0.5%, except for major features and single-folder reviews. Explicitly focused folders keep even one-pixel differences. Different image heights count as layout changes. New views, interactions and empty states have no baseline to compare.
+
+Check the warnings printed to the terminal or CI log. Small differences can be noise from test data or changes to a label, badge or control. Inspect the flagged captures and use `--focus` for important changes. Warnings stay out of the generated Markdown and do not weaken the verification requirements.
 
 The [PR check](../.github/workflows/verify.yml) runs under the required `verify` gate. It reads both committed trees and traces runtime imports from browser entry points, including shared packages, aliases and re-exports. It uses plugin routes, extension slots and app pages to find affected screens. Type-only imports do not count. Shared modules can affect several routes, and global styles can require every page. This analysis works at file and route level, so a change to one export in a widely used module can request extra screens. It checks files changed in the PR itself and publishes a gallery in the Actions summary. A checkbox, an external link or a previous PR's unchanged gallery cannot satisfy the check. Docs, tests and backend-only changes need no screenshots.
 

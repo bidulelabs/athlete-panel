@@ -34,4 +34,5 @@ export {
   racePreparationInPeriod,
   raceIdsInPeriod,
   raceHistoryFacts,
+  raceStartTime,
 } from '../race-events';

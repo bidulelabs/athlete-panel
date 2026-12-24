@@ -24,12 +24,15 @@ const average = (values: readonly number[]) =>
 
 /**
  * One second a sample up to twelve hours. A longer recording is averaged into wider
- * buckets until it fits, so a twenty-four hour ride still stores one row.
+ * buckets until it fits, so a twenty-four hour ride still stores one row. The widths are
+ * `powerSampleSecondsSteps`, and the input carries one of them: each step divides the next
+ * exactly, which is what keeps the bucket factor a whole number of source samples.
  * [ADR 062](../../docs/decisions/062-recorded-power-streams.md)
  */
 export function normalizePowerStream(stream: PowerStreamInput): NormalizedPowerStream {
   const gaps = stream.watts.filter((value) => value === null).length;
-  let sampleSeconds = stream.sampleSeconds;
+  // A width the thinning can actually step through, which the input schema is what guarantees.
+  let sampleSeconds: number = stream.sampleSeconds;
   let watts = stream.watts.map((value) => value ?? 0);
   let distanceMeters = stream.distanceMeters?.map((value) => value ?? 0) ?? null;
   while (watts.length > maxPowerSamples) {

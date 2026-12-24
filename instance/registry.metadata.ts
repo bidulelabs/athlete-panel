@@ -442,12 +442,12 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.39.0",
+    "version": "1.40.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.39.0",
+      "version": "1.40.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.18.0",
@@ -485,7 +485,8 @@ export const registry = [
       "migrations": [
         "migrations/001-initial.sql",
         "migrations/002-section-ends.sql",
-        "migrations/003-cycling-pacing.sql"
+        "migrations/003-cycling-pacing.sql",
+        "migrations/004-race-weather.sql"
       ],
       "services": [],
       "jobs": [],
@@ -950,6 +951,11 @@ export const migrationPlan = [
     "checksum": "5f446806d18f9a43152f6f7c96d9630c51c8848b1e6c6f39a3fe0a2a486bc32d"
   },
   {
+    "id": "race-analysis",
+    "file": "plugins/race-analysis/migrations/004-race-weather.sql",
+    "checksum": "04490257ac86e03ba48cc6945aba104342759f1fd87cbaa1d43695b8d9a38374"
+  },
+  {
     "id": "agent-bridge",
     "file": "plugins/agent-bridge/migrations/001-connections.sql",
     "checksum": "dc5d49656781e0c2e0677b770bc6c6d11a2cc1db5515d9d05ad0ea3318cbdcca"
@@ -990,4 +996,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="25a4647ef65a065c4a918530a2b3637049caeac030d03a25484e580d68f15025";
+export const schemaSignature="810f1a44fe4b1098abdc6d541591a7cf638c0a3d6f9efa826863dd60eca35f13";

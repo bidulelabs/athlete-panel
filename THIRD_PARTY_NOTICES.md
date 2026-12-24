@@ -53,6 +53,18 @@ When the user explicitly enables the optional race course base map (off by defau
 
 No IGN map tiles or cartographic data are stored in or redistributed by this repository.
 
+## Optional external weather forecast (not bundled)
+
+### Open-Meteo — hour-by-hour forecast (`plugins/race-analysis/forecast-source.ts`)
+
+When the user explicitly enables the optional race weather forecast (off by default), the browser requests the hour-by-hour forecast directly from `https://api.open-meteo.com/v1/forecast` as configured in [plugins/race-analysis/forecast-source.ts](plugins/race-analysis/forecast-source.ts), for one point of the course rounded to about a kilometre:
+
+- **Figures requested:** `temperature_2m`, `wind_speed_10m`, `wind_direction_10m`, `precipitation_probability`
+- **Attribution:** `Open-Meteo`
+- **Licence:** [CC BY 4.0](https://open-meteo.com/en/license)
+
+No forecast data is stored in or redistributed by this repository; a forecast the owner reads is stored only in that instance's own database, with the provider and the time it was read.
+
 ## Production npm dependencies
 
 This Git repository does not vendor `node_modules`; users and build pipelines install npm packages directly from the npm registry according to `package.json` and `pnpm-lock.yaml`. Built artifacts and container images produced with [Dockerfile](Dockerfile) include installed production `node_modules`, whose full license texts remain in each package directory.

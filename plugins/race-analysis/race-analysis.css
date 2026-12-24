@@ -2491,6 +2491,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The forecast a cycling race already has, summarised on its Overview. */
+.race-forecast-summary {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.race-forecast-summary h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+.race-forecast-summary p {
+  margin: 0;
+}
+.race-forecast-summary .race-hint[data-stale] {
+  color: var(--danger);
+  font-weight: 600;
+}
+.race-forecast-summary button {
+  margin-top: 8px;
+  min-height: 44px;
+}
 .race-result-form {
   grid-template-columns: minmax(0, 1fr);
 }

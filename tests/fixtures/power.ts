@@ -139,8 +139,10 @@ export function pacingTrack(specs: readonly SectionSpec[], elevationCoverage = 1
       descent += spec.descentMeters ?? 0;
       return {
         distanceMeters: sections[index]!.toMeters,
-        latitude: 45.9 + index / 1000,
-        longitude: 6.87 + index / 1000,
+        // Each point sits a little further along than the last, so every section has a
+        // direction of travel of its own.
+        latitude: 45.9 + (index + 1) / 1000,
+        longitude: 6.87 + (index + 1) / 1000,
         elevationMeters: 600 + ascent - descent,
         slopePercent: null,
         segment: 0,

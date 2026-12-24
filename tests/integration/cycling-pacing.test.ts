@@ -5,6 +5,7 @@ import {
   cyclingPacingSchema,
   defaultBikeSetup,
   profileSchema,
+  racePlanSchema,
 } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
@@ -17,7 +18,12 @@ import { powerCurveModelVersion } from '../../plugins/activity-records/power-cur
 import { savePowerStream } from '../../plugins/activity-records/power-repository';
 import { saveRide } from '../../plugins/activity-records/trainer';
 import { analysis, settings, upload } from '../../plugins/race-analysis/service';
-import { pacing, savePacingSettings } from '../../plugins/race-analysis/pacing-service';
+import {
+  pacing,
+  saveRaceWeather,
+  savePacingSettings,
+  weatherOverview,
+} from '../../plugins/race-analysis/pacing-service';
 import { courseRace, courseRaceId, profileGpx } from '../fixtures/race-analysis';
 import {
   activityIdFor,
@@ -53,7 +59,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   const sql = connection();
-  await sql`truncate race_analysis.pacing,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,training.records,activity_records.records,activity_records.routes,activity_records.power_streams,activity_records.power_curves,activity_records.trainer_rides,host.idempotency cascade`;
+  await sql`truncate race_analysis.pacing,race_analysis.race_weather,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,training.records,activity_records.records,activity_records.routes,activity_records.power_streams,activity_records.power_curves,activity_records.trainer_rides,athlete.records,host.idempotency cascade`;
   for (const race of [cyclingRace(), { ...cyclingRace(), id: secondRaceId }, courseRace()])
     await sql`insert into training.records(kind,id,revision,data) values('event',${race.id},1,${sql.json(race)})`;
 });
@@ -348,6 +354,306 @@ describe('saving the setup', () => {
     const value = await pacing({ raceId: cyclingRaceId });
     expect(value.objective).toBe('arrive-by');
     expect(value.plan!.seconds).toBeLessThan(reference);
+  });
+});
+
+/** A forecast as a browser would bring it back: hour by hour, in UTC, for one point. */
+const forecastHours = (
+  from: string,
+  count: number,
+  overrides: { windFromDegrees?: number; windSpeedKmh?: number; temperatureCelsius?: number } = {},
+) =>
+  Array.from({ length: count }, (_, index) => ({
+    at: new Date(Date.parse(from) + index * 3600_000).toISOString(),
+    temperatureCelsius: overrides.temperatureCelsius ?? 22,
+    windSpeedKmh: overrides.windSpeedKmh ?? 25,
+    windFromDegrees: overrides.windFromDegrees ?? 45,
+    rainProbabilityPercent: 20,
+  }));
+
+const saveStartTime = async (startTime: string, raceId = cyclingRaceId) => {
+  const sql = connection();
+  const plan = racePlanSchema.parse({
+    id: randomUUID(),
+    revision: 1,
+    eventId: raceId,
+    target: 'finish',
+    briefing: 'Synthetic plan, written only to give the race a start time.',
+    pacing: [],
+    startTime,
+    writtenFor: { courseId: null, target: 'finish' },
+  });
+  await sql`insert into training.records(kind,id,revision,data)
+    values('racePlan',${plan.id},1,${sql.json(plan)})`;
+};
+
+const readForecast = async (
+  hours: ReturnType<typeof forecastHours>,
+  // The staleness of a reading is measured against the real clock, so a fresh reading is
+  // one read now, not one dated in the test's synthetic year.
+  readAt = new Date().toISOString(),
+) => {
+  const value = await pacing({ raceId: cyclingRaceId });
+  await saveRaceWeather({
+    raceId: cyclingRaceId,
+    expectedRevision: value.revision,
+    idempotencyKey: randomUUID(),
+    reading: {
+      provider: 'open-meteo',
+      readAt,
+      latitude: value.forecastPoint!.latitude,
+      longitude: value.forecastPoint!.longitude,
+      hours,
+    },
+  });
+  return pacing({ raceId: cyclingRaceId });
+};
+
+describe('the weather forecast of a pacing plan', () => {
+  it('leaves the course and the plan on one revision, so a reading hides nothing', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const before = (await analysis({ raceId: cyclingRaceId })).revision;
+    const value = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(value.weather).not.toBeNull();
+    expect(value.revision).toBeGreaterThan(before);
+    // The Pacing tab reads one revision off the course analysis and one off the plan, and
+    // calls the course replaced when they differ. Storing a forecast bumps the revision the
+    // two share, so a reading that reloaded only the plan made the tab hide the plan and the
+    // forecast it had just read, and refuse to save, until a manual reload.
+    const course = await analysis({ raceId: cyclingRaceId });
+    expect(course.revision).toBe(value.revision);
+  });
+
+  it('carries no forecast until a browser reads one', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.weather).toBeNull();
+    expect(value.forecastPoint).not.toBeNull();
+    expect(value.forecastPoint!.latitude).toBe(Number(value.forecastPoint!.latitude.toFixed(2)));
+  });
+
+  it('refuses a forecast for a race with no course', async () => {
+    await importRides(3);
+    await expect(
+      saveRaceWeather({
+        raceId: cyclingRaceId,
+        expectedRevision: await revisionOf(),
+        idempotencyKey: randomUUID(),
+        reading: {
+          provider: 'open-meteo',
+          readAt: '2026-12-01T06:00:00.000Z',
+          latitude: 45.2,
+          longitude: 6.1,
+          hours: forecastHours('2026-12-01T06:00:00.000Z', 6),
+        },
+      }),
+    ).rejects.toThrow(/Upload a course/);
+  });
+
+  it('says why a stored forecast is not applied when the race has no start time', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const value = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(value.weather).toBeNull();
+    // Stored and not applied is a state the owner must be able to act on: before this the
+    // read succeeded, the page reloaded, and nothing on it had changed or said why.
+    expect(value.forecastReasons.join(' ')).toContain('no start time');
+    expect(value.reasons.join(' ')).toContain('no start time');
+    const overview = await weatherOverview({ raceId: cyclingRaceId });
+    expect(overview.summary).toBeNull();
+    expect(overview.reasons.join(' ')).toContain('no start time');
+    // And it no longer tells them to read a forecast they have already read.
+    expect(overview.reasons.join(' ')).not.toContain('No forecast is applied to this course yet');
+  });
+
+  it('says why a stored forecast is not applied when it covers none of the race hours', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    // Twenty-four hours a full week before the race: a real reading, reaching nothing of it.
+    const value = await readForecast(forecastHours('2027-07-04T04:00:00.000Z', 24));
+    expect(value.weather).toBeNull();
+    expect(value.forecastReasons.join(' ')).toContain('covers none of the hours');
+    const overview = await weatherOverview({ raceId: cyclingRaceId });
+    expect(overview.reasons.join(' ')).toContain('covers none of the hours');
+  });
+
+  it('states each section’s hour, its wind and the finish with and without the forecast', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const value = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(cyclingPacingSchema.parse(value)).toEqual(value);
+    const weather = value.weather!;
+    expect(weather.reading.provider).toBe('open-meteo');
+    expect(weather.sections.length).toBeGreaterThan(0);
+    expect(weather.secondsWithoutWeather).toBeGreaterThan(0);
+    expect(weather.secondsWithWeather).not.toBe(0);
+    for (const section of weather.sections) {
+      expect(section.airDensityKgPerM3).toBeGreaterThan(0.9);
+      expect(Math.abs(section.headwindKmh)).toBeLessThanOrEqual(25.1);
+    }
+    expect(weather.explanations.join(' ')).toContain('Open-Meteo');
+    expect(weather.explanations.join(' ')).toContain('product assumption');
+    expect(weather.fluidMillilitresPerHour).toBeGreaterThan(500);
+  });
+
+  /**
+   * With a forecast the plan on screen is solved at the forecast temperature for each
+   * section's own altitude, so the plan must not go on saying weather is not applied.
+   */
+  it('says the plan used the forecast air density, not the course average', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const plain = (await pacing({ raceId: cyclingRaceId })).plan!;
+    expect(plain.explanations.join(' ')).toContain('Weather is not applied');
+    await readForecast(forecastHours('2027-07-11T05:00:00.000Z', 8));
+    const withForecast = (await pacing({ raceId: cyclingRaceId })).plan!;
+    const said = withForecast.explanations.join(' ');
+    expect(said).not.toContain('Weather is not applied');
+    expect(said).toContain("forecast temperature at each section's own altitude");
+    expect(said).toContain('kg/m³');
+  });
+
+  it('names the sections past the forecast rather than implying it covers them all', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    // The forecast starts hours after the gun, so the opening sections fall outside it and
+    // the later ones inside: real partial coverage, which is what a long race meets.
+    const value = await readForecast(forecastHours('2027-07-11T10:00:00.000Z', 6));
+    const weather = value.weather!;
+    expect(weather.sections.length).toBeLessThan(value.plan!.sections.length);
+    const density = value.plan!.explanations.find((line) => line.startsWith('Air density'))!;
+    expect(density).toContain(`${weather.sections.length} of ${value.plan!.sections.length}`);
+    expect(density).toContain('keep the');
+    expect(density).toContain('course average at 15 °C');
+  });
+
+  it('marks a forecast read more than half a day ago as stale', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const fresh = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(fresh.weather!.stale).toBe(false);
+    const stale = await readForecast(
+      forecastHours('2027-07-11T04:00:00.000Z', 24),
+      new Date(Date.now() - 20 * 3600_000).toISOString(),
+    );
+    expect(stale.weather!.stale).toBe(true);
+    expect(stale.weather!.explanations[0]).toContain('Read it again');
+  });
+
+  it('counts only a forecast read before the start as a prediction of this race', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const before = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(before.weather!.prediction).toBe(true);
+    expect(before.weather!.explanations.join(' ')).not.toContain('already met');
+    // Read on the road, two hours after the gun: the same figures, but nothing was foreseen.
+    const after = await readForecast(
+      forecastHours('2027-07-11T04:00:00.000Z', 24),
+      '2027-07-11T07:30:00.000Z',
+    );
+    expect(after.weather!.prediction).toBe(false);
+    expect(after.weather!.explanations[0]).toContain('not a prediction');
+    expect(after.weather!.sections.length).toBeGreaterThan(0);
+  });
+
+  it('shows the Overview the very forecast the Pacing tab shows', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const paced = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    const overview = await weatherOverview({ raceId: cyclingRaceId });
+    const summary = overview.summary!;
+    expect(summary.readAt).toBe(paced.weather!.reading.readAt);
+    expect(summary.provider).toBe(paced.weather!.reading.provider);
+    expect(summary.stale).toBe(paced.weather!.stale);
+    expect(summary.prediction).toBe(paced.weather!.prediction);
+    expect(summary.sectionsCovered).toBe(paced.weather!.sections.length);
+    expect(summary.sectionCount).toBe(paced.plan!.sections.length);
+    expect(summary.secondsWithWeather).toBe(paced.weather!.secondsWithWeather);
+    expect(summary.secondsWithoutWeather).toBe(paced.weather!.secondsWithoutWeather);
+    // Nothing of where the course runs: the point stays beside the Pacing tab's own notice.
+    expect(JSON.stringify(summary)).not.toContain('latitude');
+    expect(JSON.stringify(summary)).not.toContain(String(paced.forecastPoint!.latitude));
+  });
+
+  it('tells a race with no forecast read where to read one', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const overview = await weatherOverview({ raceId: cyclingRaceId });
+    expect(overview.summary).toBeNull();
+    expect(overview.reasons.join(' ')).toContain('Pacing tab');
+    const trail = await weatherOverview({ raceId: courseRaceId });
+    expect(trail.summary).toBeNull();
+    expect(trail.reasons).toEqual([]);
+  });
+
+  it('keeps the warning when the course is replaced, where a plan still exists', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const read = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(read.weather).not.toBeNull();
+    // A different place entirely: the stored reading can no longer describe this course.
+    await upload(
+      {
+        name: 'elsewhere.gpx',
+        bytes: Buffer.from(
+          profileGpx(coursePoints, { startLatitude: 51.5, startLongitude: -0.12 }),
+        ),
+      },
+      {
+        raceId: cyclingRaceId,
+        expectedRevision: await revisionOf(),
+        idempotencyKey: randomUUID(),
+        purpose: 'course',
+      },
+    );
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.plan).not.toBeNull();
+    expect(value.weather).toBeNull();
+    // The plan exists, so the Pacing tab shows it rather than an empty state. The warning has
+    // to travel with it, or a still-air plan reads as the forecast one.
+    expect(value.forecastReasons.join(' ')).toContain('read for another place');
+  });
+
+  it('plans a stalled descent at the floor speed rather than reporting zero', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    // A gale straight into the descent: coasting, the wind takes more than gravity gives.
+    const value = await readForecast(
+      forecastHours('2027-07-11T04:00:00.000Z', 24, { windFromDegrees: 45, windSpeedKmh: 90 }),
+    );
+    // Whatever it does to the plan, every section is a speed the schema and a rider accept.
+    expect(cyclingPacingSchema.parse(value)).toEqual(value);
+    for (const section of value.plan!.sections) expect(section.speedKmh).toBeGreaterThan(0);
+    // And reading it back succeeds, which is what a zero used to break for good.
+    const again = await pacing({ raceId: cyclingRaceId });
+    expect(again.plan).not.toBeNull();
+  });
+
+  it('plans a headwind slower than the same course in still air', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const value = await readForecast(
+      // The course runs north-east, so a wind from the north-east is a headwind on the way out.
+      forecastHours('2027-07-11T04:00:00.000Z', 24, { windFromDegrees: 45, windSpeedKmh: 35 }),
+    );
+    const weather = value.weather!;
+    const headwinds = weather.sections.filter((section) => section.headwindKmh > 5);
+    expect(headwinds.length).toBeGreaterThan(0);
+    expect(weather.secondsWithWeather).toBeGreaterThan(weather.secondsWithoutWeather);
+    expect(value.plan!.seconds).toBe(weather.secondsWithWeather);
   });
 });
 

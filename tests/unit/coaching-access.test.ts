@@ -129,8 +129,8 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
             raceIds: 'all',
             raceResults: { read: true, structured: true, propose: true },
             raceLessons: { propose: true },
-            raceAnalysis: { read: true, intervals: true },
-            raceSensors: { read: true, intervals: true },
+            raceAnalysis: { read: true, intervals: true, splits: true },
+            raceSensors: { read: true, intervals: true, splits: true },
           }
         : undefined,
     );
@@ -222,6 +222,12 @@ it('bounds result defaults by the approval year and preserves narrower or older 
     results,
     { ...results, raceResults: recommended.raceResults },
     { ...recommended, raceAnalysis: { read: true }, raceSensors: { read: true } } as const,
+    { ...recommended, raceSensors: { read: true, intervals: true } } as const,
+    {
+      ...recommended,
+      raceAnalysis: { read: true, intervals: true },
+      raceSensors: { read: true, intervals: true },
+    } as const,
     { ...recommended, raceSensors: { read: true } } as const,
     { ...recommended, raceSensors: undefined },
     { ...recommended, raceAnalysis: undefined, raceSensors: undefined },

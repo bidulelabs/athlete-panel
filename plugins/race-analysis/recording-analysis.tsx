@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   Activity,
   ChevronLeft,
@@ -32,6 +32,7 @@ import {
 } from './trace-display';
 import { recordingFacts } from './overview-model';
 import { IntervalPanel, useSelection, openingInterval } from './interval-selection';
+import { SplitPanel } from './split-panel';
 import { TraceMap } from './trace-map';
 import { TraceCharts } from './trace-charts';
 import './recording-analysis.css';
@@ -238,7 +239,16 @@ function initialPoint(points: TracePoint[]) {
   );
 }
 
-function Explorer({ trace, units }: { trace: RecordingTraces; units: TraceUnits }) {
+function Explorer({
+  trace,
+  units,
+  trail,
+}: {
+  trace: RecordingTraces;
+  units: TraceUnits;
+  trail: boolean;
+}) {
+  const profile = useRef<HTMLDivElement>(null);
   const { points, recording } = trace;
   const total = points.at(-1)!;
   const [opening] = useState(() => openingInterval(trace));
@@ -285,7 +295,7 @@ function Explorer({ trace, units }: { trace: RecordingTraces; units: TraceUnits 
   return (
     <section className="trace-view race-analysis" aria-label="Recorded effort">
       <TraceHeader {...{ trace, units, axis, setAxis, available, visible, show }} />
-      <div className="trace-instrument">
+      <div ref={profile} className="trace-instrument">
         <div className="trace-main" data-map={hasMap}>
           {hasMap && (
             <TraceMap
@@ -348,6 +358,17 @@ function Explorer({ trace, units }: { trace: RecordingTraces; units: TraceUnits 
         </div>
       </div>
       <IntervalPanel {...{ trace, units, axis, index, selection }} stop={() => setPlaying(false)} />
+      {recording.splitAccess && (
+        <SplitPanel
+          {...{ trace, units, trail }}
+          range={selection.range}
+          inspect={({ from, to }) => {
+            selection.select(from, to, 'meters');
+            select(nearest(points, 'meters', from));
+            profile.current?.scrollIntoView({ block: 'center' });
+          }}
+        />
+      )}
       <TraceEvents {...{ events, hasMap, axis, index, jump }} />
       <Readings {...{ points, units, visible, index, select }} />
     </section>
@@ -397,13 +418,25 @@ export function RecordingAnalysis({ raceId, onMatch }: { raceId: string; onMatch
         </Button>
       </div>
     );
-  if (!trace)
+  if (
+    !trace ||
+    trace.recording.raceId !== raceId ||
+    trace.recording.recordingRevision !== (link?.revision ?? null)
+  )
     return (
       <p className="trace-empty" role="status">
         Loading recording…
       </p>
     );
-  if (trace.points.length) return <Explorer trace={trace} units={units} />;
+  if (trace.points.length)
+    return (
+      <Explorer
+        key={trace.recording.splitAccess?.stamp.key ?? raceId}
+        trace={trace}
+        units={units}
+        trail={data.events.find((e) => e.id === raceId)?.raceType !== 'road'}
+      />
+    );
   const status = trace.recording.status;
   return (
     <section className="trace-empty">

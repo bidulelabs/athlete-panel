@@ -286,6 +286,10 @@ async function connect(
         console.log(
           'Use race-overview <race-id> for shared facts and next actions. Omitted fields are not evidence of missing data.',
         );
+      if (historicalScope(status.grant)?.raceHistory?.raceAnalysis?.splits)
+        console.log(
+          'Use race-splits --file <splits.json> with raceId, stamp from race-recording splitAccess, and preset km, 5km, mile, halves or terrain. Only request includeSensors with split sensor approval. Follow nextPage and cite ownerPath and timing limitations.',
+        );
       if (historicalScope(status.grant)?.raceHistory?.raceAnalysis?.intervals)
         console.log(
           'Use race-intervals --file <intervals.json> with raceId, stamp from race-recording intervalAccess, and intervals [{axis: "seconds" or "meters", from, to}]. Only request includeSensors with interval sensor approval. Return the ownerPath for each section.',
@@ -376,6 +380,7 @@ function printHelp() {
       `${command} context --out <file>`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
+      `${command} race-splits --file <splits.json> [--out <file>] (raceSplitsQuery, preset km, 5km, mile, halves or terrain, use splitAccess.stamp from race-recording)`,
       `${command} race-intervals --file <intervals.json> [--out <file>] (raceIntervalsQuery, up to 4 sections in seconds or meters, use intervalAccess.stamp from race-recording)`,
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
@@ -500,6 +505,7 @@ export async function runAgentCli(args: string[]) {
       'race-overview',
       'race-recording',
       'race-intervals',
+      'race-splits',
       'race-matches',
       'propose',
       'history',
@@ -590,6 +596,8 @@ export async function runAgentCli(args: string[]) {
     );
     return;
   }
+  if (action === 'race-splits' && !values.file)
+    throw new Error(`Use ${command} race-splits --file <splits.json>.`);
   if (action === 'race-intervals' && !values.file)
     throw new Error(`Use ${command} race-intervals --file <intervals.json>.`);
   if (action === 'propose' && !values.file)
@@ -597,7 +605,10 @@ export async function runAgentCli(args: string[]) {
   const payload =
     action === 'race-overview' || action === 'race-recording'
       ? { raceId: z.uuid().parse(positionals[1]) }
-      : action === 'race-history' || action === 'race-intervals' || action === 'file-library'
+      : action === 'race-history' ||
+          action === 'race-intervals' ||
+          action === 'race-splits' ||
+          action === 'file-library'
         ? values.file
           ? JSON.parse(await readFile(resolve(values.file), 'utf8'))
           : {}

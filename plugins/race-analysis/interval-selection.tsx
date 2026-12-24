@@ -147,13 +147,13 @@ export function useSelection(
     warn('');
     setAnchor(undefined);
   }
-  function select(from: number, to: number) {
+  function select(from: number, to: number, onAxis: Axis = axis) {
     if (!(to > from)) {
       warn('Choose an end after the start.');
       return;
     }
     clearLinkedInterval();
-    choose({ axis, from, to });
+    choose({ axis: onAxis, from, to });
     setAnchor(undefined);
     warn('');
   }

@@ -1,0 +1,140 @@
+.split-panel {
+  scroll-margin-block: 72px;
+  margin-block: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.split-panel header,
+.split-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.split-panel h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.split-panel p,
+.split-row small,
+.split-labels,
+.split-band {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.split-panel p {
+  margin: 6px 0 10px;
+}
+.split-insight {
+  border-left: 3px solid var(--trace-elevation);
+  padding: 5px 12px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.split-insight p {
+  margin: 2px 0 0;
+}
+.split-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1.1fr 1.4fr 0.8fr 0.9fr;
+  gap: 6px;
+  align-items: baseline;
+  text-align: right;
+  width: 100%;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.split-row > span:first-child {
+  text-align: left;
+}
+.split-row small {
+  display: block;
+}
+.split-row strong,
+.split-insight strong {
+  font-weight: 600;
+}
+button.split-row {
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+button.split-row:hover {
+  background: var(--surface-raised);
+}
+button.split-row[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--trace-route) 10%, transparent);
+  box-shadow: inset 3px 0 var(--trace-route);
+}
+.split-row .split-mobile {
+  display: none;
+}
+.split-bands summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.split-band {
+  display: grid;
+  grid-template-columns: 90px 1fr 80px 64px;
+  gap: 5px;
+  align-items: center;
+  text-align: right;
+  padding: 4px 0;
+}
+.split-band strong,
+.split-band > span:first-child {
+  text-align: left;
+  color: var(--text);
+  font-weight: 500;
+}
+.split-band i {
+  display: block;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.split-band i i {
+  background: var(--trace-elevation);
+}
+@container (max-width:680px) {
+  .split-panel .trace-axis {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .split-panel .trace-axis button {
+    padding: 7px 4px;
+    flex: auto;
+  }
+  .split-row {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 5px;
+    padding: 9px 5px;
+  }
+  .split-labels {
+    display: none;
+  }
+  .split-row .split-mobile {
+    display: block;
+    font-size: 11px;
+  }
+  .split-row > span:nth-child(4) {
+    text-align: left;
+  }
+  .split-row > span:nth-child(2),
+  .split-row > span:nth-child(5) {
+    text-align: center;
+  }
+  .split-row > span:first-child {
+    align-self: center;
+  }
+  .split-row small {
+    font-size: 11px;
+  }
+  .split-band {
+    grid-template-columns: 80px minmax(0, 1fr) 68px 54px;
+  }
+}

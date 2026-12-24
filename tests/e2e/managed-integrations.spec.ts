@@ -1,13 +1,19 @@
-import { rideFit } from '../fixtures/igpsport';
 import { test, expect } from '@playwright/test';
+import { addDays } from '../../packages/ui/src/calendar-dates';
+import { rideFit } from '../fixtures/igpsport';
 import { signIn } from './race-helpers';
 
-test('a slow activation poll finishes before another workspace read starts', async ({ page }) => {
+test('a slow activation poll finishes before the next status poll starts', async ({ page }) => {
   await signIn(page, 'light');
   let published = false;
   let inFlight = 0;
   let peak = 0;
   await page.route('**/api/workspace?**', async (route) => {
+    // Only simulate the three-week workspace read. The offline calendar independently
+    // fetches five weeks from the same endpoint and can run alongside a status poll.
+    const params = new URL(route.request().url()).searchParams;
+    const from = params.get('from');
+    if (!from || params.get('to') !== addDays(from, 20)) return route.continue();
     const enabled = published;
     if (enabled) peak = Math.max(peak, ++inFlight);
     try {

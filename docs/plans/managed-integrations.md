@@ -35,5 +35,6 @@ These checks do not cover a live provider account, watch delivery or a private s
 The [PR review](https://github.com/bidulelabs/athlete-panel/pull/492) identified two failures reproduced against the previous revision. A restricted `pg_dump` failed between migration and write grants. A 2.1 second workspace response never displayed its successful activation because polling superseded it every 1.5 seconds.
 
 - Restricted backups now include the new provider tables before write grants, after a failed grant and after withdrawal. The provider stays inaccessible at all three checkpoints. The manager also advances another provider while an active import drains.
-- All 26 targeted Chromium checks passed on desktop and phone, including the slow response, cross-tab updates, onboarding and calendar logging. The production build and `pnpm check` passed, including 2,557 unit tests.
+- The production build, `pnpm check` (2,557 unit tests) and all 1,048 database integration tests passed.
+- All 26 targeted Chromium checks passed locally on desktop and phone, including the slow response, cross-tab updates, onboarding and calendar logging. CI traces revealed that the test also delayed and counted a parallel five-week offline calendar read. The regression test now measures only the three-week workspace polls.
 - Both adoption models rendered locally with Docker Compose. The external ingress fixture uses a custom manager name. The Python suite passed 152 tests with two Linux-only skips on macOS.

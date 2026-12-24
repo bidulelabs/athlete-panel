@@ -456,3 +456,43 @@ for (const theme of ['light', 'dark']) {
     }
   }
 }
+
+test('replacing a long recording on page two returns to the first split', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const id = randomUUID(),
+    date = '2024-08-03';
+  await ownerCommand(page, baseURL!, {
+    action: 'event.create',
+    values: { id, date, title: 'Replacement ' + id.slice(0, 6), kind: 'race', raceType: 'road' },
+  });
+  await page.goto('/races?race=' + id);
+  async function upload(km: number) {
+    await page.getByRole('button', { name: 'Find matching activities' }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByRole('button', { name: 'Find recordings' }).click();
+    await modal.getByRole('radio', { name: 'GPX or FIT without a watch activity' }).check();
+    await modal.getByLabel('Recorded GPX or FIT file').setInputFiles({
+      name: 'course-' + km + '.gpx',
+      mimeType: 'application/gpx+xml',
+      buffer: Buffer.from(
+        syntheticGpx({ km, count: km * 10 + 1, seconds: km * 300 }).replaceAll('2027-06-01', date),
+      ),
+    });
+    await modal.getByRole('button', { name: 'Review changes (1)' }).click();
+    await modal.getByRole('button', { name: 'Confirm changes' }).click();
+    await expect(modal).toHaveCount(0);
+  }
+  await upload(52);
+  await page.getByRole('tab', { name: 'Analysis', exact: true }).click();
+  const splits = page.getByRole('region', { name: 'Recorded splits' });
+  await splits.getByRole('button', { name: '1 km', exact: true }).click();
+  await splits.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(splits.getByText('Split 51', { exact: true })).toBeVisible();
+  await upload(4);
+  await expect(splits.getByText('Split 1', { exact: true })).toBeVisible();
+  await expect(splits.getByText('Split 51', { exact: true })).toHaveCount(0);
+  await expect(splits.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0);
+});

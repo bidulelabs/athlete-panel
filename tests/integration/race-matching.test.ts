@@ -984,10 +984,12 @@ describe('race recording measurements', () => {
     await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
     const { token } = await read(false, true, false, true, true);
     const evidence = await citation(token);
-    const wrong = { ...evidence, split: { ...evidence.split, id: 'halves-1' } };
-    await expect(submitProposal(token, await draftLesson(token, wrong))).rejects.toMatchObject({
-      code: 'stale_context',
-    });
+    for (const id of ['halves-1', 'halves-51', 'halves-999999', 'km-2']) {
+      const wrong = { ...evidence, split: { ...evidence.split, id } };
+      await expect(submitProposal(token, await draftLesson(token, wrong))).rejects.toMatchObject({
+        code: 'stale_context',
+      });
+    }
     const narrow = await read(false, true, true, true);
     await expect(
       submitProposal(narrow.token, await draftLesson(narrow.token, evidence)),
@@ -1008,7 +1010,7 @@ describe('race recording measurements', () => {
     expect((await loadWorkspace()).raceReviews[0]?.lessons[0]?.evidence).toEqual(evidence);
     await undoChange({ id: result.id, ...key() });
   });
-  it('binds split pacing to the approved future event and rechecks the recording at apply', async () => {
+  async function pacingFixture() {
     provider.mockResolvedValue(recordedFit());
     await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
     const target = randomUUID(),
@@ -1048,6 +1050,77 @@ describe('race recording measurements', () => {
         },
       ],
     });
+    return { token, proposal, target, other };
+  }
+
+  it('restricts split confirmation to changed pacing and preserves race day preparations', async () => {
+    const { token, proposal, target } = await pacingFixture();
+    const draft = await proposal(target);
+    const initial = draft.commands[0]!.values;
+    await expect(
+      preflightProposal(token, {
+        ...draft,
+        commands: [{ action: 'racePlan.create', values: { ...initial, stations: [] } }],
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_pacing_target' });
+    const id = randomUUID();
+    const gear = [{ id: randomUUID(), name: 'Lamp', where: 'Pack', mandatory: true, packed: true }];
+    const finishCutoff = { dayOffset: 0, time: '15:00' };
+    await mutate({
+      ...key(),
+      commands: [{ action: 'racePlan.create', values: { ...initial, id, gear, finishCutoff } }],
+    });
+    const plan = (await loadWorkspace()).racePlans.find((p) => p.id === id)!;
+    const context = await proposal(target);
+    const update = (values: object) => ({
+      ...context,
+      ...key(),
+      commands: [
+        {
+          action: 'racePlan.update',
+          id,
+          expectedRevision: plan.revision,
+          values: { courseId: null, ...values },
+        },
+      ],
+    });
+    const changed = [{ fromMeters: 0, toMeters: 500, effort: 'More controlled' }];
+    for (const values of [
+      { pacing: initial.pacing },
+      { pacing: initial.pacing, gear: [] },
+      { pacing: changed, gear: [] },
+      { pacing: changed, stations: [] },
+      { pacing: changed, finishCutoff: null },
+      { pacing: changed, briefing: 'Replacement' },
+    ]) {
+      await expect(submitProposal(token, update(values))).rejects.toMatchObject({
+        code: 'invalid_pacing_target',
+      });
+    }
+    const submitted = await submitProposal(token, update({ pacing: changed }));
+    const input = { id: submitted.id, digest: submitted.digest };
+    const review = await reviewProposal(input);
+    expect(review.conflicts).toEqual([]);
+    const applied = await applyProposal({
+      ...key(),
+      ...input,
+      confirmedSplitEvidence: true,
+      reviewedContextDigest: review.currentContextDigest,
+    });
+    expect((await loadWorkspace()).racePlans.find((p) => p.id === id)).toMatchObject({
+      pacing: changed,
+      gear,
+      finishCutoff,
+      briefing: initial.briefing,
+    });
+    await undoChange({ id: applied.id, ...key() });
+    expect((await loadWorkspace()).racePlans.find((p) => p.id === id)?.pacing).toEqual(
+      initial.pacing,
+    );
+  });
+
+  it('binds split pacing to the approved future event and rechecks the recording at apply', async () => {
+    const { token, proposal, target, other } = await pacingFixture();
     await expect(submitProposal(token, await proposal(other))).rejects.toMatchObject({
       code: 'forbidden',
     });

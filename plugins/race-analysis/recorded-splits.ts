@@ -83,7 +83,7 @@ function splitProjection(trace: RecordingTraces, includeSensors: boolean) {
   const { recording, points } = trace;
   const { raceId, coverage } = recording;
   const { stamp } = recording.splitAccess!;
-  const { axis, total, original } = measuredAxis(points);
+  const { axis, total, original, unlocatedGain, unlocatedLoss } = measuredAxis(points);
   const elapsedSeconds = points.at(-1)?.seconds ?? 0;
   const partialDistance =
     trace.partialDistance ||
@@ -104,19 +104,39 @@ function splitProjection(trace: RecordingTraces, includeSensors: boolean) {
   });
   const cells = terrainCells(points, axis);
 
-  return { raceId, stamp, partialDistance, timer, read, intervalFor, cells, total, elapsedSeconds };
+  return {
+    raceId,
+    stamp,
+    partialDistance,
+    timer,
+    read,
+    intervalFor,
+    cells,
+    total,
+    elapsedSeconds,
+    unlocatedGain,
+    unlocatedLoss,
+  };
 }
 type Projection = ReturnType<typeof splitProjection>;
 
-function gradientSummary({ read, intervalFor, cells, total, elapsedSeconds }: Projection) {
+function gradientSummary({
+  read,
+  intervalFor,
+  cells,
+  total,
+  elapsedSeconds,
+  unlocatedGain,
+  unlocatedLoss,
+}: Projection) {
   const bands: RaceSplitsResult['bands'] = Array.from({ length: 8 }, (_, i) => ({
     band: i === 7 ? null : i,
     fromPercent: gradeThresholds[i - 1] ?? null,
     toPercent: i === 7 ? null : (gradeThresholds[i] ?? null),
     distanceMeters: 0,
     elapsedSeconds: 0,
-    ascentMeters: null,
-    descentMeters: null,
+    ascentMeters: i === 7 && unlocatedGain !== null ? round(unlocatedGain) : null,
+    descentMeters: i === 7 && unlocatedLoss !== null ? round(unlocatedLoss) : null,
   }));
   for (const cell of cells) {
     const band = bands[cell.band ?? 7]!;

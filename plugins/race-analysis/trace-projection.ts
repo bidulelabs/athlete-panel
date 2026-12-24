@@ -65,7 +65,6 @@ function filteredElevation(
     broken ||
     !a ||
     !b ||
-    b[7] ||
     h === null ||
     a[3] === null ||
     b[3] === null ||
@@ -86,10 +85,7 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
   const pauses = timerWindows(timers, first, samples.at(-1)![0]) ?? [];
   let meters = 0,
     partialDistance = false,
-    pause = 0,
-    start = 0,
-    distanceStart = 0,
-    elevationStart = 0;
+    pause = 0;
   for (const [i, sample] of samples.entries()) {
     const [time, , , elevation, , heartRate, cadence] = sample;
     const seconds = (time - first) / 1000;
@@ -118,15 +114,13 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
       distanceKnown = delta !== null;
       if (delta === null) partialDistance = true;
       else meters += delta;
-      if (breakBefore) start = i;
-      if (delta === null) distanceStart = i;
     }
     const p: TracePoint = {
       seconds,
       meters,
       distanceKnown,
       position: fix(sample),
-      elevation: filteredElevation(samples, i, elevation, breakBefore !== null),
+      elevation,
       heartRate,
       cadence,
       breakBefore,
@@ -135,6 +129,22 @@ export function projectTraces(data: RecordingData | null): Omit<RecordingTraces,
       vertical: null,
     };
     points.push(p);
+  }
+  // Resolve both adjoining breaks before filtering. Always compare the raw
+  // neighbours, even if a previous elevation has already been smoothed.
+  let start = 0,
+    distanceStart = 0,
+    elevationStart = 0;
+  for (const [i, p] of points.entries()) {
+    const { seconds, elevation } = p;
+    if (p.breakBefore) start = i;
+    if (!p.distanceKnown) distanceStart = i;
+    p.elevation = filteredElevation(
+      samples,
+      i,
+      elevation,
+      !!p.breakBefore || !!points[i + 1]?.breakBefore,
+    );
     // Intersect independent distance and elevation windows only for gradient.
     while (start < i && seconds - points[start]!.seconds > 30) start++;
     distanceStart = Math.max(start, distanceStart);

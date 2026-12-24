@@ -418,7 +418,11 @@ export function RecordingAnalysis({ raceId, onMatch }: { raceId: string; onMatch
         </Button>
       </div>
     );
-  if (!trace)
+  if (
+    !trace ||
+    trace.recording.raceId !== raceId ||
+    trace.recording.recordingRevision !== (link?.revision ?? null)
+  )
     return (
       <p className="trace-empty" role="status">
         Loading recording…
@@ -427,7 +431,7 @@ export function RecordingAnalysis({ raceId, onMatch }: { raceId: string; onMatch
   if (trace.points.length)
     return (
       <Explorer
-        key={raceId}
+        key={trace.recording.splitAccess?.stamp.key ?? raceId}
         trace={trace}
         units={units}
         trail={data.events.find((e) => e.id === raceId)?.raceType !== 'road'}

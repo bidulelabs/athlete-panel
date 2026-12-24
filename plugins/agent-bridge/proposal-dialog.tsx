@@ -127,6 +127,8 @@ export function ProposalDialog({
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
   const evidence = proposal.splitEvidence;
+  const pacingPlan = proposal.changes.find((c) => c.entity === 'racePlan');
+  const newBriefing = pacingPlan && !pacingPlan.before && pacingPlan.after?.briefing;
   const raceLabel = (id: string) => {
     const event = data.events.find((e) => e.id === id);
     return event ? event.title + ' · ' + event.date : id;
@@ -418,11 +420,7 @@ export function ProposalDialog({
           </p>
         )}
         {evidence && (
-          <ProposalSplitEvidence
-            evidence={evidence}
-            changes={proposal.changes}
-            raceLabel={raceLabel}
-          />
+          <ProposalSplitEvidence evidence={evidence} plan={pacingPlan} raceLabel={raceLabel} />
         )}
         {proposal.coachingDecision && (
           <section aria-label="Coaching decision">
@@ -587,7 +585,8 @@ export function ProposalDialog({
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
             {evidence
-              ? 'I have reviewed the recorded splits and approve pacing changes for ' +
+              ? 'I have reviewed the recorded splits and approve ' +
+                (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
                 raceLabel(evidence.targetRaceId) +
                 '.'
               : lessonLabel

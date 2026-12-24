@@ -442,6 +442,7 @@ test('confirm a standalone split-based pacing proposal for a named future race',
     await expect(evidence.getByRole('link', { name: /5km-1/ })).toHaveAttribute('href', ownerPath);
     await expect(evidence).toContainText('No pacing instructions');
     await expect(evidence).toContainText('Steady at the start');
+    await expect(evidence).toContainText('Stay controlled for the first 5 km.');
     await expect
       .poll(() => dialog.evaluate((e) => e.scrollWidth - e.clientWidth))
       .toBeLessThanOrEqual(1);
@@ -451,7 +452,11 @@ test('confirm a standalone split-based pacing proposal for a named future race',
     });
     const apply = dialog.getByRole('button', { name: /^Apply / });
     await expect(apply).toBeDisabled();
-    await dialog.getByRole('checkbox', { name: /reviewed the recorded splits/ }).check();
+    await dialog
+      .getByRole('checkbox', {
+        name: /reviewed the recorded splits and approve the pacing and new briefing/,
+      })
+      .check();
     await apply.click();
     await expect(dialog).toHaveCount(0);
   } finally {

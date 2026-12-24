@@ -687,6 +687,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(readHistory).not.toBeChecked();
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
     await expect(lessons).toBeChecked();
+    await expect(splits).toBeChecked();
+    await expect(splitSensors).toBeChecked();
     await expect(routes).toBeChecked();
     await page.getByRole('checkbox', { name: 'Recorded activities', exact: true }).uncheck();
     await expect(matching).toHaveCount(0);

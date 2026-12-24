@@ -166,7 +166,75 @@ describe('recorded splits', () => {
     });
     const sameClock = splits([sample(0, 0), sample(100, 30), sample(200, 30), sample(300, 60)]);
     expect(sameClock.halves).toBeNull();
-    expect(sameClock.rows[0]?.movingPaceSecondsPerKm).toBeNull();
+    expect(sameClock.rows[0]).toMatchObject({
+      movingPaceSecondsPerKm: null,
+      stats: { distanceMeters: 300, paceSecondsPerKm: 300 },
+    });
+  });
+  it('keeps elapsed time and altitude from unmeasured edges out of measured grades', () => {
+    const data = trace([
+      sample(0, 0),
+      sample(100, 30),
+      sample(null, 40, 120),
+      sample(200, 45, 140),
+      sample(300, 75, 140),
+    ]);
+    const result = calculateSplits(data, 'terrain', true);
+    expect(result).toMatchObject({
+      measuredMeters: 200,
+      elapsedSeconds: 75,
+      excludedSeconds: 15,
+      partialDistance: true,
+    });
+    expect(result.bands[3]).toMatchObject({
+      distanceMeters: 200,
+      elapsedSeconds: 60,
+      ascentMeters: 0,
+    });
+    expect(result.bands[7]).toMatchObject({
+      distanceMeters: 0,
+      elapsedSeconds: 15,
+      ascentMeters: 40,
+    });
+    expect(result.rows).toHaveLength(2);
+    expect(result.rows[1]).toMatchObject({
+      kind: 'runnable',
+      complete: false,
+      meanGradePercent: 0,
+      gradeBand: 3,
+      stats: {
+        elapsedSeconds: 45,
+        gaps: 1,
+        excludedSeconds: 15,
+        ascentMeters: 0,
+        elevationCoverageSeconds: 30,
+      },
+    });
+    expect(intervalStats(data, { axis: 'seconds', from: 0, to: 75 }, false, true)).toMatchObject({
+      ascentMeters: 40,
+      elevationCoverageSeconds: 75,
+      sensors: { heartRateBpm: { coveredSeconds: 75 } },
+    });
+  });
+  it('never smooths the final elevation before a pause, distance reset, or inferred GPS gap', () => {
+    const samples = [sample(0, 0), sample(100, 10, 120), sample(200, 20)];
+    expect(trace(samples).points[1]?.elevation).toBe(100);
+    const paused = trace(samples, [
+      [0, 'start'],
+      [10000, 'stop'],
+      [20000, 'start'],
+    ]);
+    const reset = trace([...samples.slice(0, 2), sample(0, 20)]);
+    const jump = trace([
+      sample(0, 0),
+      [10000, 45, 6, 120, 100, null, null, null],
+      [20000, 46, 6, 100, null, null, null, null],
+    ]);
+    for (const data of [paused, reset, jump]) {
+      expect(data.points[2]?.breakBefore).toBeTruthy();
+      expect(data.points[1]?.elevation).toBe(120);
+      expect(calculateSplits(data, 'km', false).rows[0]?.stats.ascentMeters).toBe(20);
+    }
   });
   it('reports 600 m per moving hour and no slope comparison when the second climb is much steeper', () => {
     const climb = Array.from({ length: 61 }, (_, i) => sample(i * 50, i * 30, i * 5));

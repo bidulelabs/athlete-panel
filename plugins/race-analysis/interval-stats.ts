@@ -114,6 +114,7 @@ export function intervalStats(
     up = 0,
     down = 0,
     elevationTime = 0,
+    paceDistance = 0,
     paceTime = 0;
   let hasDistance = false,
     hasElevation = false,
@@ -137,15 +138,23 @@ export function intervalStats(
       excluded += missing;
       continue;
     }
-    if (detected?.has(i)) detectedTime += seconds;
-    // A positive displacement with no clock advance cannot support a pace.
-    // On the distance axis an unmeasured edge cannot establish motion even
-    // when the timer is running.
-    if (axis === 'meters' && (!b.distanceKnown || (dt === 0 && b.meters > a.meters)))
+    // A distance selection cannot locate these readings. Keep their elapsed
+    // time, but only time-axis selections can use the independent signals.
+    if (axis === 'meters' && !b.distanceKnown) {
+      if (i === first || a.distanceKnown || a.breakBefore) gaps++;
+      excluded += seconds;
       unknownMotion = true;
+      continue;
+    }
+    if (detected?.has(i)) detectedTime += seconds;
     if (b.distanceKnown) {
-      distance += (right - left) * (b.meters - a.meters);
-      paceTime += seconds;
+      const meters = (right - left) * (b.meters - a.meters);
+      distance += meters;
+      // Duplicate clocks still locate the next cut, but cannot support pace.
+      if (dt > 0) {
+        paceTime += seconds;
+        paceDistance += meters;
+      } else if (meters > 0) unknownMotion = true;
       hasDistance = true;
     } else if (!timerKnown) unknownMotion = true;
     if (a.elevation !== null && b.elevation !== null) {
@@ -175,7 +184,7 @@ export function intervalStats(
     ascentMeters: hasElevation ? round(up) : null,
     descentMeters: hasElevation ? round(down) : null,
     elevationCoverageSeconds: round(elevationTime),
-    paceSecondsPerKm: distance > 0 && paceTime > 0 ? round((paceTime * 1000) / distance) : null,
+    paceSecondsPerKm: paceDistance > 0 ? round((paceTime * 1000) / paceDistance) : null,
     ...(includeSensors && {
       sensors: { heartRateBpm: hr.summary(), cadenceCyclesPerMinute: cadence.summary() },
     }),

@@ -231,6 +231,24 @@ export async function readRaceSplits(tx: Transaction, body: unknown, access: Gra
     includeSensors = false,
     page = 1,
   } = raceSplitsQuerySchema.parse(body);
+  const trace = await loadSplitTrace(tx, access, raceId, stamp, includeSensors);
+  const result = calculateSplits(trace, preset, includeSensors, page);
+  assert(
+    page === 1 || result.rows.length,
+    'invalid_page',
+    'Choose a page of recorded splits.',
+    400,
+  );
+  return raceSplitsResultSchema.parse(result);
+}
+
+async function loadSplitTrace(
+  tx: Transaction,
+  access: GrantScope,
+  raceId: string,
+  stamp: PacingEvidence['stamp'],
+  includeSensors: boolean,
+) {
   const grant = historicalScope(access)?.raceHistory;
   requireInScope(grant?.raceAnalysis?.splits && (!includeSensors || grant.raceSensors?.splits));
   const { recording, id } = await loadRecording(tx, { raceId }, access);
@@ -241,14 +259,7 @@ export async function readRaceSplits(tx: Transaction, body: unknown, access: Gra
     409,
   );
   const trace = projectTraces(await recordedMeasurements(tx, id));
-  const result = calculateSplits({ recording, ...trace }, preset, includeSensors, page);
-  assert(
-    page === 1 || result.rows.length,
-    'invalid_page',
-    'Choose a page of recorded splits.',
-    400,
-  );
-  return raceSplitsResultSchema.parse(result);
+  return { recording, ...trace };
 }
 
 export async function verifySplitEvidence(
@@ -256,9 +267,12 @@ export async function verifySplitEvidence(
   access: GrantScope,
   { sourceRaceId: raceId, stamp, sections }: Omit<PacingEvidence, 'targetRaceId'>,
 ) {
+  // A citation outside the current recording is stale, even when the ordinal
+  // would exceed the public paging limit. Load one authorized trace for all rows.
+  const trace = await loadSplitTrace(tx, access, raceId, stamp, false);
   for (const { split, interval } of sections) {
     const page = Math.ceil(Number(split.id.split('-')[1]) / splitPageSize);
-    const result = await readRaceSplits(tx, { raceId, stamp, preset: split.preset, page }, access);
+    const result = calculateSplits(trace, split.preset, false, page);
     const row = result.rows.find((r) => r.id === split.id);
     assert(
       row &&

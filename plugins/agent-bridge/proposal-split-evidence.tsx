@@ -32,16 +32,15 @@ function Instructions({ title, steps }: { title: string; steps: RacePlan['pacing
 
 export function ProposalSplitEvidence({
   evidence,
-  changes,
+  plan,
   raceLabel,
 }: {
   evidence: PacingEvidence;
-  changes: ProposalDetails['changes'];
+  plan: Extract<ProposalDetails['changes'][number], { entity: 'racePlan' }> | undefined;
   raceLabel: (id: string) => string;
 }) {
   const { envelope } = useWorkspace();
   const enabled = envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled);
-  const plan = changes.find((c) => c.entity === 'racePlan');
   return (
     <section className="proposal-recordings" aria-label="Pacing evidence">
       <article>
@@ -67,10 +66,16 @@ export function ProposalSplitEvidence({
             );
           })}
         </ul>
-        {plan?.entity === 'racePlan' && (
+        {plan && (
           <>
             <Instructions title="Before" steps={plan.before?.pacing ?? []} />
             <Instructions title="Proposed" steps={plan.after?.pacing ?? []} />
+            {!plan.before && plan.after?.briefing && (
+              <div>
+                <strong>New race briefing</strong>
+                <p>{plan.after.briefing}</p>
+              </div>
+            )}
           </>
         )}
       </article>

@@ -14,11 +14,19 @@ const length = (s: Section) => s.to - s.from;
 // measurable, but its full duration and the break still belong to the next row.
 export function measuredAxis(points: TracePoint[]) {
   const axis = [0];
+  // Continuous altitude samples may survive a lost distance signal. Preserve
+  // those gains and losses separately from any measured slope.
+  let unlocatedGain: number | null = null,
+    unlocatedLoss: number | null = null;
   for (let i = 1; i < points.length; i++) {
-    const p = points[i]!;
-    axis.push(
-      axis[i - 1]! + (p.breakBefore || !p.distanceKnown ? 0 : p.meters - points[i - 1]!.meters),
-    );
+    const p = points[i]!,
+      prev = points[i - 1]!;
+    if (!p.breakBefore && !p.distanceKnown && p.elevation !== null && prev.elevation !== null) {
+      const delta = p.elevation - prev.elevation;
+      unlocatedGain = (unlocatedGain ?? 0) + Math.max(0, delta);
+      unlocatedLoss = (unlocatedLoss ?? 0) + Math.max(0, -delta);
+    }
+    axis.push(axis[i - 1]! + (p.breakBefore || !p.distanceKnown ? 0 : p.meters - prev.meters));
   }
   const total = axis.at(-1)!;
   function original(m: number) {
@@ -33,7 +41,7 @@ export function measuredAxis(points: TracePoint[]) {
     }
     return points[lo]!.meters - (axis[lo]! - m);
   }
-  return { axis, total, original };
+  return { axis, total, original, unlocatedGain, unlocatedLoss };
 }
 
 // Smooth by measuring net change over at least 50 horizontal metres.

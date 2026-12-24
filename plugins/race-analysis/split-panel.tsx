@@ -81,8 +81,9 @@ function Bands({ result, units }: { result: RaceSplitsResult; units: TraceUnits 
       })}
       <p>
         Grade uses net elevation over roughly 50 m. Sustained slopes need 150 m and 6 m of change.
-        Short interruptions can join two slopes. Gaps count as unavailable time. Runnable describes
-        the profile only. It cannot tell us how technical the ground was or whether you walked.
+        Short interruptions can join two slopes. Gaps and missing distance count as unavailable
+        time. Runnable describes the profile only. It cannot tell us how technical the ground was or
+        whether you walked.
       </p>
     </details>
   );

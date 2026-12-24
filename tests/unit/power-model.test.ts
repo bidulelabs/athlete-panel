@@ -290,6 +290,25 @@ describe('the athlete-facing profile', () => {
   });
 });
 
+describe('what an empty page tells the owner to do', () => {
+  const emptyRange = { curves: [], rideCount: 4, from: '2027-01-01', to: '2027-12-31' } as const;
+
+  it('names the trainer control where this instance has it', () => {
+    const [reason] = powerProfileFrom({ ...emptyRange, trainerRecording: true }).reasons;
+    expect(reason).toContain('trainer control');
+    expect(reason).toContain('imported ride carries none yet');
+  });
+
+  it('says plainly that nothing records power where the trainer control is off', () => {
+    // Advice that names a source the owner does not have is worse than no advice: the
+    // trainer control is the only thing in the application that writes watts, and it is an
+    // optional plugin, so the page says so rather than sending them to look for an import.
+    const [reason] = powerProfileFrom({ ...emptyRange, trainerRecording: false }).reasons;
+    expect(reason).toContain('nothing in this instance records any');
+    expect(reason).toContain('it is off');
+  });
+});
+
 describe('a critical power seeded from the profile FTP', () => {
   /** Three long steady rides: enough power recorded, no effort ridden to the limit. */
   const steadyRides = [

@@ -12,6 +12,7 @@ import {
   readPowerCurves,
   powerProfileFrom,
 } from '../activity-records/public/server';
+import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { addDays, todayInTimeZone } from '../training/public/shared';
 import { historicalProfile } from '../athlete/public/server';
 import { descentProfileForPlanning } from './descent-profile';
@@ -29,11 +30,21 @@ export async function powerProfileForPlanning(
   ftpWatts: number | null,
 ): Promise<PowerProfile> {
   const range = { from: addDays(lastDay, 1 - powerProfileLookbackDays), to: lastDay };
-  const [curves, rideCount] = await Promise.all([
+  const [curves, rideCount, trainerRecording] = await Promise.all([
     readPowerCurves(tx, range),
     countCyclingRides(tx, range),
+    // The sentence this page shows where no ride carries power names the only source that
+    // records it, so it has to know whether this instance has that source at all.
+    readRuntimePluginEnabled('trainer-control', tx),
   ]);
-  return powerProfileFrom({ curves, rideCount, from: range.from, to: range.to, ftpWatts });
+  return powerProfileFrom({
+    curves,
+    rideCount,
+    from: range.from,
+    to: range.to,
+    ftpWatts,
+    trainerRecording,
+  });
 }
 
 export async function pacing(body: unknown) {

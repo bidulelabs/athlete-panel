@@ -65,23 +65,34 @@ export function curveGeometry(profile: PowerProfile, sustainable: (seconds: numb
   const fromSeconds = points[0]!.durationSeconds;
   const longest = points.at(-1)!.durationSeconds;
   const toSeconds = Math.max(longest, curveEndSeconds);
-  const topWatts = Math.max(...points.map((point) => point.watts)) * 1.08;
-  const at = (seconds: number, watts: number) => ({
-    x: round(logPosition(seconds, fromSeconds, toSeconds)),
-    y: round(1 - watts / topWatts),
-  });
-  const measured = points.map((point) => at(point.durationSeconds, point.watts));
   // Past the longest bucket the model answers, and the page draws that part as a dashed
   // line in its own band so it is never read as something the athlete has ridden. It is
   // sampled at even steps along the logarithmic axis, not at a few multiples of the longest
   // effort: a straight segment from an hour to a day would read tens of watts away from the
   // answer the duration panel gives for the same duration, on the same screen.
-  const extrapolated = longest < toSeconds ? [at(longest, points.at(-1)!.watts)] : [];
+  const beyond: { seconds: number; watts: number }[] =
+    longest < toSeconds ? [{ seconds: longest, watts: points.at(-1)!.watts }] : [];
   for (let step = 1; step <= extrapolatedSamples; step += 1) {
     const seconds = longest * (toSeconds / longest) ** (step / extrapolatedSamples);
     if (seconds > longest && seconds <= toSeconds)
-      extrapolated.push(at(seconds, sustainable(seconds)));
+      beyond.push({ seconds, watts: sustainable(seconds) });
   }
+  // The scale has to hold everything the page draws, not only what was ridden. A model
+  // seeded from a typed FTP can stand well above every measured bucket — 260 W of FTP over
+  // 150 W rides — and a scale taken from the measurements alone put its reference line, its
+  // label and most of the dashed curve outside the drawing altogether.
+  const topWatts =
+    Math.max(
+      ...points.map((point) => point.watts),
+      ...beyond.map((point) => point.watts),
+      profile.model?.criticalPowerWatts ?? 0,
+    ) * 1.08;
+  const at = (seconds: number, watts: number) => ({
+    x: round(logPosition(seconds, fromSeconds, toSeconds)),
+    y: round(1 - watts / topWatts),
+  });
+  const measured = points.map((point) => at(point.durationSeconds, point.watts));
+  const extrapolated = beyond.map((point) => at(point.seconds, point.watts));
   const wattStep = topWatts > 800 ? 200 : 100;
   const wattLines: CurveGeometry['wattLines'] = [];
   for (let watts = wattStep; watts < topWatts; watts += wattStep)

@@ -109,6 +109,32 @@ describe('the drawn curve', () => {
   it('draws nothing from a curve with fewer than two points', () => {
     expect(curveGeometry({ ...profile, curve: [] }, () => 200)).toBeNull();
   });
+
+  it('keeps a typed FTP standing well above the rides inside the drawing', () => {
+    // 150 W rides under a 260 W FTP: the figure every surface shows is the one the fit was
+    // refused for, and a scale taken from the measurements alone left its reference line,
+    // its label and most of the dashed curve outside the box entirely.
+    const seeded = {
+      ...profileWithCurve({ criticalPowerWatts: 260, workCapacityJoules: 20000 }),
+      model: {
+        criticalPowerWatts: 260,
+        workCapacityJoules: 20000,
+        fittedDurationsSeconds: [],
+        source: 'profile-ftp' as const,
+        fadePerHour: 0.02,
+        fadeSource: 'assumed' as const,
+      },
+      curve: profileWithCurve().curve.map((point) => ({ ...point, watts: 150 })),
+    } satisfies PowerProfile;
+    const drawn = curveGeometry(seeded, (seconds) => sustainableWatts(seeded.model!, seconds))!;
+    expect(drawn.topWatts).toBeGreaterThanOrEqual(260);
+    expect(drawn.criticalPowerY).toBeGreaterThan(0);
+    expect(drawn.criticalPowerY).toBeLessThan(1);
+    for (const point of [...drawn.measured, ...drawn.extrapolated]) {
+      expect(point.y).toBeGreaterThanOrEqual(0);
+      expect(point.y).toBeLessThanOrEqual(1);
+    }
+  });
 });
 
 describe('what the page says before a watt is read', () => {

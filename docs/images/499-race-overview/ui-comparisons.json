@@ -1,0 +1,10 @@
+{
+  "interaction": {
+    "path": "/races?race=00000499-0049-4000-8000-000000000001&tab=overview",
+    "ready": "[role=dialog] button:text-is(\"Apply result\")",
+    "click": [
+      "[aria-label=\"Pending race proposals\"] div:has-text(\"Confirm the official finish\") button"
+    ]
+  },
+  "empty": "unchanged"
+}

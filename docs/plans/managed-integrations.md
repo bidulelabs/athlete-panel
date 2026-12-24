@@ -48,3 +48,9 @@ The owner requested the same guided flow during first sign-in and later visits t
 - The production build and `pnpm check` passed, including 2,587 unit tests. All 1,061 database tests passed before integrating the subsequent cycling pacing changes.
 - The first phone run found a clipped sheet in the production CSS. After resetting the dialog centering, 78 browser checks passed without retries. Eight more passed for managing the same Garmin connection from both entry points, planning and logging in both themes.
 - A separate fresh owner enabled only iGPSPORT for FIT files in welcome setup and reopened it in Settings. The COROS activity and sleep forms opened independently. No real credentials, external pairing or watch delivery were tested.
+
+## Confirmation for saved connections
+
+The [COROS review](https://github.com/bidulelabs/athlete-panel/pull/492#discussion_r5044871587) reproduced on the preceding build. The guided sleep form disconnected immediately. Both entry points now explain that the saved authorization will be removed and previously sent workouts may remain in COROS. The provider page reloads its workout list when that connection changes.
+
+The [source controls](../../tests/e2e/source-disconnect.spec.ts) and [Apple Health checks](../../tests/e2e/apple-health.spec.ts) use synthetic connections. Canceling keeps the credentials and returns keyboard focus. Confirming sleep disconnection sends just the sleep request and leaves Training Hub available. A separate welcome setup check covered Escape and confirmation at 320px, with 44px confirmation buttons. No live account or physical watch was used.

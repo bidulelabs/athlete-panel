@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Confirm before disconnecting.** Guided setup and provider pages now ask before removing saved COROS, iGPSPORT or Apple Health access. The COROS sleep prompt explains what happens to previously sent workouts. Apple Health also asks before replacing an active upload token.
+
 - **Choose integrations without rebuilding.** Welcome setup and **Settings → Activity sources** now share a guided **Set up** flow for Garmin, Apple Health, COROS and iGPSPORT. Resume unfinished setup with **Continue** or use **Manage** to change a connection. COROS and iGPSPORT support FIT files without an account. **Plugins** still lets you enable storage independently. Fresh installations create provider tables only on demand. Existing installations keep their previous choices, connections and data. Review any outstanding requests in Plugins. Operators should [upgrade the host and start the plugin manager](development.md#managed-integrations) alongside web and worker. Disabling retains storage and credentials. Backups can read newly created tables even if activation pauses or fails before write access is granted.
 
 - **[Review a suggested race lesson](ai-agents.md#compare-recorded-intervals)**. When only lessons change, the approval names the lessons and makes clear that the official result stays unchanged. Open the highlighted interval link from the proposal or saved review. Refresh the standalone planning guide for advice on distinguishing slower movement, timer stops and gaps.

@@ -16,7 +16,7 @@ The owner approved implementation of the issue plan on 2026-11-27. The plan star
 
 Before an iPhone is paired, the **Apple Health** page shows **Not connected**, the three steps and **Create upload token**. It hides **Refresh status** and **Recording sources** until they have something to show. Once paired, the connection status comes first and **Set up the iPhone** (steps, **Rotate upload token**, **Disconnect**) sits in a closed fold. A new token stays visible until you leave the page.
 
-The phone can resume from its last acknowledged batch. Use **Sync now** to retry, or **Resend the whole history** to recover earlier workouts or add older routes. If a GPS history upload exceeds 64 MiB, turn GPS routes off and resend. The received date range describes the workouts that arrived. **Rotate upload token** replaces the credential. **Disconnect** revokes it and keeps imported history.
+The phone can resume from its last acknowledged batch. Use **Sync now** to retry, or **Resend the whole history** to recover earlier workouts or add older routes. If a GPS history upload exceeds 64 MiB, turn GPS routes off and resend. The received date range describes the workouts that arrived. **Rotate upload token** asks for confirmation because the old token will stop working. Enter the replacement in Sync for Health to resume uploads. **Disconnect** revokes the token after confirmation and keeps imported history. Canceling either prompt leaves the current token valid.
 
 Each Copy button lines up with its field. Creating or rotating a token moves keyboard focus to **Copy token**. Copy feedback appears below the field. If clipboard access fails, the field is focused and its full value is selected for manual copying.
 

@@ -14,6 +14,8 @@ Choose **Set up** beside COROS in **Settings → Activity sources** or welcome s
 
 Open **COROS import** in the sidebar.
 
+Both the guided setup and the COROS page ask for confirmation before removing saved access. **Cancel** or Escape leaves the connection and workout tracking unchanged. Confirming **Disconnect sleep data** removes only the sleep authorization and stops tracking workouts sent through it. Training Hub stays connected, and imported history stays available. Previously sent workouts may remain in COROS and be sent again after reconnection. **Disconnect COROS** removes both connections.
+
 - **Connection and sync**: enter the COROS account email, password and region (**Europe**, **Americas and rest of world** or **China**), and the earliest date to import (one year back by default). The password is encrypted with the instance key and removed on **Disconnect**, which also forgets the workouts sent to the watch and keeps imported history.
 - **Sleep, steps and stress**: **Connect** opens COROS's own sign-in (OAuth). The link is valid for 15 minutes and works once. **Disconnect** removes the tokens. Disconnecting or connecting again also forgets the workouts sent through this connection, since the next one may be another account; the page lists those still ahead, to delete in the COROS app. It works without the COROS password: the last 7 days are then imported every hour and workouts can be sent, but there are no activities, no older history and no profile values.
 - **Import FIT files**: upload FIT files exported from the watch or COROS app, up to 25 MiB each. No account is needed. The activity is dated with the watch's UTC offset, or in the profile's time zone when the file has none or an impossible one.
@@ -56,6 +58,7 @@ The [public demo](public-demo.md) allows reading only: connecting, importing, se
 ## Acceptance scenarios
 
 - Unit: [normalization and parsing](../../tests/unit/coros.test.ts), [unreadable replies](../../tests/unit/coros-replies.test.ts), [sync progress](../../tests/unit/coros-sync-progress.test.ts), [public demo](../../tests/unit/public-demo-hardening.test.ts).
+- [Browser checks](../../tests/e2e/source-disconnect.spec.ts) cover cancellation and confirmation for sleep data and the full COROS account.
 - Integration: [disconnection, sending and removal, skipped workouts, a batch stopped midway, a refused connection, MCP alone, FIT and API order, OAuth callback, profile copy](../../tests/integration/coros.test.ts), [last job](../../tests/integration/coros-status.test.ts).
 
 ## Observed implementation

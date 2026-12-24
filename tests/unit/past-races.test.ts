@@ -110,6 +110,56 @@ it('compares date, type, variant, stable references and prior links without merg
     )?.reason,
   ).toContain('already linked');
 });
+it('requires a common, nonempty provider for edition matches and cross-day course warnings', () => {
+  const first = { ...draft, editionId: '2024' };
+  const later = { ...first, date: '2024-09-11', title: 'Other run', draftRef: randomUUID() };
+  for (const [a, b] of [
+    [undefined, undefined],
+    [undefined, draft.sourceUrl],
+    [draft.sourceUrl, undefined],
+    [draft.sourceUrl, 'https://different.test/results'],
+  ]) {
+    const left = { ...first, sourceUrl: a },
+      right = { ...later, sourceUrl: b };
+    expect(matchingIdentity(left, right)).toBeUndefined();
+    expect(matchingIdentity(right, left)).toBeUndefined();
+    const saved = {
+      ...event,
+      pastRace: {
+        draftRef: left.draftRef,
+        sourceUrl: a,
+        editionId: '2024',
+        distanceMeters: 10000,
+        original: { date: left.date, title: left.title, raceType: left.raceType },
+      },
+    };
+    expect(compareRace(right, saved, undefined)).toBeUndefined();
+    expect(compareRace({ ...right, distanceMeters: 20000 }, saved, undefined)).toBeUndefined();
+  }
+  const sameHost = { ...later, sourceUrl: 'https://EXAMPLE.test/results/season' };
+  expect(matchingIdentity(first, sameHost)).toBe('Same edition and source');
+  expect(
+    compareRace(
+      { ...sameHost, distanceMeters: 20000 },
+      {
+        ...event,
+        pastRace: {
+          draftRef: first.draftRef,
+          sourceUrl: first.sourceUrl,
+          editionId: '2024',
+          distanceMeters: 10000,
+        },
+      },
+      undefined,
+    )?.certain,
+  ).toBe(false);
+  expect(
+    matchingIdentity(
+      { ...first, sourceUrl: undefined },
+      { ...first, sourceUrl: undefined, draftRef: randomUUID() },
+    ),
+  ).toMatch(/Same date/);
+});
 it('uses the shorter nominal distance for the same tolerance in both directions', () => {
   for (const delta of [199, 200, 201, 202]) {
     const other = { ...draft, distanceMeters: 10000 + delta, draftRef: randomUUID() };

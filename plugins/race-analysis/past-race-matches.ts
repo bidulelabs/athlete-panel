@@ -19,7 +19,13 @@ type Identity = Pick<
   | 'activityId'
 >;
 const edition = (s?: string) => s && pastRaceName(s).replaceAll(' ', '');
-const host = (url?: string) => (url ? new URL(url).hostname.toLowerCase() : '');
+// Edition IDs are provider-local. A bare year or code cannot join unrelated races.
+function sameEdition(a: Identity, b: Identity) {
+  const id = edition(a.editionId);
+  if (!id || id !== edition(b.editionId) || !a.sourceUrl || !b.sourceUrl) return false;
+  const provider = new URL(a.sourceUrl).hostname;
+  return provider.length > 0 && provider === new URL(b.sourceUrl).hostname;
+}
 function differentVariant(a: Identity, b: Identity) {
   if (a.variant && b.variant && pastRaceName(a.variant) !== pastRaceName(b.variant)) return true;
   return !!(
@@ -35,12 +41,7 @@ export function matchingIdentity(a: Identity, b: Identity): string | undefined {
   if (a.draftRef === b.draftRef) return 'Same import reference';
   if (a.activityId && a.activityId === b.activityId) return 'Same recording used as source';
   if (differentVariant(a, b)) return;
-  if (
-    edition(a.editionId) &&
-    edition(a.editionId) === edition(b.editionId) &&
-    host(a.sourceUrl) === host(b.sourceUrl)
-  )
-    return 'Same edition and source';
+  if (sameEdition(a, b)) return 'Same edition and source';
   // A named or measured second course needs an explicit owner decision when the other course is unknown.
   if (!!a.distanceMeters !== !!b.distanceMeters || !!a.variant !== !!b.variant) return;
   if (
@@ -105,11 +106,7 @@ export function compareRace(
         ? 'Same day, different distance or variant'
         : 'Same day. Check for a renamed or separate race',
     };
-  if (
-    edition(draft.editionId) &&
-    edition(draft.editionId) === edition(other.editionId) &&
-    host(draft.sourceUrl) === host(other.sourceUrl)
-  )
+  if (sameEdition(draft, other))
     return {
       certain: false,
       reason: 'Same edition, different variant. Check the correct distance',

@@ -233,6 +233,23 @@ it('checks history, creation, activities, clipped dates, ID-only grants, read-on
   await revokeGrant({ id: allowed.grant.id });
   expect((await api(allowed.token, [draft()])).status).toBe(401);
 });
+it('keeps unsourced editions distinct in a list and after saving while deduplicating the same provider', async () => {
+  const rows = [
+    draft({ editionId: '2024' }),
+    draft({ editionId: '2024', title: 'Another race', date: '2024-07-15', raceType: 'road' }),
+    draft({ editionId: '2024', date: '2024-07-16', sourceUrl: 'https://a.test/results' }),
+    draft({ editionId: '2024', date: '2024-07-17', sourceUrl: 'https://b.test/results' }),
+    draft({ editionId: '2024', date: '2024-07-18', sourceUrl: 'https://A.test/edition' }),
+  ];
+  const checked = await owner(...rows);
+  expect(checked.rows.map((r) => r.disposition)).toEqual(['new', 'new', 'new', 'new', 'blocked']);
+  for (const [i, values] of rows.slice(0, 4).entries())
+    await savePastRace({ ...key(), values, contextDigest: checked.rows[i]!.contextDigest });
+  const result = await owner({ ...rows[4]!, draftRef: randomUUID() });
+  expect(result.rows[0]?.disposition).toBe('existing');
+  expect(result.rows[0]?.existing[0]?.date).toBe('2024-07-16');
+  expect((await loadWorkspace()).events).toHaveLength(4);
+});
 it('blocks a hidden duplicate by stable identity without exposing the name, date or recording', async () => {
   const previous = draft({
     title: 'Not disclosed',

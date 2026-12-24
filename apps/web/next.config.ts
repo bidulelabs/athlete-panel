@@ -13,6 +13,8 @@ export function contentSecurityPolicy(nodeEnv: string | undefined = process.env.
     scriptSrc,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: https://data.geopf.fr",
+    // The optional race weather forecast, off by default and read by the browser only.
+    "connect-src 'self' https://api.open-meteo.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

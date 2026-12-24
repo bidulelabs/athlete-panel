@@ -211,3 +211,76 @@
     grid-column: 2 / -1;
   }
 }
+
+/* The forecast, kept visually apart from the plan it adjusts. Shared tokens only; a stale
+   reading is marked in words and weight, never by colour alone. */
+.pacing-forecast-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+.pacing-forecast {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+.pacing-forecast h4 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 8px 0 0;
+}
+.pacing-forecast .pacing-note[data-stale] {
+  color: var(--danger);
+  font-weight: 600;
+}
+.pacing-forecast-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.pacing-forecast-table caption {
+  text-align: left;
+  padding-bottom: 8px;
+  color: var(--muted);
+}
+.pacing-forecast-table th,
+.pacing-forecast-table td {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.pacing-forecast-table th[scope='row'] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 600;
+}
+@media (max-width: 60rem) {
+  .pacing-forecast-table th,
+  .pacing-forecast-table td {
+    padding: 6px 4px;
+  }
+}
+
+/* A stored forecast that is not shaping the plan below it. It sits beside the control that
+   would read it again, in the accent this theme uses for a caution, because the plan on
+   screen looks exactly like one with a forecast applied. */
+.pacing-forecast-warnings {
+  margin: 0;
+  padding: 12px 14px 12px 32px;
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 35%, var(--line));
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 78ch;
+}
+.pacing-forecast-warnings li + li {
+  margin-top: 6px;
+}

@@ -66,6 +66,9 @@ const overview = (cycling: boolean) =>
       onOpen: () => {},
       onGear: () => {},
       onCourse: () => {},
+      // The forecast panel reads through this only in an effect, which a static render
+      // never runs, so nothing here calls it.
+      request: (() => {}) as never,
       cycling,
     }),
   );

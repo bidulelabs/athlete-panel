@@ -36,6 +36,7 @@ import { clockTime, finishTime, elevationLabel, effortAndWeatherText } from './p
 import { nutritionIsWritten, strategyNeedsReview } from './race-plan-form';
 import type { RaceDestination } from './race-tabs';
 import { useRaceAnalysis } from './use-analysis';
+import { ForecastSummary } from './forecast-summary';
 
 export function RaceDateLinks({ data, date }: { data: WorkspaceState; date: string }) {
   const link = planWeekForDate(data, date);
@@ -265,19 +266,24 @@ export function RaceOverview({
   value,
   plan,
   units,
+  cycling,
+  request,
   onOpen,
   onGear,
   onCourse,
-  cycling = false,
 }: {
   value: RaceAnalysis;
   plan?: RacePlan;
   units: string;
+  /**
+   * A cycling race is planned in watts on Pacing, where past running efforts cannot plan a
+   * finish, and it is the only kind that shows a forecast summary here.
+   */
+  cycling: boolean;
+  request: PluginPageProps['request'];
   onOpen: (destination: RaceDestination) => void;
   onGear: () => void;
   onCourse: (meters: number) => void;
-  /** A cycling race is planned in watts on Pacing; past running efforts cannot plan one. */
-  cycling?: boolean;
 }) {
   const track = value.course?.analysis;
   const day = overviewTiming(value, plan);
@@ -332,6 +338,13 @@ export function RaceOverview({
             </p>
           ) : (
             <p className="race-hint">Finish includes planned stops. {effortAndWeatherText(plan)}</p>
+          )}
+          {cycling && (
+            <ForecastSummary
+              raceId={value.race.id}
+              request={request}
+              onOpenPacing={() => onOpen('pacing')}
+            />
           )}
           <header className="season-line">
             <h2>Elevation profile</h2>

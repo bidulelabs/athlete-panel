@@ -26,25 +26,31 @@ export function useCyclingPacing(
   const [loading, setLoading] = useState(true);
   const sequence = useRef(0);
   const reset = useRef<(() => void) | null>(null);
-  const reload = useCallback(async () => {
-    if (!enabled) return null;
-    const token = ++sequence.current;
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const result = await request('race-analysis', 'pacing', { raceId });
-      if (token !== sequence.current) return result;
-      setValue(result);
-      reset.current?.();
-      return result;
-    } catch (cause) {
-      if (token === sequence.current)
-        setLoadError(cause instanceof Error ? cause.message : 'Unable to load this pacing plan.');
-      return null;
-    } finally {
-      if (token === sequence.current) setLoading(false);
-    }
-  }, [raceId, request, enabled]);
+  const reload = useCallback(
+    async (options?: { keepDraft?: boolean }) => {
+      if (!enabled) return null;
+      const token = ++sequence.current;
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const result = await request('race-analysis', 'pacing', { raceId });
+        if (token !== sequence.current) return result;
+        setValue(result);
+        // A forecast refresh rewrites the stored reading and the course revision, not the
+        // entries in front of the athlete. Resetting the draft there threw away a mass, a
+        // CdA and a time to arrive by that had been typed and not yet saved, saying nothing.
+        if (!options?.keepDraft) reset.current?.();
+        return result;
+      } catch (cause) {
+        if (token === sequence.current)
+          setLoadError(cause instanceof Error ? cause.message : 'Unable to load this pacing plan.');
+        return null;
+      } finally {
+        if (token === sequence.current) setLoading(false);
+      }
+    },
+    [raceId, request, enabled],
+  );
   useEffect(() => {
     setValue(null);
     void reload();

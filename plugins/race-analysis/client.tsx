@@ -594,6 +594,7 @@ function SelectedRace({
   raceId,
   onPreparationChange,
   onCourseChange,
+  onPacingChange,
   preparationDirty,
   undoing,
   ...props
@@ -606,6 +607,7 @@ function SelectedRace({
   raceId: string;
   onPreparationChange: EditorChange;
   onCourseChange: EditorChange;
+  onPacingChange: EditorChange;
   preparationDirty: boolean;
   undoing: ReturnType<typeof useAction>;
 }) {
@@ -872,6 +874,7 @@ function SelectedRace({
                 value={effectiveAnalysis}
                 plan={racePlan}
                 units={props.data.profile?.units ?? 'metric'}
+                request={props.request}
                 onOpen={go}
                 onGear={() => {
                   go('race-day');
@@ -931,6 +934,7 @@ function SelectedRace({
               raceId={raceId}
               request={props.request}
               units={props.data.profile?.units ?? 'metric'}
+              onEditorChange={onPacingChange}
               onOpenCourse={() => go('course')}
               pacing={pacingState}
               reloadAll={reloadAll}
@@ -1093,17 +1097,22 @@ function RaceDetails({
   }, [selectedId]);
   const preparation = useRaceEditor(pinRace);
   const course = useRaceEditor(pinRace);
+  const pacing = useRaceEditor(pinRace);
   const addRace = () => {
     setSavedEvent(null);
     setAddingRace(true);
   };
   const undoing = useAction();
-  const switchingDisabled = undoing.busy || preparation.busy || course.busy;
+  const switchingDisabled = undoing.busy || preparation.busy || course.busy || pacing.busy;
   const chooseRace = async (chosenRaceId: string, season = false) => {
     if (switchingDisabled || chosenRaceId === selected?.id) return;
-    const edits = [course.dirty && 'course changes', preparation.dirty && 'preparation']
+    const edits = [
+      course.dirty && 'course changes',
+      preparation.dirty && 'preparation',
+      pacing.dirty && 'pacing entries',
+    ]
       .filter(Boolean)
-      .join(' and ');
+      .join(', ');
     if (
       edits &&
       !(await confirm(`Discard unsaved ${edits} for ${selected?.title}?`, 'Discard changes'))
@@ -1221,6 +1230,7 @@ function RaceDetails({
           switchingDisabled={switchingDisabled}
           onPreparationChange={preparation.onChange}
           onCourseChange={course.onChange}
+          onPacingChange={pacing.onChange}
           preparationDirty={preparation.dirty}
           key={selected.id}
           raceId={selected.id}

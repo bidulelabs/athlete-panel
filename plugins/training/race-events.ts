@@ -37,6 +37,19 @@ export async function findRaceEvent(id: string, tx?: Transaction) {
     : null;
 }
 
+/**
+ * The start time written in the race plan of a race, as a local wall clock time, or null
+ * when no plan gives one. A read projection: consumers never query Training's tables.
+ */
+export async function raceStartTime(eventId: string, tx?: Transaction) {
+  const records = await trainingRepository.list('racePlan', tx);
+  for (const record of records) {
+    const plan = racePlanSchema.parse(record);
+    if (plan.eventId === eventId && plan.startTime) return plan.startTime;
+  }
+  return null;
+}
+
 // A selected planning race never brings along a review, recording or another plan.
 export async function racePreparationInPeriod(
   tx: Transaction,

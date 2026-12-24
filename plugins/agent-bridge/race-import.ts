@@ -26,7 +26,7 @@ import {
 import { withRecordedRoutes } from '../../instance/recorded-route';
 import { persistAndAudit } from '../../instance/commit';
 import { readSnapshot, transaction, type Transaction } from '../../packages/host/src/db';
-import { assert, AppError } from '../../packages/host/src/errors';
+import { assert, AppError, RateLimitError } from '../../packages/host/src/errors';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { idempotent } from '../../packages/host/src/idempotency';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
@@ -332,9 +332,10 @@ export async function applyImport(body: unknown) {
             );
             for (const link of links) {
               if (link.route !== 'provider' && link.route !== 'tryGarmin') continue;
-              affected = projection.rows.find(
+              const race = projection.rows.find(
                 (row) => row.chosen && row.request.link?.activityId === link.activityId,
-              )?.title;
+              );
+              affected = race && race.title + ' (' + race.date + ')';
               await writeRecordedRoutes(tx, [link], changes, downloaded);
               affected = undefined;
             }
@@ -371,6 +372,15 @@ export async function applyImport(body: unknown) {
       () => activeRouteApproval(input, true),
     );
   } catch (error) {
+    // Preserve Retry-After for the owner, including when a later download
+    // aborts a selection for multiple editions of the same race.
+    if (affected && error instanceof RateLimitError)
+      throw new RateLimitError(
+        error.retryAfterSeconds,
+        'Garmin limited the download for ' +
+          affected +
+          '. Nothing changed. Clear the track option and preview again, or wait.',
+      );
     if (
       affected &&
       error instanceof AppError &&

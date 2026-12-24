@@ -5,6 +5,8 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { seedProviders } from '../support/providers';
 import { syntheticGpx } from '../fixtures/race-analysis';
 import { loadWorkspace } from '../../instance/services';
+import { RateLimitError } from '../../packages/host/src/errors';
+import { failure as httpFailure } from '../../packages/host/src/http';
 import { migrate } from '../../packages/host/src/migrations';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { recordsRepository } from '../../plugins/activity-records/repository';
@@ -353,10 +355,25 @@ it('rolls back a failed file, names the affected race, retries a link-only subse
   const { apply } = await selection(target, choices);
   expect(provider).not.toHaveBeenCalled();
   const file = { name: 'track.gpx', bytes: Buffer.from(syntheticGpx({ km: 12, count: 125 })) };
+  provider.mockResolvedValueOnce(file).mockRejectedValueOnce(new RateLimitError(90));
+  const limited = await applyImport(apply).catch(httpFailure);
+  expect(limited).toBeInstanceOf(Response);
+  const response = limited as Response;
+  expect(response.status).toBe(429);
+  expect(response.headers.get('Retry-After')).toBe('90');
+  expect(await response.json()).toMatchObject({
+    error: {
+      code: 'rate_limited',
+      message: expect.stringContaining('River ' + date(2) + ' (' + date(2) + ')'),
+      details: { retryAfterSeconds: 90 },
+    },
+  });
+  expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+  expect(await connection()`select activity_id from activity_records.routes`).toHaveLength(0);
   provider.mockResolvedValueOnce(file).mockRejectedValueOnce(new Error('synthetic failure'));
   const failure = await applyImport(apply).catch((e: Error) => e);
   expect(failure).toMatchObject({ code: 'no_route' });
-  expect((failure as Error).message).toContain('River ' + date(2));
+  expect((failure as Error).message).toContain('River ' + date(2) + ' (' + date(2) + ')');
   expect((failure as Error).message).not.toContain('River ' + date(1));
   expect((await loadWorkspace()).raceLinks).toHaveLength(0);
   expect(await connection()`select activity_id from activity_records.routes`).toHaveLength(0);
@@ -365,7 +382,7 @@ it('rolls back a failed file, names the affected race, retries a link-only subse
   const success = await applyImport(refreshed.apply);
   expect(success.receipt.rows[2]?.decision).toBe('skipped');
   expect(await applyImport(refreshed.apply)).toEqual(success);
-  expect(provider).toHaveBeenCalledTimes(3);
+  expect(provider).toHaveBeenCalledTimes(5);
   await undoChange({ id: success.id, ...key() });
   expect(await connection()`select activity_id from activity_records.routes`).toHaveLength(1);
 });

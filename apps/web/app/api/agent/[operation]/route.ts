@@ -5,6 +5,8 @@ import {
   raceMatchesForToken,
   raceHistoryForToken,
   raceOverviewForToken,
+  raceRecordingForToken,
+  raceIntervalsForToken,
   contextForToken,
   grantForToken,
   preflightProposal,
@@ -80,6 +82,8 @@ async function dispatch(request: Request, operation: string) {
         [
           'context',
           'race-overview',
+          'race-recording',
+          'race-intervals',
           'race-history',
           'race-matches',
           'propose-check',
@@ -103,6 +107,10 @@ async function dispatch(request: Request, operation: string) {
         },
       });
     }
+    if (operation === 'race-intervals' && request.method === 'POST')
+      return json(await raceIntervalsForToken(token, await readJson(request)));
+    if (operation === 'race-recording' && request.method === 'POST')
+      return json(await raceRecordingForToken(token, await readJson(request)));
     if (operation === 'race-overview' && request.method === 'POST')
       return json(await raceOverviewForToken(token, await readJson(request)));
     if (operation === 'race-history' && request.method === 'POST')

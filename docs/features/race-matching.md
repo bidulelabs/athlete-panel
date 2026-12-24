@@ -12,15 +12,15 @@ Draft for review against [issue #449](https://github.com/bidulelabs/athlete-pane
 
 1. Open a race dated today or earlier in **Races → Find matching activities**. Keep this race or select up to 20 past races. Choose **Find recordings**. Search reads local records and cached evidence. It does not contact a watch provider.
 2. Compare the provider, start, duration, distance, ascent, route availability and reasons. A saved link appears first as the current decision. Each row defaults to **Skip this race**. Choose a candidate deliberately, including when scores tie. A recording already in use elsewhere must be released first.
-3. Choose link only, keep the same activity's route or request the provider track. For a single race, a GPX can accompany a recording or stand alone. An existing course becomes a recorded copy only by explicit selection. This reuses the immutable asset and leaves the active course in place.
+3. Choose link only, keep the same activity's route or request the provider track. For a single race, a [GPX or compatible FIT](race-recording-data.md) can accompany a recording or stand alone. To recover measurements for a legacy Garmin track, select the current activity and choose **Enrich recording from Garmin** if available. An existing course becomes a recorded copy only by explicit selection. This reuses the immutable asset and leaves the active course in place.
 4. **Review changes** shows each old and new link and route, including skipped races. Go back to change the selection or confirm all changes. A missing route, invalid file, stale selection or conflict cancels the entire save. Retry or deliberately review a link-only choice. **View recorded route** opens the saved geometry. The official course, plan and prediction inputs stay independent.
-5. To detach a recording, choose **Unlink recording and detach its route**. A new selection changes only this association. The original activity, manual measurements, training totals, plan, result and frozen review are preserved. History can undo a decision while its affected records still match. Detached assets are retained to support undo.
+5. To detach a recording, choose **Unlink recording and detach its route**. Refreshing the same activity with no route keeps any attached FIT measurements. Switching activities, replacing the recording or unlinking detaches those measurements and the review shows that change. The original activity, manual measurements, training totals, plan, result and frozen review are preserved. History can undo a decision while its affected records still match. Detached assets are retained to support undo.
 
 ### Garmin track retention
 
-**Import from Garmin** fetches a missing recording only when the owner confirms the selected race or applies an approved link proposal. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route remains available while Garmin sync is paused and after a refresh drops the GPS flag. Unlink and undo change the association and retain the saved track. Manual GPX uploads and copies of the course remain race assets only.
+**Import from Garmin** fetches a missing recording only when the owner confirms the selected race or applies an approved link proposal. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route remains available while Garmin sync is paused and after a refresh drops the GPS flag. Unlink and undo change the association and retain the saved track. Manual uploads bind to this race only. Course copies supply no measured series.
 
-A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay, choose **Link only, no route** or upload a GPX for one race. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
+A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay, choose **Link only, no route** or upload a GPX or FIT for one race. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
 
 ### Matching evidence
 
@@ -77,7 +77,7 @@ The [agent instructions](../ai-agents.md#match-past-races) cover the standalone 
 
 ## Contracts and constraints
 
-See [public types](../../packages/contracts/src/race-matching.ts), [generated schemas](../reference/contracts.json), [architecture](../architecture.md#race-course-analysis) and [ADR 051](../decisions/051-race-recordings.md). The existing GPX parser, 10 MiB upload cap, point limit and 512 MiB total race asset limit apply. Manual GPX alone creates no session in Activity Records. A watch route advertised in a prior sync may no longer be retrievable. Links do not make a new provider connection.
+See [public types](../../packages/contracts/src/race-matching.ts), [generated schemas](../reference/contracts.json), [architecture](../architecture.md#race-course-analysis) and [ADR 051](../decisions/051-race-recordings.md). The existing GPX parser, 10 MiB upload cap, point limit and 512 MiB total race asset limit apply. A manual GPX or FIT upload alone creates no session in Activity Records. A watch route advertised in a prior sync may no longer be retrievable. Links do not make a new provider connection.
 
 ## Verification and release details
 

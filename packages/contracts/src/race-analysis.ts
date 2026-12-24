@@ -95,12 +95,19 @@ export const referenceEffortSchema = z.object({
   predictedSeconds: seconds.nullable(),
 });
 export const courseEstimateSchema = z.object({
+  /**
+   * Where this finish time came from. A cycling race is planned in watts, so its finish is
+   * the pacing plan's and not a fit on past running efforts — the two must never be shown
+   * as though they were the same kind of answer.
+   */
+  source: z.enum(['past-efforts', 'pacing-plan']),
   seconds,
   lowSeconds: seconds,
   highSeconds: seconds,
   paceSecondsPerKm: z.number().positive(),
-  climbSecondsPer100m: z.number().nonnegative(),
-  fatiguePerHour: z.number().nonnegative(),
+  /** Null from a pacing plan, which fits neither: its model is power against duration. */
+  climbSecondsPer100m: z.number().nonnegative().nullable(),
+  fatiguePerHour: z.number().nonnegative().nullable(),
   referenceCount: z.number().int().nonnegative(),
   harderTerrainSeconds: z.number().nonnegative().nullable(),
   sectionSeconds: z.array(z.number().nonnegative()),

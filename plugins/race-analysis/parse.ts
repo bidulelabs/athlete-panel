@@ -1,3 +1,5 @@
+import { groundDistance, minimumTrackMeters } from './geometry';
+import { RecordingBuilder } from './recording-data';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { courseWaypointLimit, raceFileLimit, racePointLimit } from '@athlete-panel/contracts';
@@ -164,7 +166,7 @@ function checkXml(text: string) {
     'This file is not valid GPX XML. Export it again and retry.',
   );
 }
-function parseGpx(bytes: Uint8Array): ParsedTrack {
+function parseGpx(bytes: Uint8Array, recording?: RecordingBuilder): ParsedTrack {
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -215,9 +217,32 @@ function parseGpx(bytes: Uint8Array): ParsedTrack {
         'invalid_elevation',
         'An elevation value is invalid. Export the track again.',
       );
-      points.push(
-        point(numeric(p['@_lat']), numeric(p['@_lon']), numeric(p.ele), timestamp(p.time), segment),
+      const sample = point(
+        numeric(p['@_lat']),
+        numeric(p['@_lon']),
+        numeric(p.ele),
+        timestamp(p.time),
+        segment,
       );
+      points.push(sample);
+      if (recording) {
+        assert(
+          p.time === undefined || sample.time !== null,
+          'invalid_recording_time',
+          'Check the GPX timestamp and time zone.',
+        );
+        const ext = object(object(p.extensions).TrackPointExtension);
+        recording.add(
+          sample.time,
+          segment,
+          sample.latitude,
+          sample.longitude,
+          sample.elevation,
+          null,
+          numeric(ext.hr),
+          numeric(ext.cad),
+        );
+      }
     }
   });
   return {
@@ -227,7 +252,7 @@ function parseGpx(bytes: Uint8Array): ParsedTrack {
     format: 'gpx',
   };
 }
-function parseFit(bytes: Uint8Array): ParsedTrack {
+function parseFit(bytes: Uint8Array, recording?: RecordingBuilder): ParsedTrack {
   const decoder = new Decoder(Stream.fromBuffer(Buffer.from(bytes)));
   assert(
     decoder.isFIT() && decoder.checkIntegrity(),
@@ -265,6 +290,19 @@ function parseFit(bytes: Uint8Array): ParsedTrack {
     'multiple_efforts',
     'Choose a FIT file containing one effort, not a multisport session.',
   );
+  if (recording) {
+    const type = result.messages.fileIdMesgs?.[0]?.type;
+    assert(
+      (type === undefined || type === 'activity') &&
+        (result.messages.fileIdMesgs?.length ?? 0) <= 1 &&
+        result.messages.sessionMesgs?.[0]?.sport !== 'multisport',
+      'invalid_fit',
+      'Choose one recorded FIT activity.',
+    );
+    for (const e of result.messages.eventMesgs ?? []) {
+      if (e.event === 'timer') recording.timer(timestamp(e.timestamp), e.eventType);
+    }
+  }
   const records = result.messages.recordMesgs ?? [];
   assert(
     records.length <= racePointLimit,
@@ -275,19 +313,26 @@ function parseFit(bytes: Uint8Array): ParsedTrack {
   for (const record of records) {
     const lat = numeric(record.positionLat),
       lon = numeric(record.positionLong);
-    if (lat === null || lon === null) continue;
-    points.push(
-      point(
-        (lat * 180) / 2 ** 31,
-        (lon * 180) / 2 ** 31,
-        numeric(record.enhancedAltitude) ?? numeric(record.altitude),
-        timestamp(record.timestamp),
-        0,
-      ),
+    const time = timestamp(record.timestamp);
+    const elevation = numeric(record.enhancedAltitude) ?? numeric(record.altitude);
+    const position =
+      lat === null || lon === null
+        ? null
+        : point((lat * 180) / 2 ** 31, (lon * 180) / 2 ** 31, elevation, time, 0);
+    if (position) points.push(position);
+    recording?.add(
+      time,
+      0,
+      position?.latitude ?? null,
+      position?.longitude ?? null,
+      elevation,
+      numeric(record.distance),
+      numeric(record.heartRate),
+      numeric(record.cadence),
     );
   }
   assert(
-    points.length >= 2,
+    recording || points.length >= 2,
     'fit_without_route',
     'This FIT has no usable outdoor GPS track. Choose a recorded outdoor effort or a GPX file.',
   );
@@ -302,7 +347,11 @@ function parseFit(bytes: Uint8Array): ParsedTrack {
     format: 'fit',
   };
 }
-export function parseTrack(file: UploadedFile, purpose: 'course' | 'reference'): ParsedTrack {
+function parse(
+  file: UploadedFile,
+  purpose: 'course' | 'reference',
+  recording?: RecordingBuilder,
+): ParsedTrack {
   assert(
     file.bytes.byteLength > 0 && file.bytes.byteLength <= raceFileLimit,
     'file_size',
@@ -315,8 +364,13 @@ export function parseTrack(file: UploadedFile, purpose: 'course' | 'reference'):
     purpose === 'course' ? 'Choose a .gpx course file.' : 'Choose a .gpx or .fit reference effort.',
   );
   try {
-    const result = format === 'fit' ? parseFit(file.bytes) : parseGpx(file.bytes);
-    assert(result.points.length >= 2, 'empty_track', 'The file needs at least two GPS points.');
+    const result =
+      format === 'fit' ? parseFit(file.bytes, recording) : parseGpx(file.bytes, recording);
+    assert(
+      (recording && format === 'fit') || result.points.length >= 2,
+      'empty_track',
+      'The file needs at least two GPS points.',
+    );
     return result;
   } catch (error) {
     if (error instanceof AppError) throw error;
@@ -327,10 +381,67 @@ export function parseTrack(file: UploadedFile, purpose: 'course' | 'reference'):
   }
 }
 
+export function parseTrack(file: UploadedFile, purpose: 'course' | 'reference') {
+  return parse(file, purpose);
+}
+
+const coordinate = (degrees: number) => degrees.toFixed(8);
+
+// Apply the same distance floor as analyzeTrack to the coordinates the GPX
+// will actually store. Device distance can increase while the GPS stays still.
+function hasFitRoute(points: SourcePoint[]) {
+  let distance = 0;
+  let previous: SourcePoint | undefined;
+  for (const point of points) {
+    const current = {
+      ...point,
+      latitude: Number(coordinate(point.latitude)),
+      longitude: Number(coordinate(point.longitude)),
+    };
+    if (previous && previous.segment === current.segment) {
+      distance += groundDistance(previous, current);
+      if (distance >= minimumTrackMeters) return true;
+    }
+    previous = current;
+  }
+  return false;
+}
+
+export function decodeRecording(file: UploadedFile) {
+  const builder = new RecordingBuilder();
+  const track = parse(file, 'reference', builder);
+  const normalized = builder.finish(track.format);
+  const hasRoute = track.format === 'gpx' || hasFitRoute(track.points);
+  const { series, elapsedSeconds, recordedPauses } = normalized.coverage;
+  assert(
+    hasRoute || (elapsedSeconds && (Object.keys(series).length > 0 || recordedPauses?.count)),
+    'empty_recording',
+    'Choose a recording with a route or timestamped measurements.',
+  );
+  return { normalized, gpx: hasRoute ? geometryGpx(track.points) : null };
+}
+
+// Only previously saved provider GPX is eligible for this fallback. Early versions
+// accepted clock corrections. Keep the map, never fabricate a timeline by sorting.
+export function decodeStoredRoute(gpx: string) {
+  const file = { name: 'route.gpx', bytes: Buffer.from(gpx) };
+  try {
+    const decoded = decodeRecording(file);
+    return { gpx: decoded.gpx!, measurements: decoded.normalized };
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== 'invalid_recording_time') throw error;
+    const { points } = parseTrack(file, 'course');
+    for (const point of points) point.time = null;
+    return { gpx: geometryGpx(points), measurements: null };
+  }
+}
+
 // Keep only validated route geometry. Source filenames, GPX metadata and FIT
 // sensor streams are not part of the private activity route or the race asset.
 export function recordingGpx(file: UploadedFile): string {
-  const { points } = parseTrack(file, 'reference');
+  return geometryGpx(parseTrack(file, 'reference').points);
+}
+function geometryGpx(points: SourcePoint[]) {
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Athlete Panel" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>',
   ];
@@ -340,7 +451,7 @@ export function recordingGpx(file: UploadedFile): string {
       xml.push('</trkseg><trkseg>');
       segment = point.segment;
     }
-    xml.push(`<trkpt lat="${point.latitude.toFixed(8)}" lon="${point.longitude.toFixed(8)}">`);
+    xml.push(`<trkpt lat="${coordinate(point.latitude)}" lon="${coordinate(point.longitude)}">`);
     if (point.elevation !== null) xml.push(`<ele>${point.elevation.toFixed(3)}</ele>`);
     if (point.time !== null) xml.push(`<time>${new Date(point.time).toISOString()}</time>`);
     xml.push('</trkpt>');

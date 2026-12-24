@@ -268,6 +268,7 @@ export function RaceOverview({
   onOpen,
   onGear,
   onCourse,
+  cycling = false,
 }: {
   value: RaceAnalysis;
   plan?: RacePlan;
@@ -275,6 +276,8 @@ export function RaceOverview({
   onOpen: (destination: RaceDestination) => void;
   onGear: () => void;
   onCourse: (meters: number) => void;
+  /** A cycling race is planned in watts on Pacing; past running efforts cannot plan one. */
+  cycling?: boolean;
 }) {
   const track = value.course?.analysis;
   const day = overviewTiming(value, plan);
@@ -323,8 +326,8 @@ export function RaceOverview({
           {day.movingSeconds === null ? (
             <p className="race-hint">
               {value.estimateReasons[0]}{' '}
-              <Button variant="link" onClick={() => onOpen('course')}>
-                Review past efforts
+              <Button variant="link" onClick={() => onOpen(cycling ? 'pacing' : 'course')}>
+                {cycling ? 'Open Pacing' : 'Review past efforts'}
               </Button>
             </p>
           ) : (

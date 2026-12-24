@@ -1,5 +1,6 @@
 import { resultSummarySchema } from './race-results';
 import { z } from 'zod';
+import { raceTypeSchema } from './race-type';
 
 export const raceEditionSchema = z
   .object({
@@ -20,6 +21,14 @@ export const raceHistoryGrantSchema = z
     from: z.iso.date(),
     to: z.iso.date(),
     raceIds: z.union([z.literal('all'), ids]),
+    raceAnalysis: z
+      .object({ read: z.literal(true), intervals: z.literal(true).optional() })
+      .strict()
+      .optional(),
+    raceSensors: z
+      .object({ read: z.literal(true), intervals: z.literal(true).optional() })
+      .strict()
+      .optional(),
     raceLessons: z
       .object({ propose: z.literal(true) })
       .strict()
@@ -34,6 +43,14 @@ export const raceHistoryGrantSchema = z
       .optional(),
   })
   .strict()
+  .refine(
+    (v) => !v.raceSensors || !!v.raceAnalysis,
+    'Share recording analysis before sensor coverage.',
+  )
+  .refine(
+    (v) => !v.raceSensors?.intervals || !!v.raceAnalysis?.intervals,
+    'Share recording intervals before sensor summaries.',
+  )
   .refine(
     (v) => !v.raceResults?.propose || !!v.raceResults.structured,
     'Share structured results before allowing result proposals.',
@@ -68,7 +85,7 @@ export const raceHistoryQuerySchema = z
     hideResults: z.boolean().optional(),
     hideStructured: z.boolean().optional(),
     search: z.string().trim().max(160).optional(),
-    type: z.enum(['trail', 'road']).optional(),
+    type: raceTypeSchema.optional(),
     status: status.optional(),
     minMeters: z.number().nonnegative().optional(),
     maxMeters: z.number().nonnegative().optional(),
@@ -88,7 +105,7 @@ export const raceHistoryQuerySchema = z
 export type RaceHistoryQuery = z.infer<typeof raceHistoryQuerySchema>;
 const race = z.object({ id: z.uuid(), date: z.iso.date(), title: z.string() }).strict();
 const row = race.extend({
-  type: z.enum(['trail', 'road']),
+  type: raceTypeSchema,
   status,
   reviewed: z.boolean(),
   dateConflict: z.literal(true).optional(),

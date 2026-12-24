@@ -4,6 +4,18 @@ import {
   type HealthRecord,
 } from '@athlete-panel/contracts';
 export { earthRadiusMeters, groundDistance, smoothTrackElevation } from '../track-elevation';
+export {
+  assumedFadePerHour,
+  bestEfforts,
+  fadeFactor,
+  fadeFloorShare,
+  fadeFromSeconds,
+  fitCriticalPower,
+  powerConfidenceFor,
+  powerProfileFrom,
+  predictPower,
+  sustainableWatts,
+} from '../power-model';
 
 /** One corrected metric per provider/account/local date, including corrections to unknown. */
 export function latestDailyHealth(records: readonly HealthRecord[]): HealthRecord[] {

@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import {
+  durabilityFromSeconds,
+  maxPowerSamples,
+  meanMaxDurationsSeconds,
+  powerStreamInputSchema,
+} from '@athlete-panel/contracts';
+import {
+  derivePowerCurve,
+  heldPowerBetween,
+  normalizePowerStream,
+} from '../../plugins/activity-records/power-curve';
+import { activityIdFor, steadyRideStream } from '../fixtures/power';
+
+const at = (table: readonly (number | null)[], seconds: number) =>
+  table[meanMaxDurationsSeconds.indexOf(seconds as never)];
+
+describe('mean-maximal power', () => {
+  it('reads the best average for each duration the ride is long enough to hold', () => {
+    const curve = derivePowerCurve(
+      steadyRideStream({
+        activityId: activityIdFor(1),
+        seconds: 3600,
+        baseWatts: 200,
+        surgeWatts: 400,
+        surgeSeconds: 300,
+        surgeAtSecond: 600,
+      }),
+    );
+    expect(curve.durationSeconds).toBe(3600);
+    // The five-minute block is exactly the surge; shorter windows sit inside it.
+    expect(at(curve.meanMax, 300)).toBe(400);
+    expect(at(curve.meanMax, 60)).toBe(400);
+    // Twenty minutes must dilute the surge with the steady power around it.
+    expect(at(curve.meanMax, 1200)).toBeGreaterThan(200);
+    expect(at(curve.meanMax, 1200)).toBeLessThan(400);
+    // The whole hour averages 200 W plus the surge spread over it.
+    expect(at(curve.meanMax, 3600)).toBeCloseTo(200 + (200 * 300) / 3600, 1);
+  });
+
+  it('leaves durations longer than the ride unmeasured rather than guessing', () => {
+    const curve = derivePowerCurve(
+      steadyRideStream({ activityId: activityIdFor(2), seconds: 900, baseWatts: 180 }),
+    );
+    expect(at(curve.meanMax, 720)).toBe(180);
+    expect(at(curve.meanMax, 1200)).toBeNull();
+    expect(at(curve.meanMax, 43200)).toBeNull();
+  });
+
+  it('keeps no late table for a ride under four hours', () => {
+    const curve = derivePowerCurve(
+      steadyRideStream({ activityId: activityIdFor(3), seconds: 3 * 3600, baseWatts: 190 }),
+    );
+    expect(curve.lateMeanMax).toBeNull();
+  });
+
+  it('measures the part after the third hour separately for a long ride', () => {
+    const curve = derivePowerCurve(
+      steadyRideStream({
+        activityId: activityIdFor(4),
+        seconds: 5 * 3600,
+        baseWatts: 150,
+        surgeWatts: 300,
+        surgeSeconds: 600,
+        // The surge sits in the first hour, so the late table must not see it.
+        surgeAtSecond: 60,
+      }),
+    );
+    expect(at(curve.meanMax, 300)).toBe(300);
+    expect(at(curve.lateMeanMax!, 300)).toBe(150);
+    expect(curve.durationSeconds).toBe(5 * 3600);
+    expect(durabilityFromSeconds).toBe(3 * 3600);
+  });
+
+  it('thins a ride past twelve hours into wider buckets instead of refusing it', () => {
+    const stream = steadyRideStream({
+      activityId: activityIdFor(5),
+      seconds: maxPowerSamples + 1000,
+      baseWatts: 120,
+      withDistance: true,
+    });
+    const normalized = normalizePowerStream(stream);
+    expect(normalized.watts.length).toBeLessThanOrEqual(maxPowerSamples);
+    expect(normalized.sampleSeconds).toBe(2);
+    expect(normalized.distanceMeters).toHaveLength(normalized.watts.length);
+    // Distance stays cumulative and increasing after thinning.
+    expect(normalized.distanceMeters!.at(-1)!).toBeGreaterThan(normalized.distanceMeters![0]!);
+    const curve = derivePowerCurve(stream);
+    expect(curve.durationSeconds).toBeGreaterThan(maxPowerSamples);
+    expect(at(curve.meanMax, 3600)).toBe(120);
+  });
+
+  it('lets a thirteen-hour recording through the door it is thinned behind', () => {
+    // The cap belongs on the stored row, not on what an importer hands in. Enforcing
+    // `maxPowerSamples` at the door turned away the very recordings the thinning exists for,
+    // and the case above misses that by calling normalization directly instead of parsing.
+    const stream = steadyRideStream({
+      activityId: activityIdFor(7),
+      seconds: 13 * 3600,
+      baseWatts: 150,
+    });
+    const parsed = powerStreamInputSchema.parse(stream);
+    expect(parsed.watts).toHaveLength(13 * 3600);
+    expect(normalizePowerStream(parsed).watts.length).toBeLessThanOrEqual(maxPowerSamples);
+  });
+
+  it('counts a recording gap as zero watts and reports its share', () => {
+    const stream = steadyRideStream({
+      activityId: activityIdFor(6),
+      seconds: 1200,
+      baseWatts: 200,
+    });
+    for (let second = 0; second < 120; second++) stream.watts[second] = null;
+    const normalized = normalizePowerStream(stream);
+    expect(normalized.gapShare).toBeCloseTo(0.1, 5);
+    expect(normalized.watts[0]).toBe(0);
+    const { meanMax } = derivePowerCurve(stream);
+    // A shorter window steps around the gap; the whole ride cannot.
+    expect(at(meanMax, 720)).toBe(200);
+    expect(at(meanMax, 1200)).toBeCloseTo(180, 1);
+  });
+});
+
+describe('power held between two distances', () => {
+  const stream = normalizePowerStream(
+    steadyRideStream({
+      activityId: activityIdFor(7),
+      seconds: 600,
+      baseWatts: 150,
+      surgeWatts: 350,
+      surgeSeconds: 100,
+      surgeAtSecond: 200,
+    }),
+  );
+
+  it('averages only the samples inside the stretch', () => {
+    // Ten metres a second: the surge covers 2000–2990 m.
+    expect(heldPowerBetween(stream, 2000, 3000)).toEqual({ watts: 350, seconds: 100 });
+    expect(heldPowerBetween(stream, 0, 1000)).toEqual({ watts: 150, seconds: 100 });
+  });
+
+  it('answers nothing where the recording has no distance or no samples', () => {
+    expect(heldPowerBetween({ ...stream, distanceMeters: null }, 0, 1000)).toBeNull();
+    expect(heldPowerBetween(stream, 90000, 91000)).toBeNull();
+  });
+});

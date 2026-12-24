@@ -11,13 +11,18 @@ import {
   type TrackAnalysis,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
+import { isDeployedPluginEnabled } from '../../packages/host/src/plugins';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { findRaceEvent } from '../training/public/server';
 import { loadProfile, loadWorkspace } from '../../instance/services';
 import { todayInTimeZone } from '../training/public/shared';
-import { readActivityRoute, savedActivityRouteIds } from '../activity-records/public/server';
+import {
+  readActivityRoute,
+  savedActivityRouteIds,
+  uncachedGarminTrackDigests,
+} from '../activity-records/public/server';
 import { readAsset, readCourse } from './repository';
 import { parseTrack } from './parse';
 import { groundDistance } from './geometry';
@@ -195,6 +200,34 @@ function isAmbiguous([first, second]: MatchCandidate[]) {
   );
 }
 
+async function enrichmentOptions(
+  tx: Transaction,
+  links: WorkspaceState['raceLinks'],
+  raceIds: string[],
+) {
+  const eligible = new Set<string>();
+  if (!isDeployedPluginEnabled('garmin')) return eligible;
+  const linked = links.flatMap(({ eventId, activityId, route }) =>
+    raceIds.includes(eventId) && activityId && route?.source === 'garmin'
+      ? [{ eventId, activityId, assetId: route.assetId }]
+      : [],
+  );
+  if (!linked.length) return eligible;
+  const tracks = await uncachedGarminTrackDigests(
+    tx,
+    linked.map((link) => link.activityId),
+  );
+  if (!tracks.size) return eligible;
+  const assets = await tx<{ id: string; sha256: string }[]>`
+    select id, sha256 from race_analysis.assets where id=any(${linked.map((link) => link.assetId)})`;
+  const fingerprints = new Map(assets.map((asset) => [asset.id, asset.sha256]));
+  for (const { eventId, activityId, assetId } of linked) {
+    const track = tracks.get(activityId);
+    if (track && track === fingerprints.get(assetId)) eligible.add(eventId);
+  }
+  return eligible;
+}
+
 export async function matchCandidates(tx: Transaction, body: unknown, history?: HistoryScope) {
   const { raceIds } = raceSelectionForMatches.parse(body);
   const permitted = history?.raceMatching;
@@ -234,12 +267,13 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       .filter((activity) => dates.has(activity.localDate) && isRunningOrHiking(activity))
       .map((activity) => activity.id),
   );
+  const enrichable = history ? null : await enrichmentOptions(tx, state.raceLinks, raceIds);
   const rows: MatchRow[] = [];
   for (const race of races) {
     const link = state.raceLinks.find((l) => l.eventId === race.id);
     const review = state.raceReviews.find((r) => r.eventId === race.id);
     const plan = state.racePlans.find((p) => p.eventId === race.id);
-    const course = await readCourse(race.id, tx);
+    const course = await readCourse(race.id, tx, race.raceType ?? null);
     const track = course.assetId ? ((await readAsset(course.assetId, tx))?.analysis ?? null) : null;
     const current = linked.get(race.id) ?? null;
     const candidates = await candidatesForRace(
@@ -258,7 +292,9 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       ? recordingLabel(active, zone)
       : current
         ? 'Recording unavailable'
-        : null;
+        : link?.sampleId
+          ? 'Uploaded FIT'
+          : null;
     const row = {
       raceId: race.id,
       title: race.title,
@@ -268,6 +304,10 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       activityId: active?.id ?? null,
       recording,
       route: link?.route?.source ?? null,
+      ...(!history && link?.sampleId && { hasFitWithoutRoute: true as const }),
+      ...(active?.provider === 'garmin' &&
+        active.id === link?.activityId &&
+        enrichable?.has(race.id) && { canEnrich: true as const }),
       hasCourse: !!course.assetId,
       hasReview: !!review,
       ambiguous: isAmbiguous(candidates),

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   raceHistoryFromSearch,
   raceHistoryPath,
+  raceTypeLabels,
   type RaceHistoryQuery,
   type RaceHistoryRow,
   type RaceHistoryResult,
@@ -219,7 +220,11 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     );
     setQuery(next);
   }
-  function open(id: string, focus: string, review: boolean | 'record' | 'route' = false) {
+  function open(
+    id: string,
+    focus: string,
+    review: boolean | 'record' | 'route' | 'analysis' = false,
+  ) {
     window.history.replaceState(
       {
         ...window.history.state,
@@ -232,7 +237,13 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     navigate(
       '/races?race=' +
         id +
-        (review === 'route' ? '&tab=overview&route=1' : review ? '&tab=review' : '&tab=overview') +
+        (review === 'analysis'
+          ? '&tab=analysis'
+          : review === 'route'
+            ? '&tab=overview&route=1'
+            : review
+              ? '&tab=review'
+              : '&tab=overview') +
         (review === 'record' ? '&record=1' : '') +
         '&fromHistory=1',
     );
@@ -422,7 +433,7 @@ function HistoryRow({
   r: RaceHistoryRow;
   event: TrainingEvent | undefined;
   units: string;
-  open: (id: string, focus: string, review?: boolean | 'record' | 'route') => void;
+  open: (id: string, focus: string, review?: boolean | 'record' | 'route' | 'analysis') => void;
   setMatching: (id: string) => void;
   showActivity: (race: RaceHistoryRow) => void;
   setEdition: (event: TrainingEvent) => void;
@@ -437,7 +448,7 @@ function HistoryRow({
         </button>
         <small>
           {dateLabel(r.date, { day: 'numeric', month: 'short', year: 'numeric' })} ·{' '}
-          {r.type === 'road' ? 'Road' : 'Trail'}
+          {raceTypeLabels[r.type]}
         </small>
       </div>
       <div className="rh-status" data-status={r.status}>
@@ -472,6 +483,11 @@ function HistoryRow({
             (units === 'imperial' ? ' /mi' : ' /km')}
       </div>
       <div className="rh-links">
+        {(r.hasRoute || r.hasActivity) && (
+          <button type="button" onClick={() => open(r.id, focus, 'analysis')}>
+            Analysis
+          </button>
+        )}
         {r.hasActivity === null ? (
           <span>Activity not shared</span>
         ) : r.hasActivity ? (

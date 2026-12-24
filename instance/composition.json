@@ -9,12 +9,12 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.46.0"
+      "version": "2.48.0"
     },
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.15.0"
+      "version": "2.18.0"
     },
     {
       "path": "plugins/calendar",
@@ -29,7 +29,7 @@
     {
       "path": "plugins/apple-health",
       "enabled": true,
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "path": "plugins/coros",
@@ -44,7 +44,7 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.36.0"
+      "version": "1.39.0"
     },
     {
       "path": "plugins/charts",
@@ -54,7 +54,7 @@
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.46.0"
+      "version": "2.48.0"
     },
     {
       "path": "plugins/igpsport",
@@ -74,7 +74,7 @@
     {
       "path": "personal-plugins/trainer-control",
       "enabled": false,
-      "version": "0.2.0"
+      "version": "0.3.0"
     }
   ]
 }

@@ -3,6 +3,18 @@ import { activeImportedActivitiesByField, importedActivitiesById } from '../impo
 
 export * from '../history';
 export { visibleRaceActivities } from '../imported-activities';
+export {
+  savePowerStream,
+  removePowerRecordings,
+  readPowerCurves,
+  readPowerStream,
+  countCyclingRides,
+  activityIdsWithPower,
+  listCyclingRidesWithRoute,
+  listCyclingRidesWithRouteAndPower,
+} from '../power-repository';
+export { heldPowerBetween, powerCurveModelVersion } from '../power-curve';
+export { powerProfileFrom, predictPower } from '../power-model';
 export { LATE_UPLOAD_DAYS, enqueueLateUploadCheckOncePerDay } from '../late-uploads';
 export { preserveSportCorrection } from '../sport-correction';
 export { pairImportedGarminRides } from '../automatic-ride-links';
@@ -32,3 +44,11 @@ export function appleActivitiesForSource(tx: Transaction, source: string) {
     source,
   );
 }
+export {
+  bindRecording,
+  cachedGarminRecording,
+  uncachedGarminTrackDigests,
+  recordingMetadata,
+  recordedMeasurements,
+  garminRecordingKey,
+} from '../race-recordings';

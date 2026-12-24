@@ -1,4 +1,4 @@
-import type { CourseSection, RacePlan, RacePoint } from '@athlete-panel/contracts';
+import type { CourseSection, RacePlan } from '@athlete-panel/contracts';
 import { duration, elevation } from '@athlete-panel/ui/format';
 import type { StopArrival } from './race-day';
 import { terrainKind, type TerrainKind } from './terrain-sections';
@@ -68,42 +68,12 @@ export function slopeStripGradient(
 }
 export const elevationLabel = (meters: number | null, units: string) =>
   meters === null ? 'Unknown' : elevation(meters, units);
-export const routeViewSize = 320;
-const routeDrawingSize = 260;
-export function mercatorY(latitude: number) {
-  return (Math.asinh(Math.tan((latitude * Math.PI) / 180)) * 180) / Math.PI;
-}
-export function projectRoute(points: RacePoint[]) {
-  let longitude = points[0]?.longitude ?? 0;
-  const projected = points.map((p, i) => {
-    if (i) longitude += ((p.longitude - points[i - 1]!.longitude + 540) % 360) - 180;
-    return { x: longitude, y: -mercatorY(p.latitude) };
-  });
-  // Some engines cannot spread 100,000 fixes into a single Math.min call.
-  let minX = Infinity,
-    maxX = -Infinity,
-    minY = Infinity,
-    maxY = -Infinity;
-  for (const { x, y } of projected) {
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  }
-  return {
-    projected,
-    centerX: (minX + maxX) / 2,
-    centerY: (minY + maxY) / 2,
-    scale: routeDrawingSize / Math.max(maxX - minX, maxY - minY, 0.000001),
-  };
-}
-export function routeCoordinates(points: RacePoint[]) {
-  const { projected, centerX, centerY, scale } = projectRoute(points);
-  return projected.map((p) => ({
-    x: routeViewSize / 2 + (p.x - centerX) * scale,
-    y: routeViewSize / 2 + (p.y - centerY) * scale,
-  }));
-}
+export {
+  mercatorY,
+  projectRoute,
+  routeCoordinates,
+  routeViewSize,
+} from '../activity-records/public/shared';
 export function clockTime(secondsAfterRaceDayMidnight: number) {
   const minutes = Math.round(secondsAfterRaceDayMidnight / 60);
   const days = Math.floor(minutes / 1440);

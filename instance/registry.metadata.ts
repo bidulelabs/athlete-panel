@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.18.0",
+    "version": "2.19.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.18.0",
+      "version": "2.19.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -152,7 +152,8 @@ export const registry = [
         "migrations/007-trainer.sql",
         "migrations/008-automatic-ride-links.sql",
         "migrations/009-race-recordings.sql",
-        "migrations/010-power.sql"
+        "migrations/010-power.sql",
+        "migrations/011-activity-streams.sql"
       ],
       "services": [],
       "jobs": [],
@@ -879,6 +880,11 @@ export const migrationPlan = [
     "checksum": "00cf88e6665713cc72390bf62157719a3486615e0a3ed136cf0dfa3c8d994053"
   },
   {
+    "id": "activity-records",
+    "file": "plugins/activity-records/migrations/011-activity-streams.sql",
+    "checksum": "624452c408fb1b90d7b5bdc2fd7ad9978a3b4026e57a59a100bcf9647dacfd50"
+  },
+  {
     "id": "garmin",
     "file": "plugins/garmin/migrations/001-initial.sql",
     "checksum": "763ac518e1e5e9d46a86334c8b2dc434ee859429661e4a2cca61435bbf5f2630"
@@ -989,4 +995,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="84f9592d0f88b463e263871157f17db0b65f16f5e41736637dd54adeca961d58";
+export const schemaSignature="4b4766f6743e0047d42b054a59abbb78ca3dd56fbfc6e19bb56a7cc9ac88a608";

@@ -62,7 +62,7 @@ async function moveAlongRoute(page: Page) {
   await slider.press('ArrowRight');
   expect(await marker.getAttribute('cx')).not.toBe(before);
 }
-const statusLine = (page: Page) => page.locator('.race-base-map').getByRole('status');
+const statusLine = (page: Page) => page.locator('.base-map').getByRole('status');
 const isRelief = (tile: URL) => tile.searchParams.get('LAYER') === reliefLayerName;
 const columnOf = (tile: URL) => Number(tile.searchParams.get('TILECOL'));
 
@@ -77,7 +77,7 @@ for (const theme of ['light', 'dark']) {
     const tiles = page.locator('.race-route image');
     await expect(checkbox).not.toBeChecked();
     await expect(tiles).toHaveCount(0);
-    await expect(page.locator('.race-route svg .race-attribution')).toHaveCount(0);
+    await expect(page.locator('.race-route svg .base-map-attribution')).toHaveCount(0);
     await page.waitForLoadState('networkidle');
     expect(requests).toEqual([]);
 
@@ -92,7 +92,7 @@ for (const theme of ['light', 'dark']) {
       expect(url.searchParams.get('LAYER')).toBe('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2');
       expect(url.searchParams.get('TILEMATRIXSET')).toBe('PM');
     }
-    await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+    await expect(page.locator('.race-route svg .base-map-attribution')).toHaveText('© IGN');
     await expect(page.getByRole('link', { name: 'Licence Ouverte' })).toBeVisible();
     await expect(statusLine(page)).toHaveCount(0);
     await expect(page.getByTestId('route-selection')).toBeVisible();
@@ -129,12 +129,12 @@ test('the full-screen route shows the same tiles with the credit line and no ext
   await page.getByRole('checkbox', { name: checkboxName }).click();
   const inlineTiles = await page.locator('.race-route image').count();
   await expect.poll(() => requests.length).toBe(inlineTiles);
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveText('© IGN');
 
   await page.getByRole('button', { name: 'Full screen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Course route' });
   await expect(dialog.locator('image')).toHaveCount(inlineTiles);
-  await expect(dialog.locator('svg .race-attribution')).toHaveText('© IGN');
+  await expect(dialog.locator('svg .base-map-attribution')).toHaveText('© IGN');
   await expect(dialog.getByRole('link', { name: 'Licence Ouverte' })).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(requests).toHaveLength(inlineTiles);
@@ -153,7 +153,7 @@ test('the full-screen route draws only the tiles that loaded and never asks agai
   const loadedTiles = requests.filter(({ url }) => columnOf(url) % 2).length;
   expect(loadedTiles).toBeGreaterThan(0);
   expect(loadedTiles).toBeLessThan(inlineTiles);
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveText('© IGN');
 
   const open = page.getByRole('button', { name: 'Full screen' });
   const dialog = page.getByRole('dialog', { name: 'Course route' });
@@ -163,7 +163,7 @@ test('the full-screen route draws only the tiles that loaded and never asks agai
     await page.waitForLoadState('networkidle');
     expect(requests, `after opening full screen ${attempt} time(s)`).toHaveLength(inlineTiles);
     await expect(dialog.locator('image')).toHaveCount(loadedTiles);
-    await expect(dialog.locator('svg .race-attribution')).toHaveText('© IGN');
+    await expect(dialog.locator('svg .base-map-attribution')).toHaveText('© IGN');
     await expect(dialog.getByRole('link', { name: 'Licence Ouverte' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -194,7 +194,7 @@ test('the checkbox is described by the sentence that says what leaves the browse
   await stubTileHost(page);
   await openCourse(page, baseURL!, 'light');
   const checkbox = page.getByRole('checkbox', { name: checkboxName });
-  const sentence = page.locator('.race-base-map .race-hint').first();
+  const sentence = page.locator('.base-map .base-map-hint').first();
   for (const part of ['data.geopf.fr', 'IP address', 'user agent', 'coordinates of each tile']) {
     await expect(sentence).toContainText(part);
     await expect(checkbox).toHaveAccessibleDescription(new RegExp(part));
@@ -211,7 +211,7 @@ test('the choice to show the base map survives a reload', async ({ page, baseURL
   await page.reload();
   await expect(checkbox).toBeChecked();
   await expect.poll(() => requests.length).toBeGreaterThan(requestsBeforeReload);
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveText('© IGN');
 });
 
 test('turning the base map off forgets the choice and stops the requests', async ({
@@ -226,7 +226,7 @@ test('turning the base map off forgets the choice and stops the requests', async
   await checkbox.click();
   await expect(checkbox).not.toBeChecked();
   await expect(page.locator('.race-route image')).toHaveCount(0);
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveCount(0);
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBeNull();
   const requestsBeforeReload = requests.length;
   await page.reload();
@@ -246,7 +246,7 @@ test('a map host that has no tile for the course leaves the route as it was', as
   await expect(statusLine(page)).toContainText(
     'No map could be loaded from data.geopf.fr for this area, so only the route is shown.',
   );
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveCount(0);
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Licence Ouverte' })).toHaveCount(0);
   await expect(page.locator('.race-route .race-route-casing')).toHaveCount(0);
   await expect(page.getByTestId('route-selection')).toBeVisible();
@@ -282,7 +282,7 @@ test('a map that covers only part of the course still shows what it has', async 
   await expect.poll(() => requests.length).toBe(await page.locator('.race-route image').count());
   expect(requests.length).toBeGreaterThan(1);
   expect(new Set(requests.map(({ url }) => columnOf(url) % 2)).size).toBe(2);
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveText('© IGN');
   await expect(page.locator('.race-route .race-route-casing')).toHaveCount(1);
   await expect(statusLine(page)).toHaveCount(0);
 });
@@ -312,7 +312,7 @@ test('tiles load under the shipped content security policy and send no Referer',
   await uploadCourse(page, syntheticGpx());
   await page.getByRole('checkbox', { name: checkboxName }).click();
   await expect.poll(() => requests.length).toBeGreaterThan(0);
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveText('© IGN');
   expect(violations).toEqual([]);
   expect(requests.map(({ referer }) => referer)).toEqual(requests.map(() => undefined));
 });
@@ -368,7 +368,7 @@ for (const theme of ['light', 'dark']) {
       expect(image.href).toContain(reliefLayerName);
       expect(image.opacity).toBe('0.6');
     }
-    await expect(page.locator('.race-base-map')).toContainText('Plan IGN v2 with relief shading,');
+    await expect(page.locator('.base-map')).toContainText('Plan IGN v2 with relief shading,');
     await moveAlongRoute(page);
     await page.mouse.move(-1, -1);
     await page.locator('.race-route').scrollIntoViewIfNeeded();
@@ -419,8 +419,8 @@ test('a host with no relief for the course keeps the plan and says so', async ({
   await expect(statusLine(page)).toContainText(
     'No relief shading could be loaded from data.geopf.fr for this area.',
   );
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
-  await expect(page.locator('.race-base-map')).not.toContainText('with relief shading');
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveText('© IGN');
+  await expect(page.locator('.base-map')).not.toContainText('with relief shading');
   await expect(page.getByTestId('route-selection')).toBeVisible();
 });
 
@@ -436,8 +436,8 @@ test('relief shown without any plan tile still carries the IGN credit and does n
   await expect(statusLine(page)).toHaveText(
     'No Plan IGN v2 map could be loaded from data.geopf.fr for this area.',
   );
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveText('© IGN');
-  await expect(page.locator('.race-base-map')).toContainText(
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveText('© IGN');
+  await expect(page.locator('.base-map')).toContainText(
     'Map © IGN, relief shading, Licence Ouverte.',
   );
   await expect(page.locator('.race-route-casing')).toHaveCount(1);
@@ -455,6 +455,6 @@ test('a host with nothing for the course gives one sentence even with relief tic
   await expect(statusLine(page)).toHaveText(
     'No map could be loaded from data.geopf.fr for this area, so only the route is shown.',
   );
-  await expect(page.locator('.race-route svg .race-attribution')).toHaveCount(0);
+  await expect(page.locator('.race-route svg .base-map-attribution')).toHaveCount(0);
   await expect(page.locator('.race-route-casing')).toHaveCount(0);
 });

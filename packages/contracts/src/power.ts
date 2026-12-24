@@ -33,6 +33,47 @@ export const maxRecordedSamples = maxPowerSamples * 8;
 export const powerSampleSecondsSteps = [1, 2, 4, 8] as const;
 export const maxPowerWatts = 2500;
 
+export const maxHeartRateBpm = 300;
+/** FIT carries cadence in a single byte, and no crank turns faster than that anyway. */
+export const maxCadenceRpm = 255;
+/** Metres per second over the ground. Well past a downhill sprint, short of nonsense. */
+export const maxSpeedMps = 60;
+export const maxLapCount = 1000;
+/** Metres above sea level, between the Dead Sea shore and well above any road. */
+export const elevationBoundsMeters = { min: -500, max: 9000 } as const;
+
+/**
+ * The series a recording may carry beside its watts, each one value per sample.
+ * [ADR 065](../../../docs/decisions/065-recorded-activity-streams.md)
+ *
+ * A whole series is null when the recording never carried it. A null *inside* a series is a
+ * sensor dropout, and stays a dropout all the way to the reader, which draws a break rather
+ * than a zero. Heart rate therefore starts at one beat: a device writes nought when the strap
+ * says nothing, and nought beats is not a reading. Cadence and speed do start at nought,
+ * which is a rider coasting or standing still — a measurement, not a gap.
+ */
+const sampleSeries = <T extends z.ZodNumber>(value: T) =>
+  z.array(value.nullable()).max(maxRecordedSamples).nullable();
+
+/** The series stored beside the watts, in the order every reader and writer walks them. */
+export const streamSeriesKeys = [
+  'distanceMeters',
+  'heartRateBpm',
+  'cadenceRpm',
+  'speedMps',
+  'lapIndex',
+  'elevationMeters',
+] as const;
+export type StreamSeriesKey = (typeof streamSeriesKeys)[number];
+const seriesLabels: Record<StreamSeriesKey, string> = {
+  distanceMeters: 'Distance',
+  heartRateBpm: 'Heart rate',
+  cadenceRpm: 'Cadence',
+  speedMps: 'Speed',
+  lapIndex: 'Lap index',
+  elevationMeters: 'Elevation',
+};
+
 export const powerStreamInputSchema = z
   .object({
     activityId: idSchema,
@@ -44,18 +85,46 @@ export const powerStreamInputSchema = z
       .min(2)
       .max(maxRecordedSamples),
     /** Distance from the start at each sample, when the recording carries it. */
-    distanceMeters: z
-      .array(z.number().finite().nonnegative().nullable())
-      .max(maxRecordedSamples)
-      .nullable(),
+    distanceMeters: sampleSeries(z.number().finite().nonnegative()),
+    /** Beats per minute. Nought is never a reading; see `sampleSeries`. */
+    heartRateBpm: sampleSeries(z.number().int().min(1).max(maxHeartRateBpm)).default(null),
+    /** Crank revolutions per minute. Nought is a rider coasting. */
+    cadenceRpm: sampleSeries(z.number().int().min(0).max(maxCadenceRpm)).default(null),
+    /** Metres per second over the ground. Nought is a rider standing still. */
+    speedMps: sampleSeries(z.number().finite().min(0).max(maxSpeedMps)).default(null),
+    /** Which lap the sample falls in, from zero. Null when the device marked no laps. */
+    lapIndex: sampleSeries(
+      z
+        .number()
+        .int()
+        .min(0)
+        .max(maxLapCount - 1),
+    ).default(null),
+    /** Metres above sea level, for reading a climb against the other series. */
+    elevationMeters: sampleSeries(
+      z.number().finite().min(elevationBoundsMeters.min).max(elevationBoundsMeters.max),
+    ).default(null),
   })
   .strict()
-  .refine(
-    (stream) =>
-      stream.distanceMeters === null || stream.distanceMeters.length === stream.watts.length,
-    { path: ['distanceMeters'], message: 'Distance has one value per power sample.' },
-  );
+  .superRefine((stream, ctx) => {
+    for (const key of streamSeriesKeys) {
+      const series = stream[key];
+      if (series !== null && series.length !== stream.watts.length)
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${seriesLabels[key]} has one value per power sample.`,
+        });
+    }
+  });
 export type PowerStreamInput = z.infer<typeof powerStreamInputSchema>;
+/**
+ * What an importer hands in, before the schema fills what it left out. The series added by
+ * [ADR 065](../../../docs/decisions/065-recorded-activity-streams.md) default to null, so an
+ * importer that has only watts — a trainer ride, which has no sensors to speak of — submits
+ * exactly what it did before.
+ */
+export type PowerStreamSubmission = z.input<typeof powerStreamInputSchema>;
 
 const meanMaxEntry = z.number().finite().nonnegative().max(maxPowerWatts).nullable();
 /** Best average power for each duration of `meanMaxDurationsSeconds`, null past the ride. */

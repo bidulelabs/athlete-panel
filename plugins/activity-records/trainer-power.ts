@@ -3,6 +3,7 @@ import {
   powerSampleSecondsSteps,
   type TrainerRide,
 } from '@athlete-panel/contracts';
+import { commonGap } from './recording-cadence';
 
 /**
  * A trainer ride's watt readings as the dense series the power store takes.
@@ -30,7 +31,7 @@ export function densePowerSeries(
   if (readings.length < 2) return null;
   const from = readings[0]![0];
   const span = readings.at(-1)![0] - from;
-  const cadence = commonGap(readings);
+  const cadence = commonGap(readings.map(([second]) => second));
   // The widest supported step the readings actually sit at, and never so fine that the series
   // outgrows what the store accepts.
   const sampleSeconds =
@@ -46,24 +47,4 @@ export function densePowerSeries(
     if (slot >= 0 && slot < slots) watts[slot] = value;
   }
   return watts.filter((value) => value !== null).length < 2 ? null : { sampleSeconds, watts };
-}
-
-/**
- * The gap the readings most often sit at, which is the recording's own cadence. The smallest
- * gap wins a tie, so one dropout in a second-by-second ride does not widen the whole series.
- */
-function commonGap(readings: TrainerRide['powerSamples']) {
-  const counts = new Map<number, number>();
-  for (let i = 1; i < readings.length; i++) {
-    const gap = readings[i]![0] - readings[i - 1]![0];
-    if (gap > 0) counts.set(gap, (counts.get(gap) ?? 0) + 1);
-  }
-  let best = 1;
-  let seen = 0;
-  for (const [gap, count] of [...counts].sort((a, b) => a[0] - b[0]))
-    if (count > seen) {
-      best = gap;
-      seen = count;
-    }
-  return best;
 }

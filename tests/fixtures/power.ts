@@ -1,7 +1,7 @@
 import type {
   PowerConfidence,
   PowerProfile,
-  PowerStreamInput,
+  PowerStreamSubmission,
   TrainingEvent,
 } from '@athlete-panel/contracts';
 import type { CourseTrack } from '../../plugins/race-analysis/estimate';
@@ -45,7 +45,7 @@ export function steadyRideStream({
   surgeAtSecond?: number;
   withDistance?: boolean;
   startedAt?: string;
-}): PowerStreamInput {
+}): PowerStreamSubmission {
   const watts = Array.from({ length: seconds }, (_, second) =>
     second >= surgeAtSecond && second < surgeAtSecond + surgeSeconds ? surgeWatts : baseWatts,
   );

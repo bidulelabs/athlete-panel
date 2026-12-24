@@ -17,7 +17,7 @@ const within = (file: string, directory: string) =>
 const builtins = new Set(builtinModules.map((name) => name.replace(/^node:/, '')));
 
 /** Resolve source edges using the same aliases/options as tsc; never evaluate plugin code. */
-export function checkBoundaries(root: string): string[] {
+export function checkBoundaries(root: string, onBrowserFile?: (path: string) => void): string[] {
   root = realpathSync(root);
   const loaded = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile);
   if (loaded.error)
@@ -201,6 +201,7 @@ export function checkBoundaries(root: string): string[] {
     const visit = (file: string, chain: string[]) => {
       if (seen.has(file)) return;
       seen.add(file);
+      if (browser) onBrowserFile?.(label(file));
       for (const edge of modules.get(file)?.edges ?? []) {
         if (edge.typeOnly && browser) continue;
         const path = [...chain, edge.target ? label(edge.target) : edge.specifier];

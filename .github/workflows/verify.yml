@@ -20,7 +20,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: ./.github/actions/setup-workspace
+      - name: Require visual review for UI changes
+        if: github.event_name == 'pull_request'
+        env:
+          UI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          UI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          UI_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: pnpm ui:check "$UI_BASE_SHA" "$UI_HEAD_SHA"
       - run: pnpm check
 
   local-setup-rehearsal:

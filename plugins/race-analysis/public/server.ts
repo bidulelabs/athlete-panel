@@ -93,7 +93,7 @@ export async function readRaceScenarioOutcomes(
   return outcomes;
 }
 
-export { recordingGpx, decodeRecording } from '../parse';
+export { recordingGpx, decodeRecording, decodeStoredRoute } from '../parse';
 export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
 
 export { simulateRaceResult } from '../agent-results';

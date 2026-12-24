@@ -486,18 +486,29 @@ function MeasurementSummary({ link }: { link: RaceLink }) {
     c.series.heartRate && 'heart rate',
     c.series.cadence && 'cadence',
   ].filter(Boolean);
+  const pauses = c.recordedPauses;
   return (
-    <p>
-      {c.format.toUpperCase()} · {c.timestampedSamples.toLocaleString('en')} timestamped samples
-      {labels.length > 0 && ' · ' + labels.join(', ')}
-      {c.gaps > 0 && ' · ' + c.gaps + (c.gaps === 1 ? ' gap' : ' gaps')}
+    <div>
+      <p>
+        {(!link.sampleId || link.activityId) && c.format.toUpperCase() + ' · '}
+        {c.timestampedSamples.toLocaleString('en')} timestamped samples
+        {labels.length > 0 && ' · ' + labels.join(', ')}
+        {c.gaps > 0 && ' · ' + c.gaps + (c.gaps === 1 ? ' gap' : ' gaps')}
+        {pauses && pauses.count > 0 && (
+          <>
+            {' '}
+            · Recorded pauses {pauses.seconds < 1 ? '<1' : Math.round(pauses.seconds)} s (
+            {pauses.count} {pauses.count === 1 ? 'stop' : 'stops'})
+          </>
+        )}
+      </p>
       {result.source === 'garmin' &&
         result.provenance === 'stored-track' &&
         !c.series.heartRate &&
-        !c.series.cadence &&
-        ' · Select this activity in Find matching activities to check for enrichment.'}
-      {c.recordedPauses && ' · Recorded pauses ' + c.recordedPauses.seconds + ' s'}
-    </p>
+        !c.series.cadence && (
+          <p>Select this activity in Find matching activities to check for enrichment.</p>
+        )}
+    </div>
   );
 }
 

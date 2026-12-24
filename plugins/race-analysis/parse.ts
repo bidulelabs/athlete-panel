@@ -412,15 +412,28 @@ export function decodeRecording(file: UploadedFile) {
   const track = parse(file, 'reference', builder);
   const normalized = builder.finish(track.format);
   const hasRoute = track.format === 'gpx' || hasFitRoute(track.points);
-  const { series, elapsedSeconds } = normalized.coverage;
+  const { series, elapsedSeconds, recordedPauses } = normalized.coverage;
   assert(
-    hasRoute ||
-      (elapsedSeconds &&
-        (series.elevation || series.distance || series.heartRate || series.cadence)),
+    hasRoute || (elapsedSeconds && (Object.keys(series).length > 0 || recordedPauses?.count)),
     'empty_recording',
     'Choose a recording with a route or timestamped measurements.',
   );
   return { normalized, gpx: hasRoute ? geometryGpx(track.points) : null };
+}
+
+// Only previously saved provider GPX is eligible for this fallback. Early versions
+// accepted clock corrections. Keep the map, never fabricate a timeline by sorting.
+export function decodeStoredRoute(gpx: string) {
+  const file = { name: 'route.gpx', bytes: Buffer.from(gpx) };
+  try {
+    const decoded = decodeRecording(file);
+    return { gpx: decoded.gpx!, measurements: decoded.normalized };
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== 'invalid_recording_time') throw error;
+    const { points } = parseTrack(file, 'course');
+    for (const point of points) point.time = null;
+    return { gpx: geometryGpx(points), measurements: null };
+  }
 }
 
 // Keep only validated route geometry. Source filenames, GPX metadata and FIT

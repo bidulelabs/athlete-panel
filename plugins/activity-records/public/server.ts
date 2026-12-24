@@ -35,6 +35,7 @@ export function appleActivitiesForSource(tx: Transaction, source: string) {
 export {
   bindRecording,
   cachedGarminRecording,
+  uncachedGarminTrackDigests,
   recordingMetadata,
   recordedMeasurements,
   garminRecordingKey,

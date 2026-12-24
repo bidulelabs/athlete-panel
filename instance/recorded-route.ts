@@ -8,14 +8,14 @@ import {
   cachedGarminRecording,
   garminRecordingKey,
 } from '../plugins/activity-records/public/server';
-import { decodeRecording } from '../plugins/race-analysis/public/server';
+import { decodeRecording, decodeStoredRoute } from '../plugins/race-analysis/public/server';
 import { downloadGarminRaceFile } from '../plugins/garmin/public/server';
 
 type Original = ReturnType<typeof decodeRecording>;
 export type DownloadedRoutes = ReadonlyMap<string, Original>;
 type RecordedTrack = {
   gpx: string;
-  measurements: Original['normalized'] | string;
+  measurements: Original['normalized'] | string | null;
   garminKey: string | null;
 };
 
@@ -82,11 +82,7 @@ export async function recordedRoutes(
         continue;
       }
       if (command.route === 'provider') {
-        const { normalized, gpx } = decodeRecording({
-          name: 'route.gpx',
-          bytes: Buffer.from(record.gpx),
-        });
-        tracks.set(id, { gpx: gpx!, measurements: normalized, garminKey: null });
+        tracks.set(id, { ...decodeStoredRoute(record.gpx), garminKey: null });
         continue;
       }
     }

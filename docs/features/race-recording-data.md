@@ -6,7 +6,7 @@ A race summary can tell you your finishing time. To check whether your watch cap
 
 ## Intended behavior
 
-Open a past race and choose **Find matching activities**. Confirm a provider track or select one race and upload a GPX or FIT. A file can stand alone. For a timestamped upload, check that the first sample falls on the race date in the profile time zone. A FIT containing timed measurements without a usable GPS route can be saved without a map. Fewer than two fixes, stationary coordinates and GPS trails shorter than 100 m use this fallback. Device distance alone cannot qualify a route. Available position samples remain in the private recording. Invalid files still fail validation. The race shows sample count, measured series, gaps and available recorded pause duration. A route without timestamps stays usable as a map. A summary or a copy of the planned course supplies no measured series.
+Open a past race and choose **Find matching activities**. Confirm a provider track or select one race and upload a GPX or FIT. A file can stand alone. For a timestamped upload, check that the first sample falls on the race date in the profile time zone. A FIT containing timed measurements without a usable GPS route can be saved without a map. Fewer than two fixes, stationary coordinates and GPS trails shorter than 100 m use this fallback. Device distance alone cannot qualify a route. Timed positions or a measured pause can supply evidence even without other sensors. A clock with no measurements or completed pause is insufficient. Available position samples remain in the private recording. Invalid files still fail validation. The race shows sample count, measured series, gaps and available recorded pause duration. A route without timestamps stays usable as a map. A summary or a copy of the planned course supplies no measured series.
 
 Reselecting the same activity without importing a route preserves its separate FIT measurements. If the activity is unchanged, choose **Skip this race**. Changing activities, explicitly unlinking or importing a replacement detaches the previous measurements. Both the owner's confirmation and the proposal review show the effect before saving. Undo restores the previous association when its revisions still match.
 
@@ -14,10 +14,10 @@ Reselecting the same activity without importing a route preserves its separate F
 
 ### Measurements and quality
 
-- Processing version 1 keeps ordered UTC timestamps in milliseconds. Elapsed seconds span the first through last sample, including gaps and pauses. Equal times retain input order. Backward clocks and spans over 30 days are rejected.
+- Processing version 1 keeps ordered UTC timestamps in milliseconds. Elapsed seconds span the first through last sample, including gaps and pauses. Equal times retain input order. New uploads and original downloads with backward clocks or spans over 30 days are rejected. Only when reusing an already saved provider GPX with this clock problem, validate the geometry separately and import a map without timestamps or measurements. The original stored route remains unchanged.
 - Store available position in degrees, altitude in metres, cumulative device distance in metres, heart rate in beats per minute and cadence in recorded cycles per minute. GPX reads point-level TrackPointExtension hr and cad. FIT reads record messages and timer events from one activity. No interpolation, cadence doubling, smoothing, merging of separate sensors or reconstruction from averages occurs.
 - Missing readings remain null. Untimed points count toward missing timestamps and may still supply route geometry. A segment boundary, intervening untimed point or interval over 60 seconds starts a break in the measured sequence. Future calculations must exclude unsupported spans. Position dropout also precludes calculating a distance between separated GPS points.
-- Count recorded FIT timer stops paired with restarts, clipped to the sampled interval. A stopped clock and a sample gap can overlap. Do not subtract both. With no timer evidence or an unresolved stop, recorded pause duration is unknown. A gap alone cannot establish that the athlete stopped.
+- Count recorded FIT timer stops paired with restarts, clipped to the sampled interval. A stopped clock and a sample gap can overlap. Do not subtract both. With no timer evidence or an unresolved stop, recorded pause duration is unknown. A gap alone cannot establish that the athlete stopped. The race summary lists completed stops and their combined duration, rounded to the nearest second or shown as less than a second. It omits the pause label when no stop is measured.
 
 ### Analysis tab
 
@@ -55,6 +55,7 @@ The agent may explain available evidence. It cannot request a provider download,
 | --- | --- |
 | Synthetic FIT with a 90-second stop, stationary distance and sensor dropout | 210 elapsed seconds include 90 recorded pause seconds. Five heart rate readings survive across six timestamps. |
 | FIT without position, untimed GPX or summary only | The FIT retains valid measurements. The GPX has a map only. A summary supplies no samples. |
+| Reimport a stored provider route with an unordered clock | Keep the map without a measured timeline or a provider download. Reject the same file as a new upload. |
 | Timed FIT with stationary or 50 m GPS geometry | Save measurements and pause evidence without a route. Keep the 100 m minimum for maps. |
 | Owner or agent refreshes the same linked activity | Preserve the separate FIT. Review shows detachment on an unlink or replacement. |
 | Legacy Garmin original differs, followed by a matching retry | First attempt preserves the previous version. The retry saves the new data. Undo restores the previous association. |
@@ -78,5 +79,7 @@ The session-gated `recording-traces` operation uses the same selected link and a
 See [public schemas](../../packages/contracts/src/race-recording.ts), [generated reference](../reference/contracts.json), [storage decision](../decisions/060-race-recording-data.md) and [upgrade](../development.md#race-recording-upgrade). Files are limited to 10 MiB, 100,000 samples and 100,000 timer events. The FIT decoder limits total messages to 300,000. The separate compressed recording store allows 16 MiB per payload and 512 MiB total. Existing race asset limits apply to the map. Retained versions support undo. Removing a link does not purge the underlying data.
 
 ## Verification and release details
+
+Run `pnpm db:migrate` to refresh the composition and apply Activity Records migration 009 if pending. Rebuild and restart web and worker together, then refresh the standalone agent.
 
 See the [implementation record](../plans/race-recording-data.md), [parser tests](../../tests/unit/race-recording.test.ts), [transaction tests](../../tests/integration/race-matching.test.ts), [permission tests](../../tests/unit/coaching-access.test.ts) and [browser tests](../../tests/e2e/race-matching.spec.ts). Verification uses synthetic files and simulated provider responses.

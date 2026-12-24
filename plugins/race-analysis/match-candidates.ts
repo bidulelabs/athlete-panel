@@ -11,7 +11,6 @@ import {
   type TrackAnalysis,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
-import { createHash } from 'node:crypto';
 import { isDeployedPluginEnabled } from '../../packages/host/src/plugins';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
@@ -22,8 +21,7 @@ import { todayInTimeZone } from '../training/public/shared';
 import {
   readActivityRoute,
   savedActivityRouteIds,
-  cachedGarminRecording,
-  garminRecordingKey,
+  uncachedGarminTrackDigests,
 } from '../activity-records/public/server';
 import { readAsset, readCourse } from './repository';
 import { parseTrack } from './parse';
@@ -202,15 +200,32 @@ function isAmbiguous([first, second]: MatchCandidate[]) {
   );
 }
 
-async function canEnrich(tx: Transaction, activityId: string, assetId: string) {
-  if (!isDeployedPluginEnabled('garmin')) return false;
-  const record = await readActivityRoute(tx, activityId);
-  if (!record?.gpx || record.activity.provider !== 'garmin') return false;
-  const [asset] = await tx<
-    { sha256: string }[]
-  >`select sha256 from race_analysis.assets where id=${assetId}`;
-  if (asset?.sha256 !== createHash('sha256').update(record.gpx).digest('hex')) return false;
-  return !(await cachedGarminRecording(tx, garminRecordingKey(activityId, record.gpx)));
+async function enrichmentOptions(
+  tx: Transaction,
+  links: WorkspaceState['raceLinks'],
+  raceIds: string[],
+) {
+  const eligible = new Set<string>();
+  if (!isDeployedPluginEnabled('garmin')) return eligible;
+  const linked = links.flatMap(({ eventId, activityId, route }) =>
+    raceIds.includes(eventId) && activityId && route?.source === 'garmin'
+      ? [{ eventId, activityId, assetId: route.assetId }]
+      : [],
+  );
+  if (!linked.length) return eligible;
+  const tracks = await uncachedGarminTrackDigests(
+    tx,
+    linked.map((link) => link.activityId),
+  );
+  if (!tracks.size) return eligible;
+  const assets = await tx<{ id: string; sha256: string }[]>`
+    select id, sha256 from race_analysis.assets where id=any(${linked.map((link) => link.assetId)})`;
+  const fingerprints = new Map(assets.map((asset) => [asset.id, asset.sha256]));
+  for (const { eventId, activityId, assetId } of linked) {
+    const track = tracks.get(activityId);
+    if (track && track === fingerprints.get(assetId)) eligible.add(eventId);
+  }
+  return eligible;
 }
 
 export async function matchCandidates(tx: Transaction, body: unknown, history?: HistoryScope) {
@@ -252,6 +267,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       .filter((activity) => dates.has(activity.localDate) && isRunningOrHiking(activity))
       .map((activity) => activity.id),
   );
+  const enrichable = history ? null : await enrichmentOptions(tx, state.raceLinks, raceIds);
   const rows: MatchRow[] = [];
   for (const race of races) {
     const link = state.raceLinks.find((l) => l.eventId === race.id);
@@ -289,12 +305,9 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       recording,
       route: link?.route?.source ?? null,
       ...(!history && link?.sampleId && { hasFitWithoutRoute: true as const }),
-      ...(!history &&
-      active &&
-      link?.route?.source === 'garmin' &&
-      (await canEnrich(tx, active.id, link.route.assetId))
-        ? { canEnrich: true as const }
-        : {}),
+      ...(active?.provider === 'garmin' &&
+        active.id === link?.activityId &&
+        enrichable?.has(race.id) && { canEnrich: true as const }),
       hasCourse: !!course.assetId,
       hasReview: !!review,
       ambiguous: isAmbiguous(candidates),

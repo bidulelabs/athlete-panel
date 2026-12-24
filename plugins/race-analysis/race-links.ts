@@ -302,7 +302,8 @@ export async function storeRecordedRoutes(
         'Choose a recording starting on this race date in your profile time zone.',
       );
     }
-    await bindRecording(tx, link.sampleId ?? link.route!.assetId, measurements, garminKey);
+    if (measurements !== null)
+      await bindRecording(tx, link.sampleId ?? link.route!.assetId, measurements, garminKey);
     if (!gpx) continue;
     const file = { name: 'recorded.gpx', bytes: Buffer.from(gpx) };
     const parsed = parseTrack(file, 'course');

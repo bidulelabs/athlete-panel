@@ -1,7 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { activePluginRemovals } from '../../scripts/lib/plugin-upgrade';
+import { createBackup } from '../../scripts/backup';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { registry, migrationPlan } from '../../instance/registry.metadata';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -31,6 +35,7 @@ function deferred() {
   return { resolve, promise };
 }
 const url = isolatedDatabaseUrl();
+const runtimePassword = randomBytes(32).toString('hex');
 const admin = postgres(url, { max: 1, onnotice: () => {} });
 afterAll(async () => {
   await admin.end();
@@ -62,7 +67,7 @@ beforeEach(async () => {
   database.pathname = '/' + name;
   vi.stubEnv('DATABASE_URL', database.href);
   await migrate();
-  await provisionApplicationRole(connection(), 'a'.repeat(64), role);
+  await provisionApplicationRole(connection(), runtimePassword, role);
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -244,6 +249,58 @@ it('rolls back SQL and retries a post-commit grant failure without repeating DDL
   await expect(checkSchema()).rejects.toThrow('incompatible migration');
   await expect(migrate()).rejects.toThrow('Retained migration checksum');
 });
+it('does not commit provider tables without a valid backup role', async () => {
+  await request('igpsport');
+  await advanceActivation(role);
+  await advanceActivation('missing_role');
+  expect((await state('igpsport')).managed?.phase).toBe('failed-validation');
+  expect(await schemas()).toEqual([]);
+  expect(await journal()).toHaveLength(0);
+  await processRequest('igpsport');
+});
+it('keeps restricted backups readable before grants, after failure and after withdrawal', async () => {
+  const runtime = new URL(url);
+  runtime.pathname = '/' + name;
+  runtime.username = role;
+  runtime.password = runtimePassword;
+  const directory = await mkdtemp(join(tmpdir(), 'activation-backup-'));
+  const keyFile = join(directory, 'key');
+  const options = {
+    databaseUrl: runtime.href,
+    keyFile,
+    encryptionKey: randomBytes(32).toString('base64'),
+    destination: join(directory, 'backups'),
+  };
+  const canInsert = async () => {
+    const [access] =
+      await connection()`select has_table_privilege(${role}, 'igpsport.rides', 'INSERT') as writable`;
+    return access?.writable;
+  };
+  const backup = async () => {
+    expect(await readRuntimePluginEnabled('igpsport')).toBe(false);
+    const { metadata } = await createBackup(options);
+    expect(metadata.tables).toContain('igpsport.rides');
+    expect(await canInsert()).toBe(false);
+  };
+  try {
+    await writeFile(keyFile, randomBytes(32).toString('base64'), { mode: 0o600 });
+    await request('igpsport');
+    await advanceActivation(role);
+    await advanceActivation(role);
+    expect((await state('igpsport')).managed?.phase).toBe('permissions');
+    await backup();
+    await advanceActivation('missing_role');
+    expect((await state('igpsport')).managed?.phase).toBe('failed-permissions');
+    await backup();
+    await request('igpsport', false);
+    expect((await state('igpsport')).pending).toBe(false);
+    await backup();
+    await processRequest('igpsport');
+    expect(await canInsert()).toBe(true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 90_000);
 it('defers new SQL while off, preserves prior data, and stops during maintenance', async () => {
   const sql = connection();
   await processRequest('apple-health');
@@ -291,6 +348,11 @@ it('drains a running handler and fences claims, schedules and new requests while
   await entered.promise;
   await request('garmin', false);
   expect(await advanceActivation(role)).toBe(false);
+  await request('igpsport');
+  // The one-shot operator command must never consume another provider's request.
+  expect(await advanceActivation(role, process.cwd(), 'garmin')).toBe(false);
+  expect((await state('igpsport')).managed?.phase).toBe('queued');
+  await processRequest('igpsport');
   expect((await state('garmin')).pending).toBe(true);
   expect(await claimJob('new')).toBeNull();
   await schedulerRunner()(plugins);

@@ -74,6 +74,7 @@ describe('trusted plugin composition contract', () => {
     expect(validatePluginBuild([managed], [])).toEqual([managed]);
     expect(() => plugin('required', { ...managed, required: true })).toThrow(/optional server/);
     expect(() => plugin('empty', { activation: 'managed' })).toThrow(/optional server/);
+    expect(() => plugin('unowned', { ...managed, schema: undefined })).toThrow(/owned schema/);
     expect(() =>
       validatePluginBuild([managed, plugin('peer', { routes: managed.routes })], ['peer']),
     ).toThrow(/Duplicate route/);

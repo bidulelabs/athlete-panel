@@ -432,7 +432,9 @@ export function WorkspaceApp({
   const pollWorkspace =
     disconnected || showingStatus || changingPlugin || tab === 'activity-sources';
   useEffect(() => {
-    if (!pollWorkspace) return;
+    // Let the current read settle before starting another polling interval.
+    // A slow read would otherwise lose its refresh sequence on every tick.
+    if (!pollWorkspace || refreshing) return;
     const timer = window.setInterval(
       () => {
         if (navigator.onLine && document.visibilityState === 'visible')
@@ -441,7 +443,7 @@ export function WorkspaceApp({
       changingPlugin ? 1500 : 30000,
     );
     return () => clearInterval(timer);
-  }, [pollWorkspace, changingPlugin]);
+  }, [pollWorkspace, changingPlugin, refreshing]);
   useEffect(() => {
     const online = () => void latestRefresh.current();
     window.addEventListener('online', online);

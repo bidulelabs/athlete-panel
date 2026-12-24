@@ -236,9 +236,12 @@ def inspect(inputs, execute=run, test=False, managed=None):
     config = json.loads(execute(command + ['config', '--format', 'json']).stdout)
     unresolved = json.loads(execute(command + ['config', '--format', 'json', '--no-env-resolution']).stdout)
     mappings = {role: inputs.get('roles', {}).get(role, role) for role in ROLES}
-    if 'manager' in config['services'] and 'manager' not in mappings.values(): mappings['manager'] = 'manager'
-    applications = APPLICATION + (('manager',) if 'manager' in mappings else ())
     if inputs['ingress'] == 'caddy': mappings['caddy'] = inputs.get('roles', {}).get('caddy', 'caddy')
+    if 'manager' in inputs.get('roles', {}):
+        mappings['manager'] = inputs['roles']['manager']
+    elif 'manager' in config['services'] and 'manager' not in mappings.values():
+        mappings['manager'] = 'manager'
+    applications = APPLICATION + (('manager',) if 'manager' in mappings else ())
     if len(set(mappings.values())) != len(mappings): fail('Each service role must map to a different service.')
     if set(config['services']) != set(mappings.values()):
         fail('The Compose model must contain exactly the mapped application, database and optional Caddy services. Separate unrelated services or provide all --service role=name mappings.')
@@ -372,11 +375,11 @@ def inspect(inputs, execute=run, test=False, managed=None):
         actual[name] = container
     required = {'web', 'worker', 'db', 'backup'} | ({'caddy'} if inputs['ingress'] == 'caddy' else set())
     if 'manager' in mappings: required.add('manager')
-    if set(actual) != {mappings[role] for role in required}: fail('Expected one running container per web/worker/database/backup/optional-Caddy role and no running admin/recovery service.')
+    if set(actual) != {mappings[role] for role in required}: fail('Expected one running container per web, worker, database, backup and configured manager or Caddy role, with no running admin/recovery service.')
     web = actual[mappings['web']]
     image = web['Image']
     if managed and not managed.image_matches(image, managed.record['active']): fail('Reconciliation cannot select a different running release. Use explicit recovery or restore the controller-selected image.')
-    if any(actual[mappings[role]]['Image'] != image for role in required - {'web','db','caddy'}): fail('Web, worker and backup must run the same release before adoption.')
+    if any(actual[mappings[role]]['Image'] != image for role in required - {'web','db','caddy'}): fail('Web, worker, backup and any plugin manager must run the same release before adoption.')
     execute_docker = lambda args: execute(docker(inputs['context'], *args[1:]))
     database_container = actual[mappings['db']]
     selected_db = json.loads(execute_docker(['docker', 'image', 'inspect', db_reference]).stdout)[0]

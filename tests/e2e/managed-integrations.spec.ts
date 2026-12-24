@@ -1,5 +1,39 @@
 import { rideFit } from '../fixtures/igpsport';
 import { test, expect } from '@playwright/test';
+import { signIn } from './race-helpers';
+
+test('a slow activation poll finishes before another workspace read starts', async ({ page }) => {
+  await signIn(page, 'light');
+  let published = false;
+  let inFlight = 0;
+  let peak = 0;
+  await page.route('**/api/workspace?**', async (route) => {
+    const enabled = published;
+    if (enabled) peak = Math.max(peak, ++inFlight);
+    try {
+      const response = await route.fetch();
+      const envelope = await response.json();
+      const provider = envelope.plugins.find((plugin: { id: string }) => plugin.id === 'igpsport');
+      Object.assign(provider, { enabled, desiredEnabled: true, pending: !enabled });
+      Object.assign(provider.managed, {
+        activated: enabled,
+        phase: enabled ? 'idle' : 'queued',
+        managerAvailable: true,
+      });
+      // Simulate a successful response slower than the 1.5 second activation poll.
+      if (enabled) await new Promise((resolve) => setTimeout(resolve, 2100));
+      await route.fulfill({ response, json: envelope });
+    } finally {
+      if (enabled) inFlight--;
+    }
+  });
+  await page.goto('/plugins');
+  const row = page.locator('.plugin-row').filter({ hasText: 'iGPSPORT import' });
+  await expect(row).toContainText('Enabling');
+  published = true;
+  await expect(row).toContainText('Enabled', { timeout: 10000 });
+  expect(peak).toBe(1);
+});
 
 for (const theme of ['light', 'dark']) {
   test(`enables an integration without a connection and disables it in another tab in ${theme}`, async ({

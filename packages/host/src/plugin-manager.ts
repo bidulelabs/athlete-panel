@@ -1,7 +1,7 @@
 import { schemaSignature } from '../../../instance/registry.metadata';
 import { validateComposition } from '../../plugin-sdk/src';
 import { connection, type Transaction } from './db';
-import { grantSchemaAccess } from './database-access';
+import { grantBackupAccess, grantSchemaAccess } from './database-access';
 import { lockMigration, migratePlugin, verifyJournal } from './migrations';
 import { manifests, pluginStatus } from './plugins';
 import { checkSchema } from './schema';
@@ -31,12 +31,24 @@ export async function managerHeartbeat() {
 /** One durable step. A second manager or a restart can safely pick up the next step. */
 export async function advanceActivation(role: string, root = process.cwd(), only?: string) {
   if (isPublicDemo()) throw new Error('Plugin management is disabled in demo mode.');
-  const [request] = await connection()<
+  const requests = await connection()<
     Request[]
   >`select id, operation_id, target, phase from host.plugin_activation
     where release=${schemaSignature} and phase in ('queued','migrating','permissions')
-    and (${only ?? null}::text is null or id=${only ?? null}) order by requested_at,id limit 1`;
-  if (!request) return false;
+    and (${only ?? null}::text is null or id=${only ?? null}) order by requested_at,id`;
+  for (const request of requests) {
+    const result = await advanceRequest(request, role, root);
+    // A provider waiting for an in-flight call must not block unrelated work.
+    if (result !== 'draining') return result;
+  }
+  return false;
+}
+
+async function advanceRequest(
+  request: Request,
+  role: string,
+  root: string,
+): Promise<boolean | 'draining'> {
   const { id, operation_id: operation, phase, target } = request;
   let failure = 'failed-validation';
   try {
@@ -44,7 +56,7 @@ export async function advanceActivation(role: string, root = process.cwd(), only
       if (!target) {
         const [lease] =
           await tx`select pg_try_advisory_xact_lock(736147004,hashtext(${id})) as acquired`;
-        if (!lease?.acquired) return false;
+        if (!lease?.acquired) return 'draining' as const;
       }
       if (!(await available(tx))) return false;
       const [current] =
@@ -67,19 +79,22 @@ export async function advanceActivation(role: string, root = process.cwd(), only
         await tx`update host.plugin_activation set enabled=false,phase='idle' where id=${id}`;
       } else if (phase === 'queued') {
         await tx`update host.plugin_activation set phase='migrating' where id=${id}`;
-      } else if (phase === 'migrating') {
-        failure = 'failed-sql';
-        await verifyJournal(tx, root);
-        await migratePlugin(tx, root, id);
-        await tx`update host.plugin_activation set phase='permissions' where id=${id}`;
       } else {
-        failure = 'failed-permissions';
-        await verifyJournal(tx, root);
+        if (phase === 'permissions') failure = 'failed-permissions';
         const [runtime] =
           await tx`select 1 from pg_roles where rolname=${role} and rolname<>current_user and rolcanlogin
           and not (rolsuper or rolcreatedb or rolcreaterole or rolinherit or rolreplication or rolbypassrls)
+          and not exists(select 1 from pg_auth_members where member=pg_roles.oid)
           and has_table_privilege(oid,'host.plugin_activation','SELECT')`;
         if (!runtime) throw new Error('Runtime role unavailable.');
+        if (phase === 'migrating') failure = 'failed-sql';
+        await verifyJournal(tx, root);
+        if (phase === 'migrating') {
+          await migratePlugin(tx, root, id);
+          if (plugin.schema) await grantBackupAccess(tx, role, plugin.schema);
+          await tx`update host.plugin_activation set phase='permissions' where id=${id}`;
+          return true;
+        }
         if (plugin.schema) await grantSchemaAccess(tx, role, plugin.schema);
         await checkSchema(tx, id);
         await tx`update host.plugin_activation set enabled=true,activated=true,phase='idle' where id=${id}`;

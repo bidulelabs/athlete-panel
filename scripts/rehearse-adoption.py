@@ -31,7 +31,8 @@ def scenario(image, candidate, ingress, reports):
     port = helpers.free_port(); context = subprocess.check_output(['docker', 'context', 'show'], text=True).strip()
     test = {'port': port, 'platform': 'linux/amd64'}
     fixture = Hosted(stage / 'fixture-controller', test=test)
-    roles = {'web': 'dashboard', 'worker': 'jobs', 'manager': 'manager', 'db': 'postgres', 'backup': 'archives', 'admin': 'admin', 'recovery': 'recovery', 'caddy': 'gateway'}
+    roles = {'web': 'dashboard', 'worker': 'jobs', 'db': 'postgres', 'backup': 'archives', 'admin': 'admin', 'recovery': 'recovery', 'caddy': 'gateway'}
+    roles['manager'] = 'integrations' if ingress == 'external' else 'manager'
     serving = ['web', 'worker', 'manager']
     config_path = stage / 'manual.json'; env_path = stage / 'app.env'; backup = stage / 'backup'; backup.mkdir(mode=0o700)
     key = stage / 'backup-key'; key.write_text(base64.b64encode(secrets.token_bytes(32)).decode()); key.chmod(0o600)

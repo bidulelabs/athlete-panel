@@ -588,7 +588,8 @@ class Hosted:
         command_line = self.deployment(release)
         # Reuse the resolved model so older images and adopted topologies without
         # a manager keep their original service list.
-        if 'worker' in args and ('up' in args or 'stop' in args):
+        command = next((word for word in args if word in {'up', 'stop', 'ps', 'logs', 'run', 'exec'}), None)
+        if command in {'up', 'stop'} and 'worker' in args and 'manager' not in args:
             profile = self.record.get('profile')
             managed = ('manager' in profile['roles'] if profile else
                        'manager' in read_json(self.state / 'deployment.json')['services'])
@@ -597,7 +598,6 @@ class Hosted:
             roles = self.record['profile']['roles']; args = list(args)
             # Service selectors end at the selected service for run/exec; command
             # arguments after it are application data, never role names.
-            command = next((word for word in args if word in {'up', 'stop', 'ps', 'logs', 'run', 'exec'}), None)
             if command in {'run', 'exec'}:
                 for index, word in enumerate(args):
                     if word in roles: args[index] = roles[word]; break
@@ -1139,7 +1139,7 @@ def main():
             roles = {}
             for mapping in args.service:
                 role, separator, name = mapping.partition('=')
-                if not separator or role not in {*ROLES, 'caddy'} or role in roles: raise OperationError('Use each --service ROLE=NAME once for a documented role.')
+                if not separator or not name or role not in {*ROLES, 'caddy', 'manager'} or role in roles: raise OperationError('Use each --service ROLE=NAME once for a documented role.')
                 roles[role] = name
             inputs = {'project': args.project, 'directory': args.project_directory, 'context': args.context, 'ingress': args.ingress, 'files': args.compose_file, 'envFiles': args.env_file, 'roles': roles}
             if args.backup_mode: inputs['backupMode'] = args.backup_mode

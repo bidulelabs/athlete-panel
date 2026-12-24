@@ -78,6 +78,10 @@ export const manifestSchema = z
     'Managed activation requires an optional server plugin without a static workout validator.',
   )
   .refine(
+    (m) => m.activation !== 'managed' || !m.migrations.length || !!m.schema,
+    'Managed migrations require an owned schema for backup and runtime grants.',
+  )
+  .refine(
     (m) =>
       m.activation !== 'live' ||
       (!!m.client &&

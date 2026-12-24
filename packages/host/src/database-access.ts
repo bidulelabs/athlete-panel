@@ -76,6 +76,14 @@ export function useAdministrativeDatabase() {
   if (process.env.ADMIN_DATABASE_URL) process.env.DATABASE_URL = process.env.ADMIN_DATABASE_URL;
 }
 
+// Backups use the restricted runtime login. Publish read access in the same
+// transaction as new tables so pg_dump can always read a committed schema.
+export async function grantBackupAccess(tx: TransactionSql, role: string, schema: string) {
+  await tx`grant usage on schema ${tx(schema)} to ${tx(role)}`;
+  await tx`grant select on all tables in schema ${tx(schema)} to ${tx(role)}`;
+  await tx`grant select on all sequences in schema ${tx(schema)} to ${tx(role)}`;
+}
+
 /** The manager never creates a login or handles the runtime password. */
 export async function grantSchemaAccess(tx: TransactionSql, role: string, nspname: string) {
   await tx`revoke all on schema ${tx(nspname)} from ${tx(role)}`;

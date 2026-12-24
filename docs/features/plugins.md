@@ -20,7 +20,7 @@ The [Trainer recording upgrade](trainer-control.md#upgrading-trainer) includes A
 
 ### Managed server integrations
 
-[Issue #485](https://github.com/bidulelabs/athlete-panel/issues/485) and [proposed ADR 060](../decisions/060-managed-plugin-activation.md) extend activation to optional server plugins. Host API 1.12 accepts `activation: "managed"` with a server entry and no static workout validator. Keep imports side-effect free. The registry checks version pins, dependency order, cycles, routes and schema ownership across installed code. Ship only reviewed source and immutable SQL. A release may omit a plugin entirely.
+[Issue #485](https://github.com/bidulelabs/athlete-panel/issues/485) and [proposed ADR 060](../decisions/060-managed-plugin-activation.md) extend activation to optional server plugins. Host API 1.12 accepts `activation: "managed"` with a server entry and no static workout validator. Managed migrations must declare their owned schema for backup and runtime grants. Keep imports side-effect free. The registry checks version pins, dependency order, cycles, routes and schema ownership across installed code. Ship only reviewed source and immutable SQL. A release may omit a plugin entirely.
 
 On a new standard instance Garmin, Apple Health, COROS and iGPSPORT start **Available**. The welcome wizard can skip them all. **Enable** in setup, Activity sources or Plugins prepares storage. When **Enabled**, **Add** selects a source for the sidebar. Connections, inbound tokens, manual FIT import, pause, disconnect and export consent stay independent. **Disable** stops access, drains active work and preserves stored credentials, jobs, migration history and shared activities. **Re-enable** warns about previously authorized sync resuming. Paused jobs stay paused. Cross-tab changes refresh the workspace and invalidate disabled pages and contributions.
 
@@ -32,6 +32,8 @@ The owner-only `host.plugins` request accepts an ID, a boolean and an optional e
 | --- | --- | --- |
 | One release, different owner choices | Only active providers migrate. An unavailable source has no routes, slots or work. Repeated upgrades keep choices and checksums | [Database tests](../../tests/integration/managed-plugins.test.ts) |
 | Requests fail or overlap | SQL rolls back on error, permissions can be retried, in-flight work drains and old claims cannot dispatch | [Manager tests](../../tests/integration/managed-plugins.test.ts) |
+| Manager pauses after SQL, write grants fail or the owner withdraws | Restricted backups can read the tables while the integration remains inaccessible | [Backup checkpoints](../../tests/integration/managed-plugins.test.ts) |
+| Workspace reads take longer than the activation polling interval | The current read finishes before another poll starts and the final status appears | [Slow response](../../tests/e2e/managed-integrations.spec.ts) |
 | Owner enables a source then disables it in another tab | Both views update, pairing stays optional and the old bookmark closes | [Browser checks](../../tests/e2e/managed-integrations.spec.ts) |
 | Plugins arrive in arbitrary manifest order | Dependencies precede their consumers | [SDK tests](../../tests/unit/plugins.test.ts) |
 | Missing/disabled/incompatible dependency, cycle or duplicate route/ID | Composition rejected before enabled source evaluation | SDK tests |

@@ -17,6 +17,8 @@ Read the supplied planning context before drafting training changes. For past ra
 
 ## Race overview
 
+For “Does my recording have heart rate or pauses?”, use `pnpm agent race-recording <race-id>` with the exact ID from shared race history. Require recorded activities, `raceHistory.read` and `raceAnalysis.read`. Heart rate and cadence coverage require `raceSensors.read`. If `sensorsShared` is false, sensor availability is unknown. A gap does not prove a stop. Report the recording revision and units. This command returns coverage only. It cannot compare intervals or request a provider download. Offer the separate race matching workflow for a missing recording. Only the owner can enrich a saved Garmin recording or upload a file.
+
 For “What is left for Saturday?” or “What can I review from last weekend?”, get the exact race ID from the selected planning context or shared history. Use `pnpm agent race-overview <race-id>`. Read the permitted preparation, result and recording sections and the suggested actions. Resolve owner paths on the approved origin. Omitted sections are unknown. Never report them as missing. A recording alone does not establish an outcome. Keep watch duration separate from official elapsed time and use only a returned forecast difference.
 
 The overview grants no additional access and never supplies a proposal digest. Check `proposals`, then read fresh planning context for a briefing or pacing edit, `race-matches` for a recording link or `race-history` for a result. Use that read's digest. Keep targets, station verification and packing with the owner. The owner reviews the complete proposal and applies or rejects it in Agent workspace.

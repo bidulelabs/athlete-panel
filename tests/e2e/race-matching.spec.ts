@@ -2,15 +2,51 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { standaloneAgent } from '../support/agent-cli';
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import postgres from 'postgres';
 import { syntheticDay } from '../fixtures/historical';
+import { recordedFit } from '../fixtures/race-recording';
 import { syntheticGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { signIn, ownerCommand, uploadCourse } from './race-helpers';
 
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
 test.afterAll(() => sql.end());
+
+async function proposeUnlink(
+  agent: Awaited<ReturnType<typeof standaloneAgent>>,
+  id: string,
+  summary: string,
+) {
+  const matches = JSON.parse(await agent.success('race-matches'));
+  expect(matches.capabilities).toMatchObject({ propose: true, importRoutes: false });
+  expect(matches.races).toHaveLength(1);
+  const { expectedRaceRevision, expectedLinkRevision, matchDigest } = matches.races[0];
+  const { contextDigest } = matches;
+  await writeFile(
+    join(agent.home, 'links.json'),
+    JSON.stringify({
+      contextDigest,
+      summary,
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'raceLink.set',
+          operation: 'unlink',
+          raceId: id,
+          matchDigest,
+          expectedRaceRevision,
+          expectedLinkRevision,
+          expectedActivityRevision: null,
+          activityId: null,
+          route: 'none',
+        },
+      ],
+    }),
+  );
+  await agent.success('propose', '--check', '--file', 'links.json');
+  return JSON.parse(await agent.success('propose', '--file', 'links.json'));
+}
 
 for (const theme of ['light', 'dark']) {
   test(
@@ -72,6 +108,40 @@ for (const theme of ['light', 'dark']) {
     },
   );
 
+  test('review a FIT without GPS in ' + theme, async ({ page, baseURL }, info) => {
+    await signIn(page, theme);
+    const id = randomUUID(),
+      date = '2024-06-02';
+    await ownerCommand(page, baseURL!, {
+      action: 'event.create',
+      values: { id, date, title: 'Indoor race ' + id.slice(0, 6), kind: 'race' },
+    });
+    await page.goto('/races?race=' + id);
+    await page.getByRole('button', { name: 'Find matching activities' }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByRole('button', { name: 'Find recordings' }).click();
+    await modal.getByRole('radio', { name: 'GPX or FIT without a watch activity' }).check();
+    await modal.getByLabel('Recorded GPX or FIT file').setInputFiles({
+      name: 'watch.fit',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from(recordedFit(false).bytes),
+    });
+    await modal.getByRole('button', { name: 'Review changes (1)' }).click();
+    await expect(modal).toContainText('heart rate and cadence data');
+    await modal.getByRole('button', { name: 'Confirm changes' }).click();
+    const summary = page.locator('.match-summary');
+    await expect(summary).toContainText('6 timestamped samples');
+    await expect(summary).toContainText('heart rate, cadence');
+    await expect(summary).toContainText('Recorded pauses 90 s (1 stop)');
+    await expect(summary.getByRole('button', { name: 'View recorded route' })).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(1);
+    await summary.screenshot({
+      path: '.runtime/browser/race-fit-' + info.project.name + '-' + theme + '.png',
+    });
+  });
+
   test('match GPX and approve an agent unlink in ' + theme, async ({ page, baseURL }, info) => {
     await signIn(page, theme);
     const id = randomUUID(),
@@ -94,12 +164,14 @@ for (const theme of ['light', 'dark']) {
     await find.click();
     await expect(modal.getByRole('alert')).toBeVisible();
     await find.click();
-    await modal.getByRole('radio', { name: 'GPX without a watch activity' }).focus();
+    await modal.getByRole('radio', { name: 'GPX or FIT without a watch activity' }).focus();
     await page.keyboard.press('Space');
-    await modal.getByLabel('Recorded GPX file').setInputFiles({
+    await modal.getByLabel('Recorded GPX or FIT file').setInputFiles({
       name: 'synthetic.gpx',
       mimeType: 'application/gpx+xml',
-      buffer: Buffer.from(syntheticGpx({ km: 12, count: 125 })),
+      buffer: Buffer.from(
+        syntheticGpx({ km: 12, count: 125, seconds: 3600 }).replaceAll('2027-06-01', date),
+      ),
     });
     await expect
       .poll(() => modal.evaluate((e) => e.scrollWidth - e.clientWidth))
@@ -110,7 +182,16 @@ for (const theme of ['light', 'dark']) {
     });
     await modal.getByRole('button', { name: 'Confirm changes' }).click();
     await expect(modal).toHaveCount(0);
+    await page.route(
+      '**/api/plugins/race-analysis/race-recording',
+      (route) => route.fulfill({ status: 503, json: { message: 'Try again' } }),
+      { times: 1 },
+    );
     await page.reload();
+    await page.locator('.match-summary').getByRole('button', { name: 'Retry' }).click();
+    await expect(page.locator('.match-summary')).toContainText(
+      '125 timestamped samples · GPS, elevation',
+    );
     await page.getByRole('button', { name: 'View recorded route' }).click();
     await expect(page.getByRole('button', { name: 'Hide recorded route' })).toBeVisible();
     await page.goto('/races?race=' + id + '&tab=overview&route=1');
@@ -120,8 +201,70 @@ for (const theme of ['light', 'dark']) {
       .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(1);
 
+    await approveUnlink(page, baseURL!, info, { id, title, date }, 'gpx');
+  });
+
+  test(
+    'review a paired FIT before retaining or detaching it in ' + theme,
+    async ({ page, baseURL }, info) => {
+      await signIn(page, theme);
+      const id = randomUUID(),
+        title = 'Paired FIT ' + id.slice(0, 8);
+      const day = (theme === 'light' ? 1 : 2) + (info.project.name === 'mobile' ? 2 : 0);
+      const date = '2024-06-0' + day;
+      await ownerCommand(page, baseURL!, {
+        action: 'event.create',
+        values: { id, date, title, kind: 'race' },
+      });
+      const run = {
+        ...syntheticDay(date, day).activities[0]!,
+        id: randomUUID(),
+        externalId: randomUUID(),
+        distanceMeters: 16000,
+      };
+      await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${run.id},1,${sql.json(run)})`;
+      await page.goto('/races?race=' + id);
+      const modal = page.getByRole('dialog');
+      const review = modal.getByRole('button', { name: 'Review changes (1)' });
+      async function selectRun() {
+        await page.getByRole('button', { name: 'Find matching activities' }).click();
+        await modal.getByRole('button', { name: 'Find recordings' }).click();
+        await modal.getByRole('radio', { name: /16(?:\.0+)?\s*km/ }).check();
+      }
+      await selectRun();
+      await modal.getByRole('combobox', { name: /Recorded route/ }).selectOption('manual');
+      await modal.getByLabel('Recorded GPX or FIT file').setInputFiles({
+        name: 'stationary.fit',
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from(recordedFit('stationary', date, { pause: false }).bytes),
+      });
+      await review.click();
+      await modal.getByRole('button', { name: 'Confirm changes' }).click();
+      await expect(page.locator('.match-summary')).toContainText('6 timestamped samples');
+      await expect(page.locator('.match-summary')).not.toContainText('Recorded pauses');
+      await expect(page.getByRole('button', { name: 'View recorded route' })).toHaveCount(0);
+      await selectRun();
+      await review.click();
+      await expect(modal).toContainText('Keep FIT measurements without a route');
+      await modal.getByRole('button', { name: 'Change selection' }).click();
+      await modal.getByRole('radio', { name: /Unlink recording/ }).check();
+      await review.click();
+      await expect(modal).toContainText('Detach previous FIT measurements');
+      await modal.getByRole('button', { name: 'Cancel' }).click();
+      await approveUnlink(page, baseURL!, info, { id, title, date }, 'fit');
+    },
+  );
+
+  async function approveUnlink(
+    page: Page,
+    baseURL: string,
+    info: TestInfo,
+    { id, title, date }: { id: string; title: string; date: string },
+    format: 'gpx' | 'fit',
+  ) {
+    const modal = page.getByRole('dialog');
     await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-    const agent = await standaloneAgent(baseURL!);
+    const agent = await standaloneAgent(baseURL);
     const pairing = agent.invoke(
       'connect',
       '--no-open',
@@ -135,6 +278,9 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('radio', { name: /^Analyse/ }).check();
       await page.getByText('Customize permissions', { exact: true }).click();
       await page.getByText('Shared data', { exact: true }).click();
+      await page.getByRole('checkbox', { name: 'Read race history', exact: true }).check();
+      await page.getByLabel('First race date').fill(date);
+      await page.getByRole('checkbox', { name: /Read recording coverage/ }).check();
       const access = page.getByRole('group', { name: 'Match past races' });
       await access.getByRole('checkbox', { name: title }).check();
       await access.getByRole('checkbox', { name: /Allow link/ }).check();
@@ -146,35 +292,16 @@ for (const theme of ['light', 'dark']) {
       connected = true;
       expect(pairing.output()).toContain('race-matches');
       await expect(page.locator('.permission-receipt')).toContainText(title);
-      const matches = JSON.parse(await agent.success('race-matches'));
-      expect(matches.capabilities).toMatchObject({ propose: true, importRoutes: false });
-      expect(matches.races).toHaveLength(1);
-      const { expectedRaceRevision, expectedLinkRevision, matchDigest } = matches.races[0];
-      const { contextDigest } = matches;
-      const summary = 'Unlink GPX for ' + title;
-      await writeFile(
-        join(agent.home, 'links.json'),
-        JSON.stringify({
-          contextDigest,
-          summary,
-          idempotencyKey: randomUUID(),
-          commands: [
-            {
-              action: 'raceLink.set',
-              operation: 'unlink',
-              raceId: id,
-              matchDigest,
-              expectedRaceRevision,
-              expectedLinkRevision,
-              expectedActivityRevision: null,
-              activityId: null,
-              route: 'none',
-            },
-          ],
-        }),
+      await expect(page.locator('.permission-receipt')).toContainText(
+        'Heart rate and cadence coverage excluded',
       );
-      await agent.success('propose', '--check', '--file', 'links.json');
-      const proposal = JSON.parse(await agent.success('propose', '--file', 'links.json'));
+      const coverage = JSON.parse(await agent.success('race-recording', id));
+      expect(coverage).toMatchObject({
+        sensorsShared: false,
+        coverage: { timestampedSamples: format === 'fit' ? 6 : 125, format },
+      });
+      const summary = 'Unlink ' + format.toUpperCase() + ' for ' + title;
+      const proposal = await proposeUnlink(agent, id, summary);
       await page.goto('/agent');
       await page
         .locator('.proposal-row')
@@ -182,13 +309,17 @@ for (const theme of ['light', 'dark']) {
         .getByRole('button', { name: /^Review / })
         .click();
       const changes = modal.getByRole('region', { name: 'Race recording changes' });
-      await expect(changes).toContainText('Uploaded GPX');
+      if (format === 'fit') {
+        await expect(changes).toContainText('FIT measurements without a route');
+        await expect(changes).toContainText('Detach previous FIT measurements');
+      } else await expect(changes).toContainText('Uploaded recording');
       await expect(changes).toContainText('Unlinked');
       await expect
         .poll(() => modal.evaluate((e) => e.scrollWidth - e.clientWidth))
         .toBeLessThanOrEqual(1);
       await page.screenshot({
-        path: '.runtime/browser/race-agent-' + info.project.name + '-' + theme + '.png',
+        path:
+          '.runtime/browser/race-agent-' + format + '-' + info.project.name + '-' + theme + '.png',
       });
       const apply = modal.getByRole('button', { name: 'Apply change' });
       await expect(apply).toBeDisabled();
@@ -203,12 +334,14 @@ for (const theme of ['light', 'dark']) {
       });
       await page.goto('/races?race=' + id);
       await page.getByRole('tab', { name: 'Course', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Replace GPX', exact: true })).toBeVisible();
+      if (format === 'gpx')
+        await expect(page.getByRole('button', { name: 'Replace GPX', exact: true })).toBeVisible();
+      await expect(page.locator('.match-summary')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'View recorded route' })).toHaveCount(0);
     } finally {
       if (connected) await agent.success('disconnect');
       else pairing.child.kill();
       await agent.dispose();
     }
-  });
+  }
 }

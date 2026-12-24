@@ -1,4 +1,4 @@
-# ADR 060 — Per-instance activation of bundled server integrations
+# ADR 061 — Per-instance activation of bundled server integrations
 
 ## Record
 

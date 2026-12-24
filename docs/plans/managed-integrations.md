@@ -2,7 +2,7 @@
 
 ## Scope
 
-[Issue #485](https://github.com/bidulelabs/athlete-panel/issues/485) covers activation of reviewed server integrations in the standard image. The [plugin specification](../features/plugins.md#managed-server-integrations) defines owner behavior. [Proposed ADR 060](../decisions/060-managed-plugin-activation.md) describes the release and privilege boundaries. The [operator guide](../development.md#managed-integrations) covers migration, manual operation and rollback.
+[Issue #485](https://github.com/bidulelabs/athlete-panel/issues/485) covers activation of reviewed server integrations in the standard image. The [plugin specification](../features/plugins.md#managed-server-integrations) defines owner behavior. [Proposed ADR 061](../decisions/061-managed-plugin-activation.md) describes the release and privilege boundaries. The [operator guide](../development.md#managed-integrations) covers migration, manual operation and rollback.
 
 ## Implementation
 
@@ -38,3 +38,5 @@ The [PR review](https://github.com/bidulelabs/athlete-panel/pull/492) identified
 - The production build, `pnpm check` (2,557 unit tests) and all 1,048 database integration tests passed.
 - All 26 targeted Chromium checks passed locally on desktop and phone, including the slow response, cross-tab updates, onboarding and calendar logging. CI traces revealed that the test also delayed and counted a parallel five-week offline calendar read. The regression test now measures only the three-week workspace polls.
 - Both adoption models rendered locally with Docker Compose. The external ingress fixture uses a custom manager name. The Python suite passed 152 tests with two Linux-only skips on macOS.
+
+After integrating [race recording measurements](https://github.com/bidulelabs/athlete-panel/pull/490), the production build and `pnpm check` passed again, with 2,567 unit tests. All 1,058 database tests passed, including a stale enrichment request after Garmin was disabled and reuse of a saved route. All 22 desktop and phone browser checks for managed integrations and race matching passed in both themes with retries disabled.

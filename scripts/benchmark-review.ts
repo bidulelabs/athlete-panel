@@ -1,3 +1,4 @@
+import { seedProviders } from '../tests/support/providers';
 /** Synthetic service-level benchmark, including complete paginated exports and a populated annual plan. */
 import postgres from 'postgres';
 import { cpus, totalmem, platform, release, arch } from 'node:os';
@@ -114,6 +115,7 @@ try {
       },
     });
   await migrate();
+  await seedProviders('garmin');
   const dataset = await connection().begin((tx) => seedHistoricalDataset(tx, requested));
   const fixture = await connection().begin(seedAnnualReview);
   await connection()`analyze activity_records.records`;

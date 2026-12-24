@@ -11,7 +11,7 @@ import {
   type TrackAnalysis,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
-import { isDeployedPluginEnabled } from '../../packages/host/src/plugins';
+import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
@@ -127,6 +127,7 @@ async function candidatesForRace(
   track: TrackAnalysis | null,
   start: string | null,
   shareTraining: boolean,
+  garminEnabled: boolean,
 ) {
   const zone = state.profile?.timezone ?? 'UTC';
   const candidates: MatchCandidate[] = [];
@@ -176,9 +177,10 @@ async function candidatesForRace(
       conflict,
       saved ? await nearby(tx, activity, track) : undefined,
     );
-    // Garmin and iGPSPORT record the track locally; the saved GPX is the only proof.
-    if ((activity.provider === 'garmin' || activity.provider === 'igpsport') && saved)
-      candidate.routeAvailable = true;
+    // A saved GPX stays usable after disable. A provider hint alone requires a live download.
+    if (activity.provider === 'garmin')
+      candidate.routeAvailable = saved || (garminEnabled && candidate.routeAvailable);
+    if (activity.provider === 'igpsport' && saved) candidate.routeAvailable = true;
     candidates.push(candidate);
   }
   candidates.sort(
@@ -206,7 +208,6 @@ async function enrichmentOptions(
   raceIds: string[],
 ) {
   const eligible = new Set<string>();
-  if (!isDeployedPluginEnabled('garmin')) return eligible;
   const linked = links.flatMap(({ eventId, activityId, route }) =>
     raceIds.includes(eventId) && activityId && route?.source === 'garmin'
       ? [{ eventId, activityId, assetId: route.assetId }]
@@ -267,7 +268,9 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       .filter((activity) => dates.has(activity.localDate) && isRunningOrHiking(activity))
       .map((activity) => activity.id),
   );
-  const enrichable = history ? null : await enrichmentOptions(tx, state.raceLinks, raceIds);
+  const garminEnabled = await readRuntimePluginEnabled('garmin', tx);
+  const enrichable =
+    !history && garminEnabled ? await enrichmentOptions(tx, state.raceLinks, raceIds) : null;
   const rows: MatchRow[] = [];
   for (const race of races) {
     const link = state.raceLinks.find((l) => l.eventId === race.id);
@@ -285,6 +288,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       track,
       plan?.startTime ?? null,
       !history || history.categories.includes('training'),
+      garminEnabled,
     );
     const active = candidates.find((c) => c.id === current);
     // Never share an out-of-window or removed recording's stored ID or facts.

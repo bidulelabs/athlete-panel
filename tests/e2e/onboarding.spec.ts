@@ -27,7 +27,7 @@ test.afterAll(async () => {
   await sql.end();
 });
 async function clearActivitySources() {
-  await sql`delete from host.settings where key in ('garmin','garminToken','activitySources')`;
+  await sql`delete from host.settings where key in ('garmin','garminToken','activitySources','activityFileImports')`;
   await sql`delete from host.jobs where plugin_id='garmin'`;
   await sql`update apple_health.connection
     set token_hash=null,tested_at=null,last_upload_at=null,last_error=null where singleton`;
@@ -40,6 +40,17 @@ async function login(page: Page) {
 }
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Welcome to Athlete Panel' });
 
+async function startSetup(page: Page, name: string, resume = false) {
+  await page
+    .getByRole('button', { name: (resume ? 'Continue ' : 'Set up ') + name, exact: true })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'Set up ' + name, exact: true });
+  await setup.getByRole('button', { name: 'Continue', exact: true }).click();
+  const form = page.getByRole('dialog', { name: name + ' setup', exact: true });
+  await expect(form).toBeVisible();
+  return form;
+}
+
 async function expectSourceShortcuts(page: Page, chosen: string[]) {
   await expect(dialog(page)).toBeHidden();
   await navigate(page, 'Settings');
@@ -51,7 +62,7 @@ async function expectSourceShortcuts(page: Page, chosen: string[]) {
     await expect(page.getByRole('button', { name: `Manage ${source}`, exact: true })).toHaveCount(
       selected ? 1 : 0,
     );
-    await expect(page.getByRole('button', { name: `Add ${source}`, exact: true })).toHaveCount(
+    await expect(page.getByRole('button', { name: `Set up ${source}`, exact: true })).toHaveCount(
       selected ? 0 : 1,
     );
   }
@@ -113,7 +124,7 @@ test('welcome setup keeps its steps, fields and buttons without the extra senten
   for (const sentence of droppedSentences) await expect(welcome).not.toContainText(sentence);
   await welcome.getByRole('button', { name: 'Save and continue' }).click();
   await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
-  await expect(welcome.getByRole('button', { name: 'Add Garmin', exact: true })).toBeVisible();
+  await expect(welcome.getByRole('button', { name: 'Set up Garmin', exact: true })).toBeVisible();
   for (const sentence of droppedSentences) await expect(welcome).not.toContainText(sentence);
   await welcome.getByRole('button', { name: 'Skip for now' }).click();
   await expect(welcome.getByRole('heading', { name: /Step 3 of 3/ })).toBeVisible();
@@ -151,9 +162,9 @@ test('new owner saves, reloads, skips activity sources and opens the calendar in
   await welcome.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(welcome.getByLabel('Timezone', { exact: true })).toHaveValue('America/New_York');
   await welcome.getByRole('button', { name: 'Save and continue' }).click();
-  await expect(welcome.getByRole('button', { name: 'Add Garmin', exact: true })).toBeVisible();
+  await expect(welcome.getByRole('button', { name: 'Set up Garmin', exact: true })).toBeVisible();
   await expect(
-    welcome.getByRole('button', { name: 'Add Apple Health', exact: true }),
+    welcome.getByRole('button', { name: 'Set up Apple Health', exact: true }),
   ).toBeVisible();
   await welcome.getByRole('button', { name: 'Skip for now' }).click();
   await expect(welcome.getByText('America/New_York', { exact: true })).toBeVisible();
@@ -175,8 +186,11 @@ test('close defers, Settings resumes, and stored key does not require waiting fo
   await login(page);
   const welcome = dialog(page);
   await welcome.getByRole('button', { name: 'Save and continue' }).click();
-  await welcome.getByRole('button', { name: 'Add Garmin', exact: true }).click();
-  await welcome.getByLabel('Garmin Personal API key').fill('synthetic-discard-me');
+  const firstForm = await startSetup(page, 'Garmin');
+  await firstForm.getByLabel('Garmin Personal API key').fill('synthetic-discard-me');
+  await page.keyboard.press('Escape');
+  await expect(firstForm).not.toBeVisible();
+  await expect(welcome).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(welcome).not.toBeVisible();
   await expect
@@ -189,15 +203,17 @@ test('close defers, Settings resumes, and stored key does not require waiting fo
   await expect(welcome).not.toBeVisible();
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Finish setup', exact: true }).click();
-  await expect(welcome.getByLabel('Garmin Personal API key')).toHaveValue('');
-  await welcome.getByLabel('Garmin Personal API key').fill('synthetic-onboarding-browser-key');
-  const expiry = welcome.getByLabel('Key expiry date (optional)');
+  const form = await startSetup(page, 'Garmin', true);
+  await expect(form.getByLabel('Garmin Personal API key')).toHaveValue('');
+  await form.getByLabel('Garmin Personal API key').fill('synthetic-onboarding-browser-key');
+  const expiry = form.getByLabel('Key expiry date (optional)');
   await expect(expiry).toHaveValue('');
   await expiry.fill('2027-05-15');
-  await welcome.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
-  await expect(welcome.getByLabel('Garmin Personal API key')).toHaveCount(0);
-  await expect(welcome.getByText(/Your key is saved/)).toBeVisible();
-  await welcome.screenshot({ path: `.runtime/browser/onboarding-garmin-${info.project.name}.png` });
+  await form.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
+  await expect(form.getByLabel('Garmin Personal API key')).toHaveCount(0);
+  await expect(form.getByText(/Your key is saved/)).toBeVisible();
+  await form.screenshot({ path: `.runtime/browser/onboarding-garmin-${info.project.name}.png` });
+  await form.getByRole('button', { name: 'Done' }).click();
   await welcome.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(welcome.getByRole('heading', { name: /Ready to start/ })).toBeVisible();
   await welcome.getByRole('button', { name: 'Open my calendar' }).click();
@@ -447,9 +463,9 @@ test('disabled Garmin onboarding can be skipped without mounting provider contro
   const welcome = dialog(page);
   await welcome.getByRole('button', { name: 'Save and continue', exact: true }).click();
   await expect(
-    welcome.getByRole('button', { name: 'Add Apple Health', exact: true }),
+    welcome.getByRole('button', { name: 'Set up Apple Health', exact: true }),
   ).toBeVisible();
-  await expect(welcome.getByRole('button', { name: 'Add Garmin', exact: true })).toHaveCount(0);
+  await expect(welcome.getByRole('button', { name: 'Set up Garmin', exact: true })).toHaveCount(0);
   await expect(welcome.getByLabel('Garmin Personal API key', { exact: true })).toHaveCount(0);
   await welcome.getByRole('button', { name: 'Skip for now', exact: true }).click();
   await expect(welcome.getByRole('heading', { name: /Ready to start/ })).toBeVisible();
@@ -469,10 +485,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(welcome.getByRole('heading', { name: /Activity sources/ })).toBeVisible();
     if (!withGarmin && info.project.name === 'mobile')
       await page.setViewportSize({ width: 320, height: 620 });
-    const addGarmin = welcome.getByRole('button', { name: 'Add Garmin', exact: true });
-    const addApple = welcome.getByRole('button', { name: 'Add Apple Health', exact: true });
+
     const [garminAction, appleAction] = await welcome
-      .getByRole('button', { name: /^(Add Garmin|Add Apple Health)$/ })
+      .getByRole('button', { name: /^(Set up Garmin|Set up Apple Health)$/ })
       .evaluateAll((buttons) =>
         buttons.map((button) => {
           const { x, width } = button.getBoundingClientRect();
@@ -488,21 +503,22 @@ for (const theme of ['light', 'dark'] as const) {
       path: `.runtime/browser/onboarding-activity-sources-${info.project.name}-${theme}.png`,
     });
     if (withGarmin) {
-      await addGarmin.click();
-      await welcome.getByLabel('Garmin Personal API key').fill('synthetic-both-sources-key');
-      await welcome.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
-      await expect(welcome.getByText(/Your key is saved/)).toBeVisible();
+      const garmin = await startSetup(page, 'Garmin');
+      await garmin.getByLabel('Garmin Personal API key').fill('synthetic-both-sources-key');
+      await garmin.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
+      await expect(garmin.getByText(/Your key is saved/)).toBeVisible();
+      await garmin.getByRole('button', { name: 'Done' }).click();
     }
-    await addApple.click();
-    await expect(welcome.getByRole('heading', { name: 'Apple Health setup' })).toBeFocused();
-    const continueButton = welcome.getByRole('button', { name: 'Continue', exact: true });
-    await expect(continueButton).toBeInViewport({ ratio: 1 });
-    const appleSetup = welcome.getByRole('button', { name: 'Create upload token', exact: true });
+    const form = await startSetup(page, 'Apple Health');
+    await expect(form.getByRole('group', { name: 'Apple Health setup' })).toBeFocused();
+    const done = form.getByRole('button', { name: 'Done', exact: true });
+    await expect(done).toBeInViewport({ ratio: 1 });
+    const appleSetup = form.getByRole('button', { name: 'Create upload token', exact: true });
     await appleSetup.click();
-    const uploadToken = welcome.getByRole('textbox', { name: 'Upload token', exact: true });
+    const uploadToken = form.getByRole('textbox', { name: 'Upload token', exact: true });
     await expect(uploadToken).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
-    await expect(welcome.getByRole('button', { name: 'Copy token', exact: true })).toBeFocused();
-    const [tokenField, copyToken] = await welcome
+    await expect(form.getByRole('button', { name: 'Copy token', exact: true })).toBeFocused();
+    const [tokenField, copyToken] = await form
       .locator('.apple-copy')
       .filter({ has: page.getByRole('textbox', { name: 'Upload token', exact: true }) })
       .locator('input, button')
@@ -514,7 +530,7 @@ for (const theme of ['light', 'dark'] as const) {
       );
     expect(tokenField).toBeDefined();
     expect(copyToken).toEqual(tokenField);
-    await expect(continueButton).toBeInViewport({ ratio: 1 });
+    await expect(done).toBeInViewport({ ratio: 1 });
     expect(
       (
         await page.request.post('/api/apple-health/workouts', {
@@ -524,8 +540,11 @@ for (const theme of ['light', 'dark'] as const) {
       ).status(),
     ).toBe(204);
     await expect(
-      welcome.getByText('Connection tested. Waiting for workouts.', { exact: true }),
+      form.getByText('Connection tested. Waiting for workouts.', { exact: true }),
     ).toBeVisible({ timeout: 15_000 });
+    await done.click();
+    const continueButton = welcome.getByRole('button', { name: 'Continue', exact: true });
+    await expect(continueButton).toBeInViewport({ ratio: 1 });
     await continueButton.click();
     await expect(welcome.getByRole('heading', { name: /Ready to start/ })).toBeVisible();
     await expect(
@@ -564,7 +583,8 @@ test('an existing Garmin owner adds Apple Health from Settings and keeps the imp
   await page.goto('/settings');
   await page.getByRole('link', { name: /^Activity sources/ }).click();
   await expect(page.getByRole('button', { name: 'Manage Garmin', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Add Apple Health', exact: true }).click();
+  const form = await startSetup(page, 'Apple Health');
+  await form.getByRole('button', { name: 'Open Apple Health' }).click();
   await expect(page.getByRole('heading', { name: 'Apple Health', exact: true })).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Create upload token', exact: true }),
@@ -577,18 +597,61 @@ test('an existing Garmin owner adds Apple Health from Settings and keeps the imp
     ['Garmin', '/garmin'],
     ['Apple Health', '/apple-health'],
   ]) {
-    await page.getByRole('button', { name: `Manage ${name}`, exact: true }).click();
+    if (name === 'Garmin')
+      await page.getByRole('button', { name: 'Manage Garmin', exact: true }).click();
+    else await startSetup(page, name, true);
+    await page.getByRole('button', { name: 'Open ' + name, exact: true }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(path);
     await page.reload();
     await expect(page.locator('.workspace-pages')).toHaveCount(0);
     await back.click();
-    await expect(page.getByRole('tab', { name: 'Activity sources' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    if (await page.locator('.mobile-bar').isVisible())
+      await expect(page.getByRole('heading', { name: 'Activity sources', level: 1 })).toBeVisible();
+    else
+      await expect(page.getByRole('tab', { name: 'Activity sources' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
   }
-  await expectSourceShortcuts(page, ['Garmin import', 'Apple Health']);
+  await expect(page.getByRole('button', { name: 'Manage Garmin' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue Apple Health' })).toBeVisible();
   expect(await sql`select id,status,progress from host.jobs where plugin_id='garmin'`).toEqual(
     jobs,
   );
+});
+
+test('the same connection can be managed from onboarding and Settings without disabling the source', async ({
+  page,
+}) => {
+  await login(page);
+  const welcome = dialog(page);
+  await welcome.getByRole('button', { name: 'Save and continue' }).click();
+  const form = await startSetup(page, 'Garmin');
+  await form.getByLabel('Garmin Personal API key').fill('synthetic-manage-browser-key');
+  await form.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
+  await expect(form.getByText(/Your key is saved/)).toBeVisible();
+  await form.getByRole('button', { name: 'Done' }).click();
+  const manage = page.getByRole('button', { name: 'Manage Garmin', exact: true });
+  await expect(manage).toBeFocused();
+  await manage.press('Enter');
+  const controls = page.getByRole('dialog', { name: 'Garmin', exact: true });
+  await controls.getByRole('button', { name: /Pause imports/ }).click();
+  await expect(controls.getByText('Imports paused')).toBeVisible();
+  await controls.getByRole('button', { name: 'Done' }).click();
+  await welcome.getByRole('button', { name: 'Continue', exact: true }).click();
+  await welcome.getByRole('button', { name: 'Open my calendar' }).click();
+  await expect(welcome).toBeHidden();
+  await page.goto('/settings?tab=activity-sources');
+  await expect(page.locator('[data-source="garmin"]')).toContainText('Imports paused');
+  await manage.click();
+  await controls.getByRole('button', { name: /Resume imports/ }).click();
+  await expect(controls.getByText('Key saved')).toBeVisible();
+  const confirm = page.getByRole('alertdialog');
+  await controls.getByRole('button', { name: 'Disable Garmin', exact: true }).click();
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await controls.getByRole('button', { name: /Disconnect account/ }).click();
+  await confirm.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await expect(controls.getByText('Setup incomplete')).toBeVisible();
+  await controls.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: 'Continue Garmin', exact: true })).toBeFocused();
 });

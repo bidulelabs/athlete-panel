@@ -354,8 +354,13 @@ describe('Public demo UI restrictions for athlete and garmin', () => {
 
     const sourcesDemo = renderInUi(createElement(ActivitySourceOptions));
     expect(sourcesDemo).toContain('Adding or configuring activity sources is disabled');
-    expect(sourcesDemo).toMatch(/<button[^>]*\bdisabled=""[^>]*>Add Garmin<\/button>/);
-    expect(sourcesDemo).toMatch(/<button[^>]*\bdisabled=""[^>]*>Add Apple Health<\/button>/);
+    for (const name of ['Garmin', 'Apple Health']) {
+      const tag = sourcesDemo.match(
+        new RegExp(`<button[^>]*aria-label="Set up ${name}"[^>]*>`),
+      )?.[0];
+      expect(tag).toBeDefined();
+      expect(tag).toContain('disabled=""');
+    }
 
     workspaceMock.publicDemo = false;
     workspaceMock.envelope = makeEnvelope({
@@ -371,8 +376,13 @@ describe('Public demo UI restrictions for athlete and garmin', () => {
     expect(renderInUi(createElement(SettingsDirectory))).toContain('Start setup');
     const sourcesPrivate = renderInUi(createElement(ActivitySourceOptions));
     expect(sourcesPrivate).not.toContain('Adding or configuring activity sources is disabled');
-    expect(sourcesPrivate).toMatch(/<button(?![^>]*\bdisabled="")[^>]*>Add Garmin<\/button>/);
-    expect(sourcesPrivate).toMatch(/<button(?![^>]*\bdisabled="")[^>]*>Add Apple Health<\/button>/);
+    for (const name of ['Garmin', 'Apple Health']) {
+      const tag = sourcesPrivate.match(
+        new RegExp(`<button[^>]*aria-label="Set up ${name}"[^>]*>`),
+      )?.[0];
+      expect(tag).toBeDefined();
+      expect(tag).not.toContain('disabled=""');
+    }
   });
 
   it('suppresses false worker warnings and disables mutations on GarminPage in publicDemo mode', () => {

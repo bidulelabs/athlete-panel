@@ -1,7 +1,7 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { AppError } from './errors';
 
-const globals = globalThis as unknown as { athletePanelSql?: Sql };
+const globals = globalThis as unknown as { athletePanelSql?: Sql; pluginLeases?: Sql };
 export function isIsolatedTestInstance(): boolean {
   const database = process.env.DATABASE_URL;
   if (process.env.ATHLETE_PANEL_E2E !== 'true' || !database || !URL.canParse(database))
@@ -55,7 +55,21 @@ export async function transaction<T>(
   })) as T;
 }
 
+// A lease may wrap a handler which itself needs a connection for domain transactions.
+// Keep the pools separate so a burst of uploads cannot starve the inner transactions.
+export function pluginLeases() {
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
+  return (globals.pluginLeases ??= postgres(process.env.DATABASE_URL, {
+    max: 4,
+    idle_timeout: 20,
+    connect_timeout: 10,
+  }));
+}
 export async function closeDatabase() {
+  if (globals.pluginLeases) {
+    await globals.pluginLeases.end();
+    delete globals.pluginLeases;
+  }
   if (globals.athletePanelSql) {
     await globals.athletePanelSql.end();
     delete globals.athletePanelSql;

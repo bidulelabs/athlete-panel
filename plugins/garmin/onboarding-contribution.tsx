@@ -1,5 +1,11 @@
 'use client';
-import { Button, type OnboardingConnectionProps, type PluginPageProps } from '@athlete-panel/ui';
+import { notifyKeyChange } from './key-expiry-client';
+import {
+  ConnectionActions,
+  Button,
+  type OnboardingConnectionProps,
+  type PluginPageProps,
+} from '@athlete-panel/ui';
 import { GarminKeyForm, GarminConnectionStatus } from './connection-client';
 import { connectionMessage } from './connection-status';
 export function OnboardingConnection({
@@ -18,6 +24,20 @@ export function OnboardingConnection({
     onRefresh: refreshStatus,
     onError: setError,
   } = onboarding;
+  if (variant === 'manage')
+    return (
+      <ConnectionActions
+        controls={onboarding}
+        pause={{
+          paused: connection.paused,
+          change: (paused) => request('garmin', 'pause', { paused }),
+        }}
+        disconnect={async () => {
+          await request('garmin', 'disconnect');
+          notifyKeyChange();
+        }}
+      />
+    );
   if (variant === 'summary') return <>{connectionMessage(connection, workerAvailable)}</>;
   return (
     <>

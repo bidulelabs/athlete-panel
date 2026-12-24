@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -32,11 +33,12 @@ beforeAll(async () => {
   process.env.DATABASE_URL = url;
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  await seedProviders('garmin', 'apple-health');
 });
 beforeEach(async () => {
   const sql = connection();
   await sql`truncate host.owner, host.sessions, agent_bridge.planning_reads,host.grants, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, host.login_attempts, host.changes, host.idempotency, host.jobs, athlete.records, training.records, activity_records.records, garmin.coverage`;
-  await sql`delete from host.settings where key in ('onboarding','activitySources','garmin','garminToken','coros','maintenance')`;
+  await sql`delete from host.settings where key in ('onboarding','activitySources','activityFileImports','garmin','garminToken','coros','maintenance')`;
   await sql`update apple_health.connection set token_hash=null,tested_at=null,last_upload_at=null`;
 });
 afterAll(closeDatabase);
@@ -105,11 +107,36 @@ it('saves provider choices independently and keeps saved connections visible aft
   ]);
   expect((await workspace()).activitySources).toMatchObject({
     selected: ['garmin', 'apple-health'],
+    connected: ['garmin'],
     appleHealth: { connected: false, testedAt: null, lastUploadAt: null },
   });
   expect(await getConfiguration()).toEqual(beforeConfig);
   expect((await status(false)).currentJob).toEqual(beforeJob);
   expect((await readOnboarding()).status).toBe('existing-owner');
+});
+
+it('keeps file import separate from account access and ignores disabled providers', async () => {
+  const choose = athlete.operations['choose-activity-source'];
+  const owner = { actor: 'owner' } as const;
+  await expect(choose({ source: 'garmin', fileImport: true }, owner)).rejects.toThrow();
+  await expect(
+    choose({ source: 'igpsport', fileImport: true }, { actor: 'agent' }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  await seedProviders('igpsport', 'coros');
+  for (const source of ['igpsport', 'coros']) {
+    await choose({ source, fileImport: true }, owner);
+    await choose({ source, fileImport: true }, owner);
+  }
+  const workspace = () => readWorkspaceResponse({ from: '2026-11-23', to: '2026-11-29' });
+  expect((await workspace()).activitySources).toMatchObject({
+    selected: ['coros', 'igpsport'],
+    connected: [],
+    fileImports: ['igpsport', 'coros'],
+  });
+  await connection()`update host.plugin_activation set enabled=false,target=false where id in ('coros','igpsport')`;
+  const off = await workspace();
+  expect(off.activitySources?.fileImports).toBeUndefined();
+  expect(off.activitySources?.selected).toEqual([]);
 });
 
 it('recognizes a saved Apple Health token without including the token in workspace status', async () => {

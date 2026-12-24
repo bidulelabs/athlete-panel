@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyRaceNutrition, type CommandInput } from '@athlete-panel/contracts';
@@ -55,6 +56,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = url;
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  await seedProviders('garmin');
 });
 beforeEach(async () => {
   raceAnalysis.enabled = true;

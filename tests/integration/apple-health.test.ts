@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -125,6 +126,7 @@ describe('Apple Health workout imports', () => {
     vi.stubEnv('APP_ORIGIN', origin);
     vi.stubEnv('ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
     await migrate();
+    await seedProviders('apple-health');
   });
   beforeEach(async () => {
     const sql = connection();

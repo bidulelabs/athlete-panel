@@ -16,7 +16,7 @@ const queryLog: QueryRecord[] = [];
 let ownerHash: string | null = null;
 const consumeRequestBudgetMock = vi.fn();
 const checkSchemaMock = vi.fn(async () => {});
-const isDeployedPluginEnabledMock = vi.fn(() => true);
+const withServerPluginMock = vi.fn((_id: string, run: () => Promise<unknown>) => run());
 const receiveAppleUploadMock = vi.fn(async () => {});
 const pluginHandlerMock = vi.fn();
 const setPluginActivationMock = vi.fn();
@@ -61,7 +61,7 @@ vi.mock('../../packages/host/src/request-budget', () => ({
   consumeRequestBudget: consumeRequestBudgetMock,
 }));
 vi.mock('../../packages/host/src/plugins', () => ({
-  isDeployedPluginEnabled: isDeployedPluginEnabledMock,
+  withServerPlugin: withServerPluginMock,
   setPluginActivation: setPluginActivationMock,
 }));
 vi.mock('../../plugins/apple-health/public/server', () => ({
@@ -128,7 +128,7 @@ afterEach(() => {
   queryLog.length = 0;
   consumeRequestBudgetMock.mockReset();
   checkSchemaMock.mockClear();
-  isDeployedPluginEnabledMock.mockClear();
+  withServerPluginMock.mockClear();
   receiveAppleUploadMock.mockReset();
   pluginHandlerMock.mockReset();
   setPluginActivationMock.mockReset();
@@ -285,7 +285,7 @@ describe('Apple Health ingress guard in public demo', () => {
     expect(request.bodyUsed).toBe(false);
     expect(bodyRead).not.toHaveBeenCalled();
     expect(checkSchemaMock).not.toHaveBeenCalled();
-    expect(isDeployedPluginEnabledMock).not.toHaveBeenCalled();
+    expect(withServerPluginMock).not.toHaveBeenCalled();
     expect(receiveAppleUploadMock).not.toHaveBeenCalled();
     expect(queryLog).toHaveLength(0);
   });

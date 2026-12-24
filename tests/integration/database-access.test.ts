@@ -26,6 +26,7 @@ it('lets a non-superuser database owner refresh a restricted role after tables a
     await db`create table host.migrations(id text primary key)`;
     await db`create table host.records(id text primary key)`;
     await db.unsafe(await readFile('packages/host/migrations/004-password-upgrade.sql', 'utf8'));
+    await db.unsafe(await readFile('packages/host/migrations/006-plugin-activation.sql', 'utf8'));
     await provisionApplicationRole(db, password, role);
     target.username = role;
     target.password = password;
@@ -45,6 +46,9 @@ it('lets a non-superuser database owner refresh a restricted role after tables a
       "insert into host.owner(id) values ('changed')",
       "update host.owner set password_hash='changed'",
       'delete from host.migrations',
+      'delete from host.plugin_activation',
+      'update host.plugin_activation set enabled=true',
+      "update host.plugin_activation set release='other'",
     ]) {
       await expect(app.unsafe(query)).rejects.toMatchObject({ code: '42501' });
     }

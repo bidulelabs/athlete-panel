@@ -3,7 +3,7 @@
 import { PublicDemoContext } from './markdown-content';
 export { PublicDemoContext } from './markdown-content';
 import { Alert } from './index';
-import { useWorkspaceNavigation } from './provider';
+import { useConfirm, useWorkspaceNavigation } from './provider';
 import { BackToSettings } from './settings-link';
 import { importPagePaths } from './workspace-groups';
 import {
@@ -114,7 +114,8 @@ export interface ExtensionSelection {
   id: string;
 }
 export interface OnboardingConnectionProps {
-  variant: 'setup' | 'summary';
+  variant: 'setup' | 'summary' | 'manage';
+  method?: 'account' | 'fit' | 'sleep';
   connection: GarminConnection;
   appleHealth?: AppleHealthConnection | null;
   workerAvailable: boolean;
@@ -426,14 +427,24 @@ export function WorkspaceApp({
   const [tab] = useAddressValue('tab', '');
   const showingStatus =
     path === '/plugins' || (currentPage?.path === '/settings' && tab === 'app-status');
-  const pollWorkspace = disconnected || showingStatus;
+  const changingPlugin = envelope?.plugins.some(
+    (p) => p.managed && ['queued', 'migrating', 'permissions'].includes(p.managed.phase),
+  );
+  const pollWorkspace =
+    disconnected || showingStatus || changingPlugin || tab === 'activity-sources';
   useEffect(() => {
-    if (!pollWorkspace) return;
-    const timer = window.setInterval(() => {
-      if (navigator.onLine && document.visibilityState === 'visible') void latestRefresh.current();
-    }, 30000);
+    // Let the current read settle before starting another polling interval.
+    // A slow read would otherwise lose its refresh sequence on every tick.
+    if (!pollWorkspace || refreshing) return;
+    const timer = window.setInterval(
+      () => {
+        if (navigator.onLine && document.visibilityState === 'visible')
+          void latestRefresh.current();
+      },
+      changingPlugin ? 1500 : 30000,
+    );
     return () => clearInterval(timer);
-  }, [pollWorkspace]);
+  }, [pollWorkspace, changingPlugin, refreshing]);
   useEffect(() => {
     const online = () => void latestRefresh.current();
     window.addEventListener('online', online);
@@ -777,7 +788,14 @@ export function DateNavigation({ weeks = 3 }: { weeks?: number }) {
   );
 }
 
-function pluginStatusLabel(plugin: PluginInfo) {
+export function pluginStatusLabel(plugin: PluginInfo) {
+  if (plugin.managed) {
+    const { phase, activated } = plugin.managed;
+    if (phase === 'review') return plugin.enabled ? 'Enabled · Review' : 'Off · Review';
+    if (phase.startsWith('failed')) return 'Needs attention';
+    if (phase !== 'idle') return plugin.desiredEnabled ? 'Enabling…' : 'Disabling…';
+    return plugin.enabled ? 'Enabled' : activated ? 'Disabled' : 'Available';
+  }
   if (plugin.required) return 'Required';
   const active = plugin.enabled ? 'On now' : 'Off now';
   if (plugin.stagedEnabled !== null) {
@@ -790,7 +808,32 @@ function pluginStatusLabel(plugin: PluginInfo) {
   return active;
 }
 
-function pluginNextStep(plugin: PluginInfo) {
+export function pluginNextStep(plugin: PluginInfo, plugins: PluginInfo[]) {
+  if (plugin.managed) {
+    const { phase, managerAvailable } = plugin.managed;
+    if (phase === 'review')
+      return `Previous request to ${plugin.desiredEnabled ? 'enable' : 'disable'} this integration. Apply or withdraw it.`;
+    if (phase === 'failed-sql')
+      return 'Database setup failed. The integration is off. Check the installed migration files and retry.';
+    if (phase === 'failed-permissions')
+      return 'Database setup completed. Check application permissions and retry to finish activation.';
+    if (phase === 'failed-validation')
+      return 'Check the installed release and plugin dependencies, then retry.';
+    if (phase !== 'idle' && !managerAvailable)
+      return `Request saved. Ask your operator to start the plugin manager or run pnpm plugin-manager apply ${plugin.id} on this release.`;
+    if (phase === 'queued')
+      return plugin.desiredEnabled
+        ? 'Waiting for the plugin manager.'
+        : 'Waiting for current work to finish.';
+    if (phase === 'migrating') return 'Preparing the database…';
+    if (phase === 'permissions') return 'Checking database access…';
+    const blocker = dependencyBlocker(plugin, plugins);
+    if (blocker) return blocker;
+    if (plugin.enabled) return 'Manage connections and sync in Activity sources.';
+    return plugin.managed.activated
+      ? 'Saved connections and imported activities are retained.'
+      : 'Enable to prepare storage. Connect an account separately.';
+  }
   if (plugin.required || !plugin.pending) return null;
   if (plugin.activation === 'live')
     return 'Request carried over from an earlier release. Apply it now or withdraw it.';
@@ -800,6 +843,95 @@ function pluginNextStep(plugin: PluginInfo) {
       : 'Revised request saved. Waiting for the server operator to restage and deploy it.';
   }
   return 'Request saved. Waiting for the server operator to deploy it.';
+}
+
+export function dependencyBlocker(plugin: PluginInfo, plugins: PluginInfo[]) {
+  if (!plugin.enabled) {
+    const missing = plugin.dependencies.find(
+      (id) => !plugins.some((p) => p.id === id && p.enabled),
+    );
+    if (missing) return `Enable ${plugins.find((p) => p.id === missing)?.name ?? missing} first.`;
+  } else {
+    const dependent = plugins.find((p) => p.enabled && p.dependencies.includes(plugin.id));
+    if (dependent) return `Required by ${dependent.name}. Disable it first.`;
+  }
+  return null;
+}
+
+export function ManagedPluginControl({
+  plugin,
+  busy,
+  label,
+  children,
+  onChanged,
+}: {
+  plugin: PluginInfo;
+  busy?: boolean;
+  label?: string;
+  children?: ReactNode;
+  onChanged?: () => void;
+}) {
+  const confirm = useConfirm();
+  const { request, envelope, publicDemo } = useWorkspace();
+  const action = useAction();
+  const state = plugin.managed;
+  if (!state) return null;
+  const review = state.phase === 'review';
+  const failed = state.phase.startsWith('failed');
+  const disabled = publicDemo || busy || action.busy;
+  const change = (enabled: boolean, withdraw = false) =>
+    action.run(async () => {
+      if (
+        !withdraw &&
+        state.activated &&
+        !(await confirm(
+          enabled
+            ? 'Saved connections and previously authorized sync may resume, including sending workouts. Paused sync stays paused. No new permissions will be granted.'
+            : 'Stop imports and sync? Connections, permissions, stored data and imported activities are kept. Disconnect the account first if you want to remove its credentials.',
+          enabled ? 'Re-enable' : 'Disable',
+        ))
+      )
+        return;
+      await request('host', 'plugins', {
+        id: plugin.id,
+        enabled,
+        expectedOperationId: state.operationId,
+      });
+      onChanged?.();
+    });
+  const button = review
+    ? 'Apply request'
+    : failed
+      ? 'Retry'
+      : plugin.enabled
+        ? 'Disable'
+        : state.activated
+          ? 'Re-enable'
+          : 'Enable';
+  return (
+    <>
+      {(review || failed || state.phase === 'idle') && (
+        <Button
+          variant="outline"
+          aria-label={label ? `${button} ${label}` : undefined}
+          disabled={disabled || !!dependencyBlocker(plugin, envelope.plugins)}
+          onClick={() => change(review || failed ? plugin.desiredEnabled : !plugin.enabled)}
+        >
+          {children ?? button}
+        </Button>
+      )}
+      {(review || failed) && (
+        <Button
+          variant="outline"
+          disabled={disabled}
+          onClick={() => change(!plugin.desiredEnabled, true)}
+        >
+          Withdraw
+        </Button>
+      )}
+      <ErrorMessage error={action.error} />
+    </>
+  );
 }
 
 function PluginActivationControl({
@@ -814,6 +946,7 @@ function PluginActivationControl({
   change: (enabled: boolean) => void;
 }) {
   if (plugin.required) return null;
+  if (plugin.managed) return <ManagedPluginControl plugin={plugin} busy={busy || locked} />;
   const disabled = busy || locked;
   const trigger = (enabled: boolean) => {
     if (!locked) change(enabled);
@@ -920,7 +1053,7 @@ function PluginsPage({
           <span />
         </div>
         {plugins.map((plugin) => {
-          const nextStep = pluginNextStep(plugin);
+          const nextStep = pluginNextStep(plugin, envelope.plugins);
           return (
             <div className="plugin-row" key={plugin.id}>
               <div className="plugin-name">
@@ -1039,11 +1172,13 @@ export function OnboardingConnectionSlot({
   pluginId,
   ...props
 }: OnboardingConnectionProps & { pluginId?: string }) {
-  const { slots, data, refresh, request } = useWorkspace();
+  const { slots, data, refresh, request, envelope } = useWorkspace();
   return (
     <>
       {slots.map((slot) =>
-        slot.kind === 'onboarding' && (!pluginId || slot.pluginId === pluginId) ? (
+        slot.kind === 'onboarding' &&
+        (!pluginId || slot.pluginId === pluginId) &&
+        envelope.plugins.some((p) => p.id === slot.pluginId && p.enabled) ? (
           <slot.component
             key={`${slot.pluginId}:${slot.id}`}
             data={data}

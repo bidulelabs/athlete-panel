@@ -7,8 +7,7 @@ import {
   SESSION_COOKIE,
 } from '../../../../../../../../packages/host/src/auth';
 import { failure, json } from '../../../../../../../../packages/host/src/http';
-import { isDeployedPluginEnabled } from '../../../../../../../../packages/host/src/plugins';
-import { assert } from '../../../../../../../../packages/host/src/errors';
+import { withServerPlugin } from '../../../../../../../../packages/host/src/plugins';
 import {
   readUpload,
   uploadHandler,
@@ -23,11 +22,12 @@ export async function POST(
     requireOrigin(request);
     await requireSession((await cookies()).get(SESSION_COOKIE)?.value);
     const { id, operation } = await params;
-    assert(isDeployedPluginEnabled(id), 'plugin_disabled', 'This plugin is not enabled.', 404);
-    requireDemoUploadAllowed(id, operation);
-    const upload = uploadHandler(servers as Record<string, ServerPlugin>, id, operation);
-    const { file, metadata } = await readUpload(request, upload.maxBytes);
-    return json(await upload.handle(file, metadata, { actor: 'owner' }));
+    return await withServerPlugin(id, async () => {
+      requireDemoUploadAllowed(id, operation);
+      const upload = uploadHandler(servers as Record<string, ServerPlugin>, id, operation);
+      const { file, metadata } = await readUpload(request, upload.maxBytes);
+      return json(await upload.handle(file, metadata, { actor: 'owner' }));
+    });
   } catch (error) {
     return failure(error);
   }

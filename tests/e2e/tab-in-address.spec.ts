@@ -133,8 +133,11 @@ test('Settings restores the original row after changing a profile tab', async ({
   await page.goto('/settings');
   const sources = page.getByRole('link', { name: /^Activity sources/ });
   await sources.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused();
-  await page.getByRole('tab', { name: 'Profile & zones' }).click();
+  const mobile = await page.locator('.mobile-bar').isVisible();
+  await expect(
+    page.getByRole('heading', { name: mobile ? 'Activity sources' : 'Settings', level: 1 }),
+  ).toBeFocused();
+  if (!mobile) await page.getByRole('tab', { name: 'Profile & zones' }).click();
   await page.getByRole('link', { name: 'Back to Settings' }).press('Enter');
   await expect(sources).toBeFocused();
 });
@@ -156,8 +159,11 @@ test('Settings closes the note editor when browser Back leaves the profile', asy
   await page.getByRole('link', { name: /^Activity sources/ }).click();
   await expect(page).toHaveURL(/\/settings\?tab=activity-sources$/);
   await expect(editor).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Activity sources' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  if (await page.locator('.mobile-bar').isVisible())
+    await expect(page.getByRole('heading', { name: 'Activity sources', level: 1 })).toBeVisible();
+  else
+    await expect(page.getByRole('tab', { name: 'Activity sources' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
 });

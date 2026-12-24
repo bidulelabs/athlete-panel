@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -44,7 +45,13 @@ describe('transactional migration and source lifecycle', () => {
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'athlete-panel-lifecycle-'));
     await chmod(root, 0o700);
-    for (const file of migrationFiles) {
+    for (const file of [
+      ...new Set([
+        ...migrationFiles,
+        ...mainMigrations.files,
+        ...registry.flatMap((e) => e.manifest.migrations.map((m) => e.path + '/' + m)),
+      ]),
+    ]) {
       await mkdir(dirname(join(root, file)), { recursive: true, mode: 0o700 });
       await writeFile(join(root, file), await readFile(resolve(file)), { mode: 0o600 });
     }
@@ -74,7 +81,7 @@ describe('transactional migration and source lifecycle', () => {
     try {
       await writeFile(last, `${original}\nselect * from lifecycle_deliberate_failure;\n`);
       await expect(migrate(root)).rejects.toThrow(
-        `Migration ${migrationFiles.at(-1)} failed with SQLSTATE 42P01.`,
+        `Migration checksum mismatch: ${migrationFiles.at(-1)}`,
       );
       expect(
         await connection()`select schema_name from information_schema.schemata where schema_name in ('host','athlete','training','activity_records','garmin')`,
@@ -89,7 +96,7 @@ describe('transactional migration and source lifecycle', () => {
     );
   });
 
-  it('lists COROS without installing its schema until a deployment enables it', async () => {
+  it('lists COROS without installing its schema until the manager processes an owner request', async () => {
     const schema = () =>
       connection()`select 1 from information_schema.schemata where schema_name='coros'`;
     const coros = async () => (await pluginStatus()).find((plugin) => plugin.id === 'coros');
@@ -124,10 +131,11 @@ describe('transactional migration and source lifecycle', () => {
     async (id, previousVersion, currentVersion, deployed) => {
       await migrate(root);
       const sql = connection();
+      await sql`delete from host.plugin_activation`;
       const legacy = registry.map((e) => ({
         id: e.manifest.id,
         version: e.manifest.id === id ? previousVersion : e.manifest.version,
-        enabled: e.manifest.id === id ? deployed : e.enabled,
+        enabled: e.manifest.id === id ? deployed : e.manifest.id === 'garmin' || e.enabled,
       }));
       await sql`update host.settings set value=${sql.json(legacy)} where key='composition'`;
       await sql`delete from host.settings where key='livePlugins'`;
@@ -182,10 +190,11 @@ describe('transactional migration and source lifecycle', () => {
   it('removes unchanged choices from a legacy full snapshot when the new release changes a default', async () => {
     await migrate(root);
     const sql = connection();
+    await sql`delete from host.plugin_activation`;
     const previous = registry.map(({ manifest, enabled }) => ({
       id: manifest.id,
       version: manifest.version,
-      enabled: manifest.id === 'garmin' ? false : enabled,
+      enabled: manifest.id === 'apple-health' || enabled,
     }));
     const snapshot = Object.fromEntries(previous.map(({ id, enabled }) => [id, enabled]));
     snapshot['apple-health'] = false; // The owner's only request.
@@ -196,9 +205,14 @@ describe('transactional migration and source lifecycle', () => {
     await migrate(root);
 
     const [desired] = await sql`select value from host.settings where key='desiredPlugins'`;
-    expect(desired.value).toEqual({ 'apple-health': false });
-    expect((await pluginStatus()).find((p) => p.id === 'garmin')).toMatchObject({
+    expect(desired.value).toEqual({});
+    expect((await pluginStatus()).find((p) => p.id === 'apple-health')).toMatchObject({
       enabled: true,
+      desiredEnabled: false,
+      managed: { phase: 'review' },
+    });
+    expect((await pluginStatus()).find((p) => p.id === 'garmin')).toMatchObject({
+      enabled: false,
       pending: false,
     });
   });
@@ -206,11 +220,11 @@ describe('transactional migration and source lifecycle', () => {
   it('stages deployment requests separately from live settings and records withdrawals and revisions', async () => {
     await migrate(root);
     const print = { id: 'printable-training-week', enabled: true };
-    const garmin = (enabled: boolean) => setPluginActivation({ id: 'garmin', enabled });
-    const garminStatus = async () => (await pluginStatus()).find((p) => p.id === 'garmin');
-    await Promise.all([setPluginActivation(print), garmin(false)]);
-    await garmin(true);
-    expect(await garminStatus()).toMatchObject({
+    const health = (enabled: boolean) => setPluginActivation({ id: 'health', enabled });
+    const healthStatus = async () => (await pluginStatus()).find((p) => p.id === 'health');
+    await Promise.all([setPluginActivation(print), health(false)]);
+    await health(true);
+    expect(await healthStatus()).toMatchObject({
       enabled: true,
       pending: false,
       stagedEnabled: null,
@@ -225,36 +239,36 @@ describe('transactional migration and source lifecycle', () => {
         { cwd: root, encoding: 'utf8' },
       );
     expect(stage().stderr).toContain('No deployment requests to stage');
-    await garmin(false);
+    await health(false);
     // Drop a legacy live request into the saved selection. Staging must ignore it.
     await connection()`update host.settings set value=value || '{"printable-training-week":true}' where key='desiredPlugins'`;
     expect(stage().status).toBe(0);
     const selection = async () => JSON.parse(await readFile(file, 'utf8')).plugins;
     expect(await selection()).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ path: 'plugins/garmin', enabled: false }),
+        expect.objectContaining({ path: 'plugins/health', enabled: false }),
         expect.objectContaining({
           path: 'personal-plugins/printable-training-week',
           enabled: false,
         }),
       ]),
     );
-    expect(await garminStatus()).toMatchObject({
+    expect(await healthStatus()).toMatchObject({
       enabled: true,
       desiredEnabled: false,
       stagedEnabled: false,
     });
-    await garmin(true);
-    expect(await garminStatus()).toMatchObject({
+    await health(true);
+    expect(await healthStatus()).toMatchObject({
       pending: true,
       desiredEnabled: true,
       stagedEnabled: false,
     });
     expect(stage().status).toBe(0);
     expect(await selection()).toContainEqual(
-      expect.objectContaining({ path: 'plugins/garmin', enabled: true }),
+      expect.objectContaining({ path: 'plugins/health', enabled: true }),
     );
-    expect(await garminStatus()).toMatchObject({ pending: false, stagedEnabled: null });
+    expect(await healthStatus()).toMatchObject({ pending: false, stagedEnabled: null });
     expect((await pluginStatus()).find((p) => p.id === print.id)?.enabled).toBe(true);
     await checkSchema();
   });
@@ -286,10 +300,10 @@ describe('transactional migration and source lifecycle', () => {
         },
       );
 
-    await setPluginActivation({ id: 'garmin', enabled: false });
-    await setPluginActivation({ id: 'apple-health', enabled: false });
+    await setPluginActivation({ id: 'health', enabled: false });
+    await setPluginActivation({ id: 'charts', enabled: false });
     run('plugins.ts', 'stage');
-    await setPluginActivation({ id: 'apple-health', enabled: true });
+    await setPluginActivation({ id: 'charts', enabled: true });
     run('registry.ts');
     run('migrate.ts');
 
@@ -297,14 +311,14 @@ describe('transactional migration and source lifecycle', () => {
     const [installed] = await sql`select value from host.settings where key='composition'`;
     expect(installed.value).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: 'garmin', enabled: false }),
-        expect.objectContaining({ id: 'apple-health', enabled: false }),
+        expect.objectContaining({ id: 'health', enabled: false }),
+        expect.objectContaining({ id: 'charts', enabled: false }),
       ]),
     );
     expect(
       await sql`select key,value from host.settings where key in ('desiredPlugins','stagedPlugins') order by key`,
     ).toEqual([
-      { key: 'desiredPlugins', value: { 'apple-health': true } },
+      { key: 'desiredPlugins', value: { charts: true } },
       { key: 'stagedPlugins', value: {} },
     ]);
   });
@@ -314,7 +328,8 @@ describe('transactional migration and source lifecycle', () => {
     const sql = connection();
     await sql`create schema host`;
     await sql`create table host.migrations(plugin_id text not null,name text not null,checksum text not null,applied_at timestamptz not null default now(),primary key(plugin_id,name))`;
-    const baseline = migrationFiles.filter((file) => mainMigrations.files.includes(file));
+    const baseline = mainMigrations.files;
+
     expect(baseline).toHaveLength(mainMigrations.files.length);
     for (const file of baseline) {
       const body = await readFile(file, 'utf8');
@@ -322,6 +337,14 @@ describe('transactional migration and source lifecycle', () => {
       const pluginId = file.startsWith('packages/host/') ? 'host' : file.split('/')[1]!;
       await sql`insert into host.migrations(plugin_id,name,checksum) values(${pluginId},${file},${createHash('sha256').update(body).digest('hex')})`;
     }
+    const composition = registry
+      .filter((e) => !['coros', 'igpsport'].includes(e.manifest.id))
+      .map((e) => ({
+        id: e.manifest.id,
+        version: e.version,
+        enabled: e.enabled || e.manifest.id === 'garmin',
+      }));
+    await sql`insert into host.settings(key,value) values('composition',${sql.json(composition)})`;
     const activity = syntheticDay('2024-01-02', 0).activities[0]!;
     await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${activity.id},1,${sql.json(activity)})`;
     await sql`insert into garmin.coverage(stream,start_date,end_date,status,scan_state,scanned_at) values('activities','2024-01-01','2024-01-31','complete','scanned',now())`;
@@ -466,7 +489,7 @@ describe('transactional migration and source lifecycle', () => {
     try {
       await writeFile(last, `${original}\nselect 'synthetic-private-value'::uuid;\n`);
       const failure = await migrate(root).catch((error: Error) => error.message);
-      expect(failure).toBe(`Migration ${migrationFiles.at(-1)} failed with SQLSTATE 22P02.`);
+      expect(failure).toBe(`Migration checksum mismatch: ${migrationFiles.at(-1)}`);
     } finally {
       await writeFile(last, original);
     }
@@ -519,6 +542,7 @@ describe('transactional migration and source lifecycle', () => {
 
   it('clears unavailable-plugin leases without deleting checkpoints and resumes enabled retained work', async () => {
     await migrate(root);
+    await seedProviders('garmin');
     const disabledId = randomUUID(),
       resumedId = randomUUID();
     const payload = { checkpoint: 'synthetic-retained-position', page: 42 };

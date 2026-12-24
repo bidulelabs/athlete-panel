@@ -73,7 +73,24 @@ export const pluginInfoSchema = z.object({
   version: z.string(),
   enabled: z.boolean(),
   desiredEnabled: z.boolean(),
-  activation: z.enum(['deployment', 'live']).default('deployment'),
+  activation: z.enum(['deployment', 'live', 'managed']).default('deployment'),
+  managed: z
+    .object({
+      activated: z.boolean(),
+      operationId: z.uuid(),
+      phase: z.enum([
+        'idle',
+        'review',
+        'queued',
+        'migrating',
+        'permissions',
+        'failed-sql',
+        'failed-permissions',
+        'failed-validation',
+      ]),
+      managerAvailable: z.boolean(),
+    })
+    .optional(),
   stagedEnabled: z.boolean().nullable().default(null),
   required: z.boolean(),
   dependencies: z.array(z.string()),

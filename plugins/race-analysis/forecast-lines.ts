@@ -122,3 +122,15 @@ export const forecastReadBlock = ({
     ? 'Save or discard the entries above first. A forecast is applied to the saved plan, so reading one now would describe a plan you are no longer looking at.'
     : null;
 };
+
+/**
+ * The unsaved work a race switch would drop, written as a sentence: "course changes and
+ * preparation" for two, "course changes, preparation and pacing entries" for three. The
+ * owner is asked to approve dropping it, so the list has to read like English however long
+ * it is — joining every item with a comma made the two-item case read like a form field.
+ */
+export function unsavedEditsSentence(parts: readonly (string | false | null | undefined)[]) {
+  const named = parts.filter((part): part is string => !!part);
+  if (named.length < 2) return named[0] ?? '';
+  return `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+}

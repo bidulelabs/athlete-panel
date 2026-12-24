@@ -34,6 +34,7 @@ import {
   staleNow,
   staleWords,
   summaryWords,
+  unsavedEditsSentence,
   windWords,
 } from '../../plugins/race-analysis/forecast-lines';
 import { physicsFor, speedForPower } from '../../plugins/race-analysis/pacing';
@@ -181,6 +182,20 @@ describe('the forecast hour a section meets', () => {
       expect(entry.airDensityKgPerM3).toBeLessThan(1.3);
       expect(Math.abs(entry.headwindKmh)).toBeLessThanOrEqual(20.1);
     }
+  });
+});
+
+describe('what a race switch says it would drop', () => {
+  it('reads as a sentence whether there are one, two or three kinds of unsaved work', () => {
+    expect(unsavedEditsSentence(['course changes', false, null])).toBe('course changes');
+    expect(unsavedEditsSentence(['course changes', 'preparation', false])).toBe(
+      'course changes and preparation',
+    );
+    expect(unsavedEditsSentence(['course changes', 'preparation', 'pacing entries'])).toBe(
+      'course changes, preparation and pacing entries',
+    );
+    // Nothing unsaved says nothing, and the caller asks no question at all.
+    expect(unsavedEditsSentence([false, null, undefined])).toBe('');
   });
 });
 

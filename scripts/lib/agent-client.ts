@@ -66,7 +66,9 @@ export async function savePrivateFile(file: string, contents: string) {
 
 async function readConfig(file: string): Promise<AgentConfig | null> {
   try {
-    if ((await stat(file)).mode & 0o077)
+    // Node reports 0o666 or 0o444 for every file on Windows, where access is governed by ACLs.
+    const { mode } = await stat(file);
+    if (process.platform !== 'win32' && mode & 0o077)
       throw new Error(
         'Agent configuration must be private. Restrict its permissions to your account before continuing (chmod 600).',
       );

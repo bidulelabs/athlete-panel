@@ -124,6 +124,11 @@ export function replayWorkCapacity(
       perSection.set(section.id, null);
       continue;
     }
+    // The plan cuts each section at the grid lines *inside* it, so a section boundary starts
+    // a block of its own even where it falls between two lines. Carrying the block across
+    // the boundary left the replay on the previous section's critical power until the next
+    // line, which reads as less spent than the plan said it would cost.
+    gridBlock = null;
     for (const index of indexes) {
       const block = Math.floor((recording.distanceMeters?.[index] ?? 0) / fadeGridMeters);
       if (block !== gridBlock) {

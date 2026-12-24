@@ -17,7 +17,11 @@ import {
   verdictFor,
   type RideRecording,
 } from '../../plugins/race-analysis/power-review';
-import { fadeGridMeters, planCourse } from '../../plugins/race-analysis/pacing';
+import {
+  fadeGridMeters,
+  planCourse,
+  workCapacityAfter,
+} from '../../plugins/race-analysis/pacing';
 import { fadeFactor } from '../../plugins/activity-records/public/shared';
 import { planChangedSince, snapshotCameLate } from '../../plugins/race-analysis/review-pacing';
 import { PowerReviewPanel, powerReviewReader } from '../../plugins/race-analysis/power-review-view';
@@ -226,6 +230,76 @@ describe('replaying the work capacity over the power actually held', () => {
     const replay = replayWorkCapacity(saved!, model, { ...ridden, watts: held });
     // Held exactly at critical power on every grid block: nothing above it, so nothing spent.
     expect(replay.lowestJoules).toBe(model.workCapacityJoules);
+  });
+
+  it('reads the fade again where a section starts between two grid lines', () => {
+    // A boundary at 42 km: off the 5 km grid, and reached after the first hour, where the
+    // fade starts. The plan cuts each section at the lines inside it, so the boundary opens
+    // a block of its own; a replay that carried the block across it would stay on the
+    // previous section's higher critical power until 45 km, and report less spent than the
+    // plan says that ground costs.
+    const track = pacingTrack([{ lengthMeters: 42000 }, { lengthMeters: 18000 }]);
+    const { plan: saved } = planCourse({
+      track,
+      terrain: 2,
+      sectionTerrain: {},
+      setup: defaultBikeSetup,
+      objective: 'recommended',
+      arriveBySeconds: null,
+      evidence: {
+        // A loud fade, so the two readings of it are far apart in joules rather than
+        // separated by rounding.
+        profile: powerProfileFixture({
+          criticalPowerWatts: 260,
+          workCapacityJoules: 20000,
+          fadePerHour: 0.3,
+        }),
+        holdOut: { ridesReplayed: 4, medianErrorShare: 0.05 },
+        descent: { bands: [], ridesMeasured: 0 },
+      },
+    });
+    const sections = saved!.sections;
+    expect(sections.length).toBeGreaterThan(1);
+    const boundary = sections[1]!.fromMeters;
+    expect(boundary % fadeGridMeters).not.toBe(0);
+    const model = saved!.model;
+    // Ridden above critical power throughout, so the reserve genuinely drains and the two
+    // ways of reading the fade cannot both give the same answer.
+    const ridden = recording(330, { meters: sections.at(-1)!.toMeters, samples: 6000 });
+    const replay = replayWorkCapacity(saved!, model, ridden);
+
+    /** The same replay, reading the fade on `resetAtBoundary` or not. */
+    const reserveLeft = (resetAtBoundary: boolean) => {
+      let left = model.workCapacityJoules;
+      let elapsed = 0;
+      let block: number | null = null;
+      let critical = model.criticalPowerWatts * fadeFactor(model, 0);
+      for (const section of sections) {
+        if (resetAtBoundary) block = null;
+        for (const [index, meters] of ridden.distanceMeters!.entries()) {
+          if (meters < section.fromMeters || meters >= section.toMeters) continue;
+          const now = Math.floor(meters / fadeGridMeters);
+          if (now !== block) {
+            block = now;
+            critical = model.criticalPowerWatts * fadeFactor(model, elapsed);
+          }
+          left = workCapacityAfter(
+            model,
+            left,
+            ridden.watts[index]!,
+            critical,
+            ridden.sampleSeconds,
+          );
+          elapsed += ridden.sampleSeconds;
+        }
+      }
+      return Math.round(left);
+    };
+
+    expect(replay.perSection.get(sections.at(-1)!.id)).toBe(reserveLeft(true));
+    // And the reading the plan does not do gives a different answer, so this test would fail
+    // on a replay that carried the block across the boundary.
+    expect(reserveLeft(false)).not.toBe(reserveLeft(true));
   });
 
   it('reports no lowest reserve at all when the replay never ran', () => {

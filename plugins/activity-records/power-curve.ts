@@ -53,10 +53,14 @@ export function normalizePowerStream(stream: PowerStreamInput): NormalizedPowerS
     watts = Array.from({ length: buckets }, (_, index) =>
       Math.round(average(sourceWatts.slice(index * factor, (index + 1) * factor))),
     );
-    // A bucket counts as recorded where any of its samples was: the watts it carries are
-    // then a real reading, if a thinned one. Only a bucket with nothing recorded is a gap.
+    // A bucket counts as recorded only where **every** one of its samples was. The watts it
+    // carries are the average of a zero-filled window, which is what the mean-maximal
+    // derivation wants and exactly what a reader of single samples must not take for a
+    // reading: a bucket of 400 W and a gap averages to a measured 200 W, which would turn
+    // what a ride spent into recovery. A partly covered bucket is a gap to that reader, and
+    // the curve keeps using the same zero-filled watts it always has.
     recorded = Array.from({ length: buckets }, (_, index) =>
-      sourceRecorded.slice(index * factor, (index + 1) * factor).some(Boolean),
+      sourceRecorded.slice(index * factor, (index + 1) * factor).every(Boolean),
     );
     // Distance is cumulative, so a bucket keeps the distance reached at its last sample.
     distanceMeters =

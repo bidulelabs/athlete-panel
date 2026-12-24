@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import sharp from 'sharp';
+import { compactGallery, type Gallery } from './ui-gallery';
 import { manifestPath, uiSource, type ScreenIndex } from './ui-impact';
 import {
   devices,
@@ -85,17 +86,15 @@ async function inspectPng(bytes: Buffer, device: Device) {
   return createHash('sha256').update(pixels).digest('hex');
 }
 
-async function screenshotRows(
+async function inspectGallery(
   config: Review,
   dir: string,
-  source: string,
   fresh: typeof readBlob,
   seen: Map<string, string>,
 ) {
-  const lines: string[] = [];
+  const identical = new Set<string>();
   for (const state of states) {
     if (!config[state]) continue;
-    const cells: string[] = [];
     for (const device of devices)
       for (const theme of themes) {
         const path = dir + '/' + screenshot(state, device, theme);
@@ -105,18 +104,15 @@ async function screenshotRows(
         });
         // A phone-only change may leave the matching desktop view pixel-identical.
         const previous = seen.get(hash);
-        if (
-          previous &&
-          !(state === 'after' && previous === dir + '/' + screenshot('before', device, theme))
-        )
-          throw new Error(`${path} duplicates ${previous}`);
+        if (previous) {
+          if (state !== 'after' || previous !== dir + '/' + screenshot('before', device, theme))
+            throw new Error(`${path} duplicates ${previous}`);
+          identical.add(screenshot(state, device, theme));
+        }
         seen.set(hash, path);
-        cells.push(`![${state} ${device} ${theme}](${source}/${path})`);
       }
-    lines.push(`| ${state} | ${cells.join(' | ')} |`);
   }
-
-  return lines;
+  return { dir, config, identical };
 }
 
 type Impact = { before: ScreenIndex; after: ScreenIndex };
@@ -196,7 +192,7 @@ export async function checkEvidence(
   changes: Change[],
   impact: Impact | undefined,
   source: string,
-  read = readBlob,
+  { read = readBlob, focus = [] }: { read?: typeof readBlob; focus?: string[] } = {},
 ) {
   const browser = new Set([
     ...(impact?.before.browser.keys() ?? []),
@@ -230,16 +226,8 @@ export async function checkEvidence(
     );
   if (missing.length) throw new Error(missing.join('\n'));
   const seen = new Map<string, string>();
-  const lines = ['## Visual review', ''];
-  for (const { dir, config } of plans) {
-    lines.push('### ' + dir.split('/').pop() + ' · ' + encodeURI(route(config.after.path)), '');
-    if (config.mockup) lines.push(`[Mockup review](${config.mockup})`, '');
-    lines.push(
-      '| State | Desktop light | Desktop dark | Mobile light | Mobile dark |',
-      '| --- | --- | --- | --- | --- |',
-    );
-    lines.push(...(await screenshotRows(config, dir, source, fresh, seen)));
-    lines.push('');
-  }
-  return lines.join('\n');
+  const galleries: Gallery[] = [];
+  for (const { dir, config } of plans)
+    galleries.push(await inspectGallery(config, dir, fresh, seen));
+  return compactGallery(galleries, source, focus);
 }

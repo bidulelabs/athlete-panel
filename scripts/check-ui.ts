@@ -3,7 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { committedScreens, uiSource } from './lib/ui-impact';
 import { changesSince, checkEvidence } from './lib/ui-evidence';
 
-const [base = 'origin/main', head = 'HEAD'] = process.argv.slice(2);
+const [base = 'origin/main', head = 'HEAD', flag, selection, ...extra] = process.argv.slice(2);
+if (flag !== undefined && (flag !== '--focus' || !selection || extra.length))
+  throw new Error('Usage: pnpm ui:check [base] [head] [--focus folder1,folder2]');
 const commit = execFileSync(
   'git',
   ['rev-parse', '--verify', '--end-of-options', head + '^{commit}'],
@@ -22,6 +24,7 @@ try {
     changes,
     screens,
     `https://raw.githubusercontent.com/${repo}/${commit}`,
+    { focus: selection?.split(',') },
   );
   console.log(result);
   if (process.env.GITHUB_STEP_SUMMARY)

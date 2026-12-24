@@ -43,7 +43,7 @@ const check = (
   load: (id: string) => Buffer = read,
   before = empty,
   after = before,
-) => checkEvidence(changes, { before, after }, root, load);
+) => checkEvidence(changes, { before, after }, root, { read: load });
 afterEach(() => vi.unstubAllGlobals());
 
 it.each([
@@ -202,7 +202,7 @@ it('keeps new routes separate from unchanged siblings and requires a baseline fo
   const added = [manifest, change('instance/registry.client.ts'), review, ...matrix];
   const loadAdded = (id: string) => data.get(id) ?? load(false)(id);
   const gallery = await check(added, loadAdded, calendar, expanded);
-  expect(gallery.match(/!\[/g)).toHaveLength(4);
+  expect(gallery.match(/!\[|<img /g)).toHaveLength(4);
   expect(gallery).toContain('/week');
   await expect(check([...added, ui], loadAdded, calendar, expanded)).rejects.toThrow(
     '/calendar requires matching',
@@ -303,7 +303,7 @@ it('requires four decoded images per scene and a baseline for modifications', as
   const load = (id: string) => data.get(id) ?? read(id);
   const added = [change(ui.path, 'A'), review, ...matrix];
   const result = await check(added, load);
-  expect(result.match(/!\[/g)).toHaveLength(4);
+  expect(result.match(/!\[|<img /g)).toHaveLength(4);
   expect(result).toContain(root + '/' + dir + 'after-mobile-dark.png');
   await expect(check(added.slice(0, -1), load)).rejects.toThrow('after-mobile-dark.png');
   await expect(check([ui, ...added.slice(1)], load)).rejects.toThrow('before scene');
@@ -314,7 +314,22 @@ it('requires four decoded images per scene and a baseline for modifications', as
   );
   for (const [i, file] of baseline.entries()) data.set(file.id, load(matrix[i].id));
   const existing = [ui, review, ...matrix, ...baseline];
-  expect((await check(existing, load)).match(/!\[/g)).toHaveLength(8);
+  const unchanged = await check(existing, load);
+  expect(unchanged).toContain('8 screenshots checked · 4 identical pairs hidden');
+  expect(unchanged).not.toMatch(/!\[|<img /);
+  expect(unchanged).toContain('https://github.com/owner/project/tree/commit/docs/images/calendar');
+  // Distinct PNG encodings of the same pixels must still count as identical.
+  const recoded = await sharp(load(matrix[0].id)).png({ compressionLevel: 1 }).toBuffer();
+  expect(recoded.equals(load(matrix[0].id))).toBe(false);
+  data.set(baseline[0].id, recoded);
+  expect(await check(existing, load)).toBe(unchanged);
+  const updated = await sharp(load(matrix[3].id)).negate().png().toBuffer();
+  data.set(matrix[3].id, updated);
+  const phoneOnly = await check(existing, load);
+  expect(phoneOnly).toContain('3 identical pairs hidden');
+  expect(phoneOnly).toContain('before-mobile-dark.png');
+  expect(phoneOnly).toContain('after-mobile-dark.png');
+  expect(phoneOnly).not.toContain('desktop-light.png');
   const copy = [review, ...matrix, ...baseline].map((c) => ({
     ...c,
     path: c.path.replace('calendar/', 'other/'),

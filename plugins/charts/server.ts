@@ -15,6 +15,7 @@ import {
 } from '@athlete-panel/contracts';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { connection, type Transaction } from '../../packages/host/src/db';
+import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { repositories } from '../../instance/services';
 import { addDays } from '../training/public/shared';
 import { calendarTrainingSelection } from '../training/public/server';
@@ -52,10 +53,11 @@ const withoutWorkouts: ChartsSummaryInput['template'][] = [
  * tables, shows targets. Nothing here writes the FTP back.
  */
 async function powerProfileInRange(tx: Transaction, range: { from: string; to: string }) {
-  const [curves, rideCount, athlete] = await Promise.all([
+  const [curves, rideCount, athlete, trainerRecording] = await Promise.all([
     readPowerCurves(tx, range),
     countCyclingRides(tx, range),
     historicalProfile(tx),
+    readRuntimePluginEnabled('trainer-control', tx),
   ]);
   return powerProfileFrom({
     curves,
@@ -63,6 +65,7 @@ async function powerProfileInRange(tx: Transaction, range: { from: string; to: s
     from: range.from,
     to: range.to,
     ftpWatts: athlete?.ftpWatts ?? null,
+    trainerRecording,
   });
 }
 

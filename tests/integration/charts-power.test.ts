@@ -1,24 +1,33 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { activitySchema, chartsSummarySchema, profileSchema } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
+import { readRuntimePluginEnabled, setPluginActivation } from '../../packages/host/src/plugins';
+import { saveRide } from '../../plugins/activity-records/trainer';
 import { athleteRepository } from '../../plugins/athlete/repository';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { savePowerStream } from '../../plugins/activity-records/power-repository';
 import charts from '../../plugins/charts/server';
 import { activityIdFor, cyclingActivity, steadyRideStream } from '../fixtures/power';
 
+let trainerEnabled = false;
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  trainerEnabled = await readRuntimePluginEnabled('trainer-control');
+  await setPluginActivation({ id: 'trainer-control', enabled: true });
 });
 beforeEach(async () => {
-  await connection()`truncate training.records,activity_records.records,activity_records.power_streams,activity_records.power_curves,athlete.records`;
+  await connection()`truncate training.records,activity_records.records,activity_records.power_streams,activity_records.power_curves,activity_records.trainer_rides,athlete.records,host.idempotency cascade`;
 });
-afterAll(closeDatabase);
+afterAll(async () => {
+  await setPluginActivation({ id: 'trainer-control', enabled: trainerEnabled });
+  await closeDatabase();
+});
 
 const weekStart = '2029-01-08';
 const read = (template: 'power-curve' | 'volume-and-climbing' = 'power-curve') =>
@@ -168,5 +177,55 @@ describe('the page when nothing was ridden to the limit', () => {
     expect(profile.model!.source).toBe('measured');
     expect(profile.model!.criticalPowerWatts).toBeCloseTo(200, 0);
     expect(profile.reasons).toEqual([]);
+  });
+});
+
+describe('the page filled by the one source that records power', () => {
+  /** A ride as the trainer control saves it, through the operation the application uses. */
+  const recordRide = (day: string, options: { surgeSeconds?: number } = {}) => {
+    const { surgeSeconds = 120 } = options;
+    const samples: [number, number][] = [];
+    for (let second = 0; second < 1800; second += 1)
+      samples.push([second, second >= 300 && second < 300 + surgeSeconds ? 400 : 200]);
+    const average = Math.round(samples.reduce((sum, [, watts]) => sum + watts, 0) / samples.length);
+    return saveRide(
+      {
+        idempotencyKey: randomUUID(),
+        workout: null,
+        title: 'Synthetic trainer ride',
+        startedAt: `${day}T07:00:00.000Z`,
+        durationSeconds: 1800,
+        partial: false,
+        averagePowerWatts: average,
+        heartSamples: [],
+        powerSamples: samples,
+      },
+      { actor: 'owner' },
+    );
+  };
+
+  it('draws a curve from rides recorded through Trainer, with nothing seeded into the store', async () => {
+    // The empty state names the trainer control, so this walks that advice end to end: three
+    // rides through the production save, no row written to the power store by the test.
+    const empty = (await read()).powerProfile!;
+    expect(empty.meteredRideCount).toBe(0);
+    expect(empty.reasons.join(' ')).toContain('trainer control');
+    for (const day of ['2029-01-09', '2029-01-16', '2029-01-23']) await recordRide(day);
+    const profile = (await read()).powerProfile!;
+    expect(profile.meteredRideCount).toBe(3);
+    expect(profile.curve.length).toBeGreaterThan(1);
+    expect(profile.model!.source).toBe('measured');
+    expect(profile.reasons).toEqual([]);
+  });
+
+  it('says nothing records power at all where the trainer control is off', async () => {
+    await setPluginActivation({ id: 'trainer-control', enabled: false });
+    try {
+      const profile = (await read()).powerProfile!;
+      expect(profile.reasons.join(' ')).toContain('nothing in this instance records any');
+      expect(profile.reasons.join(' ')).not.toContain('A ride recorded here');
+    } finally {
+      await setPluginActivation({ id: 'trainer-control', enabled: true });
+    }
   });
 });

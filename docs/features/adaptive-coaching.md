@@ -6,6 +6,8 @@ The athlete requested a simpler approval workflow and continuity across conversa
 
 ## Intended behavior
 
+Private Full coaching on a new connection starts with [race proposal status](race-overview.md#proposal-status) enabled when Race analysis is available and the owner shares eligible actions. Profile selection and reset use the same preset. Opting out keeps the underlying rights unchanged. Prior grants, the demo, workout logging and narrower defaults acquire no permission. The approval screen, receipt and Connected agents show the connection-only limit.
+
 Choose **Analyse** for historical review, **Plan** to add proposals including phases, goals and logs, or **Full coaching** to add follow-up. New general approvals start with Full coaching, all history through today, proposals from today onward and seven days of access. **Customize permissions** exposes the individual switches, dependent controls and reset. One-day logging starts with the requested action, weights and day. Broader access requires a deliberate choice.
 
 The [Full coaching rule](../decisions/050-full-coaching-defaults.md) applies to every new Agent Workspace permission. Enable it when available on a new Full coaching approval, when switching back and on **Reset to recommended permissions**. Show the actual scope before approval. Apply plugin availability, demo restrictions, dates and owner selections first. Stored grants never inherit new permissions. Analyse, Plan and logging requests keep their narrower defaults.

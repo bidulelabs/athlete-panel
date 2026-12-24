@@ -41,6 +41,8 @@ For [recorded race analysis](planning.md#race-overview), start with `node athlet
 
 For a [race overview](planning.md#race-overview), use `node athlete-panel.mjs --url ORIGIN race-overview <race-id>`. Read `raceOverview` for authorized facts, owner paths and proposal options. A missing section may be private. A separate fresh context and the owner's decision are required for changes.
 
+For [race proposal status](planning.md#race-proposal-status), use `node athlete-panel.mjs --url ORIGIN race-proposals --file filters.json` with `{"kind":"raceResult","status":"pending"}` or omit the file for all permitted proposals. Requires `raceProposalStatus` and the underlying race permissions. Follow `nextBefore` using `before`. Prefer the returned owner link. Check evidence and saved facts before a new draft. Ask before revising or retrying a rejection. Only the owner can apply, reject or undo.
+
 For [race history](planning.md#race-history), use `node athlete-panel.mjs --url ORIGIN race-history --file filters.json` with a `raceHistoryQuery`. The `raceHistoryResult` includes permitted totals, coverage and an owner path. Read watch time from `totals.recorded.durationSeconds`, keep manual and official times separate and use `missingPaths` for scoped owner lists. Check independent read and result permissions. Searching never grants permission to propose changes.
 
 For [missing past races](planning.md#add-missing-past-races), run `node athlete-panel.mjs --url ORIGIN past-races --file rows.json` with a `pastRaceQuery`. Check the returned date windows and matching evidence. Only a new row with a digest and Manage past races allows a separate owner-reviewed `pastRace.create`. Use a fresh read to verify any saved ID. This creates no result, link or workout.

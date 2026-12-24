@@ -367,6 +367,12 @@ pnpm agent propose --file /secure/links.json
 pnpm agent race-matches --out /secure/decisions.json
 ```
 
+#### Race proposal status upgrade
+
+Upgrade Agent Bridge 2.54, Race analysis 1.45 and contracts 2.73 together. Back up the database, run `pnpm db:migrate` for Agent Bridge migration 008 and composition refresh, then rebuild and restart web, worker and plugin manager together. Refresh the browser and standalone CLI. The indexes cover existing proposal targets and creation order. Budget time to build them on large archives. No proposal or grant is rewritten. Reconnect only to opt into status access. For rollback restore the matching pre-upgrade backup and release before reopening writes.
+
+Use `pnpm agent race-proposals --file filters.json` for [scoped status and retry guidance](ai-agents.md#track-race-proposals).
+
 #### Race overview upgrade
 
 Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 together. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local checkout procedure](#updating-a-local-checkout). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no new SQL migration, backfill or permission. To roll back this change alone, restore the previous matching build and refresh its composition. Earlier result or grant format changes still require their matching backup.

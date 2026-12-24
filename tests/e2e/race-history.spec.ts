@@ -304,6 +304,9 @@ for (const flow of ['read', 'review', 'back'] as const)
           const propose = page.getByRole('checkbox', { name: /Allow result proposals/ });
           await expect(propose).not.toBeChecked();
           await propose.check();
+          const status = page.getByRole('checkbox', { name: /Share race proposal status/ });
+          await expect(status).not.toBeChecked();
+          await status.check();
           await page.getByRole('checkbox', { name: 'Allow suggested lessons' }).check();
         }
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
@@ -314,6 +317,11 @@ for (const flow of ['read', 'review', 'back'] as const)
         const results = JSON.parse(await agent.success('race-history'));
         expect(results.totals.coverage).toEqual({ results: { count: 0, eligible: 1 } });
         expect(results.totals.recorded).toBeUndefined();
+        if (!drafts) {
+          const denied = agent.invoke('race-proposals');
+          expect(await denied.done).not.toBe(0);
+          expect(denied.output()).toContain('Approve race proposal status');
+        }
         expect(Object.keys(results.missingPaths)).toEqual(['result']);
         expect(results.incomplete.preview[0].missing).toEqual(['result']);
         const overview = JSON.parse(await agent.success('race-overview', id));
@@ -354,6 +362,21 @@ for (const flow of ['read', 'review', 'back'] as const)
           );
           await agent.success('propose', '--check', '--file', 'result.json');
           const pending = JSON.parse(await agent.success('propose', '--file', 'result.json'));
+          const filter = { kind: 'raceResult', raceId: id, status: 'pending' };
+          await writeFile(join(agent.home, 'filter.json'), JSON.stringify(filter));
+          const status = async () =>
+            JSON.parse(await agent.success('race-proposals', '--file', 'filter.json'));
+          expect((await status()).items).toMatchObject([
+            {
+              proposalId: pending.id,
+              status: 'pending',
+              ownerPath: pending.ownerPath,
+              nextStep: 'review',
+            },
+          ]);
+          expect(JSON.parse(await agent.success('race-overview', id)).actions).toEqual([
+            { label: 'Review proposal', path: pending.ownerPath },
+          ]);
           await page.route(
             '**/api/plugins/agent-bridge/pending-races',
             (route) => route.fulfill({ status: 503, body: '{}' }),
@@ -387,6 +410,15 @@ for (const flow of ['read', 'review', 'back'] as const)
           } finally {
             resume();
           }
+          await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible();
+          const historyAction = page.getByRole('button', { name: 'Review proposal', exact: true });
+          const detail = page.getByLabel('More actions for ' + title);
+          if (info.project.name === 'desktop') {
+            const reviewBox = (await historyAction.boundingBox())!;
+            expect((await detail.boundingBox())!.y).toBeGreaterThanOrEqual(
+              reviewBox.y + reviewBox.height - 1,
+            );
+          }
           const historyUrl = new URL(page.url());
           historyUrl.searchParams.sort();
           await page.getByRole('button', { name: 'Review proposal', exact: true }).press('Enter');
@@ -399,7 +431,9 @@ for (const flow of ['read', 'review', 'back'] as const)
             await expect(page).toHaveURL('/agent');
             await expect(page.getByRole('alertdialog')).toHaveCount(0);
             await expect(page.getByRole('dialog')).toHaveCount(0);
-            await page.goBack();
+            const returnButton = page.getByRole('button', { name: 'Back to race history' });
+            await expect(returnButton).toBeFocused();
+            await returnButton.press('Enter');
           }
           await expect(page).toHaveURL((url) => {
             url.searchParams.sort();
@@ -414,18 +448,34 @@ for (const flow of ['read', 'review', 'back'] as const)
           expect(
             JSON.parse(await agent.success('race-history')).totals.coverage.results.count,
           ).toBe(0);
+          expect((await status()).items).toEqual([]);
           if (flow === 'back') return;
           const replacement = JSON.parse(await readFile(join(agent.home, 'result.json'), 'utf8'));
           await writeFile(
             join(agent.home, 'result.json'),
-            JSON.stringify({ ...replacement, idempotencyKey: randomUUID() }),
+            JSON.stringify({
+              ...replacement,
+              idempotencyKey: randomUUID(),
+              retryRejected: pending.id,
+            }),
           );
           await agent.success('propose', '--file', 'result.json');
           await page.goto(overview.ownerPath);
+          await expect(page.getByText('Awaiting approval', { exact: true })).toBeVisible();
+          await expect(
+            page.getByRole('button', { name: 'Record result', exact: true }),
+          ).toHaveCount(0);
           await page.getByRole('button', { name: 'Review proposal', exact: true }).click();
           const modal = page.getByRole('dialog', { name: 'Review proposed changes' });
           await expect(modal).toContainText('26:03:07');
           const proposalURL = page.url();
+          const other = await page.context().newPage();
+          await other.goto(proposalURL);
+          const observer = other.getByRole('dialog', { name: 'Review proposed changes' });
+          await expect(
+            observer.getByRole('button', { name: 'Apply result', exact: true }),
+          ).toBeVisible();
+          await page.bringToFront();
           await expect(modal).toContainText('Assistant suggestion');
           const apply = modal.getByRole('button', { name: 'Apply result', exact: true });
           await expect(apply).toBeDisabled();
@@ -452,6 +502,12 @@ for (const flow of ['read', 'review', 'back'] as const)
             result: { timeSeconds: 93787, timeSource: 'official' },
           });
 
+          await other.reload();
+          await expect(observer.getByText('applied', { exact: true })).toBeVisible();
+          await expect(
+            observer.getByRole('button', { name: 'Apply result', exact: true }),
+          ).toHaveCount(0);
+          await other.close();
           // Revisit the same proposal after the owner has turned off Race analysis.
           await page.route('**/api/workspace?*', async (route) => {
             const response = await route.fetch();
@@ -509,11 +565,18 @@ test('a refreshed inbox hides a resolved race proposal while other drafts remain
   });
   const endpoint = '**/api/plugins/agent-bridge/pending-races';
   await page.route(endpoint, (route) =>
-    route.fulfill({ json: [{ raceId, proposalId: randomUUID() }] }),
+    route.fulfill({
+      json: [
+        { raceId, proposalId: randomUUID(), kind: 'raceResult' },
+        { raceId, proposalId: randomUUID(), kind: 'raceLink' },
+      ],
+    }),
   );
   await page.goto('/races?history=1&year=all&raceIds=' + raceId);
   const review = page.getByRole('button', { name: 'Review proposal', exact: true });
-  await expect(review).toBeVisible();
+  await expect(review).toHaveCount(2);
+  await expect(review.first()).toHaveAccessibleDescription('Result');
+  await expect(review.last()).toHaveAccessibleDescription('Recording');
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(endpoint, async (route) => {

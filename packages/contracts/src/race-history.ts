@@ -1,3 +1,4 @@
+import { raceProposalHintSchema } from './race-proposals';
 import { resultSummarySchema } from './race-results';
 import { z } from 'zod';
 import { raceTypeSchema } from './race-type';
@@ -136,6 +137,7 @@ export const raceHistoryQuerySchema = z
 export type RaceHistoryQuery = z.infer<typeof raceHistoryQuerySchema>;
 const race = z.object({ id: z.uuid(), date: z.iso.date(), title: z.string() }).strict();
 const row = race.extend({
+  proposalStatus: z.array(raceProposalHintSchema).optional(),
   type: raceTypeSchema,
   status,
   reviewed: z.boolean(),

@@ -2519,6 +2519,7 @@ export const historyScopeSchema = z
     'Choose history data or race history.',
   );
 const accessFields = {
+  raceProposalStatus: z.literal(true).optional(),
   version: z.literal(2),
   history: historyScopeSchema.nullable(),
   planning: planningScopeSchema.nullable(),
@@ -2572,6 +2573,7 @@ export function scopeFromGrant(input: z.infer<typeof agentGrantValuesSchema>): G
   return 'version' in input
     ? agentAccessSchema.parse({
         version: input.version,
+        ...(input.raceProposalStatus && { raceProposalStatus: true }),
         history: input.history,
         planning: input.planning,
       })
@@ -2656,6 +2658,11 @@ export function describeAgentAccess(
   const planning = planningScope(scope),
     history = historicalScope(scope);
   return [
+    ...('version' in scope && scope.raceProposalStatus
+      ? [
+          'Read decisions and review links for this connection’s proposals on shared races. Only you can apply, reject or undo.',
+        ]
+      : []),
     ...(history
       ? [
           ...(history.raceMatching ? [describeRaceMatching(history.raceMatching, raceTitles)] : []),

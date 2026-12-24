@@ -724,3 +724,21 @@ it('expands equipment rights only on new full approvals and allows read-only cus
     ).toBe(false);
   }
 });
+
+it('offers proposal status only on new eligible private Full coaching grants and preserves an opt-out', () => {
+  const full = options('Full coaching');
+  expect(assistantAccess(full).raceProposalStatus).toBe(true);
+  const opted = assistantAccess({ ...full, rights: { ...full.rights, raceProposalStatus: false } });
+  expect(agentAccessSchema.parse(opted)).not.toHaveProperty('raceProposalStatus');
+  expect(effectiveProfile(opted)).toBe('Customized');
+  for (const rights of [
+    recommendedPermissions('Full coaching', true),
+    recommendedPermissions('Full coaching', false, false),
+    recommendedPermissions('Plan'),
+    recommendedPermissions('Analyse'),
+  ])
+    expect(rights.raceProposalStatus).toBe(false);
+  expect(assistantAccess({ ...full, logOnly: 'workout.complete' })).not.toHaveProperty(
+    'raceProposalStatus',
+  );
+});

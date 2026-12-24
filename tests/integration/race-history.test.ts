@@ -17,6 +17,7 @@ import { canonical, digest } from '../../packages/host/src/crypto';
 import { migrate } from '../../packages/host/src/migrations';
 import {
   createGrant,
+  raceProposalsForToken,
   raceHistoryForToken,
   raceOverviewForToken,
   submitProposal,
@@ -440,10 +441,12 @@ const resultGrant = (
   raceId: string,
   lessons = false,
   categories: HistoryScope['categories'] = [],
+  track = false,
 ) =>
   createGrant({
     version: 2,
     label: 'Result drafts',
+    ...(track && { raceProposalStatus: true }),
     planning: null,
     history: {
       from: start,
@@ -539,7 +542,9 @@ it('filters pending proposals by the exact race and leaves a rejected overview u
   expect(await pending(raceId)).toEqual([id]);
   const coverage = async () => (await raceHistoryForToken(token, {})).totals.coverage?.results;
   expect(await coverage()).toEqual({ count: 0, eligible: 1 });
-  expect(await pendingRaces({ raceIds: ids })).toEqual([{ raceId, proposalId: id }]);
+  expect(await pendingRaces({ raceIds: ids })).toEqual([
+    { raceId, proposalId: id, kind: 'raceResult' },
+  ]);
   expect(await pendingRaces({ raceIds: [ids[0]] })).toEqual([]);
   expect(JSON.stringify(await raceHistoryForToken(token, {}))).not.toContain(id);
   expect(await pending(ids[0]!)).toEqual([]);
@@ -577,7 +582,7 @@ it('offers the newest result first, then the older result, then the recording pr
     ],
   });
   const { token } = await fullCoachingGrant();
-  const other = await resultGrant(raceId);
+  const other = await resultGrant(raceId, false, [], true);
   const first = await submitProposal(other.token, await resultDraft(other.token, raceId));
   const correction = await resultDraft(token, raceId);
   correction.commands[0]!.values.officialSeconds++;
@@ -612,9 +617,22 @@ it('offers the newest result first, then the older result, then the recording pr
       { entity, before: { eventId: raceId }, after: { eventId: raceId } },
     ]);
   }
-  for (const { id } of [second, first, recording]) {
-    expect(await pendingRaces({ raceIds: ids })).toEqual([{ raceId, proposalId: id }]);
+  const ordered = [
+    { raceId, proposalId: second.id, kind: 'raceResult' },
+    { raceId, proposalId: first.id, kind: 'raceResult' },
+    { raceId, proposalId: recording.id, kind: 'raceLink' },
+  ];
+  const pending = async (agent: string) =>
+    (await raceProposalsForToken(agent, { raceId, status: 'pending' })).items.map(
+      (item) => item.proposalId,
+    );
+  expect(await pending(token)).toEqual([recording.id, second.id]);
+  expect(await pending(other.token)).toEqual([first.id]);
+  for (const [i, { proposalId: id }] of ordered.entries()) {
+    expect(await pendingRaces({ raceIds: ids })).toEqual(ordered.slice(i));
     await rejectProposal({ id });
+    expect(await pending(token)).not.toContain(id);
+    expect(await pending(other.token)).not.toContain(id);
   }
   expect(await pendingRaces({ raceIds: ids })).toEqual([]);
 });
@@ -903,7 +921,7 @@ it('keeps a reported DNF distance separate from a manual recording without dista
 
 it('invalidates results only for grants that can see the revised manual completion', async () => {
   const { raceId, workoutId, manual, complete } = await linkManualRace(10000);
-  const { token } = await resultGrant(raceId, false, ['activities', 'training']);
+  const { token } = await resultGrant(raceId, false, ['activities', 'training'], true);
   const restricted = await resultGrant(raceId, false, ['activities']);
   const visible = async (credential: string) =>
     (await raceHistoryForToken(credential, {})).rows[0]!;
@@ -932,7 +950,14 @@ it('invalidates results only for grants that can see the revised manual completi
     }),
   ).rejects.toMatchObject({ code: 'stale_context' });
   expect((await visible(token)).reviewed).toBe(false);
-  expect(await preflightProposal(token, await resultDraft(token, raceId))).toMatchObject({
+  expect((await raceProposalsForToken(token, { raceId })).items).toMatchObject([
+    { status: 'pending', evidence: 'stale', nextStep: 'refresh' },
+  ]);
+  const fresh = await resultDraft(token, raceId);
+  await expect(preflightProposal(token, fresh)).rejects.toMatchObject({
+    code: 'race_proposal_pending',
+  });
+  expect(await preflightProposal(token, { ...fresh, replaces: [id] })).toMatchObject({
     status: 'checked',
   });
 });
@@ -974,7 +999,7 @@ it('blocks rejected, stale, expired and revoked result proposals', async () => {
   const draft = await resultDraft(token, raceId);
   const rejected = await submitProposal(token, draft);
   await rejectProposal({ id: rejected.id });
-  const pending = await submitProposal(token, { ...draft, ...key() });
+  const pending = await submitProposal(token, { ...draft, ...key(), retryRejected: rejected.id });
   const { id, digest } = pending;
   const reviewed = await reviewProposal({ id, digest });
   const saved = (await services.loadWorkspace()).raceReviews.find((r) => r.eventId === raceId)!;
@@ -1000,7 +1025,11 @@ it('blocks rejected, stale, expired and revoked result proposals', async () => {
     }),
   ).rejects.toMatchObject({ code: 'stale_context' });
   expect((await raceHistoryForToken(token, {})).rows[0]!.timeSeconds).toBe(93787);
-  const replacement = await submitProposal(token, await resultDraft(token, raceId));
+  const replacement = await submitProposal(token, {
+    ...(await resultDraft(token, raceId)),
+    replaces: [id],
+    retryRejected: rejected.id,
+  });
   const ref = { id: replacement.id, digest: replacement.digest };
   await connection()`update host.grants set expires_at=now()-interval '1 minute' where id=${access.id}`;
   expect((await reviewProposal(ref)).applicability).toBe('expired');
@@ -1400,4 +1429,109 @@ it('rebinds an equal placing to a second selected source only by explicit decisi
   expect((await read()).evidence?.[0]?.source).toEqual(source);
   await undoChange({ ...key(), id: confirmed.id });
   expect((await read()).evidence?.[0]?.source).toEqual(publication);
+});
+
+it('indexes older pending reviews, serializes duplicate writers, revises explicitly and reports the owner decision and undo', async () => {
+  const raceId = ids[4]!;
+  const { token } = await resultGrant(raceId, false, [], true);
+  const overview = () => raceOverviewForToken(token, { raceId });
+  expect((await overview()).actions.map((a) => a.label)).toEqual(['Record result']);
+  const draft = await resultDraft(token, raceId);
+  const contenders = [draft, { ...draft, ...key() }];
+  const responses = await Promise.all(
+    contenders.map((input) => requestAgent(token, 'propose', input)),
+  );
+  expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+  const first = await responses.find((r) => r.ok)!.json();
+  expect(await submitProposal(token, contenders[responses.findIndex((r) => r.ok)])).toEqual(first);
+  const status = async (body: unknown = {}) => {
+    const page = await requestAgent(token, 'race-proposals', body);
+    expect(page.status).toBe(200);
+    return page.json();
+  };
+  expect((await overview()).actions).toEqual([{ label: 'Review proposal', path: first.ownerPath }]);
+  const pending = {
+    kind: 'raceResult',
+    status: 'pending',
+    proposalId: first.id,
+    evidence: 'current',
+    nextStep: 'review',
+    ownerPath: first.ownerPath,
+  };
+  expect((await overview()).proposalStatus).toMatchObject([pending]);
+  const history = await raceHistoryForToken(token, {});
+  expect(history.rows[0]?.proposalStatus).toMatchObject([pending]);
+  expect(history.totals.coverage?.results).toEqual({ count: 0, eligible: 1 });
+  expect(JSON.stringify(await status())).not.toMatch(/Draft the reported|overallRank|6128/);
+  await connection()`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,decided_at)
+   select gen_random_uuid(),grant_id,'rejected','Unrelated decision',commands,
+     jsonb_set(changes,'{0,after,eventId}',to_jsonb(${ids[0]!}::text)),context,digest,now() from host.proposals,generate_series(1,60) where id=${first.id}`;
+  expect(
+    (await status({ raceId, kind: 'raceResult', status: 'pending', limit: 1 })).items,
+  ).toMatchObject([{ proposalId: first.id }]);
+  await expect(
+    submitProposal(token, { ...draft, ...key(), replaces: [first.id] }),
+  ).rejects.toMatchObject({ code: 'race_proposal_pending' });
+  const changed = structuredClone(draft);
+  changed.idempotencyKey = randomUUID();
+  changed.commands[0]!.values.officialSeconds += 2;
+  await expect(preflightProposal(token, changed)).rejects.toMatchObject({
+    code: 'race_proposal_pending',
+  });
+  await expect(submitProposal(token, changed)).rejects.toMatchObject({
+    code: 'race_proposal_pending',
+  });
+  const next = await submitProposal(token, { ...changed, replaces: [first.id] });
+  const page = await status({ raceId, limit: 1 });
+  expect(page.nextBefore).toBe(next.id);
+  expect((await status({ raceId, before: page.nextBefore })).items).toMatchObject([
+    { proposalId: first.id, status: 'pending' },
+  ]);
+  const applied = await approveResult(next);
+  expect((await status({ raceId })).items).toMatchObject([
+    { proposalId: next.id, status: 'applied', nextStep: 'readSaved' },
+    { proposalId: first.id, status: 'superseded', nextStep: 'readReplacement' },
+  ]);
+  expect(await overview()).toMatchObject({
+    result: { status: 'finished', timeSeconds: 6130 },
+    proposalStatus: [],
+  });
+  expect((await raceHistoryForToken(token, {})).totals.coverage?.results?.count).toBe(1);
+  await expect(approveResult(next)).rejects.toThrow();
+  await undoChange({ ...key(), id: applied.id });
+  expect((await status({ proposalId: next.id })).items).toMatchObject([
+    { status: 'undone', nextStep: 'checkUndo' },
+  ]);
+});
+
+it('hides other connections, disabled or revoked rights and expired drafts without losing their history', async () => {
+  const raceId = ids[4]!;
+  const { token, grant: access } = await resultGrant(raceId, false, [], true);
+  const other = await resultGrant(raceId, true, [], true);
+  const original = await submitProposal(token, await resultDraft(token, raceId));
+  const query = { proposalId: original.id };
+  const empty = { items: [], nextBefore: null };
+  expect(await raceProposalsForToken(other.token, query)).toEqual(empty);
+  expect(await raceProposalsForToken(other.token, { before: original.id })).toEqual(empty);
+  expect(await raceProposalsForToken(token, { raceId: ids[1] })).toEqual(empty);
+  expect(
+    (await requestAgent((await resultGrant(raceId)).token, 'race-proposals', query)).status,
+  ).toBe(403);
+  const otherDraft = await resultDraft(other.token, raceId);
+  const conflict = await requestAgent(other.token, 'propose-check', otherDraft);
+  expect(conflict.status).toBe(409);
+  expect(await conflict.text()).not.toContain(original.id);
+  await connection()`update host.grants set scope=scope#-'{history,raceHistory,raceResults}' where id=${access.id}`;
+  expect(await raceProposalsForToken(token, query)).toEqual(empty);
+  await revokeGrant({ id: access.id });
+  expect((await requestAgent(token, 'race-proposals', query)).status).toBe(401);
+  expect(await pendingRaces({ raceIds: [raceId] })).toEqual([]);
+  const pending = await submitProposal(other.token, otherDraft);
+  await connection()`update host.proposals set created_at=now()-interval '8 days' where id=${pending.id}`;
+  const expired = (await raceProposalsForToken(other.token, { status: 'expired' })).items[0];
+  expect(expired).toMatchObject({ status: 'expired', proposalId: pending.id, nextStep: 'refresh' });
+  expect(expired?.ownerPath).toBeUndefined();
+  expect((await raceOverviewForToken(other.token, { raceId })).actions[0]?.label).toBe(
+    'Record result',
+  );
 });

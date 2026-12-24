@@ -1,3 +1,4 @@
+import { raceProposalHintSchema } from './race-proposals';
 import { z } from 'zod';
 
 export const RACE_MATCH_BATCH_SIZE = 20;
@@ -176,6 +177,7 @@ const candidateSchema = z
 export type MatchCandidate = z.infer<typeof candidateSchema>;
 export const matchRowSchema = z
   .object({
+    proposalStatus: z.array(raceProposalHintSchema).optional(),
     raceId: z.uuid(),
     title: z.string(),
     date: z.string(),

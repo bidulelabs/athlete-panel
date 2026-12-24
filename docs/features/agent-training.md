@@ -8,6 +8,10 @@ The [Garmin sport planning specification](garmin-sport-planning.md) extends stru
 
 ## Intended behavior
 
+### Race proposal status and retries
+
+`raceProposalStatus` is an optional permission on version 2 grants. Only authorized race actions qualify. The [status lookup](race-overview.md#proposal-status) cannot change records or trigger a provider call. Both preflight and submission check for competing drafts after validating the underlying action. Agent Bridge serializes writes and deduplicates equivalent active instructions across eligible private grants without disclosing another connection's review. A changed draft on the same action requires `replaces` with active IDs from the same grant and refreshed evidence. Only owner application supersedes a pending predecessor. A repeated rejection requires the matching ID as `retryRejected` after an explicit request. This acknowledgement never reopens a rejected draft. Exact submission replays retain the stored receipt. Recheck status for the current decision.
+
 ### Workout file proposals
 
 [Owner instructions](../ai-agents.md#workout-attachments) · [Decision 049](../decisions/049-agent-workout-files.md)

@@ -443,12 +443,12 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.44.0",
+    "version": "1.45.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.44.0",
+      "version": "1.45.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.20.0",
@@ -540,12 +540,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.53.0",
+    "version": "2.54.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.53.0",
+      "version": "2.54.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.51.0",
@@ -576,7 +576,8 @@ export const registry = [
         "migrations/004-race-ids.sql",
         "migrations/005-proposal-inbox.sql",
         "migrations/006-coaching-decisions.sql",
-        "migrations/007-proposal-files.sql"
+        "migrations/007-proposal-files.sql",
+        "migrations/008-race-proposals.sql"
       ],
       "services": [],
       "jobs": [],
@@ -990,9 +991,14 @@ export const migrationPlan = [
     "checksum": "02c8f6c25f92e5a411a61f0b4b3756a99249134ba4f2d4361514ac22235a33dd"
   },
   {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/008-race-proposals.sql",
+    "checksum": "5e9c195fc771a34a9187fc09a3fcd2e74adbdc6cf9f12f7d5dcb7b8bc9607e83"
+  },
+  {
     "id": "igpsport",
     "file": "plugins/igpsport/migrations/001-initial.sql",
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="7fbf8ed5a7f12c55b75f7e8bea9af184837f0edacc2787c5899b95de1453e537";
+export const schemaSignature="a039fe83133d1e31e7f0576b18c7930f3b9ad498fe0d70661cd1282369821e8c";

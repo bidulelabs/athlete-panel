@@ -7,6 +7,7 @@ import { closeDatabase, connection, readSnapshot, transaction } from '../../pack
 import { migrate } from '../../packages/host/src/migrations';
 import {
   createGrant,
+  raceProposalsForToken,
   pastRacesForToken,
   raceHistoryForToken,
   submitProposal,
@@ -23,7 +24,6 @@ import {
   sourceActivity,
 } from '../../plugins/race-analysis/past-races';
 import { raceImportIdentities } from '../../plugins/training/public/server';
-import { evaluateProposal } from '../../plugins/agent-bridge/proposal-review';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { mutate, undoChange } from '../../plugins/training/service';
 import { syntheticDay } from '../fixtures/historical';
@@ -45,6 +45,7 @@ const grant = (create = true, recordings = true, ids: 'all' | string[] = 'all', 
   createGrant({
     version: 2,
     label: 'Synthetic past race import',
+    ...(create && { raceProposalStatus: true }),
     history: {
       ...period,
       weekStartsOn: 1,
@@ -60,14 +61,17 @@ const grant = (create = true, recordings = true, ids: 'all' | string[] = 'all', 
     },
     planning: { from: new Date().toISOString().slice(0, 10), to: null, includeNotes: false },
   });
-async function api(token: string, rows: PastRaceDraft[]) {
+function api(token: string, rows: PastRaceDraft[]) {
+  return request(token, 'past-races', { rows });
+}
+async function request(token: string, operation: string, body: unknown) {
   return POST(
-    new Request('http://localhost/api/agent/past-races', {
+    new Request('http://localhost/api/agent/' + operation, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-      body: JSON.stringify({ rows }),
+      body: JSON.stringify(body),
     }),
-    { params: Promise.resolve({ operation: 'past-races' }) },
+    { params: Promise.resolve({ operation }) },
   );
 }
 async function ownerDraft(values: PastRaceDraft) {
@@ -315,17 +319,30 @@ it('keeps hidden source evidence out of preview, preflight, submission and agent
   const previewGuard = async () => (await preflightProposal(token, input)).status;
   expect(await previewGuard()).toBe('checked');
   const { id, digest } = await submitProposal(token, input);
-  const status = () =>
-    readSnapshot(
-      async (tx) => (await evaluateProposal(tx, { id, digest }, undefined, true)).review,
-    );
+  const status = async () => (await request(token, 'race-proposals', { proposalId: id })).json();
+  const blocked = async () => {
+    const conflicts = [];
+    for (const operation of ['propose-check', 'propose']) {
+      const response = await request(token, operation, { ...input, ...key() });
+      expect(response.status).toBe(409);
+      const error = await response.json();
+      expect(error).toMatchObject({ error: { code: 'race_proposal_pending' } });
+      conflicts.push(error);
+    }
+    return conflicts;
+  };
   const before = await status();
-  expect(before.applicability).toBe('ready');
+  expect(before).toMatchObject({
+    items: [{ proposalId: id, status: 'pending', evidence: 'current' }],
+  });
+  const alreadyPending = await blocked();
   const { currentContextDigest } = await reviewProposal({ id, digest });
   const saved = await savePastRace(await ownerDraft(previous));
   expect(await preview()).toEqual(original);
   expect(await status()).toEqual(before);
-  expect(await previewGuard()).toBe('checked');
+  expect(await blocked()).toEqual(alreadyPending);
+  expect(await submitProposal(token, input)).toMatchObject({ id, digest });
+  expect((await raceProposalsForToken(token, { status: 'pending' })).items).toHaveLength(1);
   const review = await reviewProposal({ id, digest });
   expect(review.conflicts).toMatchObject([{ code: 'uncertain_race' }]);
   await expect(
@@ -338,7 +355,12 @@ it('keeps hidden source evidence out of preview, preflight, submission and agent
     }),
   ).rejects.toMatchObject({ code: 'uncertain_race' });
   await rejectProposal({ id });
-  expect(await submitProposal(token, { ...input, ...key() })).toMatchObject({ status: 'pending' });
+  await expect(submitProposal(token, { ...input, ...key() })).rejects.toMatchObject({
+    code: 'race_proposal_rejected',
+  });
+  expect(await submitProposal(token, { ...input, ...key(), retryRejected: id })).toMatchObject({
+    status: 'pending',
+  });
   // A normal date/title edit moves this race into scope. Private source identity
   // is still withheld even for a connection that can now see the race itself.
   await mutate({
@@ -402,9 +424,24 @@ it('preflights, rejects, creates, replays and undoes an event outside the planni
     preflightProposal(token, { ...input, commands: [...input.commands, ...input.commands] }),
   ).rejects.toMatchObject({ code: 'mixed_past_races' });
   const skipped = await submitProposal(token, input);
+  const check = async () =>
+    (await raceProposalsForToken(token, { draftRef: values.draftRef, proposalId: skipped.id }))
+      .items[0];
+  expect((await check())?.targets).toEqual([{ kind: 'pastRace', draftRef: values.draftRef }]);
+  const other = await agentDraft(token, { ...values, draftRef: randomUUID() });
+  await expect(preflightProposal(token, other)).rejects.toMatchObject({
+    code: 'race_proposal_pending',
+  });
+  await expect(
+    preflightProposal(token, { ...other, replaces: [skipped.id] }),
+  ).rejects.toMatchObject({ code: 'race_proposal_pending' });
   await rejectProposal({ id: skipped.id });
   expect((await loadWorkspace()).events).toHaveLength(0);
-  const updated = { ...input, ...key() };
+  expect(await check()).toMatchObject({ status: 'rejected', nextStep: 'askOwner' });
+  await expect(submitProposal(token, other)).rejects.toMatchObject({
+    code: 'race_proposal_rejected',
+  });
+  const updated = { ...input, ...key(), retryRejected: skipped.id };
   const proposal = await submitProposal(token, updated);
   expect(await submitProposal(token, updated)).toEqual(proposal);
   expect(proposal).toMatchObject({
@@ -434,7 +471,14 @@ it('preflights, rejects, creates, replays and undoes an event outside the planni
   expect((await pastRacesForToken(token, { rows: [values] })).rows[0]?.existing[0]?.id).toBe(
     page.rows[0]!.id,
   );
+  const current = async () =>
+    (await raceProposalsForToken(token, { draftRef: values.draftRef, proposalId: proposal.id }))
+      .items[0];
+  expect((await current())?.targets).toEqual([
+    { kind: 'pastRace', draftRef: values.draftRef, raceId: page.rows[0]!.id },
+  ]);
   await undoChange({ ...key(), id: receipt.id });
+  expect((await current())?.targets).toEqual([{ kind: 'pastRace', draftRef: values.draftRef }]);
   expect((await loadWorkspace()).events).toHaveLength(0);
 });
 it('rechecks altered evidence, concurrent owner creation and revocation before apply', async () => {

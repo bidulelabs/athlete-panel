@@ -150,6 +150,22 @@ For “What is left to prepare for Saturday?” or “What can I review from las
 
 The overview never writes. For a requested edit, use fresh planning context for a briefing or pacing change, `race-matches` for a link or `race-history` for an official result. Check the relevant permissions and use that read’s digest. A suggested lesson needs its own permission. Leave goals, packing and station confirmation to the owner. The owner can open the proposal from the race, review the complete diff, reject or confirm and apply it, then return to the race.
 
+## Track race proposals
+
+Ask “Which results are waiting for me?” A new eligible private Full coaching connection preselects **Share race proposal status and review links for this connection only** in Shared data. You can turn it off. Existing connections keep their approval. This permission never grants access to other agents, private notes, approvals, downloads or additional races.
+
+Run `node athlete-panel.mjs --url https://training.example race-proposals --file filters.json` on your approved origin. For pending results the file can contain `{"kind":"raceResult","status":"pending","limit":20}`. Omit the file for all permitted changes. The [request and response schemas](../packages/contracts/src/race-proposals.ts) also support `proposalId`, `raceId` and `draftRef` for a proposed creation. `POST /api/agent/race-proposals` returns up to 50 proposals per request, newest first. Copy `nextBefore` to `before` with the same filters until null. Current race, date and action permissions apply to the entire proposal. An empty page cannot rule out other drafts.
+
+| Status | Next step |
+|---|---|
+| Pending, current evidence | Give the owner the existing review link. Check all affected changes together. A draft still counts as missing from saved records. |
+| Pending, changed or stale evidence | Explain the change. Review the current comparison or refresh the source before proposing a correction. |
+| Applied or undone | Check the saved records again. Later independent edits may remain. |
+| Rejected | Ask the athlete before retrying. Include the latest matching rejected ID as `retryRejected` only for an explicitly requested repeat. |
+| Expired or superseded | Refresh a time-limited draft if requested. Look for an applied replacement before drafting anything new. |
+
+For a network retry use the same key and payload. The receipt reflects submission time. Check current status before acting on it. If preflight or submission reports a conflict, review existing proposals or ask the owner. For an authorized change, reread the source and compare revisions, set `replaces` to the active same-connection proposal IDs and use a new key. Only the owner may apply, reject or undo. An owner-approved replacement supersedes still-pending predecessors. Omitted status information is private or unavailable.
+
 ## Check a race recording
 
 Use `pnpm agent race-recording <race-id>` with an ID from shared history to check [recording coverage](features/race-recording-data.md). The standalone command takes the same arguments. Approval must include recorded activities, race history and recording analysis for the selected race and dates. To share heart rate and cadence coverage, select that additional option. Full coaching preselects both for eligible private connections. Existing connections require a new approval.

@@ -12,6 +12,7 @@ import {
   savedPastRaceSchema,
   sourceActivitySchema,
 } from './past-races';
+import { ownerPendingRaceSchema } from './race-proposals';
 import { raceHistoryQuerySchema, raceHistoryResultSchema } from './race-history';
 import {
   proposalApplyInputSchema,
@@ -372,10 +373,7 @@ export const operationContracts = {
     reject: operation(id, ok),
     'reject-proposals': operation(rejectProposalsSchema, ok),
     'pending-races': {
-      ...operation(
-        pendingRaceQuerySchema,
-        z.array(z.object({ raceId: z.uuid(), proposalId: z.uuid() }).strict()).max(50),
-      ),
+      ...operation(pendingRaceQuerySchema, z.array(ownerPendingRaceSchema)),
       readOnly: true,
     },
     'proposal-inbox': { ...operation(inboxQuerySchema, proposalListPage), readOnly: true },

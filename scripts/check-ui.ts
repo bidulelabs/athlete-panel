@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { checkBoundaries } from './lib/import-boundaries';
+import { committedScreens, uiSource } from './lib/ui-impact';
 import { changesSince, checkEvidence } from './lib/ui-evidence';
 
 const [base = 'origin/main', head = 'HEAD'] = process.argv.slice(2);
@@ -15,16 +15,12 @@ if (!/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo))
 const help = 'See docs/development.md#visual-review for the Playwright capture steps.';
 try {
   const changes = changesSince(base, commit);
-  const browser = new Set<string>();
-  if (
-    changes.some((c) =>
-      /^(?:(?:personal-)?plugins|apps\/web|instance)\/.*\.[cm]?[jt]s$/.test(c.path),
-    )
-  )
-    checkBoundaries(process.cwd(), (path) => browser.add(path));
+  const screens = changes.some((change) => uiSource(change.path))
+    ? committedScreens(base, commit)
+    : undefined;
   const result = await checkEvidence(
     changes,
-    browser,
+    screens,
     `https://raw.githubusercontent.com/${repo}/${commit}`,
   );
   console.log(result);

@@ -582,7 +582,9 @@ The offline iPhone project exercises the saved calendar in mobile WebKit. Playwr
 
 ### Visual review
 
-Every PR that changes the interface needs screenshots of the running application, whoever authored it. For a major feature (a new screen or substantially changed workflow), first share synthetic desktop and phone mockups in an issue or design PR and get them reviewed. Link that discussion in the implementation review file. Each new plugin route needs a major review with its own matching after path.
+Every PR that changes the interface needs screenshots of the running application, whoever authored it. For a major feature (a new screen or substantially changed workflow), first share synthetic desktop and phone mockups in an issue or design PR and get them reviewed. Link that discussion in the implementation review file. Every new page needs a major review with its own matching after path.
+
+Run `pnpm ui:check origin/main HEAD` after committing the code to list missing screens. For example, a change to Calendar, Settings and Charts needs three folders with separate galleries for `/calendar`, `/settings` and `/charts`. A screenshot from one screen cannot double as another screen's evidence. Enable optional plugins in the synthetic instance when their pages need review.
 
 1. Choose a new folder per changed screen under `docs/images/`, using lowercase letters, digits and hyphens. Put a `ui-review.json` in it. The example below captures an existing calendar. Use a selector that identifies the **finished** state on both desktop and mobile.
 2. Follow [Isolated browser checks](#isolated-browser-checks) for the base and proposed builds. Use the same synthetic fixtures in separate disposable databases. Run the capture commands from the proposed checkout before stopping each server. Set `PLAYWRIGHT_BASE_URL` and `E2E_PASSWORD` for the selected build. The helper checks for an isolated loopback test instance before signing in.
@@ -610,16 +612,17 @@ pnpm ui:check origin/main HEAD
 
 | Change | Required views |
 | --- | --- |
-| New UI only | Set `change` to `new` and capture `after`. |
-| Existing UI, including removal | Include `before` and `after`. Show the replacement or surrounding page for a removal. |
+| New page | Set `change` to `new` and capture `after`. |
+| Existing page, including a new component | Set `change` to `existing`. Include `before` and `after` on the same route in one review. Queries and fragments may differ. |
+| Removed or renamed page | Capture `before` on the old path and `after` on the replacement or a surviving page. A new replacement path also needs its major review. |
 | New interactive feature | Set `interactive` to true and add `interaction` and `empty` scenes. The after command captures both. |
 | Major feature | Set `major` to true and add `mockup` with the full GitHub issue, PR or review comment URL in this repository. |
 
 Each scene opens its relative `path` in a fresh browser context, clicks the optional `click` array of Playwright selectors in order, then waits for the `ready` selector. For example, use `"click": ["button:has-text('Add a race')"]` and `"ready": "[role=dialog]"` on the races page. For flows requiring additional setup, use the existing synthetic browser fixtures and Playwright tests to produce the same PNGs. Each state needs `<state>-<desktop|mobile>-<light|dark>.png` at 1440 × 1000 and 390 × 844 CSS pixels respectively. Capture PNGs at CSS scale. Taller pages are supported up to eight megapixels and 8 MiB per file.
 
-The [PR check](../.github/workflows/verify.yml) runs under the required `verify` gate. It looks at both sides of renames, UI source and assets, shared components, plugin routes and presentation metadata, and plugin helpers reached by browser imports. It checks files changed in the PR itself and publishes a gallery in the Actions summary. A checkbox, an external link or a previous PR's unchanged gallery cannot satisfy the check. Docs, tests and backend-only changes need no screenshots.
+The [PR check](../.github/workflows/verify.yml) runs under the required `verify` gate. It reads both committed trees and traces runtime imports from browser entry points, including shared packages, aliases and re-exports. It uses plugin routes, extension slots and app pages to find affected screens. Type-only imports do not count. Shared modules can affect several routes, and global styles can require every page. This analysis works at file and route level, so a change to one export in a widely used module can request extra screens. It checks files changed in the PR itself and publishes a gallery in the Actions summary. A checkbox, an external link or a previous PR's unchanged gallery cannot satisfy the check. Docs, tests and backend-only changes need no screenshots.
 
-Reviewers check that each affected screen is represented, the captures actually show the stated themes and synthetic data, and major designs were reviewed first. Call out visible changes from server-generated content even when the file detector cannot infer them. A review file opts those changes into the same checks.
+Reviewers check that each affected screen, tab and dialog is represented, the captures actually show the stated themes and synthetic data, and major designs were reviewed first. Call out visible changes from server-generated content even when the file detector cannot infer them. A review file opts those changes into the same checks.
 
 ### Additional operational checks
 

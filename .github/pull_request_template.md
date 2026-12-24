@@ -9,7 +9,7 @@ List checks actually run, their results, and anything not verified.
 ## Visual review
 
 <!-- For UI changes by people or agents, paste the Markdown from pnpm ui:check here.
-     Commit the synthetic PNGs and ui-review.json. See docs/development.md#visual-review.
+     Commit a separate ui-review.json and synthetic PNGs for each affected route. See docs/development.md#visual-review.
      For a non-UI PR, replace this section with “No UI changes” and the reason. -->
 
 - [ ] Every changed screen is shown on desktop and mobile in light and dark themes.

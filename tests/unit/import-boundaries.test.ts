@@ -60,19 +60,6 @@ afterEach(() => {
 });
 
 describe('resolved source boundaries', () => {
-  it('reports runtime browser helpers for screenshot checks without following type-only imports', () => {
-    const root = fixture({
-      'plugins/consumer/view.tsx':
-        "export * from './helper'; export type { Label } from './types';",
-      'plugins/consumer/helper.ts': "export const label='Calendar'",
-      'plugins/consumer/types.ts': 'export type Label = string',
-    });
-    const files = new Set<string>();
-    expect(checkBoundaries(root, (path) => files.add(path))).toEqual([]);
-    expect(files.has('plugins/consumer/helper.ts')).toBe(true);
-    expect(files.has('plugins/consumer/types.ts')).toBe(false);
-    expect(files.has('plugins/provider/private.ts')).toBe(false);
-  });
   it('accepts a declared public alias and erased public type imports', () => {
     const root = fixture({
       'plugins/consumer/view.tsx':

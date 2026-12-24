@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import sharp from 'sharp';
+import { manifestPath, uiSource, type ScreenIndex } from './ui-impact';
 import {
   devices,
   reviewPath,
@@ -48,8 +49,6 @@ export function changesSince(base: string, head: string, cwd?: string): Change[]
 }
 const readBlob = (id: string): Buffer => git(['cat-file', 'blob', id]);
 
-const manifestPath = /^(?:personal-)?plugins\/[^/]+\/manifest\.json$/;
-
 function manifestUI(id: string, read: typeof readBlob) {
   if (/^0+$/.test(id)) return null;
   const { name, description, routes, slots, client } = JSON.parse(read(id).toString());
@@ -57,11 +56,7 @@ function manifestUI(id: string, read: typeof readBlob) {
 }
 export function affectsUI(change: Change, browser: Set<string>, read = readBlob) {
   const file = change.path;
-  if (
-    !/^(?:apps\/web|packages|plugins|personal-plugins|instance)\//.test(file) ||
-    /(?:^|\/)(?:__tests__|tests|fixtures|docs)\/|\.(?:test|spec|stories)\.[jt]sx?$/.test(file)
-  )
-    return false;
+  if (!uiSource(file)) return false;
   if (/\.(?:[jt]sx|s?css|sass|less|html?|svg|png|jpe?g|avif|gif|webp|ico|woff2?|ttf)$/i.test(file))
     return true;
   if (
@@ -74,10 +69,7 @@ export function affectsUI(change: Change, browser: Set<string>, read = readBlob)
     return (
       JSON.stringify(manifestUI(change.oldId, read)) !== JSON.stringify(manifestUI(change.id, read))
     );
-  return (
-    /^(?:(?:personal-)?plugins|apps\/web|instance)\//.test(file) &&
-    (browser.has(file) || /(?:^|\/)(?:client|use-[^/]+|.*[.-]client)\.[cm]?[tj]s$/.test(file))
-  );
+  return browser.has(file) || /(?:^|\/)(?:client|use-[^/]+|.*[.-]client)\.[cm]?[tj]s$/.test(file);
 }
 
 async function inspectPng(bytes: Buffer, device: Device) {
@@ -93,9 +85,14 @@ async function inspectPng(bytes: Buffer, device: Device) {
   return createHash('sha256').update(pixels).digest('hex');
 }
 
-async function screenshotRows(config: Review, dir: string, source: string, fresh: typeof readBlob) {
+async function screenshotRows(
+  config: Review,
+  dir: string,
+  source: string,
+  fresh: typeof readBlob,
+  seen: Map<string, string>,
+) {
   const lines: string[] = [];
-  const seen = new Map<string, string>();
   for (const state of states) {
     if (!config[state]) continue;
     const cells: string[] = [];
@@ -108,9 +105,12 @@ async function screenshotRows(config: Review, dir: string, source: string, fresh
         });
         // A phone-only change may leave the matching desktop view pixel-identical.
         const previous = seen.get(hash);
-        if (previous && !(state === 'after' && previous === screenshot('before', device, theme)))
+        if (
+          previous &&
+          !(state === 'after' && previous === dir + '/' + screenshot('before', device, theme))
+        )
           throw new Error(`${path} duplicates ${previous}`);
-        seen.set(hash, screenshot(state, device, theme));
+        seen.set(hash, path);
         cells.push(`![${state} ${device} ${theme}](${source}/${path})`);
       }
     lines.push(`| ${state} | ${cells.join(' | ')} |`);
@@ -119,38 +119,93 @@ async function screenshotRows(config: Review, dir: string, source: string, fresh
   return lines;
 }
 
-function checkNewPages(ui: Change[], reviews: Review[], read: typeof readBlob) {
-  for (const entry of ui.filter((file) => manifestPath.test(file.path))) {
-    const prior = new Set(manifestUI(entry.oldId, read)?.routes.map((route) => route.path));
-    for (const { path } of manifestUI(entry.id, read)?.routes ?? []) {
-      if (prior.has(path)) continue;
+type Impact = { before: ScreenIndex; after: ScreenIndex };
+const route = (path: string) =>
+  new URL(path, 'http://localhost').pathname.replace(/\/+$/, '') || '/';
+
+function scopeManifest(change: Change, screens: Set<string>, read: typeof readBlob) {
+  const old = manifestUI(change.oldId, read);
+  const next = manifestUI(change.id, read);
+  // A route-only edit should not recapture unrelated siblings in the same manifest.
+  if (
+    old &&
+    next &&
+    JSON.stringify({ ...old, routes: [] }) === JSON.stringify({ ...next, routes: [] })
+  ) {
+    screens.clear();
+    for (const route of [...old.routes, ...next.routes])
       if (
-        !reviews.some(
-          (review) =>
-            review.major && new URL(review.after.path, 'http://localhost').pathname === path,
-        )
+        JSON.stringify(old.routes.find((r) => r.path === route.path)) !==
+        JSON.stringify(next.routes.find((r) => r.path === route.path))
       )
-        throw new Error(
-          `New page ${path} requires its own major review with a mockup link and an after scene for that route.`,
+        screens.add(route.path);
+  } else if (old && next && (old.name !== next.name || old.description !== next.description)) {
+    screens.add('/plugins');
+  }
+}
+
+function affectedScreens(ui: Change[], { before, after }: Impact, read: typeof readBlob) {
+  const required = new Set<string>();
+  let baseline = false;
+  for (const change of ui) {
+    const file = change.path;
+    // The registry generator is independently verified. Use the changed manifests to
+    // scope its output instead of requiring a new page to recapture the whole workspace.
+    if (file === 'instance/registry.client.ts' && ui.some((c) => manifestPath.test(c.path)))
+      continue;
+    const screens = new Set([
+      ...(change.status !== 'A' ? before.screens(file) : []),
+      ...(change.status !== 'D' ? after.screens(file) : []),
+    ]);
+    if (manifestPath.test(file)) scopeManifest(change, screens, read);
+    for (const path of screens) required.add(path);
+    if (!screens.size && change.status !== 'A') baseline = true;
+  }
+  return { required, baseline };
+}
+
+function missingScreens(ui: Change[], reviews: Review[], impact: Impact, read: typeof readBlob) {
+  const { before, after } = impact;
+  const { required, baseline } = affectedScreens(ui, impact, read);
+  const missing: string[] = [];
+  for (const path of [...required].sort()) {
+    const matching = reviews.filter((r) => route(r.after.path) === route(path));
+    const prior = reviews.filter((r) => r.before && route(r.before.path) === route(path));
+    if (!before.pages.has(path)) {
+      if (!matching.some((r) => r.major))
+        missing.push(
+          'New page ' +
+            path +
+            ' requires a major review with a mockup link and its own after scene.',
         );
+    } else if (!after.pages.has(path)) {
+      if (!prior.some((r) => after.pages.has(route(r.after.path))))
+        missing.push(
+          'Removed page ' + path + ' requires a before scene and a replacement page after.',
+        );
+    } else if (!matching.some((r) => prior.includes(r))) {
+      missing.push(path + ' requires matching before and after scenes in the same review.');
     }
   }
+  if (baseline && !reviews.some((r) => r.before))
+    missing.push('An existing UI file changed. Include a before scene captured on the base build.');
+  return missing;
 }
 
 export async function checkEvidence(
   changes: Change[],
-  browser: Set<string>,
+  impact: Impact | undefined,
   source: string,
   read = readBlob,
 ) {
+  const browser = new Set([
+    ...(impact?.before.browser.keys() ?? []),
+    ...(impact?.after.browser.keys() ?? []),
+  ]);
   const files = new Map(changes.map((c) => [c.path, c]));
   const ui = changes.filter((c) => affectsUI(c, browser, read));
   const reviews = changes.filter((c) => reviewPath.test(c.path) && c.status !== 'D');
   if (!reviews.length && !ui.length) return 'No UI changes detected.';
-  if (!reviews.length)
-    throw new Error(
-      `Screenshots missing for ${ui.length} UI file(s) including ${JSON.stringify(ui[0].path)}. Add docs/images/<slug>/ui-review.json and capture the screenshots.`,
-    );
   const fresh = (path: string) => {
     const change = files.get(path);
     if (!change || change.mode !== '100644' || change.oldId === change.id)
@@ -161,24 +216,29 @@ export async function checkEvidence(
     dir: dirname(entry.path),
     config: reviewSchema.parse(JSON.parse(fresh(entry.path).toString())),
   }));
-  checkNewPages(
-    ui,
-    plans.map((p) => p.config),
-    read,
-  );
-  if (!plans.some((p) => p.config.before) && ui.some((c) => c.status !== 'A'))
-    throw new Error(
-      'An existing UI file changed. Include a before scene captured on the base build.',
+  const missing = impact
+    ? missingScreens(
+        ui,
+        plans.map((p) => p.config),
+        impact,
+        read,
+      )
+    : [];
+  if (!plans.length)
+    missing.unshift(
+      `Screenshots missing for ${JSON.stringify(ui[0].path)}. Add docs/images/<slug>/ui-review.json per screen.`,
     );
+  if (missing.length) throw new Error(missing.join('\n'));
+  const seen = new Map<string, string>();
   const lines = ['## Visual review', ''];
   for (const { dir, config } of plans) {
-    lines.push('### ' + dir.split('/').pop(), '');
+    lines.push('### ' + dir.split('/').pop() + ' · ' + encodeURI(route(config.after.path)), '');
     if (config.mockup) lines.push(`[Mockup review](${config.mockup})`, '');
     lines.push(
       '| State | Desktop light | Desktop dark | Mobile light | Mobile dark |',
       '| --- | --- | --- | --- | --- |',
     );
-    lines.push(...(await screenshotRows(config, dir, source, fresh)));
+    lines.push(...(await screenshotRows(config, dir, source, fresh, seen)));
     lines.push('');
   }
   return lines.join('\n');

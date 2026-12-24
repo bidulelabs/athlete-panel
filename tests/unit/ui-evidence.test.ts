@@ -1,8 +1,9 @@
 import sharp from 'sharp';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { committedScreens, screenIndex } from '../../scripts/lib/ui-impact';
 import { afterEach, expect, it, vi } from 'vitest';
 import { affectsUI, changesSince, checkEvidence, type Change } from '../../scripts/lib/ui-evidence';
 import {
@@ -32,8 +33,17 @@ const files = (state: State) =>
   devices.flatMap((d) => themes.map((t) => change(dir + screenshot(state, d, t), 'A')));
 const read = (id: string) =>
   id === review.id ? Buffer.from(JSON.stringify(config)) : Buffer.from('fake');
-const check = (changes: Change[], load: (id: string) => Buffer = read) =>
-  checkEvidence(changes, new Set(), root, load);
+const empty = screenIndex(new Map());
+const index = (sources: Record<string, string>) => screenIndex(new Map(Object.entries(sources)));
+const manifestFor = (...routes: string[]) =>
+  JSON.stringify({ client: 'client.tsx', routes: routes.map((path) => ({ path })) });
+const calendar = index({ 'plugins/calendar/manifest.json': manifestFor('/calendar') });
+const check = (
+  changes: Change[],
+  load: (id: string) => Buffer = read,
+  before = empty,
+  after = before,
+) => checkEvidence(changes, { before, after }, root, load);
 afterEach(() => vi.unstubAllGlobals());
 
 it.each([
@@ -60,9 +70,149 @@ it('excludes tooling, API routes, test files and server-only changes but include
     'apps/worker/index.ts',
   ].map((p) => change(p));
   await expect(check(files)).resolves.toContain('No UI');
-  await expect(checkEvidence([...files, helper], new Set([helper.path]), root)).rejects.toThrow(
-    'forecast-lines.ts',
+  const browser = index({
+    'plugins/race-analysis/client.tsx': "'use client'; export * from './forecast-lines';",
+    [helper.path]: 'export const label = 5;',
+  });
+  await expect(check([...files, helper], read, browser)).rejects.toThrow('forecast-lines.ts');
+});
+it('follows runtime aliases, re-exports and lazy imports from every consumer of a shared package', async () => {
+  const helper = change('packages/contracts/src/domain.ts');
+  const graph = index({
+    'tsconfig.json': JSON.stringify({
+      compilerOptions: {
+        moduleResolution: 'Bundler',
+        paths: { '@contracts': ['./packages/contracts/src/index.ts'] },
+      },
+    }),
+    'plugins/health/manifest.json': manifestFor('/health'),
+    'plugins/health/client.tsx': "export * from '@contracts';",
+    'plugins/activity-records/manifest.json': manifestFor('/activities'),
+    'plugins/activity-records/client.tsx': "export const load = () => import('@contracts');",
+    'plugins/athlete/manifest.json': manifestFor('/settings'),
+    'plugins/athlete/client.tsx': "import type { Label } from '@contracts';",
+    'packages/contracts/src/index.ts':
+      "export { activityProviderLabel } from './domain'; export type { Label } from './types';",
+    [helper.path]: 'export const activityProviderLabel = "Garmin";',
+    'packages/contracts/src/types.ts': 'export type Label = string;',
+    'packages/contracts/src/private.ts': 'export const server = 1;',
+  });
+  expect(graph.screens(helper.path)).toEqual(new Set(['/health', '/activities']));
+  await expect(check([helper], read, graph)).rejects.toThrow(
+    /domain\.ts[\s\S]*\/activities[\s\S]*\/health/,
   );
+  await expect(
+    check(
+      [change('packages/contracts/src/types.ts'), change('packages/contracts/src/private.ts')],
+      read,
+      graph,
+    ),
+  ).resolves.toContain('No UI');
+});
+
+it('scopes named package imports to the screens that use each export', () => {
+  const graph = index({
+    'plugins/calendar/manifest.json': manifestFor('/calendar'),
+    'plugins/calendar/client.tsx': "import { first as day } from '../../packages/helpers/src';",
+    'plugins/charts/manifest.json': manifestFor('/charts'),
+    'plugins/charts/client.tsx': "import { second } from '../../packages/helpers/src';",
+    'packages/helpers/src/index.ts': "export * from './first'; export * from './second';",
+    'packages/helpers/src/first.ts': 'export const first = 1;',
+    'packages/helpers/src/second.ts': 'export const second = 2;',
+  });
+  expect(graph.screens('packages/helpers/src/index.ts')).toEqual(new Set(['/calendar', '/charts']));
+  expect(graph.screens('packages/helpers/src/first.ts')).toEqual(new Set(['/calendar']));
+  expect(graph.screens('packages/helpers/src/second.ts')).toEqual(new Set(['/charts']));
+});
+
+it('requires a before and after pair per affected route, including new files on existing screens', async () => {
+  const graph = index({
+    'plugins/calendar/manifest.json': manifestFor('/calendar'),
+    'plugins/athlete/manifest.json': manifestFor('/settings'),
+    'plugins/charts/manifest.json': manifestFor('/charts'),
+  });
+  const changed = [
+    ui,
+    change('plugins/athlete/new-control.tsx', 'A'),
+    change('plugins/charts/chart.css', 'D'),
+  ];
+  const settings = change('docs/images/settings/ui-review.json', 'A');
+  const charts = change('docs/images/charts/ui-review.json', 'A');
+  const load = (id: string) => {
+    const path = id === settings.id ? '/settings' : id === charts.id ? '/charts' : '/calendar';
+    return Buffer.from(
+      JSON.stringify({
+        ...config,
+        change: 'existing',
+        before: { ...scene, path },
+        after: { ...scene, path: path + '?day=1#focus' },
+      }),
+    );
+  };
+  await expect(check([...changed, review], load, graph)).rejects.toThrow(
+    /\/charts[\s\S]*\/settings/,
+  );
+  await expect(check([ui, review], read, graph)).rejects.toThrow('/calendar requires matching');
+  const crossed = () =>
+    Buffer.from(JSON.stringify({ ...config, before: { ...scene, path: '/settings' } }));
+  await expect(check([ui, review], crossed, graph)).rejects.toThrow('/calendar requires matching');
+  await expect(check([...changed, review, settings, charts], load, graph)).rejects.toThrow(
+    'before-desktop-light.png',
+  );
+});
+
+it('keeps new routes separate from unchanged siblings and requires a baseline for a removed route', async () => {
+  const manifest = change('plugins/calendar/manifest.json');
+  const expanded = index({ [manifest.path]: manifestFor('/calendar', '/week') });
+  const load = (removal: boolean) => (id: string) => {
+    if (id === review.id)
+      return Buffer.from(
+        JSON.stringify({
+          ...config,
+          ...(removal
+            ? { change: 'existing', before: { ...scene, path: '/week' } }
+            : {
+                major: true,
+                mockup: 'https://github.com/bidulelabs/athlete-panel/issues/123',
+                after: { ...scene, path: '/week' },
+              }),
+        }),
+      );
+    return Buffer.from(
+      (id === 'base') === removal ? manifestFor('/calendar', '/week') : manifestFor('/calendar'),
+    );
+  };
+  await expect(
+    check(
+      [manifest, change('instance/registry.client.ts'), review],
+      load(false),
+      calendar,
+      expanded,
+    ),
+  ).rejects.toThrow('after-desktop-light.png');
+  await expect(check([manifest], load(true), expanded, calendar)).rejects.toThrow(
+    'Removed page /week',
+  );
+  await expect(check([manifest, review], load(true), expanded, calendar)).rejects.toThrow(
+    'before-desktop-light.png',
+  );
+});
+
+it('covers standalone app pages and plugins that only contribute to other pages', () => {
+  const graph = index({
+    'apps/web/app/login/page.tsx': '',
+    'plugins/calendar/manifest.json': manifestFor('/calendar'),
+    'plugins/training/manifest.json': manifestFor('/plans'),
+    'personal-plugins/export/manifest.json': JSON.stringify({
+      client: 'client.tsx',
+      slots: [{ kind: 'plugin-settings' }, { kind: 'workout-actions' }],
+    }),
+  });
+  expect(graph.screens('apps/web/app/login/login-form.tsx')).toEqual(new Set(['/login']));
+  expect(graph.screens('personal-plugins/export/client.tsx')).toEqual(
+    new Set(['/calendar', '/plans', '/plugins']),
+  );
+  expect(graph.screens('apps/web/app/globals.css')).toEqual(graph.pages);
 });
 it('compares plugin presentation fields independently of a version bump', () => {
   const m = change('plugins/charts/manifest.json');
@@ -106,11 +256,15 @@ it('requires a linked mockup and the matching after scene for every newly regist
       return Buffer.from(JSON.stringify({ ...config, major, mockup, after: { ...scene, path } }));
     return read(id);
   };
-  await expect(check([manifest, review], load('/calendar', false))).rejects.toThrow('New page');
-  await expect(check([manifest, review], load('/races', true))).rejects.toThrow('New page');
-  await expect(check([manifest, review], load('/calendar?week=1', true))).rejects.toThrow(
-    'after-desktop-light.png',
+  await expect(
+    check([manifest, review], load('/calendar', false), empty, calendar),
+  ).rejects.toThrow('New page');
+  await expect(check([manifest, review], load('/races', true), empty, calendar)).rejects.toThrow(
+    'New page',
   );
+  await expect(
+    check([manifest, review], load('/calendar?week=1', true), empty, calendar),
+  ).rejects.toThrow('after-desktop-light.png');
 });
 it('fails on placeholders, omitted files, unchanged files and symlinks', async () => {
   const added = change(ui.path, 'A');
@@ -152,6 +306,13 @@ it('requires four decoded images per scene and a baseline for modifications', as
   for (const [i, file] of baseline.entries()) data.set(file.id, load(matrix[i].id));
   const existing = [ui, review, ...matrix, ...baseline];
   expect((await check(existing, load)).match(/!\[/g)).toHaveLength(8);
+  const copy = [review, ...matrix, ...baseline].map((c) => ({
+    ...c,
+    path: c.path.replace('calendar/', 'other/'),
+  }));
+  await expect(check([...existing, ...copy], load)).rejects.toThrow(
+    'duplicates docs/images/calendar/',
+  );
   data.set(matrix[1].id, load(matrix[0].id));
   await expect(check(existing, load)).rejects.toThrow('duplicates');
   data.set(matrix[1].id, load(matrix[2].id));
@@ -159,7 +320,7 @@ it('requires four decoded images per scene and a baseline for modifications', as
   data.set(matrix[1].id, load(matrix[0].id).subarray(0, 40));
   await expect(check(existing, load)).rejects.toThrow('after-desktop-dark.png');
 });
-it('detects renames and deletion of UI even with spaces in the filename and divergent base commits', () => {
+it('uses both committed graphs across renames and divergent base commits', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'visual-diff-'));
   const git = (...args: string[]) =>
     execFileSync(
@@ -169,21 +330,38 @@ it('detects renames and deletion of UI even with spaces in the filename and dive
     ).trim();
   try {
     git('init', '-q');
-    writeFileSync(join(cwd, 'old view.tsx'), 'example');
+    mkdirSync(join(cwd, 'plugins/calendar'), { recursive: true });
+    mkdirSync(join(cwd, 'packages/shared'), { recursive: true });
+    writeFileSync(join(cwd, 'plugins/calendar/manifest.json'), manifestFor('/calendar'));
+    writeFileSync(
+      join(cwd, 'plugins/calendar/client.tsx'),
+      "export * from '../../packages/shared/label';",
+    );
+    writeFileSync(join(cwd, 'packages/shared/label.ts'), "export const title = 'Day';");
     git('add', '.');
     git('commit', '-qm', 'base');
     const start = git('rev-parse', 'HEAD');
-    git('mv', 'old view.tsx', 'view.ts');
+    git('mv', 'packages/shared/label.ts', 'packages/shared/title.ts');
+    writeFileSync(
+      join(cwd, 'plugins/calendar/client.tsx'),
+      "export * from '../../packages/shared/title';",
+    );
+    git('add', '.');
     git('commit', '-qm', 'rename');
     const head = git('rev-parse', 'HEAD');
     git('checkout', '-q', '--detach', start);
-    writeFileSync(join(cwd, 'base.tsx'), 'base only');
+    writeFileSync(join(cwd, 'plugins/calendar/manifest.json'), manifestFor('/other'));
     git('add', '.');
     git('commit', '-qm', 'later');
     expect(changesSince('HEAD', head, cwd).map((c) => [c.status, c.path])).toEqual([
-      ['D', 'old view.tsx'],
-      ['A', 'view.ts'],
+      ['D', 'packages/shared/label.ts'],
+      ['A', 'packages/shared/title.ts'],
+      ['M', 'plugins/calendar/client.tsx'],
     ]);
+    const graph = committedScreens('HEAD', head, cwd);
+    expect(graph.before.browser.get('packages/shared/label.ts')).toEqual(new Set(['/calendar']));
+    expect(graph.after.browser.has('packages/shared/label.ts')).toBe(false);
+    expect(graph.after.browser.get('packages/shared/title.ts')).toEqual(new Set(['/calendar']));
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

@@ -8,6 +8,8 @@ import {
 import { z } from 'zod';
 import { raceReviewOutcomes, resultFields, raceResultCommandSchema } from './race-results';
 import { raceEditionSchema, raceHistoryGrantSchema } from './race-history';
+import { raceTypeSchema, type RaceType } from './race-type';
+export { raceTypes, raceTypeLabels, raceTypeSchema, type RaceType } from './race-type';
 import {
   equipmentPreferencesSchema,
   exerciseEquipmentListSchema,
@@ -733,17 +735,6 @@ export const racePrioritySchema = z
   .enum(racePriorities)
   .describe(
     'How much the race matters: A main goal (full taper and rest), B important race (short taper, then recover), C training race (train through it).',
-  );
-export const raceTypes = ['trail', 'road'] as const;
-export type RaceType = (typeof raceTypes)[number];
-export const raceTypeLabels: Record<RaceType, string> = {
-  trail: 'Trail',
-  road: 'Road',
-};
-export const raceTypeSchema = z
-  .enum(raceTypes)
-  .describe(
-    'Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race.',
   );
 const onlyRaceHasRaceType = (event: { kind: string; raceType?: RaceType }) =>
   event.raceType === undefined || event.kind === 'race';

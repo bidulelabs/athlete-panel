@@ -102,7 +102,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     await migrate();
   });
   beforeEach(async () => {
-    await connection()`truncate activity_records.trainer_matches,activity_records.trainer_rides,race_analysis.reference_efforts, race_analysis.courses, race_analysis.assets, activity_records.routes, host.jobs, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.changes, host.idempotency, athlete.records, training.records, activity_records.records, garmin.coverage, garmin.scan_state, garmin.scheduler, garmin.activity_matches`;
+    await connection()`truncate activity_records.trainer_matches,activity_records.trainer_rides,race_analysis.reference_efforts, race_analysis.pacing, race_analysis.courses, race_analysis.assets, activity_records.routes, host.jobs, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.changes, host.idempotency, athlete.records, training.records, activity_records.records, garmin.coverage, garmin.scan_state, garmin.scheduler, garmin.activity_matches`;
     await connection()`delete from host.settings where key in ('garmin','garminToken','maintenance')`;
     activities = [activityRow()];
     sleepRows = [];

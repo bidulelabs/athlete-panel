@@ -1,5 +1,6 @@
 import { resultSummarySchema } from './race-results';
 import { z } from 'zod';
+import { raceTypeSchema } from './race-type';
 
 export const raceEditionSchema = z
   .object({
@@ -84,7 +85,7 @@ export const raceHistoryQuerySchema = z
     hideResults: z.boolean().optional(),
     hideStructured: z.boolean().optional(),
     search: z.string().trim().max(160).optional(),
-    type: z.enum(['trail', 'road']).optional(),
+    type: raceTypeSchema.optional(),
     status: status.optional(),
     minMeters: z.number().nonnegative().optional(),
     maxMeters: z.number().nonnegative().optional(),
@@ -104,7 +105,7 @@ export const raceHistoryQuerySchema = z
 export type RaceHistoryQuery = z.infer<typeof raceHistoryQuerySchema>;
 const race = z.object({ id: z.uuid(), date: z.iso.date(), title: z.string() }).strict();
 const row = race.extend({
-  type: z.enum(['trail', 'road']),
+  type: raceTypeSchema,
   status,
   reviewed: z.boolean(),
   dateConflict: z.literal(true).optional(),

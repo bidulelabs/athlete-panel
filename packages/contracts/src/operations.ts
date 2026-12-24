@@ -76,6 +76,7 @@ import {
   raceCopyFromResultSchema,
   raceCopyFromUndoSchema,
 } from './race-analysis';
+import { cyclingPacingSchema, cyclingPacingSettingsSchema } from './cycling-pacing';
 import {
   mutationResponseSchema,
   savedCommandsResponseSchema,
@@ -413,6 +414,8 @@ export const operationContracts = {
     },
     'copy-from-race': operation(raceCopyFromSchema, raceCopyFromResultSchema),
     'copy-from-race-undo': operation(raceCopyFromUndoSchema, raceMutationResultSchema),
+    pacing: { ...operation(raceSelectionSchema, cyclingPacingSchema), readOnly: true },
+    'pacing-settings': operation(cyclingPacingSettingsSchema, raceMutationResultSchema),
   },
 } as const;
 type Contracts = typeof operationContracts;

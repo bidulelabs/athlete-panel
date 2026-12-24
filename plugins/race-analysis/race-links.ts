@@ -126,7 +126,7 @@ async function resolveRoute(
       );
       return existing.route;
     case 'course': {
-      const { assetId } = await readCourse(c.raceId, tx);
+      const { assetId } = await readCourse(c.raceId, tx, null);
       assert(assetId, 'no_route', 'No saved course to copy.', 409);
       return { assetId, source: 'course' };
     }

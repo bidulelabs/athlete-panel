@@ -11,7 +11,7 @@ export { scenarioBasedOn } from '../scenarios';
 
 export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
   if (!(await findRaceEvent(raceId, tx))) return null;
-  const saved = await readCourse(raceId, tx);
+  const saved = await readCourse(raceId, tx, null);
   const course = saved.assetId ? await readAsset(saved.assetId, tx) : null;
   if (!course) return null;
   const sections = sectionsFromEnds(course.analysis.points, saved.sections);

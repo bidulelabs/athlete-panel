@@ -97,12 +97,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.17.0",
+    "version": "2.18.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.17.0",
+      "version": "2.18.0",
       "hostApi": "^1.5.0",
       "dependencies": {
         "training": "^2.41.0"
@@ -151,7 +151,8 @@ export const registry = [
         "migrations/006-apple-sport-aliases.sql",
         "migrations/007-trainer.sql",
         "migrations/008-automatic-ride-links.sql",
-        "migrations/009-race-recordings.sql"
+        "migrations/009-race-recordings.sql",
+        "migrations/010-power.sql"
       ],
       "services": [],
       "jobs": [],
@@ -284,15 +285,15 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": true,
-    "version": "1.4.0",
+    "version": "1.5.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "hostApi": "^1.5.0",
       "dependencies": {
-        "activity-records": "^2.5.0",
+        "activity-records": "^2.18.0",
         "training": "^2.13.0"
       },
       "optionalDependencies": {},
@@ -436,15 +437,15 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.38.0",
+    "version": "1.39.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.38.0",
+      "version": "1.39.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.17.0",
+        "activity-records": "^2.18.0",
         "athlete": "^1.6.0",
         "training": "^2.48.0"
       },
@@ -478,7 +479,8 @@ export const registry = [
       "schema": "race_analysis",
       "migrations": [
         "migrations/001-initial.sql",
-        "migrations/002-section-ends.sql"
+        "migrations/002-section-ends.sql",
+        "migrations/003-cycling-pacing.sql"
       ],
       "services": [],
       "jobs": [],
@@ -706,17 +708,17 @@ export const registry = [
   {
     "path": "personal-plugins/trainer-control",
     "enabled": false,
-    "version": "0.2.0",
+    "version": "0.3.0",
     "manifest": {
       "id": "trainer-control",
       "name": "Smart trainer control",
       "description": "Ride structured workouts, control an FTMS trainer and record power and Bluetooth heart rate",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.37.0",
         "athlete": "^1.14.0",
-        "activity-records": "^2.9.0"
+        "activity-records": "^2.18.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -750,4 +752,4 @@ export const registry = [
     }
   }
 ] as const;
-export const schemaSignature="d5761f8cd04a374e135b8698bafbc7b2635e4085a92fd3dc21ac8991d057b9df";
+export const schemaSignature="43b2064167e1e9de9496e09e866c7f2b7200263d5b1bbfa79960ceae66bb1f17";

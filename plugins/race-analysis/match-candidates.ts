@@ -273,7 +273,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
     const link = state.raceLinks.find((l) => l.eventId === race.id);
     const review = state.raceReviews.find((r) => r.eventId === race.id);
     const plan = state.racePlans.find((p) => p.eventId === race.id);
-    const course = await readCourse(race.id, tx);
+    const course = await readCourse(race.id, tx, race.raceType ?? null);
     const track = course.assetId ? ((await readAsset(course.assetId, tx))?.analysis ?? null) : null;
     const current = linked.get(race.id) ?? null;
     const candidates = await candidatesForRace(

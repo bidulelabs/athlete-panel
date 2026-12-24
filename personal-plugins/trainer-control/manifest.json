@@ -2,13 +2,13 @@
   "id": "trainer-control",
   "name": "Smart trainer control",
   "description": "Ride structured workouts, control an FTMS trainer and record power and Bluetooth heart rate",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "hostApi": "^1.9.0",
   "activation": "live",
   "dependencies": {
     "training": "^2.37.0",
     "athlete": "^1.14.0",
-    "activity-records": "^2.9.0"
+    "activity-records": "^2.18.0"
   },
   "required": false,
   "routes": [

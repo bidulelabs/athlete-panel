@@ -4213,9 +4213,10 @@
           "type": "string",
           "enum": [
             "trail",
-            "road"
+            "road",
+            "cycling"
           ],
-          "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+          "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
         },
         "__schema115": {
           "type": "object",
@@ -10596,9 +10597,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema146": {
               "$ref": "#/$defs/__schema2"
@@ -14767,9 +14769,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema120": {
               "type": "object",
@@ -19642,9 +19645,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema120": {
               "type": "object",
@@ -24545,9 +24549,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema120": {
               "type": "object",
@@ -30330,6 +30335,9 @@
             },
             "heartSamples": {
               "$ref": "#/$defs/__schema7"
+            },
+            "powerSamples": {
+              "$ref": "#/$defs/__schema9"
             }
           },
           "required": [
@@ -30340,7 +30348,8 @@
             "durationSeconds",
             "partial",
             "averagePowerWatts",
-            "heartSamples"
+            "heartSamples",
+            "powerSamples"
           ],
           "additionalProperties": false,
           "$defs": {
@@ -30425,6 +30434,32 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 300
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "__schema9": {
+              "default": [],
+              "maxItems": 18000,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema10"
+              }
+            },
+            "__schema10": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 604800
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2500
                 }
               ],
               "items": false,
@@ -34315,9 +34350,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema125": {
               "type": "object",
@@ -41939,9 +41975,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema120": {
               "type": "object",
@@ -47320,9 +47357,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema108": {
               "type": "object",
@@ -52427,9 +52465,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema120": {
               "type": "object",
@@ -58379,8 +58418,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
-              ]
+                "road",
+                "cycling"
+              ],
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema13": {
               "type": "string",
@@ -58550,8 +58591,10 @@
                   "type": "string",
                   "enum": [
                     "trail",
-                    "road"
-                  ]
+                    "road",
+                    "cycling"
+                  ],
+                  "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
                 },
                 "status": {
                   "type": "string",
@@ -60759,6 +60802,13 @@
                 {
                   "type": "object",
                   "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "past-efforts",
+                        "pacing-plan"
+                      ]
+                    },
                     "seconds": {
                       "$ref": "#/$defs/__schema1"
                     },
@@ -60773,12 +60823,26 @@
                       "exclusiveMinimum": 0
                     },
                     "climbSecondsPer100m": {
-                      "type": "number",
-                      "minimum": 0
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "fatiguePerHour": {
-                      "type": "number",
-                      "minimum": 0
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "referenceCount": {
                       "type": "integer",
@@ -60811,6 +60875,7 @@
                     }
                   },
                   "required": [
+                    "source",
                     "seconds",
                     "lowSeconds",
                     "highSeconds",
@@ -64723,9 +64788,10 @@
               "type": "string",
               "enum": [
                 "trail",
-                "road"
+                "road",
+                "cycling"
               ],
-              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+              "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
             },
             "__schema120": {
               "type": "object",
@@ -67806,6 +67872,606 @@
             "copyIdempotencyKey"
           ],
           "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "assetId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "revision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "pacing": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "raceId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "raceId"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "race": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "date"
+              ],
+              "additionalProperties": false
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "setup": {
+              "type": "object",
+              "properties": {
+                "totalMassKg": {
+                  "type": "number",
+                  "minimum": 35,
+                  "maximum": 180
+                },
+                "cdaSquareMeters": {
+                  "type": "number",
+                  "minimum": 0.15,
+                  "maximum": 0.65
+                },
+                "drivetrainLossPercent": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 8
+                }
+              },
+              "required": [
+                "totalMassKg",
+                "cdaSquareMeters",
+                "drivetrainLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            "setupSource": {
+              "type": "string",
+              "enum": [
+                "race",
+                "previous-race",
+                "default"
+              ]
+            },
+            "objective": {
+              "type": "string",
+              "enum": [
+                "comfortable",
+                "recommended",
+                "fastest",
+                "arrive-by"
+              ]
+            },
+            "arriveBySeconds": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema0"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "plan": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "objective": {
+                      "type": "string",
+                      "enum": [
+                        "comfortable",
+                        "recommended",
+                        "fastest",
+                        "arrive-by"
+                      ]
+                    },
+                    "arriveBySeconds": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema0"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "intensityShare": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "seconds": {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    "lowSeconds": {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    "highSeconds": {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    "averageWatts": {
+                      "$ref": "#/$defs/__schema1"
+                    },
+                    "normalizedWatts": {
+                      "$ref": "#/$defs/__schema1"
+                    },
+                    "lowestWorkCapacityJoules": {
+                      "type": "number"
+                    },
+                    "sections": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema2"
+                      }
+                    },
+                    "model": {
+                      "type": "object",
+                      "properties": {
+                        "criticalPowerWatts": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "workCapacityJoules": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "fittedDurationsSeconds": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "fadePerHour": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 0.2
+                        },
+                        "fadeSource": {
+                          "type": "string",
+                          "enum": [
+                            "measured",
+                            "assumed"
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "measured",
+                            "profile-ftp"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "criticalPowerWatts",
+                        "workCapacityJoules",
+                        "fittedDurationsSeconds",
+                        "fadePerHour",
+                        "fadeSource",
+                        "source"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "confidence": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "fair",
+                        "good"
+                      ]
+                    },
+                    "meteredRideCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "holdOut": {
+                      "type": "object",
+                      "properties": {
+                        "ridesReplayed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "medianErrorShare": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ridesReplayed",
+                        "medianErrorShare"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "descent": {
+                      "type": "object",
+                      "properties": {
+                        "bands": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/__schema3"
+                          }
+                        },
+                        "ridesMeasured": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "bands",
+                        "ridesMeasured"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "airDensityKgPerM3": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "explanations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "objective",
+                    "arriveBySeconds",
+                    "intensityShare",
+                    "seconds",
+                    "lowSeconds",
+                    "highSeconds",
+                    "averageWatts",
+                    "normalizedWatts",
+                    "lowestWorkCapacityJoules",
+                    "sections",
+                    "model",
+                    "confidence",
+                    "meteredRideCount",
+                    "holdOut",
+                    "descent",
+                    "airDensityKgPerM3",
+                    "explanations"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "race",
+            "revision",
+            "setup",
+            "setupSource",
+            "objective",
+            "arriveBySeconds",
+            "plan",
+            "reasons"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "number",
+              "minimum": 0
+            },
+            "__schema1": {
+              "type": "number",
+              "minimum": 0
+            },
+            "__schema2": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "fromMeters": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "toMeters": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "ascentMeters": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "descentMeters": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "gradePercent": {
+                  "type": "number"
+                },
+                "terrain": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "climb",
+                    "descent",
+                    "flat",
+                    "rolling"
+                  ]
+                },
+                "targetWatts": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "low": {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        "high": {
+                          "$ref": "#/$defs/__schema1"
+                        }
+                      },
+                      "required": [
+                        "low",
+                        "high"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "speedKmh": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "seconds": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "lowSeconds": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "highSeconds": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "arrivalSeconds": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "workCapacityLeftJoules": {
+                  "type": "number"
+                },
+                "lowestWorkCapacityJoules": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "index",
+                "fromMeters",
+                "toMeters",
+                "ascentMeters",
+                "descentMeters",
+                "gradePercent",
+                "terrain",
+                "kind",
+                "targetWatts",
+                "speedKmh",
+                "seconds",
+                "lowSeconds",
+                "highSeconds",
+                "arrivalSeconds",
+                "workCapacityLeftJoules",
+                "lowestWorkCapacityJoules"
+              ],
+              "additionalProperties": false
+            },
+            "__schema3": {
+              "type": "object",
+              "properties": {
+                "gradePercent": {
+                  "type": "number",
+                  "maximum": 0
+                },
+                "speedKmh": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "meters": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "gradePercent",
+                "speedKmh",
+                "meters"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "pacing-settings": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "raceId": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "expectedRevision": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "idempotencyKey": {
+              "$ref": "#/$defs/__schema2"
+            },
+            "setup": {
+              "$ref": "#/$defs/__schema3"
+            },
+            "objective": {
+              "$ref": "#/$defs/__schema4"
+            },
+            "arriveBySeconds": {
+              "$ref": "#/$defs/__schema5"
+            }
+          },
+          "required": [
+            "raceId",
+            "expectedRevision",
+            "idempotencyKey",
+            "setup",
+            "objective",
+            "arriveBySeconds"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "__schema1": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "__schema2": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "__schema3": {
+              "type": "object",
+              "properties": {
+                "totalMassKg": {
+                  "type": "number",
+                  "minimum": 35,
+                  "maximum": 180
+                },
+                "cdaSquareMeters": {
+                  "type": "number",
+                  "minimum": 0.15,
+                  "maximum": 0.65
+                },
+                "drivetrainLossPercent": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 8
+                }
+              },
+              "required": [
+                "totalMassKg",
+                "cdaSquareMeters",
+                "drivetrainLossPercent"
+              ],
+              "additionalProperties": false
+            },
+            "__schema4": {
+              "type": "string",
+              "enum": [
+                "comfortable",
+                "recommended",
+                "fastest",
+                "arrive-by"
+              ]
+            },
+            "__schema5": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 2592000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
         },
         "output": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -71902,9 +72568,10 @@
         "type": "string",
         "enum": [
           "trail",
-          "road"
+          "road",
+          "cycling"
         ],
-        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
       },
       "__schema146": {
         "$ref": "#/$defs/__schema2"
@@ -74332,9 +74999,11 @@
       "type": {
         "type": "string",
         "enum": [
+          "trail",
           "road",
-          "trail"
-        ]
+          "cycling"
+        ],
+        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
       },
       "state": {
         "type": "string",
@@ -74755,8 +75424,10 @@
         "type": "string",
         "enum": [
           "trail",
-          "road"
-        ]
+          "road",
+          "cycling"
+        ],
+        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
       },
       "__schema13": {
         "type": "string",
@@ -74926,8 +75597,10 @@
             "type": "string",
             "enum": [
               "trail",
-              "road"
-            ]
+              "road",
+              "cycling"
+            ],
+            "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
           },
           "status": {
             "type": "string",
@@ -78669,9 +79342,10 @@
         "type": "string",
         "enum": [
           "trail",
-          "road"
+          "road",
+          "cycling"
         ],
-        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
       },
       "__schema147": {
         "$ref": "#/$defs/__schema6"
@@ -82784,9 +83458,10 @@
         "type": "string",
         "enum": [
           "trail",
-          "road"
+          "road",
+          "cycling"
         ],
-        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
       },
       "__schema142": {
         "$ref": "#/$defs/__schema1"
@@ -86840,9 +87515,10 @@
         "type": "string",
         "enum": [
           "trail",
-          "road"
+          "road",
+          "cycling"
         ],
-        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. A race stored without a type is a trail race."
+        "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
       },
       "__schema115": {
         "type": "object",

@@ -1,6 +1,8 @@
 import type {
   CourseEstimate,
   CourseSection,
+  CyclingPacing,
+  CyclingPacingPlan,
   ReferenceEffort,
   TrackAnalysis,
 } from '@athlete-panel/contracts';
@@ -210,6 +212,7 @@ export function estimateCourse(
     );
   return {
     estimate: {
+      source: 'past-efforts' as const,
       seconds,
       lowSeconds: seconds * (1 - margin),
       highSeconds: seconds * (1 + margin),
@@ -227,5 +230,83 @@ export function estimateCourse(
     },
     estimateReasons: [],
     references: compared,
+  };
+}
+
+/**
+ * The finish time of a cycling race, taken from its pacing plan.
+ *
+ * A cycling race has no usable past efforts to fit — `referenceTimeProblem` rejects a
+ * reference above 30 km/h, which no cyclist can satisfy — so every tab outside Pacing had no
+ * finish time at all, and the Course tab asked for running or hiking efforts. Nutrition was
+ * scheduled over no duration and the cutoff margins had nothing to compare against, while
+ * Pacing next door held a finish to the minute. One number, from the plan, fixes both.
+ *
+ * `climbSecondsPer100m` and `fatiguePerHour` are null rather than zero: the watts model fits
+ * neither, and a zero would be displayed as a measurement of zero.
+ */
+export function estimateFromPlan(
+  plan: CyclingPacingPlan | null,
+  track: Pick<CourseTrack, 'distanceMeters'> | null,
+): CourseEstimate | null {
+  if (!plan || !track || track.distanceMeters <= 0 || plan.seconds <= 0) return null;
+  return {
+    source: 'pacing-plan',
+    seconds: plan.seconds,
+    lowSeconds: plan.lowSeconds,
+    highSeconds: plan.highSeconds,
+    paceSecondsPerKm: plan.seconds / (track.distanceMeters / 1000),
+    climbSecondsPer100m: null,
+    fatiguePerHour: null,
+    referenceCount: 0,
+    harderTerrainSeconds: null,
+    sectionSeconds: plan.sections.map((section): number => section.seconds),
+    explanations: plan.explanations,
+  };
+}
+
+/**
+ * The plan to show against a course at this revision, or null where it was solved for one
+ * the course has since moved past.
+ *
+ * Course and Pacing share a single revision on the course row, and a save on either bumps
+ * it. A plan held over from before such a save states power targets and a finish time for
+ * ground the athlete has replaced, and nothing on the screen would say so. Withholding it is
+ * what makes "one finish time" true rather than "whichever of the two loaded last".
+ */
+export function planForRevision(
+  pacing: CyclingPacing | null | undefined,
+  revision: number,
+): CyclingPacingPlan | null {
+  if (!pacing || pacing.revision !== revision) return null;
+  return pacing.plan;
+}
+
+/**
+ * The analysis as a cycling race's own readers should see it.
+ *
+ * A cycling race is planned in watts, so the stored analysis carries no estimate at all and
+ * reasons that ask for running or hiking efforts — a reference above 30 km/h is refused, so
+ * no cyclist can ever supply one. Overview, Scenarios, Race day and Review all read the
+ * finish and its reasons off the analysis, which left a cycling race either silent about its
+ * arrival outside Pacing or contradicting it. They read this instead, so there is one answer
+ * for one race. Written once because it is needed both for the loaded analysis and for the
+ * one a reload answers with, and two copies of it drifted apart once already.
+ */
+export function analysisWithPacingEstimate<
+  T extends {
+    revision: number;
+    estimate: CourseEstimate | null;
+    estimateReasons: string[];
+    course: { analysis: Pick<TrackAnalysis, 'distanceMeters'> } | null;
+  },
+>(analysis: T, pacing: CyclingPacing | null | undefined): T {
+  return {
+    ...analysis,
+    estimate: estimateFromPlan(
+      planForRevision(pacing, analysis.revision),
+      analysis.course?.analysis ?? null,
+    ),
+    estimateReasons: pacing?.reasons ?? [],
   };
 }

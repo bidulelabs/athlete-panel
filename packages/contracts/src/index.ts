@@ -1,4 +1,5 @@
 export * from './race-matching';
+export * from './race-type';
 export * from './race-history';
 export * from './race-overview';
 export * from './race-results';
@@ -23,5 +24,7 @@ export * from './history';
 export * from './charts';
 export * from './race-analysis';
 export * from './workout-validator';
+export * from './power';
+export * from './cycling-pacing';
 export * from './race-recording';
 export * from './race-intervals';

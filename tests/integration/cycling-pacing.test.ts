@@ -410,6 +410,22 @@ const readForecast = async (
 };
 
 describe('the weather forecast of a pacing plan', () => {
+  it('leaves the course and the plan on one revision, so a reading hides nothing', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const before = (await analysis({ raceId: cyclingRaceId })).revision;
+    const value = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(value.weather).not.toBeNull();
+    expect(value.revision).toBeGreaterThan(before);
+    // The Pacing tab reads one revision off the course analysis and one off the plan, and
+    // calls the course replaced when they differ. Storing a forecast bumps the revision the
+    // two share, so a reading that reloaded only the plan made the tab hide the plan and the
+    // forecast it had just read, and refuse to save, until a manual reload.
+    const course = await analysis({ raceId: cyclingRaceId });
+    expect(course.revision).toBe(value.revision);
+  });
+
   it('carries no forecast until a browser reads one', async () => {
     await uploadCourse();
     await importRides(3);

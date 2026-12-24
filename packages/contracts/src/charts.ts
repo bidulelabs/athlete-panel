@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dateSchema, healthProviderSchema, idSchema } from './domain';
 import { historyMeasureSchema } from './history';
+import { powerProfileSchema } from './power';
 
 export const chartsMaxWeeks = 53;
 export const chartsUsualRangeLookbackNights = 60;
@@ -9,6 +10,7 @@ export const chartsTemplates = [
   'resting-heart-rate-hrv',
   'estimated-training-load',
   'weekly-heart-rate-zones',
+  'power-curve',
 ] as const;
 export const chartsLongLoadAverageDays = 42;
 export const chartsSports = [
@@ -92,6 +94,12 @@ export const chartsSummarySchema = z.object({
   }),
   trainingLoadSessions: z.array(chartsLoadSessionSchema),
   heartRateZoneWeeks: z.array(chartsHeartRateZoneWeekSchema).nullable(),
+  /**
+   * The athlete's own power over the chosen period: the mean-maximal curve, the
+   * critical-power model fitted to it and what it is built on. Null for every other
+   * template. The model is owned by Activity Records; Charts only presents it.
+   */
+  powerProfile: powerProfileSchema.nullable(),
 });
 export type ChartsSummaryInput = z.infer<typeof chartsSummaryInputSchema>;
 export type ChartsSummary = z.infer<typeof chartsSummarySchema>;

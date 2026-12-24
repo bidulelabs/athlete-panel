@@ -498,15 +498,16 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.9.0",
+    "version": "2.10.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.9.0",
+      "version": "2.10.0",
       "hostApi": "^1.6.0",
       "dependencies": {
-        "activity-records": "^2.15.0",
+        "activity-records": "^2.16.0",
+        "athlete": "^1.15.0",
         "training": "^2.44.0"
       },
       "optionalDependencies": {},
@@ -989,4 +990,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="8652b7f661a25cdb024d12610b9431b1dd14200e5174e20124f58ca3eda3ead5";
+export const schemaSignature="25a4647ef65a065c4a918530a2b3637049caeac030d03a25484e580d68f15025";

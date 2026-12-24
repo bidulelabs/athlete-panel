@@ -180,7 +180,9 @@ export function powerProfileFixture({
   longestMeasuredSeconds = 18000,
   model = true,
   reasons = [],
+  explanations = [],
   curve = null,
+  source = 'measured',
 }: {
   criticalPowerWatts?: number;
   workCapacityJoules?: number;
@@ -191,8 +193,11 @@ export function powerProfileFixture({
   longestMeasuredSeconds?: number;
   model?: boolean;
   reasons?: string[];
+  explanations?: string[];
   /** Mean-maximal points, newest-best, when a test needs a curve spanning a duration. */
   curve?: { durationSeconds: number; watts: number }[] | null;
+  /** `profile-ftp` for the model a refused fit leaves behind, standing on a typed FTP. */
+  source?: 'measured' | 'profile-ftp';
 } = {}): PowerProfile {
   return {
     from: '2026-07-11',
@@ -213,14 +218,14 @@ export function powerProfileFixture({
       ? {
           criticalPowerWatts,
           workCapacityJoules,
-          fittedDurationsSeconds: [120, 300, 720, 1200],
-          source: 'measured' as const,
+          fittedDurationsSeconds: source === 'profile-ftp' ? [] : [120, 300, 720, 1200],
+          source,
           fadePerHour,
           fadeSource,
         }
       : null,
     reasons,
-    explanations: [],
+    explanations,
   };
 }
 

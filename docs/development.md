@@ -589,7 +589,7 @@ Run `pnpm ui:check origin/main HEAD` after committing the code to list missing s
 
 1. Create a new folder per changed screen under `docs/images/`, using lowercase letters, digits and hyphens. Save `ui-review.json` there before running capture. The command writes the PNGs alongside it. The example below captures an existing calendar. Use a selector that identifies the **finished** state on both desktop and mobile.
 2. Follow [Isolated browser checks](#isolated-browser-checks) for the base and proposed builds. Use the same synthetic fixtures in separate disposable databases. Run the capture commands from the proposed checkout before stopping each server. Set `PLAYWRIGHT_BASE_URL` and `E2E_PASSWORD` for the selected build. The helper checks for an isolated loopback test instance before signing in.
-3. Review each image for layout, relevance and private information. Commit the review file and its PNGs. Keep other captures under `.runtime/`. Run the check after committing. Replace the PR's Visual review section, including the heading, with the printed Markdown. Keep at most six images visible in the entire description. Link extra examples or place them inside a closed `<details>` section. On a fork, set `UI_HEAD_REPOSITORY=owner/athlete-panel` for the links. Recapture and update the gallery when the UI changes.
+3. Review each image for layout, relevance and private information. Commit the review files and their PNGs. Keep other captures under `.runtime/`. Run the check after committing. Replace the PR's Visual review section, including the heading, with the printed Markdown. Keep at most six images visible in the entire description. Link extra examples or place them inside a closed `<details>` section. On a fork, set `UI_HEAD_REPOSITORY=owner/athlete-panel` for the links. Recapture and update the gallery when the UI changes.
 
 ```json
 {
@@ -618,10 +618,34 @@ pnpm ui:check --focus race-history,agent-review
 | New page | Set `change` to `new` and capture `after`. |
 | Existing page, including a new component | Set `change` to `existing`. Include `before` and `after` on the same route in one review. Queries and fragments may differ. |
 | Removed or renamed page | Capture `before` on the old path and `after` on the replacement or a surviving page. A new replacement path also needs its major review. |
-| New interactive feature | Set `interactive` to true and add `interaction` and `empty` scenes. The after command captures both. |
+| New or changed interaction | Set `interactive` to true and add `interaction` and `empty` scenes. Declare their comparisons in `ui-comparisons.json` alongside the review. |
 | Major feature | Set `major` to true and add `mockup` with the full GitHub issue, PR or review comment URL in this repository. |
 
 Each scene opens its relative `path` in a fresh browser context, clicks the optional `click` array of Playwright selectors in order, then waits for the `ready` selector. For example, use `"click": ["button:has-text('Add a race')"]` and `"ready": "[role=dialog]"` on the races page. For flows requiring additional setup, use the existing synthetic browser fixtures and Playwright tests to produce the same PNGs. Each state needs `<state>-<desktop|mobile>-<light|dark>.png` at 1440 × 1000 and 390 × 844 CSS pixels respectively. Capture PNGs at CSS scale. Taller pages are supported up to eight megapixels and 8 MiB per file.
+
+#### Comparing interactions and empty states
+
+For each `interaction` or `empty` scene, put a matching key in `ui-comparisons.json`. This file keeps the base instructions separate so earlier capture tools can still read `ui-review.json`. Here the existing dialog used a different button on the base build and the empty state did not change.
+
+```json
+{
+  "interaction": {
+    "path": "/races?history=1",
+    "click": ["button:text-is('Add route') >> nth=0"],
+    "ready": "[role=dialog]"
+  },
+  "empty": "unchanged"
+}
+```
+
+| What existed on the base build | Value in the comparison file | Gallery |
+| --- | --- | --- |
+| The same steps open the previous version | `"same"` | Compare the two builds using the same selectors. |
+| The steps or controls changed | A base scene with `path`, optional `click` and `ready` | Compare the equivalent states. Use the same synthetic example. |
+| The action or empty state is new | `"new"` | Show the proposed view alone under **New feature**. |
+| An empty state has the same design and behavior | `"unchanged"` for `empty` only | Check its proposed captures and leave them out of the gallery. |
+
+Run the before command for every comparison, even if the primary page is new. It produces `before-interaction-…` and `before-empty-…` PNGs where required. If every scene is new, run only the after command. It still captures every declared interaction and empty state. A renamed button, a relocated action or a new control inside an existing dialog needs a comparison of the existing workflow. Reserve `"new"` for a state the reviewer could not reach before. Reviewers verify these choices against the base build.
 
 #### Compact screenshot review
 
@@ -629,7 +653,7 @@ The preview shows at most six images from up to two workflows. By default, new a
 
 Use `--focus` to limit the entire gallery to one or two review folder names in order. You can omit both revisions to compare `origin/main` and `HEAD`. Select the workflows the reviewer should try. A change to a shared helper can require evidence from many other screens. Those screens still get checked and remain available through **All captures**, a single link to `docs/images` at the reviewed commit. Preserve any separate design review links. In a stack of PRs compare each branch with its own base. Run the check again and replace the old section when the branch changes.
 
-For matching devices and themes the check counts pixels whose decoded RGBA values differ. Identical pairs are omitted. Automatic selection filters comparisons below 0.5%, except for major features and single-folder reviews. Explicitly focused folders keep even one-pixel differences. Different image heights count as layout changes. New views, interactions and empty states have no baseline to compare.
+For matching devices and themes the check counts pixels whose decoded RGBA values differ. Identical pairs are omitted. Automatic selection filters comparisons below 0.5%, except for major features and single-folder reviews. Explicitly focused folders keep even one-pixel differences. Different image heights count as layout changes. The same rules apply to matched interactions and changed empty states. Separate tables keep standalone views out of the Before column.
 
 Check the warnings printed to the terminal or CI log. Small differences can be noise from test data or changes to a label, badge or control. Inspect the flagged captures and use `--focus` for important changes. Warnings stay out of the generated Markdown and do not weaken the verification requirements.
 

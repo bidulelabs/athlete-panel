@@ -9,7 +9,10 @@ import {
   reviewPath,
   reviewSchema,
   screenshot,
-  states,
+  pairs,
+  reviewPlan,
+  comparisonsFile,
+  type State,
   themes,
   viewports,
   type Device,
@@ -103,29 +106,30 @@ async function inspectGallery(
   seen: Map<string, string>,
 ): Promise<Gallery> {
   const differences: Gallery['differences'] = new Map();
-  // Hold just the current baseline in memory, even for large multi-route reviews.
+  // Keep a single comparison in memory. An exact match is only valid within its own pair.
   for (const device of devices)
     for (const theme of themes) {
-      let before: Buffer | undefined;
-      for (const state of states) {
-        if (!config[state]) continue;
+      const inspect = async (state: State, matchingPath?: string) => {
         const name = screenshot(state, device, theme);
         const path = dir + '/' + name;
         const { hash, pixels } = await inspectPng(fresh(path), device).catch((e) => {
           throw new Error(`${path} — ${e.message}`);
         });
         const previous = seen.get(hash);
-        if (
-          previous &&
-          (state !== 'after' || previous !== dir + '/' + screenshot('before', device, theme))
-        )
+        if (previous && previous !== matchingPath)
           throw new Error(`${path} duplicates ${previous}`);
-        if (state === 'before') before = pixels;
-        if (state === 'after' && before) {
-          differences.set(name, previous ? 0 : changedFraction(before, pixels));
-          before = undefined;
-        }
         seen.set(hash, path);
+        return { name, path, pixels, identical: !!previous };
+      };
+      for (const [before, after] of pairs) {
+        if (!config[after]) continue;
+        const base = config[before] ? await inspect(before) : undefined;
+        const head = await inspect(after, base?.path);
+        if (base)
+          differences.set(
+            head.name,
+            head.identical ? 0 : changedFraction(base.pixels, head.pixels),
+          );
       }
     }
   return { dir, config, differences };
@@ -228,10 +232,17 @@ export async function checkEvidence(
       throw new Error(`Missing or unchanged PR file ${path}`);
     return read(change.id);
   };
-  const plans = reviews.map((entry) => ({
-    dir: dirname(entry.path),
-    config: reviewSchema.parse(JSON.parse(fresh(entry.path).toString())),
-  }));
+  const plans = reviews.map((entry) => {
+    const dir = dirname(entry.path);
+    const scenes = reviewSchema.parse(JSON.parse(fresh(entry.path).toString()));
+    const config = reviewPlan(
+      scenes,
+      scenes.interaction || scenes.empty
+        ? JSON.parse(fresh(dir + '/' + comparisonsFile).toString())
+        : undefined,
+    );
+    return { dir, config };
+  });
   const missing = impact
     ? missingScreens(
         ui,

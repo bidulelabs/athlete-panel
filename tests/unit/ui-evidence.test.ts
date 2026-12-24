@@ -15,6 +15,9 @@ import {
 import {
   devices,
   reviewSchema,
+  reviewPlan,
+  pairs,
+  comparisonsFile,
   screenshot,
   themes,
   viewports,
@@ -303,6 +306,86 @@ it('fails on placeholders, omitted files, unchanged files and symlinks', async (
     await expect(check([added, review, entry])).rejects.toThrow('Missing or unchanged');
   await expect(check([added, review, first])).rejects.toThrow('expected a PNG');
 });
+it('requires an explicit comparison choice for each action and empty state', () => {
+  const existing = reviewSchema.parse({
+    ...config,
+    change: 'existing',
+    before: scene,
+    interactive: true,
+    interaction: scene,
+    empty: scene,
+  });
+  for (const invalid of [
+    undefined,
+    {},
+    { interaction: 'new' },
+    { empty: 'same' },
+    { interaction: 'unchanged', empty: 'new' },
+    { interaction: { ...scene, path: '//example.com' }, empty: 'same' },
+    { interaction: 'same', empty: 'new', typo: true },
+  ])
+    expect(() => reviewPlan(existing, invalid)).toThrow();
+  expect(() => reviewPlan(reviewSchema.parse(config), { empty: 'new' })).toThrow();
+  const old = { ...scene, click: ['button.old-action'] };
+  const plan = reviewPlan(existing, { interaction: old, empty: 'same' });
+  expect(plan['before-interaction']).toEqual(old);
+  expect(plan['before-empty']).toEqual(scene);
+  const added = reviewPlan(existing, { interaction: 'new', empty: 'unchanged' });
+  expect(added['before-interaction']).toBeUndefined();
+  expect(added['before-empty']).toBeUndefined();
+  expect(added.skipEmpty).toBe(true);
+});
+
+it('checks committed comparison files and compares only matching devices, themes and states', async () => {
+  const companion = change(dir + comparisonsFile, 'A');
+  const matrix = pairs.flatMap((pair) => pair.flatMap(files));
+  const data = await pngs(matrix);
+  const existing = {
+    ...config,
+    change: 'existing',
+    before: scene,
+    interactive: true,
+    interaction: scene,
+    empty: scene,
+  };
+  data.set(review.id, Buffer.from(JSON.stringify(existing)));
+  data.set(companion.id, Buffer.from(JSON.stringify({ interaction: 'same', empty: 'same' })));
+  const load = (id: string) => data.get(id) ?? read(id);
+  const changed = [ui, review, ...matrix];
+  await expect(check(changed, load)).rejects.toThrow(comparisonsFile);
+  await expect(check([...changed, { ...companion, mode: '120000' }], load)).rejects.toThrow(
+    comparisonsFile,
+  );
+  changed.push(companion);
+  for (const name of ['before-interaction-desktop-light.png', 'before-empty-desktop-light.png'])
+    await expect(
+      check(
+        changed.filter((c) => !c.path.endsWith(name)),
+        load,
+      ),
+    ).rejects.toThrow(name);
+  const path = dir + 'before-interaction-desktop-light.png';
+  data.set(path, load(dir + 'interaction-desktop-light.png'));
+  const paired = await check(changed, load);
+  expect(paired).toContain('24 screenshots checked');
+  expect(paired).not.toContain('interaction-desktop-light.png');
+  expect(paired).toContain('before-interaction-mobile-light.png');
+  expect(paired).toContain('before-empty-mobile-light.png');
+  data.set(path, load(dir + 'before-desktop-light.png'));
+  await expect(check(changed, load)).rejects.toThrow('duplicates');
+  data.set(companion.id, Buffer.from(JSON.stringify({ interaction: 'new', empty: 'unchanged' })));
+  const single = await check(changed, load);
+  expect(single).toContain('16 screenshots checked');
+  expect(single).toContain('| View | New feature |');
+  expect(single).not.toContain('empty-desktop');
+  await expect(
+    check(
+      changed.filter((c) => !c.path.endsWith('/empty-desktop-light.png')),
+      load,
+    ),
+  ).rejects.toThrow('empty-desktop-light.png');
+}, 15000);
+
 it('measures changed pixels once across RGBA channels and handles taller screenshots', () => {
   const before = Buffer.alloc(800);
   const after = Buffer.from(before);

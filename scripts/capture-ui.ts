@@ -9,7 +9,9 @@ import {
   reviewPath,
   reviewSchema,
   screenshot,
-  states,
+  pairs,
+  comparisonsFile,
+  reviewPlan,
   themes,
   viewports,
   type Device,
@@ -74,10 +76,20 @@ if (!url || !reviewPath.test(path) || !['before', 'after'].includes(side) || ext
 await requireSyntheticServer(url);
 const origin = new URL(url).origin;
 const directory = dirname(path);
-if ((await realpath(path)) !== resolve(await realpath('.'), path))
-  throw new Error('Use a regular review file inside docs/images.');
-const review = reviewSchema.parse(JSON.parse(await readFile(path, 'utf8')));
-if (side === 'before' && !review.before)
+async function readConfig(file: string) {
+  if ((await realpath(file)) !== resolve(await realpath('.'), file))
+    throw new Error('Use a regular review file inside docs/images.');
+  return JSON.parse(await readFile(file, 'utf8'));
+}
+const scenes = reviewSchema.parse(await readConfig(path));
+const review = reviewPlan(
+  scenes,
+  scenes.interaction || scenes.empty
+    ? await readConfig(directory + '/' + comparisonsFile)
+    : undefined,
+);
+const states = pairs.map(([before, after]) => (side === 'before' ? before : after));
+if (!states.some((state) => review[state]))
   throw new Error('Define a before scene to capture the base build.');
 const staged: string[] = [];
 await mkdir('.runtime', { recursive: true });
@@ -87,7 +99,7 @@ try {
   browser = await chromium.launch();
   for (const state of states) {
     const scene = review[state];
-    if (!scene || (side === 'before') !== (state === 'before')) continue;
+    if (!scene) continue;
     for (const device of devices)
       for (const theme of themes) {
         const file = screenshot(state, device, theme);

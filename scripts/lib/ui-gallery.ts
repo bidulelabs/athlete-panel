@@ -1,7 +1,7 @@
 import {
   devices,
   screenshot,
-  states,
+  pairs,
   themes,
   type Device,
   type Review,
@@ -11,7 +11,7 @@ import {
 export type Gallery = {
   dir: string;
   config: Review;
-  // After filenames mapped to the fraction of changed pixels in their matched pair.
+  // Head filenames mapped to the fraction of changed pixels in their matched pair.
   differences: Map<string, number | 'resized'>;
 };
 
@@ -33,16 +33,17 @@ function visibleViews({ config, differences }: Gallery, keepSmall: boolean) {
   const views: View[] = [];
   for (const theme of themes)
     for (const device of devices) {
-      const delta = differences.get(screenshot('after', device, theme));
-      if (
-        delta === undefined ||
-        delta === 'resized' ||
-        delta >= threshold ||
-        (keepSmall && delta > 0)
-      )
-        views.push({ device, theme, states: config.before ? ['before', 'after'] : ['after'] });
-      if (config.interaction) views.push({ device, theme, states: ['interaction'] });
-      if (config.empty) views.push({ device, theme, states: ['empty'] });
+      for (const [before, after] of pairs) {
+        if (!config[after] || (after === 'empty' && config.skipEmpty)) continue;
+        const delta = differences.get(screenshot(after, device, theme));
+        if (
+          delta === undefined ||
+          delta === 'resized' ||
+          delta >= threshold ||
+          (keepSmall && delta > 0)
+        )
+          views.push({ device, theme, states: config[before] ? [before, after] : [after] });
+      }
     }
   return views;
 }
@@ -58,12 +59,24 @@ function preview(views: View[], primary: boolean) {
 
 const names = {
   before: 'Before',
+  'before-interaction': 'Interaction before',
+  'before-empty': 'Empty state before',
   after: 'After',
   interaction: 'Interaction',
   empty: 'Empty state',
 };
-function table(g: Gallery, views: View[], source: string, compact = false) {
-  const columns = views.some((v) => v.states.length === 2) ? ['Before', 'After'] : ['Screenshot'];
+function tables(g: Gallery, views: View[], source: string, compact = false) {
+  const paired = views.filter((v) => v.states.length === 2);
+  const added = views.filter((v) => v.states.length === 1);
+  return [
+    paired.length ? table(g, paired, source, compact, ['Before', 'After']) : '',
+    added.length ? table(g, added, source, compact, ['New feature']) : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+function table(g: Gallery, views: View[], source: string, compact: boolean, columns: string[]) {
   const rows = views.map(({ device, theme, states }) => {
     const images = states.map((state) => {
       const url = source + '/' + g.dir + '/' + screenshot(state, device, theme);
@@ -72,11 +85,11 @@ function table(g: Gallery, views: View[], source: string, compact = false) {
         ? '[<img src="' + url + '" alt="' + alt + '" width="200">](' + url + ')'
         : '![' + alt + '](' + url + ')';
     });
-    if (images.length < columns.length) images.unshift('—');
+    const state = states[states.length - 1];
     const caption = [
       device === 'desktop' ? 'Desktop' : 'Mobile',
       theme,
-      ...(states[0] === 'after' || states.length === 2 ? [] : [names[states[0]]]),
+      ...(state === 'after' ? [] : [names[state]]),
     ];
     return '| ' + caption.join(' · ') + ' | ' + images.join(' | ') + ' |';
   });
@@ -140,8 +153,8 @@ function feature(g: Gallery, views: View[], source: string, primary: boolean) {
   const shown = preview(views, primary);
   const remaining = views.filter((v) => !shown.includes(v));
   return {
-    main: '### ' + title + '\n\n' + table(g, shown, source, true),
-    more: remaining.length ? details('More views · ' + title, table(g, remaining, source)) : '',
+    main: '### ' + title + '\n\n' + tables(g, shown, source, true),
+    more: remaining.length ? details('More views · ' + title, tables(g, remaining, source)) : '',
   };
 }
 
@@ -154,7 +167,8 @@ export function compactGallery(
   const featured = selectGalleries(galleries, focus);
   if (warn) reviewSmallChanges(galleries, warn);
   const checked = galleries.reduce(
-    (n, g) => n + states.filter((state) => g.config[state]).length * devices.length * themes.length,
+    (n, g) =>
+      n + pairs.flat().filter((state) => g.config[state]).length * devices.length * themes.length,
     0,
   );
   const routes = new Set(galleries.map(route));

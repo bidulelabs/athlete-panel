@@ -138,3 +138,42 @@ it('keeps large reviews bounded with a single commit-pinned evidence link', () =
   expect(report.match(/<details>/g)).toHaveLength(2);
   expect(report).not.toContain('Additional screenshots by screen');
 });
+
+it('separates new features from comparisons without empty columns in either table', () => {
+  const result = gallery('result', true);
+  result.config['before-interaction'] = scene;
+  result.differences.set('interaction-mobile-light.png', 0);
+  const report = compactGallery([result], root);
+  expect(report).toContain('20 screenshots checked');
+  expect(report).toContain('| View | New feature |');
+  expect(report).toContain('| Desktop · light · Interaction |');
+  expect(report).toContain('| Mobile · light · Empty state |');
+  expect(report).not.toContain('interaction-mobile-light.png');
+  expect(report).not.toContain('—');
+  const rows = report
+    .split('\n')
+    .filter((line) => line.startsWith('| Desktop') || line.startsWith('| Mobile'));
+  for (const row of rows) {
+    expect(images(row)).toHaveLength(row.includes('Empty state') ? 1 : 2);
+    if (row.includes('Interaction'))
+      expect(row).toMatch(/before-interaction-.+ \| .+\/interaction-/);
+  }
+  result.config.skipEmpty = true;
+  const filtered = compactGallery([result], root);
+  expect(filtered).not.toContain('New feature');
+  expect(filtered).not.toContain('empty-');
+});
+
+it('keeps a changed action paired in the preview when the main screen is identical', () => {
+  const g = gallery('settings', true);
+  g.differences = fractions(0);
+  g.config['before-interaction'] = scene;
+  g.config['before-empty'] = scene;
+  const report = compactGallery([g], root);
+  const top = preview(report);
+  expect(images(top)).toHaveLength(4);
+  expect(top).toContain('before-interaction-mobile-light.png');
+  expect(top).toContain('/interaction-mobile-light.png');
+  expect(report).toContain('before-empty-desktop-light.png');
+  expect(report).not.toContain('New feature');
+});

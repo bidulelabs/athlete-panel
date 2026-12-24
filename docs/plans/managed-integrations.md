@@ -12,7 +12,7 @@ The standard bundle includes Garmin, Apple Health, COROS and iGPSPORT with all f
 
 Local checks on 2026-12-23 used synthetic data and separate PostgreSQL databases.
 
-The Activity sources screen shows separate controls to add, disable and re-enable a provider. Compare [desktop in light mode](../images/managed-integrations/desktop-light.png) and [phone in dark mode](../images/managed-integrations/phone-dark.png).
+The Activity sources screen groups the owner’s sources above available ones. Each row has one action. The same setup dialog opens from welcome setup and Settings. Compare [desktop in light mode](../images/managed-integrations/desktop-light.png) and [phone in dark mode](../images/managed-integrations/phone-dark.png).
 
 | Check | Observed result |
 | --- | --- |
@@ -40,3 +40,11 @@ The [PR review](https://github.com/bidulelabs/athlete-panel/pull/492) identified
 - Both adoption models rendered locally with Docker Compose. The external ingress fixture uses a custom manager name. The Python suite passed 152 tests with two Linux-only skips on macOS.
 
 After integrating [race recording measurements](https://github.com/bidulelabs/athlete-panel/pull/490), the production build and `pnpm check` passed again, with 2,567 unit tests. All 1,058 database tests passed, including a stale enrichment request after Garmin was disabled and reuse of a saved route. All 22 desktop and phone browser checks for managed integrations and race matching passed in both themes with retries disabled.
+
+## Shared setup in welcome and Settings
+
+The owner requested the same guided flow during first sign-in and later visits to Settings. The [updated onboarding captures](../features/first-time-onboarding.md#observed-implementation) and Settings captures above use synthetic data. The file import choice uses existing host settings and requires no new database migration.
+
+- The production build and `pnpm check` passed, including 2,587 unit tests. All 1,061 database tests passed before integrating the subsequent cycling pacing changes.
+- The first phone run found a clipped sheet in the production CSS. After resetting the dialog centering, 78 browser checks passed without retries. Eight more passed for managing the same Garmin connection from both entry points, planning and logging in both themes.
+- A separate fresh owner enabled only iGPSPORT for FIT files in welcome setup and reopened it in Settings. The COROS activity and sleep forms opened independently. No real credentials, external pairing or watch delivery were tested.

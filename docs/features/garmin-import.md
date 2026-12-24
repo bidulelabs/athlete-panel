@@ -10,7 +10,7 @@ The [Garmin sport planning specification](garmin-sport-planning.md) defines pres
 
 ## Intended behavior
 
-Choose **Enable Garmin** in setup or **Settings → Activity sources** before adding it. [Managed activation](plugins.md#managed-server-integrations) preserves existing keys, pause choices and import progress.
+In welcome setup or **Settings → Activity sources**, choose **Set up** beside Garmin, then **Continue** to enter a Personal API key. [Managed activation](plugins.md#managed-server-integrations) preserves existing keys, pause choices and import progress.
 
 Specification status: approved product scope; transport and normalization choices below describe this implementation.
 

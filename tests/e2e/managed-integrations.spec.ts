@@ -58,7 +58,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('heading', { name: 'Training calendar' })).toBeVisible();
     await page.goto('/settings?tab=activity-sources');
     const control = page.getByRole('button', {
-      name: new RegExp(`^(Re-enable|Enable) ${source}$`),
+      name: new RegExp(`^(Re-enable|Set up) ${source}$`),
     });
     await expect(control).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -71,11 +71,40 @@ for (const theme of ['light', 'dark']) {
     });
     expect(upload.status()).toBe(404);
     const again = (await control.innerText()).includes('Re-enable');
-    await control.click();
-    if (again) await page.getByRole('button', { name: 'Re-enable', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Add ' + source, exact: true })).toBeVisible({
-      timeout: 15000,
-    });
+    const manage = page.getByRole('button', { name: 'Manage ' + source, exact: true });
+    if (again) {
+      await control.click();
+      await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Re-enable', exact: true })
+        .click();
+      await expect(row).toContainText('Enabled', { timeout: 15000 });
+      await expect(
+        manage.or(page.getByRole('button', { name: 'Set up ' + source, exact: true })),
+      ).toBeVisible({ timeout: 15000 });
+    }
+    // Other scenarios may clear the owner's saved choices between runs.
+    if (!again || !(await manage.isVisible())) {
+      await control.click();
+      const setup = page.getByRole('dialog', { name: 'Set up ' + source });
+      await expect(setup.getByRole('radio', { name: /Import FIT files/ })).toBeChecked();
+      const cancel = setup.getByRole('button', { name: 'Cancel' });
+      await expect(cancel).toBeInViewport({ ratio: 1 });
+      await expect(setup.getByRole('button', { name: 'Continue' })).toBeInViewport({ ratio: 1 });
+      await cancel.click();
+      await expect(control).toBeFocused();
+      await expect(row).toContainText(again ? 'Enabled' : 'Available');
+      await control.click();
+      await setup.getByRole('button', { name: 'Continue' }).click();
+      const form = page.getByRole('dialog', { name: source + ' setup' });
+      await expect(form.getByRole('heading', { name: /Import FIT files/ })).toBeVisible({
+        timeout: 15000,
+      });
+      await form.getByRole('button', { name: 'Done' }).click();
+      await page.reload();
+    }
+    await expect(manage).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-source="' + id + '"]')).toContainText('File import');
     await expect(row).toContainText('Enabled');
     if (id === 'igpsport') {
       const send = () =>

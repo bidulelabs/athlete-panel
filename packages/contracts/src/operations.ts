@@ -47,7 +47,7 @@ import {
 } from './domain';
 import { validSportSelection } from './sports';
 import { onboardingActionSchema, onboardingSchema } from './onboarding';
-import { activitySourceChoiceSchema } from './activity-sources';
+import { activitySourceChoiceSchema, chooseActivitySourceInputSchema } from './activity-sources';
 import {
   chartsSummaryInputSchema,
   chartsSummarySchema,
@@ -111,7 +111,10 @@ export const operationContracts = {
   },
   athlete: {
     onboarding: operation(onboardingActionSchema, onboardingSchema),
-    'choose-activity-source': operation(activitySourceChoiceSchema, activitySourceChoiceSchema),
+    'choose-activity-source': operation(
+      chooseActivitySourceInputSchema,
+      activitySourceChoiceSchema,
+    ),
   },
   training: {
     ...fileOperations,

@@ -8,7 +8,7 @@ Bring COROS watch activities, sleep and fitness metrics into the same calendar, 
 
 ### Enable
 
-Choose **Enable COROS** in **Settings → Activity sources** or welcome setup. When ready, choose **Add COROS**. The same activation is available in **Plugins**. Until enabled, the application blocks callbacks, imports and watch sync. Existing connections, permissions and sync checkpoints survive a disable. Re-enable can resume previously approved exports. See [managed integrations](../development.md#managed-integrations).
+Choose **Set up** beside COROS in **Settings → Activity sources** or welcome setup. Select **Import FIT files**, **Sync activities** or **Sync sleep and daily health**, then **Continue**. The same activation is available in **Plugins**. Until enabled, the application blocks callbacks, imports and watch sync. Existing connections, permissions and sync checkpoints survive a disable. Re-enable can resume previously approved exports. See [managed integrations](../development.md#managed-integrations).
 
 ### Connect
 
@@ -67,7 +67,7 @@ The [public demo](public-demo.md) allows reading only: connecting, importing, se
 
 ## Upgrade
 
-Back up and follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout). The host migration records the previous COROS state. It applies COROS SQL during the upgrade only if the previous release had it enabled. Start the [plugin manager](../development.md#managed-integrations) alongside web and worker. For a first activation, choose **Enable COROS**. The manager runs its migration without another rebuild or restart.
+Back up and follow the [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) or [local update](../development.md#updating-a-local-checkout). The host migration records the previous COROS state. It applies COROS SQL during the upgrade only if the previous release had it enabled. Start the [plugin manager](../development.md#managed-integrations) alongside web and worker. For a first activation from **Plugins**, choose **Enable** beside COROS. The manager runs its migration without another rebuild or restart.
 
 ## Known limits
 

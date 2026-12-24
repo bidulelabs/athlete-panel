@@ -114,7 +114,8 @@ export interface ExtensionSelection {
   id: string;
 }
 export interface OnboardingConnectionProps {
-  variant: 'setup' | 'summary';
+  variant: 'setup' | 'summary' | 'manage';
+  method?: 'account' | 'fit' | 'sleep';
   connection: GarminConnection;
   appleHealth?: AppleHealthConnection | null;
   workerAvailable: boolean;
@@ -844,7 +845,7 @@ export function pluginNextStep(plugin: PluginInfo, plugins: PluginInfo[]) {
   return 'Request saved. Waiting for the server operator to deploy it.';
 }
 
-function dependencyBlocker(plugin: PluginInfo, plugins: PluginInfo[]) {
+export function dependencyBlocker(plugin: PluginInfo, plugins: PluginInfo[]) {
   if (!plugin.enabled) {
     const missing = plugin.dependencies.find(
       (id) => !plugins.some((p) => p.id === id && p.enabled),
@@ -861,10 +862,14 @@ export function ManagedPluginControl({
   plugin,
   busy,
   label,
+  children,
+  onChanged,
 }: {
   plugin: PluginInfo;
   busy?: boolean;
   label?: string;
+  children?: ReactNode;
+  onChanged?: () => void;
 }) {
   const confirm = useConfirm();
   const { request, envelope, publicDemo } = useWorkspace();
@@ -892,6 +897,7 @@ export function ManagedPluginControl({
         enabled,
         expectedOperationId: state.operationId,
       });
+      onChanged?.();
     });
   const button = review
     ? 'Apply request'
@@ -911,8 +917,7 @@ export function ManagedPluginControl({
           disabled={disabled || !!dependencyBlocker(plugin, envelope.plugins)}
           onClick={() => change(review || failed ? plugin.desiredEnabled : !plugin.enabled)}
         >
-          {button}
-          {label && !plugin.enabled && state.phase === 'idle' ? ` ${label}` : ''}
+          {children ?? button}
         </Button>
       )}
       {(review || failed) && (
@@ -1167,11 +1172,13 @@ export function OnboardingConnectionSlot({
   pluginId,
   ...props
 }: OnboardingConnectionProps & { pluginId?: string }) {
-  const { slots, data, refresh, request } = useWorkspace();
+  const { slots, data, refresh, request, envelope } = useWorkspace();
   return (
     <>
       {slots.map((slot) =>
-        slot.kind === 'onboarding' && (!pluginId || slot.pluginId === pluginId) ? (
+        slot.kind === 'onboarding' &&
+        (!pluginId || slot.pluginId === pluginId) &&
+        envelope.plugins.some((p) => p.id === slot.pluginId && p.enabled) ? (
           <slot.component
             key={`${slot.pluginId}:${slot.id}`}
             data={data}

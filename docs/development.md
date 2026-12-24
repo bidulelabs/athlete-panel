@@ -95,7 +95,7 @@ pnpm run setup --password-stdin < /secure/owner-password.txt
 
 No password argument or environment variable is supported. Omit the flag for the visible interactive prompt. The stdin option does not echo its input. Existing accounts are never reset by this command.
 
-After first sign-in, the welcome dialog confirms preferences and offers Garmin, Apple Health or both. Closing defers setup. **Settings → Activity sources** lets existing owners add or manage a provider. Upgrades carry forward saved connections and import checkpoints. [Onboarding behavior](features/first-time-onboarding.md)
+After first sign-in, the welcome dialog confirms preferences and offers Garmin, Apple Health, COROS and iGPSPORT. Closing defers setup. **Settings → Activity sources** lets existing owners add or manage a provider. Upgrades carry forward saved connections and import checkpoints. [Onboarding behavior](features/first-time-onboarding.md)
 
 ### Advanced manual startup
 
@@ -1026,7 +1026,7 @@ CI rehearses both source recovery and registry installation with `python3 script
 
 ### Managed integrations
 
-The standard release bundles Garmin, Apple Health, COROS and iGPSPORT. A new database starts with all four off. Choose **Enable** during welcome setup, in **Settings → Activity sources** or in **Plugins**. Once enabled, add a source and pair an account or import files where supported. No rebuild or restart is required for these choices. Source changes and new plugins still require a reviewed build.
+The standard release bundles Garmin, Apple Health, COROS and iGPSPORT. A new database starts with all four off. In welcome setup or **Settings → Activity sources**, choose **Set up**, select an import method if offered and choose **Continue**. The plugin manager prepares storage on demand. Only after activation does the app select the source and open its setup form. **Enable** in **Plugins** prepares storage independently. No rebuild or restart is required for these choices. Source changes and new plugins still require a reviewed build.
 
 **First upgrade.** Use the coordinated procedure with a verified pre-upgrade backup. Host migration 006 adds the activation table. Under the migration lock the host reads the last installed composition before choosing provider SQL. It carries forward enabled providers, even unused ones. Previously off, omitted and newly bundled IDs stay off. Check **Plugins** for enabled integrations and outstanding requests. Choose **Apply request** or **Withdraw**. Check any change in bundle membership before deployment. Local preflight stops if active code would be removed. After reviewing an intentional removal, append `--accept-plugin-removals` to the local migration command. The hosted controller uses its existing `--accept-custom-changes` review. An omitted provider cannot run. Keep every previously applied file in the release at its original path. If the stored composition is missing or invalid, stop and compare with the last known successful deployment and matching backup. Restore a reliable record before retrying. Never derive it from credentials or schemas.
 

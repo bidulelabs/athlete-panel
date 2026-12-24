@@ -94,7 +94,7 @@ async function workspaceSnapshot(
       { pluginId: string; name: string; appliedAt: Date }[]
     >`select plugin_id as "pluginId",name,applied_at as "appliedAt" from host.migrations order by applied_at,name`,
     readOnboarding(sql),
-    readActivitySources(garmin.connected, sql),
+    readActivitySources(garmin, sql),
   ]);
   return contractValue(workspaceEnvelopeSchema, {
     state: withRecordedCompletions(state),

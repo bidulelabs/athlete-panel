@@ -19,7 +19,7 @@ export async function GET() {
       : { connected: false, paused: false, lastError: null };
     const [onboarding, activitySources] = await Promise.all([
       readOnboarding(),
-      readActivitySources(garmin.connected),
+      readActivitySources(garmin),
     ]);
     return contractJson(onboardingStatusSchema, {
       onboarding,

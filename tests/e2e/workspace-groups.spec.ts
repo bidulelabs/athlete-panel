@@ -147,7 +147,7 @@ test('single children work on an empty account and disabled routes recover throu
   await page.reload();
   await page.getByRole('link', { name: /^Activity sources/ }).click();
   // Bundled providers stay visible, but Activity history is a required dependency.
-  await expect(page.getByRole('button', { name: /^(Re-enable|Enable) Garmin$/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /^(Re-enable|Set up) Garmin$/ })).toBeDisabled();
   await expect(page.getByText('Enable Activity history first.').first()).toBeVisible();
   // The empty state belongs to a build that omits all import providers.
   for (const id of importProviderSchema.options) omitted.add(id);

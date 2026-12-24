@@ -1,13 +1,13 @@
 # Garmin, Apple Health, COROS and iGPSPORT
 
-In welcome setup or **Settings → Activity sources**, enable the providers you want, then add each source. You can skip all providers. Disabling a provider retains credentials and imported activities. Disconnect first to remove a saved account. See [COROS setup and watch sync](features/coros-import.md#enable) and [managed activation](development.md#managed-integrations).
+In welcome setup or **Settings → Activity sources**, choose **Set up** beside a provider, choose an import method if offered and select **Continue**. Finish the connection now or return later using **Continue**. Use **Manage** to change a saved connection or disable the source. You can skip all providers. Disabling a provider retains credentials and imported activities. Disconnect first to remove a saved account. See [COROS setup and watch sync](features/coros-import.md#enable) and [managed activation](development.md#managed-integrations).
 
 ## Garmin integration
 
 Athlete Panel uses **Garmin's official Garmin Connect Personal API**, Garmin's individual self-service key for accessing your own data—distinct from Garmin's commercial, multi-user Health API approval process. The application uses your personal API key; it does not scrape Garmin Connect or ask for your Garmin password. See [Garmin's Personal API documentation](https://developer.garmin.com/gc-developer-program/personal/personal-api/) and [Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/).
 
 1. Create a Personal API key in Garmin Connect using Garmin's instructions and terms.
-2. Choose **Add Garmin** during welcome setup or in **Settings → Activity sources**, then enter the key. You can enter the expiry date shown in Garmin Connect here or add it later in **Garmin import**. Calendar and Garmin import remind you starting seven days before that date.
+2. Choose **Set up** beside Garmin and **Continue**, then enter the key. You can enter the expiry date shown in Garmin Connect here or add it later in **Garmin import**. Calendar and Garmin import remind you starting seven days before that date.
 3. Keep the worker running. Recent data imports first, followed by historical traversal; watch progress and coverage in the application.
 
 The server exchanges the key for a short-lived bearer token and obtains a new token when needed. Garmin documents a maximum token lifetime of 24 hours, bounded by key expiry, with no refresh token. [Authentication details](https://developer.garmin.com/gc-developer-program/personal/personal-faq/).
@@ -26,16 +26,16 @@ Garmin imports are read-only. Regular sync reads activity summaries. To save a t
 
 ## Apple Health integration
 
-Choose **Add Apple Health** under **Settings → Activity sources** or during welcome setup to connect the free [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) iPhone app (requires **iOS 26+** and an **HTTPS** address the iPhone can reach). Apple Watch workouts appear in Calendar and Activities alongside Garmin rides. A new recording links automatically when there is one compatible workout and one compatible recording on that day. When a route is included, download its GPX from the activity details or pick it directly as a past effort in [Race analysis](features/race-analysis.md). [iPhone setup and import behavior](features/apple-health-import.md)
+Choose **Set up** beside Apple Health, then **Continue** to connect the free [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) iPhone app (requires **iOS 26+** and an **HTTPS** address the iPhone can reach). Apple Watch workouts appear in Calendar and Activities alongside Garmin rides. A new recording links automatically when there is one compatible workout and one compatible recording on that day. When a route is included, download its GPX from the activity details or pick it directly as a past effort in [Race analysis](features/race-analysis.md). [iPhone setup and import behavior](features/apple-health-import.md)
 
 ## iGPSPORT integration
 
 **The iGPSPORT account route keeps a provider password on your server.** iGPSPORT publishes no API a self-hosted instance can obtain: its official OpenAPI is granted to companies by email, Strava now requires a paid subscription to create an API application, and the iGPSPORT OAuth server requires a client secret that cannot be obtained legitimately. The remaining route is the account login the iGPSPORT web application itself uses, which returns an access token and no refresh token. Keeping sync running therefore needs the account password, encrypted on the server, to sign in again. Read the decision before connecting. [Why the password is stored](decisions/059-igpsport-stored-credential.md)
 
-iGPSPORT starts disabled on new installations. Choose **Enable iGPSPORT** in **Settings → Activity sources** and wait for **Enabled**. The [plugin manager](development.md#managed-integrations) prepares the database without a rebuild. You can then import FIT files or connect your account.
+iGPSPORT starts disabled on new installations. Choose **Set up** beside iGPSPORT in **Settings → Activity sources**. The [plugin manager](development.md#managed-integrations) prepares the database without a rebuild. You can then import FIT files or connect your account.
 
 1. **Use a password unique to iGPSPORT.** Anyone who reaches your server or its backups, and the `ENCRYPTION_KEY` protecting them, can act on the connected account.
-2. Choose **Add iGPSPORT** under **Settings → Activity sources** or during welcome setup, enter the account and password, and accept that the password stays on the server. Without that acceptance nothing is sent and nothing is stored.
+2. Choose **Sync rides** and **Continue**, enter the account and password, and accept that the password stays on the server. Without that acceptance nothing is sent and nothing is stored.
 3. Keep the worker running. A first pass walks the whole ride history, and later passes watch the newest rides.
 
 **Importing original FIT files over USB needs no account at all**, and keeps working whatever happens to the unofficial endpoints. Power the computer off, connect it over USB and choose rides from its `iGPSPORT/Activities` folder on the **iGPSPORT** page. A ride already imported by sync is matched by its recording identity instead of being duplicated, whichever route brought it first.

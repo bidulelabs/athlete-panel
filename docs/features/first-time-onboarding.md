@@ -46,9 +46,11 @@ Primary button: **Save and continue**; busy text: **Saving preferences…**. Val
 
 ### Step 2 — Activity sources
 
-**Add Garmin** and **Add Apple Health** are independent choices. Adding a source saves the choice and opens setup. **Skip for now** opens the next step with no source selected. **Continue** is available as soon as the owner chooses a source, including while entering credentials, testing a connection or waiting for data.
+Welcome setup and **Settings → Activity sources** share the same list and dialog. **Set up** previews the import method without saving anything. **Cancel** returns to the list. **Continue** requests activation if needed, waits for access, then saves the source and opens the provider form. Saving credentials, issuing tokens and authorizing sync require separate actions. Closing during activation leaves an accepted request intact. **Details** shows progress or server instructions. **Review** lets the owner apply, retry or withdraw an outstanding request.
 
-All bundled providers appear in the chooser. **Enable** prepares an integration, leaving source selection and connection for a separate action. **Skip for now** requires no activation. Existing choices survive the [managed integration upgrade](../development.md#managed-integrations). If both sources are selected and Garmin Connect also writes rides into Apple Health, the owner can exclude those copies in **Apple Health → Recording sources**. [Source exclusion](apple-health-import.md#review-and-link-workouts)
+Garmin uses its Personal API key and Apple Health pairs an iPhone. COROS offers FIT files, Training Hub activity sync and sleep authorization. iGPSPORT offers FIT files and ride sync. Only COROS and iGPSPORT accept the optional `fileImport: true` on the owner-only `choose-activity-source` operation. It records file import independently in `activityFileImports`. Previously saved choices in `activitySources` remain valid. The workspace and onboarding status expose enabled file choices and paused imports separately from connections. Disconnecting an account preserves file access. Disabling hides the source and keeps its choices for reactivation.
+
+Close the provider dialog with **Done** to return to the list. The wizard offers **Skip for now** when nothing is selected and **Continue** once a source is chosen, even while testing or importing. Existing choices survive the [managed integration upgrade](../development.md#managed-integrations). If Garmin and Apple Health are selected and Garmin Connect also writes rides into Apple Health, the owner can exclude those copies in **Apple Health → Recording sources**. [Source exclusion](apple-health-import.md#review-and-link-workouts)
 
 #### Garmin
 
@@ -85,7 +87,7 @@ A paused connection stays paused unless the owner explicitly resumes it.
 
 #### Apple Health
 
-**Add Apple Health** opens the Sync for Health pairing fields. The owner can copy the instance upload URL and create a revocable token. The iPhone's connection test and workout arrival are shown separately. **Continue** leads to the calendar at any point after the owner chooses Apple Health. **Settings → Activity sources** reopens the Apple Health page for pairing, token rotation and import status. [iPhone setup](apple-health-import.md#connect-the-iphone)
+Continuing with Apple Health opens the Sync for Health pairing fields. The owner can copy the instance upload URL and create a revocable token. The iPhone's connection test and workout arrival are shown separately. **Continue** leads to the calendar at any point after the owner chooses Apple Health. **Settings → Activity sources** reopens the Apple Health page for pairing, token rotation and import status. [iPhone setup](apple-health-import.md#connect-the-iphone)
 
 ### Step 3 — Ready to start
 
@@ -106,7 +108,7 @@ The actions are **Back** and **Open my calendar**. The primary action saves onbo
 
 ### Settings and existing installations
 
-**Settings → Activity sources** lets owners add another provider or open the management page for a provider they already chose. An enabled provider shows **Manage** after the owner chooses it or when a saved credential already exists. Other enabled providers show **Add**. An upgraded Garmin installation keeps its encrypted key, records, import checkpoints and shortcut when a sync fact is available. Apple Health can be added when the owner is ready. Source selection is independent of deploy-time plugin activation.
+**Settings → Activity sources** lets owners add another provider or open the management page for a provider they already chose. Each row has one action. Unfinished connections show **Continue**. Saved connections and file imports show **Manage**, which opens the available connection controls and a link to the full provider page. Pausing keeps the account connected. Disconnecting removes credentials after confirmation. Disabling stops access and keeps data and credentials. **Re-enable** warns before previously authorized sync resumes. An upgraded Garmin installation keeps its encrypted key, records, import checkpoints and shortcut when a sync fact is available. Apple Health can be added when the owner is ready. Source selection is independent of deploy-time plugin activation.
 
 ### Appearance, saving and resuming
 
@@ -191,6 +193,6 @@ Verification uses [transaction tests](../../tests/integration/onboarding.test.ts
 
 ## Recommended minimum scope and deferred enhancements
 
-The three steps cover preferences, optional Garmin and Apple Health setup, and readiness to open the calendar. Saved progress and provider choices support resuming setup.
+The three steps cover preferences, optional activity source setup, and readiness to open the calendar. Saved progress and provider choices support resuming setup.
 
 Defer profile personalization, HR zones/FTP and goals, training-plan recommendations, agent onboarding, backup configuration, tutorial tours, notification/email prompts, import percentage/ETA estimation, and additional provider connections. None is required to make the first calendar visit useful.

@@ -17,6 +17,8 @@ import {
   NativeSelect,
   PageHeader,
   useAction,
+  ConnectionActions,
+  type OnboardingConnectionProps,
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import {
@@ -36,9 +38,81 @@ import './page.css';
 import { syncActive, syncProgress } from './sync-progress';
 import { WatchSyncBadge } from './watch-badge';
 
-function ConnectionGuide() {
+function ConnectionGuide({
+  onboarding,
+  request,
+  data,
+}: PluginPageProps & { onboarding?: OnboardingConnectionProps }) {
+  const [status, setStatus] = useState<CorosStatus>();
+  const [error, setError] = useState<string>();
+  const files = onboarding?.method === 'fit' && onboarding.variant === 'setup';
+  useEffect(() => {
+    if (files) return;
+    let current = true;
+    void request('coros', 'status', {})
+      .then((s) => {
+        if (current) setStatus(s);
+      })
+      .catch(() => {
+        if (current) setError('Could not read the COROS connection.');
+      });
+    return () => {
+      current = false;
+    };
+  }, [request, files]);
+  if (!onboarding) return null;
+  if (files) return <FitImport onImported={onboarding.onRefresh} onBusy={onboarding.onBusy} />;
+  if (!status) return <span role="status">{error ?? 'Checking COROS…'}</span>;
+  if (onboarding.variant === 'summary')
+    return (
+      <>
+        {status.paused
+          ? 'Imports paused'
+          : status.connected
+            ? 'Connected'
+            : status.sleep.connected
+              ? 'Sleep data connected'
+              : onboarding.method === 'fit'
+                ? 'File import'
+                : 'Setup incomplete'}
+      </>
+    );
+  if (onboarding.variant === 'manage')
+    return (
+      <ConnectionActions
+        controls={onboarding}
+        pause={
+          status.connected
+            ? {
+                paused: status.paused,
+                change: async (paused) => setStatus(await request('coros', 'pause', { paused })),
+              }
+            : undefined
+        }
+        disconnectLabel="Disconnect COROS"
+        detail="Remove COROS connections and stop workout delivery. Imported activities stay. Check the watch for previously sent workouts."
+        disconnect={() => request('coros', 'disconnect', {})}
+      />
+    );
+  if (onboarding.method === 'sleep')
+    return (
+      <SleepSection
+        status={status}
+        request={request}
+        onStatus={setStatus}
+        zone={data.profile?.timezone}
+      />
+    );
+  if (status.connected) return <p role="status">COROS is connected.</p>;
   return (
-    <p>After setup, open COROS import to connect a watch or import FIT files without an account.</p>
+    <ConnectForm
+      request={request}
+      onBusy={onboarding.onBusy}
+      onSaved={(s) => {
+        setStatus(s);
+        void onboarding.onRefresh();
+      }}
+    />
   );
 }
 export const contributions = { 'watch-sync': WatchSyncBadge, connection: ConnectionGuide };
@@ -54,10 +128,12 @@ const sleepNotices: Record<string, string> = {
 
 function ConnectForm({
   request,
+  onBusy,
   onSaved,
 }: {
   request: Request;
   onSaved: (s: CorosStatus) => void;
+  onBusy?: (busy: boolean) => void;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -69,9 +145,14 @@ function ConnectForm({
       onSubmit={(event) => {
         event.preventDefault();
         void action.run(async () => {
-          const next = await request('coros', 'configure', { email, password, region });
-          setPassword('');
-          onSaved(next);
+          onBusy?.(true);
+          try {
+            const next = await request('coros', 'configure', { email, password, region });
+            setPassword('');
+            onSaved(next);
+          } finally {
+            onBusy?.(false);
+          }
         });
       }}
     >
@@ -135,7 +216,13 @@ async function uploadFit(file: File) {
   return corosFitImportSchema.parse(body);
 }
 
-function FitImport({ onImported }: { onImported: () => void }) {
+function FitImport({
+  onImported,
+  onBusy,
+}: {
+  onImported: () => void;
+  onBusy?: (busy: boolean) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const action = useAction();
   const [notice, setNotice] = useState('');
@@ -156,12 +243,17 @@ function FitImport({ onImported }: { onImported: () => void }) {
           const files = [...(event.target.files ?? [])];
           event.target.value = '';
           void action.run(async () => {
-            let created = 0;
-            for (const file of files) if ((await uploadFit(file)).created) created++;
-            setNotice(
-              `${files.length} file(s) imported, ${created} new activit${created === 1 ? 'y' : 'ies'}.`,
-            );
-            onImported();
+            onBusy?.(true);
+            try {
+              let created = 0;
+              for (const file of files) if ((await uploadFit(file)).created) created++;
+              setNotice(
+                `${files.length} file(s) imported, ${created} new activit${created === 1 ? 'y' : 'ies'}.`,
+              );
+              onImported();
+            } finally {
+              onBusy?.(false);
+            }
           });
         }}
       />

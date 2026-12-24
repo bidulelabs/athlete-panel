@@ -1,178 +1,167 @@
 'use client';
-
-import { activityProviderLabel, type ActivityProvider } from '@athlete-panel/contracts';
+import type { ActivitySources } from '@athlete-panel/contracts';
 import {
   Alert,
   Button,
-  ErrorMessage,
-  OnboardingConnectionSlot,
   ManagedPluginControl,
-  pluginStatusLabel,
-  pluginNextStep,
-  useAction,
+  Modal,
+  dependencyBlocker,
   useWorkspace,
   type OnboardingConnectionProps,
 } from '@athlete-panel/ui';
-import { useEffect, useId, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  ChevronRight,
+  CircleCheck,
+  CircleHelp,
+  Plus,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
+import { activitySourceRows, type SourceRow } from './activity-source-model';
+import { SourceDialog } from './activity-source-dialog';
 import './activity-sources.css';
-
-const sources = [
-  {
-    id: 'garmin',
-    path: '/garmin',
-    description: 'Activities and daily health from Garmin Connect.',
-  },
-  {
-    id: 'apple-health',
-    path: '/apple-health',
-    description: 'Apple Watch workouts and optional routes from Sync for Health on iPhone.',
-  },
-  {
-    id: 'coros',
-    path: '/coros',
-    description: 'Activities, resting heart rate, HRV and sleep from a COROS watch.',
-  },
-  {
-    id: 'igpsport',
-    path: '/igpsport',
-    description:
-      'Rides from an iGPSPORT bike computer, by account sync or from original FIT files over USB.',
-  },
-] satisfies { id: ActivityProvider; path: string; description: string }[];
 
 export function ActivitySourceOptions({
   setup,
-  selection,
+  activitySources,
 }: {
   setup?: Omit<OnboardingConnectionProps, 'variant'>;
-  selection?: ActivityProvider[];
+  activitySources?: ActivitySources;
 }) {
-  const { envelope, request, navigate, publicDemo } = useWorkspace();
-  const selected = selection ?? envelope.activitySources.selected;
-  const available = sources.filter(({ id }) =>
-    envelope.plugins.some((plugin) => plugin.id === id && (plugin.enabled || plugin.managed)),
-  );
-  const [expanded, setExpanded] = useState<ActivityProvider | null>(
-    () => (setup ? selected[0] : null) ?? null,
-  );
-  const action = useAction();
-  const panelHeading = useRef<HTMLHeadingElement>(null);
-  const moveFocus = useRef(false);
-  const panelId = useId();
-
-  useEffect(() => {
-    if (!moveFocus.current || !panelHeading.current) return;
-    moveFocus.current = false;
-    panelHeading.current.focus();
-  }, [expanded]);
-
-  function openSource(source: (typeof sources)[number], chosen: boolean) {
-    if (publicDemo && (!chosen || Boolean(setup))) return;
-    if (setup && expanded === source.id) {
-      setExpanded(null);
-      return;
-    }
-    void action.run(async () => {
-      setup?.onBusy(true);
-      try {
-        if (!chosen) await request('athlete', 'choose-activity-source', { source: source.id });
-        if (setup) {
-          moveFocus.current = true;
-          setExpanded(source.id);
-          if (!chosen) await setup.onRefresh();
-        } else {
-          navigate(source.path);
-        }
-      } finally {
-        setup?.onBusy(false);
-      }
-    });
+  const { envelope, publicDemo, navigate } = useWorkspace();
+  const activity = activitySources ?? envelope.activitySources;
+  const { selected } = activity;
+  const rows = activitySourceRows(envelope.plugins, activity, setup?.connection ?? envelope.garmin);
+  const [open, setOpen] = useState<string>();
+  const active = rows.find((row) => row.source.id === open);
+  const list = useRef<HTMLDivElement>(null);
+  const yours = rows.filter((row) => row.action !== 'Set up');
+  const available = rows.filter((row) => row.action === 'Set up');
+  if (!rows.length) return <p>Enable an activity import plugin in Plugins to add a source.</p>;
+  function group(title: string, items: SourceRow[]) {
+    if (!items.length) return null;
+    const Heading = setup ? 'h4' : 'h2';
+    return (
+      <section className="source-group">
+        <Heading>{title}</Heading>
+        <ul className="activity-source-options">
+          {items.map(({ source, plugin, action, status, name }) => {
+            const blocked = !plugin.enabled && dependencyBlocker(plugin, envelope.plugins);
+            const Icon = source.icon;
+            const demoLink = publicDemo && plugin.enabled && selected.includes(source.id);
+            const ActionIcon = demoLink
+              ? ChevronRight
+              : action === 'Set up'
+                ? Plus
+                : action === 'Manage'
+                  ? SlidersHorizontal
+                  : action === 'Continue'
+                    ? ArrowRight
+                    : ChevronRight;
+            const description =
+              blocked ||
+              (action === 'Re-enable'
+                ? 'Imports are off. Saved data is kept.'
+                : status === 'File import'
+                  ? 'Import FIT files without an account.'
+                  : source.description);
+            const label = demoLink ? 'Open' : action;
+            return (
+              <li key={source.id} data-source={source.id} className="activity-source-option">
+                <span className="source-icon">
+                  <Icon size={22} strokeWidth={1.7} aria-hidden="true" />
+                </span>
+                <div>
+                  <div className="source-identity">
+                    <strong>{name}</strong>
+                    <span className="source-status" role="status" data-state={status}>
+                      {status === 'Connected' && <CircleCheck size={14} aria-hidden="true" />}
+                      {status}
+                    </span>
+                  </div>
+                  <p>{description}</p>
+                </div>
+                <div className="activity-source-actions">
+                  {action === 'Re-enable' ? (
+                    <ManagedPluginControl plugin={plugin} label={name} busy={setup?.busy} />
+                  ) : (
+                    <Button
+                      variant="outline"
+                      aria-label={label + ' ' + name}
+                      data-action={action}
+                      disabled={
+                        setup?.busy ||
+                        (publicDemo && !demoLink) ||
+                        Boolean(blocked && action === 'Set up')
+                      }
+                      onClick={() => (demoLink ? navigate('/' + source.id) : setOpen(source.id))}
+                    >
+                      <ActionIcon size={16} aria-hidden="true" />
+                      {label}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
   }
-
-  if (!available.length) return <p>Enable an activity import plugin in Plugins to add a source.</p>;
   return (
-    <div className="activity-source-chooser">
+    <div ref={list} className="activity-source-chooser">
       {publicDemo && (
         <Alert role="status" className="callout">
           Adding or configuring activity sources is disabled in the shared public demo. Sample
           activities and health records are preloaded.
         </Alert>
       )}
-      <ul className="activity-source-options">
-        {available.map((source) => {
-          const plugin = envelope.plugins.find((p) => p.id === source.id)!;
-          const name = activityProviderLabel(source.id);
-          const chosen = selected.includes(source.id);
-          const open = Boolean(plugin.enabled && setup && expanded === source.id);
-          const label = chosen ? `${setup ? 'Set up' : 'Manage'} ${name}` : `Add ${name}`;
-          const id = `${panelId}-${source.id}`;
-          const lockedInDemo = publicDemo && (!chosen || Boolean(setup));
-          return (
-            <li key={source.id}>
-              <div className="activity-source-option">
-                <div>
-                  <strong>{name}</strong>
-                  {plugin.managed && (
-                    <span className="source-status" role="status">
-                      {' '}
-                      ·{' '}
-                      {plugin.enabled &&
-                      !plugin.pending &&
-                      envelope.activitySources.connected?.includes(source.id)
-                        ? 'Connected'
-                        : pluginStatusLabel(plugin)}
-                    </span>
-                  )}
-                  <p>{source.description}</p>
-                  {plugin.managed && (!plugin.enabled || plugin.pending) && (
-                    <p>{pluginNextStep(plugin, envelope.plugins)}</p>
-                  )}
-                </div>
-                <div className="activity-source-actions">
-                  {plugin.enabled && (
-                    <Button
-                      variant="outline"
-                      disabled={action.busy || setup?.busy || lockedInDemo}
-                      aria-expanded={setup ? open : undefined}
-                      aria-controls={open ? id : undefined}
-                      aria-label={open ? `Hide setup for ${name}` : undefined}
-                      onClick={() => openSource(source, chosen)}
-                    >
-                      {open ? 'Hide setup' : label}
-                    </Button>
-                  )}
-                  {plugin.managed && (
-                    <ManagedPluginControl
-                      plugin={plugin}
-                      busy={action.busy || setup?.busy}
-                      label={name}
-                    />
-                  )}
-                </div>
-              </div>
-              {open && setup && (
-                <div
-                  className="activity-source-setup"
-                  id={id}
-                  role="region"
-                  aria-labelledby={`${id}-heading`}
-                >
-                  <h4
-                    className="activity-source-setup-title"
-                    id={`${id}-heading`}
-                    ref={panelHeading}
-                    tabIndex={-1}
-                  >
-                    {name} setup
-                  </h4>
-                  <OnboardingConnectionSlot {...setup} pluginId={source.id} variant="setup" />
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <ErrorMessage error={action.error} />
+      {group('Your sources', yours)}
+      {group(yours.length ? 'Available sources' : 'Add a source', available)}
+      {!publicDemo && (
+        <Button variant="ghost" className="source-help" onClick={() => setOpen('help')}>
+          <CircleHelp size={16} />
+          How setup works
+        </Button>
+      )}
+      {open === 'help' && (
+        <Modal
+          open
+          title="How setup works"
+          className="source-dialog"
+          focusHeading
+          onClose={() => setOpen(undefined)}
+        >
+          <div className="dialog-body">
+            <p>
+              <strong>Set up</strong> lets you choose how to import. Continuing enables the
+              integration and adds it to your workspace.
+            </p>
+            <p>
+              Connecting an account is a separate step. COROS and iGPSPORT also support FIT files
+              without an account.
+            </p>
+            <p>
+              <strong>Disable</strong> stops imports and keeps saved connections. Disconnect first
+              to remove stored credentials.
+            </p>
+          </div>
+        </Modal>
+      )}
+      {active && !publicDemo && (
+        <SourceDialog
+          key={active.source.id}
+          row={active}
+          setup={setup}
+          close={() => setOpen(undefined)}
+          restoreFocus={() =>
+            list.current
+              ?.querySelector<HTMLButtonElement>('[data-source="' + active.source.id + '"] button')
+              ?.focus({ preventScroll: true })
+          }
+        />
+      )}
       {selected.includes('garmin') && selected.includes('apple-health') && (
         <p className="form-footnote">
           If Garmin Connect also writes rides to Apple Health, exclude Garmin Connect under Apple
@@ -182,8 +171,7 @@ export function ActivitySourceOptions({
       {selected.includes('igpsport') && selected.length > 1 && (
         <p className="form-footnote">
           A ride recorded on the iGPSPORT computer and on a watch at the same time arrives as two
-          activities and counts twice in weekly totals: copies are matched within iGPSPORT, never
-          between sources. Import such a ride from one source only.
+          activities and counts twice in weekly totals. Import such a ride from one source only.
         </p>
       )}
     </div>

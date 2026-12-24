@@ -1,4 +1,8 @@
-import type { OwnerMatchCommand } from '@athlete-panel/contracts';
+import {
+  RACE_MATCH_BATCH_SIZE,
+  isRouteImport,
+  type OwnerMatchCommand,
+} from '@athlete-panel/contracts';
 import { transaction, type Transaction } from '../packages/host/src/db';
 import { AppError, RateLimitError } from '../packages/host/src/errors';
 import { readRuntimePluginEnabled, withServerPlugin } from '../packages/host/src/plugins';
@@ -9,7 +13,7 @@ import {
   garminRecordingKey,
 } from '../plugins/activity-records/public/server';
 import { decodeRecording, decodeStoredRoute } from '../plugins/race-analysis/public/server';
-import { downloadGarminRaceFile } from '../plugins/garmin/public/server';
+import { downloadGarminRaceFile, garminRaceAccess } from '../plugins/garmin/public/server';
 
 type Original = ReturnType<typeof decodeRecording>;
 export type DownloadedRoutes = ReadonlyMap<string, Original>;
@@ -19,8 +23,16 @@ type RecordedTrack = {
   garminKey: string | null;
 };
 
+export async function raceDownloadAccess(tx: Transaction) {
+  // Metadata is read in the caller's snapshot. Never consult a disabled provider.
+  return (await readRuntimePluginEnabled('garmin', tx)) ? garminRaceAccess(tx) : null;
+}
+
 class GarminRequest extends Error {
-  constructor(readonly ids: string[]) {
+  constructor(
+    readonly id: string,
+    readonly revision: string,
+  ) {
     super('Garmin tracks require an unlocked request.');
   }
 }
@@ -33,6 +45,30 @@ function unavailable() {
   );
 }
 
+// Share only concurrent reads of the same original for the same verified
+// connection. Each transaction still validates the full decision independently.
+const pending = new Map<string, Promise<Original>>();
+async function readOriginal(id: string, revision: string) {
+  const key = JSON.stringify([revision, id]);
+  const active = pending.get(key);
+  if (active) return active;
+  const read = withServerPlugin('garmin', () => downloadGarminRaceFile(id, revision))
+    .then((file) => {
+      if (!file) throw unavailable();
+      const original = decodeRecording(file);
+      if (!original.gpx)
+        throw new AppError(
+          'no_gps',
+          'The Garmin original contains no GPS track. Your activity is unchanged. Review a link-only choice or upload a GPX or FIT.',
+          409,
+        );
+      return original;
+    })
+    .finally(() => pending.delete(key));
+  pending.set(key, read);
+  return read;
+}
+
 // Garmin token refresh may take the domain lock. Roll back the validating pass,
 // fetch only approved tracks outside the lock and repeat the entire owner action,
 // including idempotency, grant, review and revision checks, before committing.
@@ -40,24 +76,36 @@ export async function withRecordedRoutes<T>(
   run: (tx: Transaction, downloaded: DownloadedRoutes) => Promise<T>,
 ) {
   const downloaded = new Map<string, Original>();
-  try {
-    return await transaction((tx) => run(tx, downloaded));
-  } catch (error) {
-    if (!(error instanceof GarminRequest)) throw error;
-    for (const id of new Set(error.ids)) {
+  // A grant can change while a previous file is in flight. Validate the
+  // complete batch before each next request as well as before the write.
+  while (true) {
+    try {
+      return await transaction((tx) => run(tx, downloaded));
+    } catch (error) {
+      if (!(error instanceof GarminRequest)) throw error;
+      if (downloaded.has(error.id) || downloaded.size >= RACE_MATCH_BATCH_SIZE) throw unavailable();
       try {
-        const file = await withServerPlugin('garmin', () => downloadGarminRaceFile(id));
-        if (!file) throw unavailable();
-        const original = decodeRecording(file);
-        if (!original.gpx) throw unavailable();
-        downloaded.set(id, original);
+        downloaded.set(error.id, await readOriginal(error.id, error.revision));
       } catch (reason) {
-        if (reason instanceof RateLimitError) throw reason;
+        if (
+          reason instanceof RateLimitError ||
+          (reason instanceof AppError && reason.code === 'no_gps')
+        )
+          throw reason;
+        if (
+          reason instanceof AppError &&
+          reason.code === 'garmin_unavailable' &&
+          reason.status === 502
+        )
+          throw new AppError(
+            'garmin_unavailable',
+            'Garmin could not return a readable original. Nothing changed. Retry later or review a link-only choice.',
+            502,
+          );
         throw unavailable();
       }
     }
   }
-  return transaction((tx) => run(tx, downloaded));
 }
 
 // Called only after checking every command, including route import permission.
@@ -67,9 +115,11 @@ export async function recordedRoutes(
   downloaded: DownloadedRoutes,
 ) {
   const tracks = new Map<string, RecordedTrack>();
-  const missing: string[] = [];
+  let missing: string | undefined;
+  const save = new Map<string, string>();
+  let access: Awaited<ReturnType<typeof raceDownloadAccess>> | undefined;
   for (const command of commands) {
-    if (command.route !== 'provider' && command.route !== 'enrich') continue;
+    if (!isRouteImport(command.route) && command.route !== 'enrich') continue;
     const id = command.activityId!;
     const record = await readActivityRoute(tx, id);
     if (!record) throw unavailable();
@@ -81,21 +131,22 @@ export async function recordedRoutes(
         tracks.set(id, { gpx: record.gpx, measurements: cached, garminKey: key });
         continue;
       }
-      if (command.route === 'provider') {
+      if (isRouteImport(command.route)) {
         tracks.set(id, { ...decodeStoredRoute(record.gpx), garminKey: null });
         continue;
       }
     }
+    const external = record.activity.externalId;
     if (
       !garmin ||
-      !(await readRuntimePluginEnabled('garmin', tx)) ||
-      (!record.gpx && !record.activity.garminRouteAvailable)
+      (!record.gpx && command.route !== 'tryGarmin' && !record.activity.garminRouteAvailable)
     )
       throw unavailable();
-    const external = record.activity.externalId;
+    access ??= await raceDownloadAccess(tx);
+    if (access?.status(external) !== 'ready') throw unavailable();
     const original = downloaded.get(external);
     if (!original?.gpx) {
-      missing.push(external);
+      missing ??= external;
       continue;
     }
     const { gpx, normalized } = original;
@@ -111,13 +162,14 @@ export async function recordedRoutes(
           409,
         );
     }
-    // Only the revalidated transaction writes the route and its measurements.
-    await saveActivityRoute(tx, id, gpx);
+    save.set(id, gpx);
     tracks.set(id, { gpx, measurements: normalized, garminKey: garminRecordingKey(id, gpx) });
   }
-  if (missing.length) {
-    if (downloaded.size) throw unavailable();
-    throw new GarminRequest(missing);
+  if (missing) {
+    if (!access?.revision) throw unavailable();
+    throw new GarminRequest(missing, access.revision);
   }
+  // Only the revalidated transaction writes the routes and their measurements.
+  for (const [id, gpx] of save) await saveActivityRoute(tx, id, gpx);
   return tracks;
 }

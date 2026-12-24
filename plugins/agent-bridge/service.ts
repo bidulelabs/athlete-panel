@@ -36,6 +36,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   historicalScope,
+  isRouteImport,
   agentRaceMatchesSchema,
   agentLibraryQuerySchema,
   agentLibraryResultSchema,
@@ -267,7 +268,7 @@ export async function raceMatchesForToken(token: string, batch = 1) {
       capabilities,
       races,
       nextBatch,
-      decisions,
+      decisions: decisions.map((row) => ({ ...row, ownerPath: '/agent?proposal=' + row.id })),
       contextDigest: matchContextDigest(grant.id, races),
       expiresAt: new Date(grant.expires_at).toISOString(),
     });
@@ -851,7 +852,13 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         ...(confirmedFiles.length ? { deletedFileIds: confirmedFiles } : {}),
       };
       await supersede(tx, proposal);
-      await markApplied(tx, output, results.length > 0 || !!workoutFiles?.libraryRevisions);
+      await markApplied(
+        tx,
+        output,
+        results.length > 0 ||
+          links.some((c) => isRouteImport(c.route)) ||
+          !!workoutFiles?.libraryRevisions,
+      );
       return output;
     });
   });

@@ -15,6 +15,8 @@ import {
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
 import {
+  garminRetrieval,
+  isRouteImport,
   grantScopeSchema,
   raceLinkContextSchema,
   raceResultContextSchema,
@@ -225,6 +227,13 @@ export async function evaluateProposal(
     }
   }
   if (links.length) {
+    if (proposal.grantExpired && links.some((c) => isRouteImport(c.route)))
+      return blocked(
+        'expired',
+        'invalid_grant',
+        'Route import access expired. Request a new proposal.',
+        403,
+      );
     const context = raceLinkContextSchema.parse(proposal.context);
     const access = grantScopeSchema.parse(proposal.scope);
     verifyContent({ ...proposal, context });
@@ -246,6 +255,13 @@ export async function evaluateProposal(
         409,
       );
       const matches = checked.rows;
+      review.garminRetrievals = links.flatMap((link) => {
+        const candidate = matches
+          .find((m) => m.raceId === link.raceId)
+          ?.candidates.find((c) => c.id === link.activityId);
+        const action = garminRetrieval(link.route, candidate);
+        return action ? [{ raceId: link.raceId, action }] : [];
+      });
       review.unmatchedRaces = matches
         .filter((m) => !links.some((l) => l.raceId === m.raceId))
         .map((m) => ({
@@ -258,7 +274,7 @@ export async function evaluateProposal(
               : 'Skipped',
         }));
       review.currentContextDigest = digest(
-        canonical({ changes, unmatched: review.unmatchedRaces }),
+        canonical({ changes, unmatched: review.unmatchedRaces, garmin: review.garminRetrievals }),
       );
       return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
     } catch (error) {

@@ -423,7 +423,10 @@ for (const theme of ['light', 'dark']) {
       if (format === 'fit') {
         await expect(changes).toContainText('FIT measurements without a route');
         await expect(changes).toContainText('Detach previous FIT measurements');
-      } else await expect(changes).toContainText('Uploaded recording');
+      } else {
+        await expect(changes).toContainText('Uploaded recording');
+        await expect(changes).toContainText('Detach previous route');
+      }
       await expect(changes).toContainText('Unlinked');
       await expect
         .poll(() => modal.evaluate((e) => e.scrollWidth - e.clientWidth))
@@ -441,6 +444,7 @@ for (const theme of ['light', 'dark']) {
       expect(applied.ok(), await applied.text()).toBe(true);
       expect(JSON.parse(await agent.success('race-matches')).decisions).toContainEqual({
         id: proposal.id,
+        ownerPath: '/agent?proposal=' + proposal.id,
         status: 'applied',
       });
       await page.goto('/races?race=' + id);

@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   activitySchema,
+  downloadSummary,
+  garminRetrieval,
   recordingTracesSchema,
   type IntervalEvidence,
   type MatchRow,
@@ -10,7 +12,7 @@ import {
   type RaceReview,
 } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
-import { GET } from '../../apps/web/app/api/agent/[operation]/route';
+import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { setPluginActivation } from '../../packages/host/src/plugins';
@@ -48,11 +50,15 @@ import { recordedFit } from '../fixtures/race-recording';
 import { recordingGpx } from '../../plugins/race-analysis/parse';
 import { syntheticGpx } from '../fixtures/race-analysis';
 
+const access = vi.hoisted(() =>
+  vi.fn(() => ({ revision: 'fixture', status: (): 'ready' | 'paused' => 'ready' })),
+);
 const provider = vi.hoisted(() =>
   vi.fn<typeof import('../../plugins/garmin/public/server').downloadGarminRaceFile>(),
 );
 vi.mock('../../plugins/garmin/public/server', async (original) => ({
   ...(await original<typeof import('../../plugins/garmin/public/server')>()),
+  garminRaceAccess: access,
   downloadGarminRaceFile: provider,
 }));
 const date = '2024-06-02';
@@ -164,6 +170,7 @@ beforeAll(async () => {
 });
 afterAll(closeDatabase);
 beforeEach(async () => {
+  access.mockReset();
   provider.mockReset().mockResolvedValue(originalFile);
   await connection()`truncate activity_records.recording_data,activity_records.race_recordings,race_analysis.reference_efforts,race_analysis.pacing,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
   for (const [i, id] of races.entries()) {
@@ -215,7 +222,143 @@ const editReview = (id: string, activity: RaceReview['activity']) =>
     ...key(),
     commands: [{ action: 'raceReview.update', id, expectedRevision: 1, values: { activity } }],
   });
+async function unknownGps() {
+  const [row] = await ownerMatches({ raceIds: [first] });
+  const id = row!.candidates[0]!.id;
+  await connection()`update activity_records.records set data = data - 'garminRouteAvailable' where id=${id}`;
+  return id;
+}
+function api(token: string, operation: string, body?: unknown) {
+  const method = body ? 'POST' : 'GET';
+  const request = new Request('http://localhost/api/agent/' + operation, {
+    method,
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return (body ? POST : GET)(request, { params: Promise.resolve({ operation }) });
+}
 describe('race recording links', () => {
+  it('requires explicit consent and import permission to try a legacy run through the agent API', async () => {
+    const activityId = await unknownGps();
+    const [row] = await ownerMatches({ raceIds: [first] });
+    await saveMatches({ ...key(), commands: [choice(row!)] });
+    expect(provider).not.toHaveBeenCalled();
+    for (const allow of [false, true]) {
+      const { token, grant } = await authorize(true, allow, [first]);
+      const response = await api(token, 'race-matches');
+      expect(response.status).toBe(200);
+      const matches = await response.json();
+      expect(JSON.stringify(matches)).not.toMatch(
+        /private-source|Private watch|\.gpx|latitude|longitude|externalId|fixture/,
+      );
+      const current = matches.races[0];
+      expect(current.activityId).toBe(activityId);
+      expect(current.candidates[0]).toMatchObject({
+        routeAvailable: false,
+        garminGps: {
+          evidence: 'unknown',
+          availability: allow ? 'ready' : 'withheld',
+          action: allow ? 'tryGarmin' : null,
+        },
+      });
+      const input = {
+        ...key(),
+        commands: [choice(current, 'tryGarmin')],
+        summary: 'Check unknown GPS on the confirmed run',
+        contextDigest: matches.contextDigest,
+      };
+      const check = await api(token, 'propose-check', input);
+      expect(check.status).toBe(allow ? 200 : 403);
+      const submit = await api(token, 'propose', input);
+      if (!allow) {
+        expect(submit.status).toBe(403);
+        continue;
+      }
+      expect(submit.status).toBe(200);
+      const { id, digest } = await submit.json();
+      expect((await (await api(token, 'propose', input)).json()).id).toBe(id);
+      const review = await reviewProposal({ id, digest });
+      expect(review.garminRetrievals).toEqual([{ raceId: first, action: 'attempt' }]);
+      expect(provider).not.toHaveBeenCalled();
+      await applyProposal({
+        ...key(),
+        id,
+        digest,
+        reviewedContextDigest: review.currentContextDigest,
+      });
+      expect(provider).toHaveBeenCalledOnce();
+      const saved = await raceMatchesForToken(token);
+      expect(saved.races[0]?.candidates[0]?.garminGps).toMatchObject({
+        evidence: 'cached',
+        action: 'provider',
+      });
+      expect(saved.decisions[0]).toMatchObject({
+        id,
+        status: 'applied',
+        ownerPath: '/agent?proposal=' + id,
+      });
+      await revokeGrant({ id: grant.id });
+      expect((await api(token, 'race-matches')).ok).toBe(false);
+    }
+  });
+
+  it('keeps an existing link if a deliberate attempt finds a coordinate-free FIT', async () => {
+    const id = await unknownGps();
+    const read = async () => (await ownerMatches({ raceIds: [first] }))[0]!;
+    const row = await read();
+    await expect(
+      saveMatches({ ...key(), commands: [choice(row, 'provider')] }),
+    ).rejects.toMatchObject({ code: 'no_route' });
+    expect(provider).not.toHaveBeenCalled();
+    await saveMatches({ ...key(), commands: [choice(row)] });
+    provider.mockResolvedValueOnce(recordedFit(false));
+    await expect(
+      saveMatches({ ...key(), commands: [choice(await read(), 'tryGarmin')] }),
+    ).rejects.toMatchObject({ code: 'no_gps' });
+    expect(await read()).toMatchObject({ activityId: id, route: null, expectedLinkRevision: 1 });
+    expect(await cacheRows()).toHaveLength(1);
+  });
+
+  it('coalesces overlapping confirmations but validates each transaction and idempotency key', async () => {
+    const row = (await ownerMatches({ raceIds: [first] }))[0]!;
+    const input = { ...key(), commands: [choice(row, 'provider')] };
+    let resume!: () => void;
+    const released = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    provider.mockImplementation(async () => {
+      await released;
+      return originalFile;
+    });
+    access.mockClear();
+    const firstSave = saveMatches(input);
+    await vi.waitFor(() => expect(provider).toHaveBeenCalledOnce());
+    const retry = saveMatches(input);
+    try {
+      // Both unlocked readers have completed their own authorization pass.
+      await vi.waitFor(() => expect(access.mock.calls.length).toBeGreaterThanOrEqual(4));
+    } finally {
+      resume();
+    }
+    const [one, two] = await Promise.all([firstSave, retry]);
+    expect(one).toEqual(two);
+    expect(provider).toHaveBeenCalledOnce();
+    expect((await loadWorkspace()).raceLinks).toHaveLength(1);
+  });
+
+  it('rejects a replaced Garmin connection after an unlocked request and before saving', async () => {
+    const row = (await ownerMatches({ raceIds: [first] }))[0]!;
+    provider.mockImplementationOnce(async () => {
+      access.mockReturnValue({ revision: 'replacement', status: () => 'ready' });
+      return originalFile;
+    });
+    await expect(
+      saveMatches({ ...key(), commands: [choice(row, 'provider')] }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    expect(await cacheRows()).toHaveLength(1);
+    expect((await loadWorkspace()).raceLinks).toEqual([]);
+  });
+
   it('accepts only positive decimal batch numbers on the agent endpoint', async () => {
     const { token } = await authorize();
     const read = (query: string) =>
@@ -574,9 +717,67 @@ describe('race recording links', () => {
     await connection()`update host.grants set expires_at=now()-interval '1 hour' where id=${grant.id}`;
     await expect(raceMatchesForToken(token)).rejects.toMatchObject({ code: 'invalid_grant' });
     expect(provider).not.toHaveBeenCalled();
-    await applyProposal(proposal);
+    await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'invalid_grant' });
+    expect(provider).not.toHaveBeenCalled();
+    expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+  });
+  it('preserves the independent owner decision period for a link-only proposal', async () => {
+    const { token, grant } = await authorize(true, false);
+    const matches = await raceMatchesForToken(token);
+    const { id, digest } = await submitProposal(token, {
+      ...key(),
+      commands: [choice(matches.races[0]!)],
+      contextDigest: matches.contextDigest,
+      summary: 'Link only',
+    });
+    const review = await reviewProposal({ id, digest });
+    await connection()`update host.grants set expires_at=now()-interval '1 hour' where id=${grant.id}`;
+    await applyProposal({
+      ...key(),
+      id,
+      digest,
+      reviewedContextDigest: review.currentContextDigest,
+    });
     expect((await loadWorkspace()).raceLinks.map((l) => l.eventId)).toEqual([first]);
+    expect(provider).not.toHaveBeenCalled();
+  });
+  it('stops before the next Garmin request if access expires during an unlocked download', async () => {
+    await connection()`delete from activity_records.records where data->>'provider'='apple-health'`;
+    await recording('20:00');
+    const { token, grant } = await authorize();
+    const proposal = await checked(token, (await raceMatchesForToken(token)).races);
+    provider.mockImplementationOnce(async () => {
+      await connection()`update host.grants set expires_at=now()-interval '1 hour' where id=${grant.id}`;
+      return originalFile;
+    });
+    await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'invalid_grant' });
     expect(provider).toHaveBeenCalledOnce();
+    expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+    expect(await connection()`select id from race_analysis.assets`).toHaveLength(0);
+  });
+  it('holds a managed provider lease and stops after an owner disables Garmin during the first download', async () => {
+    await connection()`delete from activity_records.records where data->>'provider'='apple-health'`;
+    await recording('20:00');
+    const { token } = await authorize();
+    const proposal = await checked(token, (await raceMatchesForToken(token)).races);
+    const drain = () => advanceActivation('athlete_panel_app', process.cwd(), 'garmin');
+    const priorCache = await cacheRows();
+    let disabledWhileDownloading: boolean | undefined;
+    provider.mockImplementationOnce(async () => {
+      await setPluginActivation({ id: 'garmin', enabled: false });
+      disabledWhileDownloading = await drain();
+      return originalFile;
+    });
+    try {
+      await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'stale_context' });
+      expect(disabledWhileDownloading).toBe(false);
+      expect(provider).toHaveBeenCalledOnce();
+      expect(await drain()).toBe(true);
+      expect(await cacheRows()).toEqual(priorCache);
+      expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+    } finally {
+      await seedProviders('garmin');
+    }
   });
   it('refuses to mix a race recording proposal with workout file cleanup', async () => {
     const { token } = await authorize();
@@ -676,6 +877,7 @@ describe('race recording links', () => {
     expect((await loadWorkspace()).raceLinks).toHaveLength(2);
   });
   it('downloads only the two confirmed Garmin runs in sequence and rolls back both caches when validation fails', async () => {
+    for (let i = 0; i < 9; i++) await recording('14:0' + i);
     const evening = await recording('19:59');
     const [morning, night] = await ownerMatches({ raceIds: races });
     const secondRun = night!.candidates.find((c) => c.id === evening)!;
@@ -1359,7 +1561,11 @@ describe('race recording measurements', () => {
     await expect(
       saveMatches({ ...key(), commands: [{ ...choice(row), route: 'manual' }] }, file),
     ).rejects.toMatchObject({ code: 'invalid_recording_time' });
-    await saveMatches({ ...key(), commands: [choice(row, 'provider')] });
+    // A cached copy replaces a download in the review, so require a fresh selection.
+    await expect(
+      saveMatches({ ...key(), commands: [choice(row, 'provider')] }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
     const { token } = await read(true);
     const coverage = await raceRecordingForToken(token, request);
     expect(coverage.status).toBe('route-only');
@@ -1374,11 +1580,68 @@ describe('race recording measurements', () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
+  it.each(['paused', 'disabled'] as const)(
+    'permits manual upload but no automatic or attempted download while Garmin is %s',
+    async (availability) => {
+      await unknownGps();
+      const { token } = await authorize(true, true, [first]);
+      const old = await match();
+      try {
+        if (availability === 'disabled') {
+          await setPluginActivation({ id: 'garmin', enabled: false });
+          await advanceActivation('athlete_panel_app', process.cwd(), 'garmin');
+        } else access.mockReturnValue({ revision: 'fixture', status: () => 'paused' });
+        access.mockClear();
+        const row = await match();
+        const candidate = row.candidates[0]!;
+        expect(candidate.garminGps).toMatchObject({
+          evidence: 'unknown',
+          availability,
+          action: null,
+        });
+        const hinted = row.candidates.find((c) => c.garminGps?.evidence === 'hint')!;
+        expect(hinted).toMatchObject({
+          routeAvailable: false,
+          garminGps: { availability, action: null },
+        });
+        const response = await api(token, 'race-matches');
+        expect(response.status).toBe(200);
+        const {
+          races: [visible],
+          contextDigest,
+        } = await response.json();
+        expect(visible.candidates[0].garminGps).toEqual(candidate.garminGps);
+        const input = {
+          ...key(),
+          commands: [choice(visible, 'tryGarmin')],
+          summary: 'Attempt unavailable GPS',
+          contextDigest,
+        };
+        expect((await api(token, 'propose-check', input)).ok).toBe(false);
+        expect((await api(token, 'propose', input)).ok).toBe(false);
+        await expect(
+          saveMatches({ ...key(), commands: [choice(old, 'tryGarmin')] }),
+        ).rejects.toMatchObject({ code: 'stale_context' });
+        expect(downloadSummary([garminRetrieval('manual', candidate)])).toBe(
+          '0 Garmin downloads on confirmation',
+        );
+        await saveMatches(
+          { ...key(), commands: [{ ...choice(row), route: 'manual' }] },
+          originalFile,
+        );
+        expect((await match()).route).toBe('manual');
+        expect(provider).not.toHaveBeenCalled();
+        if (availability === 'disabled') expect(access).not.toHaveBeenCalled();
+      } finally {
+        if (availability === 'disabled') await seedProviders('garmin');
+      }
+    },
+  );
   it('keeps saved tracks usable but blocks downloads and stale enrichment after Garmin is disabled', async () => {
     const row = await match();
     const id = row.candidates[0]!.id;
     await transaction((tx) => saveActivityRoute(tx, id, recordingGpx(recordedFit())));
-    await saveMatches({ ...key(), commands: [choice(row, 'provider')] });
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
     const before = await match();
     expect(before.canEnrich).toBe(true);
     try {
@@ -1386,6 +1649,14 @@ describe('race recording measurements', () => {
       await advanceActivation('athlete_panel_app', process.cwd(), 'garmin');
       const disabled = await match();
       expect(disabled.canEnrich).toBeUndefined();
+      expect(disabled.candidates[0]!.garminGps).toMatchObject({
+        evidence: 'cached',
+        action: 'provider',
+        availability: 'local',
+      });
+      expect(downloadSummary([garminRetrieval('provider', disabled.candidates[0])])).toBe(
+        '0 Garmin downloads on confirmation',
+      );
       expect(
         disabled.candidates.filter((c) => c.provider === 'garmin' && c.routeAvailable),
       ).toMatchObject([{ id }]);
@@ -1417,7 +1688,14 @@ describe('race recording measurements', () => {
       for (const command of commands)
         await saveActivityRoute(tx, command.activityId!, recordingGpx(file));
     });
-    await saveMatches({ ...key(), commands });
+    const refreshed = await ownerMatches({ raceIds: races });
+    await saveMatches({
+      ...key(),
+      commands: commands.map((command, i) => ({
+        ...command,
+        matchDigest: refreshed[i]!.matchDigest,
+      })),
+    });
     const available = async () =>
       (await ownerMatches({ raceIds: races })).map((row) => row.canEnrich);
     expect(await available()).toEqual([true, true]);
@@ -1434,9 +1712,11 @@ describe('race recording measurements', () => {
     const id = row.candidates[0]!.id;
     const file = recordedFit();
     await transaction((tx) => saveActivityRoute(tx, id, recordingGpx(file)));
-    await saveMatches({ ...key(), commands: [choice(row, 'provider')] });
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
     const old = await match();
     expect(old.canEnrich).toBe(true);
+    access.mockReturnValueOnce({ revision: 'fixture', status: () => 'paused' });
+    expect((await match()).canEnrich).toBeUndefined();
     const { token } = await read(true);
     const before = await raceRecordingForToken(token, request);
     expect(before.coverage?.series.heartRate).toBeUndefined();

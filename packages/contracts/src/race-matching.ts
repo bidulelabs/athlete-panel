@@ -81,9 +81,9 @@ export const raceLinkCommandSchema = z
   .object({
     ...raceLinkFields,
     route: z
-      .enum(['none', 'provider', 'keep'])
+      .enum(['none', 'provider', 'tryGarmin', 'keep'])
       .describe(
-        'Import a recorded provider track, keep the same activity’s existing track, or link without a track. Linking the same activity without a track retains any separate FIT measurements.',
+        'Use provider for an available or cached track and tryGarmin only for an explicitly requested check of unknown GPS availability. Keep the same activity’s existing track or link without a track. Linking the same activity without a track retains any separate FIT measurements.',
       ),
   })
   .strict();
@@ -91,7 +91,7 @@ export type RaceLinkCommand = z.infer<typeof raceLinkCommandSchema>;
 export const ownerMatchCommandSchema = z
   .object({
     ...raceLinkFields,
-    route: z.enum(['none', 'provider', 'keep', 'manual', 'course', 'enrich']),
+    route: z.enum(['none', 'provider', 'tryGarmin', 'keep', 'manual', 'course', 'enrich']),
   })
   .strict();
 export type OwnerMatchCommand = z.infer<typeof ownerMatchCommandSchema>;
@@ -111,6 +111,51 @@ export const saveMatchesSchema = z
   })
   .strict();
 export const matchesSavedSchema = z.object({ id: z.uuid() });
+// A race's attached route is recorded separately on MatchRow. A candidate may
+// still be reusable from the activity cache when provider access is paused.
+const garminGpsSchema = z
+  .object({
+    evidence: z.enum(['cached', 'hint', 'unknown', 'noPolyline', 'indoor']),
+    availability: z.enum([
+      'local',
+      'ready',
+      'paused',
+      'disabled',
+      'unavailable',
+      'rateLimited',
+      'withheld',
+      'conflict',
+      'unsupported',
+    ]),
+    action: z.enum(['provider', 'tryGarmin']).nullable(),
+    reason: z.string(),
+    retryAt: z.iso.datetime().optional(),
+  })
+  .strict();
+export type GarminGps = z.infer<typeof garminGpsSchema>;
+export const isRouteImport = (route: OwnerMatchCommand['route']) =>
+  route === 'provider' || route === 'tryGarmin';
+export type GarminRetrieval = 'cached' | 'download' | 'attempt' | 'enrich';
+export function garminRetrieval(
+  route: OwnerMatchCommand['route'],
+  candidate?: MatchCandidate,
+): GarminRetrieval | undefined {
+  if (candidate?.provider !== 'garmin') return;
+  if (route === 'enrich') return 'enrich';
+  if (route === 'tryGarmin') return 'attempt';
+  if (route === 'provider')
+    return candidate.garminGps?.evidence === 'cached' ? 'cached' : 'download';
+}
+export const garminRetrievalLabels = {
+  cached: 'Reuse saved Garmin GPS track · no download',
+  download: 'Download original from Garmin and save GPS track',
+  attempt: 'Try Garmin · download original to check for GPS',
+  enrich: 'Download original from Garmin to enrich the saved track',
+} satisfies Record<GarminRetrieval, string>;
+export function downloadSummary(actions: (GarminRetrieval | undefined)[]) {
+  const count = actions.filter((action) => action && action !== 'cached').length;
+  return count + (count === 1 ? ' Garmin download' : ' Garmin downloads') + ' on confirmation';
+}
 const candidateSchema = z
   .object({
     id: z.uuid(),
@@ -122,6 +167,7 @@ const candidateSchema = z
     distanceMeters: measurement,
     elevationMeters: measurement,
     routeAvailable: z.boolean(),
+    garminGps: garminGpsSchema.optional(),
     conflict: z.boolean(),
     score: z.number(),
     reasons: z.array(z.string()),
@@ -167,6 +213,7 @@ export const agentRaceMatchesSchema = z
           .object({
             id: z.uuid(),
             status: z.enum(['pending', 'applied', 'rejected', 'superseded', 'expired', 'undone']),
+            ownerPath: z.string().optional(),
           })
           .strict(),
       )

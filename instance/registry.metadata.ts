@@ -210,12 +210,12 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": false,
-    "version": "2.11.0",
+    "version": "2.12.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.11.0",
+      "version": "2.12.0",
       "hostApi": "^1.12.0",
       "dependencies": {
         "activity-records": "^2.13.0",
@@ -443,12 +443,12 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.40.0",
+    "version": "1.41.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.40.0",
+      "version": "1.41.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.18.0",
@@ -540,12 +540,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.49.0",
+    "version": "2.50.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.49.0",
+      "version": "2.50.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.49.0",
@@ -995,4 +995,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="4b4766f6743e0047d42b054a59abbb78ca3dd56fbfc6e19bb56a7cc9ac88a608";
+export const schemaSignature="1a0263d42eeeb0a608c788eb4145aa82f98dba20b93ae3c848e154af77fdcc08";

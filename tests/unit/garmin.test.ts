@@ -405,7 +405,7 @@ describe('Garmin normalization', () => {
       activity({ activityId: '3', hasPolyline: 'true' }),
     ]);
     expect(withRoute).toMatchObject({ garminRouteAvailable: true });
-    expect(withoutRoute).not.toHaveProperty('garminRouteAvailable');
+    expect(withoutRoute).toMatchObject({ garminRouteAvailable: false });
     expect(unknown).not.toHaveProperty('garminRouteAvailable');
   });
   it('keeps a zero from Garmin as 0, not null', () => {

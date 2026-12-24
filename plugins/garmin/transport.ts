@@ -316,6 +316,8 @@ export function createGarminClient(options: GarminClientOptions) {
       const text = await authorizedGet(path, readText, query);
       return text === null ? null : parseGarminJson(text);
     },
+    // A fixed instant keeps repeated discovery stable during a cooldown.
+    downloadRetryAt: () => (downloadRetryAt > now() ? downloadRetryAt : null),
     async downloadActivity(id: string) {
       if (!/^[1-9][0-9]*$/.test(id))
         throw new GarminError('invalid_configuration', 'Invalid Garmin activity number.');

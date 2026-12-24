@@ -34,6 +34,7 @@ import {
   configure,
   disconnect,
   getConfiguration,
+  garminRaceAccess,
   setKeyExpiry,
   runGarminJob,
   status,
@@ -2116,99 +2117,119 @@ describe('durable Garmin worker with synthetic Personal API', () => {
         .map(([input]) => new URL(input))
         .filter((url) => url.pathname.startsWith('/download-service/'));
 
-    it('imports only on owner confirmation, refreshes the token outside the lock and reuses the saved GPX', async () => {
-      const raceId = randomUUID();
-      const date = '2024-06-02';
-      await mutate({
-        idempotencyKey: randomUUID(),
-        commands: [
-          {
-            action: 'event.create',
-            values: { id: raceId, title: 'Synthetic race', kind: 'race', date },
-          },
-        ],
-      });
-      activities = [
-        activityRow({
-          activityType: { typeKey: 'running' },
-          hasPolyline: true,
-          startTimeGMT: date + ' 06:00:00',
-          startTimeLocal: date + ' 08:00:00',
-        }),
-      ];
-      await bootstrap();
-      await takeStep();
-      const [run] = (await loadWorkspace()).activities;
-      expect(run).toMatchObject({
-        externalId: '555:9007199254740993123',
-        garminRouteAvailable: true,
-      });
-      const confirm = async () => {
-        const [row] = await ownerMatches({ raceIds: [raceId] });
-        return saveMatches({
+    it.each([true, undefined])(
+      'imports only on confirmation and reuses GPS while paused after a refresh (hint %s)',
+      async (hint) => {
+        const raceId = randomUUID();
+        const date = '2024-06-02';
+        await mutate({
           idempotencyKey: randomUUID(),
           commands: [
             {
-              action: 'raceLink.set',
-              operation: row!.activityId ? 'relink' : 'link',
-              raceId,
-              matchDigest: row!.matchDigest,
-              expectedRaceRevision: row!.expectedRaceRevision,
-              expectedLinkRevision: row!.expectedLinkRevision,
-              activityId: run!.id,
-              expectedActivityRevision: row!.candidates[0]!.revision,
-              route: 'provider',
+              action: 'event.create',
+              values: { id: raceId, title: 'Synthetic race', kind: 'race', date },
             },
           ],
         });
-      };
-      expect(await ownerMatches({ raceIds: [raceId] })).toMatchObject([
-        { candidates: [{ id: run!.id, routeAvailable: true }] },
-      ]);
-      expect(routeRequests()).toHaveLength(0);
-      expect(await connection()`select activity_id from activity_records.routes`).toHaveLength(0);
-      await configure({ key: 'synthetic-replacement-key' });
-      await connection()`update host.settings set value = jsonb_set(value, '{verifiedGeneration}', value->'generation') where key='garmin'`;
-      await connection()`delete from host.settings where key='garminToken'`;
-      activityArchive = activityZip(outdoorFit());
-      fetcher.mockClear();
-      const result = await confirm();
-      expect(fetcher.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
-        GARMIN_TOKEN_PATH,
-        '/download-service/files/activity/9007199254740993123',
-      ]);
-      expect(routeRequests()[0]!.search).toBe('');
-      expect(
-        await connection()`select key from host.settings where key='garminToken'`,
-      ).toHaveLength(1);
-      const saved = await connection()`select activity_id,gpx from activity_records.routes`;
-      expect(saved).toHaveLength(1);
-      expect(saved[0]!.activity_id).toBe(run!.id);
-      expect(saved[0]!.gpx.match(/<trkpt /g)).toHaveLength(30);
-      const asset = await transaction((tx) => readRecordedAsset(raceId, tx));
-      expect(asset!.analysis.pointCount).toBe(30);
-      expect(asset!.analysis.distanceMeters).toBeCloseTo(3225, -1);
-      await undoChange({ id: result.id, idempotencyKey: randomUUID() });
-      activities = [
-        activityRow({
-          activityType: { typeKey: 'running' },
-          startTimeGMT: date + ' 06:00:00',
-          startTimeLocal: date + ' 08:00:00',
-        }),
-      ];
-      await scheduleCursor({ phase: 'recent-activities' });
-      await takeStep();
-      expect((await loadWorkspace()).activities[0]!.garminRouteAvailable).toBeUndefined();
-      await pause({ paused: true });
-      expect(await ownerMatches({ raceIds: [raceId] })).toMatchObject([
-        { candidates: [{ id: run!.id, routeAvailable: true }] },
-      ]);
-      await confirm();
-      expect(routeRequests()).toHaveLength(1);
-      expect(await connection()`select activity_id,gpx from activity_records.routes`).toEqual(
-        saved,
-      );
-    });
+        activities = [
+          activityRow({
+            activityType: { typeKey: 'running' },
+            hasPolyline: hint,
+            startTimeGMT: date + ' 06:00:00',
+            startTimeLocal: date + ' 08:00:00',
+          }),
+        ];
+        await bootstrap();
+        await takeStep();
+        const [run] = (await loadWorkspace()).activities;
+        expect(run).toMatchObject({
+          externalId: '555:9007199254740993123',
+        });
+        expect(run?.garminRouteAvailable).toBe(hint);
+        const attempt = hint ? 'provider' : 'tryGarmin';
+        const confirm = async () => {
+          const [row] = await ownerMatches({ raceIds: [raceId] });
+          return saveMatches({
+            idempotencyKey: randomUUID(),
+            commands: [
+              {
+                action: 'raceLink.set',
+                operation: row!.activityId ? 'relink' : 'link',
+                raceId,
+                matchDigest: row!.matchDigest,
+                expectedRaceRevision: row!.expectedRaceRevision,
+                expectedLinkRevision: row!.expectedLinkRevision,
+                activityId: run!.id,
+                expectedActivityRevision: row!.candidates[0]!.revision,
+                route: row!.candidates[0]!.garminGps!.action!,
+              },
+            ],
+          });
+        };
+        expect(await ownerMatches({ raceIds: [raceId] })).toMatchObject([
+          {
+            candidates: [
+              {
+                id: run!.id,
+                routeAvailable: !!hint,
+                garminGps: { action: attempt, evidence: hint ? 'hint' : 'unknown' },
+              },
+            ],
+          },
+        ]);
+        expect(routeRequests()).toHaveLength(0);
+        expect(await connection()`select activity_id from activity_records.routes`).toHaveLength(0);
+        await configure({ key: 'synthetic-replacement-key' });
+        await connection()`update host.settings set value = jsonb_set(value, '{verifiedGeneration}', value->'generation') where key='garmin'`;
+        await connection()`delete from host.settings where key='garminToken'`;
+        activityArchive = activityZip(outdoorFit());
+        fetcher.mockClear();
+        const result = await confirm();
+        expect(fetcher.mock.calls.map(([input]) => new URL(input).pathname)).toEqual([
+          GARMIN_TOKEN_PATH,
+          '/download-service/files/activity/9007199254740993123',
+        ]);
+        expect(routeRequests()[0]!.search).toBe('');
+        expect(
+          await connection()`select key from host.settings where key='garminToken'`,
+        ).toHaveLength(1);
+        const saved = await connection()`select activity_id,gpx from activity_records.routes`;
+        expect(saved).toHaveLength(1);
+        expect(saved[0]!.activity_id).toBe(run!.id);
+        expect(saved[0]!.gpx.match(/<trkpt /g)).toHaveLength(30);
+        const asset = await transaction((tx) => readRecordedAsset(raceId, tx));
+        expect(asset!.analysis.pointCount).toBe(30);
+        expect(asset!.analysis.distanceMeters).toBeCloseTo(3225, -1);
+        await undoChange({ id: result.id, idempotencyKey: randomUUID() });
+        activities = [
+          activityRow({
+            activityType: { typeKey: 'running' },
+            startTimeGMT: date + ' 06:00:00',
+            startTimeLocal: date + ' 08:00:00',
+          }),
+        ];
+        await scheduleCursor({ phase: 'recent-activities' });
+        await takeStep();
+        expect((await loadWorkspace()).activities[0]!.garminRouteAvailable).toBeUndefined();
+        await pause({ paused: true });
+        expect(await ownerMatches({ raceIds: [raceId] })).toMatchObject([
+          {
+            candidates: [
+              {
+                id: run!.id,
+                routeAvailable: true,
+                garminGps: { action: 'provider', evidence: 'cached', availability: 'local' },
+              },
+            ],
+          },
+        ]);
+        await confirm();
+        expect(routeRequests()).toHaveLength(1);
+        expect(await connection()`select activity_id,gpx from activity_records.routes`).toEqual(
+          saved,
+        );
+      },
+    );
 
     it('refuses a replacement key until the worker has verified it against the account', async () => {
       await bootstrap();
@@ -2279,6 +2300,11 @@ describe('durable Garmin worker with synthetic Personal API', () => {
         status: 429,
         details: { retryAfterSeconds: 90 },
       });
+      const blocked = await transaction(garminRaceAccess);
+      expect(blocked.status('555:1')).toBe('rateLimited');
+      expect(blocked.status('556:1')).toBe('unavailable');
+      expect(blocked.retryAt).toBeTruthy();
+      expect((await transaction(garminRaceAccess)).retryAt).toEqual(blocked.retryAt);
       await expect(downloadGarminRaceFile('555:2')).rejects.toMatchObject({
         code: 'rate_limited',
         status: 429,

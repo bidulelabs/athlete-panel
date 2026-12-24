@@ -290,6 +290,13 @@ export const proposalReviewSchema = z.object({
     )
     .optional(),
   resultWatchSeconds: z.number().nullable().optional(),
+  garminRetrievals: z
+    .array(
+      z
+        .object({ raceId: z.uuid(), action: z.enum(['cached', 'download', 'attempt', 'enrich']) })
+        .strict(),
+    )
+    .optional(),
   unmatchedRaces: z
     .array(z.object({ title: z.string(), date: dateSchema, reason: z.string() }))
     .optional(),

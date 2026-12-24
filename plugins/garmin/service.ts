@@ -519,17 +519,47 @@ function clientFor(config: Configuration) {
   clients.set(config.generation, client);
   return client;
 }
-export async function downloadGarminRaceFile(externalId: string) {
+
+function verifiedActivity(config: Configuration | null, externalId: string) {
+  const match = /^(.+):([1-9][0-9]*)$/.exec(externalId);
+  return config?.encryptedKey &&
+    config.verifiedGeneration === config.generation &&
+    match &&
+    match[1] === config.accountId
+    ? match[2]
+    : undefined;
+}
+
+// A read-only probe, shared per matching query. No token, account, endpoint
+// or raw activity identity is returned to the caller.
+export async function garminRaceAccess(tx: Transaction) {
+  const config = await getConfiguration(tx);
+  const retryAt = config && clients.get(config.generation)?.downloadRetryAt();
+  return {
+    revision: config?.generation ?? null,
+    status(externalId: string) {
+      if (!config || !verifiedActivity(config, externalId)) return 'unavailable' as const;
+      if (config.paused) return 'paused' as const;
+      if (retryAt) return 'rateLimited' as const;
+      return 'ready' as const;
+    },
+    retryAt: retryAt ? (new Date(retryAt).toJSON() ?? undefined) : undefined,
+  };
+}
+export async function downloadGarminRaceFile(externalId: string, expectedRevision?: string) {
   const config = await getConfiguration();
   assert(
-    config?.encryptedKey && !config.paused && config.verifiedGeneration === config.generation,
+    config?.encryptedKey &&
+      !config.paused &&
+      config.verifiedGeneration === config.generation &&
+      (expectedRevision === undefined || config.generation === expectedRevision),
     'garmin_unavailable',
     'Garmin import is not connected and verified, so the route of this activity cannot be read.',
     409,
   );
-  const [, accountId, garminActivityId] = /^(.+):(\d+)$/.exec(externalId) ?? [];
+  const garminActivityId = verifiedActivity(config, externalId);
   assert(
-    garminActivityId && accountId === config.accountId,
+    garminActivityId,
     'garmin_unavailable',
     'This activity comes from another Garmin account, so its route cannot be read.',
     409,

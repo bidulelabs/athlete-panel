@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import {
   historicalScope,
+  isRouteImport,
   retainsAttachedFit,
   RACE_MATCH_BATCH_SIZE,
   type HistoryScope,
@@ -134,9 +135,18 @@ async function resolveRoute(
       return { assetId: randomUUID(), source: 'manual' };
     case 'enrich':
       return { assetId: randomUUID(), source: 'garmin' };
+    case 'tryGarmin':
+      assert(
+        candidate?.provider === 'garmin' && candidate.garminGps?.action === 'tryGarmin',
+        'no_route',
+        'Check the GPS evidence and review a new route choice.',
+        409,
+      );
+      return { assetId: proposed?.route?.assetId ?? randomUUID(), source: 'garmin' };
     case 'provider':
       assert(
         candidate?.routeAvailable &&
+          (candidate.provider !== 'garmin' || candidate.garminGps?.action === 'provider') &&
           (candidate.provider === 'garmin' ||
             candidate.provider === 'apple-health' ||
             candidate.provider === 'igpsport'),
@@ -166,7 +176,7 @@ export async function simulateRaceLinks(
             c.route !== 'enrich' &&
             c.route !== 'manual' &&
             c.route !== 'course' &&
-            (c.route !== 'provider' || history.raceMatching?.importRoutes),
+            (!isRouteImport(c.route) || history.raceMatching?.importRoutes),
         ),
       'forbidden',
       'This connection does not allow these race links or track imports.',
@@ -285,7 +295,7 @@ export async function storeRecordedRoutes(
 ) {
   const tracks = await recordedRoutes(tx, commands, downloaded);
   for (const command of commands) {
-    if (command.route !== 'provider' && command.route !== 'manual' && command.route !== 'enrich')
+    if (!isRouteImport(command.route) && command.route !== 'manual' && command.route !== 'enrich')
       continue;
     const link = changes.find(
       (c) => c.entity === 'raceLink' && (c.after as RaceLink)?.eventId === command.raceId,

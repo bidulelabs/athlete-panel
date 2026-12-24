@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **Agent client on Windows.** The CLI can read its saved connection again, so commands work after `connect` and `disconnect` revokes the access. Windows relies on the account's file permissions for that file. Refresh the standalone agent. If an earlier attempt failed, remove the old entry under **Connected agents**, then run `connect` again.
+
 - **[Recorded race splits](features/race-splits.md)**. Compare kilometres, miles, halves, climbs and descents in Analysis. Select a row to highlight it. New private Full coaching connections preselect split access and sensor averages. Existing grants stay unchanged. Review linked evidence before saving an assistant’s lesson or future pacing change. Pacing approval keeps existing gear, aid stations, nutrition and cutoffs intact. Refresh older interval links after the GPS and elevation filtering update. Run `pnpm db:migrate`, rebuild and restart web, worker and plugin manager together, then refresh the standalone agent. See the [coordinated upgrade](development.md#race-recording-upgrade).
 
 - **Confirm before disconnecting.** Guided setup and provider pages now ask before removing saved COROS, iGPSPORT or Apple Health access. The COROS sleep prompt explains what happens to previously sent workouts. Apple Health also asks before replacing an active upload token.

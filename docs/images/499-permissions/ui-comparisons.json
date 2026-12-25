@@ -1,0 +1,11 @@
+{
+  "interaction": {
+    "path": "/agent?connect=00000499-0049-4000-8000-000000000010",
+    "ready": "label:has-text(\"Read race history\")",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")"
+    ]
+  },
+  "empty": "new"
+}

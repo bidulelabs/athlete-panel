@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent?connect=00000499-0049-4000-8000-000000000010",
+    "ready": "[aria-label=\"Access summary\"]"
+  },
+  "after": {
+    "path": "/agent?connect=00000499-0049-4000-8000-000000000010",
+    "ready": "[aria-label=\"Access summary\"] p:has-text(\"Race proposal status\")"
+  },
+  "interaction": {
+    "path": "/agent?connect=00000499-0049-4000-8000-000000000010",
+    "ready": "label:has-text(\"Share race proposal status\")",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")"
+    ]
+  },
+  "empty": {
+    "path": "/agent?connect=00000499-0049-4000-8000-000000000010",
+    "ready": "label:has-text(\"Share race proposal status\"):has([role=checkbox][aria-checked=false])",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")",
+      "label:has-text(\"Share race proposal status\") [role=checkbox]"
+    ]
+  }
+}

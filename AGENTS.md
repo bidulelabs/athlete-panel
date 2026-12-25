@@ -8,7 +8,7 @@ For UI work, read [product context](PRODUCT.md) and the [design system](DESIGN.m
 
 ### UI pull requests
 
-Follow [Visual review](docs/development.md#visual-review) for every UI change, including agent-authored PRs. For a major UI feature, get the mockups reviewed before implementation. Run the visual check on the committed changes to list affected routes. Prepare one review folder per screen, including consumers of shared code. Before opening or updating the PR, run the Playwright capture command on the isolated synthetic builds, inspect all four theme and viewport combinations for each required state, and commit the review file and PNGs. Run the visual check against the PR base and paste its gallery into the PR description. If capture fails, fix the fixture or report the blocker. Never use private data, substitute a mockup for a working screen or mark a UI change as backend-only.
+Use the [PR screenshots skill](.agents/skills/athlete-panel-pr-screenshots/SKILL.md) and [Visual review](docs/development.md#visual-review) for UI changes by people and agents. Get major feature mockups reviewed first. Commit the JSON recipes only. Verify relevant workflows on isolated builds, inspect the synthetic screenshots and publish the compact gallery as GitHub attachments when authorized to update the PR. Keep generated PNGs out of Git.
 
 ## Boundaries
 

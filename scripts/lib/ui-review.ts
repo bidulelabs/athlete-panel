@@ -8,8 +8,14 @@ export const viewports = {
 export const themes = ['light', 'dark'] as const;
 export type Device = keyof typeof viewports;
 export const devices = Object.keys(viewports) as Device[];
-export const states = ['before', 'after', 'interaction', 'empty'] as const;
-export type State = (typeof states)[number];
+export const pairs = [
+  ['before', 'after'],
+  ['before-interaction', 'interaction'],
+  ['before-empty', 'empty'],
+] as const;
+export type State = (typeof pairs)[number][number];
+export const captureRoot = (head: string) => '.runtime/ui-review/' + head;
+export const comparisonsFile = 'ui-comparisons.json';
 
 const selector = z.string().trim().min(1);
 const scene = z
@@ -52,6 +58,47 @@ export const reviewSchema = z
     if (entry.change === 'existing' && !entry.before)
       context.addIssue({ code: 'custom', message: 'Include a before scene for existing UI.' });
   });
-export type Review = z.infer<typeof reviewSchema>;
+type Scenes = z.infer<typeof reviewSchema>;
+export type Review = Scenes & {
+  'before-interaction'?: Scenes['interaction'];
+  'before-empty'?: Scenes['empty'];
+  skipEmpty?: boolean;
+};
+
+// A scene object describes the old controls. "same" replays the head recipe on the base.
+const comparison = z.union([z.literal('same'), z.literal('new'), scene]);
+const comparisons = z
+  .object({
+    interaction: comparison.optional(),
+    empty: z.union([comparison, z.literal('unchanged')]).optional(),
+  })
+  .strict();
+
+export function reviewPlan(review: Scenes, input?: unknown): Review {
+  const prior = comparisons.parse(input ?? {});
+  for (const key of ['interaction', 'empty'] as const) {
+    if (!!review[key] !== !!prior[key])
+      throw new Error(
+        `Declare ${key} in both ui-review.json and ${comparisonsFile}, or omit it from both.`,
+      );
+  }
+  return {
+    ...review,
+    'before-interaction':
+      prior.interaction === 'same'
+        ? review.interaction
+        : typeof prior.interaction === 'object'
+          ? prior.interaction
+          : undefined,
+    'before-empty':
+      prior.empty === 'same'
+        ? review.empty
+        : typeof prior.empty === 'object'
+          ? prior.empty
+          : undefined,
+    skipEmpty: prior.empty === 'unchanged',
+  };
+}
+
 export const screenshot = (state: State, device: Device, theme: string) =>
   `${state}-${device}-${theme}.png`;

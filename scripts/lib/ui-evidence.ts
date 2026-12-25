@@ -2,13 +2,17 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import sharp from 'sharp';
+import { type Gallery } from './ui-gallery';
 import { manifestPath, uiSource, type ScreenIndex } from './ui-impact';
 import {
   devices,
   reviewPath,
   reviewSchema,
   screenshot,
-  states,
+  pairs,
+  reviewPlan,
+  comparisonsFile,
+  type State,
   themes,
   viewports,
   type Device,
@@ -20,7 +24,7 @@ const git = (args: string[], cwd?: string) =>
   execFileSync('git', args, { cwd, maxBuffer: 8 * 1024 * 1024 });
 
 // Compare the actual PR commits, including deletes and both sides of renames. No API pagination,
-// shell quoting, working-tree symlinks or untracked local screenshots enter the decision.
+// shell quoting or working-tree symlinks affect which recipes the PR requires.
 export function changesSince(base: string, head: string, cwd?: string): Change[] {
   const commit = (ref: string) =>
     git(['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'], cwd)
@@ -72,7 +76,9 @@ export function affectsUI(change: Change, browser: Set<string>, read = readBlob)
   return browser.has(file) || /(?:^|\/)(?:client|use-[^/]+|.*[.-]client)\.[cm]?[tj]s$/.test(file);
 }
 
-async function inspectPng(bytes: Buffer, device: Device) {
+export const maxBytes = 8 * 1024 * 1024;
+export async function inspectPng(bytes: Buffer, device: Device) {
+  if (bytes.length > maxBytes) throw new Error('PNG exceeds 8 MiB');
   if (!bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')))
     throw new Error('expected a PNG');
   const { width, height } = viewports[device];
@@ -82,41 +88,53 @@ async function inspectPng(bytes: Buffer, device: Device) {
     throw new Error(`expected ${width}px wide and at least ${height}px tall`);
   const pixels = await image.ensureAlpha().raw().toBuffer();
   if (pixels.every((b, i) => b === pixels[i % 4])) throw new Error('blank screenshot');
-  return createHash('sha256').update(pixels).digest('hex');
+  return { pixels, hash: createHash('sha256').update(pixels).digest('hex') };
 }
 
-async function screenshotRows(
+// Each device has a fixed width. Different heights are always a layout change.
+// Compare RGBA pixels once per pair, even if several channels changed.
+export function changedFraction(before: Buffer, after: Buffer) {
+  if (before.length !== after.length) return 'resized' as const;
+  let changed = 0;
+  for (let offset = 0; offset < after.length; offset += 4)
+    if (before.readUInt32LE(offset) !== after.readUInt32LE(offset)) changed++;
+  return changed / (after.length / 4);
+}
+
+export async function inspectGallery(
   config: Review,
   dir: string,
-  source: string,
   fresh: typeof readBlob,
   seen: Map<string, string>,
-) {
-  const lines: string[] = [];
-  for (const state of states) {
-    if (!config[state]) continue;
-    const cells: string[] = [];
-    for (const device of devices)
-      for (const theme of themes) {
-        const path = dir + '/' + screenshot(state, device, theme);
-        const bytes = fresh(path);
-        const hash = await inspectPng(bytes, device).catch((e) => {
+): Promise<Gallery> {
+  const differences: Gallery['differences'] = new Map();
+  // Keep a single comparison in memory. An exact match is only valid within its own pair.
+  for (const device of devices)
+    for (const theme of themes) {
+      const inspect = async (state: State, matchingPath?: string) => {
+        const name = screenshot(state, device, theme);
+        const path = dir + '/' + name;
+        const { hash, pixels } = await inspectPng(fresh(path), device).catch((e) => {
           throw new Error(`${path} — ${e.message}`);
         });
-        // A phone-only change may leave the matching desktop view pixel-identical.
         const previous = seen.get(hash);
-        if (
-          previous &&
-          !(state === 'after' && previous === dir + '/' + screenshot('before', device, theme))
-        )
+        if (previous && previous !== matchingPath)
           throw new Error(`${path} duplicates ${previous}`);
         seen.set(hash, path);
-        cells.push(`![${state} ${device} ${theme}](${source}/${path})`);
+        return { name, path, pixels, identical: !!previous };
+      };
+      for (const [before, after] of pairs) {
+        if (!config[after]) continue;
+        const base = config[before] ? await inspect(before) : undefined;
+        const head = await inspect(after, base?.path);
+        if (base)
+          differences.set(
+            head.name,
+            head.identical ? 0 : changedFraction(base.pixels, head.pixels),
+          );
       }
-    lines.push(`| ${state} | ${cells.join(' | ')} |`);
-  }
-
-  return lines;
+    }
+  return { dir, config, differences };
 }
 
 type Impact = { before: ScreenIndex; after: ScreenIndex };
@@ -146,6 +164,7 @@ function scopeManifest(change: Change, screens: Set<string>, read: typeof readBl
 
 function affectedScreens(ui: Change[], { before, after }: Impact, read: typeof readBlob) {
   const required = new Set<string>();
+  const shared: { file: string; routes: string[]; minimum: number }[] = [];
   let baseline = false;
   for (const change of ui) {
     const file = change.path;
@@ -158,15 +177,27 @@ function affectedScreens(ui: Change[], { before, after }: Impact, read: typeof r
       ...(change.status !== 'D' ? after.screens(file) : []),
     ]);
     if (manifestPath.test(file)) scopeManifest(change, screens, read);
-    for (const path of screens) required.add(path);
+    // A runtime import is evidence of reach, not proof that every consumer changed.
+    // Keep directly owned routes and page lifecycle changes mandatory.
+    const direct = new Set([
+      ...before.direct(file, after.slots),
+      ...after.direct(file, before.slots),
+    ]);
+    const global = file === 'apps/web/app/globals.css' || file === 'apps/web/app/layout.tsx';
+    const broad = screens.size > 2 && !manifestPath.test(file);
+    screens.forEach((path) => {
+      if (!broad || direct.has(path) || before.pages.has(path) !== after.pages.has(path))
+        required.add(path);
+    });
+    if (broad) shared.push({ file, routes: [...screens].sort(), minimum: global ? 2 : 1 });
     if (!screens.size && change.status !== 'A') baseline = true;
   }
-  return { required, baseline };
+  return { required, shared, baseline };
 }
 
 function missingScreens(ui: Change[], reviews: Review[], impact: Impact, read: typeof readBlob) {
   const { before, after } = impact;
-  const { required, baseline } = affectedScreens(ui, impact, read);
+  const { required, shared, baseline } = affectedScreens(ui, impact, read);
   const missing: string[] = [];
   for (const path of [...required].sort()) {
     const matching = reviews.filter((r) => route(r.after.path) === route(path));
@@ -187,35 +218,69 @@ function missingScreens(ui: Change[], reviews: Review[], impact: Impact, read: t
       missing.push(path + ' requires matching before and after scenes in the same review.');
     }
   }
+  const covered = new Set(
+    reviews
+      .filter((r) => r.before && route(r.before.path) === route(r.after.path))
+      .map((r) => route(r.after.path)),
+  );
+  for (const { file, routes, minimum } of shared) {
+    const existing = routes.filter((path) => before.pages.has(path) && after.pages.has(path));
+    const needed = Math.min(minimum, existing.length);
+    if (existing.filter((path) => covered.has(path)).length < needed)
+      missing.push(
+        `${file} needs ${needed} representative before/after review(s) from ${existing.join(', ')}.`,
+      );
+  }
   if (baseline && !reviews.some((r) => r.before))
     missing.push('An existing UI file changed. Include a before scene captured on the base build.');
   return missing;
 }
 
-export async function checkEvidence(
+export type Plan = Pick<Gallery, 'dir' | 'config'>;
+export function reviewPlans(
   changes: Change[],
   impact: Impact | undefined,
-  source: string,
   read = readBlob,
-) {
+): Plan[] {
+  const reviews = changes.filter((c) => reviewPath.test(c.path) && c.status !== 'D');
+  const recipeDirs = new Set(reviews.map((c) => dirname(c.path)));
+  const committedCapture = changes.find(
+    (c) =>
+      c.status !== 'D' &&
+      ((recipeDirs.has(dirname(c.path)) && /\.png$/i.test(c.path)) ||
+        /^docs\/images\/[^/]+\/(?:before(?:-interaction|-empty)?|after|interaction|empty)-(?:desktop|mobile)-(?:light|dark)\.png$/i.test(
+          c.path,
+        ) ||
+        /^\.runtime\/ui-review\//.test(c.path)),
+  );
+  if (committedCapture)
+    throw new Error(
+      'Remove generated capture from Git: ' + committedCapture.path + '. Use pnpm ui:publish.',
+    );
   const browser = new Set([
     ...(impact?.before.browser.keys() ?? []),
     ...(impact?.after.browser.keys() ?? []),
   ]);
   const files = new Map(changes.map((c) => [c.path, c]));
   const ui = changes.filter((c) => affectsUI(c, browser, read));
-  const reviews = changes.filter((c) => reviewPath.test(c.path) && c.status !== 'D');
-  if (!reviews.length && !ui.length) return 'No UI changes detected.';
+  if (!reviews.length && !ui.length) return [];
   const fresh = (path: string) => {
     const change = files.get(path);
     if (!change || change.mode !== '100644' || change.oldId === change.id)
       throw new Error(`Missing or unchanged PR file ${path}`);
     return read(change.id);
   };
-  const plans = reviews.map((entry) => ({
-    dir: dirname(entry.path),
-    config: reviewSchema.parse(JSON.parse(fresh(entry.path).toString())),
-  }));
+  const plans = reviews.map((entry) => {
+    const dir = dirname(entry.path);
+    const scenes = reviewSchema.parse(JSON.parse(fresh(entry.path).toString()));
+    const config = reviewPlan(
+      scenes,
+      scenes.interaction || scenes.empty
+        ? JSON.parse(fresh(dir + '/' + comparisonsFile).toString())
+        : undefined,
+    );
+    return { dir, config };
+  });
   const missing = impact
     ? missingScreens(
         ui,
@@ -229,17 +294,5 @@ export async function checkEvidence(
       `Screenshots missing for ${JSON.stringify(ui[0].path)}. Add docs/images/<slug>/ui-review.json per screen.`,
     );
   if (missing.length) throw new Error(missing.join('\n'));
-  const seen = new Map<string, string>();
-  const lines = ['## Visual review', ''];
-  for (const { dir, config } of plans) {
-    lines.push('### ' + dir.split('/').pop() + ' · ' + encodeURI(route(config.after.path)), '');
-    if (config.mockup) lines.push(`[Mockup review](${config.mockup})`, '');
-    lines.push(
-      '| State | Desktop light | Desktop dark | Mobile light | Mobile dark |',
-      '| --- | --- | --- | --- | --- |',
-    );
-    lines.push(...(await screenshotRows(config, dir, source, fresh, seen)));
-    lines.push('');
-  }
-  return lines.join('\n');
+  return plans;
 }

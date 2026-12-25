@@ -22,6 +22,7 @@
     "test:e2e": "playwright test",
     "ui:capture": "tsx scripts/capture-ui.ts",
     "ui:check": "tsx scripts/check-ui.ts",
+    "ui:publish": "tsx scripts/check-ui.ts --publish",
     "db:start": "tsx scripts/local-db.ts start",
     "db:stop": "tsx scripts/local-db.ts stop",
     "db:migrate": "tsx scripts/migrate.ts",

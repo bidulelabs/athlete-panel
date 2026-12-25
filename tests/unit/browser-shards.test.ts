@@ -1,5 +1,6 @@
 import type { TestCase } from '@playwright/test/reporter';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -35,6 +36,10 @@ describe('browser scheduling', () => {
       expect(readTimings(path)).toBeUndefined();
       for (const bad of ['{', '{}', 'null', '[]']) {
         writeFileSync(path, bad);
+        expect(readTimings(path)).toBeUndefined();
+      }
+      for (const mobile of [undefined, { demoMs: 42, files: {} }]) {
+        writeFileSync(path, JSON.stringify({ version: 1, projects: { desktop: history, mobile } }));
         expect(readTimings(path)).toBeUndefined();
       }
       for (const value of [-1, 0, '10', null, 2_000_000]) {
@@ -89,4 +94,58 @@ describe('browser scheduling', () => {
       category: null,
     });
   });
+});
+
+it('keeps shard five and propagates a Playwright failure when timings are absent', () => {
+  // A real Playwright assertion and retry, without a browser, server or database.
+  mkdirSync('.runtime', { recursive: true });
+  const cwd = mkdtempSync(resolve('.runtime/shards-'));
+  try {
+    const suite = resolve(cwd, 'tests/e2e');
+    mkdirSync(suite, { recursive: true });
+    const config = {
+      projects: [{ name: 'desktop' }],
+      testDir: suite,
+      retries: 1,
+      reporter: [[resolve('scripts/playwright-timings.ts')]],
+    };
+    writeFileSync(
+      resolve(cwd, 'playwright.config.cjs'),
+      'module.exports = ' + JSON.stringify(config),
+    );
+    for (let i = 1; i <= 5; i++) {
+      writeFileSync(
+        resolve(suite, i + '.spec.cjs'),
+        "const { test, expect } = require('@playwright/test'); test('control', () => expect(1).toBe(2));",
+      );
+    }
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        resolve('scripts/browser-shards.ts'),
+        'desktop',
+        'default',
+        '5/5',
+        'balanced',
+      ],
+      { cwd, env: { NODE_ENV: 'test', PATH: process.env.PATH }, encoding: 'utf8' },
+    );
+    expect(child.status, child.stderr).toBe(1);
+    expect(child.stderr).toContain('Using native Playwright sharding');
+    const report = readFileSync(resolve(cwd, '.runtime/browser-timings/default.json'), 'utf8');
+    expect(JSON.parse(report)).toMatchObject({
+      strategy: 'current',
+      shard: '5/5',
+      status: 'failed',
+      retries: 1,
+      attempts: [
+        { file: '5.spec.cjs', attempt: 1, status: 'failed' },
+        { file: '5.spec.cjs', attempt: 2, status: 'failed' },
+      ],
+    });
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

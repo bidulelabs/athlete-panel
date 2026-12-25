@@ -8,7 +8,7 @@ const duration = z
   .max(20 * 60_000);
 const project = z.object({
   demoMs: duration,
-  files: z.record(z.string(), duration),
+  files: z.record(z.string(), duration).refine((files) => Object.keys(files).length > 0),
 });
 const history = z.object({
   version: z.literal(1),

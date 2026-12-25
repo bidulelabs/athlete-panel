@@ -130,7 +130,15 @@ export default function AgentBridgePage(_: PluginPageProps) {
         </Alert>
       )}
       {receipt && (
-        <AppliedProposal key={receipt.id} receipt={receipt} onDismiss={() => setReceipt(null)} />
+        <AppliedProposal
+          key={receipt.id}
+          receipt={receipt}
+          onReview={(id) => {
+            window.history.replaceState(window.history.state, '', '/agent?proposal=' + id);
+            setDecisionId(id);
+          }}
+          onDismiss={() => setReceipt(null)}
+        />
       )}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="workspace-tabs agent-tabs" aria-label="Agent workspace sections">

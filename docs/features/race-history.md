@@ -4,6 +4,8 @@
 
 Find past races, understand yearly totals and identify missing results and recordings from **Races → Race history** or **Season planner → Past → Open race history**. Use [Record result](race-results.md) for missing outcomes, and [recording links](race-matching.md) for activities.
 
+[Review a season import](agent-training.md#coordinated-race-import) in Agent workspace when several recordings and official results belong together. Existing races link to the same parent from their pending action. Only saved rows affect history. A skipped row, a proposal awaiting review and an official finish mean different things.
+
 ## Intended behavior
 
 A season starts on January 1 in the profile timezone. Race history opens on this year and includes today. The Past shortcut opens all years. Choose a season or custom dates, type, outcome, recorded distance, missing information and search text, then apply the filters. Use **Dates, distance and sorting** to change the order or show best times. On a phone expand **Filters** to edit the selection. Times, distances and ascent use seconds and metres over the wire. The owner sees local units.

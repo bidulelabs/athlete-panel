@@ -1,5 +1,6 @@
 'use client';
 
+import { ImportAccess } from './import-access';
 import { FileAccess } from './workout-files';
 import type { LibraryFile } from '@athlete-panel/contracts';
 import { useState } from 'react';
@@ -774,8 +775,9 @@ export function ConnectionAccess({
                 <legend>Match past races</legend>
                 <p>
                   Share matching evidence for all past races or choose up to {RACE_MATCH_BATCH_SIZE}{' '}
-                  below. Each proposal covers up to {RACE_MATCH_BATCH_SIZE} races. Manual activities
-                  require training history. GPS coordinates and source files stay private.
+                  below. Each matching window covers up to {RACE_MATCH_BATCH_SIZE} races. Manual
+                  activities require training history. GPS coordinates and source files stay
+                  private.
                 </p>
                 <label className="checkbox-row">
                   <Checkbox
@@ -1065,6 +1067,7 @@ export function ConnectionAccess({
                 : ' Can propose replacement, detaching and deletion of unused selected files.')}
           </p>
         )}
+        <ImportAccess history={h} />
         {scope.raceProposalStatus && (
           <p>Race proposal status and review links shared for this connection only.</p>
         )}

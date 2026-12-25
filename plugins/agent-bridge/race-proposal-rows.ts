@@ -1,3 +1,4 @@
+import { importDetails, importTargets } from './import-instructions';
 import type { ISql, Fragment } from 'postgres';
 import type {
   RaceProposalKind,
@@ -26,6 +27,8 @@ export type RaceRow = {
   status: RaceProposalStatus['status'];
   scope: unknown;
   commands: unknown[];
+  createdRaces?: Record<string, string>;
+  appliedTargets?: RaceProposalTarget[];
   changes: TargetChange[];
 };
 
@@ -47,15 +50,28 @@ export const indexedActions: Record<RaceProposalKind, string[]> = {
   pastRace: ['pastRace.create'],
 };
 export function raceFilter(sql: ISql, ids?: string[], kind?: RaceProposalKind) {
-  return sql`${raceKeys(sql)} ?| ${kind ? indexedActions[kind] : Object.values(indexedActions).flat()}::text[]
-    ${ids?.length ? sql`and ${raceKeys(sql)} ?| ${ids}::text[]` : sql``}`;
+  const includeImport = !kind || ['raceLink', 'raceResult', 'pastRace'].includes(kind);
+  return sql`((${raceKeys(sql)} ?| ${kind ? indexedActions[kind] : Object.values(indexedActions).flat()}::text[]
+    ${ids?.length ? sql`and ${raceKeys(sql)} ?| ${ids}::text[]` : sql``})
+      ${
+        includeImport
+          ? sql`or (${raceKeys(sql)} ? 'raceImport.submit'
+       ${
+         ids?.length
+           ? sql`and (jsonb_path_query_array(commands,'$[*].rows[*].raceId') ||
+        jsonb_path_query_array(commands,'$[*].rows[*].create.draftRef') ||
+        coalesce(jsonb_path_query_array(result,'$.created.*'),'[]'::jsonb)) ?| ${ids}::text[]`
+           : sql``
+       })`
+          : sql``
+      })`;
 }
 // Some owner decisions (notably a link without a download) keep their
 // original review deadline after the grant expires. Revocation always wins.
 export function activeRaceGrant(sql: ISql) {
   return sql`exists(select 1 from host.grants g where g.id=p.grant_id and not g.revoked and
     (g.expires_at>clock_timestamp() or (
-      p.commands->0->>'action' not in ('raceResult.patch','pastRace.create') and
+      p.commands->0->>'action' not in ('raceResult.patch','pastRace.create','raceImport.submit') and
       not exists(select 1 from jsonb_array_elements(p.commands) cmd where cmd->>'action'='raceLink.set' and cmd->>'route' in ('provider','tryGarmin')) and
       not (p.context ? 'splitEvidence' or p.context#>'{workoutFiles,libraryRevisions}' is not null)
     )))`;
@@ -66,8 +82,9 @@ export function raceRows(sql: ISql, where: Fragment, limit?: number) {
      (select undone_at from host.changes where id=(p.result->>'id')::uuid) as undone,
      case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired'
        else p.status end as status,
+     p.result->'created' as "createdRaces",p.result->'appliedTargets' as "appliedTargets",
      p.context->'scope' as scope,p.context#>>'{splitEvidence,sourceRaceId}' as "sourceRaceId",p.commands,
-     (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+     coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'entity', c->>'entity',
         'priorPlan', case when c->>'entity'='racePlan' and c#>>'{before,id}' is not null then
           jsonb_build_object('id', c#>>'{before,id}',
@@ -78,7 +95,7 @@ export function raceRows(sql: ISql, where: Fragment, limit?: number) {
         'draftRef', c#>>'{after,pastRace,draftRef}',
         'manual', (c#>>'{after,provider}'='manual' or c#>>'{before,provider}'='manual'),
         'date', coalesce(c#>>'{after,raceDate}', c#>>'{after,date}', c#>>'{before,date}')
-     ))) from jsonb_array_elements(p.changes) c) as changes
+     ))) from jsonb_array_elements(p.changes) c),'[]'::jsonb) as changes
    from host.proposals p where ${where}
    order by p.created_at desc,p.id desc ${limit ? sql`limit ${limit}` : sql``}`;
 }
@@ -90,6 +107,8 @@ function resultKinds(command: unknown): RaceProposalKind[] {
 }
 
 export function raceTargets(changes: TargetChange[], commands: unknown[]) {
+  const command = importDetails(commands);
+  if (command) return importTargets(command);
   const targets: RaceProposalTarget[] = [];
   function add(kind: RaceProposalKind, raceId: string, draftRef?: string) {
     if (!targets.some((t) => t.kind === kind && t.raceId === raceId))

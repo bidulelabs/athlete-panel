@@ -1,5 +1,6 @@
 'use client';
 
+import { ImportAccess } from './import-access';
 import { useEffect, useRef } from 'react';
 import {
   ArrowRight,
@@ -129,6 +130,7 @@ export function PermissionReceipt({
               envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
             )}
           </strong>
+          <ImportAccess history={history} />
           {'version' in grant && grant.raceProposalStatus && (
             <p>Race proposal status and review links shared for this connection only.</p>
           )}

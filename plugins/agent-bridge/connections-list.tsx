@@ -1,4 +1,5 @@
 'use client';
+import { ImportAccess } from './import-access';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound } from 'lucide-react';
 import {
@@ -68,6 +69,7 @@ function ConnectionRow({
       </div>
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
+        <ImportAccess history={history} />
         {'version' in grant && grant.raceProposalStatus && (
           <span>Race proposal status and links · this connection only</span>
         )}

@@ -143,7 +143,6 @@ export function clampRange(track: ActivityTrack, from: number, to: number): Rang
   return { from: start, to: start + width };
 }
 
-/** Two places across the plot, in fractions of the range on show, as a range of their own. */
 /**
  * Where a fraction across the drawn plot falls on the whole recording's axis.
  *
@@ -159,14 +158,43 @@ export function axisValueAt(axis: readonly number[], shown: Range, fraction: num
   return from + fraction * (to - from);
 }
 
-/** The window between two places on the whole recording's axis. */
+/**
+ * The window between two places on the whole recording's axis.
+ *
+ * A stop leaves many samples at one distance, so a place on the distance axis can name a run
+ * of them rather than one. A window's near end takes the first of that run and its far end the
+ * last, or a drag that begins inside a stop reaches back behind where it began. `within` holds
+ * the search to what the reader can see, which is right for a drag; a zoom out leaves it off,
+ * because the point of it is to reach past the window.
+ */
 export function rangeBetween(
   track: ActivityTrack,
   axis: readonly number[],
   from: number,
   to: number,
+  within?: Range,
 ): Range {
-  return clampRange(track, nearestIndex(axis, from), nearestIndex(axis, to));
+  return clampRange(
+    track,
+    nearestIndex(axis, from, within),
+    nearestIndex(axis, to, within, 'last'),
+  );
+}
+
+/**
+ * The stretch of route a window picks out, or nothing when it picks none out.
+ *
+ * The map answers a window by dimming the rest of the route. That only means something when
+ * there is a rest: on the whole ride, dimming everything to highlight everything just says the
+ * route is dim. A window the odometer stood still through — a reader zoomed into a stop — has
+ * both ends at one distance and no stretch between them, so the map is left alone there too.
+ */
+export function framedRoute(track: ActivityTrack, shown: Range) {
+  if (!track.distanceMeters || showsWholeTrack(track, shown)) return null;
+  const fromMeters = track.distanceMeters[shown.from] ?? null;
+  const toMeters = track.distanceMeters[shown.to] ?? null;
+  if (fromMeters === null || toMeters === null || toMeters <= fromMeters) return null;
+  return { fromMeters, toMeters };
 }
 
 /**
@@ -230,12 +258,13 @@ export function seriesScale(values: readonly (number | null)[], ground: boolean)
 export function axisPositions(track: ActivityTrack, axis: Axis, shown?: Range): number[] {
   const points = trackPoints(track);
   const range = shown ?? wholeTrack(track);
-  if (axis === 'time' || !track.distanceMeters) {
+  const byTime = () => {
     const width = range.to - range.from;
     return Array.from({ length: points }, (_, index) =>
       width < 1 ? 0 : (index - range.from) / width,
     );
-  }
+  };
+  if (axis === 'time' || !track.distanceMeters) return byTime();
   let furthest = 0;
   const travelled = track.distanceMeters.map((value) => {
     if (value !== null && value >= furthest) furthest = value;
@@ -243,7 +272,11 @@ export function axisPositions(track: ActivityTrack, axis: Axis, shown?: Range): 
   });
   const first = travelled[range.from] ?? 0;
   const width = (travelled[range.to] ?? first) - first;
-  return travelled.map((value) => (width > 0 ? (value - first) / width : 0));
+  // A window the rider never moved through covers no distance. Spaced by distance those
+  // samples would all land on one another and nothing a reader points at could tell them
+  // apart; the clock still can, so inside a stop the plot falls back to time.
+  if (width <= 0) return byTime();
+  return travelled.map((value) => (value - first) / width);
 }
 
 /** The unbroken stretches of a series, as drawing coordinates, within the range on show. */
@@ -344,7 +377,12 @@ export function cursorFacts(track: ActivityTrack, index: number, positions: read
 }
 
 /** The drawn point nearest a fraction across the plot, on whichever axis is in use. */
-export function nearestIndex(positions: readonly number[], fraction: number, shown?: Range) {
+export function nearestIndex(
+  positions: readonly number[],
+  fraction: number,
+  shown?: Range,
+  tie: 'first' | 'last' = 'first',
+) {
   if (!positions.length) return 0;
   const from = Math.max(0, shown?.from ?? 0);
   const to = Math.min(positions.length - 1, shown?.to ?? positions.length - 1);
@@ -352,7 +390,9 @@ export function nearestIndex(positions: readonly number[], fraction: number, sho
   let bestGap = Infinity;
   for (let index = from; index <= to; index += 1) {
     const gap = Math.abs((positions[index] ?? 0) - fraction);
-    if (gap < bestGap) {
+    // Samples a rider stood still through share one place on the distance axis. Which of them
+    // is meant depends on what is being asked for: the start of a window, or its end.
+    if (gap < bestGap || (tie === 'last' && gap === bestGap)) {
       bestGap = gap;
       best = index;
     }

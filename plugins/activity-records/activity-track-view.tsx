@@ -10,7 +10,7 @@ import { TrackZones } from './track-zones';
 import {
   clockTime,
   seriesLooks,
-  showsWholeTrack,
+  framedRoute,
   wholeTrack,
   type Axis,
   type Layout,
@@ -57,17 +57,7 @@ export function ActivityTrackSection({
   const window = shown ?? wholeTrack(track);
   const distanceAt = (index: number | null) =>
     index === null ? null : (track.distanceMeters?.[index] ?? null);
-  // Showing the whole ride, nothing is picked out: dimming the route to highlight all of it
-  // only says the route is dim. A window whose ends do not make a stretch — a recording whose
-  // odometer stood still across it — picks out nothing either, and must not dim the rest.
-  const ends = track.distanceMeters && {
-    fromMeters: track.distanceMeters[window.from] ?? null,
-    toMeters: track.distanceMeters[window.to] ?? null,
-  };
-  const framed =
-    ends && !showsWholeTrack(track, window) && ends.fromMeters !== null && ends.toMeters !== null
-      ? { fromMeters: ends.fromMeters, toMeters: ends.toMeters }
-      : null;
+  const framed = framedRoute(track, window);
 
   return (
     <section className="activity-track" aria-label="Recorded track">

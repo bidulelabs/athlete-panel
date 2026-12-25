@@ -307,8 +307,12 @@ export function TrackChart({
   const positions = useMemo(() => axisPositions(track, axis, shown), [track, axis, shown]);
   // The same axis over the whole recording, which is the space a window is chosen in: the
   // drawn positions are renormalised to what is on show and cannot say where a wider window
-  // would reach.
-  const wholeAxis = useMemo(() => axisPositions(track, axis), [track, axis]);
+  // would reach. Inside a stop, distance is one value repeated over every sample on show and
+  // can place nothing, so the choosing falls back to time exactly as the drawing does.
+  const drawnOn = useMemo(() => axisPositions(track, axis), [track, axis]);
+  const byTime = useMemo(() => axisPositions(track, 'time'), [track]);
+  const wholeAxis =
+    (drawnOn[shown.to] ?? 0) > (drawnOn[shown.from] ?? 0) || axis === 'time' ? drawnOn : byTime;
   const whole = showsWholeTrack(track, shown);
   const slice = whole ? null : rangeSlice(shown);
   const chips = seriesChips(track);
@@ -363,6 +367,8 @@ export function TrackChart({
         wholeAxis,
         axisValueAt(wholeAxis, shown, from),
         axisValueAt(wholeAxis, shown, to),
+        // A drag can only choose from what it was drawn over.
+        shown,
       ),
     );
   };

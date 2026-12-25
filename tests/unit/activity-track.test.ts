@@ -13,6 +13,7 @@ import {
   linePath,
   nearestIndex,
   axisValueAt,
+  framedRoute,
   rangeBetween,
   rangeSlice,
   readSeries,
@@ -376,6 +377,47 @@ describe('the window on show', () => {
     // On the time axis the same drag means the samples themselves, and still does.
     const byTime = axisPositions(uneven, 'time');
     expect(nearestIndex(byTime, axisValueAt(byTime, whole, 0.5))).toBe(29);
+  });
+
+  it('keeps a drag inside the stretch it was drawn over, even across a stop', () => {
+    // A stop leaves a run of samples at one distance. A drag from the left edge of a window
+    // that begins inside that run would otherwise resolve to the first of it, reaching back
+    // behind what the reader could see.
+    const standing = (index: number) => (index < 20 ? index * 10 : index < 40 ? 200 : index * 10);
+    const stopped = activityTrackFrom(
+      'a1',
+      stream({ distanceMeters: Array.from({ length: 60 }, (_, index) => standing(index)) }),
+      null,
+      withFtp,
+    );
+    const axis = axisPositions(stopped, 'distance');
+    const shown = { from: 30, to: 59 };
+    const left = axisValueAt(axis, shown, 0);
+    expect(nearestIndex(axis, left)).toBeLessThan(shown.from);
+    expect(rangeBetween(stopped, axis, left, axisValueAt(axis, shown, 1), shown).from).toBe(
+      shown.from,
+    );
+  });
+
+  it('falls back to the clock where the rider never moved', () => {
+    // Spaced by distance, the samples of a stop land on one another: nothing a reader points
+    // at could tell them apart, and zooming out would shrink the window instead.
+    const standing = (index: number) => (index < 20 ? index * 10 : index < 40 ? 200 : index * 10);
+    const stopped = activityTrackFrom(
+      'a1',
+      stream({ distanceMeters: Array.from({ length: 60 }, (_, index) => standing(index)) }),
+      null,
+      withFtp,
+    );
+    const inside = { from: 22, to: 38 };
+    const positions = axisPositions(stopped, 'distance', inside);
+    expect(positions[inside.from]).toBeCloseTo(0, 5);
+    expect(positions[inside.to]).toBeCloseTo(1, 5);
+    expect(positions).toEqual(axisPositions(stopped, 'time', inside));
+    // And the map is left alone: that window picks out no stretch of route to highlight.
+    expect(framedRoute(stopped, inside)).toBeNull();
+    expect(framedRoute(stopped, { from: 0, to: 19 })).not.toBeNull();
+    expect(framedRoute(stopped, wholeTrack(stopped))).toBeNull();
   });
 
   it('reports no figure for a window where the sensor said nothing', () => {

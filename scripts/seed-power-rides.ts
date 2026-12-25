@@ -8,14 +8,14 @@
  */
 import { activitySchema } from '../packages/contracts/src';
 import { closeDatabase, transaction } from '../packages/host/src/db';
-import { demoDatabaseTarget, verifyConnectedDatabase } from './lib/demo-database';
+import { localTestDatabaseTarget, verifyConnectedDatabase } from './lib/demo-database';
 import { recordsRepository } from '../plugins/activity-records/repository';
 import { savePowerStream } from '../plugins/activity-records/power-repository';
 
-// The same gate the demo seeder uses: a loopback `_test` database that opted in through
-// ATHLETE_PANEL_DEMO, with ambiguous URLs and connection-switching options refused. These rides
-// are fixtures for looking at a chart, so they must never be able to land anywhere else.
-const { name: database } = demoDatabaseTarget('seed');
+// The seed gate, narrowed to the loopback `_test` branch: a database that opted in through
+// ATHLETE_PANEL_DEMO, with ambiguous URLs, connection-switching options and the public demo
+// refused. These rides are fixtures for looking at a chart, so they must never land elsewhere.
+const { name: database } = localTestDatabaseTarget();
 
 /** Fixed ids and dates: the same three rides on either build, so only the curve differs. */
 const rides = [

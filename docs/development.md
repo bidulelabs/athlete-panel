@@ -1142,6 +1142,16 @@ Use the same selectors with `install` for a new custom instance. A registry-host
 
 No application SQL migration is introduced by this image workflow. Existing managed state is read in place and gains image metadata at the next successful upgrade. Older source-built installations can upgrade through `--source`/`--local-image`; switching deliberately to a stock registry image needs the acknowledgement above. Finish any pending operation with the controller that started it before changing controller versions. Older manual Compose and local installations are not automatically adopted: use their existing coordinated procedures below. A controller protocol change or PostgreSQL major upgrade requires a separately documented transition.
 
+### Measuring container verification
+
+In **Verify application**, open the `container-installation` summary. It uses read-only Actions metadata for the current attempt to show queue and step seconds, elapsed time from first job creation to last completion, and summed active runner minutes for the build and five parallel rehearsals. If the summary is unavailable, inspect the individual jobs. Compare matching successful first attempts, report sample size, median and p90, and record retries separately. Measure end-to-end time through the last required check independently.
+
+Each job starts on its own clean runner. BuildKit can reuse dependencies there until a manifest, lockfile, workspace configuration or earlier layer changes. The revision enters at the web build. During initial setup, the two hosted rehearsals prepare layers for the synthetic upgrade from the same filtered source used by the required build. A miss or warm-up failure falls back to that build. No layer cache is shared across jobs or trust boundaries. Credentials, private exports, operator state and databases stay outside this context. All rehearsals still load and verify the single run-scoped candidate.
+
+For a recovery drill, manually dispatch **Verify application** on a branch under `ci/container-profile/` (also enabled on `codex/519-container-verification`). This builds both candidate stages with `--no-cache`, disables upgrade warming and runs all five rehearsals. Two separate runners also run the [Dockerfile benchmark](../scripts/profile-container-build.sh) on identical temporary archives of the branch head. One uses the Dockerfile from the merge base with the default branch. The other uses the proposed Dockerfile. Each measures a cold build, immediate repeat, app edit with a changed revision, and lockfile comment edit at the same revision to force a fresh frozen install without changing resolved packages. The benchmark excludes export and publishes no image or layers. Include its cost separately from ordinary runs. Tags never activate this drill.
+
+To disable overlap, remove `ATHLETE_PANEL_CI_WARM_UPGRADE` from the rehearsal step. To restore previous layer boundaries and timings, revert the container verification change. Neither action requires cache cleanup.
+
 ### Preparing a release image and bundle
 
 Check that the release still matches the [recorded FIT packaging decision](release-readiness.md#fit-redistribution-decision) before triggering publication.

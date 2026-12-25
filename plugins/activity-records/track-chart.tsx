@@ -17,6 +17,8 @@ import {
   plotWidth,
   rangeSlice,
   axisValueAt,
+  gripWindow,
+  panWindow,
   rangeBetween,
   readSeries,
   seriesChips,
@@ -28,6 +30,7 @@ import {
   type Axis,
   type Layout,
   type Range,
+  type WindowGrip,
 } from './track-presentation';
 
 const metres = (value: number, units: string) =>
@@ -303,6 +306,7 @@ export function TrackChart({
   const frame = useRef<HTMLDivElement>(null);
   const overview = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<number | null>(null);
+  const [grip, setGrip] = useState<WindowGrip | null>(null);
   const [drawn, setDrawn] = useState<{ from: number; to: number } | null>(null);
   const positions = useMemo(() => axisPositions(track, axis, shown), [track, axis, shown]);
   // The same axis over the whole recording, which is the space a window is chosen in: the
@@ -336,9 +340,10 @@ export function TrackChart({
       rangeBetween(track, wholeAxis, anchor - fraction * span, anchor + (1 - fraction) * span),
     );
   };
-  const moveWindow = (centre: number) => {
-    const span = axisValueAt(wholeAxis, shown, 1) - axisValueAt(wholeAxis, shown, 0);
-    onShown(rangeBetween(track, wholeAxis, centre - span / 2, centre + span / 2));
+  // A drag of the strip holds the axis and the width it began with: see WindowGrip. Without
+  // that, a window dragged across the edge of a stop switches axis on every other pixel.
+  const moveWindow = (centre: number, held: WindowGrip = grip ?? gripWindow(wholeAxis, shown)) => {
+    onShown(panWindow(track, held, centre));
   };
 
   const moveCursor = (event: ReactPointerEvent) => {
@@ -536,13 +541,23 @@ export function TrackChart({
           ref={overview}
           onPointerDown={(event) => {
             overview.current?.setPointerCapture(event.pointerId);
-            moveWindow(fractionIn(overview.current, event.clientX));
+            const held = gripWindow(wholeAxis, shown);
+            setGrip(held);
+            moveWindow(fractionIn(overview.current, event.clientX), held);
           }}
           onPointerMove={(event) => {
             if (event.buttons) moveWindow(fractionIn(overview.current, event.clientX));
           }}
+          onPointerUp={() => setGrip(null)}
+          onPointerCancel={() => setGrip(null)}
+          onLostPointerCapture={() => setGrip(null)}
         >
-          <TrackOverview track={track} shown={shown} positions={wholeAxis} units={units} />
+          <TrackOverview
+            track={track}
+            shown={shown}
+            positions={grip?.axis ?? wholeAxis}
+            units={units}
+          />
           <p className="form-footnote">The whole ride · drag the window.</p>
         </div>
       )}

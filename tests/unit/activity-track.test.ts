@@ -15,6 +15,8 @@ import {
   nearestIndex,
   axisValueAt,
   framedRoute,
+  gripWindow,
+  panWindow,
   rangeBetween,
   rangeSlice,
   readSeries,
@@ -443,6 +445,38 @@ describe('the window on show', () => {
     expect(short.to).toBeLessThanOrEqual(inside.to);
     expect(short.from).toBeGreaterThanOrEqual(inside.from);
     expect(short.to - short.from).toBeGreaterThanOrEqual(12);
+  });
+
+  it('follows a drag of the strip across a stop without flickering between two places', () => {
+    // Which axis is effective depends on the window, and a drag moves the window. Rechosen on
+    // every pointer event, a window being dragged out of a stop would switch to distance and
+    // straight back, landing somewhere else each pixel. A gesture holds what it began with.
+    const standing = (index: number) => (index < 20 ? index * 10 : index < 40 ? 200 : index * 10);
+    const stopped = activityTrackFrom(
+      'a1',
+      stream({ distanceMeters: Array.from({ length: 60 }, (_, index) => standing(index)) }),
+      null,
+      withFtp,
+    );
+    const inside = { from: 22, to: 38 };
+    const held = gripWindow(axisPositions(stopped, 'distance'), inside);
+    const steps = [30, 29, 28, 27, 26.99, 26.98, 26, 25].map((at) =>
+      panWindow(stopped, held, at / 59),
+    );
+    for (const [at, window] of steps.entries())
+      if (at) expect(window.from).toBeLessThanOrEqual(steps[at - 1]!.from);
+    // Rechosen from the window the last step produced — what the strip used to do — the same
+    // drag walks forwards and back over the same pixel instead of settling.
+    const byDistance = axisPositions(stopped, 'distance');
+    const byTime = axisPositions(stopped, 'time');
+    const effective = (window: { from: number; to: number }) =>
+      (byDistance[window.to] ?? 0) > (byDistance[window.from] ?? 0) ? byDistance : byTime;
+    let loose = inside;
+    const walked = [30, 29, 28, 27, 26.99, 26.98, 26, 25].map((at) => {
+      loose = panWindow(stopped, gripWindow(effective(loose), loose), at / 59);
+      return loose.from;
+    });
+    expect(walked.some((from, at) => at > 0 && from > walked[at - 1]!)).toBe(true);
   });
 
   it('reports no figure for a window where the sensor said nothing', () => {

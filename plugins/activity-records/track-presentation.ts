@@ -194,6 +194,26 @@ export function rangeBetween(
 }
 
 /**
+ * What a drag of the navigation strip holds on to: the axis it began on, and how wide the
+ * window was then.
+ *
+ * Which axis is effective depends on the window, and a drag moves the window. Chosen afresh
+ * on every pointer event, a window being dragged out of a stop would switch from the clock to
+ * distance, and the next pixel back to the clock, so it would flicker between two places
+ * instead of following the pointer. A gesture keeps what it started with until it ends.
+ */
+export type WindowGrip = { axis: readonly number[]; span: number };
+
+export function gripWindow(axis: readonly number[], shown: Range): WindowGrip {
+  return { axis, span: axisValueAt(axis, shown, 1) - axisValueAt(axis, shown, 0) };
+}
+
+/** Where a window lands when a drag of the strip puts its middle at this place on the axis. */
+export function panWindow(track: ActivityTrack, grip: WindowGrip, centre: number): Range {
+  return rangeBetween(track, grip.axis, centre - grip.span / 2, centre + grip.span / 2);
+}
+
+/**
  * The stretch of route a window picks out, or nothing when it picks none out.
  *
  * The map answers a window by dimming the rest of the route. That only means something when

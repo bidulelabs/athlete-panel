@@ -7,7 +7,7 @@ import {
 /**
  * The forecast host. The request is made by the browser, only once the owner turns the
  * forecast on for that browser, and never by the server.
- * [ADR 067](../../docs/decisions/067-race-weather-forecast.md)
+ * [ADR 069](../../docs/decisions/069-race-weather-forecast.md)
  */
 export const forecastSource = {
   provider: 'open-meteo' as const,

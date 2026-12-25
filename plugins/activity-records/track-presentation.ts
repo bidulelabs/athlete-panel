@@ -134,12 +134,24 @@ export const narrowestRange = 12;
 
 /** A range held inside the recording, and never narrower than one worth drawing. */
 export function clampRange(track: ActivityTrack, from: number, to: number): Range {
-  const last = Math.max(0, trackPoints(track) - 1);
-  if (last < narrowestRange) return { from: 0, to: last };
-  const width = Math.max(narrowestRange, Math.min(last, Math.round(to - from)));
+  return clampWithin(from, to, wholeTrack(track));
+}
+
+/**
+ * The same, held inside a window the reader can see rather than inside the whole recording.
+ *
+ * A window has a floor: fewer points than that and there is nothing to draw. Widening a short
+ * drag up to that floor has to push against something, and against the whole recording it
+ * pushes straight out of the stretch the reader was looking at. Against the window they drew
+ * on, a drag near its right edge grows backwards instead, and stays where they put it.
+ */
+function clampWithin(from: number, to: number, bounds: Range): Range {
+  const span = bounds.to - bounds.from;
+  if (span < narrowestRange) return { from: bounds.from, to: bounds.to };
+  const width = Math.max(narrowestRange, Math.min(span, Math.round(to - from)));
   let start = Math.round(from);
-  if (start < 0) start = 0;
-  if (start + width > last) start = last - width;
+  if (start < bounds.from) start = bounds.from;
+  if (start + width > bounds.to) start = bounds.to - width;
   return { from: start, to: start + width };
 }
 
@@ -174,10 +186,10 @@ export function rangeBetween(
   to: number,
   within?: Range,
 ): Range {
-  return clampRange(
-    track,
+  return clampWithin(
     nearestIndex(axis, from, within),
     nearestIndex(axis, to, within, 'last'),
+    within ?? wholeTrack(track),
   );
 }
 

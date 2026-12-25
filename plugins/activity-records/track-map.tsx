@@ -46,11 +46,26 @@ function zoomWindow(window: MapWindow, factor: number, across = 0.5, down = 0.5)
 type RouteProps = {
   track: ActivityTrack;
   cursorDistanceMeters: number | null;
-  selection: { fromMeters: number; toMeters: number } | null;
+  /** Which route points the window picks out, as indices into the route. */
+  framed: readonly number[];
   window: MapWindow;
   onWindow: (window: MapWindow) => void;
   label: string;
 };
+
+/** The route points a window picks out, as indices: what the map can actually highlight. */
+export function framedRoutePoints(
+  route: readonly { distanceMeters: number }[],
+  selection: { fromMeters: number; toMeters: number } | null,
+) {
+  if (!selection) return [];
+  const inside: number[] = [];
+  route.forEach((point, index) => {
+    if (point.distanceMeters >= selection.fromMeters && point.distanceMeters <= selection.toMeters)
+      inside.push(index);
+  });
+  return inside;
+}
 
 /**
  * The route drawn in its own square, with the window a reader has zoomed to.
@@ -61,7 +76,7 @@ type RouteProps = {
 function RoutePicture({
   track,
   cursorDistanceMeters,
-  selection,
+  framed,
   window,
   onWindow,
   label,
@@ -75,12 +90,7 @@ function RoutePicture({
   const line = coordinates
     .map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
     .join('');
-  const framed = selection
-    ? coordinates.filter((_, index) => {
-        const metres = route[index]?.distanceMeters ?? 0;
-        return metres >= selection.fromMeters && metres <= selection.toMeters;
-      })
-    : [];
+  const stretch = framed.map((index) => coordinates[index]).filter((point) => point !== undefined);
   const dot = cursorIndex === null ? null : coordinates[cursorIndex];
   // Everything drawn keeps its weight on screen however far the window has zoomed in.
   const weight = window.size / routeViewSize;
@@ -130,11 +140,11 @@ function RoutePicture({
           <path className="track-route-casing" d={line} strokeWidth={6 * weight} />
         )}
         <path className="track-route" d={line} strokeWidth={3 * weight} />
-        {framed.length > 1 && (
+        {stretch.length > 1 && (
           <path
             className="track-route-framed"
             strokeWidth={4 * weight}
-            d={framed
+            d={stretch
               .map(
                 (point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`,
               )
@@ -214,9 +224,13 @@ export function TrackMap({
   const openFull = useCallback(() => setFull(window), [window]);
   const length = travelled(route.at(-1)?.distanceMeters ?? 0, units);
   const label = `The route of this activity, ${length} long`;
+  // The route is sampled and thinned on its own, so a short window can fall between two of
+  // its points. Fewer than two is no stretch to draw, and the rest must not be dimmed to
+  // highlight a line that will not appear: the dimming and the line answer to one count.
+  const framed = framedRoutePoints(route, selection);
   if (route.length < 2) return null;
   return (
-    <figure className="track-map" data-framed={selection !== null}>
+    <figure className="track-map" data-framed={framed.length > 1}>
       <figcaption>
         <span className="track-map-badge">Route · {length}</span>
         <Button type="button" variant="outline" size="sm" onClick={openFull}>
@@ -226,7 +240,7 @@ export function TrackMap({
       <RoutePicture
         track={track}
         cursorDistanceMeters={cursorDistanceMeters}
-        selection={selection}
+        framed={framed}
         window={window}
         onWindow={setWindow}
         label={label}
@@ -249,7 +263,7 @@ export function TrackMap({
           <RoutePicture
             track={track}
             cursorDistanceMeters={cursorDistanceMeters}
-            selection={selection}
+            framed={framed}
             window={full}
             onWindow={setFull}
             label={label}

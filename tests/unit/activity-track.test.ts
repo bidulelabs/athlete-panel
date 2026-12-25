@@ -5,6 +5,7 @@ import {
   type StoredStream,
 } from '../../plugins/activity-records/activity-track';
 import { readTrackPoints, thinLine } from '../../plugins/activity-records/track-points';
+import { framedRoutePoints } from '../../plugins/activity-records/track-map';
 import {
   areaPath,
   axisPositions,
@@ -420,6 +421,30 @@ describe('the window on show', () => {
     expect(framedRoute(stopped, wholeTrack(stopped))).toBeNull();
   });
 
+  it('grows a short drag backwards rather than out of the window it was drawn on', () => {
+    // A window has a floor of twelve points. Widened against the whole recording, a short drag
+    // near the right edge of a zoomed-in window reaches past everything the reader could see.
+    const standing = (index: number) => (index < 20 ? index * 10 : index < 40 ? 200 : index * 10);
+    const stopped = activityTrackFrom(
+      'a1',
+      stream({ distanceMeters: Array.from({ length: 60 }, (_, index) => standing(index)) }),
+      null,
+      withFtp,
+    );
+    const inside = { from: 22, to: 38 };
+    const axis = axisPositions(stopped, 'distance', inside);
+    const short = rangeBetween(
+      stopped,
+      axis,
+      axisValueAt(axis, inside, 13 / 16),
+      axisValueAt(axis, inside, 1),
+      inside,
+    );
+    expect(short.to).toBeLessThanOrEqual(inside.to);
+    expect(short.from).toBeGreaterThanOrEqual(inside.from);
+    expect(short.to - short.from).toBeGreaterThanOrEqual(12);
+  });
+
   it('reports no figure for a window where the sensor said nothing', () => {
     const heartRateBpm = Array.from({ length: 60 }, (_, index) => (index < 30 ? 120 : null));
     const gappy = activityTrackFrom('a1', stream({ heartRateBpm }), null, withFtp);
@@ -584,5 +609,24 @@ describe('durations', () => {
     expect(spanLabel(135)).toBe('2m 15s');
     expect(spanLabel(120)).toBe('2m');
     expect(spanLabel(8100)).toBe('2h 15m');
+  });
+});
+
+describe('the stretch of route a window picks out', () => {
+  const route = Array.from({ length: 10 }, (_, index) => ({ distanceMeters: index * 130 }));
+
+  it('picks out nothing without a window', () => {
+    expect(framedRoutePoints(route, null)).toEqual([]);
+  });
+
+  it('picks out the points inside the window', () => {
+    expect(framedRoutePoints(route, { fromMeters: 200, toMeters: 700 })).toEqual([2, 3, 4, 5]);
+  });
+
+  it('finds no stretch in a window that falls between two route points', () => {
+    // The route is sampled and thinned on its own, so a short window can hold one point or
+    // none. There is no line to draw from that, and the map must not dim the rest for it.
+    expect(framedRoutePoints(route, { fromMeters: 140, toMeters: 250 })).toEqual([]);
+    expect(framedRoutePoints(route, { fromMeters: 125, toMeters: 255 })).toEqual([1]);
   });
 });

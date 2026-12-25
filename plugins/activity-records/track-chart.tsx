@@ -174,16 +174,16 @@ function TrackPlot({ track, keys, positions, shown, height, units, cursor, about
 function TrackOverview({
   track,
   shown,
-  axis,
+  positions,
   units,
 }: {
   track: ActivityTrack;
   shown: Range;
-  axis: Axis;
+  /** The same axis the window is chosen on, or pressing the strip moves it somewhere else. */
+  positions: readonly number[];
   units: string;
 }) {
   const whole = wholeTrack(track);
-  const positions = useMemo(() => axisPositions(track, axis), [track, axis]);
   const ground = track.series.find((series) => series.key === 'elevation') ?? track.series[0];
   if (!ground) return null;
   const values = ground.values.map((value) =>
@@ -542,7 +542,7 @@ export function TrackChart({
             if (event.buttons) moveWindow(fractionIn(overview.current, event.clientX));
           }}
         >
-          <TrackOverview track={track} shown={shown} axis={axis} units={units} />
+          <TrackOverview track={track} shown={shown} positions={wholeAxis} units={units} />
           <p className="form-footnote">The whole ride · drag the window.</p>
         </div>
       )}

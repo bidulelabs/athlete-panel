@@ -70,9 +70,16 @@ export default function AgentBridgePage(_: PluginPageProps) {
           id={decisionId}
           onApplied={setReceipt}
           onClose={() => {
+            // A decision may finish after Back or after opening another proposal.
+            const { pathname, search } = window.location;
+            if (pathname !== '/agent' || new URLSearchParams(search).get('proposal') !== decisionId)
+              return;
             setDecisionId(null);
-            requestAnimationFrame(() => returnButton.current?.focus());
             window.history.replaceState(window.history.state, '', '/agent');
+            requestAnimationFrame(() => {
+              if (window.location.pathname === '/agent' && !window.location.search)
+                returnButton.current?.focus();
+            });
           }}
         />
       )}

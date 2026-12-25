@@ -77,7 +77,8 @@ export function projectRaces(
     const source = manual ?? watch ?? snapshot;
     const measured = status === 'dns' ? null : source;
     const result = access.structured ? resultSummary(review) : undefined;
-    const distanceMeters = measured?.distanceMeters ?? result?.partialDistanceMeters ?? null;
+    const distanceMeters =
+      status === 'dns' ? null : (measured?.distanceMeters ?? result?.partialDistanceMeters ?? null);
     const ascentMeters = measured
       ? (('elevationMeters' in measured
           ? measured.elevationMeters
@@ -131,11 +132,27 @@ export function projectRaces(
       reviewed: !!review,
       ...(access.raceResults && candidate && !review && { dateConflict: true as const }),
       hasActivity: permitted ? !!source : null,
-      hasRoute: access.activities ? !!link?.route : null,
+      hasRoute: permitted ? !!link?.route : null,
+      ...(permitted && {
+        track: link?.route
+          ? link.route.source === 'course'
+            ? 'courseCopy'
+            : 'recorded'
+          : 'missing',
+      }),
+      ...(measured && {
+        recording: {
+          source: manual ? 'manual' : 'watch',
+          durationSeconds: measured.durationSeconds ?? null,
+          distanceMeters: measured.distanceMeters ?? null,
+          ascentMeters,
+          paceSecondsPerKm: pace,
+        },
+      }),
       activityId: source ? activityId : null,
       provider: source ? (manual ? 'manual' : (watch?.provider ?? 'watch')) : null,
       distanceMeters,
-      // History may count a reported partial distance even when the recording has none.
+      // Legacy history includes reported partials. New measurements use recording only.
       ...(measured && { recordedDistanceMeters: measured.distanceMeters ?? null }),
       ascentMeters,
       timeSeconds,
@@ -218,19 +235,24 @@ function matches(r: RaceHistoryRow, q: RaceHistoryQuery) {
   )
     return false;
   if (q.search && !normalize(r.title).includes(normalize(q.search))) return false;
-  if (q.minMeters !== undefined && (r.distanceMeters === null || r.distanceMeters < q.minMeters))
-    return false;
-  if (q.maxMeters !== undefined && (r.distanceMeters === null || r.distanceMeters > q.maxMeters))
-    return false;
-  const missing = {
-    activity: r.hasActivity === false,
-    review: !r.reviewed,
-    result: r.status === 'unknown',
-    route: r.hasRoute === false,
-  };
-  return (
-    !q.missing || (q.missing === 'any' ? Object.values(missing).some(Boolean) : missing[q.missing])
+  const meters = r.recording?.source === 'watch' ? r.recording.distanceMeters : null;
+  if (q.minMeters !== undefined && (meters === null || meters < q.minMeters)) return false;
+  if (q.maxMeters !== undefined && (meters === null || meters > q.maxMeters)) return false;
+  return [...(q.alsoMissing ?? []), ...(q.missing ? [q.missing] : [])].every((field) =>
+    field === 'any' ? !!r.missing?.length : r.missing?.includes(field),
   );
+}
+
+function missingFields(row: RaceHistoryRow): NonNullable<RaceHistoryRow['missing']> {
+  const missing: NonNullable<RaceHistoryRow['missing']> = [];
+  if (row.status === 'unknown') missing.push('result');
+  if (!row.reviewed) missing.push('review');
+  if (row.status !== 'dns') {
+    // A surviving review snapshot supplies watch facts, but cannot open a live activity.
+    if (row.hasActivity === false || row.provider === 'watch') missing.push('activity');
+    if (row.track && row.track !== 'recorded') missing.push('route');
+  }
+  return missing;
 }
 
 function sum(values: (number | null)[]) {
@@ -254,7 +276,31 @@ function sumRecordings(
   }
   return sum([...values.values()]);
 }
-function totals(rows: RaceHistoryRow[]) {
+function measurements(rows: RaceHistoryRow[], source: 'watch' | 'manual') {
+  const recordings = new Set<string>();
+  const duration = new Map<string, number>(),
+    distance = new Map<string, number>(),
+    ascent = new Map<string, number>();
+  // Different snapshots of the same recording can have different gaps. Take the
+  // first known measurement in canonical order, never add two copies of a run.
+  for (const { recording, activityId, status } of rows) {
+    if (!activityId || status === 'dns' || recording?.source !== source) continue;
+    recordings.add(activityId);
+    if (recording.durationSeconds != null && !duration.has(activityId))
+      duration.set(activityId, recording.durationSeconds);
+    if (recording.distanceMeters != null && !distance.has(activityId))
+      distance.set(activityId, recording.distanceMeters);
+    if (recording.ascentMeters != null && !ascent.has(activityId))
+      ascent.set(activityId, recording.ascentMeters);
+  }
+  return {
+    recordings: recordings.size,
+    durationSeconds: sum([...duration.values()]),
+    distanceMeters: sum([...distance.values()]),
+    ascentMeters: sum([...ascent.values()]),
+  };
+}
+function totals(rows: RaceHistoryRow[], access: Access) {
   const count = (status: RaceHistoryRow['status']) =>
     rows.filter((r) => r.status === status).length;
   const finished = count('finished'),
@@ -265,7 +311,30 @@ function totals(rows: RaceHistoryRow[]) {
       ? sumRecordings(timed, 'timeSeconds')
       : sum(timed.map((r) => r.timeSeconds));
   };
+  // Outcomes are part of base race history. Official details require structured access.
+  const eligible = rows.filter((r) => r.status !== 'dns' && r.hasActivity !== null);
+  const partials = rows.flatMap((r) =>
+    r.status === 'dnf' && r.result?.partialDistanceMeters != null
+      ? [r.result.partialDistanceMeters]
+      : [],
+  );
   return {
+    coverage: {
+      results: { count: rows.length - count('unknown'), eligible: rows.length },
+      ...(access.activities && {
+        activities: {
+          count: eligible.filter((r) => r.hasActivity && r.provider !== 'watch').length,
+          eligible: eligible.length,
+        },
+        tracks: {
+          count: eligible.filter((r) => r.track === 'recorded').length,
+          eligible: eligible.length,
+        },
+      }),
+    },
+    ...(access.activities && { recorded: measurements(rows, 'watch') }),
+    ...(access.manual && { manual: measurements(rows, 'manual') }),
+    ...(access.structured && partials.length > 0 && { reportedPartialMeters: sum(partials) }),
     events: rows.length,
     starts: finished + dnf,
     finished,
@@ -287,29 +356,66 @@ export function raceHistoryPage(rows: RaceHistoryRow[], query: RaceHistoryQuery,
   const { sort = 'date', direction = 'desc', limit = 20 } = query;
   rows.sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
   compareEditions(rows, access);
+  for (const row of rows) row.missing = missingFields(row);
   const season = rows.filter((r) =>
     matches(r, { year: query.year, from: query.from, to: query.to }),
   );
   const selected = season.filter((r) => matches(r, query));
   // Resolve duplicate legacy snapshots in stable date/ID order before display sorting.
-  const filteredTotals = totals(selected);
-  const key = sort === 'date' ? 'date' : sort === 'time' ? 'timeSeconds' : 'distanceMeters';
+  const filteredTotals = totals(selected, access);
+  const value = (r: RaceHistoryRow) =>
+    sort === 'date'
+      ? r.date
+      : sort === 'time'
+        ? r.timeSeconds
+        : r.recording?.source === 'watch'
+          ? r.recording.distanceMeters
+          : null;
   selected.sort((a, b) => {
-    const x = a[key],
-      y = b[key];
+    const x = value(a),
+      y = value(b);
     if (x === null || y === null) return Number(x === null) - Number(y === null);
     return (x < y ? -1 : x > y ? 1 : 0) * (direction === 'asc' ? 1 : -1);
   });
+  const incomplete = selected.filter((r) => r.missing?.some((field) => field !== 'review'));
   const pages = Math.ceil(selected.length / limit);
   const page = Math.min(query.page ?? 1, Math.max(1, pages));
   return raceHistoryResultSchema.parse({
     rows: selected.slice((page - 1) * limit, page * limit),
     totals: filteredTotals,
-    seasonTotals: totals(season),
+    seasonTotals: totals(season, access),
     page,
     pages,
     access,
     ownerPath: raceHistoryPath({ ...query, page }),
+    incomplete: {
+      count: incomplete.length,
+      preview: incomplete.slice(0, 5).map(({ id, title, date, missing }) => ({
+        id,
+        title,
+        date,
+        missing: missing?.filter((f) => f !== 'review'),
+      })),
+    },
+    missingPaths: Object.fromEntries(
+      (['result', 'activity', 'route'] as const).flatMap((field) => {
+        if (!selected.some((r) => r.missing?.includes(field))) return [];
+        const alsoMissing = [
+          ...new Set([...(query.alsoMissing ?? []), ...(query.missing ? [query.missing] : [])]),
+        ].filter((m) => m !== field && m !== 'any');
+        return [
+          [
+            field,
+            raceHistoryPath({
+              ...query,
+              page: 1,
+              missing: field,
+              alsoMissing: alsoMissing.length ? alsoMissing : undefined,
+            }),
+          ],
+        ];
+      }),
+    ),
   });
 }
 
@@ -364,10 +470,12 @@ export async function readRaceHistory(
       ])
     : [];
   const year = q.year ?? (q.from || q.to || grant ? 'all' : Number(today.slice(0, 4)));
+  const visible = new Set(facts.events.map((e) => e.id));
   const query = {
     ...q,
     year,
-    raceIds: ids,
+    raceIds: ids?.filter((id) => visible.has(id)),
+    ...(grant && { scopeFrom: from ?? undefined, scopeTo: to }),
     hideStructured: !access.structured || undefined,
     hideResults: !access.raceResults || undefined,
     hideActivities: !activities || undefined,
@@ -377,11 +485,16 @@ export async function readRaceHistory(
   if (grant) {
     const matching = history?.raceMatching;
     result.proposals = {
-      linkRaceIds: matching?.propose
-        ? result.rows
-            .filter((r) => matching.raceIds === 'all' || matching.raceIds.includes(r.id))
-            .map((r) => r.id)
-        : [],
+      linkRaceIds:
+        access.activities && matching?.propose
+          ? result.rows
+              .filter(
+                (r) =>
+                  r.hasActivity !== null &&
+                  (matching.raceIds === 'all' || matching.raceIds.includes(r.id)),
+              )
+              .map((r) => r.id)
+          : [],
       results: !!(access.structured && grant.raceResults?.propose),
       ...(access.structured && grant.raceLessons?.propose && { lessons: true }),
     };
@@ -416,14 +529,6 @@ export async function readRaceHistory(
         );
       }
     }
-    const visible = new Set(facts.events.map((e) => e.id));
-    result.ownerPath = raceHistoryPath({
-      ...query,
-      page: result.page,
-      raceIds: ids?.filter((id) => visible.has(id)),
-      scopeFrom: from ?? undefined,
-      scopeTo: to,
-    });
   }
   return result;
 }

@@ -153,7 +153,10 @@ function CandidateList({
       {row.candidates.length === 0 ? (
         <p>No compatible recording found. Check the activity import or add a GPX or FIT.</p>
       ) : (
-        row.ambiguous && <p>Check the time and distance. There is no clear match.</p>
+        row.ambiguous &&
+        row.activityId !== selected?.id && (
+          <p>Check the time and distance. There is no clear match.</p>
+        )
       )}
       {row.candidates.map((c) => (
         <label key={c.id} className="match-candidate">
@@ -281,10 +284,12 @@ function CandidateList({
 export function MatchDialog({
   races,
   selected,
+  manageTrack = false,
   onClose,
 }: {
   races: TrainingEvent[];
   selected: string;
+  manageTrack?: boolean;
   onClose: () => void;
 }) {
   const { request, refresh, data } = useWorkspace();
@@ -319,6 +324,15 @@ export function MatchDialog({
       setBusy(false);
     }
   }
+  // Track management starts from the saved association. Fetch fresh local evidence,
+  // never infer the current run from the first or highest-scoring candidate.
+  const opening = useRef<'idle' | 'searching' | 'complete'>('idle');
+  useEffect(() => {
+    if (manageTrack && opening.current === 'idle') {
+      opening.current = 'searching';
+      void search();
+    }
+  });
   async function search() {
     // A failed download can change availability and the match digest for several races.
     // Show the search state first so a failed refresh cannot leave a stale choice active.
@@ -333,6 +347,16 @@ export function MatchDialog({
         const choice = choices[row.raceId];
         if (choice && previous?.matchDigest === row.matchDigest) retained[row.raceId] = choice;
       }
+      // Preselect the saved run once. After a failed download only a choice
+      // whose evidence still matches may survive Change selection.
+      if (opening.current === 'searching' && found.length === 1) {
+        const current = found[0];
+        if (current?.raceId === selected) {
+          const linked = current.candidates.find((c) => c.id === current.activityId && !c.conflict);
+          if (linked) retained[selected] = { id: linked.id, route: initialRoute(current, linked) };
+        }
+      }
+      opening.current = 'complete';
       setRows(found);
       setChoices(retained);
     });
@@ -355,13 +379,21 @@ export function MatchDialog({
       onClose={() => {
         if (!busy) onClose();
       }}
-      title={preview ? 'Review recording changes' : 'Find matching activities'}
+      title={
+        preview
+          ? 'Review recording changes'
+          : manageTrack
+            ? 'Manage GPS track'
+            : 'Find matching activities'
+      }
       className="race-dialog"
       blockDismiss={busy}
       description={
         preview
           ? 'Check each recording and route before saving. Skipped races stay unchanged.'
-          : 'Find runs and hikes on the race date. Select one race to upload a GPX or FIT.'
+          : manageTrack
+            ? 'Check the current recording and GPS options. Only confirming the preview saves changes or requests a download.'
+            : 'Find runs and hikes on the race date. Select one race to upload a GPX or FIT.'
       }
     >
       <div className="dialog-body race-form">

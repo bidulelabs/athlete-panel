@@ -21,3 +21,12 @@ Moved **Open calendar** to the selected race details, including the selected rac
 - Deduplicate each recording measurement within its source before display sorting. Tests cover a shared recording with an owner-entered time and a watch or manual duration in both sort directions.
 - Verified newest-first matching, a selection with no date bounds and repeated sport edits outside the loaded calendar range. The browser test holds back the refresh to check that editing waits for the current revision, then exercises reload after a competing edit.
 - `pnpm check` passed with 2,432 unit tests and no lint errors. Two independent `pnpm contracts:generate --check` runs matched the committed reference. `pnpm test:integration` passed 906 tests. `pnpm build` and 28 desktop and phone browser tests passed on synthetic workspaces.
+
+## Coverage and actions follow-up
+
+For [#502](https://github.com/bidulelabs/athlete-panel/issues/502), the [shared evaluator](../../plugins/race-analysis/race-history.ts) counts unique watch measurements separately from displayed times. [The synthetic acceptance scenarios](../features/race-history.md#acceptance-scenarios) cover missing, withheld, zero, duplicates and multi-page results. The owner and standalone agent reported 140 minutes from four recordings, two confirmed results and one attached GPS track. Both devices exercised keyboard return, loading, failure, retry and an absent Agent workspace. A pending result opened its exact review. Rejection left the counts unchanged and Apply counted the result once.
+
+- `pnpm check` passed including 2,587 unit tests, standard and strict types, lint, formatting, generated references, plugin boundaries and documentation checks. Lint reported warnings.
+- `pnpm test:integration` passed 1,051 checks in isolated PostgreSQL. `pnpm build` passed. The history, GPS and overview suites passed 30 Playwright scenarios across desktop and phone.
+- The [Race history review](https://github.com/bidulelabs/athlete-panel/pull/505#visual-review) compares synthetic race lists, phone actions and recording selection across desktop and phone layouts. Both themes were checked.
+- No live provider download, production deployment, data migration or grant change. Filtered lists continue to lead to individual workflows until coordinated actions are available.

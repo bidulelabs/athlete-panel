@@ -27,7 +27,7 @@ import {
   revokeGrant,
   raceMatchesForToken,
 } from '../../plugins/agent-bridge/service';
-import { inboxPage } from '../../plugins/agent-bridge/workspace-lists';
+import { inboxPage, pendingRaces } from '../../plugins/agent-bridge/workspace-lists';
 import { readRaceHistory } from '../../plugins/race-analysis/race-history';
 import { ownerMatches, saveMatches } from '../../plugins/race-analysis/race-links';
 import { readHistory } from '../../plugins/agent-bridge/history';
@@ -171,6 +171,12 @@ it('limits aggregates, suggestions, bests and owner links to the grant before pa
     dnf: 1,
     unknown: 1,
   });
+  expect(whole.totals.coverage).toEqual({
+    activities: { count: 3, eligible: 4 },
+    results: { count: 4, eligible: 5 },
+    tracks: { count: 0, eligible: 4 },
+  });
+  expect(whole.totals.recorded.durationSeconds).toEqual({ count: 3, value: 10980 });
   expect(whole.totals).toEqual(
     (await readSnapshot((tx) => readRaceHistory(tx, { year: 2024 }))).totals,
   );
@@ -189,6 +195,14 @@ it('requires explicit results and activity permissions and cannot propose links 
         !r.best,
     ),
   ).toBe(true);
+  expect(history.totals.coverage).toEqual({ results: { count: 4, eligible: 5 } });
+  for (const t of [history.totals, history.seasonTotals]) {
+    expect(t.recorded).toBeUndefined();
+    expect(t.manual).toBeUndefined();
+  }
+  expect(history.missingPaths).toEqual({ result: expect.stringContaining('missing=result') });
+  expect(history.incomplete?.preview.map((r) => r.missing)).toEqual([['result']]);
+  expect(history.rows.every((r) => !r.recording && !r.track)).toBe(true);
   expect((await raceHistoryForToken(token, { missing: 'activity' })).totals.events).toBe(0);
   expect((await raceHistoryForToken(token, { missing: 'result' })).totals.events).toBe(1);
   await expect(readHistory(token, 'discover')).rejects.toMatchObject({ status: 403 });
@@ -505,6 +519,10 @@ it('offers a new match when only a stored watch snapshot survives', async () => 
   await connection()`update activity_records.records set deleted=true where kind='activity'`;
   const saved = await raceOverviewForToken(token, { raceId: ids[2] });
   expect(saved.recording).toMatchObject({ source: 'watch', distanceMeters: 5000 });
+  const retained = await raceHistoryForToken(token, { raceIds: [ids[2]], missing: 'activity' });
+  expect(retained.totals.recorded?.distanceMeters).toEqual({ count: 1, value: 5000 });
+  expect(retained.totals.coverage?.activities).toEqual({ count: 0, eligible: 1 });
+  expect(retained.rows[0]?.provider).toBe('watch');
   expect(saved.actions.map((a) => a.label)).toEqual(['Open review', 'Find activity']);
 });
 
@@ -518,16 +536,22 @@ it('filters pending proposals by the exact race and leaves a rejected overview u
   const pending = async (id: string) =>
     (await inboxPage({ raceId: id, section: 'pending' })).items.map((item) => item.id);
   expect(await pending(raceId)).toEqual([id]);
+  const coverage = async () => (await raceHistoryForToken(token, {})).totals.coverage?.results;
+  expect(await coverage()).toEqual({ count: 0, eligible: 1 });
+  expect(await pendingRaces({ raceIds: ids })).toEqual([{ raceId, proposalId: id }]);
+  expect(await pendingRaces({ raceIds: [ids[0]] })).toEqual([]);
+  expect(JSON.stringify(await raceHistoryForToken(token, {}))).not.toContain(id);
   expect(await pending(ids[0]!)).toEqual([]);
   expect(await read()).toEqual(before);
   await rejectProposal({ id });
+  expect(await pendingRaces({ raceIds: ids })).toEqual([]);
+  expect(await coverage()).toEqual({ count: 0, eligible: 1 });
   expect(await pending(raceId)).toEqual([]);
   expect(await read()).toEqual(before);
 });
 
-it('lets a new Full coaching grant draft results and lessons without extending a prior read grant', async () => {
-  const legacy = await grant('all');
-  const { token } = await createGrant({
+const fullCoachingGrant = () =>
+  createGrant({
     label: 'New Full coaching',
     ...assistantAccess({
       profile: 'Full coaching',
@@ -539,6 +563,64 @@ it('lets a new Full coaching grant draft results and lessons without extending a
       weekStartsOn: 1,
     }),
   });
+
+it('offers the newest result first, then the older result, then the recording proposal', async () => {
+  const { raceId, date } = await linkManualRace();
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'raceReview.create',
+        values: { eventId: raceId, raceDate: date, planned: null, outcome: 'finished' },
+      },
+    ],
+  });
+  const { token } = await fullCoachingGrant();
+  const other = await resultGrant(raceId);
+  const first = await submitProposal(other.token, await resultDraft(other.token, raceId));
+  const correction = await resultDraft(token, raceId);
+  correction.commands[0]!.values.officialSeconds++;
+  const second = await submitProposal(token, correction);
+  const { races, contextDigest } = await raceMatchesForToken(token);
+  const race = races.find((r) => r.raceId === raceId)!;
+  const recording = await submitProposal(token, {
+    ...key(),
+    contextDigest,
+    summary: 'Remove the incorrect recording.',
+    commands: [
+      {
+        action: 'raceLink.set',
+        operation: 'unlink',
+        route: 'none',
+        raceId,
+        matchDigest: race.matchDigest,
+        expectedRaceRevision: race.expectedRaceRevision,
+        expectedLinkRevision: race.expectedLinkRevision,
+        activityId: null,
+        expectedActivityRevision: null,
+      },
+    ],
+  });
+  // Both edits target an existing row. New records have only the after side.
+  for (const [id, entity] of [
+    [second.id, 'raceReview'],
+    [recording.id, 'raceLink'],
+  ] as const) {
+    const [row] = await connection()`select changes from host.proposals where id=${id}`;
+    expect(row?.changes).toMatchObject([
+      { entity, before: { eventId: raceId }, after: { eventId: raceId } },
+    ]);
+  }
+  for (const { id } of [second, first, recording]) {
+    expect(await pendingRaces({ raceIds: ids })).toEqual([{ raceId, proposalId: id }]);
+    await rejectProposal({ id });
+  }
+  expect(await pendingRaces({ raceIds: ids })).toEqual([]);
+});
+
+it('lets a new Full coaching grant draft results and lessons without extending a prior read grant', async () => {
+  const legacy = await grant('all');
+  const { token } = await fullCoachingGrant();
   const raceId = ids[4]!;
   const input = await resultDraft(token, raceId);
   Object.assign(input.commands[0]!, {
@@ -589,7 +671,13 @@ it('binds one result to a scoped read and requires acknowledgement before creati
     (await services.loadWorkspace()).raceReviews.find((r) => r.eventId === raceId);
   expect(await current()).toBeUndefined();
   const proposed = (await proposalDetails({ id })).changes[0]!.after;
-  const applied = await applyProposal({ ...request, ...key(), confirmedRaceResult: true });
+  const coverage = async () => (await raceHistoryForToken(token, {})).totals.coverage?.results;
+  expect(await coverage()).toEqual({ count: 0, eligible: 1 });
+  const apply = { ...request, ...key(), confirmedRaceResult: true };
+  const applied = await applyProposal(apply);
+  expect(await applyProposal(apply)).toEqual(applied);
+  expect(await coverage()).toEqual({ count: 1, eligible: 1 });
+  expect(await pendingRaces({ raceIds: [raceId] })).toEqual([]);
   expect(await current()).toMatchObject({
     officialSeconds: 6128,
     overallRank: 54,
@@ -605,6 +693,7 @@ it('binds one result to a scoped read and requires acknowledgement before creati
   });
   expect(JSON.stringify(row)).not.toContain('even effort');
   await undoChange({ id: applied.id, ...key() });
+  expect(await coverage()).toEqual({ count: 0, eligible: 1 });
   expect(await current()).toBeUndefined();
 });
 it('keeps hidden fields, a separate watch discrepancy and legacy read rights through review and undo', async () => {
@@ -792,10 +881,22 @@ it('keeps a reported DNF distance separate from a manual recording without dista
   const history = await raceHistoryForToken(token, {});
   expect(history.rows[0]).toMatchObject({ distanceMeters: 4500, recordedDistanceMeters: null });
   expect(history.totals.distanceMeters.value).toBe(4500);
+  expect(history.totals.recorded).toMatchObject({
+    recordings: 0,
+    distanceMeters: { count: 0, value: null },
+  });
+  expect(history.totals.manual).toMatchObject({
+    recordings: 1,
+    durationSeconds: { value: 3600 },
+    distanceMeters: { value: null },
+  });
+  expect(history.totals.reportedPartialMeters).toEqual({ count: 1, value: 4500 });
   const restricted = await resultGrant(raceId, false, ['activities']);
-  expect((await raceHistoryForToken(restricted.token, {})).rows[0]).not.toHaveProperty(
-    'recordedDistanceMeters',
-  );
+  const hidden = await raceHistoryForToken(restricted.token, {});
+  expect(hidden.totals.manual).toBeUndefined();
+  expect(hidden.totals.coverage?.activities).toEqual({ count: 0, eligible: 0 });
+  expect(hidden.missingPaths).toEqual({});
+  expect(hidden.rows[0]).not.toHaveProperty('recordedDistanceMeters');
   expect((await raceOverviewForToken(restricted.token, { raceId })).recording).toBeUndefined();
 });
 

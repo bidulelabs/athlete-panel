@@ -163,6 +163,9 @@ export const grantSummarySchema = agentConnectionStatusSchema.shape.grant
   .unwrap()
   .and(z.object({ revoked: z.boolean(), demoSample: z.literal(true).optional() }));
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
+export const pendingRaceQuerySchema = z
+  .object({ raceIds: z.array(z.uuid()).min(1).max(50) })
+  .strict();
 export const inboxQuerySchema = z
   .object({
     section: z.enum(['pending', 'expired', 'superseded', 'past']),

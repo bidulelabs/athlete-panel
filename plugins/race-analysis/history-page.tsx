@@ -24,63 +24,8 @@ import { EditionDialog } from './history-edition';
 import { MatchDialog } from './match-dialog';
 import './history-page.css';
 
-const sources = { watch: 'Watch', owner: 'Owner', official: 'Official', manual: 'Manual' };
-function Totals({
-  result,
-  units,
-  season = false,
-}: {
-  result: RaceHistoryResult;
-  units: string;
-  season?: boolean;
-}) {
-  const { access } = result;
-  const t = season ? result.seasonTotals : result.totals;
-  return (
-    <section aria-label={season ? 'Period totals' : 'Filtered totals'} className="rh-summary">
-      <dl>
-        <div>
-          <dt>Races</dt>
-          <dd>{t.events}</dd>
-        </div>
-        <div>
-          <dt>Starts</dt>
-          <dd>{t.starts}</dd>
-        </div>
-        <div>
-          <dt>Finishes</dt>
-          <dd>{t.finished}</dd>
-        </div>
-        <div>
-          <dt>Recorded distance</dt>
-          <dd>{distance(t.distanceMeters.value, units)}</dd>
-          <small>
-            {access.activities || t.distanceMeters.count
-              ? t.distanceMeters.count + ' distances'
-              : 'Not shared'}
-          </small>
-        </div>
-        <div>
-          <dt>Ascent</dt>
-          <dd>{t.ascentMeters.value === null ? '—' : elevation(t.ascentMeters.value, units)}</dd>
-          <small>{access.activities ? t.ascentMeters.count + ' recordings' : 'Not shared'}</small>
-        </div>
-      </dl>
-      <div className="rh-context">
-        <span>
-          {t.dnf} DNF · {t.dns} DNS · {t.unknown} without a result
-        </span>
-        {(Object.keys(sources) as (keyof typeof sources)[])
-          .filter((s) => t.times[s].count)
-          .map((s) => (
-            <span key={s}>
-              {sources[s]} time · {clockText(t.times[s].value)} ({t.times[s].count})
-            </span>
-          ))}
-      </div>
-    </section>
-  );
-}
+import { Totals, sources } from './history-summary';
+import { usePendingRaces } from './history-pending';
 
 function initialQuery(year: number): RaceHistoryQuery {
   try {
@@ -102,7 +47,9 @@ function sharedSelection(query: RaceHistoryQuery) {
     query.hideActivities
       ? 'Activities not shared'
       : query.hideManual && 'Manual workouts not shared',
-    query.hideResults && 'Results not shared',
+    query.hideResults
+      ? 'Result metrics not shared'
+      : query.hideStructured && 'Official details not shared',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -172,13 +119,24 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     [notice, setNotice] = useState(''),
     [retry, setRetry] = useState(0);
   const [result, setResult] = useState<RaceHistoryResult>();
+  const latest = useRef<RaceHistoryResult | null>(null);
+  const pending = usePendingRaces(result);
   const [edition, setEdition] = useState<TrainingEvent>(),
-    [matching, setMatching] = useState<string>();
+    [matching, setMatching] = useState<{ id: string; track?: boolean }>();
   const { recording, selectRecording } = useRaceRecording(setNotice);
   const [undo, setUndo] = useState<string>();
   const restore = useRef<string | null>(
     typeof window === 'undefined' ? null : (window.history.state?.raceFocus ?? null),
   );
+  useEffect(() => {
+    function follow(event: PopStateEvent) {
+      if (!new URLSearchParams(window.location.search).has('history')) return;
+      restore.current = window.history.state?.raceFocus ?? (!event.isTrusted ? 'rh-return' : null);
+      setQuery(initialQuery(year));
+    }
+    window.addEventListener('popstate', follow);
+    return () => window.removeEventListener('popstate', follow);
+  }, [year]);
   const years = [
     ...new Set([
       year,
@@ -189,10 +147,18 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
   useEffect(() => {
     let active = true;
     setError('');
+    // Returning from another plugin can refresh the workspace after the first
+    // history response. Carry focus through that second read as well.
+    const activeElement = document.activeElement;
+    if (!restore.current && activeElement?.closest('.rh-row') && activeElement.id)
+      restore.current = activeElement.id;
+    latest.current = null;
     setResult(undefined);
     request('race-analysis', 'race-history', query)
       .then((r) => {
-        if (active) setResult(r);
+        if (!active) return;
+        latest.current = r;
+        setResult(r);
       })
       .catch(() => {
         if (active) setError('Could not load race history. Check your connection and try again.');
@@ -202,11 +168,18 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     };
   }, [query, request, retry, data.events]);
   useEffect(() => {
-    if (!result || !restore.current) return;
-    const target = document.getElementById(restore.current);
+    // A workspace refresh can start another read in the very commit that
+    // rendered this result. Keep the saved target for the replacement row.
+    if (!result || result !== latest.current || !restore.current) return;
+    const target =
+      document.getElementById(restore.current) ??
+      document.getElementById(window.history.state?.raceFallback ?? '') ??
+      document.getElementById('rh-return');
+    const details = target?.closest('details');
+    if (details) details.open = true;
     if (target) {
       target.focus({ preventScroll: true });
-      const top = window.history.state?.raceTop;
+      const top = restore.current === 'rh-return' ? undefined : window.history.state?.raceTop;
       if (typeof top === 'number') window.scrollBy(0, target.getBoundingClientRect().top - top);
       else target.scrollIntoView({ block: 'center' });
     }
@@ -220,20 +193,43 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     );
     setQuery(next);
   }
-  function open(
-    id: string,
-    focus: string,
-    review: boolean | 'record' | 'route' | 'analysis' = false,
-  ) {
+  function remember(focus: string) {
     window.history.replaceState(
       {
         ...window.history.state,
         raceFocus: focus,
+        raceFallback: document.getElementById(focus)?.closest('article')?.querySelector('.rh-link')
+          ?.id,
         raceTop: document.getElementById(focus)?.getBoundingClientRect().top,
       },
       '',
       raceHistoryPath(query),
     );
+  }
+  function reset(season: RaceHistoryQuery['year']) {
+    const { scopeFrom, scopeTo, raceIds, hideManual, hideActivities, hideResults, hideStructured } =
+      query;
+    apply({
+      year: season,
+      scopeFrom,
+      scopeTo,
+      raceIds,
+      hideManual,
+      hideActivities,
+      hideResults,
+      hideStructured,
+    });
+  }
+  function follow(path: string, focus: string) {
+    remember(focus);
+    navigate(path);
+  }
+  function open(
+    id: string,
+    focus: string,
+    review: boolean | 'record' | 'route' | 'analysis' = false,
+  ) {
+    remember(focus);
     navigate(
       '/races?race=' +
         id +
@@ -255,7 +251,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
     setNotice('');
     if (!r.activityId) return;
     if (r.provider === 'manual') {
-      navigate(calendarAddressForDate(r.date) + '&workout=' + r.activityId);
+      follow(calendarAddressForDate(r.date) + '&workout=' + r.activityId, 'activity-' + r.id);
       return;
     }
     selectRecording({ id: r.activityId, date: r.date });
@@ -291,7 +287,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
       </header>
       <div className="rh-title">
         <h1>Race history</h1>
-        <Button variant="ghost" onClick={() => apply({ year })}>
+        <Button variant="ghost" onClick={() => reset(year)}>
           Reset filters
         </Button>
       </div>
@@ -331,7 +327,16 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
         <p role="status">Loading race history…</p>
       ) : (
         <>
-          <Totals result={result} units={units} />
+          <Totals result={result} units={units} onFilter={follow} />
+          {pending.checking && <p role="status">Checking for pending race proposals…</p>}
+          {pending.failed && (
+            <p role="alert">
+              Could not load race proposals.{' '}
+              <Button variant="link" onClick={pending.retry}>
+                Retry proposals
+              </Button>
+            </p>
+          )}
           {result.totals.events !== result.seasonTotals.events && (
             <details className="rh-mobile">
               <summary>All races in this period ({result.seasonTotals.events})</summary>
@@ -340,21 +345,35 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
           )}
           {!result.rows.length ? (
             <section className="rh-empty">
-              <h2>No races match these filters</h2>
-              <Button variant="outline" onClick={() => apply({ year: 'all' })}>
-                Show all years
-              </Button>
+              <h2 id="rh-return" tabIndex={-1}>
+                {!races.some((r) => r.date <= today) && !scoped
+                  ? 'No past races yet'
+                  : 'No races match these filters'}
+              </h2>
+              {races.some((r) => r.date <= today) || scoped ? (
+                <Button variant="outline" onClick={() => reset('all')}>
+                  {scoped ? 'Show shared period' : 'Show all years'}
+                </Button>
+              ) : (
+                <p>Past race entries appear here from your calendar.</p>
+              )}
             </section>
           ) : (
-            <div className="rh-list">
+            <div
+              className="rh-list"
+              id="rh-return"
+              tabIndex={-1}
+              aria-label="Matching races"
+              role="region"
+            >
               <div aria-hidden className="rh-head">
                 <span>Race</span>
                 <span>Outcome</span>
                 <span>Time</span>
                 <span>Distance</span>
                 <span>Ascent</span>
-                <span>Pace</span>
-                <span>Records</span>
+                <span>Watch pace</span>
+                <span>Next action</span>
               </div>
               {result.rows.map((r) => (
                 <HistoryRow
@@ -363,6 +382,10 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
                   event={result.access.raceResults ? races.find((e) => e.id === r.id) : undefined}
                   units={units}
                   open={open}
+                  follow={follow}
+                  proposal={pending.items?.get(r.id)}
+                  checking={pending.checking}
+                  missing={query.missing}
                   setMatching={setMatching}
                   showActivity={showActivity}
                   setEdition={setEdition}
@@ -409,10 +432,10 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
       {matching && (
         <MatchDialog
           races={races.filter((r) => r.date <= today).reverse()}
-          selected={matching}
+          selected={matching.id}
+          manageTrack={matching.track}
           onClose={() => {
             setMatching(undefined);
-            redo();
           }}
         />
       )}
@@ -427,6 +450,10 @@ function HistoryRow({
   units,
   open,
   setMatching,
+  follow,
+  proposal,
+  checking,
+  missing,
   showActivity,
   setEdition,
 }: {
@@ -434,12 +461,58 @@ function HistoryRow({
   event: TrainingEvent | undefined;
   units: string;
   open: (id: string, focus: string, review?: boolean | 'record' | 'route' | 'analysis') => void;
-  setMatching: (id: string) => void;
+  setMatching: (value: { id: string; track?: boolean }) => void;
+  follow: (path: string, focus: string) => void;
+  proposal?: string;
+  checking: boolean;
+  missing?: RaceHistoryQuery['missing'];
   showActivity: (race: RaceHistoryRow) => void;
   setEdition: (event: TrainingEvent) => void;
 }) {
   const focus = 'race-' + r.id;
 
+  const actionId = 'next-' + r.id;
+  const watch = r.recording?.source === 'watch' ? r.recording : undefined;
+  const manual = r.recording?.source === 'manual';
+  const reported =
+    r.status === 'dnf' &&
+    r.recording?.distanceMeters == null &&
+    r.result?.partialDistanceMeters != null;
+  const manage = () => setMatching({ id: r.id, track: true });
+  const link = () => setMatching({ id: r.id });
+  const canLink = !!r.missing?.includes('activity');
+  const canRecord = r.status === 'unknown' && !r.dateConflict;
+  const primary = checking
+    ? 'View race'
+    : proposal
+      ? 'Review proposal'
+      : r.dateConflict
+        ? 'Check review'
+        : missing === 'route' && r.missing?.includes('route')
+          ? 'Manage GPS track'
+          : missing === 'activity' && canLink
+            ? 'Link activity'
+            : canRecord
+              ? 'Record result'
+              : canLink
+                ? 'Link activity'
+                : 'View race';
+  function next() {
+    switch (primary) {
+      case 'Review proposal':
+        return follow('/agent?proposal=' + proposal, actionId);
+      case 'Check review':
+        return open(r.id, actionId, true);
+      case 'Manage GPS track':
+        return manage();
+      case 'Link activity':
+        return link();
+      case 'Record result':
+        return open(r.id, actionId, 'record');
+      default:
+        return open(r.id, actionId);
+    }
+  }
   return (
     <article className="rh-row" aria-label={r.title + ' ' + r.date}>
       <div className="rh-race">
@@ -469,96 +542,156 @@ function HistoryRow({
       <div>
         <small className="rh-caption">Distance</small>
         {distance(r.distanceMeters, units)}
-        {!r.activityId && r.result?.partialDistanceMeters != null && <small>Partial · owner</small>}
+        {reported ? <small>Partial · owner</small> : manual && <small>Manual</small>}
       </div>
       <div>
         <small className="rh-caption">Ascent</small>
         {r.ascentMeters === null ? '—' : elevation(r.ascentMeters, units)}
+        {manual && r.ascentMeters != null && <small>Manual</small>}
       </div>
       <div>
-        <small className="rh-caption">Pace</small>
-        {r.paceSecondsPerKm === null
+        <small className="rh-caption">Watch pace</small>
+        {watch?.paceSecondsPerKm == null
           ? '—'
-          : clockText((r.paceSecondsPerKm * unitMeters(units)) / 1000, true) +
+          : clockText((watch.paceSecondsPerKm * unitMeters(units)) / 1000, true) +
             (units === 'imperial' ? ' /mi' : ' /km')}
       </div>
       <div className="rh-links">
-        {(r.hasRoute || r.hasActivity) && (
-          <button type="button" onClick={() => open(r.id, focus, 'analysis')}>
-            Analysis
-          </button>
-        )}
-        {r.hasActivity === null ? (
-          <span>Activity not shared</span>
-        ) : r.hasActivity ? (
-          <button type="button" onClick={() => showActivity(r)}>
-            View activity
-          </button>
-        ) : (
-          <button type="button" onClick={() => setMatching(r.id)}>
-            Link activity
-          </button>
-        )}
-        {r.hasRoute === null ? (
-          <span>Route not shared</span>
-        ) : r.hasRoute ? (
-          <button type="button" onClick={() => open(r.id, focus, 'route')}>
-            View route
-          </button>
-        ) : (
-          <button type="button" onClick={() => setMatching(r.id)}>
-            Add route
-          </button>
-        )}
-        {r.status === 'unknown' && (
-          <button
-            type="button"
-            id={'record-' + r.id}
-            onClick={() => open(r.id, 'record-' + r.id, 'record')}
-          >
-            Record result
-          </button>
-        )}
-        {r.reviewed && (
-          <button
-            type="button"
-            id={'review-' + r.id}
-            onClick={() => open(r.id, 'review-' + r.id, true)}
-          >
-            Review
-          </button>
-        )}
+        <button className="rh-primary" type="button" id={actionId} onClick={next}>
+          {primary}
+        </button>
       </div>
-      <details className="rh-related">
-        <summary>
-          {r.edition
-            ? r.edition.series +
-              ' · ' +
-              r.edition.variant +
-              ' · ' +
-              distance(r.edition.distanceMeters, units)
-            : 'Editions'}
-          {r.suggestions.length ? ' · Possible matches (' + r.suggestions.length + ')' : ''}
-        </summary>
-        <p>{r.comparison}</p>
-        {r.editions.map((other) => (
-          <button type="button" key={other.id} onClick={() => open(other.id, focus)}>
-            {other.title} · {other.date}
-          </button>
-        ))}
-        {!!r.suggestions.length && (
-          <p>Similar titles only. Confirm the series on each race to link them.</p>
-        )}
-        {r.suggestions.map((other) => (
-          <button type="button" key={other.id} onClick={() => open(other.id, focus)}>
-            {other.title} · {other.date}
-          </button>
-        ))}
-        {event && (
-          <Button variant="outline" onClick={() => setEdition(event)}>
-            {r.edition ? 'Edit edition' : 'Confirm edition'}
-          </Button>
-        )}
+      <details className="rh-actions">
+        <summary aria-label={'More actions for ' + r.title}>More actions</summary>
+        <div className="rh-extra">
+          {r.hasActivity === null ? (
+            <p>Activity and GPS details not shared.</p>
+          ) : (
+            <p>
+              {r.provider === 'watch' ? (
+                'Saved watch snapshot. Original activity unavailable.'
+              ) : r.status === 'dns' && r.hasActivity ? (
+                'Linked activity excluded from DNS volume.'
+              ) : r.hasActivity ? (
+                manual ? (
+                  'Manual activity linked.'
+                ) : (
+                  <>
+                    {'Watch summary linked'}
+                    {watch?.durationSeconds != null ? ' · ' + clockText(watch.durationSeconds) : ''}
+                    .
+                  </>
+                )
+              ) : r.status === 'dns' ? (
+                'Did not start.'
+              ) : (
+                'No activity linked.'
+              )}{' '}
+              {r.track === 'recorded'
+                ? 'Recorded GPS path attached.'
+                : r.track === 'courseCopy'
+                  ? 'Planned course copy only. No recorded GPS path.'
+                  : r.status !== 'dns'
+                    ? 'No recorded GPS path attached. Check availability in Manage GPS track.'
+                    : ''}
+            </p>
+          )}
+          <div className="rh-options">
+            {r.hasActivity && r.provider !== 'watch' && (
+              <button type="button" id={'activity-' + r.id} onClick={() => showActivity(r)}>
+                View activity
+              </button>
+            )}
+            {canLink && primary !== 'Link activity' && (
+              <button type="button" onClick={link}>
+                Link activity
+              </button>
+            )}
+            {r.track &&
+              (r.status !== 'dns' || r.hasActivity || r.hasRoute) &&
+              primary !== 'Manage GPS track' && (
+                <button type="button" onClick={manage}>
+                  Manage GPS track
+                </button>
+              )}
+            {r.hasRoute && (
+              <button
+                type="button"
+                id={'route-' + r.id}
+                onClick={() => open(r.id, 'route-' + r.id, 'route')}
+              >
+                {r.track === 'courseCopy' ? 'View course copy' : 'View route'}
+              </button>
+            )}
+            {(r.hasRoute || r.hasActivity) && (
+              <button
+                type="button"
+                id={'analysis-' + r.id}
+                onClick={() => open(r.id, 'analysis-' + r.id, 'analysis')}
+              >
+                Analysis
+              </button>
+            )}
+            {canRecord && primary !== 'Record result' && (
+              <button
+                type="button"
+                id={'record-' + r.id}
+                onClick={() => open(r.id, 'record-' + r.id, 'record')}
+              >
+                Record result
+              </button>
+            )}
+            {r.reviewed && (
+              <button
+                type="button"
+                id={'review-' + r.id}
+                onClick={() => open(r.id, 'review-' + r.id, true)}
+              >
+                Review
+              </button>
+            )}
+            <button
+              type="button"
+              id={'calendar-' + r.id}
+              onClick={() => follow(calendarAddressForDate(r.date), 'calendar-' + r.id)}
+            >
+              Open calendar
+            </button>
+          </div>
+          {(event || r.edition || !!r.suggestions.length) && (
+            <details className="rh-related">
+              <summary>
+                {r.edition
+                  ? r.edition.series +
+                    ' · ' +
+                    r.edition.variant +
+                    ' · ' +
+                    distance(r.edition.distanceMeters, units)
+                  : 'Editions'}
+                {r.suggestions.length ? ' · Possible matches (' + r.suggestions.length + ')' : ''}
+              </summary>
+              {(r.edition || r.suggestions.length > 0) && <p>{r.comparison}</p>}
+              {r.editions.map((other) => (
+                <button type="button" key={other.id} onClick={() => open(other.id, focus)}>
+                  {other.title} · {other.date}
+                </button>
+              ))}
+              {!!r.suggestions.length && (
+                <p>Similar titles only. Confirm the series on each race to link them.</p>
+              )}
+              {r.suggestions.map((other) => (
+                <button type="button" key={other.id} onClick={() => open(other.id, focus)}>
+                  {other.title} · {other.date}
+                </button>
+              ))}
+              {event && (
+                <Button variant="outline" onClick={() => setEdition(event)}>
+                  {r.edition ? 'Edit edition' : 'Confirm edition'}
+                </Button>
+              )}
+            </details>
+          )}
+        </div>
       </details>
     </article>
   );

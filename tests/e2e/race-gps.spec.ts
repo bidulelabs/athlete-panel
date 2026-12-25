@@ -160,17 +160,28 @@ for (const theme of ['light', 'dark']) {
   );
 }
 
-for (const replacement of ['none', 'manual']) {
+for (const replacement of ['none', 'manual', 'linked upload']) {
   test(
     'refreshes after a Garmin 429 before confirming ' + replacement,
     async ({ page, baseURL }, info) => {
       await signIn(page, 'light');
-      const day = (replacement === 'none' ? 20 : 22) + (info.project.name === 'mobile' ? 1 : 0);
+      const linked = replacement === 'linked upload';
+      const day =
+        (linked ? 24 : replacement === 'none' ? 20 : 22) + (info.project.name === 'mobile' ? 1 : 0);
       const date = '2024-01-' + day;
       const activity = await run(date, 18);
-      await fixture(page, baseURL!, date, 'Cooldown recovery');
+      const race = await fixture(page, baseURL!, date, 'Cooldown recovery');
       const modal = page.getByRole('dialog');
       const button = (name: string) => modal.getByRole('button', { name, exact: true });
+      if (linked) {
+        await page.getByRole('button', { name: 'Find matching activities' }).click();
+        await button('Find recordings').click();
+        await modal.locator('.match-candidate').getByRole('radio').check();
+        await button('Review changes (1)').click();
+        await button('Confirm changes').click();
+        await expect(modal).toHaveCount(0);
+        await page.goto('/races?history=1&year=all&raceIds=' + race.id);
+      }
       let requests = 0;
       let searches = 0;
       await page.route('**/race-analysis/match-candidates', async (route) => {
@@ -208,9 +219,15 @@ for (const replacement of ['none', 'manual']) {
           json: { error: { code: 'rate_limited', message: 'Retry in 90 seconds.' } },
         });
       });
-      await page.getByRole('button', { name: 'Find matching activities' }).click();
-      await button('Find recordings').click();
-      await modal.getByRole('radio', { name: /Garmin reports a GPS track/ }).check();
+      if (linked) {
+        await page.getByText('More actions', { exact: true }).press('Enter');
+        await page.getByRole('button', { name: 'Manage GPS track' }).press('Enter');
+        await expect(modal.getByRole('radio', { name: /Current recording/ })).toBeChecked();
+      } else {
+        await page.getByRole('button', { name: 'Find matching activities' }).click();
+        await button('Find recordings').click();
+        await modal.getByRole('radio', { name: /Garmin reports a GPS track/ }).check();
+      }
       await button('Review changes (1)').click();
       await button('Confirm changes').click();
       await expect(modal.getByRole('alert')).toContainText('refresh recordings');
@@ -219,7 +236,7 @@ for (const replacement of ['none', 'manual']) {
       await expect(refreshed).not.toBeChecked();
       await refreshed.check();
       await expect(modal.getByRole('checkbox', { name: /Save GPS track/ })).toHaveCount(0);
-      if (replacement === 'manual') {
+      if (replacement !== 'none') {
         await modal.getByRole('combobox', { name: 'Recorded route' }).selectOption('manual');
         await modal.getByLabel('Recorded GPX or FIT file').setInputFiles({
           name: 'recovery.gpx',
@@ -266,6 +283,9 @@ async function propose(
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
     connected = true;
+    const history = agent.invoke('race-history');
+    expect(await history.done).not.toBe(0);
+    expect(history.output()).not.toContain(race.title);
     const json = await agent.success('race-matches');
     expect(json).not.toContain(activity.externalId);
     expect(json).not.toMatch(/<trkpt|sourceAccountId|synthetic-a|latitude|longitude/);

@@ -1,4 +1,5 @@
 """Exercise the CLI against real Git history and index bytes, with no network or database."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -24,6 +25,8 @@ class Preflight(unittest.TestCase):
                         DATABASE_URL=SECRET, TEST_DATABASE_URL=SECRET, GH_TOKEN=SECRET,
                         ATHLETE_PANEL_INSTANCE_PATH=SECRET)
         self.git('init', '-q')
+        for script in ('pr-preflight.py', 'publication-check.py', 'git_snapshot.py', 'lib/private-files.json'):
+            self.stage('scripts/' + script, (PREFLIGHT.parent / script).read_text())
         # Run the real scanner. Record pnpm calls and test which snapshot the
         # generators, boundary checker and unit tests actually see.
         pnpm = home / 'pnpm'
@@ -68,15 +71,16 @@ if Path('plugins/charts/view.ts').read_text() == sys.argv[1]:
     def snapshot(self):
         return {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
 
-    def check_cli(self, *args, failure=None):
+    def check_cli(self, *args, failure=None, cwd=None):
         self.calls.write_text('')
         before = self.snapshot()
-        result = subprocess.run([sys.executable, '-B', PREFLIGHT, *args], cwd=self.root,
-                                env=self.env, text=True, capture_output=True)
+        result = subprocess.run([sys.executable, '-I', '-B', self.root / 'scripts/pr-preflight.py', *args],
+                                cwd=cwd or self.root, env=self.env, text=True, capture_output=True)
         self.assertEqual(self.snapshot(), before)
         output = result.stdout + result.stderr
         self.assertNotIn(SECRET, output)
         self.assertNotIn(PRIVATE, output)
+        self.assertNotIn('Traceback', output)
         self.assertEqual(result.returncode, 1 if failure else 0, output)
         if failure:
             self.assertIn(failure, output)
@@ -145,6 +149,54 @@ if Path('plugins/charts/view.ts').read_text() == sys.argv[1]:
         self.assertEqual(self.check_cli(failure='FAIL  staged publication')[1], '')
         self.commit()
         self.assertEqual(self.check_cli(failure='FAIL  HEAD publication')[1], '')
+
+    def test_unstaged_policy_scanner_and_reader_cannot_mask_forbidden_blobs(self):
+        self.start()
+        self.stage('synthetic.fit')
+        policy = self.root / 'scripts/lib/private-files.json'
+        relaxed = json.loads(policy.read_text())
+        relaxed['caseInsensitiveSuffixes'].remove('.fit')
+        policy.write_text(json.dumps(relaxed))
+        self.check_cli(failure='FAIL  staged publication')
+        for name in ('publication-check.py', 'git_snapshot.py'):
+            (self.root / 'scripts' / name).write_text('raise SystemExit(0)')
+            self.check_cli(failure='FAIL  staged publication')
+        self.commit()
+        self.git('add', '--', 'scripts/lib/private-files.json')
+        output, calls = self.check_cli(failure='FAIL  HEAD publication')
+        self.assertIn('PASS  staged publication', output)
+        self.assertEqual(calls, '')
+
+    def test_old_head_scanner_and_staged_batch_scanner_are_independent(self):
+        scanner = self.root / 'scripts/publication-check.py'
+        original = scanner.read_text()
+        self.git('rm', '-q', '-f', 'scripts/git_snapshot.py')
+        self.stage('scripts/publication-check.py', "import sys\nsys.exit(sys.argv[1:] != ['--ref', 'HEAD'])")
+        self.start()
+        self.stage('scripts/publication-check.py', original)
+        self.stage('scripts/git_snapshot.py', (PREFLIGHT.parent / 'git_snapshot.py').read_text())
+        output, _ = self.check_cli()
+        self.assertIn('PASS  HEAD publication', output)
+        self.assertIn('PASS  staged publication', output)
+        self.stage('synthetic.FIT')
+        self.check_cli(failure='FAIL  staged publication')
+
+    def test_subdirectory_cannot_exclude_files_outside_it(self):
+        self.start()
+        nested = self.root / 'plugins/charts'
+        self.check_cli(cwd=nested)
+        self.stage('synthetic.fit')
+        self.check_cli(cwd=nested, failure='FAIL  staged publication')
+
+    def test_unsupported_modes_fail_without_following_links(self):
+        self.start()
+        (self.root / 'link').symlink_to('outside-' + SECRET)
+        self.git('add', 'link')
+        self.check_cli(failure='Unsupported symlink or submodule')
+        self.git('rm', '-q', '-f', 'link')
+        self.git('update-index', '--add', '--cacheinfo', '160000',
+                 self.git('rev-parse', 'HEAD').decode().strip(), 'submodule')
+        self.check_cli(failure='Unsupported symlink or submodule')
 
     def test_generated_boundary_and_unit_failures_cannot_be_masked_by_unstaged_fixes(self):
         self.start()

@@ -114,6 +114,23 @@ class PublicationChecks(unittest.TestCase):
             deleted_ok = subprocess.run(['python3', str(SCANNER), '--working-tree'], cwd=root, text=True, capture_output=True)
             self.assertEqual(deleted_ok.returncode, 0)
 
+    def test_unreadable_blob_fails_cleanly_even_from_subdirectory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            nested = root / 'nested'
+            nested.mkdir()
+            private = 'sensitive-fixture-name'
+            subprocess.run(['git', 'update-index', '--add', '--info-only', '--cacheinfo',
+                            '100644', 'a' * 40, private], cwd=root, check=True)
+            result = subprocess.run(['python3', SCANNER, '--staged'], cwd=nested,
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            output = result.stdout + result.stderr
+            self.assertIn('unreadable-file', output)
+            self.assertNotIn('Traceback', output)
+            self.assertNotIn(private, output)
+
     def test_batch_reads_exact_binary_blobs_and_unusual_paths_in_both_snapshots(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

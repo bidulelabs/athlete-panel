@@ -4,7 +4,8 @@ import subprocess
 
 
 def entries(revision=None):
-    command = ['ls-tree', '-rz', revision] if revision else ['ls-files', '--stage', '-z']
+    command = (['ls-tree', '--full-tree', '-rz', revision] if revision else
+               ['ls-files', '--full-name', '--stage', '-z', '--', ':/'])
     records = subprocess.check_output(['git', *command], stderr=subprocess.DEVNULL)
     result = []
     for row in records.split(b'\0'):

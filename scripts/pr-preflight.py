@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check committed and staged snapshots before publication, without editing the checkout."""
 import argparse
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -8,10 +9,9 @@ import sys
 import tempfile
 import time
 
-sys.dont_write_bytecode = True
-import git_snapshot
-
-SCANNER = Path(__file__).with_name('publication-check.py').resolve()
+SCANNER = 'scripts/publication-check.py'
+READER = 'scripts/git_snapshot.py'
+POLICY = 'scripts/lib/private-files.json'
 # Small, explicit groups only. Anything shared or unmapped gets the whole suite.
 CORE = ('contracts', 'contracts-reference', 'response-contracts', 'operation-dispatch',
         'workspace-read', 'plugins', 'registry-contributions')
@@ -64,10 +64,11 @@ def selected_tests(root, paths):
 def step(title, command, remedy, cwd=None):
     start = time.monotonic()
     # Do not inherit provider, database, agent or composition overrides.
-    env = None if cwd is None else {
-        key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'PNPM_HOME', 'XDG_DATA_HOME',
-                                         'XDG_CACHE_HOME') if key in os.environ
-    }
+    keep = ('PATH', 'HOME', 'TMPDIR', 'PNPM_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME')
+    if cwd is None:
+        keep += ('GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE',
+                 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_OPTIONAL_LOCKS')
+    env = {key: os.environ[key] for key in keep if key in os.environ}
     result = subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True)
     ok = result.returncode == 0
     print(f'{"PASS" if ok else "FAIL"}  {title} ({time.monotonic() - start:.1f}s)', flush=True)
@@ -81,10 +82,46 @@ def step(title, command, remedy, cwd=None):
     return ok
 
 
-def check_snapshot(label, files, paths, full):
+def publication(directory, ref, records):
+    # Bootstrap with Git itself. Importing the checkout's reader here would let
+    # an unstaged edit change the scanner or policy before we checked it.
+    for row in records.split('\0'):
+        if not row:
+            continue
+        metadata, path = row.split('\t', 1)
+        mode, second, third = metadata.split()
+        if mode not in ('100644', '100755'):
+            print('FAIL  Unsupported symlink or submodule. Review tracked modes with git ls-files --stage.')
+            return False
+        if not ref and third != '0':
+            print('FAIL  Unmerged index. Resolve conflicts shown by git status.')
+            return False
+        if path in (SCANNER, READER, POLICY):
+            oid = third if ref else second
+            out = directory / path
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(subprocess.check_output(['git', 'cat-file', 'blob', oid],
+                                                    stderr=subprocess.DEVNULL))
+    # Older commits predate the batch reader. Run their own scanner unchanged.
+    flags = ['--ref', 'HEAD'] if ref else ['--staged']
+    title = 'HEAD publication, reachable author and committer emails' if ref else 'staged publication'
+    return step(title, [sys.executable, '-I', '-B', directory / SCANNER, *flags],
+                f"Review python3 scripts/publication-check.py {' '.join(flags)} locally.")
+
+
+def snapshot_reader(path):
+    # Use the same isolated module for the remaining checks. No import fallback
+    # to the working tree, even when Python's path includes the current folder.
+    spec = importlib.util.spec_from_file_location('git_snapshot', path)
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    return reader
+
+
+def check_snapshot(reader, label, revision, paths, full):
     with tempfile.TemporaryDirectory(prefix='athlete-pr-') as directory:
         root = Path(directory)
-        git_snapshot.materialize(files, root)
+        reader.materialize(reader.entries(revision), root)
         print(f'{label} snapshot', flush=True)
         if not step('offline dependencies', ['pnpm', 'install', '--offline', '--frozen-lockfile',
                                              '--ignore-scripts'],
@@ -121,25 +158,29 @@ def main():
     parser.add_argument('--full', action='store_true', help='Run pnpm check in each snapshot')
     args = parser.parse_args()
     os.environ['GIT_OPTIONAL_LOCKS'] = '0'
+    os.chdir(git('rev-parse', '--show-toplevel'))
     head = head_commit()
-    index = git_snapshot.entries()
+    index = git('ls-files', '--stage', '-z')
     staged = changes('--cached')
     if not staged and not head:
         print('FAIL  No commit or staged files. Stage the intended files with git add.')
         return False
 
     print('Unstaged and untracked files are excluded.')
-    ok = True
-    if head:
-        ok = step('HEAD publication, reachable author and committer emails',
-                  [sys.executable, '-B', SCANNER, '--ref', 'HEAD'],
-                  'Review python3 scripts/publication-check.py --ref HEAD locally.')
-    if staged:
-        print('Staged content has no commit identity. Run again after committing.')
-        ok = step('staged publication', [sys.executable, '-B', SCANNER, '--staged'],
-                  'Review python3 scripts/publication-check.py --staged locally and restage fixes.') and ok
-    if not ok:
-        return False
+    with tempfile.TemporaryDirectory(prefix='athlete-policy-') as directory:
+        root = Path(directory)
+        ok = True
+        if head:
+            ok = publication(root / 'head', head, git('ls-tree', '-rz', head))
+        if staged:
+            print('Staged content has no commit identity. Run again after committing.')
+            ok = publication(root / 'staged', None, index) and ok
+        if not ok:
+            return False
+        index_reader = snapshot_reader(root / 'staged' / READER) if staged else None
+        # A first staged installation can sit on a HEAD that predates this tool.
+        head_file = root / 'head' / READER
+        head_reader = snapshot_reader(head_file) if head_file.is_file() else index_reader
 
     paths = None
     if head:
@@ -150,11 +191,15 @@ def main():
         except subprocess.CalledProcessError:
             print('Comparison base unavailable. Running all unit tests. Use --base REF to narrow.')
         if paths is None or paths or not staged:
-            if not check_snapshot('HEAD', git_snapshot.entries(head), paths, args.full):
+            if head_reader is None:
+                print('FAIL  Missing snapshot reader. Check git status and restore the preflight scripts.')
                 return False
-    if staged and not check_snapshot('Staged', index, None if paths is None else paths | staged, args.full):
+            if not check_snapshot(head_reader, 'HEAD', head, paths, args.full):
+                return False
+    combined = None if paths is None else paths | staged
+    if staged and not check_snapshot(index_reader, 'Staged', None, combined, args.full):
         return False
-    if head != head_commit() or index != git_snapshot.entries():
+    if head != head_commit() or index != git('ls-files', '--stage', '-z'):
         print('FAIL  HEAD or staged content changed. Run pnpm pr:preflight again.')
         return False
     return True

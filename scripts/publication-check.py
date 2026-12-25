@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -128,6 +129,7 @@ def main():
     group.add_argument('--worktree', '--working-tree', action='store_true')
     parser.add_argument('--inventory', help='Write path/hash inventory to an ignored local file')
     args = parser.parse_args()
+    os.chdir(git('rev-parse', '--show-toplevel').decode().rstrip('\n'))
     if args.worktree:
         revision = 'working candidates (not a release commit)'
         deleted = set(git('ls-files', '--deleted', '-z').split(b'\0'))
@@ -164,4 +166,7 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        sys.exit('Publication failed: unreadable-file (value withheld). Check git status and git fsck.')

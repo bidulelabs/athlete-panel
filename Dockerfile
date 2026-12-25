@@ -2,7 +2,6 @@ FROM node:22-alpine3.23@sha256:6abbcf5dd6b231da109bcde1181db1d92bf78015ae1a9514d
 ENV NEXT_TELEMETRY_DISABLED=1
 
 FROM base AS build
-ARG ATHLETE_PANEL_COMMIT
 WORKDIR /app
 ENV PATH="/opt/pnpm/bin:${PATH}"
 RUN npm install --global --prefix /opt/pnpm pnpm@11.28.8
@@ -27,6 +26,8 @@ COPY .claude ./.claude
 COPY .github ./.github
 COPY .impeccable/design.json ./.impeccable/design.json
 COPY tsconfig.json tsconfig.strict.json eslint.config.mjs .prettierrc.json .prettierignore vitest.config.ts playwright.config.ts Dockerfile compose.yml compose.local.yml compose.test.yml Caddyfile .dockerignore .gitignore .env.example AGENTS.md README.md PRODUCT.md DESIGN.md LICENSE THIRD_PARTY_NOTICES.md SECURITY.md CONTRIBUTING.md ./
+# Declare the revision only when the web build and release metadata need it.
+ARG ATHLETE_PANEL_COMMIT
 RUN pnpm build && ATHLETE_PANEL_COMMIT="$ATHLETE_PANEL_COMMIT" node --import tsx scripts/release-metadata.ts
 
 # Operational commands use tsx at runtime; compilers/test runners stay in the build stage.

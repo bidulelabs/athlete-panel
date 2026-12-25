@@ -256,22 +256,26 @@ jobs:
   container-build:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      NO_CACHE: &container-profile ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && (startsWith(github.ref_name, 'ci/container-profile/') || github.ref_name == 'codex/519-container-verification') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Add synthetic private files to test image exclusions
         run: python3 scripts/packaging-fixtures.py create
-      - name: Build and inspect build-stage candidate
-        run: |
-          docker build --platform linux/amd64 --build-arg ATHLETE_PANEL_COMMIT="$GITHUB_SHA" --target build -t athlete-panel:build-check .
-          python3 scripts/packaging-fixtures.py verify --image athlete-panel:build-check
-      - name: Build and inspect runtime candidate
-        run: |
-          docker build --platform linux/amd64 --build-arg ATHLETE_PANEL_COMMIT="$GITHUB_SHA" -t athlete-panel:release-check .
-          python3 scripts/packaging-fixtures.py verify --image athlete-panel:release-check
-          python3 scripts/release-ci.py export --commit "$GITHUB_SHA"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - name: Build build-stage candidate
+        run: docker build --no-cache="$NO_CACHE" --platform linux/amd64 --build-arg ATHLETE_PANEL_COMMIT="$GITHUB_SHA" --target build -t athlete-panel:build-check .
+      - name: Inspect build-stage packaging
+        run: python3 scripts/packaging-fixtures.py verify --image athlete-panel:build-check
+      - name: Build runtime candidate
+        run: docker build --no-cache="$NO_CACHE" --platform linux/amd64 --build-arg ATHLETE_PANEL_COMMIT="$GITHUB_SHA" -t athlete-panel:release-check .
+      - name: Inspect runtime packaging
+        run: python3 scripts/packaging-fixtures.py verify --image athlete-panel:release-check
+      - name: Export verified runtime candidate
+        run: python3 scripts/release-ci.py export --commit "$GITHUB_SHA"
+      - name: Upload shared candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-candidate
           path: .runtime/release-candidate/
@@ -284,6 +288,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     needs: container-build
+    env:
+      NO_CACHE: *container-profile
     strategy:
       fail-fast: false
       matrix:
@@ -302,7 +308,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download shared candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-candidate
           path: .runtime/release-candidate
@@ -314,6 +321,7 @@ jobs:
       - name: ${{ matrix.title }}
         env:
           REHEARSAL: ${{ matrix.rehearsal }}
+          ATHLETE_PANEL_CI_WARM_UPGRADE: ${{ env.NO_CACHE != 'true' }}
         run: python3 scripts/release-ci.py rehearse --kind "$REHEARSAL" --commit "$GITHUB_SHA"
       - name: Scan container OS and installed dependencies locally
         if: matrix.rehearsal == 'release'
@@ -334,10 +342,53 @@ jobs:
     needs: [container-build, container-rehearsal]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
       - name: Fail when a job did not succeed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
+      - name: Report container critical path and runner time
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A fresh runner reads Actions metadata without checking out PR code.
+          if ! timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -er '
+              def seconds: (.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601);
+              [.jobs[] | select((.name == "container-build" or (.name | startswith("container-rehearsal ("))) and .conclusion != "skipped")] |
+              select(length > 0) |
+              "### Container jobs (attempt \($ENV.GITHUB_RUN_ATTEMPT))",
+              "Wall from first job creation to last completion: \((map(.completed_at | fromdateiso8601) | max) - (map(.created_at | fromdateiso8601) | min))s. Runner minutes: \((map(seconds) | add) / 60 * 100 | round / 100).",
+              "",
+              "| Job | Queue (s) | Run (s) | Steps (s) |",
+              "| --- | ---: | ---: | --- |",
+              (.[] | [ .steps[] | select(.conclusion == "success") | "\(.name) \(seconds)" ] as $steps |
+                "| \(.name) | \((.started_at | fromdateiso8601) - (.created_at | fromdateiso8601)) | \(seconds) | \($steps | join(", ")) |")
+            ' >> "$GITHUB_STEP_SUMMARY"; then
+            echo "::warning::Container timing unavailable. Inspect the jobs for this attempt."
+          fi
+
+  # Explicit branch-only experiment. Never uploads or supplies release inputs.
+  container-profile:
+    if: *container-profile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [baseline, proposed]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Profile cold, warm, app-only and lockfile builds
+        env:
+          VERSION: ${{ matrix.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash scripts/profile-container-build.sh "$VERSION" "origin/$DEFAULT_BRANCH"
 
   publish-release:
     outputs:

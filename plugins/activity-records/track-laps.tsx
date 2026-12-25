@@ -46,8 +46,38 @@ function Terrain({ lap }: { lap: TrackLap }) {
  * The column that earns its place is the first one: an average gradient and a glyph for it,
  * so a col and the valley road back from it are told apart without reading a single number.
  */
+/**
+ * The shape of the ground a lap went over, at a thumbnail's width.
+ *
+ * Every lap is drawn against one scale — the lowest and highest point of any lap in the ride —
+ * so the column can be read down. Against its own scale each lap would look like a mountain,
+ * and a flat lap would look like the col.
+ */
+function LapProfile({ profile, low, high }: { profile: number[]; low: number; high: number }) {
+  const span = Math.max(1, high - low);
+  const at = (metres: number) => 22 - ((metres - low) / span) * 22;
+  const line = profile
+    .map(
+      (metres, point) =>
+        `${point ? 'L' : 'M'}${((point / (profile.length - 1)) * 92).toFixed(1)} ${at(metres).toFixed(1)}`,
+    )
+    .join('');
+  return (
+    <svg
+      className="track-lap-profile"
+      viewBox="0 0 92 22"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path d={`${line}L92 22L0 22Z`} />
+    </svg>
+  );
+}
+
 export function LapTable({ track, units }: { track: ActivityTrack; units: string }) {
   const imperial = units === 'imperial';
+  const ground = track.laps.flatMap((lap) => lap.elevationProfile ?? []);
+  const profiled = ground.length ? { low: Math.min(...ground), high: Math.max(...ground) } : null;
   const pace = (mps: number | null) =>
     mps === null
       ? '—'
@@ -74,6 +104,7 @@ export function LapTable({ track, units }: { track: ActivityTrack; units: string
           <TableRow>
             <TableHead>Lap</TableHead>
             <TableHead>Terrain</TableHead>
+            {profiled && <TableHead className="track-lap-profile-head">Profile</TableHead>}
             <TableHead>Time</TableHead>
             <TableHead>Distance</TableHead>
             <TableHead>Avg / max speed</TableHead>
@@ -90,6 +121,17 @@ export function LapTable({ track, units }: { track: ActivityTrack; units: string
               <TableCell>
                 <Terrain lap={lap} />
               </TableCell>
+              {profiled && (
+                <TableCell className="track-lap-profile-cell">
+                  {lap.elevationProfile && (
+                    <LapProfile
+                      profile={lap.elevationProfile}
+                      low={profiled.low}
+                      high={profiled.high}
+                    />
+                  )}
+                </TableCell>
+              )}
               <TableCell>{spanLabel(lap.seconds)}</TableCell>
               <TableCell>{far(lap.distanceMeters)}</TableCell>
               <TableCell>
@@ -112,6 +154,7 @@ export function LapTable({ track, units }: { track: ActivityTrack; units: string
         Terrain is the lap’s net elevation over its distance: a climb from {climbGradePercent}% up,
         a descent from −{climbGradePercent}% down, level ground between. Elevation gain counts every
         rise, so a lap that gives its climbing back reads as flat with metres gained.
+        {profiled && ' Every profile is drawn against the lowest and highest point of the ride.'}
       </p>
     </section>
   );

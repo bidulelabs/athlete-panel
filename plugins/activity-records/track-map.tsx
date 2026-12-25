@@ -175,7 +175,10 @@ function RoutePicture({
           variant="outline"
           size="icon"
           aria-label="Fit the whole route"
-          disabled={window.size >= routeViewSize}
+          disabled={
+            // Panning is allowed at full size, so a full-size window can still be off-centre.
+            window.size === wholeMap.size && window.x === wholeMap.x && window.y === wholeMap.y
+          }
           onClick={() => onWindow(wholeMap)}
         >
           ⤢

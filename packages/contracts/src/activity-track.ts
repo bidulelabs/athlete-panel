@@ -55,6 +55,9 @@ export const trackPauseSchema = z
   .strict();
 export type TrackPause = z.infer<typeof trackPauseSchema>;
 
+/** How many points a lap's micro-profile carries: enough for its shape at a thumbnail's width. */
+export const lapProfilePoints = 24;
+
 export const trackLapSchema = z
   .object({
     number: z.number().int().positive(),
@@ -68,6 +71,14 @@ export const trackLapSchema = z
     elevationGainMeters: z.number().nullable(),
     /** Where the lap ended against where it started: what tells a climb from a descent. */
     elevationChangeMeters: z.number().nullable(),
+    /**
+     * The shape of the ground the lap went over, evenly sampled in metres.
+     *
+     * An average gradient says a lap climbed; it cannot say whether that was one steady drag
+     * or two walls with a valley between them. Every lap is sampled to the same number of
+     * points so the column can be drawn on one scale and read down.
+     */
+    elevationProfile: z.array(z.number()).max(lapProfilePoints).nullable(),
   })
   .strict();
 export type TrackLap = z.infer<typeof trackLapSchema>;

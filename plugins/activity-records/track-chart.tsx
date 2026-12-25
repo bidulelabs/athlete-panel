@@ -6,7 +6,6 @@ import type { ActivityTrack, TrackSeriesKey } from '@athlete-panel/contracts';
 import {
   areaPath,
   axisPositions,
-  clampRange,
   clockTime,
   cursorFacts,
   lanePlotHeight,
@@ -17,14 +16,14 @@ import {
   plotHeight,
   plotWidth,
   rangeSlice,
-  rangeWithin,
+  axisValueAt,
+  rangeBetween,
   readSeries,
   seriesChips,
   seriesLooks,
   seriesScale,
   showsWholeTrack,
   spanLabel,
-  trackPoints,
   wholeTrack,
   type Axis,
   type Layout,
@@ -175,14 +174,16 @@ function TrackPlot({ track, keys, positions, shown, height, units, cursor, about
 function TrackOverview({
   track,
   shown,
+  axis,
   units,
 }: {
   track: ActivityTrack;
   shown: Range;
+  axis: Axis;
   units: string;
 }) {
   const whole = wholeTrack(track);
-  const positions = useMemo(() => axisPositions(track, 'time', whole), [track, whole.to]);
+  const positions = useMemo(() => axisPositions(track, axis), [track, axis]);
   const ground = track.series.find((series) => series.key === 'elevation') ?? track.series[0];
   if (!ground) return null;
   const values = ground.values.map((value) =>
@@ -304,6 +305,10 @@ export function TrackChart({
   const [dragging, setDragging] = useState<number | null>(null);
   const [drawn, setDrawn] = useState<{ from: number; to: number } | null>(null);
   const positions = useMemo(() => axisPositions(track, axis, shown), [track, axis, shown]);
+  // The same axis over the whole recording, which is the space a window is chosen in: the
+  // drawn positions are renormalised to what is on show and cannot say where a wider window
+  // would reach.
+  const wholeAxis = useMemo(() => axisPositions(track, axis), [track, axis]);
   const whole = showsWholeTrack(track, shown);
   const slice = whole ? null : rangeSlice(shown);
   const chips = seriesChips(track);
@@ -321,14 +326,15 @@ export function TrackChart({
     return Math.max(0, Math.min(1, (clientX - box.left) / box.width));
   };
   const zoomAround = (fraction: number, factor: number) => {
-    const width = (shown.to - shown.from) * factor;
-    const anchor = shown.from + fraction * (shown.to - shown.from);
-    onShown(clampRange(track, anchor - fraction * width, anchor + (1 - fraction) * width));
+    const span = (axisValueAt(wholeAxis, shown, 1) - axisValueAt(wholeAxis, shown, 0)) * factor;
+    const anchor = axisValueAt(wholeAxis, shown, fraction);
+    onShown(
+      rangeBetween(track, wholeAxis, anchor - fraction * span, anchor + (1 - fraction) * span),
+    );
   };
   const moveWindow = (centre: number) => {
-    const width = shown.to - shown.from;
-    const middle = centre * Math.max(1, trackPoints(track) - 1);
-    onShown(clampRange(track, middle - width / 2, middle + width / 2));
+    const span = axisValueAt(wholeAxis, shown, 1) - axisValueAt(wholeAxis, shown, 0);
+    onShown(rangeBetween(track, wholeAxis, centre - span / 2, centre + span / 2));
   };
 
   const moveCursor = (event: ReactPointerEvent) => {
@@ -351,7 +357,14 @@ export function TrackChart({
       if (!whole) zoomAround(fraction, zoomStep);
       return;
     }
-    onShown(rangeWithin(track, shown, from, to));
+    onShown(
+      rangeBetween(
+        track,
+        wholeAxis,
+        axisValueAt(wholeAxis, shown, from),
+        axisValueAt(wholeAxis, shown, to),
+      ),
+    );
   };
 
   return (
@@ -424,8 +437,17 @@ export function TrackChart({
         onPointerLeave={() => {
           if (dragging === null) onCursor(null);
         }}
-        onPointerDown={(event) => setDragging(fractionIn(frame.current, event.clientX))}
+        onPointerDown={(event) => {
+          // Without this a mouse released outside the frame leaves the drag open, and the next
+          // movement anywhere over the chart carries on a selection the reader abandoned.
+          frame.current?.setPointerCapture(event.pointerId);
+          setDragging(fractionIn(frame.current, event.clientX));
+        }}
         onPointerUp={endDrag}
+        onLostPointerCapture={() => {
+          setDragging(null);
+          setDrawn(null);
+        }}
         onPointerCancel={() => {
           setDragging(null);
           setDrawn(null);
@@ -514,7 +536,7 @@ export function TrackChart({
             if (event.buttons) moveWindow(fractionIn(overview.current, event.clientX));
           }}
         >
-          <TrackOverview track={track} shown={shown} units={units} />
+          <TrackOverview track={track} shown={shown} axis={axis} units={units} />
           <p className="form-footnote">The whole ride · drag the window.</p>
         </div>
       )}

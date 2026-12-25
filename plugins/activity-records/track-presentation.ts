@@ -144,9 +144,29 @@ export function clampRange(track: ActivityTrack, from: number, to: number): Rang
 }
 
 /** Two places across the plot, in fractions of the range on show, as a range of their own. */
-export function rangeWithin(track: ActivityTrack, shown: Range, from: number, to: number): Range {
-  const width = shown.to - shown.from;
-  return clampRange(track, shown.from + from * width, shown.from + to * width);
+/**
+ * Where a fraction across the drawn plot falls on the whole recording's axis.
+ *
+ * A fraction of the plot is not a fraction of the samples. On the distance axis the points are
+ * spaced by how far the rider had travelled, so the middle of a plot covering a climb and the
+ * descent after it is nowhere near the middle sample. Every place a reader points at — the two
+ * ends of a drag, the anchor a click zooms around — is read back through the axis they are
+ * looking at, or the window lands on a different stretch of the ride from the one they chose.
+ */
+export function axisValueAt(axis: readonly number[], shown: Range, fraction: number) {
+  const from = axis[shown.from] ?? 0;
+  const to = axis[shown.to] ?? 1;
+  return from + fraction * (to - from);
+}
+
+/** The window between two places on the whole recording's axis. */
+export function rangeBetween(
+  track: ActivityTrack,
+  axis: readonly number[],
+  from: number,
+  to: number,
+): Range {
+  return clampRange(track, nearestIndex(axis, from), nearestIndex(axis, to));
 }
 
 /**

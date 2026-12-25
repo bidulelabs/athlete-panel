@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maxTrackPoints } from '@athlete-panel/contracts';
+import { lapProfilePoints, maxTrackPoints } from '@athlete-panel/contracts';
 import {
   activityTrackFrom,
   type StoredStream,
@@ -12,8 +12,9 @@ import {
   lapTerrain,
   linePath,
   nearestIndex,
+  axisValueAt,
+  rangeBetween,
   rangeSlice,
-  rangeWithin,
   readSeries,
   routeIndexAt,
   seriesScale,
@@ -348,27 +349,52 @@ describe('the window on show', () => {
   it('zooms the drawing without moving the figures of the whole recording', () => {
     // A window is a window on the same recording: the server's figures still answer for all
     // of it, and only a window the reader chose moves them.
-    const half = rangeWithin(track, wholeTrack(track), 0.5, 1);
+    const half = clampRange(track, 30, 59);
     const positions = axisPositions(track, 'time', half);
     expect(positions[half.from]).toBeCloseTo(0, 5);
     expect(positions[half.to]).toBeCloseTo(1, 5);
     expect(nearestIndex(positions, 0, half)).toBe(half.from);
   });
 
+  it('reads a drag off the axis it was drawn on, not off the sample numbers', () => {
+    // Half the time of a ride that crawled up a col and flew back down is nowhere near half
+    // its distance. A reader dragging the right half of the distance axis means the second
+    // hundred kilometres, and a window picked by sample number would hand them the descent.
+    const speedMps = Array.from({ length: 60 }, (_, index) => (index < 48 ? 1 : 20));
+    const distanceMeters: number[] = [];
+    let travelled = 0;
+    for (const speed of speedMps) distanceMeters.push((travelled += speed));
+    const uneven = activityTrackFrom('a1', stream({ speedMps, distanceMeters }), null, withFtp);
+    const whole = wholeTrack(uneven);
+    const axis = axisPositions(uneven, 'distance');
+    // Half the distance is reached in the last fifth of the samples, not at the halfway one.
+    const atHalf = nearestIndex(axis, axisValueAt(axis, whole, 0.5));
+    expect(uneven.distanceMeters![atHalf]).toBeGreaterThan(travelled * 0.45);
+    expect(uneven.distanceMeters![atHalf]).toBeLessThan(travelled * 0.55);
+    expect(atHalf).toBeGreaterThan(50);
+    expect(rangeBetween(uneven, axis, axisValueAt(axis, whole, 0.5), 1).to).toBe(59);
+    // On the time axis the same drag means the samples themselves, and still does.
+    const byTime = axisPositions(uneven, 'time');
+    expect(nearestIndex(byTime, axisValueAt(byTime, whole, 0.5))).toBe(29);
+  });
+
   it('reports no figure for a window where the sensor said nothing', () => {
     const heartRateBpm = Array.from({ length: 60 }, (_, index) => (index < 30 ? 120 : null));
     const gappy = activityTrackFrom('a1', stream({ heartRateBpm }), null, withFtp);
     const series = gappy.series.find((entry) => entry.key === 'heartRate')!;
-    const late = rangeSlice(rangeWithin(gappy, wholeTrack(gappy), 0.6, 1));
+    const late = rangeSlice(clampRange(gappy, 36, 59));
     expect(readSeries(series, late).average).toBeNull();
   });
 });
 
 describe('a ride that stopped, and a sensor that failed', () => {
   const paused = (from: number, to: number) => {
+    const stopped = (index: number) => index >= from && index < to;
     const blank = <T>(fill: (index: number) => T) =>
-      Array.from({ length: 60 }, (_, index) => (index >= from && index < to ? null : fill(index)));
+      Array.from({ length: 60 }, (_, index) => (stopped(index) ? null : fill(index)));
     return stream({
+      // A stopped head unit records no watts either, and the store keeps that as a nought.
+      watts: Array.from({ length: 60 }, (_, index) => (stopped(index) ? 0 : 200)),
       distanceMeters: blank((index) => index * 10),
       heartRateBpm: blank(() => 140),
       cadenceRpm: blank(() => 85),
@@ -383,6 +409,30 @@ describe('a ride that stopped, and a sensor that failed', () => {
     const track = activityTrackFrom('a1', paused(20, 35), null, withFtp);
     expect(track.pauses).toEqual([{ fromSeconds: 20, toSeconds: 35 }]);
     expect(track.dropouts).toEqual([]);
+  });
+
+  it('is not a stop while the rider is still putting watts through the pedals', () => {
+    // Power is the one measurement that cannot be taken while nobody is riding. If it is being
+    // recorded the recording did not stop, whatever else went quiet, and calling it a pause
+    // would swallow the bands for a failure of everything else at once.
+    const riding = { ...paused(20, 35), watts: Array.from({ length: 60 }, () => 200) };
+    const track = activityTrackFrom('a1', riding, null, withFtp);
+    expect(track.pauses).toEqual([]);
+    expect(track.dropouts.map((span) => span.key).sort()).toEqual([
+      'cadence',
+      'elevation',
+      'heartRate',
+      'speed',
+    ]);
+  });
+
+  it('carries the odometer across a stop instead of reading it as the start line', () => {
+    // Distance is stored as plain numbers, so the gap comes back as nought. Left alone the
+    // distance axis folds back on itself in the middle of the ride.
+    const track = activityTrackFrom('a1', paused(20, 35), null, withFtp);
+    const metres = track.distanceMeters!;
+    expect(metres.every((value, index) => index === 0 || value! >= metres[index - 1]!)).toBe(true);
+    expect(metres[30]).toBeGreaterThan(0);
   });
 
   it('still bands one sensor that failed while the recording went on', () => {
@@ -438,6 +488,51 @@ describe('what a lap rode over', () => {
 
   it('names no terrain for a lap with no elevation to read it from', () => {
     expect(lapTerrain(lapped(Array.from({ length: 60 }, () => null)))).toBeNull();
+  });
+
+  it('carries the shape of the lap, not only its average gradient', () => {
+    // Two walls with a valley between them and one steady drag average the same gradient. The
+    // thumbnail is the only thing in the row that can tell them apart.
+    const wall = (index: number) => 100 + Math.abs(30 - index) * 4;
+    const steady = lapped(Array.from({ length: 60 }, (_, index) => 100 + index));
+    const valley = lapped(Array.from({ length: 60 }, (_, index) => wall(index)));
+    expect(steady.elevationProfile).toHaveLength(lapProfilePoints);
+    expect(steady.elevationProfile!.every((metres, at, all) => !at || metres >= all[at - 1]!)).toBe(
+      true,
+    );
+    const dip = valley.elevationProfile!;
+    expect(Math.min(...dip)).toBeLessThan(dip[0]!);
+    expect(Math.min(...dip)).toBeLessThan(dip.at(-1)!);
+  });
+
+  it('draws no profile for a lap with no elevation to shape it', () => {
+    expect(lapped(Array.from({ length: 60 }, () => null)).elevationProfile).toBeNull();
+  });
+
+  it('reports no average power for a lap of a ride recorded without a power meter', () => {
+    // No power meter stores a nought a second. Averaging those says 0 W, which claims a
+    // measurement nobody took, where the series and the zones both say there was none.
+    const lapIndex = Array.from({ length: 60 }, () => 1);
+    const none = activityTrackFrom(
+      'a1',
+      stream({ lapIndex, watts: Array.from({ length: 60 }, () => 0) }),
+      null,
+      withFtp,
+    );
+    expect(none.series.some((series) => series.key === 'power')).toBe(false);
+    expect(none.laps[0]!.averagePowerWatts).toBeNull();
+    expect(
+      activityTrackFrom('a1', stream({ lapIndex }), null, withFtp).laps[0]!.averagePowerWatts,
+    ).toBe(200);
+  });
+
+  it('measures a lap that spans a stop over the ground it actually covered', () => {
+    const lapIndex = Array.from({ length: 60 }, () => 1);
+    const distanceMeters = Array.from({ length: 60 }, (_, index) =>
+      index >= 20 && index < 35 ? null : index * 10,
+    );
+    const across = activityTrackFrom('a1', stream({ lapIndex, distanceMeters }), null, withFtp);
+    expect(across.laps[0]!.distanceMeters).toBe(590);
   });
 });
 

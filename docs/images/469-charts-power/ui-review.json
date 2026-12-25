@@ -6,11 +6,11 @@
   "mockup": "https://github.com/bidulelabs/athlete-panel/issues/463",
   "before": {
     "path": "/charts",
-    "ready": "#volume-and-climbing h2:visible:has-text(\"Volume and climbing\")"
+    "ready": "#volume-and-climbing .recharts-rectangle >> nth=0"
   },
   "after": {
     "path": "/charts",
-    "ready": "#volume-and-climbing h2:visible:has-text(\"Volume and climbing\")"
+    "ready": "#volume-and-climbing .recharts-rectangle >> nth=0"
   },
   "interaction": {
     "path": "/charts",
@@ -22,7 +22,9 @@
   },
   "empty": {
     "path": "/charts?period=4",
-    "click": [".chart-shortcuts button:text-is(\"Power\")"],
+    "click": [
+      ".chart-shortcuts button:text-is(\"Power\")"
+    ],
     "ready": "#power-curve h3:visible:has-text(\"No power curve for this period yet\")"
   }
 }

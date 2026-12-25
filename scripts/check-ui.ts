@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { committedScreens, uiSource } from './lib/ui-impact';
 import { changesSince, reviewPlans } from './lib/ui-evidence';
-import { prepareAttachments, renderedImages, verifyAttachments } from './lib/ui-attachments';
-import { parsePull, publishReview, readPull } from './lib/ui-publish';
+import { prepareAttachments, verifyAttachments } from './lib/ui-attachments';
+import { currentPull, publishReview, readPull } from './lib/ui-publish';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -51,16 +51,22 @@ function reviewContext() {
 async function review() {
   validateOptions();
   const { pr, base, head, revisions } = reviewContext();
+  const current = values.ci
+    ? currentPull(readFileSync(process.env.UI_PULL_PATH!, 'utf8'), {
+        number: process.env.UI_PR_NUMBER,
+        ref: process.env.GITHUB_BASE_REF,
+        base,
+        head,
+      })
+    : undefined;
   const changes = changesSince(base, head);
   const screens = changes.some((change) => uiSource(change.path))
     ? committedScreens(base, head)
     : undefined;
   const plans = reviewPlans(changes, screens);
   if (!plans.length) return 'No UI changes detected.';
-  if (values.ci) {
-    const current = parsePull(readFileSync(process.env.UI_PULL_PATH!, 'utf8'));
-    if (head !== current.headRefOid) throw new Error('PR head changed during verification.');
-    return verifyAttachments(current.body, plans, revisions, renderedImages(current.rendered));
+  if (current) {
+    return verifyAttachments(current.body, plans, revisions, current.rendered);
   }
   const prepared = await prepareAttachments(
     plans,

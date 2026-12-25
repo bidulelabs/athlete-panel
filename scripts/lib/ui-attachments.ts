@@ -140,18 +140,86 @@ async function download(url: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-// GitHub can serve CLI uploads through temporary signed image URLs, even on a
-// public PR where a direct request for the permanent asset link returns 404.
-// Use only GitHub's rendered img sources for that UUID. Never log the signed URLs.
-export function renderedImages(html: string) {
-  const sources = new Map<string, string>();
-  for (const [, src] of html.matchAll(/<img\b[^>]*?\ssrc="(https:\/\/[^"]+)"/g)) {
-    const match = src.match(
+// Derive the expected tables from the same generated Markdown as the
+// receipt. The number of primary views varies by device and workflow.
+function galleryLayout(markdown: string) {
+  const layout: string[] = [];
+  let table = false;
+  for (const line of [...markdown.split('\n'), '']) {
+    if (line.startsWith('| ---')) continue;
+    if (line.startsWith('| ')) {
+      if (!table) layout.push('table');
+      layout.push('tr');
+      for (const cell of line.slice(2, -2).split(' | ')) {
+        if (cell.startsWith('![')) layout.push('td:', 'img');
+        else layout.push((table ? 'td:' : 'th:') + cell);
+      }
+      layout.push('/tr');
+      table = true;
+      continue;
+    }
+    if (table) layout.push('/table');
+    table = false;
+    if (line.startsWith('### ')) layout.push('h3:' + line.slice(4));
+    if (line === '<details>') layout.push('details');
+    if (line === '</details>') layout.push('/details');
+    if (line.startsWith('<summary>')) layout.push('summary:' + line.slice(9, -10));
+  }
+  return layout;
+}
+
+// GitHub strips the managed comments and adds wrappers around tables and
+// images. Compare the ordered structural tags, including every disclosure
+// boundary, so an unrelated or folded table cannot stand in for the preview.
+function galleryImages(html: string, markdown: string) {
+  const titles = [...html.matchAll(/<h2\b[^>]*>\s*Visual review\s*<\/h2>/gi)];
+  if (titles.length !== 1) return [];
+  const [title] = titles;
+  const before = html.slice(0, title.index);
+  let depth = 0;
+  for (const [, closing] of before.matchAll(/<(\/?)details(?=[\s>])/gi)) {
+    depth += closing ? -1 : 1;
+    if (depth < 0) return [];
+  }
+  if (depth) return [];
+  const section = html.slice(title.index + title[0].length).split(/<h[12]\b/i, 1)[0];
+  const layout: string[] = [];
+  const images: string[] = [];
+  for (const [, tag, key, text] of section.matchAll(
+    /(<(\/?(?:details|summary|table|tr|th|td|img|h3))(?=[\s>])[^>]*>)([^<]*)/gi,
+  )) {
+    const name = key.toLowerCase();
+    if (name === 'details' && /\sopen(?:[\s=>])/i.test(tag)) return [];
+    if (name === 'img') images.push(tag);
+    if (['summary', 'h3', 'th', 'td'].includes(name))
+      layout.push(name + ':' + text.trim().replaceAll('&amp;', '&').replaceAll('&#39;', "'"));
+    else if (['details', '/details', 'table', '/table', 'tr', '/tr', 'img'].includes(name))
+      layout.push(name);
+  }
+  const expected = galleryLayout(markdown);
+  return layout.length === expected.length && layout.every((token, i) => token === expected[i])
+    ? images
+    : [];
+}
+
+// GitHub can use temporary signed sources even for public CLI uploads.
+// Match their stable asset IDs and never log the signed URLs.
+export function renderedImages(html: string, markdown: string) {
+  const images = galleryImages(html, markdown);
+  return async (url: string, index: number, alt: string) => {
+    const tag = images[index] ?? '';
+    const src = tag.match(/\ssrc="(https:\/\/[^"]+)"/i)?.[1];
+    const label = tag.match(/\salt="([^"]*)"/i)?.[1];
+    const signed = src?.match(
       /^https:\/\/private-user-images\.githubusercontent\.com\/\d+\/\d+-([a-f0-9-]+)\.png\?jwt=[A-Za-z0-9._-]+$/,
     );
-    if (match) sources.set('https://github.com/user-attachments/assets/' + match[1], src);
-  }
-  return (url: string) => download(sources.get(url) ?? url);
+    const asset = url.match(/^https:\/\/github\.com\/user-attachments\/assets\/([a-f0-9-]+)$/)?.[1];
+    if (!src || !asset || (src !== url && signed?.[1] !== asset) || label !== alt)
+      throw new Error(
+        'Screenshot missing or misplaced in the rendered PR. Check the published gallery.',
+      );
+    return download(src);
+  };
 }
 
 export function blockRange(body: string) {
@@ -168,11 +236,26 @@ export function blockRange(body: string) {
   return [first, last + end.length] as const;
 }
 
+// A rendered copy elsewhere cannot rescue a managed section inside a
+// Markdown code block. A closing fence must use the same marker and length
+// or longer, and legitimate code samples before the gallery are allowed.
+function requireVisibleReview(body: string, startIndex: number) {
+  let open = '';
+  for (const [, fence, rest] of body.slice(0, startIndex).matchAll(/^ {0,3}(`{3,}|~{3,})(.*)$/gm)) {
+    if (!open) open = fence;
+    else if (fence.startsWith(open) && !rest.trim()) open = '';
+  }
+  if (open || body.match(/^## Visual review[ \t]*$/gim)?.length !== 1)
+    throw new Error(
+      'Expected one visible Visual review in the rendered PR. Remove duplicated or fenced galleries.',
+    );
+}
+
 export async function verifyAttachments(
   body: string,
   plans: Plan[],
   revisions: Revisions,
-  load = download,
+  source: string | ((url: string) => Promise<Buffer>) = download,
 ) {
   const normalized = body.replaceAll('\r\n', '\n');
   const range = blockRange(normalized);
@@ -188,27 +271,29 @@ export async function verifyAttachments(
   if (data.head !== revisions.head || data.base !== revisions.base)
     throw new Error('Stale visual review. Recapture and publish for the latest commits.');
   const { markdown, paths } = render(data, plans);
-  const urls: string[] = [];
+  const images: { url: string; alt: string }[] = [];
   const restored = section.replace(attachment, (_, alt: string, url: string) => {
-    const path = paths[urls.length];
-    urls.push(url);
+    const path = paths[images.length];
+    images.push({ url, alt });
     return `![${alt}](${path})`;
   });
   if (
-    urls.length !== paths.length ||
-    new Set(urls).size !== paths.length ||
+    images.length !== paths.length ||
+    new Set(images.map(({ url }) => url)).size !== paths.length ||
     restored !== [start, receipt[0], '', markdown, '', end].join('\n')
   )
     throw new Error(
       'Incomplete or edited screenshot gallery. Republish the required GitHub attachments.',
     );
+  if (typeof source === 'string') requireVisibleReview(normalized, range[0]);
+  const load = typeof source === 'string' ? renderedImages(source, markdown) : source;
   const hashes: string[] = [];
-  for (const [i, url] of urls.entries()) {
-    const image = await load(url);
+  for (const [i, { url, alt }] of images.entries()) {
+    const image = await load(url, i, alt);
     await inspectPng(image, /-mobile-(light|dark)\.png$/.test(paths[i]) ? 'mobile' : 'desktop');
     hashes.push(digest(image));
   }
   if (fingerprint(metadata, hashes) !== expected)
     throw new Error('Screenshot contents differ from the checked gallery.');
-  return `Verified ${urls.length} GitHub attachments from ${plans.length} review folders at ${data.head}.`;
+  return `Verified ${images.length} GitHub attachments from ${plans.length} review folders at ${data.head}.`;
 }

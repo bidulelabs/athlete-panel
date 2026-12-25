@@ -1,6 +1,6 @@
 import type { TestCase, TestResult } from '@playwright/test/reporter';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -66,16 +66,20 @@ describe('browser attempt evidence', () => {
     ).toBe('unclassified');
   });
 
-  it('links actual artifacts, labels provider setup separately and makes missing evidence explicit', () => {
+  function summary(extra: Record<string, string>, reports: string[] = []) {
     const workflow = readFileSync('.github/workflows/verify.yml', 'utf8');
     const script = workflow
       .split('name: Link browser diagnostics')[1]
       .split('run: |\n')[1]
       .split('\n\n')[0];
     const dir = mkdtempSync(resolve(tmpdir(), 'attempts-'));
-    const summary = (extra: Record<string, string>) => {
-      const file = resolve(dir, 'summary-' + Object.keys(extra).join('-'));
+    try {
+      const file = resolve(dir, 'summary');
+      const timings = resolve(dir, '.runtime/browser-timings');
+      mkdirSync(timings, { recursive: true });
+      for (const name of reports) writeFileSync(resolve(timings, name + '.json'), '{}');
       execFileSync('bash', ['-e', '-c', script], {
+        cwd: dir,
         env: {
           NODE_ENV: 'test',
           PATH: process.env.PATH,
@@ -88,22 +92,39 @@ describe('browser attempt evidence', () => {
         },
       });
       return readFileSync(file, 'utf8');
-    };
-    try {
-      expect(summary({ PROVIDER_FAILURE: 'true' })).toContain(
-        'Provider setup failed before testing desktop',
-      );
-      expect(summary({ INTERRUPTED: 'true' })).toContain('Runner interrupted');
-      expect(summary({})).toContain('Cause unclassified');
-      const linked = summary({
-        TIMINGS: 'https://example.test/timings',
-        DIAGNOSTICS: 'https://example.test/traces',
-      });
-      expect(linked).toContain('[Attempt data](https://example.test/timings)');
-      expect(linked).toContain('[Playwright report and traces](https://example.test/traces)');
-      expect(linked).not.toContain('unclassified');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }
+
+  it('links actual artifacts, labels provider setup separately and makes missing evidence explicit', () => {
+    expect(summary({ PROVIDER_FAILURE: 'true' })).toContain(
+      'Provider setup failed before testing desktop',
+    );
+    expect(summary({ INTERRUPTED: 'true' })).toContain('Runner interrupted');
+    expect(summary({})).toContain('Cause unclassified');
+    const linked = summary({
+      TIMINGS: 'https://example.test/timings',
+      DIAGNOSTICS: 'https://example.test/traces',
+    });
+    expect(linked).toContain('[Attempt data](https://example.test/timings)');
+    expect(linked).toContain('[Playwright report and traces](https://example.test/traces)');
+    expect(linked).not.toContain('unclassified');
+  });
+
+  it.each(['1/4', '1/5'])('checks demo evidence separately from default shard %s', (shard) => {
+    const demo = { DEMO_OUTCOME: 'failure', SHARD: shard, TIMINGS: 'https://example.test/timings' };
+    const missing = summary(demo, ['default']);
+    expect(missing).toContain('No public-demo.json for desktop · public-demo · 1/1');
+    expect(missing).toContain('Cause unclassified');
+    expect(missing).toContain('[Attempt data](https://example.test/timings)');
+    const provider = summary({ ...demo, PROVIDER_FAILURE: 'true' }, ['default']);
+    expect(provider).toContain('Provider setup failed before testing desktop · public-demo · 1/1');
+    expect(provider).not.toContain('unclassified');
+    expect(summary(demo, ['default', 'public-demo'])).not.toContain('unclassified');
+    expect(summary({ ...demo, DEMO_OUTCOME: 'skipped' }, ['default'])).not.toContain('public-demo');
+    expect(
+      summary({ ...demo, DEMO_OUTCOME: 'cancelled', INTERRUPTED: 'true' }, ['default']),
+    ).toContain('Runner interrupted on desktop · public-demo · 1/1');
   });
 });

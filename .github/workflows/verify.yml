@@ -242,7 +242,7 @@ jobs:
         if: failure() || steps.main-tests.outputs.retried == 'true' || steps.demo.outputs.retried == 'true' || steps.omitted.outputs.retried == 'true'
         with:
           name: verification-evidence-${{ matrix.composition }}-${{ matrix.project }}-${{ strategy.job-index }}-${{ github.run_attempt }}
-          # Keep the existing failure retention, limiting extra recovered traces to seven days.
+          # Zero selects the repository default for failed jobs. Recovered traces expire in seven days.
           retention-days: ${{ job.status == 'failure' && '0' || '7' }}
           path: |
             .runtime/playwright-report
@@ -252,18 +252,25 @@ jobs:
         if: always()
         env:
           PROJECT: ${{ matrix.project }}
-          COMPOSITION: ${{ steps.demo.outputs.provider_failure == 'true' && 'public-demo' || matrix.composition }}
+          COMPOSITION: ${{ matrix.composition }}
+          DEMO_OUTCOME: ${{ steps.demo.outcome }}
           SHARD: ${{ matrix.shard }}
           PROVIDER_FAILURE: ${{ steps.seed.outputs.provider_failure == 'true' || steps.demo.outputs.provider_failure == 'true' }}
           INTERRUPTED: ${{ job.status == 'cancelled' }}
           TIMINGS: ${{ steps.timings.outputs.artifact-url }}
           DIAGNOSTICS: ${{ steps.diagnostics.outputs.artifact-url }}
         run: |
+          if [[ "$DEMO_OUTCOME" == failure || "$DEMO_OUTCOME" == cancelled ]]; then
+            COMPOSITION=public-demo
+            SHARD=1/1
+          fi
           {
             if [[ "$PROVIDER_FAILURE" == true ]]; then
               echo "Provider setup failed before testing $PROJECT · $COMPOSITION · $SHARD at $GITHUB_SHA."
             elif [[ "$INTERRUPTED" == true ]]; then
               echo "Runner interrupted on $PROJECT · $COMPOSITION · $SHARD at $GITHUB_SHA."
+            elif [[ "$DEMO_OUTCOME" == failure && ! -s .runtime/browser-timings/public-demo.json ]]; then
+              echo "No public-demo.json for $PROJECT · $COMPOSITION · $SHARD at $GITHUB_SHA. Cause unclassified. Check migration, startup and browser logs."
             elif [[ -z "$TIMINGS" ]]; then
               echo "No timing artifact for $PROJECT · $COMPOSITION · $SHARD at $GITHUB_SHA. Cause unclassified."
             fi

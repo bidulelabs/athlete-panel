@@ -458,19 +458,30 @@ describe('the window on show', () => {
       null,
       withFtp,
     );
+    const byDistance = axisPositions(stopped, 'distance');
+    const byTime = axisPositions(stopped, 'time');
+    // The axis the strip is drawn and the window chosen on, as TrackChart picks it: the one
+    // being read, unless the window stood still on it, where both fall back to the clock.
+    const effective = (window: { from: number; to: number }) =>
+      (byDistance[window.to] ?? 0) > (byDistance[window.from] ?? 0) ? byDistance : byTime;
+    // The press lands on a window wholly inside the stop, so the clock is what it holds, and
+    // the drag carries it out past the boundary where distance starts meaning something again.
     const inside = { from: 22, to: 38 };
-    const held = gripWindow(axisPositions(stopped, 'distance'), inside);
+    expect(effective(inside)).toBe(byTime);
+    const held = gripWindow(effective(inside), inside);
     const steps = [30, 29, 28, 27, 26.99, 26.98, 26, 25].map((at) =>
       panWindow(stopped, held, at / 59),
     );
-    for (const [at, window] of steps.entries())
+    for (const [at, window] of steps.entries()) {
+      // Held, the window keeps the width it was pressed at and only ever walks one way.
+      expect(window.to - window.from).toBe(inside.to - inside.from);
       if (at) expect(window.from).toBeLessThanOrEqual(steps[at - 1]!.from);
+    }
+    expect(steps[0]).toEqual(inside);
+    expect(steps[3]).toEqual({ from: 19, to: 35 });
+    expect(steps.at(-1)!.from).toBeLessThan(20);
     // Rechosen from the window the last step produced — what the strip used to do — the same
     // drag walks forwards and back over the same pixel instead of settling.
-    const byDistance = axisPositions(stopped, 'distance');
-    const byTime = axisPositions(stopped, 'time');
-    const effective = (window: { from: number; to: number }) =>
-      (byDistance[window.to] ?? 0) > (byDistance[window.from] ?? 0) ? byDistance : byTime;
     let loose = inside;
     const walked = [30, 29, 28, 27, 26.99, 26.98, 26, 25].map((at) => {
       loose = panWindow(stopped, gripWindow(effective(loose), loose), at / 59);

@@ -351,6 +351,7 @@ jobs:
           restore-keys: playwright-system-packages-${{ matrix.project }}-
       - run: pnpm exec playwright install --with-deps ${{ matrix.project == 'offline-iphone' && 'webkit' || 'chromium' }}
       - name: Seed and start isolated production server
+        id: seed
         env:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_ui_test
         run: |
@@ -367,11 +368,13 @@ jobs:
           cat /tmp/athlete-panel-web.log
           exit 1
       - name: Verify default application
+        id: main-tests
         if: matrix.composition == 'default'
         env:
           STRATEGY: ${{ github.ref_type == 'branch' && startsWith(inputs.browser_strategy, 'balanced') && 'balanced' || 'current' }}
         run: pnpm exec tsx scripts/browser-shards.ts ${{ matrix.project }} default ${{ matrix.shard }} "$STRATEGY"
       - name: Verify public demo entry and workout logging
+        id: demo
         if: matrix.composition == 'default' && (matrix.shard == '1/4' || matrix.shard == '1/5')
         env:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_demo_ui_test
@@ -383,11 +386,14 @@ jobs:
         run: |
           export BROWSER_START_MS=$(date +%s%3N)
           PGPASSWORD=synthetic-test-only createdb -h 127.0.0.1 -p 55439 -U athlete_panel_test athlete_panel_demo_ui_test
-          pnpm db:migrate && pnpm exec tsx tests/support/seed-browser-providers.ts && pnpm demo:seed
+          pnpm db:migrate
+          pnpm exec tsx tests/support/seed-browser-providers.ts
+          pnpm demo:seed
           HOSTNAME=127.0.0.1 PORT=3001 node apps/web/.next/standalone/apps/web/server.js > /tmp/athlete-panel-demo-web.log 2>&1 &
           curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent "$APP_ORIGIN/api/health"
           pnpm exec tsx scripts/browser-shards.ts ${{ matrix.project }} public-demo 1/1 current
       - name: Verify omitted personal plugins
+        id: omitted
         if: matrix.composition == 'without-printable-week'
         env:
           PRINTABLE_WEEK_OMITTED: 'true'
@@ -398,6 +404,7 @@ jobs:
         if: matrix.project == 'offline-iphone'
         run: pnpm exec tsx scripts/browser-shards.ts check
       - name: Save per-file timings and attempts
+        id: timings
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -405,13 +412,46 @@ jobs:
           path: .runtime/browser-timings/*.json
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
+        id: diagnostics
+        if: failure() || steps.main-tests.outputs.retried == 'true' || steps.demo.outputs.retried == 'true' || steps.omitted.outputs.retried == 'true'
         with:
-          name: verification-evidence-${{ matrix.composition }}-${{ matrix.project }}-${{ strategy.job-index }}
+          name: verification-evidence-${{ matrix.composition }}-${{ matrix.project }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          # Zero selects the repository default for failed jobs. Recovered traces expire in seven days.
+          retention-days: ${{ job.status == 'failure' && '0' || '7' }}
           path: |
             .runtime/playwright-report
             .runtime/playwright-results
             .runtime/printable-week-review
+      - name: Link browser diagnostics and report setup failures
+        if: always()
+        env:
+          PROJECT: ${{ matrix.project }}
+          COMPOSITION: ${{ matrix.composition }}
+          DEMO_OUTCOME: ${{ steps.demo.outcome }}
+          SHARD: ${{ matrix.shard }}
+          PROVIDER_FAILURE: ${{ steps.seed.outputs.provider_failure == 'true' || steps.demo.outputs.provider_failure == 'true' }}
+          INTERRUPTED: ${{ job.status == 'cancelled' }}
+          TIMINGS: ${{ steps.timings.outputs.artifact-url }}
+          DIAGNOSTICS: ${{ steps.diagnostics.outputs.artifact-url }}
+        run: |
+          if [[ "$DEMO_OUTCOME" == failure || "$DEMO_OUTCOME" == cancelled ]]; then
+            COMPOSITION=public-demo
+            SHARD=1/1
+          fi
+          {
+            if [[ "$PROVIDER_FAILURE" == true ]]; then
+              echo "Provider setup failed before testing $PROJECT · $COMPOSITION · $SHARD at $GITHUB_SHA."
+            elif [[ "$INTERRUPTED" == true ]]; then
+              echo "Runner interrupted on $PROJECT · $COMPOSITION · $SHARD at $GITHUB_SHA."
+            elif [[ "$DEMO_OUTCOME" == failure && ! -s .runtime/browser-timings/public-demo.json ]]; then
+              echo "No public-demo.json for $PROJECT · $COMPOSITION · $SHARD at $GITHUB_SHA. Cause unclassified. Check migration, startup and browser logs."
+            elif [[ -z "$TIMINGS" ]]; then
+              echo "No timing artifact for $PROJECT · $COMPOSITION · $SHARD at $GITHUB_SHA. Cause unclassified."
+            fi
+            if [[ -n "$TIMINGS" ]]; then echo "[Attempt data]($TIMINGS)"; fi
+            if [[ -n "$DIAGNOSTICS" ]]; then echo "[Playwright report and traces]($DIAGNOSTICS)"; fi
+            echo "[Workflow logs]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     if: always()

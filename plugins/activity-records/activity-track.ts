@@ -87,21 +87,84 @@ function seriesFrom(
   };
 }
 
-/** The stretches a sensor said nothing over, for the hatched bands under the line. */
-function dropoutsOf(key: TrackSeriesKey, full: readonly (number | null)[], sampleSeconds: number) {
-  const spans: { key: TrackSeriesKey; fromSeconds: number; toSeconds: number }[] = [];
+/** Runs of slots a predicate holds over, as stretches of the recording. */
+function spansWhere(
+  length: number,
+  holds: (index: number) => boolean,
+  sampleSeconds: number,
+  ends: (index: number) => boolean = () => false,
+) {
+  const spans: { fromSeconds: number; toSeconds: number }[] = [];
   let from: number | null = null;
-  full.forEach((value, index) => {
-    if (value === null) from ??= index;
-    else if (from !== null) {
-      spans.push({ key, fromSeconds: from * sampleSeconds, toSeconds: index * sampleSeconds });
-      from = null;
-    }
-  });
-  if (from !== null)
-    spans.push({ key, fromSeconds: from * sampleSeconds, toSeconds: full.length * sampleSeconds });
+  const close = (index: number) => {
+    if (from === null) return;
+    spans.push({ fromSeconds: from * sampleSeconds, toSeconds: index * sampleSeconds });
+    from = null;
+  };
+  for (let index = 0; index < length; index += 1) {
+    if (ends(index)) close(index);
+    else if (holds(index)) from ??= index;
+    else close(index);
+  }
+  close(length);
   // A single missed sample is not worth a band; it is already a break in the line.
   return spans.filter((span) => span.toSeconds - span.fromSeconds >= 2 * sampleSeconds);
+}
+
+/**
+ * The slots the recording never covered.
+ *
+ * A rider who stops at a junction and stops the head unit with them leaves every series empty
+ * at once. That is the recording pausing, not a sensor failing, and the reader must not be
+ * told a strap came loose: it is already a break in every line. A recording carrying only one
+ * series that can be empty cannot tell the two apart, so it reports no pause at all.
+ */
+function pausedSlots(stream: StoredStream) {
+  const carried = [
+    stream.distanceMeters,
+    stream.heartRateBpm,
+    stream.cadenceRpm,
+    stream.speedMps,
+    stream.elevationMeters,
+  ].filter((series): series is (number | null)[] => series !== null);
+  const paused = new Set<number>();
+  if (carried.length < 2) return paused;
+  for (let index = 0; index < stream.watts.length; index += 1)
+    if (carried.every((series) => (series[index] ?? null) === null)) paused.add(index);
+  return paused;
+}
+
+/** The stretches a sensor said nothing over while the recording went on, for the hatched bands. */
+function dropoutsOf(
+  key: TrackSeriesKey,
+  full: readonly (number | null)[],
+  sampleSeconds: number,
+  paused: ReadonlySet<number>,
+) {
+  return spansWhere(
+    full.length,
+    (index) => full[index] === null,
+    sampleSeconds,
+    (index) => paused.has(index),
+  ).map((span) => ({ key, ...span }));
+}
+
+/** A rider is moving once the ground is going past; below that they are standing at a light. */
+const movingSpeedMps = 0.5;
+
+/**
+ * Seconds the recording measured movement.
+ *
+ * The elapsed seconds of a ride include every stop, which is why a distance divided by them
+ * reads slower than the ride felt. This is the other half of that story, and null when the
+ * recording carried no speed to read it from.
+ */
+function movingSecondsOf(stream: StoredStream) {
+  if (!stream.speedMps) return null;
+  const moving = stream.speedMps.filter(
+    (value) => value !== null && value >= movingSpeedMps,
+  ).length;
+  return moving * stream.sampleSeconds;
 }
 
 /** A metre of altimeter wobble is not a metre climbed, and a long shallow climb still is. */
@@ -128,6 +191,13 @@ function elevationGain(series: readonly (number | null)[]) {
     } else if (reading < floor) floor = reading;
   }
   return Math.round(gain);
+}
+
+/** Where a stretch ended against where it started, which is what names a climb or a descent. */
+function elevationChange(series: readonly (number | null)[]) {
+  const readings = measured(series);
+  if (readings.length < 2) return null;
+  return Math.round(readings.at(-1)! - readings[0]!);
 }
 
 const mean = (values: readonly number[]) =>
@@ -159,6 +229,7 @@ function lapsOf(stream: StoredStream): TrackLap[] {
       maxHeartRateBpm: heartRates.length ? Math.max(...heartRates) : null,
       averagePowerWatts: watts.length ? Math.round(mean(measured(watts)) ?? 0) : null,
       elevationGainMeters: elevationGain(elevations),
+      elevationChangeMeters: elevationChange(elevations),
     };
   });
 }
@@ -266,10 +337,11 @@ export function activityTrackFrom(
   const measuredPower = stream.watts.some((value) => value > 0);
   const series: TrackSeries[] = [];
   const dropouts: ActivityTrack['dropouts'] = [];
+  const paused = pausedSlots(stream);
   const add = (key: TrackSeriesKey, full: readonly (number | null)[] | null, decimals: number) => {
     if (!full) return;
     series.push(seriesFrom(key, full, sampleSeconds, points, decimals));
-    dropouts.push(...dropoutsOf(key, full, sampleSeconds));
+    dropouts.push(...dropoutsOf(key, full, sampleSeconds, paused));
   };
   add('speed', stream.speedMps, 2);
   add('heartRate', stream.heartRateBpm, 0);
@@ -285,6 +357,8 @@ export function activityTrackFrom(
     distanceMeters: stream.distanceMeters ? toGrid(stream.distanceMeters, points, 0) : null,
     series,
     dropouts: dropouts.slice(0, 200),
+    pauses: spansWhere(stored, (index) => paused.has(index), sampleSeconds).slice(0, 200),
+    movingSeconds: movingSecondsOf(stream),
     laps: lapsOf(stream),
     route: routeOf(gpx),
     powerZones: zones.zones,

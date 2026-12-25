@@ -8,7 +8,9 @@ import {
   baseMapTiles,
   reliefLayer,
   tileUrl,
+  wholeMap,
   type MapPoint,
+  type MapWindow,
 } from './base-map';
 import './base-map.css';
 
@@ -26,7 +28,7 @@ const baseMapStorageKey = 'athlete-panel-race-base-map';
 const reliefStorageKey = 'athlete-panel-race-relief';
 const tileOverlap = 0.5;
 
-export function useBaseMap<T extends MapPoint>(points: readonly T[]) {
+export function useBaseMap<T extends MapPoint>(points: readonly T[], window: MapWindow = wholeMap) {
   const [enabled, setEnabledState] = useState(false);
   const [reliefEnabled, setReliefEnabledState] = useState(false);
   useEffect(() => {
@@ -34,7 +36,10 @@ export function useBaseMap<T extends MapPoint>(points: readonly T[]) {
     setReliefEnabledState(localStorage.getItem(reliefStorageKey) === 'on');
   }, []);
   const [tileStatus, setTileStatus] = useState<Record<string, 'loaded' | 'failed'>>({});
-  const tileAddresses = useMemo(() => (enabled ? baseMapTiles(points) : []), [enabled, points]);
+  const tileAddresses = useMemo(
+    () => (enabled ? baseMapTiles(points, window) : []),
+    [enabled, points, window],
+  );
   const tiles = useMemo(
     () => tileAddresses.map((tile) => ({ ...tile, url: tileUrl(baseMapLayer, tile), opacity: 1 })),
     [tileAddresses],

@@ -159,9 +159,22 @@
   stroke-linecap: round;
 }
 
+/*
+ * Ground, not a fourth measurement. A gradient from the crest down keeps the hillside legible
+ * against a line drawn over it, where a flat wash at a fifth opacity turned every ride grey.
+ */
 .track-area {
   stroke: none;
-  opacity: 0.22;
+}
+
+.track-ground-top {
+  stop-color: var(--track-elevation);
+  stop-opacity: 0.42;
+}
+
+.track-ground-foot {
+  stop-color: var(--track-elevation);
+  stop-opacity: 0.05;
 }
 
 .track-line.track-speed {
@@ -177,14 +190,83 @@
 .track-line.track-cadence {
   stroke: var(--track-cadence);
 }
-.track-line.track-elevation,
-.track-area.track-elevation {
+.track-line.track-elevation {
   stroke: var(--track-elevation);
-  fill: var(--track-elevation);
+  stroke-width: 1.4px;
 }
 
-.track-selection {
-  fill: var(--accent-soft);
+/* The stretch a reader is dragging out, before they let go of it. */
+.track-drawn {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  background: var(--accent-soft);
+  border-inline: 1px solid var(--accent-line);
+  pointer-events: none;
+}
+
+/* ---- the zoom ------------------------------------------------------------------------ */
+
+.track-zoom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.track-zoom-range {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.track-zoom-range b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.track-zoom button {
+  min-width: 34px;
+}
+
+.track-overview-frame {
+  display: grid;
+  gap: 2px;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.track-overview-frame .form-footnote {
+  margin: 0;
+}
+
+.track-overview {
+  display: block;
+  width: 100%;
+  height: 48px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.track-overview-ground {
+  fill: var(--track-elevation);
+  opacity: 0.3;
+  stroke: none;
+}
+
+.track-overview-mask {
+  fill: var(--bg);
+  opacity: 0.55;
+}
+
+.track-overview-window {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
 }
 
 .track-dropout-hatch {
@@ -280,16 +362,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.track-range {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .track-series-figures {
   display: flex;
   flex-wrap: wrap;
@@ -343,6 +415,11 @@
 }
 
 .track-map figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
 }
 
@@ -355,12 +432,44 @@
   font-weight: 600;
 }
 
-.track-map svg {
+/* The picture holds the zoom controls over its own corner, so they follow it full size too. */
+.track-map-picture {
+  position: relative;
+}
+
+.track-map-picture svg {
   display: block;
   width: 100%;
   height: auto;
   background: var(--surface-raised);
+  border: 1px solid var(--line);
   border-radius: 6px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.track-map-picture svg:active {
+  cursor: grabbing;
+}
+
+.track-map-tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.track-map-tools button {
+  width: 34px;
+  height: 34px;
+  background: var(--surface);
+}
+
+/* Full size, the route gets the room a two-hundred-kilometre loop needs to be a route. */
+.track-map-modal .track-map-picture svg {
+  height: min(70vh, 760px);
+  width: 100%;
 }
 
 .track-route {
@@ -401,6 +510,53 @@
 
 /* ---- laps ---------------------------------------------------------------------------- */
 
+.track-lap-terrain {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.track-lap-terrain svg {
+  width: 18px;
+  height: 16px;
+  flex: none;
+}
+
+.track-lap-terrain b {
+  font-weight: 600;
+}
+
+.track-lap-climb {
+  color: var(--accent-ink);
+}
+
+.track-lap-climb svg path {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.track-lap-flat {
+  color: var(--muted);
+}
+
+.track-lap-flat svg path {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.track-lap-descent {
+  color: var(--fact-goal);
+}
+
+.track-lap-descent svg path {
+  fill: var(--fact-goal);
+  stroke: var(--fact-goal);
+}
+
 .track-laps h4,
 .track-zone-panel h4,
 .track-zone-empty h4 {
@@ -423,6 +579,47 @@
 .track-zones {
   display: grid;
   gap: 12px;
+}
+
+/*
+ * What the ride held, over the diagram that says where it held it: a distribution answers
+ * where the time went and never how hard it was.
+ */
+.track-zone-lead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.track-zone-lead > div {
+  flex: 1 1 120px;
+  padding: 8px 11px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.track-zone-lead dt {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.track-zone-lead dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+.track-zone-lead dd small {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .track-zone-rows {
@@ -580,7 +777,7 @@
 
 @container (min-width: 700px) {
   .track-body {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 340px;
   }
 
   .track-map {
@@ -605,10 +802,23 @@
   }
 }
 
+/* Given room, the route takes it: a thumbnail of a long ride says nothing about where it went. */
+@container (min-width: 1000px) {
+  .track-body {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+}
+
 /* A touch target stays a touch target wherever the chart is read. */
 @media (pointer: coarse) {
-  .track-chip {
+  .track-chip,
+  .track-zoom button,
+  .track-map-tools button {
     min-height: 44px;
+  }
+
+  .track-map-tools button {
+    width: 44px;
   }
 }
 

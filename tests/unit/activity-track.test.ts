@@ -6,14 +6,20 @@ import {
 } from '../../plugins/activity-records/activity-track';
 import { readTrackPoints, thinLine } from '../../plugins/activity-records/track-points';
 import {
+  areaPath,
   axisPositions,
+  clampRange,
+  lapTerrain,
   linePath,
   nearestIndex,
+  rangeSlice,
+  rangeWithin,
   readSeries,
   routeIndexAt,
-  selectionSlice,
   seriesScale,
+  showsWholeTrack,
   spanLabel,
+  wholeTrack,
 } from '../../plugins/activity-records/track-presentation';
 
 const noProfile = { ftpWatts: null };
@@ -290,8 +296,23 @@ describe('the drawing', () => {
     expect(seriesScale([140, 140, 140], false)).toEqual({ low: 139, high: 141 });
   });
 
-  it('puts elevation on a floor of nought so a climb reads as ground', () => {
-    expect(seriesScale([100, 200], true).low).toBe(0);
+  it('draws ground against its own low point, not against sea level', () => {
+    // A ride between 417 and 684 metres drawn from nought is a flat smear in the top third of
+    // the plot. It is drawn against the ground it was ridden over, with room beneath it.
+    const scale = seriesScale([417, 684], true);
+    expect(scale.low).toBeGreaterThan(300);
+    expect(scale.low).toBeLessThan(417);
+    expect(scale.high).toBeGreaterThan(684);
+  });
+
+  it('closes the fill under each unbroken stretch, not once across the gaps', () => {
+    // Closing a broken line once leaves the fill running from the last stretch back to the
+    // first: a diagonal ghost across the elevation profile of every ride with a stop in it.
+    const values = [10, 20, null, 40, 50];
+    const positions = [0, 0.25, 0.5, 0.75, 1];
+    const path = areaPath(values, positions, { low: 0, high: 50 }, 100);
+    expect(path.match(/Z/g)).toHaveLength(2);
+    expect(path.match(/M/g)).toHaveLength(2);
   });
 
   it('finds the point nearest a place on the plot', () => {
@@ -300,28 +321,123 @@ describe('the drawing', () => {
   });
 });
 
-describe('a selected range', () => {
+describe('the window on show', () => {
   const track = activityTrackFrom('a1', stream(), null, withFtp);
 
-  it('reads the figures off the selection and says so', () => {
+  it('reads the figures off the window and says so', () => {
     const heartRateBpm = Array.from({ length: 60 }, (_, index) => (index < 30 ? 120 : 180));
     const hard = activityTrackFrom('a1', stream({ heartRateBpm }), null, withFtp);
     const series = hard.series.find((entry) => entry.key === 'heartRate')!;
     expect(readSeries(series, null)).toMatchObject({ average: 150, fromSelection: false });
-    const second = selectionSlice(hard, { from: 0.5, to: 1 });
+    const second = rangeSlice(clampRange(hard, 30, 59));
     expect(readSeries(series, second)).toMatchObject({ average: 180, fromSelection: true });
   });
 
-  it('never selects an empty range', () => {
-    const slice = selectionSlice(track, { from: 0.5, to: 0.5 });
-    expect(slice.to).toBeGreaterThan(slice.from);
+  it('never zooms into a window too narrow to draw', () => {
+    const pinched = clampRange(track, 30, 30);
+    expect(pinched.to - pinched.from).toBeGreaterThanOrEqual(12);
+    expect(showsWholeTrack(track, pinched)).toBe(false);
   });
 
-  it('reports no figure for a range where the sensor said nothing', () => {
+  it('holds the window inside the recording however far it is dragged', () => {
+    expect(clampRange(track, -40, 10)).toEqual({ from: 0, to: 50 });
+    expect(clampRange(track, 40, 400)).toEqual({ from: 0, to: 59 });
+    expect(showsWholeTrack(track, wholeTrack(track))).toBe(true);
+  });
+
+  it('zooms the drawing without moving the figures of the whole recording', () => {
+    // A window is a window on the same recording: the server's figures still answer for all
+    // of it, and only a window the reader chose moves them.
+    const half = rangeWithin(track, wholeTrack(track), 0.5, 1);
+    const positions = axisPositions(track, 'time', half);
+    expect(positions[half.from]).toBeCloseTo(0, 5);
+    expect(positions[half.to]).toBeCloseTo(1, 5);
+    expect(nearestIndex(positions, 0, half)).toBe(half.from);
+  });
+
+  it('reports no figure for a window where the sensor said nothing', () => {
     const heartRateBpm = Array.from({ length: 60 }, (_, index) => (index < 30 ? 120 : null));
     const gappy = activityTrackFrom('a1', stream({ heartRateBpm }), null, withFtp);
     const series = gappy.series.find((entry) => entry.key === 'heartRate')!;
-    expect(readSeries(series, selectionSlice(gappy, { from: 0.6, to: 1 })).average).toBeNull();
+    const late = rangeSlice(rangeWithin(gappy, wholeTrack(gappy), 0.6, 1));
+    expect(readSeries(series, late).average).toBeNull();
+  });
+});
+
+describe('a ride that stopped, and a sensor that failed', () => {
+  const paused = (from: number, to: number) => {
+    const blank = <T>(fill: (index: number) => T) =>
+      Array.from({ length: 60 }, (_, index) => (index >= from && index < to ? null : fill(index)));
+    return stream({
+      distanceMeters: blank((index) => index * 10),
+      heartRateBpm: blank(() => 140),
+      cadenceRpm: blank(() => 85),
+      speedMps: blank(() => 10),
+      elevationMeters: blank((index) => 100 + index),
+    });
+  };
+
+  it('tells a recording that stopped from a strap that came loose', () => {
+    // Every series empty at once is the rider stopping and the head unit stopping with them.
+    // It is already a break in every line; banding it says a sensor failed, which it did not.
+    const track = activityTrackFrom('a1', paused(20, 35), null, withFtp);
+    expect(track.pauses).toEqual([{ fromSeconds: 20, toSeconds: 35 }]);
+    expect(track.dropouts).toEqual([]);
+  });
+
+  it('still bands one sensor that failed while the recording went on', () => {
+    const heartRateBpm = Array.from({ length: 60 }, (_, index) =>
+      index >= 20 && index < 35 ? null : 140,
+    );
+    const track = activityTrackFrom('a1', stream({ heartRateBpm }), null, withFtp);
+    expect(track.pauses).toEqual([]);
+    expect(track.dropouts).toEqual([{ key: 'heartRate', fromSeconds: 20, toSeconds: 35 }]);
+  });
+
+  it('counts the seconds the rider was actually moving', () => {
+    const speedMps = Array.from({ length: 60 }, (_, index) => (index < 15 ? 0 : 10));
+    const track = activityTrackFrom('a1', stream({ speedMps }), null, withFtp);
+    expect(track.elapsedSeconds).toBe(60);
+    expect(track.movingSeconds).toBe(45);
+  });
+
+  it('reports no moving time for a recording that carried no speed', () => {
+    expect(activityTrackFrom('a1', stream({ speedMps: null }), null, withFtp).movingSeconds).toBe(
+      null,
+    );
+  });
+});
+
+describe('what a lap rode over', () => {
+  const lapped = (elevationMeters: (number | null)[]) =>
+    activityTrackFrom(
+      'a1',
+      stream({ elevationMeters, lapIndex: Array.from({ length: 60 }, () => 1) }),
+      null,
+      withFtp,
+    ).laps[0]!;
+
+  it('reads a col as a climb and the road back down as a descent', () => {
+    // 59 samples at ten metres apart is 590 metres of road; a hundred metres up over it is a
+    // seventeen percent average, and the same hundred given back is the descent.
+    const up = lapped(Array.from({ length: 60 }, (_, index) => 100 + index * (100 / 59)));
+    expect(up.elevationChangeMeters).toBe(100);
+    expect(lapTerrain(up)).toBe('climb');
+    const down = lapped(Array.from({ length: 60 }, (_, index) => 200 - index * (100 / 59)));
+    expect(down.elevationChangeMeters).toBe(-100);
+    expect(lapTerrain(down)).toBe('descent');
+  });
+
+  it('reads a lap that gives its climbing back as flat, with the metres still counted', () => {
+    const rollers = lapped(
+      Array.from({ length: 60 }, (_, index) => 100 + Math.round(Math.sin(index / 3) * 8)),
+    );
+    expect(lapTerrain(rollers)).toBe('flat');
+    expect(rollers.elevationGainMeters).toBeGreaterThan(0);
+  });
+
+  it('names no terrain for a lap with no elevation to read it from', () => {
+    expect(lapTerrain(lapped(Array.from({ length: 60 }, () => null)))).toBeNull();
   });
 });
 

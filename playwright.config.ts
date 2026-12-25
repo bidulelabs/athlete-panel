@@ -18,7 +18,11 @@ export default defineConfig({
   expect: { timeout: 8_000 },
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  reporter: [['list'], ['html', { outputFolder: '.runtime/playwright-report', open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: '.runtime/playwright-report', open: 'never' }],
+    ...(process.env.BROWSER_COMPOSITION ? [['./scripts/playwright-timings.ts'] as [string]] : []),
+  ],
   outputDir: '.runtime/playwright-results',
   use: {
     baseURL,

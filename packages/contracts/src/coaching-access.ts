@@ -37,6 +37,7 @@ export function recommendedPermissions(
     raceLinks: shareRaces,
     recordedRoutes: shareRaces,
     fullRaceHistory: shareRaces,
+    managePastRaces: shareRaces,
     performed: true,
     memory: full,
     remember: full,
@@ -95,6 +96,21 @@ function raceHistoryStart(history: Pick<HistoryScope, 'from' | 'to'>) {
   const january = history.to.slice(0, 4) + '-01-01';
   return history.from && history.from > january ? history.from : january;
 }
+export function pastRaceRange(range: Range, today: string): Range | undefined {
+  if (!range.from || !range.to || !today || range.from >= today || range.from > range.to) return;
+  const day = new Date(today + 'T12:00:00Z');
+  day.setUTCDate(day.getUTCDate() - 1);
+  const to = range.to < today ? range.to : day.toISOString().slice(0, 10);
+  return { from: range.from, to };
+}
+// A read range edit never expands or re-enables a creation permission.
+export function intersectPastRaceRange(current: Range | undefined, history: Range, today: string) {
+  const bounds = pastRaceRange(history, today);
+  if (!bounds || !current?.from || !current.to || current.from > current.to) return;
+  const from = current.from > bounds.from ? current.from : bounds.from;
+  const to = current.to < bounds.to ? current.to : bounds.to;
+  return from <= to ? { from, to } : undefined;
+}
 // Reading all history must not extend past injury edit permissions.
 function injuryStart(history: Pick<HistoryScope, 'from' | 'to'>) {
   return history.from ?? yearBeforeInclusive(history.to);
@@ -106,10 +122,14 @@ export function assistantAccess({
   categories,
   weekStartsOn,
   pastRaceIds = [],
+  today,
   raceHistory = history && r.fullRaceHistory
     ? {
         read: true,
         from: raceHistoryStart(history),
+        managePastRaces: r.managePastRaces
+          ? pastRaceRange({ from: raceHistoryStart(history), to: history.to }, today)
+          : undefined,
         to: history.to,
         raceIds: 'all',
         raceResults: { read: true, structured: true, propose: true },
@@ -119,7 +139,6 @@ export function assistantAccess({
       }
     : null,
   planning,
-  today,
   injuries,
   sharedFiles,
   manageFiles = r.manageFiles,
@@ -151,6 +170,15 @@ export function assistantAccess({
           importRoutes: r.raceLinks && r.recordedRoutes,
         }
       : undefined;
+  if (raceHistory) {
+    const { managePastRaces: requested, ...read } = raceHistory;
+    const creation = intersectPastRaceRange(requested, read, today);
+    // Custom selections opt in explicitly. A restricted list of IDs never includes new events.
+    raceHistory = {
+      ...read,
+      ...(creation && read.raceIds === 'all' && { managePastRaces: creation }),
+    };
+  }
   if (raceHistory && !categories.includes('activities')) {
     raceHistory = { ...raceHistory };
     delete raceHistory.raceAnalysis;
@@ -260,6 +288,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   const range = p.injuryManagement;
   const matching = h.raceMatching;
   const raceHistory = h.raceHistory;
+  const expectedRange = raceHistory && pastRaceRange(raceHistory, h.to);
   const fullRaceAccess =
     publicDemo || !raceAnalysis
       ? !matching && !raceHistory
@@ -270,6 +299,8 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.from === raceHistoryStart(h) &&
         raceHistory.to === h.to &&
         raceHistory.read &&
+        raceHistory.managePastRaces?.from === expectedRange?.from &&
+        raceHistory.managePastRaces?.to === expectedRange?.to &&
         raceHistory.raceResults?.read &&
         raceHistory.raceResults.structured &&
         raceHistory.raceResults.propose &&

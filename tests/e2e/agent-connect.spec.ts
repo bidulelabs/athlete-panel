@@ -775,6 +775,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.capabilities.raceHistory).toEqual({
       from: firstRaceDate,
       to: today,
+      ...(firstRaceDate < today && {
+        managePastRaces: { from: firstRaceDate, to: addDays(today, -1) },
+      }),
       raceIds: 'all',
       read: true,
       raceResults: { read: true, structured: true, propose: true },

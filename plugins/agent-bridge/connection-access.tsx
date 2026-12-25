@@ -16,6 +16,8 @@ import {
   includesAgentDate,
   injuryActions,
   recommendedPermissions,
+  pastRaceRange,
+  intersectPastRaceRange,
   yearBeforeInclusive,
   type AssistantProfile,
   addCalendarYears,
@@ -222,6 +224,19 @@ export function ConnectionAccess({
     races: { raceIds: chosenRaces.map((race) => race.id) },
   });
   const historyRead = scope.history?.raceHistory;
+  const creationPeriod = historyRead && pastRaceRange(historyRead, today);
+  // Keep the draft editable when an empty or reversed interval has no grant.
+  const creationInput = customHistory?.managePastRaces ?? historyRead?.managePastRaces;
+  function adjustHistory(range: Pick<RaceHistoryGrant, 'from' | 'to'>) {
+    if (!historyRead) return;
+    const { managePastRaces, ...read } = historyRead;
+    setHistoryRead({
+      ...read,
+      ...range,
+      raceIds: read.raceIds === 'all' ? 'all' : [],
+      managePastRaces: intersectPastRaceRange(managePastRaces, range, today),
+    });
+  }
   const p = scope.planning,
     h = scope.history;
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
@@ -438,11 +453,7 @@ export function ConnectionAccess({
                         max={today}
                         value={historyRead.from}
                         onChange={(e) =>
-                          setHistoryRead({
-                            ...historyRead,
-                            from: e.target.value,
-                            raceIds: historyRead.raceIds === 'all' ? 'all' : [],
-                          })
+                          adjustHistory({ from: e.target.value, to: historyRead.to })
                         }
                       />
                     </label>
@@ -455,11 +466,7 @@ export function ConnectionAccess({
                         max={today}
                         value={historyRead.to}
                         onChange={(e) =>
-                          setHistoryRead({
-                            ...historyRead,
-                            to: e.target.value,
-                            raceIds: historyRead.raceIds === 'all' ? 'all' : [],
-                          })
+                          adjustHistory({ to: e.target.value, from: historyRead.from })
                         }
                       />
                     </label>
@@ -467,11 +474,86 @@ export function ConnectionAccess({
                       <Checkbox
                         checked={historyRead.raceIds === 'all'}
                         onCheckedChange={(v) =>
-                          setHistoryRead({ ...historyRead, raceIds: v === true ? 'all' : [] })
+                          setHistoryRead({
+                            ...historyRead,
+                            managePastRaces: undefined,
+                            raceIds: v === true ? 'all' : [],
+                          })
                         }
                       />
                       All races in these dates, including later additions
                     </label>
+                    {historyRead.raceIds === 'all' && creationPeriod ? (
+                      <>
+                        <label className="checkbox-row">
+                          <Checkbox
+                            name="managePastRaces"
+                            checked={!!creationInput}
+                            onCheckedChange={(v) =>
+                              setHistoryRead({
+                                ...historyRead,
+                                managePastRaces: v === true ? creationPeriod : undefined,
+                              })
+                            }
+                          />
+                          Manage past races
+                        </label>
+                        <p>
+                          Propose missing race entries only. Each needs your approval. No workouts,
+                          links, downloads or results.
+                        </p>
+                        {creationInput && (
+                          <>
+                            {!historyRead.managePastRaces && (
+                              <ErrorMessage error="Choose both dates, with the first on or before the last, inside the shared past dates." />
+                            )}
+                            <label>
+                              First date for new past races
+                              <Input
+                                type="date"
+                                min={creationPeriod.from}
+                                max={creationInput.to}
+                                required
+                                value={creationInput.from}
+                                onChange={(e) =>
+                                  setHistoryRead({
+                                    ...historyRead,
+                                    managePastRaces: {
+                                      ...creationInput,
+                                      from: e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Last date for new past races
+                              <Input
+                                type="date"
+                                min={creationInput.from}
+                                max={creationPeriod.to}
+                                required
+                                value={creationInput.to}
+                                onChange={(e) =>
+                                  setHistoryRead({
+                                    ...historyRead,
+                                    managePastRaces: {
+                                      ...creationInput,
+                                      to: e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </label>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <p>
+                        Manage past races requires all races in a date range with at least one day
+                        before today. Selected IDs cannot authorize creation.
+                      </p>
+                    )}
                     {historyRead.raceIds !== 'all' && (
                       <>
                         <p>Choose up to 100 races.</p>
@@ -889,6 +971,8 @@ export function ConnectionAccess({
                     : 'Weight logging only.'
                   : 'You approve every change.'}
               </p>
+            ) : h?.raceHistory?.managePastRaces ? (
+              <p>Past race proposals. You approve every change.</p>
             ) : h?.raceHistory?.raceResults?.propose ? (
               <p>
                 Race result proposals{h.raceMatching?.propose ? ' and recording links' : ''}. You

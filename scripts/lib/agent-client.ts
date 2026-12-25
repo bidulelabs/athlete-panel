@@ -325,6 +325,10 @@ async function connect(
         console.log(
           'Use race-matches to inspect approved past races, permissions and decisions. Follow nextBatch with --batch N. Use each batch’s contextDigest for a separate raceLink.set proposal. On stale_context, read the batch again and rebuild the proposal.',
         );
+      if (historicalScope(status.grant)?.raceHistory)
+        console.log(
+          'Use past-races --file <rows.json> for source checks and authorized date windows. Submit pastRace.create only for a new row with a current contextDigest and Manage past races. Owner review checks for additional private duplicates.',
+        );
       if (historicalScope(status.grant)?.raceHistory?.raceResults?.propose)
         console.log(
           'Use the selected race-history row’s result.contextDigest to propose one raceResult.patch. Confirm differences with the athlete first.',
@@ -332,6 +336,7 @@ async function connect(
       if (
         planningScope(status.grant) ||
         historicalScope(status.grant)?.raceMatching ||
+        historicalScope(status.grant)?.raceHistory?.managePastRaces ||
         historicalScope(status.grant)?.raceHistory?.raceResults?.propose
       )
         console.log(
@@ -386,6 +391,7 @@ function printHelp() {
       `${command} race-intervals --file <intervals.json> [--out <file>] (raceIntervalsQuery, up to 4 sections in seconds or meters, use intervalAccess.stamp from race-recording)`,
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
+      `${command} past-races --file <rows.json> [--out <file>] (pastRaceQuery, up to 25 rows, read only. Use each new row contextDigest for one reviewed pastRace.create proposal.)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       '  Check garminGps.action and importRoutes. Use tryGarmin only for explicitly requested unknown GPS. Downloads require owner Apply.',
@@ -505,6 +511,7 @@ export async function runAgentCli(args: string[]) {
       'file-library',
       'file-download',
       'race-history',
+      'past-races',
       'race-overview',
       'race-recording',
       'race-intervals',
@@ -601,6 +608,8 @@ export async function runAgentCli(args: string[]) {
   }
   if (action === 'race-splits' && !values.file)
     throw new Error(`Use ${command} race-splits --file <splits.json>.`);
+  if (action === 'past-races' && !values.file)
+    throw new Error(`Use ${command} past-races --file <rows.json>.`);
   if (action === 'race-intervals' && !values.file)
     throw new Error(`Use ${command} race-intervals --file <intervals.json>.`);
   if (action === 'propose' && !values.file)
@@ -608,7 +617,8 @@ export async function runAgentCli(args: string[]) {
   const payload =
     action === 'race-overview' || action === 'race-recording'
       ? { raceId: z.uuid().parse(positionals[1]) }
-      : action === 'race-history' ||
+      : action === 'past-races' ||
+          action === 'race-history' ||
           action === 'race-intervals' ||
           action === 'race-splits' ||
           action === 'file-library'

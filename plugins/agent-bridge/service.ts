@@ -44,6 +44,7 @@ import {
   type PlanningScope,
   raceLinkContextSchema,
   raceResultContextSchema,
+  pastRaceContextSchema,
   proposalSubmissionSchema,
   rejectProposalsSchema,
   grantScopeSchema,
@@ -87,6 +88,8 @@ import {
   readRaceCoursesInDateOrder,
   checkRaceLinks,
   checkRaceResult,
+  checkPastRace,
+  queryPastRaces,
   readRaceMatches,
   queryRaceHistory,
   queryRaceOverview,
@@ -241,6 +244,11 @@ export function raceRecordingForToken(token: string, body: unknown) {
 export function raceOverviewForToken(token: string, body: unknown) {
   return scopedRaceRead(token, (tx, access) => queryRaceOverview(tx, body, access));
 }
+export function pastRacesForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access, grantId) =>
+    queryPastRaces(tx, body, { access, grantId }),
+  );
+}
 export function raceHistoryForToken(token: string, body: unknown) {
   return scopedRaceRead(token, (tx, access, id) => {
     const scope = historicalScope(access);
@@ -392,9 +400,8 @@ async function simulateProposal(
   input: Submission,
   uploads: UploadInspection['inspected'],
 ) {
-  const { trainingCommands, raceEffortCommands, links, results } = splitRaceEffortCommands(
-    input.commands,
-  );
+  const { trainingCommands, raceEffortCommands, links, results, pastRaces } =
+    splitRaceEffortCommands(input.commands);
   if (input.splitEvidence)
     assert(
       input.commands.length === 1 &&
@@ -407,6 +414,35 @@ async function simulateProposal(
       'Use split evidence with a single race pacing change.',
       400,
     );
+  if (pastRaces.length) {
+    assert(
+      input.commands.length === 1 &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds &&
+        !input.coachingDecision &&
+        !input.requirements,
+      'mixed_past_races',
+      'Submit a single past race without other changes.',
+      400,
+    );
+    const result = await checkPastRace(tx, pastRaces[0]!.values, input.contextDigest, {
+      access,
+      grantId,
+    });
+    const raceContext = pastRaceContextSchema.parse({
+      kind: 'pastRace',
+      scope: historicalScope(access)?.raceHistory,
+      digest: input.contextDigest,
+    });
+    return {
+      result,
+      raceContext,
+      commands: pastRaces,
+      raceScenarioOutcomes: [],
+      raceEffortOutcomes: [],
+    };
+  }
   if (results.length) {
     assert(
       input.commands.length === 1 &&
@@ -638,7 +674,7 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
-  const { links, results } = splitRaceEffortCommands(input.commands);
+  const { links, results, pastRaces } = splitRaceEffortCommands(input.commands);
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
@@ -648,6 +684,7 @@ async function withProposal<T>(
       scope = planningScope(access);
     assert(
       scope ||
+        (pastRaces.length && historicalScope(access)?.raceHistory?.managePastRaces) ||
         (links.length && historicalScope(access)?.raceMatching?.propose) ||
         (results.length && historicalScope(access)?.raceHistory?.raceResults?.propose),
       'forbidden',
@@ -678,8 +715,12 @@ export async function preflightProposal(
   return withProposal(token, body, uploads, async (tx, grant, _scope, input, simulate) => {
     await revisionFor(tx, grant.id, input);
     const { raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
+    const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...(past && {
+        pastRace: { before: null, after: { kind: 'race', ...past.values }, createsOnlyEvent: true },
+      }),
       readyForZwift: input.requirements?.zwiftWorkoutIds ?? [],
       ...(raceScenarioOutcomes.length > 0 ? { raceScenarioOutcomes } : {}),
       ...(raceEffortOutcomes.length > 0 ? { raceEffortOutcomes } : {}),
@@ -728,7 +769,13 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
-          affected: result.changes.map((c) => ({ entity: c.entity, id: c.id })),
+          ...(commands[0]?.action === 'pastRace.create'
+            ? {
+                draftRef: commands[0].values.draftRef,
+                ownerPath: '/agent?proposal=' + id,
+                affected: [{ entity: 'event' }],
+              }
+            : { affected: result.changes.map((c) => ({ entity: c.entity, id: c.id })) }),
         };
       },
     ),
@@ -794,9 +841,18 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         'Confirm the deletion of each injury in the proposal.',
         400,
       );
-      const { raceEffortCommands, links, results } = splitRaceEffortCommands(
+      const { raceEffortCommands, links, results, pastRaces } = splitRaceEffortCommands(
         storedProposalCommands(proposal),
       );
+      if (pastRaces.length)
+        assert(
+          input.confirmedPastRace &&
+            input.reviewedContextDigest &&
+            review.currentContextDigest === input.reviewedContextDigest,
+          'confirmation_required',
+          'Review and confirm this new past race first.',
+          409,
+        );
       if (results.length) {
         assert(
           input.confirmedRaceResult &&
@@ -855,7 +911,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        results.length > 0 ||
+        pastRaces.length > 0 ||
+          results.length > 0 ||
           links.some((c) => isRouteImport(c.route)) ||
           !!workoutFiles?.libraryRevisions,
       );

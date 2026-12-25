@@ -19,6 +19,9 @@ import {
   verifySplitEvidence,
   simulateRaceLinks,
   simulateRaceResult,
+  inspectPastRaces,
+  simulatePastRace,
+  assertNoCourseDependents,
   storeRecordedRoutes,
   checkRaceEfforts,
   readRaceCourseSummary,
@@ -130,6 +133,23 @@ export function queryRaceHistory(...args: Parameters<typeof readRaceHistory>) {
 export function readRaceMatches(...args: Parameters<typeof agentMatches>) {
   assertRaceAnalysisEnabled();
   return agentMatches(...args);
+}
+export function queryPastRaces(...args: Parameters<typeof inspectPastRaces>) {
+  assertRaceAnalysisEnabled();
+  return inspectPastRaces(...args);
+}
+export function checkPastRace(...args: Parameters<typeof simulatePastRace>) {
+  assertRaceAnalysisEnabled();
+  return simulatePastRace(...args);
+}
+export async function assertRaceUndoAvailable(tx: Transaction, id: string) {
+  assert(
+    isRaceAnalysisEnabled(),
+    'undo_conflict',
+    'Enable Race analysis to check course dependencies before undoing this race.',
+    409,
+  );
+  await assertNoCourseDependents(tx, id);
 }
 export function checkRaceResult(...args: Parameters<typeof simulateRaceResult>) {
   assertRaceAnalysisEnabled();

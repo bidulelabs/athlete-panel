@@ -89,6 +89,11 @@ function ConnectionRow({
               : history.raceHistory.raceResults
                 ? 'Result metrics shared'
                 : 'Result metrics off'}
+            {history.raceHistory.managePastRaces &&
+              ' · Manage past races · ' +
+                history.raceHistory.managePastRaces.from +
+                ' – ' +
+                history.raceHistory.managePastRaces.to}
             {history.raceHistory.raceResults?.propose && ' · Result proposals'}
             {history.raceHistory.raceLessons?.propose && ' · Lesson suggestions'}
             {history.raceHistory.raceAnalysis && ' · Recording analysis'}

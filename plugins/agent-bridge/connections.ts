@@ -131,7 +131,8 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
         !planningScope(scope)?.logOnly &&
         (!h.from || read.from >= h.from) &&
         read.to <= h.to &&
-        read.to <= today,
+        read.to <= today &&
+        (!read.managePastRaces || read.managePastRaces.to < today),
       'invalid_scope',
       'Choose dates within the shared past in a private Race analysis connection.',
       400,

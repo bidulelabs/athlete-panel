@@ -5,6 +5,13 @@ import {
   matchesSavedSchema,
 } from './race-matching';
 import { raceRecordingSchema, recordingTracesSchema } from './race-recording';
+import {
+  pastRaceQuerySchema,
+  pastRaceResponseSchema,
+  createPastRaceSchema,
+  savedPastRaceSchema,
+  sourceActivitySchema,
+} from './past-races';
 import { raceHistoryQuerySchema, raceHistoryResultSchema } from './race-history';
 import {
   proposalApplyInputSchema,
@@ -393,6 +400,12 @@ export const operationContracts = {
     },
   },
   'race-analysis': {
+    'past-races': { ...operation(pastRaceQuerySchema, pastRaceResponseSchema), readOnly: true },
+    'past-race-activity': {
+      ...operation(z.object({ id: z.uuid() }).strict(), sourceActivitySchema),
+      readOnly: true,
+    },
+    'create-past-race': operation(createPastRaceSchema, savedPastRaceSchema),
     'race-history': {
       ...operation(raceHistoryQuerySchema, raceHistoryResultSchema),
       readOnly: true,

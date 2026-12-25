@@ -96,6 +96,7 @@ export async function readRaceScenarioOutcomes(
 export { recordingGpx, decodeRecording, decodeStoredRoute } from '../parse';
 export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
 
+export { inspectPastRaces, simulatePastRace, assertNoCourseDependents } from '../past-races';
 export { simulateRaceResult } from '../agent-results';
 export {
   readRecordingCoverage,

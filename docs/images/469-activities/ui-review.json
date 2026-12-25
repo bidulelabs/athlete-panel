@@ -1,0 +1,14 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/activities",
+    "ready": "h1:visible:has-text(\"Activities\")"
+  },
+  "after": {
+    "path": "/activities",
+    "ready": "h1:visible:has-text(\"Activities\")"
+  }
+}

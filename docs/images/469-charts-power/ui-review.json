@@ -1,0 +1,28 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/463",
+  "before": {
+    "path": "/charts",
+    "ready": "#volume-and-climbing h2:visible:has-text(\"Volume and climbing\")"
+  },
+  "after": {
+    "path": "/charts",
+    "ready": "#volume-and-climbing h2:visible:has-text(\"Volume and climbing\")"
+  },
+  "interaction": {
+    "path": "/charts",
+    "click": [
+      ".chart-shortcuts button:text-is(\"Power\")",
+      "#power-curve .charts-power-pills button:text-is(\"20 min\")"
+    ],
+    "ready": "#power-curve .charts-power-basis .charts-power-badge:visible"
+  },
+  "empty": {
+    "path": "/charts?period=4",
+    "click": [".chart-shortcuts button:text-is(\"Power\")"],
+    "ready": "#power-curve h3:visible:has-text(\"No power curve for this period yet\")"
+  }
+}

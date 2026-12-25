@@ -1,0 +1,14 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/races",
+    "ready": "h1:visible:has-text(\"Autumn 10 km\")"
+  },
+  "after": {
+    "path": "/races",
+    "ready": "h1:visible:has-text(\"Autumn 10 km\")"
+  }
+}

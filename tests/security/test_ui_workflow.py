@@ -1,4 +1,6 @@
 """Exercise the actual Actions shell snippets against isolated Git and GitHub fixtures."""
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -7,6 +9,7 @@ import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / '.github/workflows'
 VERIFY = (WORKFLOWS / 'verify.yml').read_text()
@@ -109,15 +112,120 @@ class ScreenshotWorkflow(unittest.TestCase):
                         dict(latest, base=dict(PULL['base'], sha='d' * 40))]:
             self.execute(finish, changed, success=False, SNAPSHOT=snapshot, RESULT='success')
 
-    def test_metadata_runs_cannot_supply_a_required_code_check(self):
+    def test_metadata_runs_retain_three_static_gates_even_on_routing_failure(self):
         self.assertIn("github.event.action == 'edited' && github.run_id", VERIFY)
+        self.assertIn("metadata: ${{ steps.reuse.outputs.source != '' }}", VERIFY)
+        self.assertIn("if: github.run_attempt == '1' && (steps.rules.outputs.metadata", VERIFY)
         for job in ['verify', 'publication-security', 'container-installation']:
-            header = VERIFY.split('\n  ' + job + ':\n')[1].split('runs-on:')[0]
-            self.assertIn(f"needs.route.outputs.metadata == 'true' && 'metadata-only ({job})' || '{job}'", header)
-            self.assertIn('route', header.split('needs:')[1])
-            self.assertTrue('if: *full' in header or "if: always() && needs.route.outputs.metadata != 'true'" in header)
-        for job in ['check', 'local-setup-rehearsal', 'integration', 'e2e', 'container-build']:
+            text = VERIFY.split('\n  ' + job + ':\n')[1].split('run: exit 1')[0]
+            self.assertTrue(text.startswith('    if: always()\n    needs: ['))
+            self.assertIn('route]', text)
+            self.assertIn("needs.route.result != 'success' || (needs.route.outputs.metadata != 'true'", text)
+        for job in ['check', 'local-setup-rehearsal', 'integration', 'e2e', 'container-build', 'publication-scan']:
             self.assertIn(f'\n  {job}:\n    needs: route\n    if: ', VERIFY)
         self.assertIn("if: &full needs.route.outputs.metadata != 'true'", VERIFY)
         self.assertIn("branches: [main]\n    tags: ['v*']", VERIFY)
         self.assertIn('needs: [verify, publication-security, container-installation, container-build]', VERIFY)
+
+
+class ReuseFullVerification(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.event = Path(temp.name) / 'event.json'
+        self.event.write_text(json.dumps(dict(pull_request=PULL)))
+        self.output = Path(temp.name) / 'out'
+        self.current = PULL
+        self.run = dict(id=10, run_number=1, run_attempt=2, event='pull_request',
+                        head_sha=PULL['head']['sha'], pull_requests=[PULL], status='completed',
+                        conclusion='success', display_title='Route edit for PR 42')
+        self.runs = [self.run]
+        self.jobs = [
+            dict(name=name, run_id=10, run_attempt=2, head_sha=self.run['head_sha'],
+                 status='completed', conclusion='success')
+            for name in ['route', 'verify', 'publication-security', 'container-installation',
+                         'check', 'container-build', 'publication-scan']
+        ]
+        self.jobs[0]['steps'] = [dict(name='Full verification for PR 42 on stack/parent at ' + 'b' * 40,
+                                      conclusion='success')]
+
+    def api(self, args, timeout):
+        path = args[2].removeprefix('repos/owner/repo/')
+        if path == 'pulls/42':
+            value = self.current
+        elif path == f'actions/workflows/verify.yml/runs?event=pull_request&head_sha={self.run["head_sha"]}&per_page=100':
+            value = dict(total_count=len(self.runs), workflow_runs=self.runs)
+        elif path == 'actions/runs/10/attempts/2/jobs?per_page=100':
+            value = dict(total_count=len(self.jobs), jobs=self.jobs)
+        elif path == 'actions/runs/11/attempts/2/jobs?per_page=100':
+            jobs = [dict(job, run_id=11, conclusion='skipped' if i >= 4 else 'success')
+                    for i, job in enumerate(self.jobs)]
+            jobs[0]['steps'] = [dict(name='unresolved skipped expression', conclusion='skipped'),
+                                dict(name='Confirm prior full verification', conclusion='success')]
+            value = dict(total_count=len(jobs), jobs=jobs)
+        elif path == 'actions/runs/10':
+            value = self.run
+        else:
+            self.fail(f'Unexpected endpoint {path}')
+        return json.dumps(value).encode()
+
+    def confirm(self, sleep=None):
+        body = script(VERIFY, 'Confirm prior full verification').split("<<'PY'\n")[1].split('\nPY')[0]
+        self.output.write_text('')
+        with (patch.dict(os.environ, GITHUB_REPOSITORY='owner/repo', GITHUB_RUN_NUMBER='3',
+                         GITHUB_OUTPUT=str(self.output), GITHUB_EVENT_PATH=str(self.event)),
+              patch.object(subprocess, 'check_output', side_effect=self.api),
+              patch('time.sleep', side_effect=sleep),
+              redirect_stdout(StringIO())):
+            exec(compile(body, 'verify.yml', 'exec'), {})
+        return self.output.read_text().strip()
+
+    def test_waits_for_actual_latest_attempt_and_never_chains_an_edit(self):
+        receipt = dict(self.run, id=11, run_number=2)
+        self.runs.append(receipt)
+        self.jobs.extend([dict(name='e2e (matrix)', conclusion='skipped')] * 2)
+        self.run['status'] = 'in_progress'
+        delays = []
+
+        def complete(delay):
+            delays.append(delay)
+            self.run['status'] = 'completed'
+
+        self.assertEqual(self.confirm(complete), 'source=10')
+        self.assertEqual(delays, [10])
+        self.runs = [receipt]
+        self.assertEqual(self.confirm(), '')
+
+    def test_no_proven_revision_falls_back_to_full(self):
+        for pr in [[], [dict(PULL, number=43)], [dict(PULL, base=dict(PULL['base'], ref='main'))],
+                   [dict(PULL, base=dict(PULL['base'], sha='c' * 40))]]:
+            self.runs = [dict(self.run, pull_requests=pr)]
+            self.assertEqual(self.confirm(), '')
+        self.runs = [self.run]
+        self.jobs[0]['steps'][0]['name'] = 'Full verification at a different event-time base'
+        self.assertEqual(self.confirm(), '')
+
+    def test_failed_cancelled_skipped_and_stale_results_never_approve(self):
+        for outcome in ['failure', 'cancelled', 'timed_out', 'skipped']:
+            self.runs = [self.run, dict(self.run, id=11, run_number=2, conclusion=outcome)]
+            with self.assertRaises(SystemExit):
+                self.confirm()
+        self.runs = [self.run]
+        for job in self.jobs:
+            for field, value in [('conclusion', 'skipped'), ('status', 'in_progress'),
+                                 ('head_sha', 'd' * 40), ('run_attempt', 1)]:
+                with patch.dict(job, {field: value}), self.assertRaises(SystemExit):
+                    self.confirm()
+        self.current = dict(PULL, head=dict(sha='e' * 40))
+        with self.assertRaisesRegex(SystemExit, 'PR changed'):
+            self.confirm()
+
+    def test_duplicates_of_a_gate_are_ambiguous(self):
+        self.jobs.append(self.jobs[1])
+        with self.assertRaisesRegex(SystemExit, 'Ambiguous'):
+            self.confirm()
+
+    def test_wait_is_bounded(self):
+        self.run['status'] = 'in_progress'
+        with self.assertRaisesRegex(SystemExit, 'Timed out'):
+            self.confirm()

@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import os
@@ -112,6 +113,25 @@ class PublicationChecks(unittest.TestCase):
             (root / 'note.txt').unlink()
             deleted_ok = subprocess.run(['python3', str(SCANNER), '--working-tree'], cwd=root, text=True, capture_output=True)
             self.assertEqual(deleted_ok.returncode, 0)
+
+    def test_batch_reads_exact_binary_blobs_and_unusual_paths_in_both_snapshots(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            data = {'empty': b'', 'line\nname': b'\0binary\xff\n', 'tab\tname': b'no newline'}
+            for name, body in data.items():
+                (root / name).write_bytes(body)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid',
+                            'commit', '-qm', 'test', '--no-gpg-sign'], cwd=root, check=True)
+            (root / 'empty').write_text('unstaged')
+            report = root / '.runtime' / 'inventory.json'
+            for args in (['--ref', 'HEAD'], ['--staged']):
+                subprocess.run(['python3', SCANNER, *args, '--inventory', report],
+                               cwd=root, check=True, capture_output=True)
+                files = json.loads(report.read_text())['files']
+                self.assertEqual({row['path']: row['sha256'] for row in files},
+                                 {name: hashlib.sha256(body).hexdigest() for name, body in data.items()})
 
     def test_ref_scan_checks_commit_emails_and_withholds_values(self):
         for allowed in (

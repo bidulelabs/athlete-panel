@@ -16,6 +16,8 @@ Generate synthetic activity files in test code, as in the [GPX fixture builder](
 
 `python3 scripts/publication-check.py --staged` checks the exact staged files. After committing, `python3 scripts/publication-check.py --ref HEAD` checks committed files and reachable commit identities. Changing Git configuration affects future commits only. Coordinate any earlier findings with a maintainer before publishing.
 
+Run [`pnpm pr:preflight`](docs/development.md#local-pr-preflight) after staging and again after committing. A clean example took about 16 seconds with installed dependencies. Mixed snapshots and the full unit fallback take longer. Follow the printed remediation locally, review fixes and stage them yourself. The fast checks exclude unstaged work and cannot predict future commit identities. Keep the standard checks and CI gates below.
+
 ## Making a change
 
 1. Create a focused branch. Keep existing local data and private instance configuration out of the change.

@@ -7,7 +7,7 @@ import {
   start,
   end,
 } from '../../scripts/lib/ui-attachments';
-import { readPull, replaceReview, publishReview } from '../../scripts/lib/ui-publish';
+import { currentPull, readPull, replaceReview, publishReview } from '../../scripts/lib/ui-publish';
 import {
   devices,
   pairs,
@@ -33,6 +33,8 @@ const config: Review = {
 };
 const plans = [{ dir: 'docs/images/501-races', config }];
 const original = {
+  number: 42,
+  baseRefName: 'main',
   rendered: '',
   headRefOid: revisions.head,
   baseRefOid: revisions.base,
@@ -47,8 +49,9 @@ const original = {
 function response(pr: typeof original) {
   return JSON.stringify({
     state: 'open',
+    number: pr.number,
     head: { sha: pr.headRefOid },
-    base: { sha: pr.baseRefOid },
+    base: { sha: pr.baseRefOid, ref: pr.baseRefName },
     body: pr.body,
     body_html: pr.rendered,
   });
@@ -169,6 +172,7 @@ it('stops before writing on stale PR text, a different head or an old CLI', asyn
     { body: 'edited' },
     { headRefOid: revisions.base },
     { baseRefOid: revisions.head },
+    { baseRefName: 'new-target' },
   ]) {
     const run = vi
       .fn()
@@ -228,13 +232,35 @@ it('resolves CLI uploads by asset ID and ignores lookalike or unrelated image so
   const fetch = vi.fn().mockImplementation(async () => new Response('png'));
   vi.stubGlobal('fetch', fetch);
   for (const url of [
+    canonical,
     src,
     src.replace('.com/', '.com.example/'),
     src.replace(asset, 'abcdef'),
     src.replace('https:', 'http:'),
   ]) {
     const load = renderedImages('<img src="' + url + '" alt="example">');
-    await load(canonical);
-    expect(fetch.mock.lastCall?.[0]).toBe(url === src ? src : canonical);
+    if (url === src || url === canonical) {
+      await load(canonical);
+      expect(fetch.mock.lastCall?.[0]).toBe(url);
+    } else await expect(load(canonical)).rejects.toThrow('rendered PR');
   }
+});
+
+it('checks the live PR number, base name, base tip and head even before a no-UI result', () => {
+  const expected = { number: '42', ref: 'main', ...revisions };
+  expect(currentPull(response(original), expected).body).toBe(original.body);
+  for (const change of [
+    { number: 41 },
+    { baseRefName: 'stack-parent' },
+    { baseRefOid: '3'.repeat(40) },
+    { headRefOid: '4'.repeat(40) },
+  ])
+    expect(() => currentPull(response({ ...original, ...change }), expected)).toThrow('changed');
+  for (const json of [
+    '',
+    '{}',
+    response(original).replace('open', 'closed'),
+    response(original).replace('body_html', 'missing'),
+  ])
+    expect(() => currentPull(json, expected)).toThrow('Cannot read');
 });

@@ -3,22 +3,46 @@ import { z } from 'zod';
 import { blockRange, renderedImages, verifyAttachments, type Revisions } from './ui-attachments';
 import type { Plan } from './ui-evidence';
 
+const commit = z.string().regex(/^[0-9a-f]{40}$/);
 const prSchema = z.object({
+  number: z.number().int().positive(),
   state: z.literal('open'),
-  head: z.object({ sha: z.string() }),
-  base: z.object({ sha: z.string() }),
+  head: z.object({ sha: commit }),
+  base: z.object({ sha: commit, ref: z.string().min(1) }),
   body: z.string().nullable(),
   body_html: z.string().nullable(),
 });
 export function parsePull(json: string) {
   const pr = prSchema.parse(JSON.parse(json));
   return {
+    number: pr.number,
+    baseRefName: pr.base.ref,
     headRefOid: pr.head.sha,
     baseRefOid: pr.base.sha,
     body: pr.body ?? '',
     rendered: pr.body_html ?? '',
   };
 }
+export function currentPull(
+  json: string,
+  expected: { number: string | undefined; ref: string | undefined; base: string; head: string },
+) {
+  let current;
+  try {
+    current = parsePull(json);
+  } catch {
+    throw new Error('Cannot read the open PR and its rendered description. Retry verification.');
+  }
+  if (
+    String(current.number) !== expected.number ||
+    current.baseRefName !== expected.ref ||
+    current.baseRefOid !== expected.base ||
+    current.headRefOid !== expected.head
+  )
+    throw new Error('PR head or base changed. Check the latest verification run.');
+  return current;
+}
+
 type Pull = ReturnType<typeof parsePull>;
 export const github = (args: string[], input?: string) =>
   execFileSync('gh', args, {
@@ -64,6 +88,7 @@ export async function publishReview(
     original.headRefOid !== revisions.head ||
     latest.headRefOid !== original.headRefOid ||
     latest.baseRefOid !== original.baseRefOid ||
+    latest.baseRefName !== original.baseRefName ||
     latest.body !== original.body
   )
     throw new Error(
@@ -88,7 +113,11 @@ export async function publishReview(
     throw new Error('GitHub may have attached only some images. Inspect the PR before retrying.');
   }
   const published = readPull(number, run);
-  if (published.headRefOid !== revisions.head || published.baseRefOid !== latest.baseRefOid)
+  if (
+    published.headRefOid !== revisions.head ||
+    published.baseRefOid !== latest.baseRefOid ||
+    published.baseRefName !== latest.baseRefName
+  )
     throw new Error('PR changed during upload. Refresh the review.');
   return verifyAttachments(
     published.body,

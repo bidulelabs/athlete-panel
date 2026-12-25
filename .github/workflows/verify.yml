@@ -1,20 +1,76 @@
 name: Verify application
+run-name: ${{ github.event.action == 'edited' && format('Route edit for PR {0}', github.event.number) || github.event.pull_request.title || github.event.head_commit.message || github.ref_name }}
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.action == 'edited' && github.run_id || github.event.pull_request.number || github.run_id }}
+  # An edit must never cancel code checks. Even an ambiguous edit can be a
+  # retarget, so keep its run independent until the event has been classified.
   cancel-in-progress: true
 permissions:
   contents: read
 env:
   TRIVY_IMAGE: aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
 jobs:
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      independent: ${{ steps.rules.outputs.independent }}
+      metadata: ${{ steps.rules.outputs.metadata || steps.legacy.outputs.metadata }}
+    steps:
+      - name: Identify metadata edits and effective screenshot enforcement
+        if: github.event_name == 'pull_request'
+        id: rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=$(jq -r '.pull_request.base.ref // "" | @uri' "$GITHUB_EVENT_PATH")
+          independent=false
+          # Keep the original verify gate unless GitHub Actions must supply
+          # ui-evidence on this exact base. Missing access also falls back.
+          if [[ -n "$branch" ]] && gh api "repos/$GITHUB_REPOSITORY/rules/branches/$branch" > "$RUNNER_TEMP/rules.json" &&
+            jq -e 'any(.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]; .context == "ui-evidence" and .integration_id == 15368)' "$RUNNER_TEMP/rules.json" >/dev/null; then
+            echo "independent=true" >> "$GITHUB_OUTPUT"
+            independent=true
+          fi
+          if jq -e '.action == "edited" and (.pull_request.base.ref | type == "string" and length > 0) and
+            ([.pull_request.base.sha, .pull_request.head.sha] | all(.[]; test("^[a-f0-9]{40}$"))) and
+            (.changes | type == "object" and length > 0 and
+            (keys - ["title", "body"] | length == 0) and all(.[]; type == "object" and has("from")))' "$GITHUB_EVENT_PATH" >/dev/null; then
+            if [[ "$independent" == true ]]; then
+              echo "metadata=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "legacy=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.rules.outputs.legacy == 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Allow tooling-only edits before activation
+        if: steps.rules.outputs.legacy == 'true'
+        id: legacy
+        env:
+          UI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          UI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Only bypass legacy enforcement when the entire diff is outside
+          # application code and visual recipes. Renames check both paths.
+          if git diff --quiet --no-renames "$UI_BASE_SHA...$UI_HEAD_SHA" -- . \
+            ':(exclude).github/**' ':(exclude)scripts/**' ':(exclude)tests/**' ':(exclude)docs/*.md'; then
+            echo "metadata=true" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
+    needs: route
+    if: &full needs.route.outputs.metadata != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -22,7 +78,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Read current PR and rendered screenshot sources
-        if: github.event_name == 'pull_request'
+        if: &legacy github.event_name == 'pull_request' && needs.route.outputs.independent != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -31,11 +87,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && needs.route.outputs.independent != 'true' && '0' || '1' }}
       - uses: ./.github/actions/setup-workspace
       - name: Require visual review for UI changes
-        if: github.event_name == 'pull_request'
+        if: *legacy
         env:
+          UI_PR_NUMBER: ${{ github.event.number }}
           UI_PULL_PATH: ${{ runner.temp }}/ui-pull.json
           UI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           UI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -43,6 +100,8 @@ jobs:
       - run: pnpm check
 
   local-setup-rehearsal:
+    needs: route
+    if: *full
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -56,6 +115,8 @@ jobs:
         run: python3 scripts/rehearse-local.py --fresh
 
   integration:
+    needs: route
+    if: *full
     name: integration (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -99,6 +160,8 @@ jobs:
       - run: ${{ matrix.command }}
 
   e2e:
+    needs: route
+    if: *full
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -203,8 +266,9 @@ jobs:
             .runtime/printable-week-review
 
   verify:
-    if: always()
-    needs: [check, local-setup-rehearsal, integration, e2e]
+    name: ${{ needs.route.outputs.metadata == 'true' && 'metadata-only (verify)' || 'verify' }}
+    if: always() && needs.route.outputs.metadata != 'true'
+    needs: [check, local-setup-rehearsal, integration, e2e, route]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -213,6 +277,9 @@ jobs:
         run: exit 1
 
   publication-security:
+    name: ${{ needs.route.outputs.metadata == 'true' && 'metadata-only (publication-security)' || 'publication-security' }}
+    needs: route
+    if: *full
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -254,6 +321,8 @@ jobs:
               end' "$RUNNER_TEMP/direct-advisories.json"
           } >> "$GITHUB_STEP_SUMMARY"
   container-build:
+    needs: route
+    if: *full
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -330,8 +399,9 @@ jobs:
           path: .runtime/release-evidence/
           if-no-files-found: error
   container-installation:
-    if: always()
-    needs: [container-build, container-rehearsal]
+    name: ${{ needs.route.outputs.metadata == 'true' && 'metadata-only (container-installation)' || 'container-installation' }}
+    if: always() && needs.route.outputs.metadata != 'true'
+    needs: [container-build, container-rehearsal, route]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

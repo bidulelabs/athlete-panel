@@ -146,12 +146,19 @@ async function download(url: string): Promise<Buffer> {
 export function renderedImages(html: string) {
   const sources = new Map<string, string>();
   for (const [, src] of html.matchAll(/<img\b[^>]*?\ssrc="(https:\/\/[^"]+)"/g)) {
+    if (/^https:\/\/github\.com\/user-attachments\/assets\/[a-f0-9-]+$/.test(src))
+      sources.set(src, src);
     const match = src.match(
       /^https:\/\/private-user-images\.githubusercontent\.com\/\d+\/\d+-([a-f0-9-]+)\.png\?jwt=[A-Za-z0-9._-]+$/,
     );
     if (match) sources.set('https://github.com/user-attachments/assets/' + match[1], src);
   }
-  return (url: string) => download(sources.get(url) ?? url);
+  return async (url: string) => {
+    const src = sources.get(url);
+    if (!src)
+      throw new Error('Screenshot missing from the rendered PR. Check the published gallery.');
+    return download(src);
+  };
 }
 
 export function blockRange(body: string) {

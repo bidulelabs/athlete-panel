@@ -207,22 +207,26 @@ ol.decisions b{color:var(--text);font-weight:600}
 
   <h1>Weekly training stress (TSS)</h1>
   <p class="lede">Four proposals: a new Charts section in two data policies (A and B), the weekly number in the
-  Calendar week header (C), and the score on each activity (D), plus a reference on how TSS is computed. Synthetic data, Athlete Panel
+  Calendar week header (C), and the score on each activity (D), plus a reference on how TSS is computed. Athlete Panel
   tokens, light and dark. Nothing here is implemented.</p>
+  <p class="lede" style="margin-top:-6px"><b>Synthetic data only.</b> Every figure, title and date below comes from the
+  invented 12-week fixture at the foot of this file, or is derived from it in the page. Nothing here is a recorded
+  session, a stored score or an observation of any instance.</p>
 
   <div class="callout">
     <p><b>The constraint that decides the design.</b> TSS is a stored provider fact
     (<code>trainingStressScore</code> on an activity, from Garmin, iGPSPORT or the trainer), not something the
-    app computes today. In this instance, coverage splits exactly along sport:</p>
+    app computes today. In the fixture used here, coverage splits along sport — the shape to design for:</p>
     <table>
       <tr><th>Sport</th><th class="n">Sessions</th><th class="n">With a stored TSS</th></tr>
-      <tr><td>Cycling</td><td class="n">48</td><td class="n">48 (100%)</td></tr>
+      <tr><td>Cycling</td><td class="n">42</td><td class="n">42 (100%)</td></tr>
       <tr><td>Running</td><td class="n">16</td><td class="n">0</td></tr>
-      <tr><td>Hiking / winter sports</td><td class="n">5</td><td class="n">0</td></tr>
+      <tr><td>Hiking / winter sports</td><td class="n">6</td><td class="n">0</td></tr>
     </table>
-    <p>So a weekly sum of stored TSS alone is <b>a cycling chart</b>, and half your recent weeks would read
-    “no score”. A and B answer that differently: A adds an estimate from heart rate and keeps it visibly
-    separate; B stays strictly factual and shows the coverage instead.</p>
+    <p>So a weekly sum of stored TSS alone is <b>a cycling chart</b>: a third of the sessions carry no score,
+    every run among them, and one week in twelve carries none at all and would read “no score”. A and B answer
+    that differently: A adds an estimate from heart rate and keeps it visibly separate; B stays strictly factual
+    and shows the coverage instead.</p>
   </div>
 
   <!-- ============================================================= MOCKUP A -->
@@ -247,8 +251,8 @@ ol.decisions b{color:var(--text);font-weight:600}
     <p class="figure-title">Weekly training stress</p>
     <p class="answer">Last week <b>160 TSS</b>, against 450 the week before. This week so far <b>115</b>.</p>
     <p class="caption">Sum per week of the stress score stored with each session, plus an estimate from heart rate
-    for sessions without one. Over these 12 weeks: 302 TSS a week on average, 33% of it estimated.
-    One week had no session.</p>
+    for sessions without one. Over these 12 weeks: <span id="ca-mean">—</span> TSS a week on average,
+    <span id="ca-share">—</span> of it estimated. One week had no session.</p>
 
     <ul class="legend">
       <li><i style="background:var(--measured)"></i>Measured (provider)</li>
@@ -260,22 +264,22 @@ ol.decisions b{color:var(--text);font-weight:600}
 
     <div class="plot" id="plotA">
       <div class="readout" style="left:120px;top:8px">
-        <p class="when">30 Nov – 6 Dec 2026 · 5 sessions</p>
+        <p class="when" id="ra-when">30 Nov – 6 Dec 2026</p>
         <dl>
-          <dt><i style="background:var(--measured)"></i>Measured</dt><dd>190</dd>
-          <dt><i class="hatch" style="width:8px;height:8px;border-radius:2px;display:inline-block"></i>Estimated</dt><dd>80</dd>
-          <dt>Week total</dt><dd>270</dd>
-          <dt>4-week average</dt><dd>339</dd>
+          <dt><i style="background:var(--measured)"></i>Measured</dt><dd id="ra-m">—</dd>
+          <dt><i class="hatch" style="width:8px;height:8px;border-radius:2px;display:inline-block"></i>Estimated</dt><dd id="ra-e">—</dd>
+          <dt>Week total</dt><dd id="ra-t">—</dd>
+          <dt>4-week average</dt><dd id="ra-avg">—</dd>
         </dl>
       </div>
     </div>
 
     <div class="selected">
-      <div><span>Week</span><strong>30 Nov – 6 Dec</strong><em>5 sessions</em></div>
-      <div><span>Measured TSS</span><strong>190</strong><em>4 rides</em></div>
-      <div><span>Estimated TSS</span><strong>80</strong><em>1 run, from heart rate</em></div>
-      <div><span>Week total</span><strong>270</strong><em>−26% on the week before</em></div>
-      <div><span>4-week average</span><strong>339</strong><em>weeks 7–10</em></div>
+      <div><span>Week</span><strong>30 Nov – 6 Dec</strong><em id="sa-n">—</em></div>
+      <div><span>Measured TSS</span><strong id="sa-m">—</strong><em id="sa-mn">—</em></div>
+      <div><span>Estimated TSS</span><strong id="sa-e">—</strong><em id="sa-en">—</em></div>
+      <div><span>Week total</span><strong id="sa-t">—</strong><em id="sa-delta">—</em></div>
+      <div><span>4-week average</span><strong id="sa-avg">—</strong><em id="sa-range">—</em></div>
     </div>
 
     <details open>
@@ -319,8 +323,8 @@ ol.decisions b{color:var(--text);font-weight:600}
     <ul class="legend" style="font-size:11px"><li><i style="background:var(--measured)"></i>Measured</li><li><i class="hatch"></i>Estimated</li><li><i class="line"></i>4-week avg</li></ul>
     <div class="plot" id="plotPhone"></div>
     <div class="selected" style="grid-template-columns:1fr 1fr">
-      <div><span>Week total</span><strong>270</strong><em>30 Nov – 6 Dec</em></div>
-      <div><span>Of it estimated</span><strong>80</strong><em>1 run</em></div>
+      <div><span>Week total</span><strong id="pa-t">—</strong><em>30 Nov – 6 Dec</em></div>
+      <div><span>Of it estimated</span><strong id="pa-e">—</strong><em id="pa-en">—</em></div>
     </div>
   </div>
 
@@ -337,8 +341,8 @@ ol.decisions b{color:var(--text);font-weight:600}
     <p class="figure-title">Weekly training stress <span class="flag">measured only</span></p>
     <p class="answer">Last week <b>120 TSS</b> over 2 of 3 sessions. This week so far <b>85</b>, 2 of 3 sessions.</p>
     <p class="caption">The stress score each device stored, summed per week. Runs, hikes and ski sessions carry no
-    score and are not in the bars: over these 12 weeks, 42 of 64 sessions had one. One week had no session, and
-    one week had no session with a score.</p>
+    score and are not in the bars: over these 12 weeks, <span id="cb-cov">—</span> sessions had one. One week had no
+    session, and one week had no session with a score.</p>
     <ul class="legend">
       <li><i style="background:var(--measured)"></i>Measured TSS</li>
       <li><i class="line"></i>4-week average</li>
@@ -347,17 +351,20 @@ ol.decisions b{color:var(--text);font-weight:600}
     </ul>
     <div class="plot" id="plotB">
       <div class="readout" style="left:112px;top:6px">
-        <p class="when">23 – 29 Nov 2026 · 8 sessions</p>
+        <p class="when" id="rb-when">23 – 29 Nov 2026</p>
         <dl>
-          <dt><i style="background:var(--measured)"></i>Measured TSS</dt><dd>355</dd>
-          <dt>Sessions with a score</dt><dd>6 of 8</dd>
-          <dt>Without a score</dt><dd>2 runs</dd>
-          <dt>4-week average</dt><dd>296</dd>
+          <dt><i style="background:var(--measured)"></i>Measured TSS</dt><dd id="rb-m">—</dd>
+          <dt>Sessions with a score</dt><dd id="rb-cov">—</dd>
+          <dt>Without a score</dt><dd id="rb-nos">—</dd>
+          <dt>4-week average</dt><dd id="rb-avg">—</dd>
         </dl>
       </div>
     </div>
     <p class="caption" style="margin-top:10px">The small figures under each week label are the coverage row: the
-    share of that week's sessions that carried a score. It is the honest counterpart of the missing hatched part in Mockup A.</p>
+    share of that week's sessions that carried a score. It is the honest counterpart of the missing hatched part in Mockup A.
+    The 4-week average follows the same rule: a week whose sessions carried no score is <b>unknown</b>, not zero, so it
+    is left out of the window and the readout says how many of the four weeks were measured. Counting it as zero would
+    draw a drop the data does not show.</p>
     <details>
       <summary>View values</summary>
       <table>
@@ -378,7 +385,7 @@ ol.decisions b{color:var(--text);font-weight:600}
   <div class="panel">
     <div class="weekstrip">
       <span class="wk">30 Nov – 6 Dec 2026</span>
-      <span class="m">Target <b>7.8–9.8 h</b> · Planned <b>4 h</b> · Recorded <b>8.4 h</b></span>
+      <span class="m">Target <b>7.8–9.8 h</b> · Planned <b>4 h</b> · Recorded <b>6.3 h</b></span>
       <span class="m">31.4 km / 21.5 km</span>
       <span class="m">139.0 km / —</span>
       <span class="m">Run <b>1,000 m</b> · Ride <b>1,640 m</b></span>
@@ -406,7 +413,7 @@ ol.decisions b{color:var(--text);font-weight:600}
       </table>
       <p class="caption" style="margin:12px 0 0">Last 12 weeks
         <svg class="sparkline" id="spark" viewBox="0 0 92 22" aria-hidden="true"></svg>
-        <span style="color:var(--muted)"> · 302 a week on average</span>
+        <span style="color:var(--muted)"> · <span id="c1-mean">—</span> a week on average</span>
       </p>
     </div>
   </div>
@@ -420,7 +427,7 @@ ol.decisions b{color:var(--text);font-weight:600}
   <div class="panel">
     <div class="weekstrip">
       <span class="wk">30 Nov – 6 Dec 2026</span>
-      <span class="m">Recorded <b>8.4 h</b></span>
+      <span class="m">Recorded <b>6.3 h</b></span>
       <span class="tss">TSS <b>270</b> <em>· 190 measured + 80 est.</em></span>
     </div>
     <div class="weekgrid">
@@ -488,7 +495,7 @@ ol.decisions b{color:var(--text);font-weight:600}
   <p class="note">The weekly chart only makes sense if you can open the week and see which session produced the
   number. The score is already stored on rides, but today it is hard to reach: in <b>Activity details</b> it sits
   inside the collapsed <i>More details</i> block, in the workout inspector it is only rendered when the completion
-  came from Garmin (so your iGPSPORT and trainer rides never show it), and the <b>Activities</b> list and the
+  came from Garmin (so a linked iGPSPORT or trainer ride never shows it), and the <b>Activities</b> list and the
   Calendar cards do not show it at all. D promotes it on four surfaces, with its provenance always attached.</p>
 
   <h3>D1 — Activity details: out of “More details”, into the metric grid</h3>
@@ -503,8 +510,8 @@ ol.decisions b{color:var(--text);font-weight:600}
     </div>
   </div>
   <div class="panel" style="margin-top:14px">
-    <p class="eyebrow">Activities → Z2 avec le T · Trainer · Cycling</p>
-    <p class="figure-title">Z2 avec le T <span class="flag">Tue 15 Dec 2026</span></p>
+    <p class="eyebrow">Activities → Zone 2 on the trainer · Trainer · Cycling</p>
+    <p class="figure-title">Zone 2 on the trainer <span class="flag">Tue 15 Dec 2026</span></p>
     <div class="metricgrid">
       <div><span>Duration</span><strong>1h 00m</strong></div>
       <div><span>Average power</span><strong>177 W</strong></div>
@@ -548,10 +555,10 @@ ol.decisions b{color:var(--text);font-weight:600}
     <table>
       <thead><tr><th>Date</th><th>Activity</th><th>Sport</th><th class="n">Duration</th><th class="n">Distance</th><th class="n">TSS</th></tr></thead>
       <tbody>
-        <tr><td>Tue 15 Dec</td><td>Z2 avec le T</td><td>Cycling</td><td class="n">1h 00m</td><td class="n">—</td><td class="n">42</td></tr>
-        <tr><td>Wed 16 Dec</td><td>Threshold intervals</td><td>Cycling</td><td class="n">45m</td><td class="n">24.1 km</td><td class="n">48</td></tr>
-        <tr><td>Fri 18 Dec</td><td>River path run</td><td>Running</td><td class="n">1h 04m</td><td class="n">12.6 km</td><td class="n">80 <span class="est">est.</span></td></tr>
-        <tr><td>Sat 19 Dec</td><td>Trail strength &amp; stability</td><td>Gym &amp; fitness</td><td class="n">45m</td><td class="n">—</td><td class="n"><span class="est">—</span></td></tr>
+        <tr><td>Sun 13 Dec</td><td>Trail strength &amp; stability</td><td>Gym &amp; fitness</td><td class="n">45m</td><td class="n">—</td><td class="n"><span class="est">—</span></td></tr>
+        <tr><td>Tue 15 Dec</td><td>Zone 2 on the trainer</td><td>Cycling</td><td class="n">1h 00m</td><td class="n">—</td><td class="n">42</td></tr>
+        <tr><td>Wed 16 Dec</td><td>Threshold intervals</td><td>Cycling</td><td class="n">45m</td><td class="n">24.1 km</td><td class="n">78</td></tr>
+        <tr><td>Fri 18 Dec</td><td>River path run</td><td>Running</td><td class="n">1h 00m</td><td class="n">12.6 km</td><td class="n">40 <span class="est">est.</span></td></tr>
       </tbody>
     </table>
     <p class="caption" style="margin:14px 0 10px">And on the Calendar card, one line under the recorded facts —
@@ -559,7 +566,7 @@ ol.decisions b{color:var(--text);font-weight:600}
     (<b>C2</b> shows it in place, in the week grid, with the month and phone variants):</p>
     <div class="card">
       <span class="sport">Cycling</span>
-      <b>Z2 avec le T</b>
+      <b>Zone 2 on the trainer</b>
       <span class="line">Recorded 1h 0m · 177 W</span><br>
       <span class="tsschip"><b>42</b> TSS</span>
     </div>
@@ -587,7 +594,7 @@ ol.decisions b{color:var(--text);font-weight:600}
       <div class="stat"><span>Imported sessions</span><strong>64</strong><span class="hint">All 64 activities recorded</span></div>
       <div class="stat"><span>Recorded time</span><strong>56h 40m</strong><span class="hint">All 64 activities recorded</span></div>
       <div class="stat"><span>Recorded distance</span><strong>612.4 km</strong><span class="hint"><span style="color:var(--danger)">Partial</span> · 11 activities missing distance</span></div>
-      <div class="stat key"><span>Training stress</span><strong>3,620 <small>TSS</small></strong><span class="hint">302 a week · 42 of 64 sessions scored</span></div>
+      <div class="stat key"><span>Training stress</span><strong id="e1-total">—</strong><span class="hint" id="e1-hint">—</span></div>
     </div>
     <div class="weekbars">
       <div class="head"><b>By week</b><span>Click a week to filter the list below · partial weeks are outlined</span></div>
@@ -613,15 +620,15 @@ ol.decisions b{color:var(--text);font-weight:600}
       <tbody>
         <tr class="weekhead sel"><td colspan="6"><b>Week of 14 Dec</b> · 3 sessions
           <span class="right">2h 45m · <b>160 TSS</b> <span class="est">(40 est.)</span></span></td></tr>
-        <tr><td class="act"><strong>Z2 avec le T</strong><small>Cycling · Trainer</small></td><td>Tue 15 Dec</td><td class="n">1h 00m</td><td class="n"><span class="est">Not recorded</span></td><td class="n">42</td><td><span class="est">Linked</span></td></tr>
+        <tr><td class="act"><strong>Zone 2 on the trainer</strong><small>Cycling · Trainer</small></td><td>Tue 15 Dec</td><td class="n">1h 00m</td><td class="n"><span class="est">Not recorded</span></td><td class="n">42</td><td><span class="est">Linked</span></td></tr>
         <tr><td class="act"><strong>Threshold intervals</strong><small>Cycling · iGPSPORT</small></td><td>Wed 16 Dec</td><td class="n">45m</td><td class="n">24.1 km</td><td class="n">78</td><td><span class="est">Linked</span></td></tr>
         <tr><td class="act"><strong>River path run</strong><small>Running · Garmin</small></td><td>Fri 18 Dec</td><td class="n">1h 00m</td><td class="n">12.6 km</td><td class="n">40 <span class="est">est.</span></td><td><span class="est">Unlinked</span></td></tr>
-        <tr class="weekhead"><td colspan="6"><b>Week of 7 Dec</b> · 5 sessions
-          <span class="right">4h 10m · <b>450 TSS</b> <span class="est">(150 est.)</span></span></td></tr>
+        <tr class="weekhead"><td colspan="6"><b>Week of 7 Dec</b> · 8 sessions
+          <span class="right">8h 10m · <b>450 TSS</b> <span class="est">(150 est.)</span></span></td></tr>
         <tr><td class="act"><strong>Long endurance ride</strong><small>Cycling · iGPSPORT</small></td><td>Sat 12 Dec</td><td class="n">2h 10m</td><td class="n">63.5 km</td><td class="n">120</td><td><span class="est">Linked</span></td></tr>
         <tr><td class="act"><strong>Trail strength &amp; stability</strong><small>Gym &amp; fitness · Logged manually</small></td><td>Sun 13 Dec</td><td class="n">45m</td><td class="n"><span class="est">Not recorded</span></td><td class="n"><span class="est">—</span></td><td><span class="est">Linked</span></td></tr>
         <tr class="weekhead"><td colspan="6"><b>Week of 30 Nov</b> · 4 sessions · <span class="est">partial week, the range starts Wed 2 Dec</span>
-          <span class="right">3h 20m · <b>215 TSS</b></span></td></tr>
+          <span class="right">4h 44m · <b>208 TSS</b></span></td></tr>
       </tbody>
     </table>
     <p class="caption" style="margin-top:12px">A week where nothing carried a score reads <b>No stress score (4
@@ -631,19 +638,19 @@ ol.decisions b{color:var(--text);font-weight:600}
 
   <h2>How TSS is computed, for reference</h2>
   <p class="note">TSS® is TrainingPeaks' metric. The principle is always the same: take the intensity relative to
-  your threshold, square it, multiply by the duration in hours, scale so that <b>one hour at threshold = 100</b>.
+  threshold, square it, multiply by the duration in hours, scale so that <b>one hour at threshold = 100</b>.
   Only the measure of intensity changes with the sport and the sensor.</p>
   <table class="formulas">
     <thead><tr><th>Variant</th><th>Formula</th><th>Needs</th><th>Available here</th></tr></thead>
     <tbody>
       <tr><td>Power TSS<br><span class="est">cycling, the original</span></td>
-        <td><code>TSS = h × IF² × 100</code><br><span class="est">IF = NP / FTP · NP = (30-second rolling mean of P⁴)<sup>¼</sup></span></td>
+        <td><code>TSS = h × IF² × 100</code><br><span class="est">IF = NP / FTP · NP = (mean of P<sub>30</sub>⁴)<sup>¼</sup>, where P<sub>30</sub> is the 30-second rolling <i>average</i> power</span></td>
         <td>Power per second, FTP</td>
-        <td><b>Already stored</b> by the trainer and iGPSPORT, both with IF. Verified on your own rides: 1h at IF 0.65 → 42.</td></tr>
+        <td><b>Already stored</b> by the trainer and iGPSPORT, both with IF, so nothing has to be computed for rides. Worked example, from the formula alone: 1h at IF 0.65 → 1 × 0.65² × 100 = 42.</td></tr>
       <tr><td>hrTSS<br><span class="est">heart rate fallback</span></td>
         <td><code>TSS = h × (HR<sub>avg</sub> / HR<sub>threshold</sub>)² × 100</code><br><span class="est">or a TSS/hour factor per heart-rate zone, summed over time in zone</span></td>
         <td>Threshold heart rate (LTHR), or zones</td>
-        <td>Heart rate is on every run. The profile stores resting and maximum heart rate and zones, <b>not a threshold heart rate</b> — it would have to be added, or approximated from the zone 4 bound.</td></tr>
+        <td>Heart rate is imported with runs. The profile stores resting and maximum heart rate and zones, <b>not a threshold heart rate</b> — it would have to be added, or approximated from the zone 4 bound.</td></tr>
       <tr><td>rTSS<br><span class="est">running, the proper one</span></td>
         <td><code>TSS = h × (NGP / threshold pace)² × 100</code></td>
         <td>Threshold pace and grade-adjusted pace from the track</td>
@@ -657,18 +664,19 @@ ol.decisions b{color:var(--text);font-weight:600}
     </tbody>
   </table>
   <p class="note">Rough scale, for the captions: an easy hour ≈ 40–60, a solid interval session ≈ 70–100, a long
-  endurance ride ≈ 150–250, a full week ≈ 300–600. Your recent real weeks sit around 150–250.</p>
+  endurance ride ≈ 150–250, a full week ≈ 300–600. The invented weeks in this file span 115–480, which is the range the captions and axes are drawn for.</p>
 
   <!-- ============================================================= DECISIONS -->
   <h2>What you have to decide</h2>
   <ol class="decisions">
     <li><b>Estimate, or stay factual?</b> A gives one comparable weekly number across sports but computes a value
-    for sessions the device never scored; B never invents a number but leaves your running weeks empty. PRODUCT.md
+    for sessions the device never scored; B never invents a number but leaves the running weeks empty. PRODUCT.md
     says missing measurements stay unknown — which argues for B, or for A with the estimate always drawn and named
     apart, as shown.</li>
     <li><b>If A: which estimate?</b> hrTSS from heart rate (reuses the resting/max heart rate the Load chart
-    already needs) or power-based TSS from normalized power and FTP. Your records carry heart rate on nearly every
-    run but normalized power on almost no ride, so heart rate is the one with coverage.</li>
+    already needs) or power-based TSS from normalized power and FTP. Which of the two has usable coverage is a
+    question to settle against the instance before building: count the runs that carry heart rate and the rides that
+    carry a stored normalized power, and pick the input that is actually present.</li>
     <li><b>Where does it live?</b> A fifth Charts section, or a replacement for <b>Estimated training load</b>
     (TRIMP) — two load views side by side risk saying the same thing twice in different units.</li>
     <li><b>Planned TSS too?</b> Cycling workouts carry % FTP targets, so a planned weekly TSS is computable and
@@ -705,19 +713,45 @@ const weeks = [
   { label:'16 Nov', m:330, e:140, sm:6, se:2 },
   { label:'23 Nov', m:355, e:125, sm:6, se:2 },
   { label:'30 Nov', m:190, e:80,  sm:4, se:1 },
-  { label:'7 Dec',  m:300, e:150, sm:5, se:3, race:'Cross des Vignes' },
+  { label:'7 Dec',  m:300, e:150, sm:5, se:3, race:'Club cross race' },
   { label:'14 Dec', m:120, e:40,  sm:2, se:1 },
   { label:'21 Dec', m:85,  e:30,  sm:2, se:1, progress:true },
 ];
 const total = w => (w.m || 0) + (w.e || 0);
+const sessions = w => w.sm + w.se;
 const avg4 = i => i < 3 ? null : Math.round(weeks.slice(i - 3, i + 1).reduce((s, w) => s + total(w), 0) / 4);
-const avg4m = i => i < 3 ? null : Math.round(weeks.slice(i - 3, i + 1).reduce((s, w) => s + (w.m || 0), 0) / 4);
+
+// Measured-only rolling average. A week with no session at all really did produce 0 measured
+// stress, so it counts as 0; a week whose sessions carried no score is *unknown*, and is left
+// out of the window instead of being silently counted as zero, which would drag the line down
+// and read as a real drop. The window therefore reports how many of its 4 weeks were measured.
+const measured = w => w.none ? 0 : w.m;
+const avg4m = i => {
+  if (i < 3) return null;
+  const win = weeks.slice(i - 3, i + 1);
+  const known = win.filter(w => measured(w) != null);
+  if (!known.length) return null;
+  return {
+    value: Math.round(known.reduce((s, w) => s + measured(w), 0) / known.length),
+    known: known.length,
+    of: win.length,
+  };
+};
+const avg4mText = i => {
+  const a = avg4m(i);
+  if (!a) return '<span class="dim">\u2014</span>';
+  return a.known === a.of ? String(a.value)
+    : `${a.value} <span class="dim">(${a.known} of ${a.of} weeks measured)</span>`;
+};
 
 function chart(node, opt) {
   const W = opt.w, H = opt.h, L = 42, R = 10, T = 12, B = opt.coverage ? 46 : 30;
   const data = opt.weeks;
   const max = opt.max, step = opt.step;
   const ph = H - T - B, bw = (W - L - R) / data.length, bar = Math.min(38, bw * 0.52);
+  // `data` may be a slice of `weeks` (the phone chart shows the last 8). The rolling average is
+  // still taken over the full series, so `off` maps a position in `data` back to its week index.
+  const off = opt.offset || 0;
   const y = v => T + ph - (v / max) * ph;
   const cx = i => L + bw * i + bw / 2;
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly training stress">`;
@@ -755,7 +789,10 @@ function chart(node, opt) {
       }
     }
   });
-  const pts = data.map((w, i) => [cx(i), opt.mode === 'provenance' ? avg4(i) : avg4m(i)]).filter(p => p[1] != null);
+  const pts = data.map((w, i) => {
+    const a = opt.mode === 'provenance' ? avg4(i + off) : (avg4m(i + off) || {}).value;
+    return [cx(i), a == null ? null : a];
+  }).filter(p => p[1] != null);
   if (pts.length > 1 && opt.average)
     s += `<polyline fill="none" stroke="var(--avg)" stroke-width="1.6" stroke-dasharray="5 4"
       points="${pts.map(p => p[0] + ',' + y(p[1])).join(' ')}"/>`;
@@ -773,7 +810,7 @@ function chart(node, opt) {
 
 chart(document.getElementById('plotA'), { id:'a', w:920, h:270, weeks, max:500, step:100, mode:'provenance', average:true, raceLabel:true });
 chart(document.getElementById('plotB'), { id:'b', w:920, h:280, weeks, max:400, step:100, mode:'measured', average:true, coverage:true, noScoreLabel:true, raceLabel:true });
-chart(document.getElementById('plotPhone'), { id:'p', w:340, h:190, weeks:weeks.slice(-8), max:500, step:250, mode:'provenance', average:true });
+chart(document.getElementById('plotPhone'), { id:'p', w:340, h:190, weeks:weeks.slice(-8), offset:weeks.length - 8, max:500, step:250, mode:'provenance', average:true });
 
 const fmt = v => v == null ? '<span class="dim">—</span>' : v;
 document.getElementById('tableA').innerHTML = weeks.map((w, i) => {
@@ -782,8 +819,8 @@ document.getElementById('tableA').innerHTML = weeks.map((w, i) => {
   return `<tr><td>${w.label}</td><td class="n">${w.sm + w.se}</td><td class="n">${w.m == null ? '<span class="dim">Not measured</span>' : w.m}</td><td class="n">${w.e == null ? '<span class="dim">—</span>' : w.e}</td><td class="n">${t}</td><td class="n">${fmt(avg4(i))}</td></tr>`;
 }).join('');
 document.getElementById('tableB').innerHTML = weeks.map((w, i) => {
-  if (w.none) return `<tr><td>${w.label}</td><td class="n">0</td><td class="n">—</td><td class="n"><span class="dim">No sessions recorded</span></td><td class="n">${fmt(avg4m(i))}</td></tr>`;
-  return `<tr><td>${w.label}</td><td class="n">${w.sm + w.se}</td><td class="n">${w.sm} of ${w.sm + w.se}</td><td class="n">${w.m == null ? '<span class="dim">No stress score</span>' : w.m + (w.progress ? ' <span class="dim">(in progress)</span>' : '')}</td><td class="n">${fmt(avg4m(i))}</td></tr>`;
+  if (w.none) return `<tr><td>${w.label}</td><td class="n">0</td><td class="n">—</td><td class="n"><span class="dim">No sessions recorded</span></td><td class="n">${avg4mText(i)}</td></tr>`;
+  return `<tr><td>${w.label}</td><td class="n">${w.sm + w.se}</td><td class="n">${w.sm} of ${w.sm + w.se}</td><td class="n">${w.m == null ? '<span class="dim">No stress score</span>' : w.m + (w.progress ? ' <span class="dim">(in progress)</span>' : '')}</td><td class="n">${avg4mText(i)}</td></tr>`;
 }).join('');
 
 // E — compact week strip on the Activities page, following the chosen date range
@@ -817,6 +854,47 @@ document.getElementById('tableB').innerHTML = weeks.map((w, i) => {
     fill="${i === selected ? 'var(--accent-ink)' : 'var(--muted)'}">${w.label}</text>`);
   node.innerHTML = g + `</svg>`;
 })();
+// ---------------------------------------------------------------------------------------
+// Readouts and summary strips: every figure below is derived from `weeks` above, so the
+// prose, the tables and the bars cannot drift apart.
+// ---------------------------------------------------------------------------------------
+const SEL_A = 8; // 30 Nov – 6 Dec
+const SEL_B = 7; // 23 – 29 Nov
+const put = (id, v) => { const n = document.getElementById(id); if (n) n.innerHTML = v; };
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const delta = (a, b) => `${a >= b ? '+' : '\u2212'}${Math.abs(Math.round((a - b) / b * 100))}% on the week before`;
+
+{
+  const w = weeks[SEL_A], prev = weeks[SEL_A - 1];
+  put('ra-when', `30 Nov \u2013 6 Dec 2026 \u00b7 ${plural(sessions(w), 'session')}`);
+  put('ra-m', w.m); put('ra-e', w.e); put('ra-t', total(w)); put('ra-avg', avg4(SEL_A));
+  put('sa-n', plural(sessions(w), 'session'));
+  put('sa-m', w.m); put('sa-mn', plural(w.sm, 'ride'));
+  put('sa-e', w.e); put('sa-en', `${plural(w.se, 'run')}, from heart rate`);
+  put('sa-t', total(w)); put('sa-delta', delta(total(w), total(prev)));
+  put('sa-avg', avg4(SEL_A)); put('sa-range', `${weeks[SEL_A - 3].label} \u2013 6 Dec`);
+  put('pa-t', total(w)); put('pa-e', w.e); put('pa-en', plural(w.se, 'run'));
+
+  const sum = weeks.reduce((s, x) => s + total(x), 0);
+  const est = weeks.reduce((s, x) => s + (x.e || 0), 0);
+  put('ca-mean', Math.round(sum / weeks.length));
+  put('ca-share', `${Math.round(est / sum * 100)}%`);
+  put('c1-mean', Math.round(sum / weeks.length));
+  put('e1-total', `${sum.toLocaleString('en-GB')} <small>TSS</small>`);
+  const scored = weeks.reduce((s, x) => s + x.sm, 0);
+  const all = weeks.reduce((s, x) => s + sessions(x), 0);
+  put('e1-hint', `${Math.round(sum / weeks.length)} a week \u00b7 ${scored} of ${all} sessions scored`);
+  put('cb-cov', `${scored} of ${all}`);
+}
+{
+  const w = weeks[SEL_B];
+  put('rb-when', `23 \u2013 29 Nov 2026 \u00b7 ${plural(sessions(w), 'session')}`);
+  put('rb-m', w.m);
+  put('rb-cov', `${w.sm} of ${sessions(w)}`);
+  put('rb-nos', plural(w.se, 'run'));
+  put('rb-avg', avg4mText(SEL_B));
+}
+
 const sp = weeks.map(total), mx = Math.max(...sp);
 document.getElementById('spark').innerHTML = sp.map((v, i) =>
   `<rect x="${i * 7.6}" y="${22 - (v / mx) * 20}" width="5.4" height="${(v / mx) * 20}" rx="1"

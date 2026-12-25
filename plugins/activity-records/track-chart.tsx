@@ -586,7 +586,8 @@ function TrackDropoutNotes({ track, chosen }: { track: ActivityTrack; chosen: Tr
       {paused > 0 && (
         <li>
           {track.pauses.length === 1 ? 'One stop' : `${track.pauses.length} stops`} ·{' '}
-          {spanLabel(paused)} the recording did not cover. Each is a break in every line.
+          {spanLabel(paused)} the recording was paused, which is the break in every line. No sensor
+          failed.
         </li>
       )}
     </ul>

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
-import { blockRange, renderedImages, verifyAttachments, type Revisions } from './ui-attachments';
+import { blockRange, verifyAttachments, type Revisions } from './ui-attachments';
 import type { Plan } from './ui-evidence';
 
 const commit = z.string().regex(/^[0-9a-f]{40}$/);
@@ -119,10 +119,5 @@ export async function publishReview(
     published.baseRefName !== latest.baseRefName
   )
     throw new Error('PR changed during upload. Refresh the review.');
-  return verifyAttachments(
-    published.body,
-    plans,
-    revisions,
-    load ?? renderedImages(published.rendered),
-  );
+  return verifyAttachments(published.body, plans, revisions, load ?? published.rendered);
 }

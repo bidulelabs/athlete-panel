@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { committedScreens, uiSource } from './lib/ui-impact';
 import { changesSince, reviewPlans } from './lib/ui-evidence';
-import { prepareAttachments, renderedImages, verifyAttachments } from './lib/ui-attachments';
+import { prepareAttachments, verifyAttachments } from './lib/ui-attachments';
 import { currentPull, publishReview, readPull } from './lib/ui-publish';
 
 const { values, positionals } = parseArgs({
@@ -66,7 +66,7 @@ async function review() {
   const plans = reviewPlans(changes, screens);
   if (!plans.length) return 'No UI changes detected.';
   if (current) {
-    return verifyAttachments(current.body, plans, revisions, renderedImages(current.rendered));
+    return verifyAttachments(current.body, plans, revisions, current.rendered);
   }
   const prepared = await prepareAttachments(
     plans,

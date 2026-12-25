@@ -140,24 +140,72 @@ async function download(url: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-// GitHub strips the managed Markdown comments. Only consider the tables
-// under the rendered heading, including the gallery's own folded views.
-function galleryImages(html: string) {
-  const title = /<h2\b[^>]*>\s*Visual review\s*<\/h2>/i.exec(html);
-  if (!title) return [];
+// Derive the expected tables from the same generated Markdown as the
+// receipt. The number of primary views varies by device and workflow.
+function galleryLayout(markdown: string) {
+  const layout: string[] = [];
+  let table = false;
+  for (const line of [...markdown.split('\n'), '']) {
+    if (line.startsWith('| ---')) continue;
+    if (line.startsWith('| ')) {
+      if (!table) layout.push('table');
+      layout.push('tr');
+      for (const cell of line.slice(2, -2).split(' | ')) {
+        if (cell.startsWith('![')) layout.push('td:', 'img');
+        else layout.push((table ? 'td:' : 'th:') + cell);
+      }
+      layout.push('/tr');
+      table = true;
+      continue;
+    }
+    if (table) layout.push('/table');
+    table = false;
+    if (line.startsWith('### ')) layout.push('h3:' + line.slice(4));
+    if (line === '<details>') layout.push('details');
+    if (line === '</details>') layout.push('/details');
+    if (line.startsWith('<summary>')) layout.push('summary:' + line.slice(9, -10));
+  }
+  return layout;
+}
+
+// GitHub strips the managed comments and adds wrappers around tables and
+// images. Compare the ordered structural tags, including every disclosure
+// boundary, so an unrelated or folded table cannot stand in for the preview.
+function galleryImages(html: string, markdown: string) {
+  const titles = [...html.matchAll(/<h2\b[^>]*>\s*Visual review\s*<\/h2>/gi)];
+  if (titles.length !== 1) return [];
+  const [title] = titles;
   const before = html.slice(0, title.index);
-  if ((before.match(/<details\b/gi)?.length ?? 0) > (before.match(/<\/details>/gi)?.length ?? 0))
-    return [];
+  let depth = 0;
+  for (const [, closing] of before.matchAll(/<(\/?)details(?=[\s>])/gi)) {
+    depth += closing ? -1 : 1;
+    if (depth < 0) return [];
+  }
+  if (depth) return [];
   const section = html.slice(title.index + title[0].length).split(/<h[12]\b/i, 1)[0];
-  return Array.from(section.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)).flatMap(
-    ([, table]) => table.match(/<img\b[^>]*>/gi) ?? [],
-  );
+  const layout: string[] = [];
+  const images: string[] = [];
+  for (const [, tag, key, text] of section.matchAll(
+    /(<(\/?(?:details|summary|table|tr|th|td|img|h3))(?=[\s>])[^>]*>)([^<]*)/gi,
+  )) {
+    const name = key.toLowerCase();
+    if (name === 'details' && /\sopen(?:[\s=>])/i.test(tag)) return [];
+    if (name === 'img') images.push(tag);
+    if (['summary', 'h3', 'th', 'td'].includes(name))
+      layout.push(name + ':' + text.trim().replaceAll('&amp;', '&').replaceAll('&#39;', "'"));
+    else if (['details', '/details', 'table', '/table', 'tr', '/tr', 'img'].includes(name))
+      layout.push(name);
+  }
+  const expected = galleryLayout(markdown);
+  return layout.length === expected.length && layout.every((token, i) => token === expected[i])
+    ? images
+    : [];
 }
 
 // GitHub can use temporary signed sources even for public CLI uploads.
 // Match their stable asset IDs and never log the signed URLs.
-export function renderedImages(html: string) {
-  const images = galleryImages(html);
+export function renderedImages(html: string, markdown: string) {
+  const images = galleryImages(html, markdown);
   return async (url: string, index: number, alt: string) => {
     const tag = images[index] ?? '';
     const src = tag.match(/\ssrc="(https:\/\/[^"]+)"/i)?.[1];
@@ -188,11 +236,26 @@ export function blockRange(body: string) {
   return [first, last + end.length] as const;
 }
 
+// A rendered copy elsewhere cannot rescue a managed section inside a
+// Markdown code block. A closing fence must use the same marker and length
+// or longer, and legitimate code samples before the gallery are allowed.
+function requireVisibleReview(body: string, startIndex: number) {
+  let open = '';
+  for (const [, fence, rest] of body.slice(0, startIndex).matchAll(/^ {0,3}(`{3,}|~{3,})(.*)$/gm)) {
+    if (!open) open = fence;
+    else if (fence.startsWith(open) && !rest.trim()) open = '';
+  }
+  if (open || body.match(/^## Visual review[ \t]*$/gim)?.length !== 1)
+    throw new Error(
+      'Expected one visible Visual review in the rendered PR. Remove duplicated or fenced galleries.',
+    );
+}
+
 export async function verifyAttachments(
   body: string,
   plans: Plan[],
   revisions: Revisions,
-  load: (url: string, index: number, alt: string) => Promise<Buffer> = download,
+  source: string | ((url: string) => Promise<Buffer>) = download,
 ) {
   const normalized = body.replaceAll('\r\n', '\n');
   const range = blockRange(normalized);
@@ -222,6 +285,8 @@ export async function verifyAttachments(
     throw new Error(
       'Incomplete or edited screenshot gallery. Republish the required GitHub attachments.',
     );
+  if (typeof source === 'string') requireVisibleReview(normalized, range[0]);
+  const load = typeof source === 'string' ? renderedImages(source, markdown) : source;
   const hashes: string[] = [];
   for (const [i, { url, alt }] of images.entries()) {
     const image = await load(url, i, alt);

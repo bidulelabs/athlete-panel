@@ -59,7 +59,7 @@ it('streams complete pages to a private atomic file and carries exact query/revi
     const value = JSON.parse(await readFile(out, 'utf8'));
     expect(value.records.map((r: { id: string }) => r.id)).toEqual(['first', 'second']);
     expect(value.nextCursor).toBeNull();
-    expect((await stat(out)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect((await stat(out)).mode & 0o777).toBe(0o600);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -158,7 +158,7 @@ it('automatically discovers, saves a private review and uses it for later querie
       from: '2025-01-01',
       period: 'month',
     });
-    expect((await stat(session.path)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect((await stat(session.path)).mode & 0o777).toBe(0o600);
     await runHistoryCli(
       'summary',
       { restart: true, out: join(dir, 'new.json') },

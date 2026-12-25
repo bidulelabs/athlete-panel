@@ -4,7 +4,9 @@ import {
   libraryDownloadForToken,
   raceMatchesForToken,
   raceHistoryForToken,
+  pastRacesForToken,
   raceOverviewForToken,
+  raceProposalsForToken,
   raceRecordingForToken,
   raceIntervalsForToken,
   raceSplitsForToken,
@@ -86,7 +88,9 @@ async function dispatch(request: Request, operation: string) {
           'race-recording',
           'race-intervals',
           'race-splits',
+          'race-proposals',
           'race-history',
+          'past-races',
           'race-matches',
           'propose-check',
           'propose',
@@ -117,6 +121,10 @@ async function dispatch(request: Request, operation: string) {
       return json(await raceRecordingForToken(token, await readJson(request)));
     if (operation === 'race-overview' && request.method === 'POST')
       return json(await raceOverviewForToken(token, await readJson(request)));
+    if (operation === 'past-races' && request.method === 'POST')
+      return json(await pastRacesForToken(token, await readJson(request)));
+    if (operation === 'race-proposals' && request.method === 'POST')
+      return json(await raceProposalsForToken(token, await readJson(request)));
     if (operation === 'race-history' && request.method === 'POST')
       return json(await raceHistoryForToken(token, await readJson(request)));
     if (history)

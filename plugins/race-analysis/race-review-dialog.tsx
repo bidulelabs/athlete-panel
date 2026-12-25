@@ -15,11 +15,16 @@ import {
 import {
   raceReviewLessonLimit,
   resultFields,
+  publishedFields,
+  safeResultsUrl,
+  type ResultDesignation,
+  resultKeys,
   type Activity,
   type CommandInput,
   type RaceReview,
 } from '@athlete-panel/contracts';
-import { resultProblem } from '../training/public/shared';
+import { UseSource, ResultChanges, type ResultPreview } from './result-changes';
+import { resultProblem, attributedChanges, currentEvidence } from '../training/public/shared';
 import { unitMeters } from './history-filters';
 import { FinishFields, ReflectionFields, WatchSummary } from './result-fields';
 import { DialogActions } from './race-day-dialogs';
@@ -79,6 +84,8 @@ function ClockFields({
 }
 
 export function ResultDialog({
+  designation,
+  today,
   analysisRevision,
   review,
   activities,
@@ -90,6 +97,8 @@ export function ResultDialog({
   onClose,
 }: {
   analysisRevision: number;
+  designation?: ResultDesignation;
+  today: string;
   review: RaceReview;
   activities: readonly Activity[];
   units: string;
@@ -100,9 +109,14 @@ export function ResultDialog({
   onClose: () => void;
 }) {
   const action = useAction();
-  const [initial] = useState({ review, analysisRevision, creating });
+  const [initial] = useState({ review, analysisRevision, creating, designation });
+  const [preview, setPreview] = useState<ResultPreview | null>(null);
   const opened = initial.review;
   const [problem, setProblem] = useState<string | null>(null);
+  const invalidatePreview = () => {
+    setPreview(null);
+    setProblem(null);
+  };
   const [outcome, setOutcome] = useState(opened.outcome ?? '');
   const [station, setStation] = useState(opened.outcomeStationId ?? '');
   // Keep the finish clock mounted once offered. A change of outcome must not erase a draft.
@@ -156,6 +170,7 @@ export function ResultDialog({
         }}
         onChange={(event) => {
           setProblem(null);
+          if (!event.target.name?.startsWith('choice-')) setPreview(null);
           event.currentTarget
             .querySelectorAll('[aria-describedby="race-field-error"]')
             .forEach((el) => {
@@ -188,12 +203,85 @@ export function ResultDialog({
                 name === 'officialSeconds'
                   ? 'Enter a positive official time as H:MM:SS.'
                   : name === 'resultsUrl'
-                    ? 'Enter a complete HTTP or HTTPS results URL.'
+                    ? 'Use a public results URL without credentials or URL parameters.'
                     : 'Enter a valid measurement or placing.',
               );
           }
           if (outcome !== 'finished' && fields.get('finishedAtTime'))
             return invalid('finishedAtTime', 'Clear the finish clock before changing the outcome.');
+          const resultSource =
+            initial.designation && fields.has('published')
+              ? { ...initial.designation, checkedOn: String(fields.get('checkedOn')) }
+              : undefined;
+          if (resultSource && JSON.stringify(initial.designation) !== JSON.stringify(designation))
+            return setProblem(
+              'The selected source changed. Reopen this form and verify your runner.',
+            );
+          if (
+            resultSource &&
+            edited.resultsUrl &&
+            edited.resultsUrl !== opened.resultsUrl &&
+            edited.resultsUrl !== resultSource.url
+          )
+            return invalid('resultsUrl', 'Use the selected source link or keep the original link.');
+          if (
+            opened.resultsUrl &&
+            !safeResultsUrl(opened.resultsUrl) &&
+            !fields.has('removeHiddenLink') &&
+            !edited.resultsUrl
+          )
+            delete edited.resultsUrl;
+          const previous = creating ? opened : review;
+          const changes = Object.fromEntries(
+            resultKeys
+              .filter(
+                (k) =>
+                  fields.getAll('attribute').includes(k) ||
+                  (edited[k] ?? null) !== (opened[k] ?? null),
+              )
+              .map((k) => [k, edited[k]]),
+          );
+          const keys = attributedChanges(previous, changes, resultSource);
+          const reviewChanges =
+            keys.length > 0 &&
+            (resultSource ||
+              keys.some(
+                (k) =>
+                  Object.hasOwn(publishedFields, k) ||
+                  (previous[k] != null &&
+                    (k !== 'outcome' ||
+                      currentEvidence(previous).some(
+                        (e) => e.source !== 'owner' && e.values[k] !== undefined,
+                      ))),
+              ));
+          const draft = { source: resultSource, edited, keys };
+          if (reviewChanges && !preview) {
+            setPreview(draft);
+            return;
+          }
+          if (preview && previous.revision !== opened.revision)
+            return setProblem(
+              'The saved result changed. Reopen the form before choosing a source.',
+            );
+          // Programmatic edits may skip native change events. Never treat a missing
+          // choice or an altered value as consent to overwrite a saved field.
+          if (
+            preview &&
+            (JSON.stringify(preview) !== JSON.stringify(draft) ||
+              keys.some((k) => {
+                const choice = fields.get('choice-' + k);
+                return previous[k] != null && choice !== 'keep' && choice !== 'use';
+              }))
+          ) {
+            setPreview(null);
+            return setProblem('The draft changed. Review your changes again before confirming.');
+          }
+          const use = keys.filter((k) => fields.get('choice-' + k) !== 'keep');
+          for (const k of keys) if (!use.includes(k)) Object.assign(edited, { [k]: previous[k] });
+          if (keys.includes('outcome') && !use.includes('outcome')) {
+            edited.outcomeStationId = previous.outcomeStationId;
+            edited.finishedAt = previous.finishedAt;
+          }
           const error = resultProblem(edited);
           if (error) return invalid(error.field, error.message);
           const additions = (['repeat', 'change'] as const).flatMap((kind) => {
@@ -225,6 +313,7 @@ export function ResultDialog({
               );
             const values = {
               ...change.values,
+              ...(resultSource && Object.fromEntries(use.map((k) => [k, edited[k]]))),
               ...(additions.length && {
                 lessons: [...(creating ? [] : review.lessons), ...additions],
               }),
@@ -232,6 +321,7 @@ export function ResultDialog({
             if (creating) {
               await onSave({
                 action: 'raceReview.create',
+                resultSource: use.length ? resultSource : undefined,
                 values: {
                   id: opened.id,
                   eventId: opened.eventId,
@@ -246,6 +336,7 @@ export function ResultDialog({
             if (Object.keys(values).length === 0) return;
             await onSave({
               action: 'raceReview.update',
+              resultSource: use.length ? resultSource : undefined,
               id: review.id,
               expectedRevision: review.revision,
               values,
@@ -292,7 +383,21 @@ export function ResultDialog({
             </NativeSelect>
           </Field>
         )}
-        <FinishFields review={opened} outcome={outcome} units={units} busy={action.busy} />
+        {initial.designation && (
+          <UseSource
+            selection={initial.designation}
+            today={today}
+            review={opened}
+            busy={action.busy}
+          />
+        )}
+        <FinishFields
+          review={opened}
+          outcome={outcome}
+          units={units}
+          busy={action.busy}
+          onClear={invalidatePreview}
+        />
         {creating && planned && (
           <p className="race-hint">
             Saving this result keeps a copy of the current plan for comparison.
@@ -338,6 +443,7 @@ export function ResultDialog({
                     review.raceDate,
                     review.timezone,
                   );
+                  invalidatePreview();
                   setWatchTimes({
                     ...watchClock,
                     appliedCount: (watchTimes?.appliedCount ?? 0) + 1,
@@ -461,6 +567,7 @@ export function ResultDialog({
             )}
           </details>
         )}
+        {preview && <ResultChanges preview={preview} review={creating ? opened : review} />}
         {problem && (
           <p role="alert" id="race-field-error">
             {problem}
@@ -476,7 +583,9 @@ export function ResultDialog({
         <DialogActions
           action={action}
           onClose={onClose}
-          submitLabel={linkingActivity ? 'Link an activity' : 'Save result'}
+          submitLabel={
+            preview ? 'Confirm result' : linkingActivity ? 'Link an activity' : 'Save result'
+          }
         />
       </form>
     </Modal>

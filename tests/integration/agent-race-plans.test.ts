@@ -14,14 +14,17 @@ import {
   applyProposal,
   contextForToken,
   raceOverviewForToken,
+  raceProposalsForToken,
   createGrant,
   preflightProposal,
+  rejectProposal,
   proposalDetails,
   raceHistoryForToken,
   reviewProposal,
   submitProposal,
   undoChange,
 } from '../../plugins/agent-bridge/service';
+import { startConnection, approveConnection } from '../../plugins/agent-bridge/connections';
 import { summarizeProposal } from '../../plugins/agent-bridge/proposal-weeks';
 import { analysis, settings, upload } from '../../plugins/race-analysis/service';
 import { endsOf } from '../../plugins/race-analysis/section-layout';
@@ -728,6 +731,135 @@ const logRehearsal = async (eventId: string) => {
   ]);
 };
 
+it.each(['create', 'update'])(
+  'keeps new station and gear IDs out of race plan %s retry identity',
+  async (operation) => {
+    const command =
+      operation === 'create'
+        ? createRacePlan()
+        : {
+            action: 'racePlan.update',
+            id: await createOwnerRacePlan(raceId, 'Finish comfortably'),
+            expectedRevision: 1,
+            values: agentWrites(),
+          };
+    const commands = [
+      {
+        ...command,
+        values: {
+          ...command.values,
+          stations: [agentStation('Summit', 2300)],
+          gear: [{ name: 'Poles', where: 'On me', mandatory: true }],
+        },
+      },
+    ];
+    const { token } = await grantWithRace();
+    const other = await grantWithRace();
+    const first = await submit(token, commands);
+    const retry = {
+      contextDigest: (await contextForToken(token)).contextDigest,
+      commands,
+      summary: 'Prepare the race',
+      idempotencyKey: randomUUID(),
+    };
+    await expect(submit(other.token, commands)).rejects.toMatchObject({
+      code: 'race_proposal_pending',
+    });
+    for (const send of [preflightProposal, submitProposal])
+      await expect(send(token, { ...retry, replaces: [first.id] })).rejects.toMatchObject({
+        code: 'race_proposal_pending',
+      });
+    await rejectProposal({ id: first.id });
+    await expect(submit(token, commands)).rejects.toMatchObject({ code: 'race_proposal_rejected' });
+    await expect(
+      submitProposal(token, { ...retry, retryRejected: first.id }),
+    ).resolves.toMatchObject({ status: 'pending' });
+  },
+);
+
+it('treats a retained station or packed item and its replacement as different instructions', async () => {
+  const id = await createOwnerRacePlan(raceId, 'Finish comfortably');
+  const gear = { name: 'Poles', where: 'On me', mandatory: true };
+  const itemId = randomUUID(),
+    stationId = randomUUID();
+  await owner([
+    {
+      action: 'racePlan.update',
+      id,
+      expectedRevision: 1,
+      values: {
+        gear: [{ ...gear, id: itemId, packed: true }],
+        stations: [
+          { ...agentStation('Summit', 2300), id: stationId, verified: true, source: 'Race guide' },
+        ],
+      },
+    } as CommandInput,
+  ]);
+  const { token } = await grantWithRace();
+  const plan = (keepStation: boolean, keepItem: boolean) => ({
+    action: 'racePlan.update',
+    id,
+    expectedRevision: 2,
+    values: {
+      courseId,
+      stations: [agentStation('Summit', 2300, keepStation ? { id: stationId } : {})],
+      gear: [{ ...gear, where: 'In vest', ...(keepItem && { id: itemId }) }],
+    },
+  });
+  const retained = await submit(token, [plan(true, true)]);
+  await rejectProposal({ id: retained.id });
+  const gearChanged = await submit(token, [plan(true, false)]);
+  await rejectProposal({ id: gearChanged.id });
+  await expect(submit(token, [plan(false, true)])).resolves.toMatchObject({
+    id: expect.any(String),
+  });
+});
+
+it('reviews refreshed instructions against the authenticated demo grant only', async () => {
+  const visitor = async () => {
+    const owner = { actor: 'owner' as const, demoSessionHash: digest(randomUUID()) };
+    await connection()`insert into host.sessions(token_hash,expires_at) values (${owner.demoSessionHash},now()+interval '1 hour')`;
+    const request = await startConnection({ label: 'Demo runner' });
+    await approveConnection(
+      {
+        id: request.id,
+        code: request.code,
+        label: 'Demo runner',
+        version: 2,
+        history: null,
+        planning: { ...range, raceIds: [raceId], includeRehearsals: true },
+        expiresInHours: 1,
+      },
+      owner,
+    );
+    return { owner, token: request.token };
+  };
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+  try {
+    const first = await visitor(),
+      other = await visitor();
+    const commands = [createRacePlan()];
+    const original = await submit(first.token, commands);
+    await submit(other.token, commands);
+    await logRehearsal(raceId);
+    expect((await reviewProposal(original, first.owner)).applicability).toBe('review-required');
+    await expect(reviewProposal(original, other.owner)).rejects.toMatchObject({ status: 404 });
+    const revise = async (token: string) =>
+      submitProposal(token, {
+        commands,
+        contextDigest: (await contextForToken(token)).contextDigest,
+        summary: 'Refresh race plan',
+        replaces: [original.id],
+        idempotencyKey: randomUUID(),
+      });
+    await expect(revise(other.token)).rejects.toMatchObject({ code: 'invalid_predecessor' });
+    await expect(revise(first.token)).resolves.toMatchObject({ status: 'pending' });
+    await expect(raceProposalsForToken(first.token, {})).rejects.toMatchObject({ status: 403 });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('applies and undoes aid stations, targets and a food schedule from the agent', async () => {
   await setNutrition();
   const { token } = await grantWithRace();
@@ -1380,7 +1512,12 @@ it('puts a stored proposal back in review when a lesson changes, only for a gran
   const withFlag = await grantWithRace({ raceIds: [raceId], includeRaceLessons: true });
   const withoutFlag = await grantWithRace();
   const storedWithFlag = await submit(withFlag.token, [createRacePlan()]);
-  const storedWithoutFlag = await submit(withoutFlag.token, [createRacePlan()]);
+  await expect(submit(withoutFlag.token, [createRacePlan()])).rejects.toMatchObject({
+    code: 'race_proposal_pending',
+  });
+  const alternative = createRacePlan();
+  alternative.values.briefing = 'Ease into the climb by feel.';
+  const storedWithoutFlag = await submit(withoutFlag.token, [alternative]);
   expect((await reviewProposal(storedWithFlag)).changedLessonRaces).toBeUndefined();
   expect((await reviewProposal(storedWithFlag)).applicability).toBe('ready');
   await editLessons(reviewId, [lessonOf('change', 'Leave earlier')]);
@@ -1509,7 +1646,12 @@ describe('race scenarios in the context', () => {
       { action: 'racePlan.update', id: racePlanId, expectedRevision: 2, values: agentWrites() },
     ];
     const storedWithFlag = await submit(withFlag.token, update);
-    const storedWithoutFlag = await submit(withoutFlag.token, update);
+    await expect(submit(withoutFlag.token, update)).rejects.toMatchObject({
+      code: 'race_proposal_pending',
+    });
+    const alternative = structuredClone(update);
+    alternative[0]!.values.briefing = 'Start steadily and reassess at the summit.';
+    const storedWithoutFlag = await submit(withoutFlag.token, alternative);
     expect((await reviewProposal(storedWithFlag)).applicability).toBe('ready');
     await owner([
       {
@@ -2413,4 +2555,26 @@ describe('a connection for several races', () => {
     await expect(submitted(null)).rejects.toMatchObject({ code: 'stale_context' });
     await expect(submitted(courseOfOtherRace)).resolves.toMatchObject({ status: 'pending' });
   });
+});
+
+it('allows status for selected planning races alone and rechecks scope and plugin availability', async () => {
+  const { token, grant } = await createGrant({
+    version: 2,
+    label: 'Private plan',
+    raceProposalStatus: true,
+    history: null,
+    planning: { ...range, includeNotes: false, raceIds: [raceId] },
+  });
+  const { id } = await submit(token, [createRacePlan()]);
+  expect((await raceProposalsForToken(token, { raceId })).items).toMatchObject([
+    { proposalId: id, targets: [{ kind: 'racePlan', raceId }], nextStep: 'review' },
+  ]);
+  expect((await raceOverviewForToken(token, { raceId })).proposalStatus).toMatchObject([
+    { proposalId: id },
+  ]);
+  raceAnalysis.enabled = false;
+  await expect(raceProposalsForToken(token, { raceId })).rejects.toMatchObject({ status: 403 });
+  raceAnalysis.enabled = true;
+  await connection()`update host.grants set scope=jsonb_set(scope,'{planning,raceIds}',jsonb_build_array(${otherRaceId}::text)) where id=${grant.id}`;
+  expect((await raceProposalsForToken(token, { proposalId: id })).items).toEqual([]);
 });

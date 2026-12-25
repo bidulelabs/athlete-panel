@@ -15,6 +15,7 @@ import { inspectConnection, approveConnection, denyConnection } from './connecti
 import { forgetExpiredReads } from './planning-reads';
 import {
   inboxPage,
+  pendingRaces,
   inactiveGrantsPage,
   pastProposalsPage,
   pendingProposalsPage,
@@ -36,6 +37,7 @@ export default {
     reject: rejectProposal,
     'reject-proposals': rejectProposals,
     'proposal-inbox': inboxPage,
+    'pending-races': pendingRaces,
     undo: undoChange,
     connection: inspectConnection,
     'approve-connection': approveConnection,

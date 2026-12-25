@@ -5,6 +5,14 @@ import {
   matchesSavedSchema,
 } from './race-matching';
 import { raceRecordingSchema, recordingTracesSchema } from './race-recording';
+import {
+  pastRaceQuerySchema,
+  pastRaceResponseSchema,
+  createPastRaceSchema,
+  savedPastRaceSchema,
+  sourceActivitySchema,
+} from './past-races';
+import { ownerPendingRaceSchema } from './race-proposals';
 import { raceHistoryQuerySchema, raceHistoryResultSchema } from './race-history';
 import {
   proposalApplyInputSchema,
@@ -87,6 +95,7 @@ import {
   grantSummarySchema,
   proposalSummarySchema,
   inboxQuerySchema,
+  pendingRaceQuerySchema,
   rejectProposalsSchema,
   proposalDetailsSchema,
   agentArchiveInputSchema,
@@ -365,6 +374,10 @@ export const operationContracts = {
     revoke: operation(id, ok),
     reject: operation(id, ok),
     'reject-proposals': operation(rejectProposalsSchema, ok),
+    'pending-races': {
+      ...operation(pendingRaceQuerySchema, z.array(ownerPendingRaceSchema)),
+      readOnly: true,
+    },
     'proposal-inbox': { ...operation(inboxQuerySchema, proposalListPage), readOnly: true },
     undo: operation(undo, mutationResponseSchema),
     review: { ...operation(proposalReviewRequestSchema, proposalReviewSchema), readOnly: true },
@@ -387,6 +400,12 @@ export const operationContracts = {
     },
   },
   'race-analysis': {
+    'past-races': { ...operation(pastRaceQuerySchema, pastRaceResponseSchema), readOnly: true },
+    'past-race-activity': {
+      ...operation(z.object({ id: z.uuid() }).strict(), sourceActivitySchema),
+      readOnly: true,
+    },
+    'create-past-race': operation(createPastRaceSchema, savedPastRaceSchema),
     'race-history': {
       ...operation(raceHistoryQuerySchema, raceHistoryResultSchema),
       readOnly: true,

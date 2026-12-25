@@ -1,0 +1,25 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/races?history=1&year=2024&search=River",
+    "ready": "article.rh-row:has-text(\"Riverside Half Marathon\") button:text-is(\"Review proposal\")"
+  },
+  "after": {
+    "path": "/races?history=1&year=2024&search=River",
+    "ready": "article.rh-row:has-text(\"Riverside Half Marathon\") .rh-waiting-action:has-text(\"Recording\") button"
+  },
+  "interaction": {
+    "path": "/races?history=1&year=2024&search=River",
+    "ready": "[role=dialog] button:has-text(\"Apply all 2 changes\")",
+    "click": [
+      "article.rh-row:has-text(\"Riverside Half Marathon\") .rh-waiting-action:has-text(\"Recording\") button"
+    ]
+  },
+  "empty": {
+    "path": "/races?history=1&year=2024&search=Peak",
+    "ready": "text=No races match these filters"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "before": {
+    "path": "/races?race=00000498-0049-4000-8000-000000000001&tab=review",
+    "ready": "[aria-label=\"Race result\"]"
+  },
+  "after": {
+    "path": "/races?race=00000498-0049-4000-8000-000000000001&tab=review",
+    "ready": "[aria-label=\"Race result\"]:has-text(\"39 of 410\")"
+  },
+  "mockup": "https://github.com/bidulelabs/athlete-panel/pull/508",
+  "interaction": {
+    "path": "/races?race=00000498-0049-4000-8000-000000000001&tab=review",
+    "ready": "[aria-label=\"Published result\"] li:has-text(\"Runner 415\")",
+    "click": [
+      "summary:text-is(\"Published details and sources\")"
+    ]
+  },
+  "empty": {
+    "path": "/races?race=00000498-0049-4000-8000-000000000003&tab=review",
+    "ready": "input[name=\"runnerRef\"]",
+    "click": [
+      "summary:text-is(\"Select a published result source\")"
+    ]
+  }
+}

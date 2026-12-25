@@ -21,6 +21,7 @@ export {
   idempotent,
 } from '../service';
 export * from '../historical-read';
+export { createPastRace } from '../past-races';
 export {
   calendarTrainingSelection,
   hasSavedWorkouts,
@@ -36,4 +37,5 @@ export {
   raceHistoryFacts,
   raceReviewOf,
   raceStartTime,
+  raceImportIdentities,
 } from '../race-events';

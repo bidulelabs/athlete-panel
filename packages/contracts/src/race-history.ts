@@ -1,3 +1,4 @@
+import { raceProposalHintSchema } from './race-proposals';
 import { resultSummarySchema } from './race-results';
 import { z } from 'zod';
 import { raceTypeSchema } from './race-type';
@@ -21,6 +22,7 @@ export const raceHistoryGrantSchema = z
     from: z.iso.date(),
     to: z.iso.date(),
     raceIds: z.union([z.literal('all'), ids]),
+    managePastRaces: z.object({ from: z.iso.date(), to: z.iso.date() }).strict().optional(),
     raceAnalysis: z
       .object({
         read: z.literal(true),
@@ -45,6 +47,7 @@ export const raceHistoryGrantSchema = z
       .object({
         read: z.literal(true),
         structured: z.literal(true).optional(),
+        published: z.literal(true).optional(),
         propose: z.literal(true).optional(),
       })
       .strict()
@@ -64,6 +67,10 @@ export const raceHistoryGrantSchema = z
     'Share recording intervals before sensor summaries.',
   )
   .refine(
+    (v) => !v.raceResults?.published || !!v.raceResults.structured,
+    'Share structured results before sharing published evidence.',
+  )
+  .refine(
     (v) => !v.raceResults?.propose || !!v.raceResults.structured,
     'Share structured results before allowing result proposals.',
   )
@@ -71,7 +78,16 @@ export const raceHistoryGrantSchema = z
     (v) => !v.raceLessons || !!v.raceResults?.propose,
     'Allow result proposals before lesson suggestions.',
   )
-  .refine((v) => v.from <= v.to, 'Choose an ordered race history period.');
+  .refine((v) => v.from <= v.to, 'Choose an ordered race history period.')
+  .refine(
+    (v) =>
+      !v.managePastRaces ||
+      (v.raceIds === 'all' &&
+        v.from <= v.managePastRaces.from &&
+        v.managePastRaces.from <= v.managePastRaces.to &&
+        v.managePastRaces.to <= v.to),
+    'Creation requires all races in the approved date range and a past period within it.',
+  );
 export const raceResultContextSchema = z
   .object({
     kind: z.literal('raceResult'),
@@ -81,6 +97,7 @@ export const raceResultContextSchema = z
   .strict();
 export type RaceHistoryGrant = z.infer<typeof raceHistoryGrantSchema>;
 
+export const historyMissing = z.enum(['result', 'activity', 'review', 'route', 'any']);
 const status = z.enum(['finished', 'dnf', 'dns', 'unknown']);
 const measurement = z.number().nonnegative().nullable();
 const source = z.enum(['official', 'owner', 'watch', 'manual']);
@@ -96,12 +113,15 @@ export const raceHistoryQuerySchema = z
     hideManual: z.boolean().optional(),
     hideResults: z.boolean().optional(),
     hideStructured: z.boolean().optional(),
+    hidePublished: z.boolean().optional(),
     search: z.string().trim().max(160).optional(),
     type: raceTypeSchema.optional(),
     status: status.optional(),
     minMeters: z.number().nonnegative().optional(),
     maxMeters: z.number().nonnegative().optional(),
-    missing: z.enum(['result', 'activity', 'review', 'route', 'any']).optional(),
+    missing: historyMissing.optional(),
+    // Preserve a previously selected missing filter when following a coverage link.
+    alsoMissing: z.array(historyMissing).max(5).optional(),
     bestOnly: z.boolean().optional(),
     sort: z.enum(['date', 'time', 'distance']).optional(),
     direction: z.enum(['asc', 'desc']).optional(),
@@ -117,6 +137,7 @@ export const raceHistoryQuerySchema = z
 export type RaceHistoryQuery = z.infer<typeof raceHistoryQuerySchema>;
 const race = z.object({ id: z.uuid(), date: z.iso.date(), title: z.string() }).strict();
 const row = race.extend({
+  proposalStatus: z.array(raceProposalHintSchema).optional(),
   type: raceTypeSchema,
   status,
   reviewed: z.boolean(),
@@ -130,6 +151,18 @@ const row = race.extend({
   timeSource: source.nullable(),
   distanceMeters: measurement,
   recordedDistanceMeters: measurement.optional(),
+  recording: z
+    .object({
+      source: z.enum(['watch', 'manual']),
+      durationSeconds: measurement,
+      distanceMeters: measurement,
+      ascentMeters: measurement,
+      paceSecondsPerKm: measurement,
+    })
+    .strict()
+    .optional(),
+  track: z.enum(['recorded', 'courseCopy', 'missing']).optional(),
+  missing: z.array(historyMissing).max(4).optional(),
   ascentMeters: measurement,
   paceSecondsPerKm: measurement,
   edition: raceEditionSchema.nullable(),
@@ -141,6 +174,17 @@ const row = race.extend({
 });
 export type RaceHistoryRow = z.infer<typeof row>;
 const total = z.object({ count: z.number().int().nonnegative(), value: measurement }).strict();
+const coverage = z
+  .object({ count: z.int().nonnegative(), eligible: z.int().nonnegative() })
+  .strict();
+const recordingTotals = z
+  .object({
+    recordings: z.int().nonnegative(),
+    durationSeconds: total,
+    distanceMeters: total,
+    ascentMeters: total,
+  })
+  .strict();
 const raceTotals = z
   .object({
     events: z.number(),
@@ -149,6 +193,21 @@ const raceTotals = z
     dnf: z.number(),
     dns: z.number(),
     unknown: z.number(),
+    recorded: recordingTotals
+      .optional()
+      .describe(
+        'Unique non-DNS watch recordings, regardless of displayed time. Null value means no measurement.',
+      ),
+    manual: recordingTotals.optional(),
+    reportedPartialMeters: total.optional(),
+    coverage: z
+      .object({
+        results: coverage,
+        activities: coverage.optional(),
+        tracks: coverage.optional(),
+      })
+      .strict()
+      .optional(),
     distanceMeters: total,
     ascentMeters: total,
     times: z.object({ official: total, owner: total, watch: total, manual: total }).strict(),
@@ -174,11 +233,27 @@ export const raceHistoryResultSchema = z
         raceHistory: z.literal(true),
         raceResults: z.boolean(),
         structured: z.boolean().optional(),
+        published: z.boolean().optional(),
         activities: z.boolean(),
         manual: z.boolean(),
       })
       .strict(),
     ownerPath: z.string().startsWith('/races?history=1'),
+    incomplete: z
+      .object({
+        count: z.int().nonnegative(),
+        preview: z.array(race.extend({ missing: z.array(historyMissing).max(3) })).max(5),
+      })
+      .strict()
+      .optional(),
+    missingPaths: z
+      .object({
+        result: z.string().startsWith('/races?history=1').optional(),
+        activity: z.string().startsWith('/races?history=1').optional(),
+        route: z.string().startsWith('/races?history=1').optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type RaceHistoryResult = z.infer<typeof raceHistoryResultSchema>;
@@ -195,8 +270,16 @@ export function raceHistoryFromSearch(search: string): RaceHistoryQuery {
   const raw: Record<string, unknown> = Object.fromEntries(params);
   for (const key of ['year', 'minMeters', 'maxMeters', 'limit', 'page'])
     if (params.has(key) && !(key === 'year' && raw.year === 'all')) raw[key] = Number(raw[key]);
+  if (params.has('alsoMissing'))
+    raw.alsoMissing = params.get('alsoMissing')!.split(',').filter(Boolean);
   if (params.has('raceIds')) raw.raceIds = params.get('raceIds')!.split(',').filter(Boolean);
-  for (const field of ['hideActivities', 'hideManual', 'hideResults', 'hideStructured'])
+  for (const field of [
+    'hideActivities',
+    'hideManual',
+    'hideResults',
+    'hideStructured',
+    'hidePublished',
+  ])
     if (params.has(field)) raw[field] = raw[field] === 'true';
   if (params.has('bestOnly')) raw.bestOnly = raw.bestOnly === 'true';
   return raceHistoryQuerySchema.parse(raw);

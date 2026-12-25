@@ -6,6 +6,10 @@ Use the canonical [plugin-development skill](.agents/skills/athlete-panel-plugin
 
 For UI work, read [product context](PRODUCT.md) and the [design system](DESIGN.md). Keep feature specifications authoritative for behavior; update the design record when shared visual conventions change. Verify the desktop planning and phone review/logging paths in both themes using synthetic data.
 
+### UI pull requests
+
+Use the [PR screenshots skill](.agents/skills/athlete-panel-pr-screenshots/SKILL.md) and [Visual review](docs/development.md#visual-review) for UI changes by people and agents. Get major feature mockups reviewed first. Commit the JSON recipes only. Verify relevant workflows on isolated builds, inspect the synthetic screenshots and publish the compact gallery as GitHub attachments when authorized to update the PR. Keep generated PNGs out of Git.
+
 ## Boundaries
 
 - Preserve the framework guides, templates, and retained visual references (`docs/design/mockups/workout-details/` and the live synthetic captures in `docs/assets/hero-*.png`; the obsolete pre-MVP AI mockups `01-03*.png` were retired).

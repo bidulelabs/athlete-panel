@@ -2,7 +2,7 @@ import type { Transaction } from '../../../packages/host/src/db';
 import { activeImportedActivitiesByField, importedActivitiesById } from '../imported-activities';
 
 export * from '../history';
-export { visibleRaceActivities } from '../imported-activities';
+export { visibleRaceActivities, activitiesOnRaceDates } from '../imported-activities';
 export {
   savePowerStream,
   removePowerRecordings,

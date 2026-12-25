@@ -1,0 +1,32 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/activities",
+    "click": [
+      "button[aria-label=\"View Rolling ridge trail run\"] >> nth=0"
+    ],
+    "ready": "[role=\"dialog\"] .form-divider >> nth=0"
+  },
+  "after": {
+    "path": "/activities",
+    "click": [
+      "button[aria-label=\"View Rolling ridge trail run\"] >> nth=0"
+    ],
+    "ready": "[role=\"dialog\"] a:has-text(\"Add past race\")"
+  },
+  "interaction": {
+    "path": "/activities",
+    "click": [
+      "button[aria-label=\"View Rolling ridge trail run\"] >> nth=0",
+      "[role=\"dialog\"] a:has-text(\"Add past race\")"
+    ],
+    "ready": "[role=\"dialog\"] .past-recording:has-text(\"Rolling ridge trail run\")"
+  },
+  "empty": {
+    "path": "/activities?q=Oceanview",
+    "ready": "text=No matching activities"
+  }
+}

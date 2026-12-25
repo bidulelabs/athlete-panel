@@ -6,6 +6,7 @@ import {
   type RaceEffortCommand,
   type RaceLinkCommand,
   type RaceResultCommand,
+  type PastRaceCommand,
 } from '../../packages/contracts/src';
 
 const routeActivityLimit = 200;
@@ -14,10 +15,13 @@ export const isRaceEffortCommand = (command: { action: string }): command is Rac
   command.action.startsWith('raceEffort.');
 
 export function splitRaceEffortCommands<TrainingCommand extends { action: string }>(
-  commands: readonly (TrainingCommand | RaceEffortCommand | RaceLinkCommand | RaceResultCommand)[],
+  commands: readonly (
+    TrainingCommand | RaceEffortCommand | RaceLinkCommand | RaceResultCommand | PastRaceCommand
+  )[],
 ) {
   return {
     raceEffortCommands: commands.filter(isRaceEffortCommand),
+    pastRaces: commands.filter((c): c is PastRaceCommand => c.action === 'pastRace.create'),
     results: commands.filter((c): c is RaceResultCommand => c.action === 'raceResult.patch'),
     links: commands.filter((c): c is RaceLinkCommand => c.action === 'raceLink.set'),
     trainingCommands: commands.filter(
@@ -25,10 +29,11 @@ export function splitRaceEffortCommands<TrainingCommand extends { action: string
         command,
       ): command is Exclude<
         TrainingCommand,
-        RaceEffortCommand | RaceLinkCommand | RaceResultCommand
+        RaceEffortCommand | RaceLinkCommand | RaceResultCommand | PastRaceCommand
       > =>
         !isRaceEffortCommand(command) &&
         command.action !== 'raceLink.set' &&
+        command.action !== 'pastRace.create' &&
         command.action !== 'raceResult.patch',
     ),
   };

@@ -2,12 +2,12 @@
   "id": "agent-bridge",
   "name": "Agent workspace",
   "description": "Review training changes from your external agent",
-  "version": "2.49.0",
+  "version": "2.54.0",
   "hostApi": "^1.9.0",
   "dependencies": {
-    "training": "^2.49.0",
+    "training": "^2.51.0",
     "athlete": "^1.3.0",
-    "activity-records": "^2.17.0"
+    "activity-records": "^2.20.0"
   },
   "required": false,
   "routes": [
@@ -25,7 +25,8 @@
     "migrations/004-race-ids.sql",
     "migrations/005-proposal-inbox.sql",
     "migrations/006-coaching-decisions.sql",
-    "migrations/007-proposal-files.sql"
+    "migrations/007-proposal-files.sql",
+    "migrations/008-race-proposals.sql"
   ],
   "services": [],
   "jobs": [],

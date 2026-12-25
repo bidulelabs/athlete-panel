@@ -106,6 +106,7 @@ const proposalFilesSchema = z
 export type ProposalFiles = z.infer<typeof proposalFilesSchema>;
 export const proposalSubmissionSchema = z
   .object({
+    retryRejected: z.uuid().optional(),
     coachingDecision: coachingDecisionSchema.optional(),
     commands: submissionCommandList,
     libraryRevisions: libraryRevisions.optional(),
@@ -168,6 +169,7 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     confirmedFileDeletes: cleanupIds.optional(),
     confirmedWorkoutFiles: z.literal(true).optional(),
     confirmedSplitEvidence: z.literal(true).optional(),
+    confirmedPastRace: z.literal(true).optional(),
     confirmedRaceResult: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
     reviewedContextDigest: z.string().length(64).optional(),
@@ -258,7 +260,12 @@ export const plannedLoadSchema = z.object({
   movedOutWorkouts: z.array(z.object({ workoutId: idSchema, date: dateSchema })),
 });
 export type PlannedLoad = z.infer<typeof plannedLoadSchema>;
+import { sourceActivitySchema } from './past-races';
 export const proposalReviewSchema = z.object({
+  pastRaceEvidence: z
+    .object({ reasons: z.array(z.string()), recordings: z.array(sourceActivitySchema).nullable() })
+    .strict()
+    .optional(),
   id: z.uuid(),
   expiresAt: z.iso.datetime(),
   applicability: z.enum([
@@ -290,6 +297,13 @@ export const proposalReviewSchema = z.object({
     )
     .optional(),
   resultWatchSeconds: z.number().nullable().optional(),
+  garminRetrievals: z
+    .array(
+      z
+        .object({ raceId: z.uuid(), action: z.enum(['cached', 'download', 'attempt', 'enrich']) })
+        .strict(),
+    )
+    .optional(),
   unmatchedRaces: z
     .array(z.object({ title: z.string(), date: dateSchema, reason: z.string() }))
     .optional(),

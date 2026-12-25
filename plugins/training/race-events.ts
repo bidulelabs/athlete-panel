@@ -95,6 +95,50 @@ export async function racePreparationInPeriod(
   };
 }
 
+/** Select and redact identities before matching. Only the owner can check private
+ * source fields and cross-period duplicates, including earlier imports. */
+export async function raceImportIdentities(
+  tx: Transaction,
+  dates: string[],
+  activityIds: string[],
+  scope:
+    | 'owner'
+    | {
+        from: string | null;
+        to: string;
+        raceIds: 'all' | string[];
+        editions: boolean;
+      },
+) {
+  const excluded = ['notes', 'resultDesignation'];
+  if (scope !== 'owner') {
+    excluded.push('pastRace');
+    if (!scope.editions) excluded.push('raceEdition');
+  }
+  const link = tx`case when l.id is not null then l.data->>'activityId' else r.data->'activity'->>'id' end`;
+  const associated = tx`(${link})=any(${activityIds}::text[])`;
+  const rows = await tx<{ data: unknown; activity: string | null }[]>`
+    select e.data - ${excluded}::text[] as data,
+      case when ${associated} then ${link} end as activity
+    from training.records e
+    left join training.records l on l.kind='raceLink' and not l.deleted and l.data->>'eventId'=e.id
+    left join training.records r on r.kind='raceReview' and not r.deleted and r.data->>'eventId'=e.id
+    where e.kind='event' and not e.deleted and e.data->>'kind'='race'
+      ${
+        scope !== 'owner'
+          ? tx`and e.data->>'date' <= ${scope.to}
+        ${scope.from ? tx`and e.data->>'date' >= ${scope.from}` : tx``}
+        ${scope.raceIds !== 'all' ? tx`and e.id=any(${scope.raceIds}::text[])` : tx``}`
+          : tx``
+      }
+      and (e.data->>'date'=any(${dates}::text[]) or ${associated}
+        ${scope === 'owner' ? tx`or e.data ? 'pastRace'` : tx``})`;
+  return rows.map(({ data, activity }) => ({
+    event: eventSchema.parse(data),
+    activity: activity ?? undefined,
+  }));
+}
+
 /** Read only eligible event IDs and their associated records for history. */
 export async function raceHistoryFacts(
   tx: Transaction,

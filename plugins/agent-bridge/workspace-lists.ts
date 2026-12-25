@@ -1,3 +1,4 @@
+import { activeRaceGrant, raceFilter, raceRows, raceTargets } from './race-proposal-rows';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { sampleFlag, visibleGrant } from './demo';
 import { unexpired, revisionFields, type RevisionColumns } from './revisions';
@@ -5,6 +6,7 @@ import type { Fragment, ISql } from 'postgres';
 import {
   agentArchiveInputSchema,
   inboxQuerySchema,
+  pendingRaceQuerySchema,
   type InboxQuery,
   agentArchivePageSize,
   grantScopeSchema,
@@ -228,6 +230,31 @@ export function inactiveGrantsPage(body: unknown, context?: OperationContext) {
     connection(),
     context?.demoSessionHash,
     agentArchiveInputSchema.parse(body).before,
+  );
+}
+
+// This is an owner inbox operation. Agent tokens cannot request proposal IDs here.
+// Return every affected action for the visible races, independent of inbox pages.
+export async function pendingRaces(body: unknown, context?: OperationContext) {
+  const { raceIds } = pendingRaceQuerySchema.parse(body);
+  const sql = connection();
+  const rows = await raceRows(
+    sql,
+    sql`p.status='pending' and ${unexpired(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
+     and ${activeRaceGrant(sql)} and ${raceFilter(sql, raceIds)}`,
+  );
+  const items = rows.flatMap((row) =>
+    raceTargets(row.changes, row.commands).flatMap(({ raceId, kind }) =>
+      raceId && raceIds.includes(raceId) && kind !== 'pastRace'
+        ? [{ raceId, kind, proposalId: row.id }]
+        : [],
+    ),
+  );
+  // Keep the existing primary action. The stable sort preserves newest first
+  // within each action type and leaves every other review independently usable.
+  const priority = { raceResult: 0, raceLessons: 1, raceLink: 2, racePlan: 3 };
+  return items.sort(
+    (a, b) => a.raceId.localeCompare(b.raceId) || priority[a.kind] - priority[b.kind],
   );
 }
 

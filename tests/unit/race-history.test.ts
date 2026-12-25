@@ -34,12 +34,13 @@ it.each([false, true])(
           ...dates,
           read: true,
           raceIds: 'all',
-          raceResults: { read: true, structured: true, propose: true },
+          raceResults: { read: true, structured: true, published: true, propose: true },
         },
       },
     });
     const description = describeAgentAccess(grant).join(' ');
     expect(description).toContain('Result proposals allowed');
+    expect(description).toContain('selected competitor references shared');
     expect(description).not.toMatch(
       /Only race recording proposals|Proposal submission is not permitted/,
     );
@@ -290,4 +291,177 @@ it('carries a cycling race through the history as cycling, not as a trail race',
   expect(raceHistoryPage(projected, { type: 'cycling' }, access).rows.map((r) => r.type)).toEqual([
     'cycling',
   ]);
+});
+
+it('counts all 140 watch minutes when 48 official minutes lead the rows and scopes each missing link', () => {
+  const facts = fixture();
+  const rights = { ...access, structured: true };
+  const reviews = facts.events.slice(0, 4).map((e, i) => ({
+    ...facts.reviews[0]!,
+    eventId: e.id,
+    raceDate: e.date,
+    id: randomUUID(),
+    outcome: i < 2 ? ('finished' as const) : null,
+    officialSeconds: i < 2 ? 60 * (19 + 10 * i) : null,
+    activity: {
+      ...facts.reviews[0]!.activity!,
+      id: randomUUID(),
+      startedAt: e.date + 'T08:00:00Z',
+      durationSeconds: 60 * (20 + 10 * i),
+    },
+  }));
+  const base = { ...facts, events: facts.events.slice(0, 4), reviews };
+  const all = projectRaces(base, [], rights);
+  for (const row of all) row.provider = 'garmin';
+  all[0]!.track = 'recorded';
+  all[0]!.hasRoute = true;
+  all[1]!.track = 'courseCopy';
+  all[1]!.hasRoute = true;
+  const page = raceHistoryPage(
+    all,
+    { search: 'Crête', sort: 'time', direction: 'asc', page: 2, limit: 2 },
+    rights,
+  );
+  expect(page.totals).toMatchObject({
+    events: 4,
+    starts: 2,
+    unknown: 2,
+    recorded: { recordings: 4, durationSeconds: { value: 8400, count: 4 } },
+    coverage: {
+      activities: { count: 4, eligible: 4 },
+      results: { count: 2, eligible: 4 },
+      tracks: { count: 1, eligible: 4 },
+    },
+    times: { official: { count: 2, value: 2880 }, watch: { count: 2, value: 5400 } },
+  });
+  expect(page.incomplete?.count).toBe(3);
+  expect(page.missingPaths?.activity).toBeUndefined();
+  const filter = raceHistoryFromSearch(
+    new URL(page.missingPaths!.route!, 'https://example.org').search,
+  );
+  expect(filter).toMatchObject({
+    missing: 'route',
+    search: 'Crête',
+    page: 1,
+    limit: 2,
+    sort: 'time',
+    direction: 'asc',
+  });
+  const missing = raceHistoryPage(all, filter, rights);
+  expect(missing.totals.events).toBe(3);
+  expect(missing.rows[0]).toMatchObject({
+    hasActivity: true,
+    track: 'courseCopy',
+    recording: { durationSeconds: 1800 },
+  });
+  const intersection = raceHistoryFromSearch(
+    new URL(missing.missingPaths!.result!, 'https://example.org').search,
+  );
+  expect(intersection).toMatchObject({ missing: 'result', alsoMissing: ['route'] });
+  expect(raceHistoryPage(all, intersection, rights).totals.events).toBe(2);
+  for (const r of reviews) r.officialSeconds = null;
+  expect(raceHistoryPage(projectRaces(base, [], rights), {}, rights).totals.recorded).toEqual(
+    page.totals.recorded,
+  );
+});
+
+it('separates zero, missing, duplicate snapshots, reported partials, standalone GPS and DNS', () => {
+  const f = fixture(),
+    rights = { ...access, structured: true };
+  const dnf = f.reviews[2]!;
+  dnf.activity!.distanceMeters = null;
+  dnf.activity!.durationSeconds = null;
+  dnf.partialDistanceMeters = 7900;
+  const event = f.events[4]!;
+  const all = projectRaces(
+    {
+      ...f,
+      links: [
+        {
+          id: randomUUID(),
+          eventId: event.id,
+          date: event.date,
+          title: event.title,
+          provider: null,
+          activityId: null,
+          activityRevision: null,
+          revision: 1,
+          recording: null,
+          route: { assetId: randomUUID(), source: 'manual' },
+        },
+      ],
+    },
+    [],
+    rights,
+  );
+  for (const row of all) if (row.hasActivity) row.provider = 'garmin';
+  const duplicate = { ...all[0]!, id: randomUUID() };
+  const t = raceHistoryPage([...all, duplicate], {}, rights).totals;
+  expect(t).toMatchObject({
+    starts: 4,
+    dnf: 1,
+    dns: 1,
+    coverage: {
+      results: { count: 5, eligible: 6 },
+      activities: { count: 4, eligible: 5 },
+      tracks: { count: 1, eligible: 5 },
+    },
+    recorded: {
+      recordings: 3,
+      durationSeconds: { value: 7020, count: 2 },
+      distanceMeters: { value: 20000, count: 2 },
+      ascentMeters: { value: 0, count: 2 },
+    },
+    reportedPartialMeters: { value: 7900, count: 1 },
+  });
+  expect(raceHistoryPage(all, { missing: 'activity' }, rights).rows.map((r) => r.id)).toEqual([
+    event.id,
+  ]);
+  expect(raceHistoryPage(all, { missing: 'route' }, rights).totals.events).toBe(3);
+  expect(raceHistoryPage(all, { minMeters: 1, status: 'dnf' }, rights).rows).toHaveLength(0);
+});
+
+it('previews off-page gaps and counts each measurement across both pages', () => {
+  const original = rows()[0]!;
+  const all = Array.from({ length: 25 }, (_, i) => ({
+    ...original,
+    id: randomUUID(),
+    activityId: randomUUID(),
+    title: 'Run ' + i,
+    status: i === 0 ? ('unknown' as const) : original.status,
+  }));
+  const a = raceHistoryPage(all, { page: 1 }, access),
+    b = raceHistoryPage(all, { page: 2 }, access);
+  expect(a.rows).toHaveLength(20);
+  expect(b.rows).toHaveLength(5);
+  expect(b.pages).toBe(2);
+  expect(a.totals).toEqual(b.totals);
+  expect(a.incomplete).toEqual(b.incomplete);
+  expect(b.totals.recorded?.durationSeconds).toEqual({ count: 25, value: 90000 });
+  expect(b.totals.coverage?.results).toEqual({ count: 24, eligible: 25 });
+  expect(b.incomplete?.preview).toHaveLength(5);
+});
+
+it('retains the association of a DNS, excludes its measurements and suppresses recording prompts', () => {
+  const f = fixture();
+  f.reviews[0]!.outcome = 'didNotStart';
+  const race = projectRaces(f, [], access)[0]!;
+  const page = raceHistoryPage([race], {}, access);
+  expect(page.rows[0]).toMatchObject({
+    hasActivity: true,
+    status: 'dns',
+    missing: [],
+    distanceMeters: null,
+    timeSeconds: null,
+  });
+  expect(page.totals.recorded).toMatchObject({
+    recordings: 0,
+    durationSeconds: { value: null, count: 0 },
+  });
+  expect(page.totals.coverage).toEqual({
+    results: { count: 1, eligible: 1 },
+    activities: { count: 0, eligible: 0 },
+    tracks: { count: 0, eligible: 0 },
+  });
+  expect(page.missingPaths).toEqual({});
 });

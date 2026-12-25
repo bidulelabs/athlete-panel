@@ -1,3 +1,4 @@
+import { PublishedDetails, signedDifference } from './published-details';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Flag, Timer } from 'lucide-react';
 import type {
@@ -6,11 +7,11 @@ import type {
   RaceOverviewData,
   RacePlan,
   TrainingEvent,
-  ProposalSummary,
 } from '@athlete-panel/contracts';
 import { Button, calendarAddressForDate, distance, useWorkspace } from '@athlete-panel/ui';
 import { elevation } from '@athlete-panel/ui/format';
 import { ImportedActivityDetails } from '../activity-records/public/client';
+import { usePendingRaces } from './history-pending';
 import { useRaceRecording } from './history-page';
 import { resultNames, clockText, unitMeters } from './history-filters';
 import { RecordingSummary } from './match-dialog';
@@ -28,43 +29,21 @@ type Props = {
   onMatch: () => void;
 };
 
-function RaceProposals({ raceId }: { raceId: string }) {
-  const { envelope, proposalFeed, request, navigate } = useWorkspace();
-  const enabled = envelope.plugins.some((p) => p.id === 'agent-bridge' && p.enabled);
-  const feed = proposalFeed ?? envelope;
-  const [pending, setPending] = useState<ProposalSummary[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const hasPending =
-    !!feed.pendingProposalsPage.remaining || feed.proposals.some((p) => p.status === 'pending');
-  useEffect(() => {
-    if (!enabled || !hasPending) {
-      setPending([]);
-      setFailed(false);
-      return;
-    }
-    let active = true;
-    request('agent-bridge', 'proposal-inbox', { section: 'pending', raceId }).then(
-      (page) => {
-        if (active) {
-          setPending(page.items);
-          setFailed(false);
-        }
-      },
-      () => {
-        if (active) setFailed(true);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [request, enabled, raceId, hasPending, feed, retry]);
-  if (!enabled || !hasPending) return null;
-  if (failed)
+function RaceProposals({
+  raceId,
+  lookup,
+}: {
+  raceId: string;
+  lookup: ReturnType<typeof usePendingRaces>;
+}) {
+  const { navigate } = useWorkspace();
+  const pending = lookup.items?.get(raceId) ?? [];
+  if (lookup.checking) return <p role="status">Checking for pending race proposals…</p>;
+  if (lookup.failed)
     return (
       <p role="alert">
         Could not load race proposals.{' '}
-        <Button variant="link" onClick={() => setRetry((n) => n + 1)}>
+        <Button variant="link" onClick={lookup.retry}>
           Retry proposals
         </Button>
       </p>
@@ -72,11 +51,21 @@ function RaceProposals({ raceId }: { raceId: string }) {
   if (!pending.length) return null;
   return (
     <section aria-label="Pending race proposals" className="overview-proposals">
-      {pending.map((p) => (
+      <strong>Awaiting approval</strong>
+      {pending.map((p, index) => (
         <div key={p.id}>
-          <span>{p.title || p.summary}</span>
+          <span id={'review-' + p.id}>
+            {p.labels.join(' + ')}
+            {!p.title &&
+              pending.some(
+                (other) => other.id !== p.id && other.labels.join() === p.labels.join(),
+              ) &&
+              ' · ' + (index + 1)}
+            {p.title && ' · ' + p.title}
+          </span>
           <Button
             variant="outline"
+            aria-describedby={'review-' + p.id}
             onClick={() => navigate('/agent?proposal=' + p.id + '&returnRace=' + raceId)}
           >
             Review proposal <ArrowRight size={14} />
@@ -143,7 +132,8 @@ function TimeComparison({
       {r.watchDifferenceSeconds != null && (
         <p>
           Watch duration · {clockText(a?.durationSeconds ?? null)} ·{' '}
-          {direction(r.watchDifferenceSeconds)} compared with official time
+          {direction(r.watchDifferenceSeconds)} compared with official time ·{' '}
+          {signedDifference(r.watchDifferenceSeconds)}
         </p>
       )}
       {r.forecastDifferenceSeconds != null && (
@@ -164,7 +154,8 @@ function TimeComparison({
 
 function Actuals({ view, units }: { view: RaceOverviewData; units: string }) {
   const { result: r, recording: a } = view;
-  if (!r || r.status === 'dns') return null;
+  if (!r) return null;
+  if (r.status === 'dns') return r.published ? <PublishedDetails summary={r.published} /> : null;
 
   return (
     <>
@@ -189,6 +180,7 @@ function Actuals({ view, units }: { view: RaceOverviewData; units: string }) {
         </dl>
       )}
       <TimeComparison result={r} recording={a} />
+      {r.published && <PublishedDetails summary={r.published} />}
     </>
   );
 }
@@ -260,6 +252,7 @@ function PreparationSummary({
 }
 
 function Readings({
+  waiting,
   view,
   history,
   units,
@@ -267,6 +260,7 @@ function Readings({
   onRecord,
   onOpen,
 }: Pick<Props, 'onMatch' | 'onRecord' | 'onOpen'> & {
+  waiting: { result: boolean; link: boolean };
   view: RaceOverviewData;
   history: RaceHistoryResult;
   units: string;
@@ -301,12 +295,17 @@ function Readings({
               ? resultNames[view.result!.status]
               : view.state === 'raceDay'
                 ? 'After your race'
-                : 'Awaiting result'}
+                : waiting.result
+                  ? 'No saved result'
+                  : 'Awaiting result'}
           </h2>
           {row?.provider === 'watch' && !dns && (
             <p className="race-hint">Saved watch measurements · original activity unavailable</p>
           )}
-          {!reviewed && (
+          {!reviewed && waiting.result && (
+            <p className="race-hint">Only a confirmed result counts toward your season totals.</p>
+          )}
+          {!reviewed && !waiting.result && (
             <p className="race-hint">
               {row?.hasActivity
                 ? 'Confirm the outcome separately from the recording.'
@@ -321,10 +320,12 @@ function Readings({
               <ArrowRight size={15} />
             </Button>
           ) : (
-            <Button onClick={onRecord}>
-              <Flag size={15} />
-              Record result
-            </Button>
+            !waiting.result && (
+              <Button onClick={onRecord}>
+                <Flag size={15} />
+                Record result
+              </Button>
+            )
           )}
           {!dns &&
             (row?.activityId && row.provider !== 'watch' ? (
@@ -332,9 +333,11 @@ function Readings({
                 View activity
               </Button>
             ) : (
-              <Button variant="outline" onClick={onMatch}>
-                Find activity
-              </Button>
+              !waiting.link && (
+                <Button variant="outline" onClick={onMatch}>
+                  Find activity
+                </Button>
+              )
             ))}
         </div>
       </div>
@@ -389,6 +392,12 @@ export function OverviewPanel({
   onMatch,
   onRecord,
 }: Props) {
+  const lookup = usePendingRaces(race.id);
+  const items = lookup.items?.get(race.id) ?? [];
+  const waiting = {
+    result: lookup.checking || items.some((p) => p.kinds.includes('raceResult')),
+    link: lookup.checking || items.some((p) => p.kinds.includes('raceLink')),
+  };
   const heading = useRef<HTMLElement>(null);
   const { history, failed, units, conflict, past, retryRead } = useOverviewHistory(race, today);
   useEffect(() => {
@@ -409,6 +418,7 @@ export function OverviewPanel({
   const ready = !past || !!history || conflict;
   return (
     <section className="race-overview" aria-label="Race overview" tabIndex={-1} ref={heading}>
+      <RaceProposals raceId={race.id} lookup={lookup} />
       {view.dateConflict ? (
         <div className="overview-lead" role="status">
           The race and its saved review have inconsistent dates. Check the race date before editing.
@@ -428,6 +438,7 @@ export function OverviewPanel({
           {view.preparation && <PreparationSummary view={view} units={units} onOpen={onOpen} />}
           {past && history && (
             <Readings
+              waiting={waiting}
               view={view}
               history={history}
               units={units}
@@ -438,7 +449,6 @@ export function OverviewPanel({
           )}
         </>
       )}
-      <RaceProposals raceId={race.id} />
       {ready && !view.dateConflict && view.type === 'trail' && (
         <CourseDetails view={view} available={!!(analysis.course || plan)}>
           {children}

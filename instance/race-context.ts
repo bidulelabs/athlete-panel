@@ -19,6 +19,10 @@ import {
   verifySplitEvidence,
   simulateRaceLinks,
   simulateRaceResult,
+  simulateRaceImport,
+  inspectPastRaces,
+  simulatePastRace,
+  assertNoCourseDependents,
   storeRecordedRoutes,
   checkRaceEfforts,
   readRaceCourseSummary,
@@ -131,6 +135,23 @@ export function readRaceMatches(...args: Parameters<typeof agentMatches>) {
   assertRaceAnalysisEnabled();
   return agentMatches(...args);
 }
+export function queryPastRaces(...args: Parameters<typeof inspectPastRaces>) {
+  assertRaceAnalysisEnabled();
+  return inspectPastRaces(...args);
+}
+export function checkPastRace(...args: Parameters<typeof simulatePastRace>) {
+  assertRaceAnalysisEnabled();
+  return simulatePastRace(...args);
+}
+export async function assertRaceUndoAvailable(tx: Transaction, id: string) {
+  assert(
+    isRaceAnalysisEnabled(),
+    'undo_conflict',
+    'Enable Race analysis to check course dependencies before undoing this race.',
+    409,
+  );
+  await assertNoCourseDependents(tx, id);
+}
 export function checkRaceResult(...args: Parameters<typeof simulateRaceResult>) {
   assertRaceAnalysisEnabled();
   return simulateRaceResult(...args);
@@ -142,4 +163,11 @@ export function checkRaceLinks(...args: Parameters<typeof simulateRaceLinks>) {
 export function writeRecordedRoutes(...args: Parameters<typeof storeRecordedRoutes>) {
   assertRaceAnalysisEnabled();
   return storeRecordedRoutes(...args);
+}
+
+export { matchingIdentity } from '../plugins/race-analysis/public/server';
+
+export function checkRaceImport(...args: Parameters<typeof simulateRaceImport>) {
+  assertRaceAnalysisEnabled();
+  return simulateRaceImport(...args);
 }

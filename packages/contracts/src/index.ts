@@ -1,6 +1,8 @@
 export * from './race-matching';
 export * from './race-type';
 export * from './race-history';
+export * from './race-proposals';
+export * from './past-races';
 export * from './race-overview';
 export * from './race-results';
 export * from './domain';
@@ -30,3 +32,4 @@ export * from './cycling-pacing';
 export * from './race-recording';
 export * from './race-intervals';
 export * from './race-splits';
+export * from './race-import';

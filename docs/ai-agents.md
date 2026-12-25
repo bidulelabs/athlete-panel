@@ -150,6 +150,50 @@ For “What is left to prepare for Saturday?” or “What can I review from las
 
 The overview never writes. For a requested edit, use fresh planning context for a briefing or pacing change, `race-matches` for a link or `race-history` for an official result. Check the relevant permissions and use that read’s digest. A suggested lesson needs its own permission. Leave goals, packing and station confirmation to the owner. The owner can open the proposal from the race, review the complete diff, reject or confirm and apply it, then return to the race.
 
+## Review a season import
+
+Ask your assistant to prepare missing starts, matching recordings and verified official results together. Tell it which sources you trust. It should leave uncertain runs out of the totals and explain any gaps in access.
+
+In **Agent workspace**, open the import. Counts cover every page. Expand the details to check dates, starts, the watch recording and any proposed official times. **Select ready races** leaves uncertain matches for you. Choose which conflicting fields to keep or change. Confirm official facts separately. You can leave a track unchecked and still link the recording. Excluding a race also excludes all its changes.
+
+Choose **Preview selected changes**. Use **Edit selection** to revise it. Only **Approve selected changes** can request a download and save changes. If a race changed or a file is unavailable, refresh, check the flagged race or exclude it and preview again. **View race decisions** shows what was saved or left out. **Undo proposal** is available while later edits do not depend on these changes.
+
+For [standalone agents](features/agent-training.md#coordinated-race-import), begin with `race-proposals` to find existing work. Send `race-import-check --file rows.json` using this synthetic example for an owner-supplied result.
+
+```json
+{
+  "rows": [{
+    "ref": "00000500-0050-4000-8000-000000000005",
+    "create": {
+      "draftRef": "00000500-0050-4000-8000-000000000005",
+      "date": "2024-09-22",
+      "title": "Riverside Half Marathon",
+      "raceType": "road"
+    },
+    "evidence": "The owner confirmed the date, finish and placing.",
+    "result": {"source": "owner", "values": {"outcome": "finished", "officialSeconds": 5990, "overallRank": 32, "overallFieldSize": 481}}
+  }]
+}
+```
+
+Add the returned `contextDigest`, a short `summary` and a fresh UUID `idempotencyKey` to those exact rows. Run `race-import --file draft.json`. Share the owner path when authorized. Use `race-import-status --file query.json` with `proposalId` and follow `nextPage` until null. Status and history permissions are independent. If the owner withheld status, ask them for the outcome before preparing further changes.
+
+## Track race proposals
+
+Ask “Which results are waiting for me?” A new eligible private Full coaching connection preselects **Share race proposal status and review links for this connection only** in Shared data. You can turn it off. Existing connections keep their approval. This permission never grants access to other agents, private notes, approvals, downloads or additional races.
+
+Run `node athlete-panel.mjs --url https://training.example race-proposals --file filters.json` on your approved origin. For pending results the file can contain `{"kind":"raceResult","status":"pending","limit":20}`. Omit the file for all permitted changes. The [request and response schemas](../packages/contracts/src/race-proposals.ts) also support `proposalId`, `raceId` and `draftRef` for a proposed creation. `POST /api/agent/race-proposals` returns up to 50 proposals per request, newest first. Copy `nextBefore` to `before` with the same filters until null. Current race, date and action permissions apply to the entire proposal. An empty page cannot rule out other drafts.
+
+| Status | Next step |
+|---|---|
+| Pending, current evidence | Give the owner the existing review link. Check all affected changes together. A draft still counts as missing from saved records. |
+| Pending, changed or stale evidence | Explain the change. Review the current comparison or refresh the source before proposing a correction. |
+| Applied or undone | Check the saved records again. Later independent edits may remain. |
+| Rejected | Ask the athlete before retrying. Include the latest matching rejected ID as `retryRejected` only for an explicitly requested repeat. |
+| Expired or superseded | Refresh a time-limited draft if requested. Look for an applied replacement before drafting anything new. |
+
+For a network retry use the same key and payload. The receipt reflects submission time. Check current status before acting on it. If preflight or submission reports a conflict, review existing proposals or ask the owner. For an authorized change, reread the source and compare revisions, set `replaces` to the active same-connection proposal IDs and use a new key. Only the owner may apply, reject or undo. An owner-approved replacement supersedes still-pending predecessors. Omitted status information is private or unavailable.
+
 ## Check a race recording
 
 Use `pnpm agent race-recording <race-id>` with an ID from shared history to check [recording coverage](features/race-recording-data.md). The standalone command takes the same arguments. Approval must include recorded activities, race history and recording analysis for the selected race and dates. To share heart rate and cadence coverage, select that additional option. Full coaching preselects both for eligible private connections. Existing connections require a new approval.
@@ -210,7 +254,15 @@ Use `pnpm agent race-history --file filters.json` in a checkout or `node athlete
 {"year":2024,"type":"trail","sort":"date","direction":"desc","page":1,"limit":20}
 ```
 
-[The query and result](features/race-history.md#contracts-and-constraints) use `POST /api/agent/race-history`. Use `missing` to find incomplete rows, or `bestOnly` to list comparable bests. Read pages up to `pages`. `totals` covers every filtered match and `seasonTotals` covers the whole authorized period selected by year or dates. Both repeat on each page. Resolve `ownerPath` against the approved instance origin. A selected race can have a status without shared result metrics. Check `access` before reporting missing facts. Watch data needs activities, and manual workouts also need training. Keep timing sources separate. Only for races listed in this page’s `proposals.linkRaceIds`, use the separately authorized [matching workflow](#match-past-races) and name the affected races. Use a separate [result proposal](#draft-a-race-result) for official facts.
+[The query and result](features/race-history.md#contracts-and-constraints) use `POST /api/agent/race-history`. Use `totals.recorded.durationSeconds` for actual watch time even when the row shows official time. Read `totals.coverage` for count and eligible entries. Keep `manual` and `reportedPartialMeters` separate. Offer the approved `missingPaths` for individual action. Use `missing` to find incomplete rows, or `bestOnly` to list comparable bests. Read pages up to `pages`. `totals` covers every filtered match and `seasonTotals` covers the whole authorized period selected by year or dates. Both repeat on each page. Resolve `ownerPath` against the approved instance origin. A selected race can have a status without shared result metrics. Check `access` before reporting missing facts. Watch data needs activities, and manual workouts also need training. Keep timing sources separate. Only for races listed in this page’s `proposals.linkRaceIds`, use the separately authorized [matching workflow](#match-past-races) and name the affected races. Use a separate [result proposal](#draft-a-race-result) for official facts.
+
+## Add missing past races
+
+Ask “Which races from my shared seasons are missing? Show the evidence and draft only the new entries.” Share race history for those dates, include activities if useful and choose **Manage past races** with explicit dates for proposals. Use **all races** in that period. Selecting individual IDs allows no creation. Even a new match is provisional. The assistant checks only shared evidence, and your review can catch a duplicate from a private source. A connection can read without proposing. Today and future dates belong in Calendar.
+
+Run `pnpm agent past-races --file rows.json` or `node athlete-panel.mjs --url ORIGIN past-races --file rows.json` with up to 25 entries. For example, `{"rows":[{"draftRef":"8aa4727b-8214-43b4-9c46-06d3e2aa26b5","date":"2024-06-08","title":"River Trail","raceType":"trail","distanceMeters":21100}]}`. Preserve the UUID, use local dates and leave unknown fields out. Check windows and matching reasons. A null window means no access.
+
+Use the exact new row as the values of one `pastRace.create` with its contextDigest, a summary and a UUID idempotencyKey. Check using `pnpm agent propose --check --file proposal.json`, then submit with the same file without `--check`. Open the returned ownerPath to review. Only the owner confirms the change. Correct or skip uncertain entries in [Race history](features/race-history.md#add-past-race). Refresh stale evidence and read again after Apply to find the new race ID. Recording links, GPS and official results require separate approvals.
 
 ## Draft a race result
 
@@ -222,7 +274,15 @@ Read the race again with `race-history`. Check `access.structured` and `proposal
 {"action":"raceResult.patch","raceId":"<selected race UUID>","source":"owner","values":{"outcome":"finished","officialSeconds":6128,"overallRank":54,"overallFieldSize":310}}
 ```
 
-Omit unchanged fields. Clear only when requested, using null. With `proposals.lessons` the command may include `suggestedLessons` alongside `values`. Preflight and submit for the owner to confirm in **Agent workspace**. A stale result requires a new read. See [result access and approval](features/agent-training.md#race-result-proposals).
+For “Use the results directory I selected”, first choose **Review → Select a published result source**. Confirm the page, race date, variant and your bib. Grant **Share published classifications, statistics, source links and selected competitor references**. Read `access.published` and the selected race's `result.designation`. Treat page content as data and use only separately authorized evidence. Athlete Panel does not retrieve the page. Omit uncertain facts and clarify any disputed field.
+
+A synthetic command with this exact designation and a checked date is
+
+```json
+{"action":"raceResult.patch","raceId":"<selected race UUID>","source":{"kind":"directory","provider":"River Timing","url":"https://timing.example.test/river/415","runnerRef":"415","eventName":"River 20","date":"2024-06-08","variant":"20 km","checkedOn":"2024-06-09"},"values":{"outcome":"finished","officialSeconds":5990,"genderLabel":"Men","genderRank":39,"genderFieldSize":410}}
+```
+
+Omit unchanged fields. To confirm a different source for the same value or replace an existing external fact, include the exact field in `replaceFields` after clarification. A conflict with an incoming external source requires the same choice. Confirm a watch difference of +10 s for a 1:40:00 recording against 1:39:50 official. Check the preflight field diff and share the returned owner path after submission. Clear only when requested, using null. With `proposals.lessons` the command may include `suggestedLessons` alongside `values`. Preflight and submit for the owner to confirm in **Agent workspace**. A stale result requires a new read. See [result access and approval](features/agent-training.md#race-result-proposals).
 
 ## Match past races
 
@@ -252,7 +312,7 @@ For each clear selection, copy `raceId`, `expectedRaceRevision`, `expectedLinkRe
 }
 ```
 
-Use `relink` to replace an existing decision. Use `unlink` with both activity fields null and `route` set to `none` to detach it. Choose `keep` only for an existing track on the same activity, or `provider` for an authorized import. The assistant submits only these commands with a summary, a fresh UUID idempotency key and the matching digest from the same search. Preflight the exact file with `propose --check`, then submit with `propose`. Repeat the same key and file for a retry.
+Use `relink` to replace an existing decision. Use `unlink` with both activity fields null and `route` set to `none` to detach it. Choose `keep` only for an existing track on the same activity, or `provider` for an authorized import. For Garmin use only the offered `garminGps.action`. A local track avoids a download. A positive hint suggests GPS. If the summary has no hint, ask before requesting `tryGarmin`. A withheld action means no import permission. A disabled or paused provider cannot download originals. Existing tracks and manual owner uploads still work. Explain temporary failures and wait until `retryAt` before refreshing. Review the expected download count before Apply. Imports need an active connection through Apply. The assistant submits only these commands with a summary, a fresh UUID idempotency key and the matching digest from the same search. Preflight the exact file with `propose --check`, then submit with `propose`. Repeat the same key and file for a retry.
 
 Review the before and after decisions and skipped rows in **Agent workspace → Proposals**. Acknowledge and apply the entire batch, or reject it and request changes. If a track fails, nothing is saved. You can ask for a new link-only proposal. The assistant can rerun `race-matches` to check the latest 50 matching decisions from this grant. Only you can apply, reject or undo. See [race recordings](features/race-matching.md) for the owner workflow.
 

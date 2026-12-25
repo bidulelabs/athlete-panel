@@ -43,7 +43,12 @@ import { effectiveDate } from '../training/public/shared';
 import { logCompleteness, logSentence, type LogCompleteness } from './log-completeness';
 import { activityMetricSummary } from './summary';
 import { useActivitiesInRange } from './use-activities-in-range';
-import { ActivityMetrics, ActivitySportControl, DownloadActivityRoute } from './public/client';
+import {
+  ActivityMetrics,
+  ActivitySportControl,
+  DownloadActivityRoute,
+  AddPastRace,
+} from './public/client';
 import { RideLinkNotice } from './ride-link-notice';
 import { RideSourcesAction } from './ride-sources-dialog';
 import { TrainerSync } from './trainer-sync';
@@ -564,6 +569,7 @@ function ActivityDetail({
             units={data.profile?.units}
             timeZone={data.profile?.timezone}
           />
+          <AddPastRace activity={activity} />
           {hasStoredRoute(activity) && <DownloadActivityRoute id={activity.id} />}
           <div className="form-divider" />
           {linked ? (

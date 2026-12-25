@@ -15,6 +15,7 @@ function Comparison({
 }) {
   const { data } = useWorkspace();
   const changes = compareRevisions(previous, current);
+  const mixed = !!previous.raceImport !== !!current.raceImport;
   const names = namesById(data, [...previous.changes, ...current.changes]);
   const [limit, setLimit] = useState(30);
   return (
@@ -25,22 +26,40 @@ function Comparison({
             {i ? 'This revision' : 'Previous'} · {inboxTitle(p)}
           </h3>
           <p>
-            {p.changes.length} changes · {dateTimeLabel(p.createdAt)}
+            {p.raceImport
+              ? p.raceImport.rows.length +
+                (p.raceImport.rows.length === 1 ? ' race row' : ' race rows')
+              : p.changes.length + ' changes'}{' '}
+            · {dateTimeLabel(p.createdAt)}
           </p>
           <p>{p.summary}</p>
         </section>
       ))}
-      <h3>{changes.length ? 'Differences · ' + changes.length : 'Same proposed edits'}</h3>
-      <p>Items are matched by record ID. An omitted edit is absent from this revision.</p>
-      {changes.slice(0, limit).map(({ before, after, label, fields }, i) => {
+      <h3>
+        {mixed
+          ? 'Individual edits and grouped races'
+          : changes.length
+            ? 'Differences · ' + changes.length
+            : 'Same proposed edits'}
+      </h3>
+      <p>
+        {mixed
+          ? 'These formats are shown separately. Review the submitted changes in each proposal.'
+          : current.raceImport
+            ? 'Submitted race rows are matched by race or draft reference. Open the receipt for owner decisions.'
+            : 'Items are matched by record ID. An omitted edit is absent from this revision.'}
+      </p>
+      {changes.slice(0, limit).map(({ before, after, label, fields, values: raceValues }, i) => {
         const change = after ?? before!;
-        const values = proposalRows(
-          before && after
-            ? { ...after, before: before.after, beforeEffectiveDate: before.afterEffectiveDate }
-            : change,
-          data.profile?.units,
-          names,
-        );
+        const values =
+          raceValues ??
+          proposalRows(
+            before && after
+              ? { ...after, before: before.after, beforeEffectiveDate: before.afterEffectiveDate }
+              : change,
+            data.profile?.units,
+            names,
+          );
         return (
           <details key={i}>
             <summary>{label}</summary>
@@ -49,7 +68,17 @@ function Comparison({
                 <div className="revision-values" key={j}>
                   <strong>{row.field}</strong>
                   <span>
-                    {row.before} → {row.after}
+                    {mixed && raceValues ? (
+                      current.raceImport ? (
+                        row.after
+                      ) : (
+                        row.before
+                      )
+                    ) : (
+                      <>
+                        {row.before} → {row.after}
+                      </>
+                    )}
                   </span>
                 </div>
               ))

@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import {
   historicalScope,
+  isRouteImport,
   retainsAttachedFit,
   RACE_MATCH_BATCH_SIZE,
   type HistoryScope,
@@ -50,7 +51,7 @@ function requireMatching(access: GrantScope) {
   return history;
 }
 
-async function permittedRaceIds(tx: Transaction, history: HistoryScope) {
+export async function permittedRaceIds(tx: Transaction, history: HistoryScope) {
   const ids = history.raceMatching!.raceIds;
   if (ids !== 'all') return ids;
   const today = todayInTimeZone((await loadProfile(tx))?.timezone);
@@ -134,9 +135,18 @@ async function resolveRoute(
       return { assetId: randomUUID(), source: 'manual' };
     case 'enrich':
       return { assetId: randomUUID(), source: 'garmin' };
+    case 'tryGarmin':
+      assert(
+        candidate?.provider === 'garmin' && candidate.garminGps?.action === 'tryGarmin',
+        'no_route',
+        'Check the GPS evidence and review a new route choice.',
+        409,
+      );
+      return { assetId: proposed?.route?.assetId ?? randomUUID(), source: 'garmin' };
     case 'provider':
       assert(
         candidate?.routeAvailable &&
+          (candidate.provider !== 'garmin' || candidate.garminGps?.action === 'provider') &&
           (candidate.provider === 'garmin' ||
             candidate.provider === 'apple-health' ||
             candidate.provider === 'igpsport'),
@@ -166,7 +176,7 @@ export async function simulateRaceLinks(
             c.route !== 'enrich' &&
             c.route !== 'manual' &&
             c.route !== 'course' &&
-            (c.route !== 'provider' || history.raceMatching?.importRoutes),
+            (!isRouteImport(c.route) || history.raceMatching?.importRoutes),
         ),
       'forbidden',
       'This connection does not allow these race links or track imports.',
@@ -202,6 +212,20 @@ export async function simulateRaceLinks(
     raceIds = batch;
   }
   const { rows, state } = await matchCandidates(tx, { raceIds }, history);
+  return simulateSelectedLinks(tx, commands, { rows, state }, prior, samplesOnly, !!access);
+}
+
+// Only the coordinated owner review may resolve an ambiguous candidate. All
+// paths still recheck revisions, attachment compatibility and exclusive use.
+export async function simulateSelectedLinks(
+  tx: Transaction,
+  commands: readonly OwnerMatchCommand[],
+  { rows, state }: Awaited<ReturnType<typeof matchCandidates>>,
+  prior: EntityChange[],
+  samplesOnly: boolean,
+  agent: boolean,
+  ids?: { link: string; asset: string },
+) {
   const next = structuredClone(state);
   for (const c of commands) {
     const row = rows.find((row) => row.raceId === c.raceId)!;
@@ -217,7 +241,7 @@ export async function simulateRaceLinks(
     const candidate = checkedCandidate(c, row);
     if (c.route === 'enrich')
       assert(
-        !access &&
+        !agent &&
           row.canEnrich &&
           existing?.activityId === candidate?.id &&
           candidate?.provider === 'garmin',
@@ -225,19 +249,20 @@ export async function simulateRaceLinks(
         'Choose the current Garmin recording that needs measurements.',
         409,
       );
-    if (access) checkAgentSelection(c, row);
+    if (agent) checkAgentSelection(c, row);
     const proposed = prior.find(
       (v) => v.entity === 'raceLink' && (v.after as RaceLink)?.eventId === c.raceId,
     )?.after as RaceLink | undefined;
     const timeOnly = samplesOnly && c.route === 'manual';
     const route = timeOnly ? null : await resolveRoute(tx, c, candidate, existing, proposed);
+    if (route && ids && isRouteImport(c.route)) route.assetId = ids.asset;
     const sampleId = timeOnly
       ? randomUUID()
       : retainsAttachedFit(existing?.activityId, c.activityId, c.route)
         ? existing?.sampleId
         : undefined;
     const value: RaceLink = {
-      id: existing?.id ?? proposed?.id ?? randomUUID(),
+      id: existing?.id ?? proposed?.id ?? ids?.link ?? randomUUID(),
       revision: existing?.revision ?? 1,
       eventId: c.raceId,
       title: row.title,
@@ -285,7 +310,7 @@ export async function storeRecordedRoutes(
 ) {
   const tracks = await recordedRoutes(tx, commands, downloaded);
   for (const command of commands) {
-    if (command.route !== 'provider' && command.route !== 'manual' && command.route !== 'enrich')
+    if (!isRouteImport(command.route) && command.route !== 'manual' && command.route !== 'enrich')
       continue;
     const link = changes.find(
       (c) => c.entity === 'raceLink' && (c.after as RaceLink)?.eventId === command.raceId,

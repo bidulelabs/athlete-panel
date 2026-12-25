@@ -346,6 +346,12 @@ Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities 
 
 #### Race recording upgrade
 
+For [season imports](features/agent-training.md#coordinated-race-import), upgrade contracts 2.74, Training 2.52, Race analysis 1.46 and Agent Bridge 2.55 together. Run `pnpm db:migrate` for composition refresh, rebuild and restart web, worker and plugin manager, refresh the standalone CLI, then reload browser tabs. There is no new SQL migration. Before reverting, finish or reject outstanding imports. Restore a consistent pre-upgrade backup and matching artifacts for full rollback. An older client cannot review coordinated receipts or safely undo their combined dependencies.
+
+Use `pnpm agent race-import-check --file rows.json`, `pnpm agent race-import --file draft.json` and `pnpm agent race-import-status --file query.json` for the [season workflow](ai-agents.md#review-a-season-import).
+
+For [Garmin GPS discovery](features/race-matching.md#garmin-track-retention), upgrade Garmin 2.12, Race analysis 1.41, Agent Bridge 2.50 and contracts 2.69 together. Back up, run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and plugin manager together. See [managed integrations](#managed-integrations) for first-upgrade activation, on-demand provider migrations and recovery. No provider is enabled by discovery. Reload open tabs and refresh the standalone CLI. There is no new migration, permission or automatic backfill for discovery. Refresh stale searches and proposals before confirming. Roll back with the pre-upgrade backup if new `tryGarmin` commands have been stored.
+
 For [recorded splits](features/race-splits.md), upgrade Training 2.49, Race analysis 1.40, Agent Bridge 2.49 and contracts 2.68 together. Back up the database, run `pnpm db:migrate` to refresh the composition, then rebuild and restart web, worker and plugin manager together. Refresh the standalone CLI and reconnect to opt into split access. There is no new SQL migration or data backfill. Older interval links and proposed interval evidence must be refreshed for the updated projection. Saved lessons remain readable. Restore a matching pre-upgrade backup before reverting after storing new permissions or evidence.
 
 For [recorded measurements](features/race-recording-data.md), upgrade Activity Records 2.17, Training 2.48, Race analysis 1.38, Agent Bridge 2.48 and contracts 2.67 together. Back up the database, run `pnpm db:migrate` to apply Activity Records migration 009 and refresh the composition, then rebuild and restart web, worker and plugin manager together. Refresh the standalone CLI and reconnect only to grant new permissions. No automatic download or data backfill runs. Include the recording tables in private backups. Restore the matching backup for rollback after storing new link fields or grants.
@@ -365,6 +371,12 @@ pnpm agent propose --file /secure/links.json
 pnpm agent race-matches --out /secure/decisions.json
 ```
 
+#### Race proposal status upgrade
+
+Upgrade Agent Bridge 2.54, Race analysis 1.45 and contracts 2.73 together. Back up the database, run `pnpm db:migrate` for Agent Bridge migration 008 and composition refresh, then rebuild and restart web, worker and plugin manager together. Refresh the browser and standalone CLI. The indexes cover existing proposal targets and creation order. Budget time to build them on large archives. No proposal or grant is rewritten. Reconnect only to opt into status access. For rollback restore the matching pre-upgrade backup and release before reopening writes.
+
+Use `pnpm agent race-proposals --file filters.json` for [scoped status and retry guidance](ai-agents.md#track-race-proposals).
+
 #### Race overview upgrade
 
 Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 together. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local checkout procedure](#updating-a-local-checkout). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no new SQL migration, backfill or permission. To roll back this change alone, restore the previous matching build and refresh its composition. Earlier result or grant format changes still require their matching backup.
@@ -375,7 +387,19 @@ Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md
 
 Upgrade Training 2.44, Race analysis 1.35, Charts 2.8 and Agent Bridge 2.43 with contracts 2.61. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no SQL migration or backfill. Existing permissions stay unchanged. Reconnect for [result drafts](ai-agents.md#draft-a-race-result). After saving new fields, grants or proposals, rollback needs the matching backup and release.
 
+#### Published results upgrade
+
+Back up first. Upgrade contracts 2.72, Training 2.51, Race analysis 1.44 and Agent Bridge 2.53 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the composition, rebuild and restart web, worker and the manager when present. Refresh the standalone CLI and guides. The optional JSON fields require no SQL rewrite. Old category records keep their meaning. Existing connections never inherit the new evidence permission. Reconnect for published details. Refresh and resubmit older drafts whose exact replay now differs. For a blocked older result proposal with a private link, request a new proposal using a public link without parameters. The original proposal remains in private storage for audit and undo. Protect backups accordingly.
+
+Rollback requires a matching pre-upgrade backup and release after a new selection, grant, review or proposal is saved. Earlier strict parsers cannot read the new fields. Restore the matching composition and runtime grants before restarting services. See [published results](features/race-results.md#published-results).
+
+#### Past race import upgrade
+
+Back up first. Ship contracts 2.71, Training 2.50, Activity Records 2.20, Race analysis 1.43 and Agent Bridge 2.52 together. Run `pnpm db:migrate` to refresh composition, rebuild, restart web, worker and [plugin manager](#managed-integrations) together, refresh the browser and replace the standalone CLI. This feature adds no SQL migration or backfill. The [import](features/race-history.md#add-past-race) stores optional immutable source data on the event. Existing grants remain unchanged. Reconnect for the separate creation permission. Older readers cannot parse the new event fields, scopes or proposals. Restore the corresponding pre-upgrade backup before downgrading.
+
 #### Race history upgrade
+
+For the coverage summary, install Race analysis 1.42 and Agent Bridge 2.51 with contracts 2.70. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` for composition, rebuild, restart web, worker and plugin manager together, reload browser tabs and refresh the standalone CLI. This step adds no SQL migration or stored field. Existing approvals, proposals and audit entries stay intact. To roll back just this summary, restore the previous matched build and composition together and rerun the composition refresh. Earlier [managed integration](#managed-integrations), Garmin, split and recording upgrades still have their own [rollback requirements](#race-recording-upgrade).
 
 Upgrade Training 2.43, Activity Records 2.14, Race analysis 1.34, Charts 2.7 and Agent Bridge 2.42 with contracts 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout). Back up first. Refresh composition with `pnpm db:migrate`, rebuild, restart web and worker together and refresh the standalone CLI. No SQL migration or backfill is required. Existing grants are unchanged. Reconnect for the [optional history read](ai-agents.md#read-race-history). After storing edition metadata or new grants, a downgrade requires restoring the matching backup.
 

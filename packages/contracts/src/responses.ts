@@ -152,7 +152,13 @@ export const proposalSummarySchema = z.object({
   dateBounds: z.object({ from: dateSchema.nullable(), to: dateSchema.nullable() }),
 });
 export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
+import { raceImportProjectionSchema } from './race-import';
 export const proposalDetailsSchema = z.object({
+  raceImport: raceImportProjectionSchema.optional(),
+  withheldResultLinks: z
+    .object({ before: z.literal(true).optional(), after: z.literal(true).optional() })
+    .strict()
+    .optional(),
   splitEvidence: pacingEvidenceSchema.optional(),
   coachingDecision: coachingDecisionSchema.optional(),
   ...proposalFields,
@@ -163,6 +169,9 @@ export const grantSummarySchema = agentConnectionStatusSchema.shape.grant
   .unwrap()
   .and(z.object({ revoked: z.boolean(), demoSample: z.literal(true).optional() }));
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
+export const pendingRaceQuerySchema = z
+  .object({ raceIds: z.array(z.uuid()).min(1).max(50) })
+  .strict();
 export const inboxQuerySchema = z
   .object({
     section: z.enum(['pending', 'expired', 'superseded', 'past']),

@@ -57,6 +57,7 @@ export function HistoryFilters({
       sort: get('sort'),
       direction: get('direction'),
       missing: get('missing') || undefined,
+      alsoMissing: get('missing') === query.missing ? query.alsoMissing : undefined,
       bestOnly: form.has('bestOnly') || undefined,
       page: 1,
     });
@@ -117,8 +118,8 @@ export function HistoryFilters({
           <option value="any">Any record</option>
           <option value="result">Result</option>
           <option value="review">Review</option>
-          <option value="activity">Activity</option>
-          <option value="route">Route</option>
+          {!query.hideActivities && <option value="activity">Activity</option>}
+          {!query.hideActivities && <option value="route">GPS track</option>}
         </NativeSelect>
       </label>
       <Button type="submit">Apply filters</Button>
@@ -188,6 +189,12 @@ export function HistoryFilters({
           editions in the shared history.
         </p>
       </details>
+      {query.alsoMissing?.length && (
+        <p>
+          Also missing {query.alsoMissing.join(', ')}. Choose “Show all” to clear the missing
+          filters.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
     </form>
   );

@@ -9,18 +9,23 @@ import { splitRaceEffortCommands } from './race-efforts';
 import { assertMatchContext } from './race-match-context';
 import {
   checkRaceResult,
+  checkPastRace,
   checkRaceLinks,
   readRaceEffortOutcomesOrRefuse,
 } from '../../instance/race-context';
 import { validateZwiftRequirements } from './zwift-requirements';
 import { plannedLoadOfProposal } from './proposal-week-load';
 import {
+  garminRetrieval,
+  isRouteImport,
   grantScopeSchema,
   raceLinkContextSchema,
   raceResultContextSchema,
+  pastRaceContextSchema,
   historicalScope,
   planningScope,
   storedAgentProposalCommandsSchema,
+  safeResultsUrl,
   entityChangeSchema,
   contextChangeSchema,
   proposalContextSchema,
@@ -129,16 +134,24 @@ export async function evaluateProposal(
   tx: Transaction,
   input: { id: string; digest: string },
   owner?: OperationContext,
+  // Agent status and duplicate checks may use only the shared projection.
+  agentReadOnly?: { grantId: string },
 ) {
   const [proposal] = await tx<
     ProposalRow[]
   >`select p.id,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.grant_id,${unexpired(tx, true, true)} as active,p.proposal_title as title,p.replaces,p.predecessors,p.status,p.summary,p.digest,p.created_at,p.commands,p.changes,p.context,g.revoked,g.expires_at <= clock_timestamp() as "grantExpired",g.scope from host.proposals p join host.grants g on p.grant_id=g.id where p.id=${input.id}
-    ${visibleGrant(tx, tx`p.grant_id`, owner?.demoSessionHash)} for update`;
+    ${agentReadOnly ? tx`and p.grant_id=${agentReadOnly.grantId}` : tx`${visibleGrant(tx, tx`p.grant_id`, owner?.demoSessionHash)} for update`}`;
   assert(proposal, 'proposal_unavailable', 'This proposal is missing.', 404);
   assert(
     proposal.digest === input.digest,
     'digest_mismatch',
     'The reviewed proposal does not match this request.',
+    409,
+  );
+  assert(
+    (proposal.context as { kind?: string }).kind !== 'raceImport',
+    'selection_required',
+    'Review this race import and preview the selection first.',
     409,
   );
   const review: ProposalReview = {
@@ -176,8 +189,61 @@ export async function evaluateProposal(
     raceEffortCommands,
     links,
     results,
+    pastRaces,
   } = splitRaceEffortCommands(storedProposalCommands(proposal));
   const changes = entityChangeSchema.array().parse(proposal.changes);
+  if (pastRaces.length) {
+    if (proposal.grantExpired)
+      return blocked(
+        'expired',
+        'invalid_grant',
+        'Past race access expired. Request a new proposal.',
+        403,
+      );
+    const context = pastRaceContextSchema.parse(proposal.context),
+      access = grantScopeSchema.parse(proposal.scope);
+    verifyContent({ ...proposal, context });
+    assert(
+      pastRaces.length === 1 &&
+        !commands.length &&
+        !links.length &&
+        !raceEffortCommands.length &&
+        !results.length &&
+        canonical(context.scope) === canonical(historicalScope(access)?.raceHistory),
+      'out_of_scope',
+      'Past race access changed.',
+      403,
+    );
+    try {
+      const checked = await checkPastRace(
+        tx,
+        pastRaces[0]!.values,
+        context.digest,
+        { access, grantId: proposal.grant_id, ownerReview: !agentReadOnly },
+        changes,
+      );
+      assert(
+        canonical(checked.changes) === canonical(changes),
+        'proposal_changed',
+        'The race entry changed. Review a new draft.',
+        409,
+      );
+      review.currentContextDigest = digest(
+        canonical({ proposal: proposal.digest, changes, source: context.digest }),
+      );
+      review.pastRaceEvidence = checked.evidence;
+      return {
+        proposal,
+        result: agentReadOnly ? undefined : checked,
+        review,
+        workoutCopies,
+        workoutFiles: undefined,
+      };
+    } catch (error) {
+      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
   if (results.length) {
     if (proposal.grantExpired)
       return blocked(
@@ -199,6 +265,13 @@ export async function evaluateProposal(
       'Result access changed.',
       403,
     );
+    const link = results[0]!.values.resultsUrl;
+    if (link && !safeResultsUrl(link))
+      return blocked(
+        'conflict',
+        'unsafe_result_link',
+        'This older proposal contains a private results link. Request a new proposal with a public link without credentials, parameters or fragments.',
+      );
     try {
       const checked = await checkRaceResult(
         tx,
@@ -225,6 +298,13 @@ export async function evaluateProposal(
     }
   }
   if (links.length) {
+    if (proposal.grantExpired && links.some((c) => isRouteImport(c.route)))
+      return blocked(
+        'expired',
+        'invalid_grant',
+        'Route import access expired. Request a new proposal.',
+        403,
+      );
     const context = raceLinkContextSchema.parse(proposal.context);
     const access = grantScopeSchema.parse(proposal.scope);
     verifyContent({ ...proposal, context });
@@ -246,6 +326,13 @@ export async function evaluateProposal(
         409,
       );
       const matches = checked.rows;
+      review.garminRetrievals = links.flatMap((link) => {
+        const candidate = matches
+          .find((m) => m.raceId === link.raceId)
+          ?.candidates.find((c) => c.id === link.activityId);
+        const action = garminRetrieval(link.route, candidate);
+        return action ? [{ raceId: link.raceId, action }] : [];
+      });
       review.unmatchedRaces = matches
         .filter((m) => !links.some((l) => l.raceId === m.raceId))
         .map((m) => ({
@@ -258,7 +345,7 @@ export async function evaluateProposal(
               : 'Skipped',
         }));
       review.currentContextDigest = digest(
-        canonical({ changes, unmatched: review.unmatchedRaces }),
+        canonical({ changes, unmatched: review.unmatchedRaces, garmin: review.garminRetrievals }),
       );
       return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
     } catch (error) {

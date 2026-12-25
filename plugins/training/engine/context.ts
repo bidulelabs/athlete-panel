@@ -11,6 +11,8 @@ export type EngineOptions = {
   preserveUnreportedEquipment?: boolean;
   /** Trusted server context, not part of a command payload. */
   linkMethod?: 'automatic';
+  /** Original calendar day for deterministic replay of a reviewed result. */
+  resultRecordedOn?: string;
 };
 export function createCommandContext(
   initial: WorkspaceState,

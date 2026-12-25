@@ -122,6 +122,21 @@ export async function inspectConnection(body: unknown, context?: OperationContex
 export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
+  if ('version' in scope && scope.raceProposalStatus) {
+    const plan = planningScope(scope);
+    assert(
+      !isPublicDemo() &&
+        isRaceAnalysisEnabled() &&
+        !plan?.logOnly &&
+        (rights?.propose ||
+          h?.raceHistory?.raceResults?.propose ||
+          h?.raceHistory?.managePastRaces ||
+          plan?.raceIds?.length),
+      'invalid_scope',
+      'Choose race proposal access in a private Race analysis connection first.',
+      400,
+    );
+  }
   if (h?.raceHistory) {
     const read = h.raceHistory;
     const today = todayInTimeZone((await loadProfile(tx))?.timezone);
@@ -131,7 +146,8 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
         !planningScope(scope)?.logOnly &&
         (!h.from || read.from >= h.from) &&
         read.to <= h.to &&
-        read.to <= today,
+        read.to <= today &&
+        (!read.managePastRaces || read.managePastRaces.to < today),
       'invalid_scope',
       'Choose dates within the shared past in a private Race analysis connection.',
       400,

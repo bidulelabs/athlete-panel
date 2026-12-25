@@ -20,3 +20,5 @@ export {
   type TimelineRace,
 } from '../season-timeline-positions';
 export * from '../power-zones';
+
+export * from '../result-evidence';

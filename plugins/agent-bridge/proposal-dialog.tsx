@@ -1,4 +1,6 @@
 'use client';
+import { ImportDialog } from './import-dialog';
+import './import.css';
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import {
@@ -15,6 +17,8 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import {
+  downloadSummary,
+  garminRetrievalLabels,
   coachingDecisionLabels,
   recordedRouteLabel,
   proposalReviewSchema,
@@ -42,6 +46,7 @@ export type ProposalReceipt = {
   from?: string;
   count: number;
   undoable: boolean;
+  proposalId?: string;
   deletedFiles?: number;
 };
 export function ProposalLoader({
@@ -77,12 +82,19 @@ export function ProposalLoader({
     <Modal
       open
       onClose={onClose}
-      title="Review proposed changes"
+      title={details?.raceImport ? 'Review race import' : 'Review proposed changes'}
       wide
       className="proposal-review-dialog"
       focusHeading
     >
-      {details ? (
+      {details?.raceImport ? (
+        <ImportDialog
+          proposal={details}
+          onClose={onClose}
+          onApplied={onApplied}
+          onReject={onReject}
+        />
+      ) : details ? (
         <ProposalDialog
           proposal={details}
           onClose={onClose}
@@ -100,15 +112,18 @@ export function ProposalLoader({
   );
 }
 
-function proposedRecordingLabel(before: RaceLink | null | undefined, after: RaceLink) {
+function proposedRecordingLabel(
+  before: RaceLink | null | undefined,
+  after: RaceLink,
+  retrieval?: string,
+) {
   if (after.sampleId) return 'Keep FIT measurements without a route';
   const route = after.route;
-  const label = !route
-    ? 'No recorded route'
-    : before?.route?.assetId === route.assetId
-      ? 'Keep route'
-      : 'Import ' + recordedRouteLabel(route.source);
-  return before?.sampleId ? label + ' · Detach previous FIT measurements' : label;
+  if (route && before?.route?.assetId === route.assetId) return 'Keep route';
+  const label =
+    retrieval ?? (route ? 'Import ' + recordedRouteLabel(route.source) : 'No recorded route');
+  if (before?.sampleId) return label + ' · Detach previous FIT measurements';
+  return before?.route ? label + ' · Detach previous route' : label;
 }
 
 export function ProposalDialog({
@@ -134,7 +149,15 @@ export function ProposalDialog({
     return event ? event.title + ' · ' + event.date : id;
   };
   const raceResult = proposal.changes.find((c) => c.entity === 'raceReview');
-  const resultDiff = raceResult?.after && raceResultDiff(raceResult.before, raceResult.after);
+  const eventChange = proposal.changes.find((c) => c.entity === 'event');
+  const raceEvent = eventChange?.before ? null : eventChange?.after;
+  const past = raceEvent?.pastRace;
+  const raceAnalysisEnabled = envelope.plugins.some(
+    (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
+  );
+  const resultDiff =
+    raceResult?.after &&
+    raceResultDiff(raceResult.before, raceResult.after, proposal.withheldResultLinks);
   const lessonLabel = resultDiff?.lessonsOnly
     ? resultDiff.lessons.length === 1
       ? 'lesson'
@@ -444,12 +467,79 @@ export function ProposalDialog({
           </section>
         )}
         <section aria-label="Proposed edits">
+          {past && raceEvent && (
+            <section aria-label="Past race evidence" className="proposal-context">
+              <h3>New past race · {raceEvent.title}</h3>
+              <p>
+                Before · No race entry
+                <br />
+                After · {raceEvent.date} · {raceEvent.raceType} ·{' '}
+                {past.distanceMeters ? past.distanceMeters / 1000 + ' km' : 'Distance unknown'} ·{' '}
+                {past.ascentMeters != null ? past.ascentMeters + ' m ascent' : 'Ascent unknown'}{' '}
+                {past.variant}
+              </p>
+              {past.sourceDate && <p>Source date · {past.sourceDate}</p>}
+              {past.sourceUrl && (
+                <p style={{ overflowWrap: 'anywhere' }}>Source · {past.sourceUrl}</p>
+              )}
+              {past.editionId && <p>Edition · {past.editionId}</p>}
+              {review?.pastRaceEvidence?.reasons.map((r) => (
+                <p key={r}>{r}</p>
+              ))}
+              {review?.pastRaceEvidence?.recordings?.map((r) => (
+                <p key={r.id}>
+                  {r.id === past.activityId ? 'Source activity' : 'Possible recording'} · {r.title}{' '}
+                  · {r.localDate} · {r.start} · {r.sport} ·{' '}
+                  {r.ascentMeters == null ? 'Ascent unknown' : r.ascentMeters + ' m ascent'} ·{' '}
+                  {r.distanceMeters == null ? 'Distance unknown' : r.distanceMeters / 1000 + ' km'}{' '}
+                  · {r.durationSeconds == null ? 'Duration unknown' : r.durationSeconds + ' s'}
+                </p>
+              ))}
+              <p>
+                Creates only this event and its source details. No change to workouts, links, tracks
+                or results.
+              </p>
+              {!raceAnalysisEnabled && (pending || proposal.status === 'rejected') && (
+                <p>Enable Race analysis to correct this entry.</p>
+              )}
+              {raceAnalysisEnabled && pending && !proposal.demoSample && !decided && !expired && (
+                <details>
+                  <summary>Correct a field</summary>
+                  <p>
+                    Reject this proposal, then review the corrected entry as a new owner edit.
+                    Nothing is created until you confirm.
+                  </p>
+                  <Button
+                    variant="outline"
+                    disabled={action.busy}
+                    onClick={() =>
+                      action.run(
+                        () =>
+                          request('agent-bridge', 'reject-proposals', {
+                            ids: [proposal.id],
+                            idempotencyKey: requestId(),
+                          }),
+                        () => {
+                          onClose();
+                          navigate('/races?history=1&correctPastRace=' + proposal.id);
+                        },
+                      )
+                    }
+                  >
+                    Reject and correct
+                  </Button>
+                </details>
+              )}
+              {raceAnalysisEnabled && proposal.status === 'rejected' && (
+                <a href={'/races?history=1&correctPastRace=' + proposal.id}>Correct and review</a>
+              )}
+            </section>
+          )}
           {raceResult?.after ? (
             <ProposalRaceResult
-              raceAnalysisEnabled={envelope.plugins.some(
-                (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
-              )}
+              raceAnalysisEnabled={raceAnalysisEnabled}
               before={raceResult.before}
+              hiddenLinks={proposal.withheldResultLinks}
               after={raceResult.after}
               title={data.events.find((e) => e.id === raceResult.after?.eventId)?.title ?? 'Race'}
               watch={review?.resultWatchSeconds}
@@ -460,9 +550,17 @@ export function ProposalDialog({
                 Only recording links change. Courses, results, review snapshots and source
                 activities stay as they are.
               </p>
+              {!!review?.garminRetrievals?.length && (
+                <p>
+                  <strong>{downloadSummary(review.garminRetrievals.map((g) => g.action))}</strong>
+                </p>
+              )}
               {proposal.changes.map((c) => {
                 if (c.entity !== 'raceLink' || !c.after) return null;
                 const old = c.before;
+                const retrieval = review?.garminRetrievals?.find(
+                  (g) => g.raceId === c.after?.eventId,
+                );
                 const saved = data.raceReviews.find(
                   (r) => r.eventId === c.after?.eventId,
                 )?.activity;
@@ -483,7 +581,11 @@ export function ProposalDialog({
                     </p>
                     <p>
                       After · {c.after.recording ?? 'Unlinked'} ·{' '}
-                      {proposedRecordingLabel(old, c.after)}
+                      {proposedRecordingLabel(
+                        old,
+                        c.after,
+                        retrieval && garminRetrievalLabels[retrieval.action],
+                      )}
                     </p>
                   </article>
                 );
@@ -589,17 +691,19 @@ export function ProposalDialog({
                 (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
                 raceLabel(evidence.targetRaceId) +
                 '.'
-              : lessonLabel
-                ? `I approve adding the suggested ${lessonLabel} to my race review.`
-                : raceResult
-                  ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
-                  : review?.fileDeletes?.length
-                    ? 'I have reviewed the changes and any files selected for deletion.'
-                    : review?.applicability === 'review-required'
-                      ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                      : proposal.changes[0]?.entity === 'raceLink'
-                        ? 'I have reviewed the recording and route changes and want to apply them.'
-                        : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+              : past
+                ? 'I confirm this new past race and its source details.'
+                : lessonLabel
+                  ? `I approve adding the suggested ${lessonLabel} to my race review.`
+                  : resultDiff
+                    ? resultDiff.confirmation
+                    : review?.fileDeletes?.length
+                      ? 'I have reviewed the changes and any files selected for deletion.'
+                      : review?.applicability === 'review-required'
+                        ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                        : proposal.changes[0]?.entity === 'raceLink'
+                          ? 'I have reviewed the recording and route changes and want to apply them.'
+                          : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -644,6 +748,7 @@ export function ProposalDialog({
                         ...(evidence && acknowledged
                           ? { confirmedSplitEvidence: true as const }
                           : {}),
+                        ...(past && acknowledged ? { confirmedPastRace: true as const } : {}),
                         ...(raceResult && acknowledged
                           ? { confirmedRaceResult: true as const }
                           : {}),
@@ -684,11 +789,13 @@ export function ProposalDialog({
                   ? 'Applying…'
                   : lessonLabel
                     ? `Apply ${lessonLabel}`
-                    : review?.fileDeletes?.length
-                      ? 'Apply selected changes'
-                      : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
-                        ? 'Apply change'
-                        : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
+                    : changeCount === 1 && resultDiff
+                      ? 'Apply result'
+                      : review?.fileDeletes?.length
+                        ? 'Apply selected changes'
+                        : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
+                          ? 'Apply change'
+                          : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
               </Button>
             </>
           ) : (

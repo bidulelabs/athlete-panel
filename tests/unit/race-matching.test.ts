@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activitySchema } from '@athlete-panel/contracts';
-import { rankCandidate } from '../../plugins/race-analysis/match-candidates';
+import { garminGpsEvidence, rankCandidate } from '../../plugins/race-analysis/match-candidates';
 import { analyzeTrack } from '../../plugins/race-analysis/geometry';
 import { parseTrack } from '../../plugins/race-analysis/parse';
 import { syntheticGpx } from '../fixtures/race-analysis';
@@ -28,6 +28,51 @@ const course = analyzeTrack(
 );
 
 describe('recording evidence', () => {
+  it('resolves Garmin provider hints and opt-in separately from the activity cache', () => {
+    const ready = { revision: 'demo', status: () => 'ready' as const, retryAt: undefined };
+    const hint = { ...recording, garminRouteAvailable: true };
+    const indoor = {
+      ...hint,
+      garminActivityType: { typeKey: 'treadmill_running', typeId: null, parentTypeId: null },
+    };
+    expect(garminGpsEvidence(recording, false, ready, true, false)).toMatchObject({
+      evidence: 'unknown',
+      action: 'tryGarmin',
+    });
+    expect(garminGpsEvidence(hint, false, ready, true, false)).toMatchObject({
+      evidence: 'hint',
+      action: 'provider',
+    });
+    expect(
+      garminGpsEvidence({ ...recording, garminRouteAvailable: false }, false, ready, true, false),
+    ).toMatchObject({ evidence: 'noPolyline', action: null });
+    expect(garminGpsEvidence(indoor, false, ready, true, false)).toMatchObject({
+      evidence: 'indoor',
+      action: null,
+    });
+    expect(garminGpsEvidence(hint, false, null, true, false).action).toBeNull();
+    expect(garminGpsEvidence(hint, false, ready, false, false).availability).toBe('withheld');
+    expect(garminGpsEvidence(hint, true, ready, true, true).action).toBeNull();
+    const paused = { ...ready, status: () => 'paused' as const };
+    expect(garminGpsEvidence(hint, false, paused, true, false)).toMatchObject({
+      availability: 'paused',
+      action: null,
+    });
+    expect(garminGpsEvidence(recording, true, paused, true, false)).toMatchObject({
+      evidence: 'cached',
+      action: 'provider',
+    });
+    const limited = {
+      ...ready,
+      status: () => 'rateLimited' as const,
+      retryAt: '2026-01-01T10:00:00.000Z',
+    };
+    expect(garminGpsEvidence(hint, false, limited, true, false)).toMatchObject({
+      availability: 'rateLimited',
+      action: null,
+      retryAt: limited.retryAt,
+    });
+  });
   it('uses the local start on the other side of midnight and ignores the finish date', () => {
     const match = rankCandidate(
       { ...recording, durationSeconds: 90000 },

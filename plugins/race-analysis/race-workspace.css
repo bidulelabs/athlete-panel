@@ -401,6 +401,15 @@ button.stop-line:hover,
   display: block;
   color: var(--muted);
 }
+.match-gps {
+  display: grid;
+  gap: 0.25rem;
+  padding-inline-start: 1.5rem;
+  border-inline-start: 2px solid var(--line);
+}
+.match-gps small {
+  color: var(--muted);
+}
 .match-candidate input {
   margin-top: 0.3rem;
   accent-color: var(--accent);

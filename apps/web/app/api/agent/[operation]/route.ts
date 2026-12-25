@@ -1,10 +1,17 @@
+import {
+  checkImportForToken,
+  submitImport,
+  importStatusForToken,
+} from '../../../../../../plugins/agent-bridge/race-import';
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
 import {
   libraryForToken,
   libraryDownloadForToken,
   raceMatchesForToken,
   raceHistoryForToken,
+  pastRacesForToken,
   raceOverviewForToken,
+  raceProposalsForToken,
   raceRecordingForToken,
   raceIntervalsForToken,
   raceSplitsForToken,
@@ -86,7 +93,12 @@ async function dispatch(request: Request, operation: string) {
           'race-recording',
           'race-intervals',
           'race-splits',
+          'race-proposals',
+          'race-import-check',
+          'race-import',
+          'race-import-status',
           'race-history',
+          'past-races',
           'race-matches',
           'propose-check',
           'propose',
@@ -117,6 +129,16 @@ async function dispatch(request: Request, operation: string) {
       return json(await raceRecordingForToken(token, await readJson(request)));
     if (operation === 'race-overview' && request.method === 'POST')
       return json(await raceOverviewForToken(token, await readJson(request)));
+    if (operation === 'past-races' && request.method === 'POST')
+      return json(await pastRacesForToken(token, await readJson(request)));
+    if (operation === 'race-import-check' && request.method === 'POST')
+      return json(await checkImportForToken(token, await readJson(request)));
+    if (operation === 'race-import' && request.method === 'POST')
+      return json(await submitImport(token, await readJson(request)));
+    if (operation === 'race-import-status' && request.method === 'POST')
+      return json(await importStatusForToken(token, await readJson(request)));
+    if (operation === 'race-proposals' && request.method === 'POST')
+      return json(await raceProposalsForToken(token, await readJson(request)));
     if (operation === 'race-history' && request.method === 'POST')
       return json(await raceHistoryForToken(token, await readJson(request)));
     if (history)

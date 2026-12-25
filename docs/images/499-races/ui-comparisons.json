@@ -1,0 +1,10 @@
+{
+  "interaction": {
+    "path": "/races?history=1&year=2024&search=River",
+    "ready": "[role=dialog] button:has-text(\"Apply all 2 changes\")",
+    "click": [
+      "article.rh-row:has-text(\"River Trail Run\") button:text-is(\"Review proposal\")"
+    ]
+  },
+  "empty": "unchanged"
+}

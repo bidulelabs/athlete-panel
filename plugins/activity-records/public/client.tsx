@@ -2,6 +2,7 @@
 
 import {
   activityProviderLabel,
+  isRunningOrHiking,
   hasStoredRoute,
   sportSelectionLabel,
   type Activity,
@@ -9,6 +10,7 @@ import {
 } from '@athlete-panel/contracts';
 import {
   Button,
+  localDate,
   dateLabel,
   ErrorMessage,
   Modal,
@@ -61,6 +63,23 @@ export function DownloadActivityRoute({ id }: { id: string }) {
   );
 }
 
+export function AddPastRace({ activity }: { activity: Activity }) {
+  const { data, envelope } = useWorkspace();
+  if (
+    !envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled) ||
+    !isRunningOrHiking(activity) ||
+    activity.localDate >= localDate(new Date(), data.profile?.timezone) ||
+    data.raceLinks.some((l) => l.activityId === activity.id)
+  )
+    return null;
+  return (
+    <Button asChild variant="outline">
+      <a href={'/races?history=1&fromRun=' + activity.id}>
+        Add past race <ArrowUpRight aria-hidden="true" />
+      </a>
+    </Button>
+  );
+}
 export function ImportedActivityDetails({
   activity,
   linkedWorkout,
@@ -114,6 +133,7 @@ export function ImportedActivityDetails({
             </a>
           </Button>
         )}
+        <AddPastRace activity={activity} />
         {hasStoredRoute(activity) && <DownloadActivityRoute id={activity.id} />}
         {activity.dateSource === 'inferred' && (
           <p className="form-footnote">The activity’s calendar date was inferred during import.</p>

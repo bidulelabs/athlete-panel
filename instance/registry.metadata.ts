@@ -967,12 +967,12 @@ export const migrationPlan = [
   {
     "id": "race-analysis",
     "file": "plugins/race-analysis/migrations/004-race-weather.sql",
-    "checksum": "04490257ac86e03ba48cc6945aba104342759f1fd87cbaa1d43695b8d9a38374"
+    "checksum": "93282fa6b22c102d083a1a0e9584bd8e4c1eee4dd1d40cff2549e3571b7753f2"
   },
   {
     "id": "race-analysis",
     "file": "plugins/race-analysis/migrations/005-review-pacing.sql",
-    "checksum": "0e3c447e82e962546db75497a24f326b546a2a6db458035fd8265e05496bfd14"
+    "checksum": "5f509959db8173ab00dcd6cc8ded4a3ad5f6cd235ebf29ae3af2d35e48f3388d"
   },
   {
     "id": "agent-bridge",
@@ -1020,4 +1020,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="163c56ad0f20a10627201eeffa1c0dbc6228aa80ab3952b95205902b420ed27e";
+export const schemaSignature="c949718d94bb73659f543f71e2528c5e3f97c7f01dae6bb97ef61f46ecd6cbd4";

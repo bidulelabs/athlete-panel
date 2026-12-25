@@ -6,7 +6,7 @@
 --
 -- One row per race: starting the review again replaces it, and a row whose review_id no
 -- longer names the race's review is ignored.
--- [ADR 058](../../../docs/decisions/058-frozen-pacing-review.md)
+-- [ADR 070](../../../docs/decisions/070-frozen-pacing-review.md)
 create table race_analysis.review_pacing (
   race_id uuid primary key references race_analysis.courses(race_id),
   review_id uuid not null,

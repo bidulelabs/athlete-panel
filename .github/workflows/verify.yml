@@ -6,6 +6,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_dispatch:
+    inputs:
+      browser_strategy:
+        description: Browser scheduling benchmark (branches only)
+        type: choice
+        options: [current, balanced, balanced-5]
+        default: current
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -101,12 +107,15 @@ jobs:
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
         project: [desktop, mobile]
         composition: [default]
-        shard: ['1/4', '2/4', '3/4', '4/4']
+        shard: ${{ fromJSON(github.ref_type == 'branch' && inputs.browser_strategy == 'balanced-5' && '["1/5","2/5","3/5","4/5","5/5"]' || '["1/4","2/4","3/4","4/4"]') }}
         include:
           - project: desktop
             composition: without-printable-week
@@ -121,6 +130,21 @@ jobs:
       postgres: *test-postgres
     env: *test-env
     steps:
+      - name: Record browser queue time before checking out the code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_NAME: e2e (${{ matrix.project }}, ${{ matrix.composition }}, ${{ matrix.shard }})
+        run: |
+          echo "BROWSER_START_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
+          if ! timeout 10 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -er --arg name "$JOB_NAME" '
+              .jobs[] | select(.name == $name) |
+              (.started_at | fromdateiso8601) as $start |
+              "BROWSER_QUEUE_MS=\(($start - (.created_at | fromdateiso8601)) * 1000)",
+              "BROWSER_START_MS=\($start * 1000)"' >> "$GITHUB_ENV"
+          then
+            echo "::warning::Runner timestamps unavailable. Measuring setup from the first step."
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -170,9 +194,11 @@ jobs:
           exit 1
       - name: Verify default application
         if: matrix.composition == 'default'
-        run: pnpm test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}
+        env:
+          STRATEGY: ${{ github.ref_type == 'branch' && startsWith(inputs.browser_strategy, 'balanced') && 'balanced' || 'current' }}
+        run: pnpm exec tsx scripts/browser-shards.ts ${{ matrix.project }} default ${{ matrix.shard }} "$STRATEGY"
       - name: Verify public demo entry and workout logging
-        if: matrix.composition == 'default' && matrix.shard == '1/4'
+        if: matrix.composition == 'default' && (matrix.shard == '1/4' || matrix.shard == '1/5')
         env:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_demo_ui_test
           ATHLETE_PANEL_DEMO: 'true'
@@ -181,18 +207,29 @@ jobs:
           APP_ORIGIN: http://127.0.0.1:3001
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:3001
         run: |
+          export BROWSER_START_MS=$(date +%s%3N)
           PGPASSWORD=synthetic-test-only createdb -h 127.0.0.1 -p 55439 -U athlete_panel_test athlete_panel_demo_ui_test
           pnpm db:migrate && pnpm exec tsx tests/support/seed-browser-providers.ts && pnpm demo:seed
           HOSTNAME=127.0.0.1 PORT=3001 node apps/web/.next/standalone/apps/web/server.js > /tmp/athlete-panel-demo-web.log 2>&1 &
           curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent "$APP_ORIGIN/api/health"
-          pnpm test:e2e tests/e2e/workspace.spec.ts --project=${{ matrix.project }} --grep 'create, edit, log completion|public demo'
+          pnpm exec tsx scripts/browser-shards.ts ${{ matrix.project }} public-demo 1/1 current
       - name: Verify omitted personal plugins
         if: matrix.composition == 'without-printable-week'
         env:
           PRINTABLE_WEEK_OMITTED: 'true'
           ZWO_EXPORT_OMITTED: 'true'
           TRAINER_CONTROL_OMITTED: 'true'
-        run: pnpm test:e2e tests/e2e/printable-week.spec.ts tests/e2e/cycling-zwo-export.spec.ts tests/e2e/trainer-control.spec.ts --project=${{ matrix.project }}
+        run: pnpm exec tsx scripts/browser-shards.ts ${{ matrix.project }} without-printable-week 1/1 current
+      - name: Compare collected test IDs for every browser project and composition
+        if: matrix.project == 'offline-iphone'
+        run: pnpm exec tsx scripts/browser-shards.ts check
+      - name: Save per-file timings and attempts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-timings-${{ matrix.composition }}-${{ matrix.project }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: .runtime/browser-timings/*.json
+          retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:

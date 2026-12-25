@@ -15,3 +15,8 @@ body:
     attributes:
       label: Suggested behavior and alternatives
       description: What do you do today, and which step would change? Include the device or hosting setup if relevant.
+  - type: textarea
+    id: design
+    attributes:
+      label: Screen designs for major UI features
+      description: Before implementing a new screen or substantially changing a workflow, share desktop and phone mockups here for review. Use fictional data and link the review in the implementation PR.

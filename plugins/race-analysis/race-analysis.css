@@ -284,7 +284,9 @@
   stroke: var(--surface-raised);
   stroke-width: 3px;
 }
-.race-route .race-attribution {
+/* `.race-route text` above is broad enough to outrank the shared base map's own
+   `.base-map-attribution`, so the credit keeps the regular weight it has always had here. */
+.race-route .base-map-attribution {
   font-weight: 400;
 }
 .race-route figcaption .race-route-expand {
@@ -346,17 +348,6 @@
 .race-route-casing line {
   stroke: var(--surface);
   stroke-width: 8;
-}
-.race-base-map {
-  margin-top: 10px;
-}
-.race-base-map .checkbox-row {
-  margin: 0 0 6px;
-}
-.race-base-map .race-hint {
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 4px 0 0;
 }
 .race-profile {
   padding: 24px;
@@ -2442,6 +2433,14 @@
   margin: 24px 0;
 }
 .race-lessons .race-hint a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.race-lessons li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

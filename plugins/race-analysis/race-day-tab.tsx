@@ -274,6 +274,7 @@ export function RaceDay({
   data,
   request,
   onOpenCourse,
+  onOpenPacing,
   onOpenNutrition,
   onOpenCard,
   onReviewDraft,
@@ -282,6 +283,8 @@ export function RaceDay({
     initialStation?: string;
     onStationReturn?: (meters?: number) => void;
     onOpenCourse: () => void;
+    /** Given for a cycling race, whose arrival times come from a pacing plan in watts. */
+    onOpenPacing?: () => void;
     onOpenNutrition: () => void;
     onOpenCard: () => void;
     onReviewDraft?: () => void;
@@ -384,8 +387,8 @@ export function RaceDay({
           {estimateReasons.slice(0, 1).map((reason) => (
             <p key={reason}>{reason}</p>
           ))}
-          <Button variant="outline" onClick={onOpenCourse}>
-            Add past efforts on Course
+          <Button variant="outline" onClick={onOpenPacing ?? onOpenCourse}>
+            {onOpenPacing ? 'Open Pacing' : 'Add past efforts on Course'}
           </Button>
         </div>
       ) : (

@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +23,7 @@ import {
   importedActivitiesById,
   readRecordsHistory,
   saveActivityRoute,
+  savePowerStream,
 } from '../../plugins/activity-records/public/server';
 import records from '../../plugins/activity-records/server';
 import { readHistory } from '../../plugins/agent-bridge/history';
@@ -50,6 +52,7 @@ import {
   appleWorkout,
   appleWorkoutDate,
 } from '../fixtures/apple-health';
+import { steadyRideStream } from '../fixtures/power';
 import { isolatedDatabaseUrl } from '../support/test-database';
 
 const databaseUrl = isolatedDatabaseUrl();
@@ -123,11 +126,13 @@ describe('Apple Health workout imports', () => {
     vi.stubEnv('APP_ORIGIN', origin);
     vi.stubEnv('ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
     await migrate();
+    await seedProviders('apple-health');
   });
   beforeEach(async () => {
     const sql = connection();
     await sql`truncate apple_health.connection, apple_health.sources, apple_health.workouts,
       apple_health.deleted_samples,apple_health.workout_windows,apple_health.heart_rate_samples,
+      activity_records.power_curves,activity_records.power_streams,
       activity_records.routes,activity_records.records,training.records,athlete.records,
       training.workout_files,training.file_history,training.files,
       host.idempotency,host.changes,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,host.grants,agent_bridge.planning_reads`;
@@ -1523,5 +1528,38 @@ describe('Apple Health workout imports', () => {
       sport: 'fitness_equipment',
       sportSubgroup: 'elliptical',
     });
+  });
+
+  it('takes a power recording away with the activity it belongs to', async () => {
+    // Nothing in Apple Health writes a power recording yet: Trainer is the only caller of the
+    // store. The retraction path clears it all the same, because the store is provider-agnostic
+    // and this importer is named in its decision as one that can start writing. The stream is
+    // put there by hand here for exactly that reason — so that the day Apple Health does carry
+    // watts, a deleted workout cannot leave a plan fitted on a ride that no longer exists.
+    const { token } = await issueToken();
+    await upload(token, { allenamenti: [appleWorkout(1, { attivita: 'cycling' })] });
+    const activityId = (await loadWorkspace()).activities[0]!.id;
+    await transaction(async (tx) => {
+      const activity = (await loadWorkspace()).activities[0]!;
+      await savePowerStream(tx, {
+        ...steadyRideStream({ activityId, seconds: 600, baseWatts: 210 }),
+        localDate: activity.localDate,
+      });
+    });
+    const sql = connection();
+    const stored = async () => ({
+      streams: (
+        await sql`select count(*) from activity_records.power_streams
+        where activity_id=${activityId}`
+      )[0]!.count,
+      curves: (
+        await sql`select count(*) from activity_records.power_curves
+        where activity_id=${activityId}`
+      )[0]!.count,
+    });
+    expect(await stored()).toEqual({ streams: '1', curves: '1' });
+    await upload(token, { eliminati: [appleUuid(1)] });
+    expect((await loadWorkspace()).activities).toHaveLength(0);
+    expect(await stored()).toEqual({ streams: '0', curves: '0' });
   });
 });

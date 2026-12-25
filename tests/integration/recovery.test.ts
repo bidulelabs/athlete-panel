@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -43,6 +44,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = url;
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  await seedProviders('garmin');
 });
 beforeEach(async () => {
   await connection()`truncate host.jobs,host.idempotency,host.changes,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,athlete.records,training.records,activity_records.records,garmin.coverage,garmin.scan_state,garmin.scheduler`;

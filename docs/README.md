@@ -37,6 +37,8 @@
 | [Race overview](features/race-overview.md) | Check preparation, race-day actions, saved outcomes and proposals for one race |
 | [Race results](features/race-results.md) | Record official times, DNF distance, placings and lessons, and approve scoped result drafts |
 | [Race history](features/race-history.md) | Search results, confirm comparable editions and share a scoped read with an assistant |
+| [Recorded race splits](features/race-splits.md) | Compare measured kilometres, halves, terrain and linked coaching evidence |
+| [Recorded race measurements](features/race-recording-data.md) | Explore a recorded race, compare sections and review an assistant’s interval evidence |
 | [Race recordings](features/race-matching.md) | Match past races to recordings, compare suggestions and keep the recorded GPX separate from the course |
 | [Race preparation](features/race-preparation.md) | One plan per race: target, briefing and pacing by course section, proposed by an agent and reviewed by the owner |
 | [Garmin import and health](features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |
@@ -47,6 +49,8 @@
 | [Charts](features/charts.md) | Volume and climbing against the plan, training load and recovery over one period, with exact values |
 | [Your year recap](features/year-recap.md) | A recap of the year on the Calendar in December and January: totals, sports, every day, highlights and races |
 | [Race course analysis](features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |
+| [Cycling race pacing](features/cycling-race-pacing.md) | Power targets per course section for a cycling race, from your own recorded power |
+| [Activity track charts](features/activity-track-charts.md) | Draft: the recording behind one activity — speed, heart rate, cadence, power and laps per sample, stored at import |
 | [Adaptive coaching](features/adaptive-coaching.md) | Connection profiles, injury progress and workout feedback |
 | [Reviewed agent training](features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
 | [Printable training week](features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |

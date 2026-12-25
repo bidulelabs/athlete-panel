@@ -119,3 +119,33 @@ it('records only fresh samples on the active clock, preserving zero watts and ga
   ).toBe(false);
   expect(startSession(end, 5000).endedEarly).toBe(false);
 });
+
+it('leaves a sensor spike out of the recorded watts and still saves the ride', () => {
+  // FTMS reports instantaneous power as a signed 16-bit value, so a spike can read far above
+  // what the power store accepts. Carrying one into the series would make the whole ride fail
+  // validation — losing its heart readings and its summary too, and losing them for good, since
+  // the offline queue retries the same payload until the server takes it.
+  const plan = { ...createQuickErgPlan(600), kind: 'workout' as const };
+  const running = startSession(createSessionState(plan), 1000);
+  const samples = new RideSamples(1000, null);
+  samples.record(0, 1000, { at: 1000, bpm: 140 }, { at: 1000, watts: 200 });
+  samples.record(1000, 1000, null, { at: 2000, watts: 30000 });
+  samples.record(2000, 1000, null, { at: 3000, watts: 2500 });
+  samples.record(3000, 1000, { at: 4000, bpm: 150 }, { at: 4000, watts: 210 });
+  const ride = samples.finish(finishSession(tickSession(running, 4000).state, 4500));
+  // The spike's second is a gap, not a clamped 2500 W the rider never held.
+  expect(ride.powerSamples).toEqual([
+    [0, 200],
+    [2, 2500],
+    [3, 210],
+  ]);
+  expect(trainerRideSchema.safeParse(ride).success).toBe(true);
+  expect(ride.heartSamples).toEqual([
+    [0, 140],
+    [3, 150],
+  ]);
+  // The average leaves the spike out too. A pacing plan replays a past course at this figure,
+  // so one wild reading in the sum would hand the plan an hour the rider never rode: here it
+  // would read 8228 W instead of the 970 W of the three readings that were real.
+  expect(ride.averagePowerWatts).toBe(970);
+});

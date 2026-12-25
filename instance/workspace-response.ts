@@ -6,7 +6,11 @@ import {
 } from '../packages/contracts/src';
 import { readSnapshot, type Transaction } from '../packages/host/src/db';
 import { contractValue } from '../packages/host/src/http';
-import { pluginStatus, isDeployedPluginEnabled } from '../packages/host/src/plugins';
+import {
+  pluginStatus,
+  isDeployedPluginEnabled,
+  readRuntimePluginEnabled,
+} from '../packages/host/src/plugins';
 import { readOnboarding } from '../packages/host/src/onboarding';
 import { status } from '../plugins/garmin/public/server';
 import {
@@ -63,7 +67,7 @@ async function workspaceSnapshot(
   const [state, plugins, garmin, agentLists, changes, jobs, operational] = await Promise.all([
     loadWorkspace(sql, range, { trainingSelection }),
     pluginStatus(sql),
-    isDeployedPluginEnabled('garmin')
+    (await readRuntimePluginEnabled('garmin', sql))
       ? status(true, sql)
       : Promise.resolve({
           connected: false,
@@ -90,7 +94,7 @@ async function workspaceSnapshot(
       { pluginId: string; name: string; appliedAt: Date }[]
     >`select plugin_id as "pluginId",name,applied_at as "appliedAt" from host.migrations order by applied_at,name`,
     readOnboarding(sql),
-    readActivitySources(garmin.connected, sql),
+    readActivitySources(garmin, sql),
   ]);
   return contractValue(workspaceEnvelopeSchema, {
     state: withRecordedCompletions(state),

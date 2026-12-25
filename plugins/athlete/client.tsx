@@ -444,7 +444,8 @@ function AthleteSettings({
   heading: RefObject<HTMLHeadingElement | null>;
 }) {
   const confirm = useConfirm();
-  const { envelope, publicDemo } = useWorkspace();
+  const { envelope, publicDemo, isMobile } = useWorkspace();
+  const compactSources = tab === 'activity-sources' && isMobile;
   const { data, request } = page;
   const [profileDirty, setProfileDirty] = useState(false);
   const [nutritionDirty, setNutritionDirty] = useState(false);
@@ -458,7 +459,7 @@ function AthleteSettings({
     <>
       <BackToSettings />
       <PageHeader
-        title="Settings"
+        title={compactSources ? 'Activity sources' : 'Settings'}
         headingRef={heading}
         actions={
           tab !== 'profile' &&
@@ -470,7 +471,10 @@ function AthleteSettings({
         }
       />
       <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)}>
-        <TabsList className="workspace-tabs" aria-label="Athlete settings">
+        <TabsList
+          className={compactSources ? 'workspace-tabs source-mobile-tabs' : 'workspace-tabs'}
+          aria-label="Athlete settings"
+        >
           {Object.entries(settingsTabs).map(([value, label]) => (
             <TabsTrigger key={value} value={value}>
               {label}

@@ -1,3 +1,4 @@
+import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyRaceNutrition, type CommandInput } from '@athlete-panel/contracts';
@@ -55,10 +56,11 @@ beforeAll(async () => {
   process.env.DATABASE_URL = url;
   process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
+  await seedProviders('garmin');
 });
 beforeEach(async () => {
   raceAnalysis.enabled = true;
-  await connection()`truncate race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,garmin.coverage`;
+  await connection()`truncate race_analysis.reference_efforts,race_analysis.pacing,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,garmin.coverage`;
   await owner([
     race(raceId, 'Synthetic mountain race', '2027-06-20'),
     race(otherRaceId, 'Synthetic spring race', '2027-04-04'),

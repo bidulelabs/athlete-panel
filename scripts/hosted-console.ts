@@ -6,6 +6,7 @@ import { validateRetainedMigrations } from '../packages/host/src/migrations';
 import { readFile } from 'node:fs/promises';
 import { constants } from 'node:os';
 import { imageMetadataSchema } from './lib/release-data';
+import { activePluginRemovals } from './lib/plugin-upgrade';
 import { verifyData } from './lib/verify-data';
 try {
   const command = process.argv[2];
@@ -32,12 +33,7 @@ try {
     const candidate = imageMetadataSchema.parse(
       JSON.parse(await readFile('.athlete-panel-release.json', 'utf8')),
     );
-    const [installed] = await connection()`select value from host.settings where key='composition'`;
-    if (!Array.isArray(installed?.value)) throw new Error('Missing installed composition');
-    const removed = installed.value.filter(
-      (plugin: { id: string; enabled: boolean }) =>
-        plugin.enabled && !candidate.plugins.some((next) => next.id === plugin.id && next.enabled),
-    );
+    const removed = await activePluginRemovals(connection(), candidate.plugins);
     if (removed.length && process.argv[3] !== '--accept-plugin-removals') {
       console.error(
         'Candidate removes or disables installed plugins. Preserve them in a custom image or explicitly review --accept-custom-changes. No migration started.',

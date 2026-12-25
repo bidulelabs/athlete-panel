@@ -500,6 +500,92 @@ export function ConnectionAccess({
                           })}
                       </>
                     )}
+                    {selected.includes('activities') && (
+                      <>
+                        <label className="checkbox-row">
+                          <Checkbox
+                            checked={!!historyRead.raceAnalysis}
+                            onCheckedChange={(v) =>
+                              setHistoryRead({
+                                ...historyRead,
+                                raceAnalysis: v === true ? { read: true } : undefined,
+                                raceSensors: undefined,
+                              })
+                            }
+                          />
+                          Read recording coverage, timing, gaps and pauses
+                        </label>
+                        {historyRead.raceAnalysis && (
+                          <>
+                            {(['intervals', 'splits'] as const).map((field) => (
+                              <label key={field} className="checkbox-row">
+                                <Checkbox
+                                  checked={!!historyRead.raceAnalysis?.[field]}
+                                  onCheckedChange={(v) => {
+                                    const analysis = {
+                                      ...historyRead.raceAnalysis,
+                                      read: true as const,
+                                    };
+                                    const sensors = historyRead.raceSensors && {
+                                      ...historyRead.raceSensors,
+                                    };
+                                    if (v === true) analysis[field] = true;
+                                    else {
+                                      delete analysis[field];
+                                      if (sensors) delete sensors[field];
+                                    }
+                                    setHistoryRead({
+                                      ...historyRead,
+                                      raceAnalysis: analysis,
+                                      raceSensors: sensors,
+                                    });
+                                  }}
+                                />
+                                {field === 'intervals'
+                                  ? 'Compare recording intervals by time and distance'
+                                  : 'Read recorded splits, terrain and pacing comparisons'}
+                              </label>
+                            ))}
+                            <label className="checkbox-row">
+                              <Checkbox
+                                checked={!!historyRead.raceSensors}
+                                onCheckedChange={(v) =>
+                                  setHistoryRead({
+                                    ...historyRead,
+                                    raceSensors: v === true ? { read: true } : undefined,
+                                  })
+                                }
+                              />
+                              Include heart rate and cadence coverage
+                            </label>
+
+                            {(['intervals', 'splits'] as const).map(
+                              (field) =>
+                                historyRead.raceSensors &&
+                                historyRead.raceAnalysis?.[field] && (
+                                  <label key={field} className="checkbox-row">
+                                    <Checkbox
+                                      checked={!!historyRead.raceSensors[field]}
+                                      onCheckedChange={(v) => {
+                                        const sensors = {
+                                          ...historyRead.raceSensors,
+                                          read: true as const,
+                                        };
+                                        if (v === true) sensors[field] = true;
+                                        else delete sensors[field];
+                                        setHistoryRead({ ...historyRead, raceSensors: sensors });
+                                      }}
+                                    />
+                                    {field === 'intervals'
+                                      ? 'Share interval heart rate and cadence averages'
+                                      : 'Share split heart rate and cadence averages'}
+                                  </label>
+                                ),
+                            )}
+                          </>
+                        )}
+                      </>
+                    )}
                     <label className="checkbox-row">
                       <Checkbox
                         checked={!!historyRead.raceResults}

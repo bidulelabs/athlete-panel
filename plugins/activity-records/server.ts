@@ -4,6 +4,7 @@ import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { readActivityRoute } from './imported-activities';
 import { saveRide, resolveRide, rideCardio, rideMatches } from './trainer';
+import { activityTrack } from './activity-track';
 import { rideSources, changeRideSources, rideLinkNotices, dismissRideLink } from './ride-sources';
 import { setActivitySport } from './set-sport';
 
@@ -17,6 +18,7 @@ export default {
     'ride-matches': rideMatches,
     'resolve-ride': resolveRide,
     'ride-cardio': rideCardio,
+    'activity-track': activityTrack,
     'set-sport': async (body, context) => {
       assert(
         context.actor === 'owner',

@@ -14,6 +14,10 @@ Record a finish, a partial attempt or a missed start on a road or trail race wit
 - The scales for perceived effort and satisfaction run from 0 to 10. Empty values stay unknown. Optional explanations and repeat/change lessons remain available alongside the detailed checkpoint and nutrition sections. A review holds up to 20 lessons. With one slot left, choose either Repeat or Change. Trying to add both keeps the draft open. Clear a value by emptying it. Validation and request errors keep the draft open.
 - One [review](race-preparation.md#post-race-review) per race holds all of this. The first save checks the plan and course revisions and captures the plan once. A race without a plan has no comparison. The review labels capture timing against the start. Only an eligible earlier snapshot supplies an agent forecast. Later edits to the plan leave it intact. Before the first save, reloading after a terrain or reference change refreshes the estimate, station arrivals and planned servings together. A compatible draft keeps the entered values. If the plan or products no longer match, reopen the result form before saving.
 
+A suggested lesson may include [interval evidence](race-recording-data.md#interval-calculations). Its time or distance bounds, analysis version, recording revision and opaque key are saved with the accepted lesson. The proposal links to Analysis when that plugin is enabled. Otherwise the interval and revision remain visible as text. A changed recording invalidates the link and blocks pending proposals based on it. The original observation stays with the review until the owner edits or removes it.
+
+When only lessons change, the proposal shows the review it will create or update and asks the owner to approve the suggested lessons. The official result stays unchanged. A first review still captures the current plan if present. A proposal that also changes or clears any official field shows the full result confirmation.
+
 ## Acceptance scenarios
 
 | Scenario | Expected behavior | Evidence |
@@ -24,6 +28,7 @@ Record a finish, a partial attempt or a missed start on a road or trail race wit
 | The linked manual completion changes | Reject stale result submissions and applications for agents who could see the completion. Leave restricted reads unchanged. | [Grant checks](../../tests/integration/race-history.test.ts) |
 | A later recording, legacy review or missing activity | Respect recording priority, source permissions and unknown values | [History tests](../../tests/unit/race-history.test.ts) |
 | Grant without result access, pending proposal, changed review, rejection, expiry and undo | No extra disclosure or write. Revalidate exact changes and preserve hidden fields. | [Agent integration](../../tests/integration/race-history.test.ts), [owner approval](../../tests/e2e/race-history.spec.ts) |
+| A suggestion with interval evidence and no official facts | Review shows only new lessons and links to the exact section. Approval leaves an unknown finish unknown. | [Proposal diff](../../tests/unit/proposal-race-result.test.ts), [lesson approval](../../tests/e2e/race-interval-coaching.spec.ts) |
 
 ## Observed implementation
 

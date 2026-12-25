@@ -6,7 +6,7 @@ Contributions that make private training easier to plan, understand and maintain
 
 Read the [README](README.md), [development guide](docs/development.md), [architecture](docs/architecture.md) and [working instructions](AGENTS.md). The development guide is the command authority. Use Node.js 22.13 or newer in the Node 22 line, pnpm 11.28.8, Docker Compose v2 and isolated PostgreSQL 17 test storage. No Garmin key or model subscription is needed for normal development or CI.
 
-Discuss a substantial feature in an issue before implementing it. Explain the user problem and a small first version. Use synthetic athletes and measurements; never attach real health exports, credentials or an unredacted `.env` file. Report vulnerabilities through [SECURITY.md](SECURITY.md), not ordinary issues.
+Discuss a substantial feature in an issue before implementing it. For a major UI feature, share desktop and phone mockups there for review before writing the implementation. Explain the user problem and a small first version. Use synthetic athletes and measurements; never attach real health exports, credentials or an unredacted `.env` file. Report vulnerabilities through [SECURITY.md](SECURITY.md), not ordinary issues.
 
 Generate synthetic activity files in test code, as in the [GPX fixture builder](tests/fixtures/race-analysis.ts). Raw GPX, FIT, TCX and ZWO files are excluded from Git publication, images and source backups, including under `tests/fixtures`, because their filenames cannot distinguish made-up routes from real athlete data.
 
@@ -22,7 +22,7 @@ Generate synthetic activity files in test code, as in the [GPX fixture builder](
 2. Put domain behavior in its owning plugin. Use the public contracts and SDK for extensions. Applied migrations are immutable; add a new migration when necessary.
 3. Update the relevant feature specification when behavior, stored data or permissions change. Record consequential architecture decisions separately.
 4. If the PR changes what an athlete sees or what a server operator must do, add a short note to [Unreleased](docs/changelog.md#unreleased) in the same PR. Describe the change and any required upgrade steps. Internal refactors, test-only changes and typo fixes can skip this step.
-5. Run the relevant checks from the development guide. Use the disposable test database, not your daily instance. For UI changes, include synthetic screenshots in the pull request showing both themes and a narrow viewport. Keep one-off comparisons in the ignored `.runtime/` directory.
+5. Run the relevant checks from the development guide using the disposable test database. For UI changes by people and agents, follow [Visual review](docs/development.md#visual-review). Commit the JSON recipes and inspect the local captures. Publish the compact gallery as GitHub attachments and refresh it for the latest PR head. Keep generated PNGs out of Git.
 6. Review the exact staged publication scan and diff. Open a pull request explaining the problem, the behavior after the change, verification performed and any limits.
 
 Do not claim a Garmin live check, deployment or recovery test unless it actually ran. CI uses synthetic data and cannot establish a particular Garmin account’s historical coverage.

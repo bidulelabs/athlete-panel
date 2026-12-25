@@ -15,7 +15,7 @@ vi.mock('../../packages/host/src/request-budget', () => ({
   consumeRequestBudget: vi.fn(),
 }));
 vi.mock('../../packages/host/src/plugins', () => ({
-  isDeployedPluginEnabled: () => true,
+  withServerPlugin: (_id: string, run: () => Promise<unknown>) => run(),
   setPluginActivation,
 }));
 vi.mock('../../instance/registry.server', () => ({

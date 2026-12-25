@@ -14,7 +14,9 @@ export async function historySession(
   if (!restart) {
     try {
       const info = await lstat(session.path);
-      if (!info.isFile() || info.nlink !== 1 || (info.mode & 0o077) !== 0)
+      // Windows has no POSIX permission bits: every file reports 0o666 or 0o444.
+      const exposed = process.platform !== 'win32' && (info.mode & 0o077) !== 0;
+      if (!info.isFile() || info.nlink !== 1 || exposed)
         throw new Error('History review storage must be a private regular file (mode 0600).');
       const cached: unknown = JSON.parse(await readFile(session.path, 'utf8'));
       if (!cached || typeof cached !== 'object' || !('identity' in cached) || !('review' in cached))

@@ -2,12 +2,12 @@
   "id": "race-analysis",
   "name": "Race analysis",
   "description": "GPX courses, elevation and estimates from your past efforts",
-  "version": "1.36.0",
+  "version": "1.40.0",
   "hostApi": "^1.10.0",
   "dependencies": {
-    "activity-records": "^2.14.0",
+    "activity-records": "^2.18.0",
     "athlete": "^1.6.0",
-    "training": "^2.46.0"
+    "training": "^2.49.0"
   },
   "required": false,
   "routes": [
@@ -18,7 +18,11 @@
     }
   ],
   "slots": [
-    { "id": "next-race", "kind": "navigation-fact", "title": "Next race" },
+    {
+      "id": "next-race",
+      "kind": "navigation-fact",
+      "title": "Next race"
+    },
     {
       "id": "race-course-link",
       "kind": "inspector",
@@ -26,7 +30,11 @@
     }
   ],
   "schema": "race_analysis",
-  "migrations": ["migrations/001-initial.sql", "migrations/002-section-ends.sql"],
+  "migrations": [
+    "migrations/001-initial.sql",
+    "migrations/002-section-ends.sql",
+    "migrations/003-cycling-pacing.sql"
+  ],
   "services": [],
   "jobs": [],
   "capabilities": ["owner-file-upload"],

@@ -11,7 +11,7 @@ export { scenarioBasedOn } from '../scenarios';
 
 export async function readRaceCourseSummary(raceId: string, tx: Transaction) {
   if (!(await findRaceEvent(raceId, tx))) return null;
-  const saved = await readCourse(raceId, tx);
+  const saved = await readCourse(raceId, tx, null);
   const course = saved.assetId ? await readAsset(saved.assetId, tx) : null;
   if (!course) return null;
   const sections = sectionsFromEnds(course.analysis.points, saved.sections);
@@ -93,9 +93,16 @@ export async function readRaceScenarioOutcomes(
   return outcomes;
 }
 
-export { recordingGpx } from '../parse';
+export { recordingGpx, decodeRecording, decodeStoredRoute } from '../parse';
 export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
 
 export { simulateRaceResult } from '../agent-results';
+export {
+  readRecordingCoverage,
+  readRaceIntervals,
+  readRaceSplits,
+  verifySplitEvidence,
+} from '../recording-coverage';
+export { calculateSplits } from '../recorded-splits';
 export { readRaceHistory } from '../race-history';
 export { agentMatches, simulateRaceLinks, storeRecordedRoutes } from '../race-links';

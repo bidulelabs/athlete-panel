@@ -13,6 +13,10 @@ import {
   agentMatches,
   readRaceHistory,
   readAgentOverview,
+  readRecordingCoverage,
+  readRaceIntervals,
+  readRaceSplits,
+  verifySplitEvidence,
   simulateRaceLinks,
   simulateRaceResult,
   storeRecordedRoutes,
@@ -99,6 +103,22 @@ export const applyRaceEffortsOrRefuse = async (
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');
 
+export function queryRaceSplits(...args: Parameters<typeof readRaceSplits>) {
+  assertRaceAnalysisEnabled();
+  return readRaceSplits(...args);
+}
+export function checkSplitEvidence(...args: Parameters<typeof verifySplitEvidence>) {
+  assertRaceAnalysisEnabled();
+  return verifySplitEvidence(...args);
+}
+export function queryRaceIntervals(...args: Parameters<typeof readRaceIntervals>) {
+  assertRaceAnalysisEnabled();
+  return readRaceIntervals(...args);
+}
+export function queryRaceRecording(...args: Parameters<typeof readRecordingCoverage>) {
+  assertRaceAnalysisEnabled();
+  return readRecordingCoverage(...args);
+}
 export function queryRaceOverview(...args: Parameters<typeof readAgentOverview>) {
   assertRaceAnalysisEnabled();
   return readAgentOverview(...args);

@@ -15,9 +15,8 @@ import {
 import { failure, json, readJson, contractJson } from '../../../../../../../packages/host/src/http';
 import {
   setPluginActivation,
-  isDeployedPluginEnabled,
+  withServerPlugin,
 } from '../../../../../../../packages/host/src/plugins';
-import { assert } from '../../../../../../../packages/host/src/errors';
 import type { ServerPlugin } from '../../../../../../../packages/plugin-sdk/src';
 import { operationHandler } from '../../../../../../../packages/host/src/operation-dispatch';
 import { isPublicDemo } from '../../../../../../../packages/host/src/public-demo';
@@ -42,13 +41,14 @@ export async function POST(
         operationContract('host', 'plugins')!.output,
         await setPluginActivation(body),
       );
-    assert(isDeployedPluginEnabled(id), 'plugin_disabled', 'This plugin is not enabled.', 404);
-    const handler = operationHandler(servers as Record<string, ServerPlugin>, id, operation);
-    const result = await handler(contract ? contract.input.parse(body) : body, {
-      actor: 'owner',
-      demoSessionHash: demoSessionHash(token),
+    return await withServerPlugin(id, async () => {
+      const handler = operationHandler(servers as Record<string, ServerPlugin>, id, operation);
+      const result = await handler(contract ? contract.input.parse(body) : body, {
+        actor: 'owner',
+        demoSessionHash: demoSessionHash(token),
+      });
+      return contract ? contractJson(contract.output, result) : json(result);
     });
-    return contract ? contractJson(contract.output, result) : json(result);
   } catch (e) {
     return failure(e);
   }

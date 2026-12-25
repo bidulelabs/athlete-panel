@@ -91,6 +91,12 @@ function ConnectionRow({
                 : 'Result metrics off'}
             {history.raceHistory.raceResults?.propose && ' · Result proposals'}
             {history.raceHistory.raceLessons?.propose && ' · Lesson suggestions'}
+            {history.raceHistory.raceAnalysis && ' · Recording analysis'}
+            {history.raceHistory.raceSensors && ' · Heart rate and cadence coverage'}
+            {history.raceHistory.raceAnalysis?.intervals && ' · Interval comparisons'}
+            {history.raceHistory.raceSensors?.intervals && ' · Sensor averages'}
+            {history.raceHistory.raceAnalysis?.splits && ' · Recorded splits, terrain and pacing'}
+            {history.raceHistory.raceSensors?.splits && ' · Split heart rate and cadence averages'}
           </span>
         )}
         <span>

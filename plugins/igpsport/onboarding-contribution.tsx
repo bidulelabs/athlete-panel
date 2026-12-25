@@ -2,12 +2,14 @@
 
 import type { IgpsportStatus } from '@athlete-panel/contracts';
 import {
+  ConnectionActions,
   ErrorMessage,
   type OnboardingConnectionProps,
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { IgpsportConnectionForm } from './connection-form';
+import { FitFileImport } from './fit-import';
 import { connectionLabel } from './page-status';
 
 export function IgpsportOnboarding({
@@ -28,6 +30,31 @@ export function IgpsportOnboarding({
     void load();
   }, [load]);
   if (!onboarding) return null;
+  if (onboarding.variant === 'setup' && onboarding.method === 'fit')
+    return <FitFileImport onBusy={onboarding.onBusy} onImported={onboarding.onRefresh} />;
+  if (onboarding.variant === 'manage')
+    return status?.connected ? (
+      <ConnectionActions
+        controls={onboarding}
+        pause={{
+          paused: status.paused,
+          change: async (paused) => {
+            await request('igpsport', 'pause', { paused });
+            await load();
+          },
+        }}
+        disconnect={() => request('igpsport', 'disconnect', {})}
+      />
+    ) : (
+      <ErrorMessage error={error} />
+    );
+  if (
+    onboarding.variant === 'summary' &&
+    onboarding.method === 'fit' &&
+    status &&
+    !status.connected
+  )
+    return <>File import</>;
   const label = status ? connectionLabel(status) : 'Checking the connection…';
   if (onboarding.variant === 'summary') return <>{label}</>;
   return (

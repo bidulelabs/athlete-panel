@@ -6,6 +6,11 @@ coverage/
 playwright-report/
 test-results/
 .runtime/
+# PR screenshots are local evidence. Permanent documentation pictures use other names.
+docs/images/*/before-*-*.png
+docs/images/*/after-*-*.png
+docs/images/*/interaction-*-*.png
+docs/images/*/empty-*-*.png
 /apps/web/public/offline-calendar.html
 /apps/web/public/sw.js
 /apps/web/public/workout-pdf-worker.mjs

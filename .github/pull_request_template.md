@@ -6,6 +6,14 @@ Explain the user-facing problem and what changes.
 
 List checks actually run, their results, and anything not verified.
 
+<!-- athlete-panel-ui -->
+## Visual review
+
+<!-- For UI changes, keep the markers and use pnpm ui:publish after reviewing the synthetic captures.
+     Commit the JSON recipes only. See docs/development.md#visual-review.
+     For a non-UI PR, replace this section with “No UI changes” and the reason. -->
+<!-- /athlete-panel-ui -->
+
 ## Review notes
 
 - [ ] Relevant specifications and user instructions match the change.

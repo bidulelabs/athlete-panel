@@ -1,3 +1,5 @@
+import { checkSchema } from '../packages/host/src/schema';
+import { migrationPlan, schemaSignature } from '../instance/registry.metadata';
 import { installedPlugin, sameInstalledComposition } from '../packages/plugin-sdk/src';
 import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream, rmSync } from 'node:fs';
@@ -189,6 +191,11 @@ async function writeBackup(
         throw new Error(
           'Source composition differs from the installed database. Back up from the currently installed release.',
         );
+      await checkSchema(tx);
+      for (const { file, checksum } of migrationPlan) {
+        if ((await sha256(join(stage, 'source', file))) !== checksum)
+          throw new Error('Bundled migration differs from this release.');
+      }
       const tables =
         await tx`select table_schema,table_name from information_schema.tables where table_schema not in ('pg_catalog','information_schema') and table_type='BASE TABLE' order by table_schema,table_name`;
       const [version] = await tx`select version() as value`;
@@ -205,6 +212,8 @@ async function writeBackup(
         })),
         tables: tables.map((row) => `${row.table_schema}.${row.table_name}`),
         composition: archived,
+        schemaSignature,
+        migrationPlan: [...migrationPlan],
         publicConfiguration: {
           appOrigin: process.env.APP_ORIGIN ?? null,
           cookieSecure: process.env.COOKIE_SECURE !== 'false',

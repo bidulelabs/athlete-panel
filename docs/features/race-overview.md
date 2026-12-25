@@ -19,7 +19,7 @@ Open **Races**, select a race, or use **Open race** in Season planner or the tit
 
 **Opening effort** only shows guidance from a current pacing section beginning at zero metres. A plan for a later section still counts as saved pacing. After a DNF, **Partial distance** can come from the athlete. **Recorded distance** requires a distance on the recording itself.
 
-Check a stale plan in Preparation. If the race and saved review dates disagree, check the review before editing. A finish comparison uses elapsed seconds including planned stops from the [frozen plan](race-results.md). A positive difference means a longer finish. After-start and uncertain snapshots have separate labels. A watch duration can differ from official time and cannot supply an elapsed forecast comparison. Performance charts are deferred to [#453](https://github.com/bidulelabs/athlete-panel/issues/453).
+Check a stale plan in Preparation. If the race and saved review dates disagree, check the review before editing. A finish comparison uses elapsed seconds including planned stops from the [frozen plan](race-results.md). A positive difference means a longer finish. After-start and uncertain snapshots have separate labels. A watch duration can differ from official time and cannot supply an elapsed forecast comparison. Open [Analysis](race-recording-data.md#analysis-tab) to see recorded charts and compare intervals.
 
 ## Acceptance scenarios
 

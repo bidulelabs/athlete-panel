@@ -24,7 +24,7 @@ IDENTITY = {'format': 1, 'os': 'linux', 'architecture': 'amd64', 'variant': '', 
 
 
 class Fixture:
-    def __init__(self, root, ingress='external', backup_mode='remote'):
+    def __init__(self, root, ingress='external', backup_mode='remote', manager=None):
         self.root = Path(root); self.commands = []
         self.database_version = '170006'; self.database_image = DB_IMAGE; self.cluster = '123456789'
         self.volume_created = 'original'
@@ -33,6 +33,9 @@ class Fixture:
                        'roles': {'web': 'ui', 'worker': 'jobs', 'db': 'postgres', 'backup': 'archives'}}
         self.roles = {role: self.inputs['roles'].get(role, role) for role in adoption.ROLES}
         if ingress == 'caddy': self.roles['caddy'] = 'caddy'
+        if manager:
+            self.roles['manager'] = manager
+            if manager != 'manager': self.inputs['roles']['manager'] = manager
         for name in ['compose.json', 'override.json', 'app.env', 'key', 'policy.json']:
             hosted.write_json(self.root / name, {})
         (self.root / 'key').write_text('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')
@@ -47,6 +50,10 @@ class Fixture:
         for role in ['admin', 'recovery']:
             self.services[role]['environment']['DATABASE_URL'] = 'postgresql://admin:synthetic-admin@postgres:5432/training_test'
         self.services['admin']['environment'].update(APP_DATABASE_ROLE='app', APP_DATABASE_PASSWORD='synthetic')
+        if manager:
+            self.services[manager].update(
+                command=['node', '--import', 'tsx', 'scripts/plugin-manager.ts', 'run'],
+                environment={'DATABASE_URL': self.services['admin']['environment']['DATABASE_URL'], 'APP_DATABASE_ROLE': 'app'})
         self.services['jobs']['command'] = ['node', 'dist/worker/index.js']
         self.services['archives']['command'] = ['pnpm', 'exec', 'tsx', 'scripts/operations.ts', 'backup-loop']
         for name in ['archives', 'recovery']:
@@ -108,10 +115,30 @@ class Adoption(unittest.TestCase):
         state = hosted.ROOT / 'forbidden-adoption-state'
         result = subprocess.run([sys.executable, str(hosted.ROOT / 'scripts/hosted.py'), '--state', str(state), 'adopt',
                                  '--context', 'default', '--project', 'synthetic', '--project-directory', '/not-used',
-                                 '--compose-file', '/not-used/compose.yml', '--env-file', '/not-used/app.env', '--ingress', 'external', '--dry-run'],
+                                 '--compose-file', '/not-used/compose.yml', '--env-file', '/not-used/app.env', '--ingress', 'external',
+                                 '--service', 'manager=integrations', '--dry-run'],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 1); self.assertNotIn('Traceback', result.stderr)
         self.assertIn('outside the source', result.stderr); self.assertFalse(state.exists())
+
+    def test_manager_is_optional_and_follows_worker_once_with_default_or_custom_name(self):
+        for manager in [None, 'manager', 'integrations']:
+            with self.subTest(manager=manager), tempfile.TemporaryDirectory() as root:
+                fixture = Fixture(root, manager=manager)
+                profile, preview = adoption.inspect(fixture.inputs, fixture.execute, True)
+                self.assertEqual(preview['services'].get('manager'), manager)
+                instance = hosted.Hosted(Path(root) / 'operator', test={'port': 4567})
+                instance.record = {'profile': profile, 'project': fixture.inputs['project'], 'backupMode': 'remote'}
+                instance.run = fixture.execute
+                services = ['jobs', manager] if manager else ['jobs']
+                for args in [['up', '-d', 'worker'], ['stop', 'worker']] + ([['stop', 'worker', 'manager']] if manager else []):
+                    instance.compose(profile['release'], args)
+                    command = fixture.commands[-1]
+                    self.assertEqual(command[command.index(args[0]):], [*args[:args.index('worker')], *services])
+                if manager:
+                    fixture.services[manager]['ports'] = [{'target': 3000}]
+                    with self.assertRaisesRegex(hosted.OperationError, 'cannot publish ports'):
+                        adoption.inspect(fixture.inputs, fixture.execute, True)
 
     def test_preview_and_confirmation_preserve_every_existing_file_and_container(self):
         for ingress, mode in [('caddy', 'remote'), ('external', 'remote'), ('caddy', 'local'), ('external', 'local')]:

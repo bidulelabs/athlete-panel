@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { raceTypeSchema } from './race-type';
 
 const measurement = z.number().nonnegative().nullable();
 const destination = z.string().startsWith('/races?race=');
@@ -7,7 +8,7 @@ export const raceOverviewSchema = z
     raceId: z.uuid(),
     title: z.string(),
     date: z.iso.date(),
-    type: z.enum(['road', 'trail']),
+    type: raceTypeSchema,
     state: z.enum(['upcoming', 'raceDay', 'past', 'reviewed']),
     ownerPath: destination,
     dateConflict: z.literal(true).optional(),

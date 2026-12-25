@@ -4,6 +4,7 @@ import {
   saveMatchesSchema,
   matchesSavedSchema,
 } from './race-matching';
+import { raceRecordingSchema, recordingTracesSchema } from './race-recording';
 import { raceHistoryQuerySchema, raceHistoryResultSchema } from './race-history';
 import {
   proposalApplyInputSchema,
@@ -28,6 +29,7 @@ import {
   trainerCandidatesSchema,
   trainerCardioSchema,
 } from './trainer';
+import { activityTrackSchema } from './activity-track';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
   decisionVisibilitySchema,
@@ -46,7 +48,7 @@ import {
 } from './domain';
 import { validSportSelection } from './sports';
 import { onboardingActionSchema, onboardingSchema } from './onboarding';
-import { activitySourceChoiceSchema } from './activity-sources';
+import { activitySourceChoiceSchema, chooseActivitySourceInputSchema } from './activity-sources';
 import {
   chartsSummaryInputSchema,
   chartsSummarySchema,
@@ -75,6 +77,7 @@ import {
   raceCopyFromResultSchema,
   raceCopyFromUndoSchema,
 } from './race-analysis';
+import { cyclingPacingSchema, cyclingPacingSettingsSchema } from './cycling-pacing';
 import {
   mutationResponseSchema,
   savedCommandsResponseSchema,
@@ -102,13 +105,18 @@ const operation = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O
 export const operationContracts = {
   host: {
     plugins: operation(
-      z.object({ id: z.string(), enabled: z.boolean() }).strict(),
+      z
+        .object({ id: z.string(), enabled: z.boolean(), expectedOperationId: z.uuid().optional() })
+        .strict(),
       z.object({ pending: z.boolean(), message: z.string() }),
     ),
   },
   athlete: {
     onboarding: operation(onboardingActionSchema, onboardingSchema),
-    'choose-activity-source': operation(activitySourceChoiceSchema, activitySourceChoiceSchema),
+    'choose-activity-source': operation(
+      chooseActivitySourceInputSchema,
+      activitySourceChoiceSchema,
+    ),
   },
   training: {
     ...fileOperations,
@@ -300,6 +308,7 @@ export const operationContracts = {
     'change-ride-sources': operation(rideSourceDecision, ok),
     'resolve-ride': operation(trainerMatchSchema, ok),
     'ride-cardio': { ...operation(id.strict(), trainerCardioSchema), readOnly: true },
+    'activity-track': { ...operation(id.strict(), activityTrackSchema.nullable()), readOnly: true },
     'set-sport': operation(
       id
         .extend({
@@ -380,6 +389,14 @@ export const operationContracts = {
       ...operation(raceHistoryQuerySchema, raceHistoryResultSchema),
       readOnly: true,
     },
+    'recording-traces': {
+      ...operation(raceSelectionSchema, recordingTracesSchema),
+      readOnly: true,
+    },
+    'race-recording': {
+      ...operation(raceSelectionSchema, raceRecordingSchema),
+      readOnly: true,
+    },
     'recorded-route': {
       ...operation(raceSelectionSchema, raceAssetSchema.nullable()),
       readOnly: true,
@@ -404,6 +421,8 @@ export const operationContracts = {
     },
     'copy-from-race': operation(raceCopyFromSchema, raceCopyFromResultSchema),
     'copy-from-race-undo': operation(raceCopyFromUndoSchema, raceMutationResultSchema),
+    pacing: { ...operation(raceSelectionSchema, cyclingPacingSchema), readOnly: true },
+    'pacing-settings': operation(cyclingPacingSettingsSchema, raceMutationResultSchema),
   },
 } as const;
 type Contracts = typeof operationContracts;

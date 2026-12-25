@@ -135,7 +135,7 @@ async function raceEffortOutcome(
   removedIds: ReadonlySet<string>,
   tx: Transaction,
 ): Promise<RaceEffortOutcome> {
-  const saved = await readCourse(race.id, tx);
+  const saved = await readCourse(race.id, tx, null);
   const references = await readReferences(race.id, tx);
   const keptFingerprints = await tx<{ sha256: string }[]>`
     select a.sha256 from race_analysis.assets a join race_analysis.reference_efforts r on r.asset_id=a.id
@@ -255,7 +255,7 @@ export async function checkRaceEfforts(
     outcomes.push(await raceEffortOutcome(race, raceAdditions, removedIds, tx));
     reviewedSources.push({
       eventId: race.id,
-      courseRevision: (await readCourse(race.id, tx)).revision,
+      courseRevision: (await readCourse(race.id, tx, null)).revision,
       sourceRoutes: raceAdditions
         .map(({ facts, fingerprint }) => ({ activityId: facts.assetId, fingerprint }))
         .sort((first, second) => first.activityId.localeCompare(second.activityId)),
@@ -271,7 +271,8 @@ export async function applyRaceEfforts(
 ) {
   const { additions, removals } = await checkRaceEfforts(commands, access, tx);
   const raceIds = new Set([...additions, ...removals].map(({ race }) => race.id));
-  for (const raceId of raceIds) await bumpCourseRevision(raceId, await readCourse(raceId, tx), tx);
+  for (const raceId of raceIds)
+    await bumpCourseRevision(raceId, await readCourse(raceId, tx, null), tx);
   for (const { id } of removals)
     await tx`delete from race_analysis.reference_efforts where id=${id}`;
   for (const addition of additions) {

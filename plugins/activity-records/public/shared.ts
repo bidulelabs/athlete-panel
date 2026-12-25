@@ -4,6 +4,35 @@ import {
   type HealthRecord,
 } from '@athlete-panel/contracts';
 export { earthRadiusMeters, groundDistance, smoothTrackElevation } from '../track-elevation';
+export { commonGap } from '../recording-cadence';
+export {
+  baseMapHost,
+  baseMapLayer,
+  baseMapTiles,
+  maximumTilesPerSide,
+  maximumTileZoom,
+  mercatorY,
+  projectRoute,
+  reliefLayer,
+  routeCoordinates,
+  routeViewSize,
+  tilePixels,
+  tileUrl,
+  type BaseMapTile,
+  type MapPoint,
+} from '../base-map';
+export {
+  assumedFadePerHour,
+  bestEfforts,
+  fadeFactor,
+  fadeFloorShare,
+  fadeFromSeconds,
+  fitCriticalPower,
+  powerConfidenceFor,
+  powerProfileFrom,
+  predictPower,
+  sustainableWatts,
+} from '../power-model';
 
 /** One corrected metric per provider/account/local date, including corrections to unknown. */
 export function latestDailyHealth(records: readonly HealthRecord[]): HealthRecord[] {

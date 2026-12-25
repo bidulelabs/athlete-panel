@@ -166,6 +166,7 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm ui:publish <pr-number> [--focus folder1,folder2] [--dry-run]` | Check the current PR head and upload reviewed screenshots to its description. A dry run only reads the PR and previews the update. |
 | `pnpm test` | All Vitest tests, including integration prerequisites; not a database-free shortcut. |
 | `pnpm docs:check` | Checks active document sections, placeholders, local file links and links to headings on the same page or in another document. |
+| `pnpm pr:preflight [--base REF] [--full]` | [Check publication before pushing](#local-pr-preflight) in disposable copies of committed and staged files. Requires Python 3 and installed dependencies. |
 | `pnpm check` | Registry/contract/skill adapter drift, import boundaries, TypeScript, unit tests and documentation checks as defined in `package.json`. Run additional relevant integration/build/browser checks separately. |
 | `pnpm test:db:start` | Creates the dedicated loopback test PostgreSQL service on port 55439 using `compose.test.yml`. |
 | `pnpm test:db:stop` | Removes that test service and its disposable storage. Never substitute the production Compose file. |
@@ -545,6 +546,18 @@ pnpm build
 ```
 
 After password-policy changes, run `pnpm exec tsx scripts/benchmark-passwords.ts` to record synthetic single/concurrent-check latency and peak process memory; it reads no owner data and is not a timing-sensitive CI gate. Scrypt uses N=65536, r=8, p=2 and a 96 MiB allocation limit, with two concurrent login checks per web process. Legacy hashes upgrade on successful login. The coordinated migration/permission-refresh procedure installs the restricted upgrade function; previous artifacts require matched-backup rollback after a hash upgrade.
+
+### Local PR preflight
+
+After `pnpm install --frozen-lockfile`, stage the files you intend to publish and run `pnpm pr:preflight` from the repository root. Run it again after committing. Use a trusted checkout and a clean shell. No database or provider credentials are needed. The command runs repository code and creates temporary copies with offline, frozen installs, so keep the local pnpm store available. It leaves the working tree, index, history and Git settings alone.
+
+The [publication scanner](../scripts/publication-check.py) checks HEAD and both email fields of every reachable commit. It also checks the exact index when changes are staged. Each scan uses its own snapshot’s scanner, dependencies and private-file rules. Preflight stops on tracked symlinks or submodules to avoid following links outside the snapshot. Staged content has no author or committer yet. Unstaged and untracked files are excluded. The command checks generated registries, contract reference, skill adapters and import boundaries on each changed snapshot, including both HEAD and the index for a mixed branch. A clean checkout still checks HEAD.
+
+The default comparison uses the merge base with local `origin/main`. For a stack, pass `--base origin/parent-branch`. The [short unit list](../scripts/pr-preflight.py) covers contracts and host consumers plus known plugin groups and direct references. Shared contracts, public plugin entries, unknown changes or a missing base select all unit tests. Use `pnpm pr:preflight --full` for `pnpm check` on each snapshot. Integration, build, browser tests, manual media review, history scanning and all CI gates still apply.
+
+For example, one clean run of `pnpm pr:preflight` on macOS with a warm store checked 1,604 committed files and seven unit files in 16 seconds. The same checkout took 84 seconds with `--full`. Mixed changes can require two runs of the checks. Timings depend on the machine and cache.
+
+Preflight suppresses subprocess output to avoid exposing private values. Reproduce the failed step locally with the printed command using the same files. Inspect identity findings with `python3 scripts/publication-check.py --ref HEAD` and coordinate any history correction with a maintainer. For staged findings, remove private content, review `git diff --cached` locally and restage only intended files. For drift, review the sources and run `pnpm generate`, then inspect and stage the expected output. Use `pnpm boundaries:check` or `pnpm test:unit` for detailed diagnostics.
 
 ### Disposable database and integration tests
 

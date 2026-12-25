@@ -120,8 +120,9 @@ function spansWhere(
  * series that can be empty cannot tell the two apart, so it reports no pause at all.
  */
 function pausedSlots(stream: StoredStream) {
+  // Distance is not in this list. It is stored as an odometer of plain numbers, so a gap in it
+  // reads as nought rather than as nothing, and asking it about a pause would answer never.
   const carried = [
-    stream.distanceMeters,
     stream.heartRateBpm,
     stream.cadenceRpm,
     stream.speedMps,

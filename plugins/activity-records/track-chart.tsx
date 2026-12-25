@@ -62,16 +62,19 @@ type PlotProps = {
   height: number;
   units: string;
   cursor: number | null;
+  /** The series the lane is about, when the rest is only there to place it over the ground. */
+  about?: TrackSeriesKey;
 };
 
 /** One plot: the ground behind, every chosen line over it, and the cursor through all of them. */
-function TrackPlot({ track, keys, positions, shown, height, units, cursor }: PlotProps) {
+function TrackPlot({ track, keys, positions, shown, height, units, cursor, about }: PlotProps) {
   // Every lane draws its own hatch and its own gradient, so each needs a name of its own in the
   // document. React's generated ids carry punctuation that `url(#…)` would have to escape; strip
   // it.
   const unique = useId().replace(/[^a-zA-Z0-9]/g, '');
   const hatch = `track-hatch-${unique}`;
   const ground = `track-ground-${unique}`;
+  const faint = `track-ghost-${unique}`;
   const drawn = keys.flatMap((key) => {
     const series = track.series.find((candidate) => candidate.key === key);
     if (!series) return [];
@@ -80,7 +83,10 @@ function TrackPlot({ track, keys, positions, shown, height, units, cursor }: Plo
       value === null ? null : look.display(value, units),
     );
     const window = values.slice(shown.from, shown.to + 1);
-    return [{ key, look, values, scale: seriesScale(window, look.fill) }];
+    // Ground drawn behind another measurement is a backdrop: it says where the hard part of
+    // the ride was, and must not compete with the line it is behind.
+    const ghost = about !== undefined && key !== about;
+    return [{ key, look, ghost, values, scale: seriesScale(window, look.fill) }];
   });
   // A recording pause is a break in every line at once, which the reader can already see.
   // Only a sensor that failed while the recording went on is worth a band.
@@ -100,6 +106,10 @@ function TrackPlot({ track, keys, positions, shown, height, units, cursor }: Plo
         <linearGradient id={ground} x1="0" x2="0" y1="0" y2="1">
           <stop className="track-ground-top" offset="0%" />
           <stop className="track-ground-foot" offset="100%" />
+        </linearGradient>
+        <linearGradient id={faint} x1="0" x2="0" y1="0" y2="1">
+          <stop className="track-ghost-top" offset="0%" />
+          <stop className="track-ghost-foot" offset="100%" />
         </linearGradient>
       </defs>
       {[0.33, 0.66].map((line) => (
@@ -132,19 +142,21 @@ function TrackPlot({ track, keys, positions, shown, height, units, cursor }: Plo
         .map((entry) => (
           <path
             key={`${entry.key}-area`}
-            className={`track-area track-${entry.key}`}
-            fill={`url(#${ground})`}
+            className={`track-area track-${entry.key}${entry.ghost ? ' track-ghost' : ''}`}
+            fill={`url(#${entry.ghost ? faint : ground})`}
             d={areaPath(entry.values, positions, entry.scale, height, shown)}
           />
         ))}
-      {drawn.map((entry) => (
-        <path
-          key={entry.key}
-          className={`track-line track-${entry.key}`}
-          d={linePath(entry.values, positions, entry.scale, height, shown)}
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
+      {drawn
+        .filter((entry) => !entry.ghost)
+        .map((entry) => (
+          <path
+            key={entry.key}
+            className={`track-line track-${entry.key}`}
+            d={linePath(entry.values, positions, entry.scale, height, shown)}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
       {within && (
         <line
           className="track-cursor-line"
@@ -455,6 +467,7 @@ export function TrackChart({
                     ? [key]
                     : ['elevation', key]
                 }
+                about={key}
                 positions={positions}
                 shown={shown}
                 height={lanePlotHeight}

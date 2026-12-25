@@ -51,9 +51,11 @@ for (let index = 0; index < samples; index++) {
   const power = Math.round((climbing ? 268 : descending ? 95 : 198) + wobble * 22);
   watts.push(stopped ? 0 : Math.max(0, power));
   speedMps.push(stopped ? null : Number(speed.toFixed(2)));
-  cadenceRpm.push(stopped ? null : descending && index % 11 < 4 ? 0 : Math.round(88 + wobble * 6));
+  // Coasting comes in stretches on a descent, not every eleventh second.
+  const coasting = descending && Math.sin(index / 110) > 0.2;
+  cadenceRpm.push(stopped ? null : coasting ? 0 : Math.round(88 + wobble * 6));
   elevationMeters.push(stopped ? null : Number(height.toFixed(1)));
-  distanceMeters.push(stopped ? null : Math.round(travelled));
+  distanceMeters.push(Math.round(travelled));
   // The strap loses contact for two and a half minutes on the climb.
   const dropped = index >= 1500 && index < 1650;
   heartRateBpm.push(
@@ -125,7 +127,13 @@ const unrecorded = activitySchema.parse({
   durationSeconds: 3600,
   distanceMeters: 31200,
   elevationMeters: 210,
-  igpsport: { deviceName: 'iGS630', fitSport: 'cycling', fitSubSport: 'road' },
+  averageHeartRateBpm: 138,
+  igpsport: {
+    deviceName: 'iGS630',
+    fitSport: 'cycling',
+    fitSubSport: 'road',
+    routeAvailable: false,
+  },
 });
 
 await transaction(async (tx) => {

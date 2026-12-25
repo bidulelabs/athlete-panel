@@ -177,6 +177,17 @@
   stop-opacity: 0.05;
 }
 
+/* The same ground behind another measurement: a backdrop, never a sixth line to read. */
+.track-ghost-top {
+  stop-color: var(--track-elevation);
+  stop-opacity: 0.14;
+}
+
+.track-ghost-foot {
+  stop-color: var(--track-elevation);
+  stop-opacity: 0.02;
+}
+
 .track-line.track-speed {
   stroke: var(--track-speed);
 }

@@ -1,20 +1,187 @@
 name: Verify application
+run-name: ${{ github.event.action == 'edited' && format('Route edit for PR {0}', github.event.number) || github.event.pull_request.title || github.event.head_commit.message || github.ref_name }}
 on:
   push:
     branches: [main]
     tags: ['v*']
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.action == 'edited' && github.run_id || github.event.pull_request.number || github.run_id }}
+  # An edit must never cancel code checks. Even an ambiguous edit can be a
+  # retarget, so keep its run independent until the event has been classified.
   cancel-in-progress: true
 permissions:
   contents: read
 env:
   TRIVY_IMAGE: aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
 jobs:
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      independent: ${{ steps.rules.outputs.independent }}
+      metadata: ${{ steps.reuse.outputs.source != '' }}
+    steps:
+      - name: Identify metadata edits and effective screenshot enforcement
+        if: github.event_name == 'pull_request'
+        id: rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=$(jq -r '.pull_request.base.ref // "" | @uri' "$GITHUB_EVENT_PATH")
+          independent=false
+          # Keep the original verify gate unless GitHub Actions must supply
+          # ui-evidence on this exact base. Missing access also falls back.
+          if [[ -n "$branch" ]] && gh api "repos/$GITHUB_REPOSITORY/rules/branches/$branch" > "$RUNNER_TEMP/rules.json" &&
+            jq -e 'any(.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]; .context == "ui-evidence" and .integration_id == 15368)' "$RUNNER_TEMP/rules.json" >/dev/null; then
+            echo "independent=true" >> "$GITHUB_OUTPUT"
+            independent=true
+          fi
+          if jq -e '.action == "edited" and (.pull_request.base.ref | type == "string" and length > 0) and
+            ([.pull_request.base.sha, .pull_request.head.sha] | all(.[]; test("^[a-f0-9]{40}$"))) and
+            (.changes | type == "object" and length > 0 and
+            (keys - ["title", "body"] | length == 0) and all(.[]; type == "object" and has("from")))' "$GITHUB_EVENT_PATH" >/dev/null; then
+            if [[ "$independent" == true ]]; then
+              echo "metadata=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "legacy=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.rules.outputs.legacy == 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Allow tooling-only edits before activation
+        if: steps.rules.outputs.legacy == 'true'
+        id: legacy
+        env:
+          UI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          UI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Only bypass legacy enforcement when the entire diff is outside
+          # application code and visual recipes. Renames check both paths.
+          if git diff --quiet --no-renames "$UI_BASE_SHA...$UI_HEAD_SHA" -- . \
+            ':(exclude).github/**' ':(exclude)scripts/**' ':(exclude)tests/**' ':(exclude)docs/*.md'; then
+            echo "metadata=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Confirm prior full verification
+        id: reuse
+        working-directory: ${{ runner.temp }}
+        if: github.run_attempt == '1' && (steps.rules.outputs.metadata == 'true' || steps.legacy.outputs.metadata == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Isolated Python and read-only API calls. Never import or execute PR files.
+          python3 -I - <<'PY'
+          import json, os, subprocess, time
+
+          def api(path):
+              result = subprocess.check_output(
+                  ['gh', 'api', 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/' + path],
+                  timeout=30,
+              )
+              return json.loads(result)
+
+          with open(os.environ['GITHUB_EVENT_PATH']) as stream:
+              pull = json.load(stream)['pull_request']
+          number = pull['number']
+          head = pull['head']['sha']
+          branch = pull['base']['ref']
+          base = pull['base']['sha']
+          target = f'Full verification for PR {number} on {branch} at {base}'
+          gates = {'verify', 'publication-security', 'container-installation'}
+          work = {'check', 'container-build', 'publication-scan'}
+          required = gates | work | {'route'}
+
+          def matches(pr):
+              return (pr['number'], pr['head']['sha'], pr['base']['ref'], pr['base']['sha']) == (
+                  number, head, branch, base)
+
+          def source():
+              runs = api('actions/workflows/verify.yml/runs?event=pull_request&head_sha=' + head + '&per_page=100')
+              if runs['total_count'] != len(runs['workflow_runs']):
+                  return None  # Incomplete history. Fall back to a real full run.
+              for run in sorted(runs['workflow_runs'], key=lambda item: item['run_number'], reverse=True):
+                  # Only wait on earlier runs. A later edit must never wait on itself.
+                  if run['run_number'] >= int(os.environ['GITHUB_RUN_NUMBER']):
+                      continue
+                  if run['event'] != 'pull_request' or run['head_sha'] != head or not run['pull_requests']:
+                      return None
+                  if not any(pr['number'] == number for pr in run['pull_requests']):
+                      continue
+                  if len(run['pull_requests']) != 1 or not matches(run['pull_requests'][0]):
+                      return None
+                  rid, attempt = run['id'], run['run_attempt']
+                  if run['status'] != 'completed':
+                      print(f'Waiting for Verify application run {rid}, attempt {attempt}.', flush=True)
+                      return 'waiting'
+                  if run['conclusion'] != 'success':
+                      raise SystemExit(f'Run {rid} did not pass. Fix the failure and rerun full verification.')
+                  result = api(f'actions/runs/{rid}/attempts/{attempt}/jobs?per_page=100')
+                  # Skipped matrices can share unresolved names. Only the
+                  # required gates and their non-matrix evidence must be unique.
+                  found = [job for job in result['jobs'] if job['name'] in required]
+                  jobs = {job['name']: job for job in found}
+                  if len(result['jobs']) != result['total_count'] or 'route' not in jobs:
+                      return None
+                  if len(found) != len(jobs):
+                      raise SystemExit('Ambiguous verification jobs. Rerun full verification.')
+                  for job in found:
+                      if (job['run_id'], job['run_attempt'], job['head_sha']) != (rid, attempt, head):
+                          raise SystemExit('Mismatched job identity. Rerun full verification.')
+                  # An edit receipt cannot itself be a verification source.
+                  steps = {step['name']: step['conclusion'] for step in jobs['route']['steps']}
+                  if (steps.get('Confirm prior full verification') == 'success'
+                          and all(jobs.get(name, {}).get('conclusion') == 'skipped' for name in work)
+                          and steps.get(target, 'skipped') == 'skipped'):
+                      continue
+                  if target not in steps:
+                      return None  # Different event-time base or partial rerun.
+                  if steps[target] != 'success':
+                      raise SystemExit(f'Run {rid} did not verify this revision.')
+                  for name in required:
+                      job = jobs.get(name, {})
+                      if job.get('status') != 'completed' or job.get('conclusion') != 'success':
+                          raise SystemExit(f'Run {rid} lacks a successful {name} job. Rerun full verification.')
+                  latest = api(f'actions/runs/{rid}')
+                  if latest['run_attempt'] != attempt or latest['conclusion'] != 'success':
+                      return 'waiting'
+                  return rid
+              return None
+
+          for retry in range(65):
+              result = source()
+              current = api(f'pulls/{number}')
+              if current['state'] != 'open' or not matches(current):
+                  raise SystemExit('PR changed during validation. Inspect the latest run.')
+              if result == 'waiting':
+                  time.sleep(min(60, 10 * (retry + 1)))
+                  continue
+              if result:
+                  with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                      print(f'source={result}', file=output)
+                  print(f'Confirmed all three required checks on full Verify application run {result}.')
+              else:
+                  print('No applicable full run. Starting full verification.')
+              break
+          else:
+              raise SystemExit('Timed out waiting for full verification. Check the original run.')
+          PY
+      - name: Full verification for PR ${{ github.event.number }} on ${{ github.base_ref }} at ${{ github.event.pull_request.base.sha }}
+        if: github.event_name == 'pull_request' && steps.reuse.outputs.source == ''
+        run: echo "Checking this revision from scratch."
+
   check:
+    needs: route
+    if: &full needs.route.outputs.metadata != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -22,7 +189,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Read current PR and rendered screenshot sources
-        if: github.event_name == 'pull_request'
+        if: &legacy github.event_name == 'pull_request' && needs.route.outputs.independent != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -31,11 +198,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && needs.route.outputs.independent != 'true' && '0' || '1' }}
       - uses: ./.github/actions/setup-workspace
       - name: Require visual review for UI changes
-        if: github.event_name == 'pull_request'
+        if: *legacy
         env:
+          UI_PR_NUMBER: ${{ github.event.number }}
           UI_PULL_PATH: ${{ runner.temp }}/ui-pull.json
           UI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           UI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -43,6 +211,8 @@ jobs:
       - run: pnpm check
 
   local-setup-rehearsal:
+    needs: route
+    if: *full
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -56,6 +226,8 @@ jobs:
         run: python3 scripts/rehearse-local.py --fresh
 
   integration:
+    needs: route
+    if: *full
     name: integration (${{ matrix.suite }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -99,6 +271,8 @@ jobs:
       - run: ${{ matrix.command }}
 
   e2e:
+    needs: route
+    if: *full
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -204,15 +378,27 @@ jobs:
 
   verify:
     if: always()
-    needs: [check, local-setup-rehearsal, integration, e2e]
+    needs: [check, local-setup-rehearsal, integration, e2e, route]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Fail when a job did not succeed
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        if: needs.route.result != 'success' || (needs.route.outputs.metadata != 'true' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')))
         run: exit 1
 
   publication-security:
+    if: always()
+    needs: [publication-scan, route]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require a successful publication scan
+        if: needs.route.result != 'success' || (needs.route.outputs.metadata != 'true' && needs.publication-scan.result != 'success')
+        run: exit 1
+
+  publication-scan:
+    needs: route
+    if: *full
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -254,6 +440,8 @@ jobs:
               end' "$RUNNER_TEMP/direct-advisories.json"
           } >> "$GITHUB_STEP_SUMMARY"
   container-build:
+    needs: route
+    if: *full
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -331,12 +519,12 @@ jobs:
           if-no-files-found: error
   container-installation:
     if: always()
-    needs: [container-build, container-rehearsal]
+    needs: [container-build, container-rehearsal, route]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Fail when a job did not succeed
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        if: needs.route.result != 'success' || (needs.route.outputs.metadata != 'true' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')))
         run: exit 1
 
   publish-release:

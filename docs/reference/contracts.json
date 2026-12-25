@@ -2699,6 +2699,10 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "raceProposalStatus": {
+                    "type": "boolean",
+                    "const": true
+                  },
                   "version": {
                     "type": "number",
                     "const": 2
@@ -40343,6 +40347,10 @@
                       "type": "boolean",
                       "const": true
                     },
+                    "raceProposalStatus": {
+                      "type": "boolean",
+                      "const": true
+                    },
                     "version": {
                       "type": "number",
                       "const": 2
@@ -41433,14 +41441,17 @@
                 "expiresInHours": {
                   "$ref": "#/$defs/__schema1"
                 },
-                "version": {
+                "raceProposalStatus": {
                   "$ref": "#/$defs/__schema2"
                 },
-                "history": {
+                "version": {
                   "$ref": "#/$defs/__schema3"
                 },
+                "history": {
+                  "$ref": "#/$defs/__schema4"
+                },
                 "planning": {
-                  "$ref": "#/$defs/__schema30"
+                  "$ref": "#/$defs/__schema31"
                 }
               },
               "required": [
@@ -41462,13 +41473,13 @@
                   "$ref": "#/$defs/__schema1"
                 },
                 "from": {
-                  "$ref": "#/$defs/__schema7"
+                  "$ref": "#/$defs/__schema8"
                 },
                 "to": {
-                  "$ref": "#/$defs/__schema7"
+                  "$ref": "#/$defs/__schema8"
                 },
                 "includeNotes": {
-                  "$ref": "#/$defs/__schema8"
+                  "$ref": "#/$defs/__schema9"
                 }
               },
               "required": [
@@ -41494,40 +41505,44 @@
               "maximum": 720
             },
             "__schema2": {
+              "type": "boolean",
+              "const": true
+            },
+            "__schema3": {
               "type": "number",
               "const": 2
             },
-            "__schema3": {
+            "__schema4": {
               "anyOf": [
                 {
                   "type": "object",
                   "properties": {
                     "includePerformedExercises": {
-                      "$ref": "#/$defs/__schema4"
-                    },
-                    "includeFollowUp": {
                       "$ref": "#/$defs/__schema5"
                     },
-                    "from": {
+                    "includeFollowUp": {
                       "$ref": "#/$defs/__schema6"
                     },
-                    "to": {
+                    "from": {
                       "$ref": "#/$defs/__schema7"
                     },
-                    "includeNotes": {
+                    "to": {
                       "$ref": "#/$defs/__schema8"
                     },
-                    "categories": {
+                    "includeNotes": {
                       "$ref": "#/$defs/__schema9"
                     },
-                    "weekStartsOn": {
-                      "$ref": "#/$defs/__schema11"
+                    "categories": {
+                      "$ref": "#/$defs/__schema10"
                     },
-                    "raceMatching": {
+                    "weekStartsOn": {
                       "$ref": "#/$defs/__schema12"
                     },
+                    "raceMatching": {
+                      "$ref": "#/$defs/__schema13"
+                    },
                     "raceHistory": {
-                      "$ref": "#/$defs/__schema19"
+                      "$ref": "#/$defs/__schema20"
                     }
                   },
                   "required": [
@@ -41544,16 +41559,16 @@
                 }
               ]
             },
-            "__schema4": {
-              "type": "boolean"
-            },
             "__schema5": {
               "type": "boolean"
             },
             "__schema6": {
+              "type": "boolean"
+            },
+            "__schema7": {
               "anyOf": [
                 {
-                  "$ref": "#/$defs/__schema7"
+                  "$ref": "#/$defs/__schema8"
                 },
                 {
                   "type": "null"
@@ -41561,22 +41576,22 @@
               ],
               "description": "Inclusive first history date, or null for all prior history."
             },
-            "__schema7": {
+            "__schema8": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
-            "__schema8": {
+            "__schema9": {
               "default": false,
               "type": "boolean"
             },
-            "__schema9": {
+            "__schema10": {
               "maxItems": 4,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema10"
+                "$ref": "#/$defs/__schema11"
               }
             },
-            "__schema10": {
+            "__schema11": {
               "type": "string",
               "enum": [
                 "activities",
@@ -41585,7 +41600,7 @@
                 "context"
               ]
             },
-            "__schema11": {
+            "__schema12": {
               "anyOf": [
                 {
                   "type": "number",
@@ -41597,17 +41612,17 @@
                 }
               ]
             },
-            "__schema12": {
+            "__schema13": {
               "type": "object",
               "properties": {
                 "raceIds": {
-                  "$ref": "#/$defs/__schema13"
+                  "$ref": "#/$defs/__schema14"
                 },
                 "propose": {
-                  "$ref": "#/$defs/__schema17"
+                  "$ref": "#/$defs/__schema18"
                 },
                 "importRoutes": {
-                  "$ref": "#/$defs/__schema18"
+                  "$ref": "#/$defs/__schema19"
                 }
               },
               "required": [
@@ -41617,69 +41632,69 @@
               ],
               "additionalProperties": false
             },
-            "__schema13": {
+            "__schema14": {
               "anyOf": [
                 {
-                  "$ref": "#/$defs/__schema14"
+                  "$ref": "#/$defs/__schema15"
                 },
                 {
-                  "$ref": "#/$defs/__schema16"
+                  "$ref": "#/$defs/__schema17"
                 }
               ],
               "description": "Selected races or every past race in the approved history period."
             },
-            "__schema14": {
+            "__schema15": {
               "minItems": 1,
               "maxItems": 20,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema15"
+                "$ref": "#/$defs/__schema16"
               }
             },
-            "__schema15": {
+            "__schema16": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
-            "__schema16": {
+            "__schema17": {
               "type": "string",
               "const": "all"
-            },
-            "__schema17": {
-              "type": "boolean"
             },
             "__schema18": {
               "type": "boolean"
             },
             "__schema19": {
+              "type": "boolean"
+            },
+            "__schema20": {
               "type": "object",
               "properties": {
                 "read": {
-                  "$ref": "#/$defs/__schema20"
-                },
-                "from": {
                   "$ref": "#/$defs/__schema21"
                 },
-                "to": {
+                "from": {
                   "$ref": "#/$defs/__schema22"
                 },
-                "raceIds": {
+                "to": {
                   "$ref": "#/$defs/__schema23"
                 },
-                "managePastRaces": {
-                  "$ref": "#/$defs/__schema25"
+                "raceIds": {
+                  "$ref": "#/$defs/__schema24"
                 },
-                "raceAnalysis": {
+                "managePastRaces": {
                   "$ref": "#/$defs/__schema26"
                 },
-                "raceSensors": {
+                "raceAnalysis": {
                   "$ref": "#/$defs/__schema27"
                 },
-                "raceLessons": {
+                "raceSensors": {
                   "$ref": "#/$defs/__schema28"
                 },
-                "raceResults": {
+                "raceLessons": {
                   "$ref": "#/$defs/__schema29"
+                },
+                "raceResults": {
+                  "$ref": "#/$defs/__schema30"
                 }
               },
               "required": [
@@ -41690,14 +41705,9 @@
               ],
               "additionalProperties": false
             },
-            "__schema20": {
+            "__schema21": {
               "type": "boolean",
               "const": true
-            },
-            "__schema21": {
-              "type": "string",
-              "format": "date",
-              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
             },
             "__schema22": {
               "type": "string",
@@ -41705,6 +41715,11 @@
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
             },
             "__schema23": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            },
+            "__schema24": {
               "anyOf": [
                 {
                   "type": "string",
@@ -41715,17 +41730,17 @@
                   "maxItems": 100,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema24"
+                    "$ref": "#/$defs/__schema25"
                   }
                 }
               ]
             },
-            "__schema24": {
+            "__schema25": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
-            "__schema25": {
+            "__schema26": {
               "type": "object",
               "properties": {
                 "from": {
@@ -41742,27 +41757,6 @@
               "required": [
                 "from",
                 "to"
-              ],
-              "additionalProperties": false
-            },
-            "__schema26": {
-              "type": "object",
-              "properties": {
-                "read": {
-                  "type": "boolean",
-                  "const": true
-                },
-                "intervals": {
-                  "type": "boolean",
-                  "const": true
-                },
-                "splits": {
-                  "type": "boolean",
-                  "const": true
-                }
-              },
-              "required": [
-                "read"
               ],
               "additionalProperties": false
             },
@@ -41790,6 +41784,27 @@
             "__schema28": {
               "type": "object",
               "properties": {
+                "read": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "intervals": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "splits": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": [
+                "read"
+              ],
+              "additionalProperties": false
+            },
+            "__schema29": {
+              "type": "object",
+              "properties": {
                 "propose": {
                   "type": "boolean",
                   "const": true
@@ -41800,7 +41815,7 @@
               ],
               "additionalProperties": false
             },
-            "__schema29": {
+            "__schema30": {
               "type": "object",
               "properties": {
                 "read": {
@@ -41825,82 +41840,82 @@
               ],
               "additionalProperties": false
             },
-            "__schema30": {
+            "__schema31": {
               "anyOf": [
                 {
                   "type": "object",
                   "properties": {
                     "from": {
-                      "$ref": "#/$defs/__schema7"
-                    },
-                    "to": {
-                      "$ref": "#/$defs/__schema31"
-                    },
-                    "includeNotes": {
                       "$ref": "#/$defs/__schema8"
                     },
-                    "logOnly": {
+                    "to": {
                       "$ref": "#/$defs/__schema32"
                     },
-                    "includeCoachingHistory": {
+                    "includeNotes": {
+                      "$ref": "#/$defs/__schema9"
+                    },
+                    "logOnly": {
                       "$ref": "#/$defs/__schema33"
                     },
-                    "allowCoachingDecision": {
+                    "includeCoachingHistory": {
                       "$ref": "#/$defs/__schema34"
                     },
-                    "includeEquipmentPreferences": {
+                    "allowCoachingDecision": {
                       "$ref": "#/$defs/__schema35"
                     },
-                    "allowEquipmentPreferences": {
+                    "includeEquipmentPreferences": {
                       "$ref": "#/$defs/__schema36"
                     },
-                    "includeCoachingPreferences": {
+                    "allowEquipmentPreferences": {
                       "$ref": "#/$defs/__schema37"
                     },
-                    "allowCoachingPreferences": {
+                    "includeCoachingPreferences": {
                       "$ref": "#/$defs/__schema38"
                     },
-                    "includeFollowUp": {
+                    "allowCoachingPreferences": {
                       "$ref": "#/$defs/__schema39"
                     },
-                    "allowFeedback": {
+                    "includeFollowUp": {
                       "$ref": "#/$defs/__schema40"
                     },
-                    "injuryManagement": {
+                    "allowFeedback": {
                       "$ref": "#/$defs/__schema41"
                     },
-                    "allowEventCreation": {
-                      "$ref": "#/$defs/__schema47"
+                    "injuryManagement": {
+                      "$ref": "#/$defs/__schema42"
                     },
-                    "allowPhaseChanges": {
+                    "allowEventCreation": {
                       "$ref": "#/$defs/__schema48"
                     },
-                    "allowProfileChanges": {
+                    "allowPhaseChanges": {
                       "$ref": "#/$defs/__schema49"
                     },
-                    "allowNutritionChanges": {
+                    "allowProfileChanges": {
                       "$ref": "#/$defs/__schema50"
                     },
-                    "allowRaceScenarios": {
+                    "allowNutritionChanges": {
                       "$ref": "#/$defs/__schema51"
                     },
-                    "allowStrengthLogs": {
+                    "allowRaceScenarios": {
                       "$ref": "#/$defs/__schema52"
                     },
-                    "allowWorkoutLogs": {
+                    "allowStrengthLogs": {
                       "$ref": "#/$defs/__schema53"
                     },
-                    "workoutFiles": {
+                    "allowWorkoutLogs": {
                       "$ref": "#/$defs/__schema54"
                     },
+                    "workoutFiles": {
+                      "$ref": "#/$defs/__schema55"
+                    },
                     "raceIds": {
-                      "$ref": "#/$defs/__schema56"
+                      "$ref": "#/$defs/__schema57"
                     },
                     "includeRehearsals": {
-                      "$ref": "#/$defs/__schema58"
+                      "$ref": "#/$defs/__schema59"
                     },
                     "includeRaceLessons": {
-                      "$ref": "#/$defs/__schema59"
+                      "$ref": "#/$defs/__schema60"
                     }
                   },
                   "required": [
@@ -41915,10 +41930,10 @@
                 }
               ]
             },
-            "__schema31": {
+            "__schema32": {
               "anyOf": [
                 {
-                  "$ref": "#/$defs/__schema7"
+                  "$ref": "#/$defs/__schema8"
                 },
                 {
                   "type": "null"
@@ -41926,15 +41941,12 @@
               ],
               "description": "Inclusive last proposal date, or null for no end date."
             },
-            "__schema32": {
+            "__schema33": {
               "type": "string",
               "enum": [
                 "workout.complete",
                 "workout.logStrengthLoads"
               ]
-            },
-            "__schema33": {
-              "type": "boolean"
             },
             "__schema34": {
               "type": "boolean"
@@ -41958,28 +41970,31 @@
               "type": "boolean"
             },
             "__schema41": {
+              "type": "boolean"
+            },
+            "__schema42": {
               "type": "object",
               "properties": {
                 "from": {
-                  "$ref": "#/$defs/__schema7"
+                  "$ref": "#/$defs/__schema8"
                 },
                 "to": {
-                  "$ref": "#/$defs/__schema7"
+                  "$ref": "#/$defs/__schema8"
                 },
                 "create": {
-                  "$ref": "#/$defs/__schema42"
-                },
-                "progress": {
                   "$ref": "#/$defs/__schema43"
                 },
-                "correct": {
+                "progress": {
                   "$ref": "#/$defs/__schema44"
                 },
-                "resolve": {
+                "correct": {
                   "$ref": "#/$defs/__schema45"
                 },
-                "delete": {
+                "resolve": {
                   "$ref": "#/$defs/__schema46"
+                },
+                "delete": {
+                  "$ref": "#/$defs/__schema47"
                 }
               },
               "required": [
@@ -41987,9 +42002,6 @@
                 "to"
               ],
               "additionalProperties": false
-            },
-            "__schema42": {
-              "type": "boolean"
             },
             "__schema43": {
               "type": "boolean"
@@ -42025,6 +42037,9 @@
               "type": "boolean"
             },
             "__schema54": {
+              "type": "boolean"
+            },
+            "__schema55": {
               "type": "object",
               "properties": {
                 "library": {
@@ -42039,7 +42054,7 @@
                   "maxItems": 24,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema55"
+                    "$ref": "#/$defs/__schema56"
                   }
                 }
               },
@@ -42048,7 +42063,7 @@
               ],
               "additionalProperties": false
             },
-            "__schema55": {
+            "__schema56": {
               "type": "object",
               "properties": {
                 "id": {
@@ -42068,23 +42083,23 @@
               ],
               "additionalProperties": false
             },
-            "__schema56": {
+            "__schema57": {
               "minItems": 1,
               "maxItems": 5,
               "type": "array",
               "items": {
-                "$ref": "#/$defs/__schema57"
+                "$ref": "#/$defs/__schema58"
               }
             },
-            "__schema57": {
+            "__schema58": {
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
-            "__schema58": {
+            "__schema59": {
               "type": "boolean"
             },
-            "__schema59": {
+            "__schema60": {
               "type": "boolean"
             }
           }
@@ -42102,6 +42117,10 @@
                       "type": "boolean"
                     },
                     "demoSample": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "raceProposalStatus": {
                       "type": "boolean",
                       "const": true
                     },
@@ -42914,32 +42933,37 @@
         },
         "output": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "maxItems": 50,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/__schema0"
-          },
-          "$defs": {
-            "__schema0": {
-              "type": "object",
-              "properties": {
-                "raceId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "proposalId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                }
+            "type": "object",
+            "properties": {
+              "raceId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
-              "required": [
-                "raceId",
-                "proposalId"
-              ],
-              "additionalProperties": false
-            }
+              "proposalId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "raceResult",
+                  "raceLessons",
+                  "raceLink",
+                  "racePlan",
+                  "pastRace"
+                ]
+              }
+            },
+            "required": [
+              "raceId",
+              "proposalId",
+              "kind"
+            ],
+            "additionalProperties": false
           }
         }
       },
@@ -60286,6 +60310,10 @@
                     {
                       "type": "object",
                       "properties": {
+                        "raceProposalStatus": {
+                          "type": "boolean",
+                          "const": true
+                        },
                         "version": {
                           "type": "number",
                           "const": 2
@@ -60972,6 +61000,10 @@
                 },
                 "expiresInHours": {
                   "$ref": "#/$defs/__schema1"
+                },
+                "raceProposalStatus": {
+                  "type": "boolean",
+                  "const": true
                 },
                 "version": {
                   "type": "number",
@@ -61686,6 +61718,10 @@
                     {
                       "type": "object",
                       "properties": {
+                        "raceProposalStatus": {
+                          "type": "boolean",
+                          "const": true
+                        },
                         "version": {
                           "type": "number",
                           "const": 2
@@ -62422,6 +62458,10 @@
                     {
                       "type": "object",
                       "properties": {
+                        "raceProposalStatus": {
+                          "type": "boolean",
+                          "const": true
+                        },
                         "version": {
                           "type": "number",
                           "const": 2
@@ -64860,6 +64900,83 @@
                 "title": {
                   "$ref": "#/$defs/__schema3"
                 },
+                "proposalStatus": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "proposalId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "pending",
+                          "applied",
+                          "rejected",
+                          "expired",
+                          "superseded",
+                          "undone"
+                        ]
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      "evidence": {
+                        "type": "string",
+                        "enum": [
+                          "current",
+                          "changed",
+                          "stale"
+                        ]
+                      },
+                      "nextStep": {
+                        "type": "string",
+                        "enum": [
+                          "review",
+                          "reviewChanges",
+                          "refresh",
+                          "readSaved",
+                          "askOwner",
+                          "readReplacement",
+                          "checkUndo"
+                        ]
+                      },
+                      "ownerPath": {
+                        "type": "string",
+                        "pattern": "^\\/agent\\?proposal=[a-f0-9-]{36}$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "raceResult",
+                          "raceLessons",
+                          "raceLink",
+                          "racePlan",
+                          "pastRace"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "proposalId",
+                      "status",
+                      "updatedAt",
+                      "expiresAt",
+                      "nextStep",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "type": {
                   "type": "string",
                   "enum": [
@@ -67131,6 +67248,83 @@
           "items": {
             "type": "object",
             "properties": {
+              "proposalStatus": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "proposalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "applied",
+                        "rejected",
+                        "expired",
+                        "superseded",
+                        "undone"
+                      ]
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "evidence": {
+                      "type": "string",
+                      "enum": [
+                        "current",
+                        "changed",
+                        "stale"
+                      ]
+                    },
+                    "nextStep": {
+                      "type": "string",
+                      "enum": [
+                        "review",
+                        "reviewChanges",
+                        "refresh",
+                        "readSaved",
+                        "askOwner",
+                        "readReplacement",
+                        "checkUndo"
+                      ]
+                    },
+                    "ownerPath": {
+                      "type": "string",
+                      "pattern": "^\\/agent\\?proposal=[a-f0-9-]{36}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "raceResult",
+                        "raceLessons",
+                        "raceLink",
+                        "racePlan",
+                        "pastRace"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "proposalId",
+                    "status",
+                    "updatedAt",
+                    "expiresAt",
+                    "nextStep",
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "raceId": {
                 "type": "string",
                 "format": "uuid",
@@ -83827,6 +84021,191 @@
       }
     }
   },
+  "raceProposalsQuery": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "raceId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "draftRef": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "proposalId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "raceResult",
+          "raceLessons",
+          "raceLink",
+          "racePlan",
+          "pastRace"
+        ]
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "applied",
+          "rejected",
+          "expired",
+          "superseded",
+          "undone"
+        ]
+      },
+      "before": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50
+      }
+    },
+    "additionalProperties": false
+  },
+  "raceProposalsPage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "items": {
+        "maxItems": 50,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema0"
+        }
+      },
+      "nextBefore": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "items",
+      "nextBefore"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "__schema0": {
+        "type": "object",
+        "properties": {
+          "proposalId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "applied",
+              "rejected",
+              "expired",
+              "superseded",
+              "undone"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "evidence": {
+            "type": "string",
+            "enum": [
+              "current",
+              "changed",
+              "stale"
+            ]
+          },
+          "nextStep": {
+            "type": "string",
+            "enum": [
+              "review",
+              "reviewChanges",
+              "refresh",
+              "readSaved",
+              "askOwner",
+              "readReplacement",
+              "checkUndo"
+            ]
+          },
+          "ownerPath": {
+            "type": "string",
+            "pattern": "^\\/agent\\?proposal=[a-f0-9-]{36}$"
+          },
+          "targets": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema1"
+            }
+          }
+        },
+        "required": [
+          "proposalId",
+          "status",
+          "updatedAt",
+          "expiresAt",
+          "nextStep",
+          "targets"
+        ],
+        "additionalProperties": false
+      },
+      "__schema1": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "raceResult",
+              "raceLessons",
+              "raceLink",
+              "racePlan",
+              "pastRace"
+            ]
+          },
+          "raceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "draftRef": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
   "raceOverviewQuery": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -83893,12 +84272,97 @@
               "type": "string"
             },
             "path": {
-              "$ref": "#/$defs/__schema0"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/__schema0"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\/agent\\?proposal=[a-f0-9-]{36}$"
+                }
+              ]
             }
           },
           "required": [
             "label",
             "path"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "proposalStatus": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "proposalId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "applied",
+                "rejected",
+                "expired",
+                "superseded",
+                "undone"
+              ]
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "evidence": {
+              "type": "string",
+              "enum": [
+                "current",
+                "changed",
+                "stale"
+              ]
+            },
+            "nextStep": {
+              "type": "string",
+              "enum": [
+                "review",
+                "reviewChanges",
+                "refresh",
+                "readSaved",
+                "askOwner",
+                "readReplacement",
+                "checkUndo"
+              ]
+            },
+            "ownerPath": {
+              "type": "string",
+              "pattern": "^\\/agent\\?proposal=[a-f0-9-]{36}$"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "raceResult",
+                "raceLessons",
+                "raceLink",
+                "racePlan",
+                "pastRace"
+              ]
+            }
+          },
+          "required": [
+            "proposalId",
+            "status",
+            "updatedAt",
+            "expiresAt",
+            "nextStep",
+            "kind"
           ],
           "additionalProperties": false
         }
@@ -85331,6 +85795,83 @@
           "title": {
             "$ref": "#/$defs/__schema3"
           },
+          "proposalStatus": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "proposalId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "applied",
+                    "rejected",
+                    "expired",
+                    "superseded",
+                    "undone"
+                  ]
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "evidence": {
+                  "type": "string",
+                  "enum": [
+                    "current",
+                    "changed",
+                    "stale"
+                  ]
+                },
+                "nextStep": {
+                  "type": "string",
+                  "enum": [
+                    "review",
+                    "reviewChanges",
+                    "refresh",
+                    "readSaved",
+                    "askOwner",
+                    "readReplacement",
+                    "checkUndo"
+                  ]
+                },
+                "ownerPath": {
+                  "type": "string",
+                  "pattern": "^\\/agent\\?proposal=[a-f0-9-]{36}$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "raceResult",
+                    "raceLessons",
+                    "raceLink",
+                    "racePlan",
+                    "pastRace"
+                  ]
+                }
+              },
+              "required": [
+                "proposalId",
+                "status",
+                "updatedAt",
+                "expiresAt",
+                "nextStep",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
           "type": {
             "type": "string",
             "enum": [
@@ -86447,6 +86988,83 @@
       "__schema0": {
         "type": "object",
         "properties": {
+          "proposalStatus": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "proposalId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "applied",
+                    "rejected",
+                    "expired",
+                    "superseded",
+                    "undone"
+                  ]
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "evidence": {
+                  "type": "string",
+                  "enum": [
+                    "current",
+                    "changed",
+                    "stale"
+                  ]
+                },
+                "nextStep": {
+                  "type": "string",
+                  "enum": [
+                    "review",
+                    "reviewChanges",
+                    "refresh",
+                    "readSaved",
+                    "askOwner",
+                    "readReplacement",
+                    "checkUndo"
+                  ]
+                },
+                "ownerPath": {
+                  "type": "string",
+                  "pattern": "^\\/agent\\?proposal=[a-f0-9-]{36}$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "raceResult",
+                    "raceLessons",
+                    "raceLink",
+                    "racePlan",
+                    "pastRace"
+                  ]
+                }
+              },
+              "required": [
+                "proposalId",
+                "status",
+                "updatedAt",
+                "expiresAt",
+                "nextStep",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
           "raceId": {
             "type": "string",
             "format": "uuid",
@@ -86720,41 +87338,44 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
-      "coachingDecision": {
+      "retryRejected": {
         "$ref": "#/$defs/__schema0"
       },
+      "coachingDecision": {
+        "$ref": "#/$defs/__schema1"
+      },
       "commands": {
-        "$ref": "#/$defs/__schema4"
+        "$ref": "#/$defs/__schema5"
       },
       "libraryRevisions": {
-        "$ref": "#/$defs/__schema238"
+        "$ref": "#/$defs/__schema239"
       },
       "deleteUnusedFileIds": {
-        "$ref": "#/$defs/__schema240"
+        "$ref": "#/$defs/__schema241"
       },
       "attachments": {
-        "$ref": "#/$defs/__schema242"
+        "$ref": "#/$defs/__schema243"
       },
       "summary": {
-        "$ref": "#/$defs/__schema248"
-      },
-      "title": {
         "$ref": "#/$defs/__schema249"
       },
-      "replaces": {
+      "title": {
         "$ref": "#/$defs/__schema250"
       },
-      "contextDigest": {
-        "$ref": "#/$defs/__schema252"
+      "replaces": {
+        "$ref": "#/$defs/__schema251"
       },
-      "idempotencyKey": {
+      "contextDigest": {
         "$ref": "#/$defs/__schema253"
       },
-      "splitEvidence": {
+      "idempotencyKey": {
         "$ref": "#/$defs/__schema254"
       },
+      "splitEvidence": {
+        "$ref": "#/$defs/__schema255"
+      },
       "requirements": {
-        "$ref": "#/$defs/__schema259"
+        "$ref": "#/$defs/__schema260"
       }
     },
     "required": [
@@ -86766,22 +87387,27 @@
     "additionalProperties": false,
     "$defs": {
       "__schema0": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "__schema1": {
         "type": "object",
         "properties": {
           "objective": {
-            "$ref": "#/$defs/__schema1"
-          },
-          "decision": {
-            "$ref": "#/$defs/__schema1"
-          },
-          "rationale": {
-            "$ref": "#/$defs/__schema1"
-          },
-          "reassess": {
             "$ref": "#/$defs/__schema2"
           },
-          "nextProgression": {
+          "decision": {
+            "$ref": "#/$defs/__schema2"
+          },
+          "rationale": {
+            "$ref": "#/$defs/__schema2"
+          },
+          "reassess": {
             "$ref": "#/$defs/__schema3"
+          },
+          "nextProgression": {
+            "$ref": "#/$defs/__schema4"
           }
         },
         "required": [
@@ -86792,25 +87418,25 @@
         "additionalProperties": false,
         "description": "Brief athlete-facing training decisions only. Exclude private notes, medical details, chat transcripts and internal reasoning."
       },
-      "__schema1": {
+      "__schema2": {
         "type": "string",
         "minLength": 1,
         "maxLength": 400
       },
-      "__schema2": {
-        "$ref": "#/$defs/__schema1"
-      },
       "__schema3": {
-        "$ref": "#/$defs/__schema1"
+        "$ref": "#/$defs/__schema2"
       },
       "__schema4": {
+        "$ref": "#/$defs/__schema2"
+      },
+      "__schema5": {
         "maxItems": 1500,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema5"
+          "$ref": "#/$defs/__schema6"
         }
       },
-      "__schema5": {
+      "__schema6": {
         "oneOf": [
           {
             "type": "object",
@@ -86823,20 +87449,20 @@
                 "type": "object",
                 "properties": {
                   "bodyPart": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   },
                   "description": {
                     "default": "",
-                    "$ref": "#/$defs/__schema7"
+                    "$ref": "#/$defs/__schema8"
                   },
                   "startDate": {
-                    "$ref": "#/$defs/__schema8"
+                    "$ref": "#/$defs/__schema9"
                   },
                   "endDate": {
                     "default": null,
                     "anyOf": [
                       {
-                        "$ref": "#/$defs/__schema8"
+                        "$ref": "#/$defs/__schema9"
                       },
                       {
                         "type": "null"
@@ -86854,10 +87480,10 @@
                   },
                   "notes": {
                     "default": "",
-                    "$ref": "#/$defs/__schema7"
+                    "$ref": "#/$defs/__schema8"
                   },
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   }
                 },
                 "required": [
@@ -86885,28 +87511,28 @@
                 "const": "injury.addProgress"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "id": {
-                    "$ref": "#/$defs/__schema10"
+                    "$ref": "#/$defs/__schema11"
                   },
                   "date": {
-                    "$ref": "#/$defs/__schema8"
+                    "$ref": "#/$defs/__schema9"
                   },
                   "tolerated": {
-                    "$ref": "#/$defs/__schema14"
-                  },
-                  "limitations": {
                     "$ref": "#/$defs/__schema15"
                   },
-                  "notes": {
+                  "limitations": {
                     "$ref": "#/$defs/__schema16"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/__schema17"
                   },
                   "status": {
                     "type": "string",
@@ -86942,31 +87568,31 @@
                 "const": "injury.updateProgress"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
-              },
-              "expectedRevision": {
                 "$ref": "#/$defs/__schema12"
               },
+              "expectedRevision": {
+                "$ref": "#/$defs/__schema13"
+              },
               "progressId": {
-                "$ref": "#/$defs/__schema10"
+                "$ref": "#/$defs/__schema11"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "date": {
-                    "$ref": "#/$defs/__schema17"
-                  },
-                  "status": {
                     "$ref": "#/$defs/__schema18"
                   },
-                  "tolerated": {
+                  "status": {
                     "$ref": "#/$defs/__schema19"
                   },
-                  "limitations": {
+                  "tolerated": {
                     "$ref": "#/$defs/__schema20"
                   },
-                  "notes": {
+                  "limitations": {
                     "$ref": "#/$defs/__schema21"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/__schema22"
                   }
                 },
                 "additionalProperties": false
@@ -86989,28 +87615,28 @@
                 "const": "injury.resolve"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "id": {
-                    "$ref": "#/$defs/__schema10"
+                    "$ref": "#/$defs/__schema11"
                   },
                   "date": {
-                    "$ref": "#/$defs/__schema8"
+                    "$ref": "#/$defs/__schema9"
                   },
                   "tolerated": {
-                    "$ref": "#/$defs/__schema14"
-                  },
-                  "limitations": {
                     "$ref": "#/$defs/__schema15"
                   },
-                  "notes": {
+                  "limitations": {
                     "$ref": "#/$defs/__schema16"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/__schema17"
                   }
                 },
                 "required": [
@@ -87036,10 +87662,10 @@
                 "const": "injury.delete"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               }
             },
             "required": [
@@ -87058,25 +87684,25 @@
               },
               "expectedRevision": {
                 "description": "Revision of the athlete profile when it was read (profile.revision). The command is refused if the profile changed since.",
-                "$ref": "#/$defs/__schema13"
+                "$ref": "#/$defs/__schema14"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "goals": {
-                    "$ref": "#/$defs/__schema22"
-                  },
-                  "heartRateZones": {
                     "$ref": "#/$defs/__schema23"
                   },
+                  "heartRateZones": {
+                    "$ref": "#/$defs/__schema24"
+                  },
                   "restingHeartRateBpm": {
-                    "$ref": "#/$defs/__schema26"
+                    "$ref": "#/$defs/__schema27"
                   },
                   "maxHeartRateBpm": {
-                    "$ref": "#/$defs/__schema28"
+                    "$ref": "#/$defs/__schema29"
                   },
                   "thresholdSources": {
-                    "$ref": "#/$defs/__schema30"
+                    "$ref": "#/$defs/__schema31"
                   }
                 },
                 "additionalProperties": false
@@ -87098,16 +87724,16 @@
               },
               "expectedRevision": {
                 "description": "Current revision of the athlete profile.",
-                "$ref": "#/$defs/__schema13"
+                "$ref": "#/$defs/__schema14"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "ambition": {
-                    "$ref": "#/$defs/__schema35"
+                    "$ref": "#/$defs/__schema36"
                   },
                   "variety": {
-                    "$ref": "#/$defs/__schema36"
+                    "$ref": "#/$defs/__schema37"
                   }
                 },
                 "additionalProperties": false
@@ -87129,22 +87755,22 @@
               },
               "expectedRevision": {
                 "description": "Current revision of the athlete profile.",
-                "$ref": "#/$defs/__schema13"
+                "$ref": "#/$defs/__schema14"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "defaultLocationId": {
-                    "$ref": "#/$defs/__schema37"
-                  },
-                  "locations": {
                     "$ref": "#/$defs/__schema38"
                   },
+                  "locations": {
+                    "$ref": "#/$defs/__schema39"
+                  },
                   "custom": {
-                    "$ref": "#/$defs/__schema56"
+                    "$ref": "#/$defs/__schema57"
                   },
                   "preferences": {
-                    "$ref": "#/$defs/__schema58"
+                    "$ref": "#/$defs/__schema59"
                   }
                 },
                 "required": [
@@ -87175,18 +87801,18 @@
                 "type": "object",
                 "properties": {
                   "title": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   },
                   "description": {
                     "default": "",
-                    "$ref": "#/$defs/__schema59"
+                    "$ref": "#/$defs/__schema60"
                   },
                   "startDate": {
                     "default": null,
-                    "$ref": "#/$defs/__schema61"
+                    "$ref": "#/$defs/__schema62"
                   },
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   }
                 },
                 "required": [
@@ -87211,22 +87837,22 @@
                 "const": "plan.update"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "title": {
-                    "$ref": "#/$defs/__schema62"
-                  },
-                  "description": {
                     "$ref": "#/$defs/__schema63"
                   },
-                  "startDate": {
+                  "description": {
                     "$ref": "#/$defs/__schema64"
+                  },
+                  "startDate": {
+                    "$ref": "#/$defs/__schema65"
                   }
                 },
                 "additionalProperties": false
@@ -87248,10 +87874,10 @@
                 "const": "plan.delete"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               }
             },
             "required": [
@@ -87269,22 +87895,22 @@
                 "const": "plan.duplicate"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   },
                   "title": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   },
                   "startDate": {
-                    "$ref": "#/$defs/__schema61"
+                    "$ref": "#/$defs/__schema62"
                   }
                 },
                 "required": [
@@ -87313,51 +87939,51 @@
                 "type": "object",
                 "properties": {
                   "trainingLocationId": {
-                    "$ref": "#/$defs/__schema65"
+                    "$ref": "#/$defs/__schema66"
                   },
                   "title": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   },
                   "kind": {
-                    "$ref": "#/$defs/__schema67"
-                  },
-                  "sport": {
                     "$ref": "#/$defs/__schema68"
                   },
+                  "sport": {
+                    "$ref": "#/$defs/__schema69"
+                  },
                   "sportSubgroup": {
-                    "$ref": "#/$defs/__schema70"
+                    "$ref": "#/$defs/__schema71"
                   },
                   "schedule": {
-                    "$ref": "#/$defs/__schema71"
+                    "$ref": "#/$defs/__schema72"
                   },
                   "durationSeconds": {
                     "default": null,
-                    "$ref": "#/$defs/__schema74"
+                    "$ref": "#/$defs/__schema75"
                   },
                   "distanceMeters": {
                     "default": null,
-                    "$ref": "#/$defs/__schema77"
+                    "$ref": "#/$defs/__schema78"
                   },
                   "plannedElevationGainMeters": {
-                    "$ref": "#/$defs/__schema78"
+                    "$ref": "#/$defs/__schema79"
                   },
                   "steps": {
                     "default": [],
-                    "$ref": "#/$defs/__schema79"
+                    "$ref": "#/$defs/__schema80"
                   },
                   "exercises": {
-                    "$ref": "#/$defs/__schema92"
+                    "$ref": "#/$defs/__schema93"
                   },
                   "order": {
                     "default": 1,
-                    "$ref": "#/$defs/__schema110"
+                    "$ref": "#/$defs/__schema111"
                   },
                   "notes": {
                     "default": "",
-                    "$ref": "#/$defs/__schema111"
+                    "$ref": "#/$defs/__schema112"
                   },
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   }
                 },
                 "required": [
@@ -87387,52 +88013,52 @@
                 "const": "workout.update"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "trainingLocationId": {
-                    "$ref": "#/$defs/__schema112"
-                  },
-                  "title": {
                     "$ref": "#/$defs/__schema113"
                   },
-                  "kind": {
+                  "title": {
                     "$ref": "#/$defs/__schema114"
                   },
-                  "sport": {
+                  "kind": {
                     "$ref": "#/$defs/__schema115"
                   },
-                  "sportSubgroup": {
+                  "sport": {
                     "$ref": "#/$defs/__schema116"
                   },
-                  "plannedElevationGainMeters": {
+                  "sportSubgroup": {
                     "$ref": "#/$defs/__schema117"
                   },
-                  "exercises": {
+                  "plannedElevationGainMeters": {
                     "$ref": "#/$defs/__schema118"
                   },
-                  "schedule": {
+                  "exercises": {
                     "$ref": "#/$defs/__schema119"
                   },
-                  "durationSeconds": {
+                  "schedule": {
                     "$ref": "#/$defs/__schema120"
                   },
-                  "distanceMeters": {
+                  "durationSeconds": {
                     "$ref": "#/$defs/__schema121"
                   },
-                  "steps": {
+                  "distanceMeters": {
                     "$ref": "#/$defs/__schema122"
                   },
-                  "order": {
+                  "steps": {
                     "$ref": "#/$defs/__schema123"
                   },
-                  "notes": {
+                  "order": {
                     "$ref": "#/$defs/__schema124"
+                  },
+                  "notes": {
+                    "$ref": "#/$defs/__schema125"
                   }
                 },
                 "additionalProperties": false
@@ -87454,10 +88080,10 @@
                 "const": "workout.delete"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               }
             },
             "required": [
@@ -87475,22 +88101,22 @@
                 "const": "workout.duplicate"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   },
                   "schedule": {
-                    "$ref": "#/$defs/__schema71"
+                    "$ref": "#/$defs/__schema72"
                   },
                   "title": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   }
                 },
                 "required": [
@@ -87516,14 +88142,14 @@
               },
               "date": {
                 "description": "Day whose workouts are reordered.",
-                "$ref": "#/$defs/__schema8"
+                "$ref": "#/$defs/__schema9"
               },
               "workouts": {
                 "minItems": 1,
                 "maxItems": 1000,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema125"
+                  "$ref": "#/$defs/__schema126"
                 },
                 "description": "Every workout of that day, exactly once, in the new order."
               }
@@ -87543,10 +88169,10 @@
                 "const": "workout.complete"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
@@ -87557,16 +88183,16 @@
                         "type": "object",
                         "properties": {
                           "feeling": {
-                            "$ref": "#/$defs/__schema126"
-                          },
-                          "discomfort": {
                             "$ref": "#/$defs/__schema127"
                           },
-                          "area": {
+                          "discomfort": {
                             "$ref": "#/$defs/__schema128"
                           },
-                          "injuryId": {
+                          "area": {
                             "$ref": "#/$defs/__schema129"
+                          },
+                          "injuryId": {
+                            "$ref": "#/$defs/__schema130"
                           }
                         },
                         "additionalProperties": false
@@ -87585,29 +88211,29 @@
                     ]
                   },
                   "performedDate": {
-                    "$ref": "#/$defs/__schema8"
+                    "$ref": "#/$defs/__schema9"
                   },
                   "durationSeconds": {
                     "description": "Actual duration in seconds for a manual session.",
-                    "$ref": "#/$defs/__schema76"
+                    "$ref": "#/$defs/__schema77"
                   },
                   "distanceMeters": {
                     "description": "Actual distance in meters for a manual session.",
-                    "$ref": "#/$defs/__schema76"
+                    "$ref": "#/$defs/__schema77"
                   },
                   "elevationGainMeters": {
                     "description": "Actual elevation gain in meters for a manual session.",
-                    "$ref": "#/$defs/__schema76"
+                    "$ref": "#/$defs/__schema77"
                   },
                   "rpe": {
                     "description": "Athlete-reported perceived effort from 1 to 10.",
-                    "$ref": "#/$defs/__schema130"
+                    "$ref": "#/$defs/__schema131"
                   },
                   "reason": {
-                    "$ref": "#/$defs/__schema60"
+                    "$ref": "#/$defs/__schema61"
                   },
                   "notes": {
-                    "$ref": "#/$defs/__schema60"
+                    "$ref": "#/$defs/__schema61"
                   }
                 },
                 "required": [
@@ -87618,11 +88244,11 @@
               },
               "exerciseSets": {
                 "description": "Patch only the reported exercises. Performed sets are independent of prescribed sets and weight.",
-                "$ref": "#/$defs/__schema131"
+                "$ref": "#/$defs/__schema132"
               },
               "distinctFrom": {
                 "description": "For a new unplanned workout, IDs of same-day matches the athlete confirmed are different sessions.",
-                "$ref": "#/$defs/__schema136"
+                "$ref": "#/$defs/__schema137"
               }
             },
             "required": [
@@ -87641,17 +88267,17 @@
                 "const": "workout.logStrengthLoads"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "loads": {
                 "minItems": 1,
                 "maxItems": 100,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema137"
+                  "$ref": "#/$defs/__schema138"
                 },
                 "description": "Edits to the named exercises only. Omitted entries keep their recorded loads."
               }
@@ -87675,16 +88301,16 @@
                 "type": "object",
                 "properties": {
                   "title": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   },
                   "body": {
-                    "$ref": "#/$defs/__schema141"
+                    "$ref": "#/$defs/__schema142"
                   },
                   "schedule": {
-                    "$ref": "#/$defs/__schema71"
+                    "$ref": "#/$defs/__schema72"
                   },
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   }
                 },
                 "required": [
@@ -87709,22 +88335,22 @@
                 "const": "note.update"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "title": {
-                    "$ref": "#/$defs/__schema142"
-                  },
-                  "body": {
                     "$ref": "#/$defs/__schema143"
                   },
-                  "schedule": {
+                  "body": {
                     "$ref": "#/$defs/__schema144"
+                  },
+                  "schedule": {
+                    "$ref": "#/$defs/__schema145"
                   }
                 },
                 "additionalProperties": false
@@ -87746,10 +88372,10 @@
                 "const": "note.delete"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               }
             },
             "required": [
@@ -87770,10 +88396,10 @@
                 "type": "object",
                 "properties": {
                   "title": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   },
                   "date": {
-                    "$ref": "#/$defs/__schema8"
+                    "$ref": "#/$defs/__schema9"
                   },
                   "kind": {
                     "type": "string",
@@ -87784,16 +88410,16 @@
                   },
                   "notes": {
                     "default": "",
-                    "$ref": "#/$defs/__schema7"
+                    "$ref": "#/$defs/__schema8"
                   },
                   "priority": {
-                    "$ref": "#/$defs/__schema145"
-                  },
-                  "raceType": {
                     "$ref": "#/$defs/__schema146"
                   },
+                  "raceType": {
+                    "$ref": "#/$defs/__schema147"
+                  },
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   }
                 },
                 "required": [
@@ -87819,31 +88445,31 @@
                 "const": "event.update"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "title": {
-                    "$ref": "#/$defs/__schema147"
-                  },
-                  "date": {
                     "$ref": "#/$defs/__schema148"
                   },
-                  "kind": {
+                  "date": {
                     "$ref": "#/$defs/__schema149"
                   },
-                  "notes": {
+                  "kind": {
                     "$ref": "#/$defs/__schema150"
                   },
-                  "priority": {
+                  "notes": {
                     "$ref": "#/$defs/__schema151"
                   },
-                  "raceType": {
+                  "priority": {
                     "$ref": "#/$defs/__schema152"
+                  },
+                  "raceType": {
+                    "$ref": "#/$defs/__schema153"
                   }
                 },
                 "additionalProperties": false
@@ -87868,39 +88494,39 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "$ref": "#/$defs/__schema6"
+                    "$ref": "#/$defs/__schema7"
                   },
                   "role": {
-                    "$ref": "#/$defs/__schema153"
-                  },
-                  "startDate": {
                     "$ref": "#/$defs/__schema154"
                   },
-                  "endDate": {
+                  "startDate": {
                     "$ref": "#/$defs/__schema155"
+                  },
+                  "endDate": {
+                    "$ref": "#/$defs/__schema156"
                   },
                   "focus": {
                     "default": "",
-                    "$ref": "#/$defs/__schema156"
+                    "$ref": "#/$defs/__schema157"
                   },
                   "weeklyDurationSeconds": {
                     "default": null,
-                    "$ref": "#/$defs/__schema157"
+                    "$ref": "#/$defs/__schema158"
                   },
                   "weeklyDistanceMeters": {
                     "default": null,
-                    "$ref": "#/$defs/__schema162"
+                    "$ref": "#/$defs/__schema163"
                   },
                   "weeklyElevationGainMeters": {
                     "default": null,
-                    "$ref": "#/$defs/__schema163"
+                    "$ref": "#/$defs/__schema164"
                   },
                   "editedWeeks": {
                     "default": {},
-                    "$ref": "#/$defs/__schema164"
+                    "$ref": "#/$defs/__schema165"
                   },
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   }
                 },
                 "required": [
@@ -87931,40 +88557,40 @@
                 "const": "period.update"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "name": {
-                    "$ref": "#/$defs/__schema169"
-                  },
-                  "role": {
                     "$ref": "#/$defs/__schema170"
                   },
-                  "startDate": {
+                  "role": {
                     "$ref": "#/$defs/__schema171"
                   },
-                  "endDate": {
+                  "startDate": {
                     "$ref": "#/$defs/__schema172"
                   },
-                  "focus": {
+                  "endDate": {
                     "$ref": "#/$defs/__schema173"
                   },
-                  "weeklyDurationSeconds": {
+                  "focus": {
                     "$ref": "#/$defs/__schema174"
                   },
-                  "weeklyDistanceMeters": {
+                  "weeklyDurationSeconds": {
                     "$ref": "#/$defs/__schema175"
                   },
-                  "weeklyElevationGainMeters": {
+                  "weeklyDistanceMeters": {
                     "$ref": "#/$defs/__schema176"
                   },
-                  "editedWeeks": {
+                  "weeklyElevationGainMeters": {
                     "$ref": "#/$defs/__schema177"
+                  },
+                  "editedWeeks": {
+                    "$ref": "#/$defs/__schema178"
                   }
                 },
                 "additionalProperties": false
@@ -87986,10 +88612,10 @@
                 "const": "period.delete"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               }
             },
             "required": [
@@ -88008,25 +88634,25 @@
               },
               "expectedRevision": {
                 "description": "Revision of the athlete profile when it was read (profile.revision). The command is refused if the profile changed since.",
-                "$ref": "#/$defs/__schema13"
+                "$ref": "#/$defs/__schema14"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "products": {
-                    "$ref": "#/$defs/__schema178"
+                    "$ref": "#/$defs/__schema179"
                   },
                   "carryCapacityMillilitres": {
-                    "$ref": "#/$defs/__schema184"
+                    "$ref": "#/$defs/__schema185"
                   },
                   "preferences": {
-                    "$ref": "#/$defs/__schema186"
-                  },
-                  "usualPerHour": {
                     "$ref": "#/$defs/__schema187"
                   },
+                  "usualPerHour": {
+                    "$ref": "#/$defs/__schema188"
+                  },
                   "goalPerHour": {
-                    "$ref": "#/$defs/__schema192"
+                    "$ref": "#/$defs/__schema193"
                   }
                 },
                 "additionalProperties": false
@@ -88050,35 +88676,35 @@
                 "type": "object",
                 "properties": {
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   },
                   "eventId": {
                     "description": "Id of the race this plan prepares.",
-                    "$ref": "#/$defs/__schema10"
+                    "$ref": "#/$defs/__schema11"
                   },
                   "briefing": {
-                    "$ref": "#/$defs/__schema193"
-                  },
-                  "pacing": {
                     "$ref": "#/$defs/__schema194"
                   },
+                  "pacing": {
+                    "$ref": "#/$defs/__schema195"
+                  },
                   "startTime": {
-                    "$ref": "#/$defs/__schema196"
+                    "$ref": "#/$defs/__schema197"
                   },
                   "finishCutoff": {
-                    "$ref": "#/$defs/__schema198"
+                    "$ref": "#/$defs/__schema199"
                   },
                   "stations": {
-                    "$ref": "#/$defs/__schema200"
+                    "$ref": "#/$defs/__schema201"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema204"
+                    "$ref": "#/$defs/__schema205"
                   },
                   "gear": {
-                    "$ref": "#/$defs/__schema213"
+                    "$ref": "#/$defs/__schema214"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema215"
+                    "$ref": "#/$defs/__schema216"
                   }
                 },
                 "required": [
@@ -88104,37 +88730,37 @@
                 "const": "racePlan.update"
               },
               "id": {
-                "$ref": "#/$defs/__schema11"
+                "$ref": "#/$defs/__schema12"
               },
               "expectedRevision": {
-                "$ref": "#/$defs/__schema12"
+                "$ref": "#/$defs/__schema13"
               },
               "values": {
                 "type": "object",
                 "properties": {
                   "briefing": {
-                    "$ref": "#/$defs/__schema193"
-                  },
-                  "pacing": {
                     "$ref": "#/$defs/__schema194"
                   },
+                  "pacing": {
+                    "$ref": "#/$defs/__schema195"
+                  },
                   "startTime": {
-                    "$ref": "#/$defs/__schema196"
+                    "$ref": "#/$defs/__schema197"
                   },
                   "finishCutoff": {
-                    "$ref": "#/$defs/__schema198"
+                    "$ref": "#/$defs/__schema199"
                   },
                   "stations": {
-                    "$ref": "#/$defs/__schema200"
+                    "$ref": "#/$defs/__schema201"
                   },
                   "nutrition": {
-                    "$ref": "#/$defs/__schema204"
+                    "$ref": "#/$defs/__schema205"
                   },
                   "gear": {
-                    "$ref": "#/$defs/__schema213"
+                    "$ref": "#/$defs/__schema214"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema215"
+                    "$ref": "#/$defs/__schema216"
                   }
                 },
                 "required": [
@@ -88162,14 +88788,14 @@
                 "type": "object",
                 "properties": {
                   "id": {
-                    "$ref": "#/$defs/__schema9"
+                    "$ref": "#/$defs/__schema10"
                   },
                   "eventId": {
                     "description": "Id of the race whose plan this scenario compares.",
-                    "$ref": "#/$defs/__schema10"
+                    "$ref": "#/$defs/__schema11"
                   },
                   "courseId": {
-                    "$ref": "#/$defs/__schema215"
+                    "$ref": "#/$defs/__schema216"
                   },
                   "name": {
                     "type": "string",
@@ -88218,7 +88844,7 @@
                     "maxItems": 60,
                     "type": "array",
                     "items": {
-                      "$ref": "#/$defs/__schema216"
+                      "$ref": "#/$defs/__schema217"
                     },
                     "description": "Only the aid stations whose stop differs from the race plan. Every other station keeps the stop of the plan."
                   }
@@ -88253,15 +88879,15 @@
                 "properties": {
                   "id": {
                     "description": "Optional UUID for the new past effort.",
-                    "$ref": "#/$defs/__schema10"
+                    "$ref": "#/$defs/__schema11"
                   },
                   "eventId": {
                     "description": "Id of the race the effort is evidence for, one of scope.raceIds.",
-                    "$ref": "#/$defs/__schema10"
+                    "$ref": "#/$defs/__schema11"
                   },
                   "activityId": {
                     "description": "Id of a running or hiking activity listed in routeActivities. Athlete Panel reads its route; never send coordinates or files.",
-                    "$ref": "#/$defs/__schema10"
+                    "$ref": "#/$defs/__schema11"
                   },
                   "title": {
                     "type": "string",
@@ -88272,7 +88898,7 @@
                   "movingSeconds": {
                     "anyOf": [
                       {
-                        "$ref": "#/$defs/__schema217"
+                        "$ref": "#/$defs/__schema218"
                       },
                       {
                         "type": "null"
@@ -88312,7 +88938,7 @@
               },
               "id": {
                 "description": "Id of a past effort listed in the references of raceCourses.",
-                "$ref": "#/$defs/__schema10"
+                "$ref": "#/$defs/__schema11"
               }
             },
             "required": [
@@ -88334,7 +88960,7 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "expectedRaceRevision": {
-                "$ref": "#/$defs/__schema218"
+                "$ref": "#/$defs/__schema219"
               },
               "expectedLinkRevision": {
                 "type": "integer",
@@ -88370,7 +88996,7 @@
               "expectedActivityRevision": {
                 "anyOf": [
                   {
-                    "$ref": "#/$defs/__schema218"
+                    "$ref": "#/$defs/__schema219"
                   },
                   {
                     "type": "null"
@@ -88405,22 +89031,22 @@
             "type": "object",
             "properties": {
               "action": {
-                "$ref": "#/$defs/__schema219"
-              },
-              "raceId": {
                 "$ref": "#/$defs/__schema220"
               },
-              "source": {
+              "raceId": {
                 "$ref": "#/$defs/__schema221"
               },
+              "source": {
+                "$ref": "#/$defs/__schema222"
+              },
               "values": {
-                "$ref": "#/$defs/__schema225"
+                "$ref": "#/$defs/__schema226"
               },
               "replaceFields": {
-                "$ref": "#/$defs/__schema228"
+                "$ref": "#/$defs/__schema229"
               },
               "suggestedLessons": {
-                "$ref": "#/$defs/__schema230"
+                "$ref": "#/$defs/__schema231"
               }
             },
             "required": [
@@ -88457,10 +89083,10 @@
                     "pattern": "^https?:\\/\\/"
                   },
                   "editionId": {
-                    "$ref": "#/$defs/__schema224"
+                    "$ref": "#/$defs/__schema225"
                   },
                   "variant": {
-                    "$ref": "#/$defs/__schema224"
+                    "$ref": "#/$defs/__schema225"
                   },
                   "activityId": {
                     "type": "string",
@@ -88516,54 +89142,54 @@
           }
         ]
       },
-      "__schema6": {
+      "__schema7": {
         "type": "string",
         "minLength": 1,
         "maxLength": 255
       },
-      "__schema7": {
+      "__schema8": {
         "type": "string",
         "maxLength": 4000
       },
-      "__schema8": {
+      "__schema9": {
         "type": "string",
         "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
       },
-      "__schema9": {
-        "description": "Optional UUID for the new record. A later command of the same batch can use it as schedule.planId.",
-        "$ref": "#/$defs/__schema10"
-      },
       "__schema10": {
+        "description": "Optional UUID for the new record. A later command of the same batch can use it as schedule.planId.",
+        "$ref": "#/$defs/__schema11"
+      },
+      "__schema11": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema11": {
-        "description": "Id of the existing record.",
-        "$ref": "#/$defs/__schema10"
-      },
       "__schema12": {
-        "description": "Revision of the record when it was read. The command is refused if the record changed since.",
-        "$ref": "#/$defs/__schema13"
+        "description": "Id of the existing record.",
+        "$ref": "#/$defs/__schema11"
       },
       "__schema13": {
+        "description": "Revision of the record when it was read. The command is refused if the record changed since.",
+        "$ref": "#/$defs/__schema14"
+      },
+      "__schema14": {
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
       },
-      "__schema14": {
-        "$ref": "#/$defs/__schema7"
-      },
       "__schema15": {
-        "$ref": "#/$defs/__schema7"
+        "$ref": "#/$defs/__schema8"
       },
       "__schema16": {
-        "$ref": "#/$defs/__schema7"
+        "$ref": "#/$defs/__schema8"
       },
       "__schema17": {
         "$ref": "#/$defs/__schema8"
       },
       "__schema18": {
+        "$ref": "#/$defs/__schema9"
+      },
+      "__schema19": {
         "type": "string",
         "enum": [
           "active",
@@ -88573,9 +89199,6 @@
           "resolved"
         ]
       },
-      "__schema19": {
-        "$ref": "#/$defs/__schema14"
-      },
       "__schema20": {
         "$ref": "#/$defs/__schema15"
       },
@@ -88583,17 +89206,20 @@
         "$ref": "#/$defs/__schema16"
       },
       "__schema22": {
-        "description": "Complete new text of the athlete goals. It replaces the saved text, so keep what is still true.",
-        "$ref": "#/$defs/__schema7"
+        "$ref": "#/$defs/__schema17"
       },
       "__schema23": {
+        "description": "Complete new text of the athlete goals. It replaces the saved text, so keep what is still true.",
+        "$ref": "#/$defs/__schema8"
+      },
+      "__schema24": {
         "type": "object",
         "properties": {
           "cycling": {
-            "$ref": "#/$defs/__schema24"
+            "$ref": "#/$defs/__schema25"
           },
           "running": {
-            "$ref": "#/$defs/__schema24"
+            "$ref": "#/$defs/__schema25"
           }
         },
         "required": [
@@ -88603,23 +89229,23 @@
         "additionalProperties": false,
         "description": "Zone upper bounds for cycling and for running, in ascending order. It replaces both lists, so send the one that does not change as it is."
       },
-      "__schema24": {
+      "__schema25": {
         "maxItems": 6,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema25"
+          "$ref": "#/$defs/__schema26"
         }
       },
-      "__schema25": {
+      "__schema26": {
         "type": "integer",
         "minimum": 1,
         "maximum": 300,
         "description": "Upper bound of a zone, in beats per minute."
       },
-      "__schema26": {
+      "__schema27": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema27"
+            "$ref": "#/$defs/__schema28"
           },
           {
             "type": "null"
@@ -88627,15 +89253,15 @@
         ],
         "description": "Resting heart rate in beats per minute, or null to clear it. It must stay below the maximum heart rate."
       },
-      "__schema27": {
+      "__schema28": {
         "type": "integer",
         "minimum": 25,
         "maximum": 120
       },
-      "__schema28": {
+      "__schema29": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema29"
+            "$ref": "#/$defs/__schema30"
           },
           {
             "type": "null"
@@ -88643,31 +89269,31 @@
         ],
         "description": "Maximum heart rate in beats per minute, or null to clear it."
       },
-      "__schema29": {
+      "__schema30": {
         "type": "integer",
         "minimum": 100,
         "maximum": 240
       },
-      "__schema30": {
+      "__schema31": {
         "type": "object",
         "properties": {
           "maxHeartRate": {
-            "$ref": "#/$defs/__schema31"
+            "$ref": "#/$defs/__schema32"
           },
           "restingHeartRate": {
-            "$ref": "#/$defs/__schema33"
+            "$ref": "#/$defs/__schema34"
           },
           "heartRateZones": {
-            "$ref": "#/$defs/__schema34"
+            "$ref": "#/$defs/__schema35"
           }
         },
         "additionalProperties": false,
         "description": "Source and date of the maximum heart rate, the resting heart rate and the zones, as the profile reads them (profile.thresholdSources). It replaces the saved object, so send the entries that stay. A value you change without sending its entry loses the entry."
       },
-      "__schema31": {
-        "$ref": "#/$defs/__schema32"
-      },
       "__schema32": {
+        "$ref": "#/$defs/__schema33"
+      },
+      "__schema33": {
         "type": "object",
         "properties": {
           "source": {
@@ -88682,7 +89308,7 @@
           "date": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema8"
+                "$ref": "#/$defs/__schema9"
               },
               {
                 "type": "null"
@@ -88697,13 +89323,13 @@
         ],
         "additionalProperties": false
       },
-      "__schema33": {
-        "$ref": "#/$defs/__schema32"
-      },
       "__schema34": {
-        "$ref": "#/$defs/__schema32"
+        "$ref": "#/$defs/__schema33"
       },
       "__schema35": {
+        "$ref": "#/$defs/__schema33"
+      },
+      "__schema36": {
         "type": "string",
         "enum": [
           "ask",
@@ -88712,7 +89338,7 @@
           "ambitious"
         ]
       },
-      "__schema36": {
+      "__schema37": {
         "type": "string",
         "enum": [
           "stable",
@@ -88720,7 +89346,7 @@
           "frequent"
         ]
       },
-      "__schema37": {
+      "__schema38": {
         "anyOf": [
           {
             "type": "string",
@@ -88732,30 +89358,30 @@
           }
         ]
       },
-      "__schema38": {
+      "__schema39": {
         "maxItems": 50,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema39"
+          "$ref": "#/$defs/__schema40"
         }
       },
-      "__schema39": {
+      "__schema40": {
         "type": "object",
         "properties": {
           "id": {
-            "$ref": "#/$defs/__schema40"
-          },
-          "name": {
             "$ref": "#/$defs/__schema41"
           },
-          "mode": {
+          "name": {
             "$ref": "#/$defs/__schema42"
           },
-          "archived": {
+          "mode": {
             "$ref": "#/$defs/__schema43"
           },
-          "items": {
+          "archived": {
             "$ref": "#/$defs/__schema44"
+          },
+          "items": {
+            "$ref": "#/$defs/__schema45"
           }
         },
         "required": [
@@ -88766,17 +89392,17 @@
         ],
         "additionalProperties": false
       },
-      "__schema40": {
+      "__schema41": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema41": {
+      "__schema42": {
         "type": "string",
         "minLength": 1,
         "maxLength": 80
       },
-      "__schema42": {
+      "__schema43": {
         "type": "string",
         "enum": [
           "partial",
@@ -88784,44 +89410,44 @@
           "bodyweight"
         ]
       },
-      "__schema43": {
+      "__schema44": {
         "type": "boolean"
       },
-      "__schema44": {
+      "__schema45": {
         "maxItems": 100,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema45"
+          "$ref": "#/$defs/__schema46"
         }
       },
-      "__schema45": {
+      "__schema46": {
         "oneOf": [
           {
-            "$ref": "#/$defs/__schema46"
+            "$ref": "#/$defs/__schema47"
           },
           {
-            "$ref": "#/$defs/__schema52"
+            "$ref": "#/$defs/__schema53"
           },
           {
-            "$ref": "#/$defs/__schema55"
+            "$ref": "#/$defs/__schema56"
           }
         ]
       },
-      "__schema46": {
+      "__schema47": {
         "type": "object",
         "properties": {
           "equipmentId": {
-            "$ref": "#/$defs/__schema47"
+            "$ref": "#/$defs/__schema48"
           },
           "preference": {
-            "$ref": "#/$defs/__schema48"
+            "$ref": "#/$defs/__schema49"
           },
           "type": {
             "type": "string",
             "const": "available"
           },
           "quantity": {
-            "$ref": "#/$defs/__schema50"
+            "$ref": "#/$defs/__schema51"
           }
         },
         "required": [
@@ -88830,7 +89456,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema47": {
+      "__schema48": {
         "anyOf": [
           {
             "type": "string",
@@ -88869,10 +89495,10 @@
           }
         ]
       },
-      "__schema48": {
-        "$ref": "#/$defs/__schema49"
-      },
       "__schema49": {
+        "$ref": "#/$defs/__schema50"
+      },
+      "__schema50": {
         "type": "string",
         "enum": [
           "neutral",
@@ -88880,23 +89506,23 @@
           "avoid"
         ]
       },
-      "__schema50": {
-        "description": "Number of individual items. Omit for an unknown inventory count or one prescribed item.",
-        "$ref": "#/$defs/__schema51"
-      },
       "__schema51": {
+        "description": "Number of individual items. Omit for an unknown inventory count or one prescribed item.",
+        "$ref": "#/$defs/__schema52"
+      },
+      "__schema52": {
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 1000
       },
-      "__schema52": {
+      "__schema53": {
         "type": "object",
         "properties": {
           "equipmentId": {
-            "$ref": "#/$defs/__schema47"
+            "$ref": "#/$defs/__schema48"
           },
           "preference": {
-            "$ref": "#/$defs/__schema48"
+            "$ref": "#/$defs/__schema49"
           },
           "type": {
             "type": "string",
@@ -88907,7 +89533,7 @@
             "maxItems": 100,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema53"
+              "$ref": "#/$defs/__schema54"
             }
           }
         },
@@ -88918,15 +89544,15 @@
         ],
         "additionalProperties": false
       },
-      "__schema53": {
+      "__schema54": {
         "type": "object",
         "properties": {
           "weightKg": {
-            "$ref": "#/$defs/__schema54"
+            "$ref": "#/$defs/__schema55"
           },
           "quantity": {
             "description": "Number available at this weight.",
-            "$ref": "#/$defs/__schema51"
+            "$ref": "#/$defs/__schema52"
           }
         },
         "required": [
@@ -88934,36 +89560,36 @@
         ],
         "additionalProperties": false
       },
-      "__schema54": {
+      "__schema55": {
         "type": "number",
         "exclusiveMinimum": 0,
         "maximum": 10000,
         "description": "Weight per item or adjustment increment in kilograms."
       },
-      "__schema55": {
+      "__schema56": {
         "type": "object",
         "properties": {
           "equipmentId": {
-            "$ref": "#/$defs/__schema47"
+            "$ref": "#/$defs/__schema48"
           },
           "preference": {
-            "$ref": "#/$defs/__schema48"
+            "$ref": "#/$defs/__schema49"
           },
           "type": {
             "type": "string",
             "const": "adjustable"
           },
           "quantity": {
-            "$ref": "#/$defs/__schema50"
+            "$ref": "#/$defs/__schema51"
           },
           "minKg": {
-            "$ref": "#/$defs/__schema54"
+            "$ref": "#/$defs/__schema55"
           },
           "maxKg": {
-            "$ref": "#/$defs/__schema54"
+            "$ref": "#/$defs/__schema55"
           },
           "stepKg": {
-            "$ref": "#/$defs/__schema54"
+            "$ref": "#/$defs/__schema55"
           }
         },
         "required": [
@@ -88974,14 +89600,14 @@
         ],
         "additionalProperties": false
       },
-      "__schema56": {
+      "__schema57": {
         "maxItems": 75,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema57"
+          "$ref": "#/$defs/__schema58"
         }
       },
-      "__schema57": {
+      "__schema58": {
         "type": "object",
         "properties": {
           "id": {
@@ -88990,7 +89616,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "name": {
-            "$ref": "#/$defs/__schema41"
+            "$ref": "#/$defs/__schema42"
           },
           "weighted": {
             "type": "boolean"
@@ -89003,27 +89629,27 @@
         ],
         "additionalProperties": false
       },
-      "__schema58": {
+      "__schema59": {
         "type": "object",
         "propertyNames": {
-          "$ref": "#/$defs/__schema47"
+          "$ref": "#/$defs/__schema48"
         },
         "additionalProperties": {
-          "$ref": "#/$defs/__schema49"
+          "$ref": "#/$defs/__schema50"
         }
       },
-      "__schema59": {
-        "description": "Private text. Agents read and write it only when their grant includes notes.",
-        "$ref": "#/$defs/__schema60"
-      },
       "__schema60": {
+        "description": "Private text. Agents read and write it only when their grant includes notes.",
+        "$ref": "#/$defs/__schema61"
+      },
+      "__schema61": {
         "type": "string",
         "maxLength": 20000
       },
-      "__schema61": {
+      "__schema62": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema8"
+            "$ref": "#/$defs/__schema9"
           },
           {
             "type": "null"
@@ -89031,19 +89657,19 @@
         ],
         "description": "Date of plan day 1. Null leaves the plan unscheduled; agent proposals need a date inside the grant."
       },
-      "__schema62": {
-        "$ref": "#/$defs/__schema6"
-      },
       "__schema63": {
-        "$ref": "#/$defs/__schema59"
+        "$ref": "#/$defs/__schema7"
       },
       "__schema64": {
-        "$ref": "#/$defs/__schema61"
+        "$ref": "#/$defs/__schema60"
       },
       "__schema65": {
+        "$ref": "#/$defs/__schema62"
+      },
+      "__schema66": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema66"
+            "$ref": "#/$defs/__schema67"
           },
           {
             "type": "null"
@@ -89051,10 +89677,10 @@
         ],
         "description": "Saved location ID, bodyweight for no equipment, or null if unspecified."
       },
-      "__schema66": {
+      "__schema67": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           {
             "type": "string",
@@ -89062,7 +89688,7 @@
           }
         ]
       },
-      "__schema67": {
+      "__schema68": {
         "type": "string",
         "enum": [
           "workout",
@@ -89070,10 +89696,10 @@
         ],
         "description": "workout, or rest for a rest day with no sport, volume, steps or exercises."
       },
-      "__schema68": {
+      "__schema69": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema69"
+            "$ref": "#/$defs/__schema70"
           },
           {
             "type": "null"
@@ -89081,15 +89707,15 @@
         ],
         "description": "Garmin sport group typeKey, for example running. Null for a rest day."
       },
-      "__schema69": {
+      "__schema70": {
         "type": "string",
         "minLength": 1,
         "maxLength": 100
       },
-      "__schema70": {
+      "__schema71": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema69"
+            "$ref": "#/$defs/__schema70"
           },
           {
             "type": "null"
@@ -89097,18 +89723,18 @@
         ],
         "description": "Garmin typeKey inside the sport group, for example trail_running."
       },
-      "__schema71": {
+      "__schema72": {
         "oneOf": [
           {
-            "$ref": "#/$defs/__schema72"
+            "$ref": "#/$defs/__schema73"
           },
           {
-            "$ref": "#/$defs/__schema73"
+            "$ref": "#/$defs/__schema74"
           }
         ],
         "description": "Either an independent date or a day within a plan, never both."
       },
-      "__schema72": {
+      "__schema73": {
         "type": "object",
         "properties": {
           "kind": {
@@ -89116,7 +89742,7 @@
             "const": "independent"
           },
           "date": {
-            "$ref": "#/$defs/__schema8"
+            "$ref": "#/$defs/__schema9"
           }
         },
         "required": [
@@ -89125,7 +89751,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema73": {
+      "__schema74": {
         "type": "object",
         "properties": {
           "kind": {
@@ -89134,7 +89760,7 @@
           },
           "planId": {
             "description": "Id of the plan that places this record.",
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           "day": {
             "type": "integer",
@@ -89150,44 +89776,44 @@
         ],
         "additionalProperties": false
       },
-      "__schema74": {
-        "description": "Planned duration in seconds.",
-        "$ref": "#/$defs/__schema76"
-      },
       "__schema75": {
+        "description": "Planned duration in seconds.",
+        "$ref": "#/$defs/__schema77"
+      },
+      "__schema76": {
         "type": "number",
         "minimum": 0
       },
-      "__schema76": {
+      "__schema77": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema75"
+            "$ref": "#/$defs/__schema76"
           },
           {
             "type": "null"
           }
         ]
       },
-      "__schema77": {
-        "description": "Planned distance in meters.",
-        "$ref": "#/$defs/__schema76"
-      },
       "__schema78": {
-        "description": "Planned elevation gain in meters.",
-        "$ref": "#/$defs/__schema76"
+        "description": "Planned distance in meters.",
+        "$ref": "#/$defs/__schema77"
       },
       "__schema79": {
+        "description": "Planned elevation gain in meters.",
+        "$ref": "#/$defs/__schema77"
+      },
+      "__schema80": {
         "maxItems": 100,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema80"
+          "$ref": "#/$defs/__schema81"
         },
         "description": "Interval steps, in order."
       },
-      "__schema80": {
+      "__schema81": {
         "oneOf": [
           {
-            "$ref": "#/$defs/__schema81"
+            "$ref": "#/$defs/__schema82"
           },
           {
             "type": "object",
@@ -89207,7 +89833,7 @@
                 "maxItems": 50,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema81"
+                  "$ref": "#/$defs/__schema82"
                 }
               }
             },
@@ -89220,26 +89846,26 @@
           }
         ]
       },
-      "__schema81": {
+      "__schema82": {
         "type": "object",
         "properties": {
           "kind": {
-            "$ref": "#/$defs/__schema82"
-          },
-          "durationSeconds": {
             "$ref": "#/$defs/__schema83"
           },
-          "distanceMeters": {
+          "durationSeconds": {
             "$ref": "#/$defs/__schema84"
           },
-          "endsOnLapButton": {
+          "distanceMeters": {
             "$ref": "#/$defs/__schema85"
           },
-          "target": {
+          "endsOnLapButton": {
             "$ref": "#/$defs/__schema86"
           },
+          "target": {
+            "$ref": "#/$defs/__schema87"
+          },
           "notes": {
-            "$ref": "#/$defs/__schema91"
+            "$ref": "#/$defs/__schema92"
           }
         },
         "required": [
@@ -89251,7 +89877,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema82": {
+      "__schema83": {
         "type": "string",
         "enum": [
           "warmup",
@@ -89260,21 +89886,21 @@
           "cooldown"
         ]
       },
-      "__schema83": {
-        "default": null,
-        "description": "Step duration in seconds. Set exactly one of durationSeconds, distanceMeters and endsOnLapButton.",
-        "$ref": "#/$defs/__schema76"
-      },
       "__schema84": {
         "default": null,
-        "description": "Step distance in meters. Set exactly one of durationSeconds, distanceMeters and endsOnLapButton.",
-        "$ref": "#/$defs/__schema76"
+        "description": "Step duration in seconds. Set exactly one of durationSeconds, distanceMeters and endsOnLapButton.",
+        "$ref": "#/$defs/__schema77"
       },
       "__schema85": {
+        "default": null,
+        "description": "Step distance in meters. Set exactly one of durationSeconds, distanceMeters and endsOnLapButton.",
+        "$ref": "#/$defs/__schema77"
+      },
+      "__schema86": {
         "type": "boolean",
         "description": "True when the step has no set length and ends when the athlete presses the lap button. Set exactly one of durationSeconds, distanceMeters and endsOnLapButton."
       },
-      "__schema86": {
+      "__schema87": {
         "default": null,
         "anyOf": [
           {
@@ -89283,13 +89909,13 @@
                 "type": "object",
                 "properties": {
                   "kind": {
-                    "$ref": "#/$defs/__schema87"
-                  },
-                  "min": {
                     "$ref": "#/$defs/__schema88"
                   },
-                  "max": {
+                  "min": {
                     "$ref": "#/$defs/__schema89"
+                  },
+                  "max": {
+                    "$ref": "#/$defs/__schema90"
                   }
                 },
                 "required": [
@@ -89307,7 +89933,7 @@
                     "const": "powerPercentFtp"
                   },
                   "percent": {
-                    "$ref": "#/$defs/__schema90"
+                    "$ref": "#/$defs/__schema91"
                   }
                 },
                 "required": [
@@ -89324,10 +89950,10 @@
                     "const": "powerRampPercentFtp"
                   },
                   "startPercent": {
-                    "$ref": "#/$defs/__schema90"
+                    "$ref": "#/$defs/__schema91"
                   },
                   "endPercent": {
-                    "$ref": "#/$defs/__schema90"
+                    "$ref": "#/$defs/__schema91"
                   }
                 },
                 "required": [
@@ -89344,7 +89970,7 @@
           }
         ]
       },
-      "__schema87": {
+      "__schema88": {
         "type": "string",
         "enum": [
           "heartRateBpm",
@@ -89354,62 +89980,62 @@
         ],
         "description": "Unit of min and max: beats per minute, watts, seconds per kilometer, or RPE from 1 to 10."
       },
-      "__schema88": {
+      "__schema89": {
         "type": "number",
         "exclusiveMinimum": 0,
         "description": "Lower bound, in the unit of kind."
       },
-      "__schema89": {
+      "__schema90": {
         "type": "number",
         "exclusiveMinimum": 0,
         "description": "Upper bound, in the unit of kind."
       },
-      "__schema90": {
+      "__schema91": {
         "type": "number",
         "exclusiveMinimum": 0,
         "description": "Percentage of FTP, e.g. 85 for 85%."
       },
-      "__schema91": {
+      "__schema92": {
         "default": "",
         "description": "Private text. Agents read and write it only when their grant includes notes.",
-        "$ref": "#/$defs/__schema7"
+        "$ref": "#/$defs/__schema8"
       },
-      "__schema92": {
+      "__schema93": {
         "maxItems": 100,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema93"
+          "$ref": "#/$defs/__schema94"
         }
       },
-      "__schema93": {
+      "__schema94": {
         "type": "object",
         "properties": {
           "id": {
-            "$ref": "#/$defs/__schema94"
+            "$ref": "#/$defs/__schema95"
           },
           "name": {
-            "$ref": "#/$defs/__schema6"
+            "$ref": "#/$defs/__schema7"
           },
           "sets": {
-            "$ref": "#/$defs/__schema97"
+            "$ref": "#/$defs/__schema98"
           },
           "repetitions": {
-            "$ref": "#/$defs/__schema99"
+            "$ref": "#/$defs/__schema100"
           },
           "equipment": {
-            "$ref": "#/$defs/__schema101"
+            "$ref": "#/$defs/__schema102"
           },
           "weightKg": {
-            "$ref": "#/$defs/__schema105"
-          },
-          "loadDescription": {
             "$ref": "#/$defs/__schema106"
           },
+          "loadDescription": {
+            "$ref": "#/$defs/__schema107"
+          },
           "restSeconds": {
-            "$ref": "#/$defs/__schema108"
+            "$ref": "#/$defs/__schema109"
           },
           "instructions": {
-            "$ref": "#/$defs/__schema109"
+            "$ref": "#/$defs/__schema110"
           }
         },
         "required": [
@@ -89417,29 +90043,29 @@
         ],
         "additionalProperties": false
       },
-      "__schema94": {
-        "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
-        "$ref": "#/$defs/__schema95"
-      },
       "__schema95": {
+        "description": "Stable row id within this prescription. Preserve it when editing an existing exercise.",
+        "$ref": "#/$defs/__schema96"
+      },
+      "__schema96": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           {
-            "$ref": "#/$defs/__schema96"
+            "$ref": "#/$defs/__schema97"
           }
         ]
       },
-      "__schema96": {
+      "__schema97": {
         "type": "string",
         "pattern": "^slot-(?:[1-9]\\d?|100)$"
       },
-      "__schema97": {
-        "description": "Number of sets.",
-        "$ref": "#/$defs/__schema98"
-      },
       "__schema98": {
+        "description": "Number of sets.",
+        "$ref": "#/$defs/__schema99"
+      },
+      "__schema99": {
         "anyOf": [
           {
             "type": "integer",
@@ -89451,35 +90077,35 @@
           }
         ]
       },
-      "__schema99": {
-        "description": "Repetitions per set as free text, for example 8-10.",
-        "$ref": "#/$defs/__schema100"
-      },
       "__schema100": {
+        "description": "Repetitions per set as free text, for example 8-10.",
+        "$ref": "#/$defs/__schema101"
+      },
+      "__schema101": {
         "type": "string",
         "maxLength": 255
       },
-      "__schema101": {
+      "__schema102": {
         "maxItems": 12,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema102"
+          "$ref": "#/$defs/__schema103"
         }
       },
-      "__schema102": {
+      "__schema103": {
         "type": "object",
         "properties": {
           "equipmentId": {
-            "$ref": "#/$defs/__schema47"
+            "$ref": "#/$defs/__schema48"
           },
           "customName": {
-            "$ref": "#/$defs/__schema103"
+            "$ref": "#/$defs/__schema104"
           },
           "quantity": {
-            "$ref": "#/$defs/__schema50"
+            "$ref": "#/$defs/__schema51"
           },
           "unitWeightKg": {
-            "$ref": "#/$defs/__schema104"
+            "$ref": "#/$defs/__schema105"
           }
         },
         "required": [
@@ -89487,91 +90113,91 @@
         ],
         "additionalProperties": false
       },
-      "__schema103": {
-        "description": "Snapshot of the custom item name, only for custom UUIDs.",
-        "$ref": "#/$defs/__schema41"
-      },
       "__schema104": {
-        "description": "Weight of one item in kg. Quantity defaults to one.",
-        "$ref": "#/$defs/__schema54"
+        "description": "Snapshot of the custom item name, only for custom UUIDs.",
+        "$ref": "#/$defs/__schema42"
       },
       "__schema105": {
-        "description": "Total external load in kilograms.",
-        "$ref": "#/$defs/__schema76"
+        "description": "Weight of one item in kg. Quantity defaults to one.",
+        "$ref": "#/$defs/__schema55"
       },
       "__schema106": {
-        "description": "Load as free text when it is not a weight.",
-        "$ref": "#/$defs/__schema107"
+        "description": "Total external load in kilograms.",
+        "$ref": "#/$defs/__schema77"
       },
       "__schema107": {
+        "description": "Load as free text when it is not a weight.",
+        "$ref": "#/$defs/__schema108"
+      },
+      "__schema108": {
         "type": "string",
         "maxLength": 1000
       },
-      "__schema108": {
-        "description": "Rest between sets in seconds.",
-        "$ref": "#/$defs/__schema76"
-      },
       "__schema109": {
-        "description": "Private text. Agents read and write it only when their grant includes notes.",
-        "$ref": "#/$defs/__schema7"
+        "description": "Rest between sets in seconds.",
+        "$ref": "#/$defs/__schema77"
       },
       "__schema110": {
+        "description": "Private text. Agents read and write it only when their grant includes notes.",
+        "$ref": "#/$defs/__schema8"
+      },
+      "__schema111": {
         "type": "integer",
         "minimum": 1,
         "maximum": 10000,
         "description": "Position among the workouts of the same day, 1-based."
       },
-      "__schema111": {
-        "description": "Private text. Agents read and write it only when their grant includes notes.",
-        "$ref": "#/$defs/__schema60"
-      },
       "__schema112": {
-        "$ref": "#/$defs/__schema65"
+        "description": "Private text. Agents read and write it only when their grant includes notes.",
+        "$ref": "#/$defs/__schema61"
       },
       "__schema113": {
-        "$ref": "#/$defs/__schema6"
+        "$ref": "#/$defs/__schema66"
       },
       "__schema114": {
-        "$ref": "#/$defs/__schema67"
+        "$ref": "#/$defs/__schema7"
       },
       "__schema115": {
         "$ref": "#/$defs/__schema68"
       },
       "__schema116": {
-        "$ref": "#/$defs/__schema70"
+        "$ref": "#/$defs/__schema69"
       },
       "__schema117": {
-        "$ref": "#/$defs/__schema78"
-      },
-      "__schema118": {
-        "$ref": "#/$defs/__schema92"
-      },
-      "__schema119": {
         "$ref": "#/$defs/__schema71"
       },
-      "__schema120": {
-        "$ref": "#/$defs/__schema74"
-      },
-      "__schema121": {
-        "$ref": "#/$defs/__schema77"
-      },
-      "__schema122": {
+      "__schema118": {
         "$ref": "#/$defs/__schema79"
       },
+      "__schema119": {
+        "$ref": "#/$defs/__schema93"
+      },
+      "__schema120": {
+        "$ref": "#/$defs/__schema72"
+      },
+      "__schema121": {
+        "$ref": "#/$defs/__schema75"
+      },
+      "__schema122": {
+        "$ref": "#/$defs/__schema78"
+      },
       "__schema123": {
-        "$ref": "#/$defs/__schema110"
+        "$ref": "#/$defs/__schema80"
       },
       "__schema124": {
         "$ref": "#/$defs/__schema111"
       },
       "__schema125": {
+        "$ref": "#/$defs/__schema112"
+      },
+      "__schema126": {
         "type": "object",
         "properties": {
           "id": {
-            "$ref": "#/$defs/__schema11"
+            "$ref": "#/$defs/__schema12"
           },
           "expectedRevision": {
-            "$ref": "#/$defs/__schema12"
+            "$ref": "#/$defs/__schema13"
           }
         },
         "required": [
@@ -89580,7 +90206,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema126": {
+      "__schema127": {
         "type": "string",
         "enum": [
           "very easy",
@@ -89590,7 +90216,7 @@
           "very hard"
         ]
       },
-      "__schema127": {
+      "__schema128": {
         "type": "string",
         "enum": [
           "none",
@@ -89599,13 +90225,13 @@
           "stopped"
         ]
       },
-      "__schema128": {
-        "$ref": "#/$defs/__schema6"
-      },
       "__schema129": {
-        "$ref": "#/$defs/__schema10"
+        "$ref": "#/$defs/__schema7"
       },
       "__schema130": {
+        "$ref": "#/$defs/__schema11"
+      },
+      "__schema131": {
         "anyOf": [
           {
             "type": "number",
@@ -89617,27 +90243,27 @@
           }
         ]
       },
-      "__schema131": {
+      "__schema132": {
         "minItems": 1,
         "maxItems": 100,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema132"
+          "$ref": "#/$defs/__schema133"
         }
       },
-      "__schema132": {
+      "__schema133": {
         "type": "object",
         "properties": {
           "exerciseId": {
-            "$ref": "#/$defs/__schema95"
+            "$ref": "#/$defs/__schema96"
           },
           "exerciseName": {
-            "$ref": "#/$defs/__schema6"
+            "$ref": "#/$defs/__schema7"
           },
           "sets": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema133"
+                "$ref": "#/$defs/__schema134"
               },
               {
                 "type": "null"
@@ -89653,7 +90279,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema133": {
+      "__schema134": {
         "type": "object",
         "properties": {
           "reps": {
@@ -89661,13 +90287,13 @@
             "maxItems": 100,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema134"
+              "$ref": "#/$defs/__schema135"
             },
             "description": "One entry per performed set, in order. Null means the rep count is unknown."
           },
           "perSide": {
             "description": "True when the athlete counted reps per side.",
-            "$ref": "#/$defs/__schema135"
+            "$ref": "#/$defs/__schema136"
           }
         },
         "required": [
@@ -89675,7 +90301,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema134": {
+      "__schema135": {
         "anyOf": [
           {
             "type": "integer",
@@ -89687,31 +90313,31 @@
           }
         ]
       },
-      "__schema135": {
+      "__schema136": {
         "type": "boolean"
       },
-      "__schema136": {
+      "__schema137": {
         "maxItems": 200,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema10"
+          "$ref": "#/$defs/__schema11"
         }
       },
-      "__schema137": {
+      "__schema138": {
         "type": "object",
         "properties": {
           "exerciseId": {
             "description": "Prescribed exercise id, or slot-N for an older row without an id (N is one-based).",
-            "$ref": "#/$defs/__schema95"
+            "$ref": "#/$defs/__schema96"
           },
           "exerciseName": {
             "description": "Exact prescribed exercise name at the reviewed revision.",
-            "$ref": "#/$defs/__schema6"
+            "$ref": "#/$defs/__schema7"
           },
           "load": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema138"
+                "$ref": "#/$defs/__schema139"
               },
               {
                 "type": "null"
@@ -89727,17 +90353,17 @@
         ],
         "additionalProperties": false
       },
-      "__schema138": {
+      "__schema139": {
         "type": "object",
         "properties": {
           "weightKg": {
             "description": "Total external weight used, in kg. Zero means no added weight.",
-            "$ref": "#/$defs/__schema75"
+            "$ref": "#/$defs/__schema76"
           },
           "equipment": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema139"
+                "$ref": "#/$defs/__schema140"
               },
               {
                 "type": "null"
@@ -89751,29 +90377,29 @@
         ],
         "additionalProperties": false
       },
-      "__schema139": {
-        "description": "Equipment used, for example 2 × 8 kg kettlebells.",
-        "$ref": "#/$defs/__schema140"
-      },
       "__schema140": {
+        "description": "Equipment used, for example 2 × 8 kg kettlebells.",
+        "$ref": "#/$defs/__schema141"
+      },
+      "__schema141": {
         "type": "string",
         "minLength": 1,
         "maxLength": 255
       },
-      "__schema141": {
-        "description": "Private text. Agents read and write it only when their grant includes notes.",
-        "$ref": "#/$defs/__schema60"
-      },
       "__schema142": {
-        "$ref": "#/$defs/__schema6"
+        "description": "Private text. Agents read and write it only when their grant includes notes.",
+        "$ref": "#/$defs/__schema61"
       },
       "__schema143": {
-        "$ref": "#/$defs/__schema141"
+        "$ref": "#/$defs/__schema7"
       },
       "__schema144": {
-        "$ref": "#/$defs/__schema71"
+        "$ref": "#/$defs/__schema142"
       },
       "__schema145": {
+        "$ref": "#/$defs/__schema72"
+      },
+      "__schema146": {
         "type": "string",
         "enum": [
           "A",
@@ -89782,7 +90408,7 @@
         ],
         "description": "How much the race matters: A main goal (full taper and rest), B important race (short taper, then recover), C training race (train through it)."
       },
-      "__schema146": {
+      "__schema147": {
         "type": "string",
         "enum": [
           "trail",
@@ -89791,36 +90417,36 @@
         ],
         "description": "Road: a road or flat race, prepared with a target and a short plan. Trail: a trail race, prepared with its course, aid stations and nutrition. Cycling: a cycling race, prepared like a trail race and paced in watts from recorded power. A race stored without a type is a trail race."
       },
-      "__schema147": {
-        "$ref": "#/$defs/__schema6"
-      },
       "__schema148": {
-        "$ref": "#/$defs/__schema8"
+        "$ref": "#/$defs/__schema7"
       },
       "__schema149": {
+        "$ref": "#/$defs/__schema9"
+      },
+      "__schema150": {
         "type": "string",
         "enum": [
           "race",
           "goal"
         ]
       },
-      "__schema150": {
-        "$ref": "#/$defs/__schema7"
-      },
       "__schema151": {
+        "$ref": "#/$defs/__schema8"
+      },
+      "__schema152": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema145"
+            "$ref": "#/$defs/__schema146"
           },
           {
             "type": "null"
           }
         ]
       },
-      "__schema152": {
-        "$ref": "#/$defs/__schema146"
-      },
       "__schema153": {
+        "$ref": "#/$defs/__schema147"
+      },
+      "__schema154": {
         "type": "string",
         "enum": [
           "base",
@@ -89830,23 +90456,23 @@
           "recovery"
         ]
       },
-      "__schema154": {
-        "description": "First day of the period. A week belongs to the period holding its first day.",
-        "$ref": "#/$defs/__schema8"
-      },
       "__schema155": {
-        "description": "Last day of the period.",
-        "$ref": "#/$defs/__schema8"
+        "description": "First day of the period. A week belongs to the period holding its first day.",
+        "$ref": "#/$defs/__schema9"
       },
       "__schema156": {
+        "description": "Last day of the period.",
+        "$ref": "#/$defs/__schema9"
+      },
+      "__schema157": {
         "type": "string",
         "maxLength": 120,
         "description": "What the phase trains, such as \"VO2max\" or \"Taper for the spring marathon\"."
       },
-      "__schema157": {
+      "__schema158": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema158"
+            "$ref": "#/$defs/__schema159"
           },
           {
             "type": "null"
@@ -89854,15 +90480,15 @@
         ],
         "description": "Weekly training time in seconds, every sport included."
       },
-      "__schema158": {
+      "__schema159": {
         "type": "object",
         "properties": {
           "firstWeek": {
-            "$ref": "#/$defs/__schema159"
+            "$ref": "#/$defs/__schema160"
           },
           "lastWeek": {
             "description": "Weeks between the first and the last are interpolated linearly.",
-            "$ref": "#/$defs/__schema159"
+            "$ref": "#/$defs/__schema160"
           }
         },
         "required": [
@@ -89871,14 +90497,14 @@
         ],
         "additionalProperties": false
       },
-      "__schema159": {
+      "__schema160": {
         "type": "object",
         "properties": {
           "min": {
-            "$ref": "#/$defs/__schema160"
+            "$ref": "#/$defs/__schema161"
           },
           "max": {
-            "$ref": "#/$defs/__schema161"
+            "$ref": "#/$defs/__schema162"
           }
         },
         "required": [
@@ -89887,18 +90513,18 @@
         ],
         "additionalProperties": false
       },
-      "__schema160": {
-        "description": "Lowest weekly value, in the unit named by the target field.",
-        "$ref": "#/$defs/__schema75"
-      },
       "__schema161": {
-        "description": "Highest weekly value, in the unit named by the target field.",
-        "$ref": "#/$defs/__schema75"
+        "description": "Lowest weekly value, in the unit named by the target field.",
+        "$ref": "#/$defs/__schema76"
       },
       "__schema162": {
+        "description": "Highest weekly value, in the unit named by the target field.",
+        "$ref": "#/$defs/__schema76"
+      },
+      "__schema163": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema158"
+            "$ref": "#/$defs/__schema159"
           },
           {
             "type": "null"
@@ -89906,10 +90532,10 @@
         ],
         "description": "Weekly distance in meters."
       },
-      "__schema163": {
+      "__schema164": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema158"
+            "$ref": "#/$defs/__schema159"
           },
           {
             "type": "null"
@@ -89917,45 +90543,42 @@
         ],
         "description": "Weekly elevation gain in meters."
       },
-      "__schema164": {
+      "__schema165": {
         "type": "object",
         "propertyNames": {
-          "$ref": "#/$defs/__schema8"
+          "$ref": "#/$defs/__schema9"
         },
         "additionalProperties": {
-          "$ref": "#/$defs/__schema165"
+          "$ref": "#/$defs/__schema166"
         },
         "description": "Weeks whose targets are set by hand, keyed by the Monday of the week, so a change of week start keeps them. A target left out stays calculated from the first and last weeks."
       },
-      "__schema165": {
+      "__schema166": {
         "type": "object",
         "properties": {
           "weeklyDurationSeconds": {
-            "$ref": "#/$defs/__schema166"
-          },
-          "weeklyDistanceMeters": {
             "$ref": "#/$defs/__schema167"
           },
-          "weeklyElevationGainMeters": {
+          "weeklyDistanceMeters": {
             "$ref": "#/$defs/__schema168"
+          },
+          "weeklyElevationGainMeters": {
+            "$ref": "#/$defs/__schema169"
           }
         },
         "additionalProperties": false
       },
-      "__schema166": {
-        "$ref": "#/$defs/__schema159"
-      },
       "__schema167": {
-        "$ref": "#/$defs/__schema159"
+        "$ref": "#/$defs/__schema160"
       },
       "__schema168": {
-        "$ref": "#/$defs/__schema159"
+        "$ref": "#/$defs/__schema160"
       },
       "__schema169": {
-        "$ref": "#/$defs/__schema6"
+        "$ref": "#/$defs/__schema160"
       },
       "__schema170": {
-        "$ref": "#/$defs/__schema153"
+        "$ref": "#/$defs/__schema7"
       },
       "__schema171": {
         "$ref": "#/$defs/__schema154"
@@ -89970,7 +90593,7 @@
         "$ref": "#/$defs/__schema157"
       },
       "__schema175": {
-        "$ref": "#/$defs/__schema162"
+        "$ref": "#/$defs/__schema158"
       },
       "__schema176": {
         "$ref": "#/$defs/__schema163"
@@ -89979,22 +90602,25 @@
         "$ref": "#/$defs/__schema164"
       },
       "__schema178": {
+        "$ref": "#/$defs/__schema165"
+      },
+      "__schema179": {
         "minItems": 1,
         "maxItems": 50,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema179"
+          "$ref": "#/$defs/__schema180"
         },
         "description": "Products to add or replace, matched by id. Send each whole product. A product with a new id is added, and a product left out stays as it is. Products cannot be removed."
       },
-      "__schema179": {
+      "__schema180": {
         "type": "object",
         "properties": {
           "id": {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           "name": {
-            "$ref": "#/$defs/__schema6"
+            "$ref": "#/$defs/__schema7"
           },
           "kind": {
             "type": "string",
@@ -90008,7 +90634,7 @@
           "carbohydrateGrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema180"
+                "$ref": "#/$defs/__schema181"
               },
               {
                 "type": "null"
@@ -90019,7 +90645,7 @@
           "fluidMillilitres": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema181"
+                "$ref": "#/$defs/__schema182"
               },
               {
                 "type": "null"
@@ -90030,7 +90656,7 @@
           "sodiumMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema182"
+                "$ref": "#/$defs/__schema183"
               },
               {
                 "type": "null"
@@ -90041,7 +90667,7 @@
           "caffeineMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema183"
+                "$ref": "#/$defs/__schema184"
               },
               {
                 "type": "null"
@@ -90079,30 +90705,30 @@
         ],
         "additionalProperties": false
       },
-      "__schema180": {
+      "__schema181": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema181": {
+      "__schema182": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema182": {
+      "__schema183": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema183": {
+      "__schema184": {
         "type": "number",
         "minimum": 0,
         "maximum": 1000
       },
-      "__schema184": {
+      "__schema185": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema185"
+            "$ref": "#/$defs/__schema186"
           },
           {
             "type": "null"
@@ -90110,25 +90736,25 @@
         ],
         "description": "Fluid the athlete can carry, in millilitres. null when unknown."
       },
-      "__schema185": {
+      "__schema186": {
         "type": "integer",
         "minimum": 0,
         "maximum": 20000
       },
-      "__schema186": {
+      "__schema187": {
         "type": "string",
         "maxLength": 2000
       },
-      "__schema187": {
-        "$ref": "#/$defs/__schema188"
-      },
       "__schema188": {
+        "$ref": "#/$defs/__schema189"
+      },
+      "__schema189": {
         "type": "object",
         "properties": {
           "carbohydrateGrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema189"
+                "$ref": "#/$defs/__schema190"
               },
               {
                 "type": "null"
@@ -90139,7 +90765,7 @@
           "fluidMillilitres": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema190"
+                "$ref": "#/$defs/__schema191"
               },
               {
                 "type": "null"
@@ -90150,7 +90776,7 @@
           "sodiumMilligrams": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema191"
+                "$ref": "#/$defs/__schema192"
               },
               {
                 "type": "null"
@@ -90166,47 +90792,47 @@
         ],
         "additionalProperties": false
       },
-      "__schema189": {
+      "__schema190": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema190": {
+      "__schema191": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema191": {
+      "__schema192": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema192": {
-        "$ref": "#/$defs/__schema188"
-      },
       "__schema193": {
+        "$ref": "#/$defs/__schema189"
+      },
+      "__schema194": {
         "type": "string",
         "maxLength": 1500,
         "description": "Short race briefing in plain text, at most 1500 characters. Only what the other tabs do not already show."
       },
-      "__schema194": {
+      "__schema195": {
         "maxItems": 200,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema195"
+          "$ref": "#/$defs/__schema196"
         },
         "description": "Pacing by course section, in course order."
       },
-      "__schema195": {
+      "__schema196": {
         "type": "object",
         "properties": {
           "fromMeters": {
             "description": "Section start, in meters from the start line.",
-            "$ref": "#/$defs/__schema75"
+            "$ref": "#/$defs/__schema76"
           },
           "toMeters": {
             "description": "Section end, in meters from the start line.",
-            "$ref": "#/$defs/__schema75"
+            "$ref": "#/$defs/__schema76"
           },
           "effort": {
             "type": "string",
@@ -90228,25 +90854,25 @@
         ],
         "additionalProperties": false
       },
-      "__schema196": {
+      "__schema197": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema197"
+            "$ref": "#/$defs/__schema198"
           },
           {
             "type": "null"
           }
         ]
       },
-      "__schema197": {
+      "__schema198": {
         "type": "string",
         "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
         "description": "Wall-clock time in the profile timezone, HH:MM."
       },
-      "__schema198": {
-        "$ref": "#/$defs/__schema199"
-      },
       "__schema199": {
+        "$ref": "#/$defs/__schema200"
+      },
+      "__schema200": {
         "anyOf": [
           {
             "type": "object",
@@ -90258,7 +90884,7 @@
                 "description": "Days after the race date."
               },
               "time": {
-                "$ref": "#/$defs/__schema197"
+                "$ref": "#/$defs/__schema198"
               }
             },
             "required": [
@@ -90272,20 +90898,20 @@
           }
         ]
       },
-      "__schema200": {
+      "__schema201": {
         "maxItems": 60,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema201"
+          "$ref": "#/$defs/__schema202"
         },
         "description": "Aid stations in course order."
       },
-      "__schema201": {
+      "__schema202": {
         "type": "object",
         "properties": {
           "id": {
             "description": "Id of an existing aid station, as read. Leave out for a new one.",
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           "name": {
             "type": "string",
@@ -90294,13 +90920,13 @@
           },
           "distanceMeters": {
             "description": "Distance from the start line, in meters.",
-            "$ref": "#/$defs/__schema75"
+            "$ref": "#/$defs/__schema76"
           },
           "cutoff": {
-            "$ref": "#/$defs/__schema199"
+            "$ref": "#/$defs/__schema200"
           },
           "stopSeconds": {
-            "$ref": "#/$defs/__schema202"
+            "$ref": "#/$defs/__schema203"
           },
           "water": {
             "type": "boolean"
@@ -90313,7 +90939,7 @@
             "maxItems": 20,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema203"
+              "$ref": "#/$defs/__schema204"
             }
           },
           "action": {
@@ -90333,17 +90959,17 @@
         ],
         "additionalProperties": false
       },
-      "__schema202": {
+      "__schema203": {
         "type": "integer",
         "minimum": 0,
         "maximum": 86400,
         "description": "Planned stop at this station, in seconds."
       },
-      "__schema203": {
+      "__schema204": {
         "type": "object",
         "properties": {
           "productId": {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           "servings": {
             "type": "integer",
@@ -90358,26 +90984,26 @@
         ],
         "additionalProperties": false
       },
-      "__schema204": {
+      "__schema205": {
         "type": "object",
         "properties": {
           "targets": {
-            "$ref": "#/$defs/__schema205"
+            "$ref": "#/$defs/__schema206"
           },
           "schedule": {
-            "$ref": "#/$defs/__schema209"
+            "$ref": "#/$defs/__schema210"
           },
           "cues": {
-            "$ref": "#/$defs/__schema211"
+            "$ref": "#/$defs/__schema212"
           },
           "daysBefore": {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           },
           "breakfast": {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           },
           "recovery": {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           }
         },
         "required": [
@@ -90391,13 +91017,13 @@
         "additionalProperties": false,
         "description": "What to eat and drink before, during and after the race."
       },
-      "__schema205": {
+      "__schema206": {
         "type": "object",
         "properties": {
           "carbohydrateGramsPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema206"
+                "$ref": "#/$defs/__schema207"
               },
               {
                 "type": "null"
@@ -90408,7 +91034,7 @@
           "fluidMillilitresPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema207"
+                "$ref": "#/$defs/__schema208"
               },
               {
                 "type": "null"
@@ -90419,7 +91045,7 @@
           "sodiumMilligramsPerHour": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema208"
+                "$ref": "#/$defs/__schema209"
               },
               {
                 "type": "null"
@@ -90435,33 +91061,33 @@
         ],
         "additionalProperties": false
       },
-      "__schema206": {
+      "__schema207": {
         "type": "number",
         "minimum": 0,
         "maximum": 500
       },
-      "__schema207": {
+      "__schema208": {
         "type": "number",
         "minimum": 0,
         "maximum": 5000
       },
-      "__schema208": {
+      "__schema209": {
         "type": "number",
         "minimum": 0,
         "maximum": 10000
       },
-      "__schema209": {
+      "__schema210": {
         "maxItems": 30,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema210"
+          "$ref": "#/$defs/__schema211"
         }
       },
-      "__schema210": {
+      "__schema211": {
         "type": "object",
         "properties": {
           "productId": {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           "servings": {
             "type": "number",
@@ -90483,14 +91109,14 @@
         ],
         "additionalProperties": false
       },
-      "__schema211": {
+      "__schema212": {
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema212"
+          "$ref": "#/$defs/__schema213"
         }
       },
-      "__schema212": {
+      "__schema213": {
         "type": "object",
         "properties": {
           "when": {
@@ -90510,20 +91136,20 @@
         ],
         "additionalProperties": false
       },
-      "__schema213": {
+      "__schema214": {
         "maxItems": 60,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema214"
+          "$ref": "#/$defs/__schema215"
         },
         "description": "Gear checklist, in the order the owner reads it."
       },
-      "__schema214": {
+      "__schema215": {
         "type": "object",
         "properties": {
           "id": {
             "description": "Id of an existing gear item, as read. Leave out for a new one.",
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           "name": {
             "type": "string",
@@ -90547,10 +91173,10 @@
         ],
         "additionalProperties": false
       },
-      "__schema215": {
+      "__schema216": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           {
             "type": "null"
@@ -90558,14 +91184,14 @@
         ],
         "description": "Id of the course the strategy was written for. Null when the race has no course."
       },
-      "__schema216": {
+      "__schema217": {
         "type": "object",
         "properties": {
           "stationId": {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema11"
           },
           "stopSeconds": {
-            "$ref": "#/$defs/__schema202"
+            "$ref": "#/$defs/__schema203"
           }
         },
         "required": [
@@ -90574,26 +91200,26 @@
         ],
         "additionalProperties": false
       },
-      "__schema217": {
+      "__schema218": {
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 2592000
       },
-      "__schema218": {
+      "__schema219": {
         "type": "integer",
         "exclusiveMinimum": 0,
         "maximum": 9007199254740991
       },
-      "__schema219": {
+      "__schema220": {
         "type": "string",
         "const": "raceResult.patch"
       },
-      "__schema220": {
+      "__schema221": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema221": {
+      "__schema222": {
         "anyOf": [
           {
             "type": "string",
@@ -90610,10 +91236,10 @@
                 ]
               },
               "provider": {
-                "$ref": "#/$defs/__schema222"
+                "$ref": "#/$defs/__schema223"
               },
               "url": {
-                "$ref": "#/$defs/__schema223"
+                "$ref": "#/$defs/__schema224"
               },
               "eventName": {
                 "type": "string",
@@ -90626,10 +91252,10 @@
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
               },
               "variant": {
-                "$ref": "#/$defs/__schema224"
+                "$ref": "#/$defs/__schema225"
               },
               "editionRef": {
-                "$ref": "#/$defs/__schema224"
+                "$ref": "#/$defs/__schema225"
               },
               "runnerRef": {
                 "type": "string",
@@ -90657,22 +91283,22 @@
           }
         ]
       },
-      "__schema222": {
+      "__schema223": {
         "type": "string",
         "minLength": 1,
         "maxLength": 100,
         "pattern": "^[\\p{L}\\p{N}\\p{M} .,\\u2019'()+&/_–-]+$"
       },
-      "__schema223": {
+      "__schema224": {
         "type": "string",
         "maxLength": 2048
       },
-      "__schema224": {
+      "__schema225": {
         "type": "string",
         "minLength": 1,
         "maxLength": 120
       },
-      "__schema225": {
+      "__schema226": {
         "type": "object",
         "properties": {
           "outcome": {
@@ -90695,7 +91321,7 @@
           "genderLabel": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema222"
+                "$ref": "#/$defs/__schema223"
               },
               {
                 "type": "null"
@@ -90703,15 +91329,15 @@
             ]
           },
           "genderRank": {
-            "$ref": "#/$defs/__schema226"
+            "$ref": "#/$defs/__schema227"
           },
           "genderFieldSize": {
-            "$ref": "#/$defs/__schema226"
+            "$ref": "#/$defs/__schema227"
           },
           "categoryLabel": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema222"
+                "$ref": "#/$defs/__schema223"
               },
               {
                 "type": "null"
@@ -90719,16 +91345,16 @@
             ]
           },
           "finishers": {
-            "$ref": "#/$defs/__schema227"
+            "$ref": "#/$defs/__schema228"
           },
           "starters": {
-            "$ref": "#/$defs/__schema227"
+            "$ref": "#/$defs/__schema228"
           },
           "dnfs": {
-            "$ref": "#/$defs/__schema227"
+            "$ref": "#/$defs/__schema228"
           },
           "winnerGapSeconds": {
-            "$ref": "#/$defs/__schema227"
+            "$ref": "#/$defs/__schema228"
           },
           "raceScore": {
             "anyOf": [
@@ -90744,7 +91370,7 @@
           "scoreProvider": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema222"
+                "$ref": "#/$defs/__schema223"
               },
               {
                 "type": "null"
@@ -90754,7 +91380,7 @@
           "distanceClass": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema222"
+                "$ref": "#/$defs/__schema223"
               },
               {
                 "type": "null"
@@ -90796,21 +91422,21 @@
             ]
           },
           "overallRank": {
-            "$ref": "#/$defs/__schema226"
+            "$ref": "#/$defs/__schema227"
           },
           "overallFieldSize": {
-            "$ref": "#/$defs/__schema226"
+            "$ref": "#/$defs/__schema227"
           },
           "categoryRank": {
-            "$ref": "#/$defs/__schema226"
+            "$ref": "#/$defs/__schema227"
           },
           "categoryFieldSize": {
-            "$ref": "#/$defs/__schema226"
+            "$ref": "#/$defs/__schema227"
           },
           "resultsUrl": {
             "anyOf": [
               {
-                "$ref": "#/$defs/__schema223"
+                "$ref": "#/$defs/__schema224"
               },
               {
                 "type": "null"
@@ -90831,7 +91457,7 @@
         },
         "additionalProperties": false
       },
-      "__schema226": {
+      "__schema227": {
         "anyOf": [
           {
             "type": "integer",
@@ -90843,7 +91469,7 @@
           }
         ]
       },
-      "__schema227": {
+      "__schema228": {
         "anyOf": [
           {
             "type": "integer",
@@ -90855,15 +91481,15 @@
           }
         ]
       },
-      "__schema228": {
+      "__schema229": {
         "minItems": 1,
         "maxItems": 21,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema229"
+          "$ref": "#/$defs/__schema230"
         }
       },
-      "__schema229": {
+      "__schema230": {
         "type": "string",
         "enum": [
           "outcome",
@@ -90889,15 +91515,15 @@
           "partialDistanceMeters"
         ]
       },
-      "__schema230": {
+      "__schema231": {
         "minItems": 1,
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema231"
+          "$ref": "#/$defs/__schema232"
         }
       },
-      "__schema231": {
+      "__schema232": {
         "type": "object",
         "properties": {
           "kind": {
@@ -90911,13 +91537,13 @@
             "type": "object",
             "properties": {
               "stamp": {
-                "$ref": "#/$defs/__schema232"
-              },
-              "interval": {
                 "$ref": "#/$defs/__schema233"
               },
+              "interval": {
+                "$ref": "#/$defs/__schema234"
+              },
               "split": {
-                "$ref": "#/$defs/__schema237"
+                "$ref": "#/$defs/__schema238"
               }
             },
             "required": [
@@ -90938,7 +91564,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema232": {
+      "__schema233": {
         "type": "object",
         "properties": {
           "version": {
@@ -90970,17 +91596,17 @@
         ],
         "additionalProperties": false
       },
-      "__schema233": {
+      "__schema234": {
         "type": "object",
         "properties": {
           "axis": {
-            "$ref": "#/$defs/__schema234"
-          },
-          "from": {
             "$ref": "#/$defs/__schema235"
           },
-          "to": {
+          "from": {
             "$ref": "#/$defs/__schema236"
+          },
+          "to": {
+            "$ref": "#/$defs/__schema237"
           }
         },
         "required": [
@@ -90990,22 +91616,22 @@
         ],
         "additionalProperties": false
       },
-      "__schema234": {
+      "__schema235": {
         "type": "string",
         "enum": [
           "seconds",
           "meters"
         ]
       },
-      "__schema235": {
+      "__schema236": {
         "type": "number",
         "minimum": 0
       },
-      "__schema236": {
+      "__schema237": {
         "type": "number",
         "exclusiveMinimum": 0
       },
-      "__schema237": {
+      "__schema238": {
         "type": "object",
         "properties": {
           "version": {
@@ -91034,15 +91660,15 @@
         ],
         "additionalProperties": false
       },
-      "__schema238": {
+      "__schema239": {
         "minItems": 1,
         "maxItems": 224,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema239"
+          "$ref": "#/$defs/__schema240"
         }
       },
-      "__schema239": {
+      "__schema240": {
         "type": "object",
         "properties": {
           "id": {
@@ -91062,40 +91688,40 @@
         ],
         "additionalProperties": false
       },
-      "__schema240": {
+      "__schema241": {
         "minItems": 1,
         "maxItems": 24,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema241"
+          "$ref": "#/$defs/__schema242"
         }
       },
-      "__schema241": {
+      "__schema242": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema242": {
+      "__schema243": {
         "minItems": 1,
         "maxItems": 100,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema243"
+          "$ref": "#/$defs/__schema244"
         }
       },
-      "__schema243": {
+      "__schema244": {
         "anyOf": [
           {
             "type": "object",
             "properties": {
               "workoutId": {
-                "$ref": "#/$defs/__schema244"
-              },
-              "exerciseId": {
                 "$ref": "#/$defs/__schema245"
               },
-              "usage": {
+              "exerciseId": {
                 "$ref": "#/$defs/__schema246"
+              },
+              "usage": {
+                "$ref": "#/$defs/__schema247"
               },
               "fileId": {
                 "type": "string",
@@ -91120,13 +91746,13 @@
             "type": "object",
             "properties": {
               "workoutId": {
-                "$ref": "#/$defs/__schema244"
-              },
-              "exerciseId": {
                 "$ref": "#/$defs/__schema245"
               },
-              "usage": {
+              "exerciseId": {
                 "$ref": "#/$defs/__schema246"
+              },
+              "usage": {
+                "$ref": "#/$defs/__schema247"
               },
               "fileId": {
                 "type": "string",
@@ -91134,7 +91760,7 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "replacesFileId": {
-                "$ref": "#/$defs/__schema247"
+                "$ref": "#/$defs/__schema248"
               }
             },
             "required": [
@@ -91149,13 +91775,13 @@
             "type": "object",
             "properties": {
               "workoutId": {
-                "$ref": "#/$defs/__schema244"
-              },
-              "exerciseId": {
                 "$ref": "#/$defs/__schema245"
               },
-              "usage": {
+              "exerciseId": {
                 "$ref": "#/$defs/__schema246"
+              },
+              "usage": {
+                "$ref": "#/$defs/__schema247"
               },
               "upload": {
                 "type": "string",
@@ -91163,7 +91789,7 @@
                 "maxLength": 255
               },
               "replacesFileId": {
-                "$ref": "#/$defs/__schema247"
+                "$ref": "#/$defs/__schema248"
               }
             },
             "required": [
@@ -91176,80 +91802,80 @@
           }
         ]
       },
-      "__schema244": {
+      "__schema245": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema245": {
+      "__schema246": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema95"
+            "$ref": "#/$defs/__schema96"
           },
           {
             "type": "null"
           }
         ]
       },
-      "__schema246": {
+      "__schema247": {
         "type": "string",
         "enum": [
           "preparation",
           "log"
         ]
       },
-      "__schema247": {
+      "__schema248": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
-      "__schema248": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 500
       },
       "__schema249": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 100
+        "maxLength": 500
       },
       "__schema250": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "__schema251": {
         "minItems": 1,
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema251"
+          "$ref": "#/$defs/__schema252"
         }
       },
-      "__schema251": {
+      "__schema252": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema252": {
+      "__schema253": {
         "type": "string",
         "minLength": 64,
         "maxLength": 64
       },
-      "__schema253": {
+      "__schema254": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema254": {
+      "__schema255": {
         "type": "object",
         "properties": {
           "sourceRaceId": {
-            "$ref": "#/$defs/__schema255"
-          },
-          "targetRaceId": {
             "$ref": "#/$defs/__schema256"
           },
+          "targetRaceId": {
+            "$ref": "#/$defs/__schema257"
+          },
           "stamp": {
-            "$ref": "#/$defs/__schema232"
+            "$ref": "#/$defs/__schema233"
           },
           "sections": {
-            "$ref": "#/$defs/__schema257"
+            "$ref": "#/$defs/__schema258"
           }
         },
         "required": [
@@ -91260,32 +91886,32 @@
         ],
         "additionalProperties": false
       },
-      "__schema255": {
-        "type": "string",
-        "format": "uuid",
-        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-      },
       "__schema256": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "__schema257": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "__schema258": {
         "minItems": 1,
         "maxItems": 4,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema258"
+          "$ref": "#/$defs/__schema259"
         }
       },
-      "__schema258": {
+      "__schema259": {
         "type": "object",
         "properties": {
           "split": {
-            "$ref": "#/$defs/__schema237"
+            "$ref": "#/$defs/__schema238"
           },
           "interval": {
-            "$ref": "#/$defs/__schema233"
+            "$ref": "#/$defs/__schema234"
           }
         },
         "required": [
@@ -91294,7 +91920,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema259": {
+      "__schema260": {
         "type": "object",
         "properties": {
           "zwiftWorkoutIds": {
@@ -91302,7 +91928,7 @@
             "maxItems": 1500,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema260"
+              "$ref": "#/$defs/__schema261"
             }
           }
         },
@@ -91311,7 +91937,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema260": {
+      "__schema261": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -100427,14 +101053,17 @@
           "expiresInHours": {
             "$ref": "#/$defs/__schema1"
           },
-          "version": {
+          "raceProposalStatus": {
             "$ref": "#/$defs/__schema2"
           },
-          "history": {
+          "version": {
             "$ref": "#/$defs/__schema3"
           },
+          "history": {
+            "$ref": "#/$defs/__schema4"
+          },
           "planning": {
-            "$ref": "#/$defs/__schema30"
+            "$ref": "#/$defs/__schema31"
           }
         },
         "required": [
@@ -100456,13 +101085,13 @@
             "$ref": "#/$defs/__schema1"
           },
           "from": {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           },
           "to": {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           },
           "includeNotes": {
-            "$ref": "#/$defs/__schema8"
+            "$ref": "#/$defs/__schema9"
           }
         },
         "required": [
@@ -100488,40 +101117,44 @@
         "maximum": 720
       },
       "__schema2": {
+        "type": "boolean",
+        "const": true
+      },
+      "__schema3": {
         "type": "number",
         "const": 2
       },
-      "__schema3": {
+      "__schema4": {
         "anyOf": [
           {
             "type": "object",
             "properties": {
               "includePerformedExercises": {
-                "$ref": "#/$defs/__schema4"
-              },
-              "includeFollowUp": {
                 "$ref": "#/$defs/__schema5"
               },
-              "from": {
+              "includeFollowUp": {
                 "$ref": "#/$defs/__schema6"
               },
-              "to": {
+              "from": {
                 "$ref": "#/$defs/__schema7"
               },
-              "includeNotes": {
+              "to": {
                 "$ref": "#/$defs/__schema8"
               },
-              "categories": {
+              "includeNotes": {
                 "$ref": "#/$defs/__schema9"
               },
-              "weekStartsOn": {
-                "$ref": "#/$defs/__schema11"
+              "categories": {
+                "$ref": "#/$defs/__schema10"
               },
-              "raceMatching": {
+              "weekStartsOn": {
                 "$ref": "#/$defs/__schema12"
               },
+              "raceMatching": {
+                "$ref": "#/$defs/__schema13"
+              },
               "raceHistory": {
-                "$ref": "#/$defs/__schema19"
+                "$ref": "#/$defs/__schema20"
               }
             },
             "required": [
@@ -100538,16 +101171,16 @@
           }
         ]
       },
-      "__schema4": {
-        "type": "boolean"
-      },
       "__schema5": {
         "type": "boolean"
       },
       "__schema6": {
+        "type": "boolean"
+      },
+      "__schema7": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           },
           {
             "type": "null"
@@ -100555,22 +101188,22 @@
         ],
         "description": "Inclusive first history date, or null for all prior history."
       },
-      "__schema7": {
+      "__schema8": {
         "type": "string",
         "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
       },
-      "__schema8": {
+      "__schema9": {
         "default": false,
         "type": "boolean"
       },
-      "__schema9": {
+      "__schema10": {
         "maxItems": 4,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema10"
+          "$ref": "#/$defs/__schema11"
         }
       },
-      "__schema10": {
+      "__schema11": {
         "type": "string",
         "enum": [
           "activities",
@@ -100579,7 +101212,7 @@
           "context"
         ]
       },
-      "__schema11": {
+      "__schema12": {
         "anyOf": [
           {
             "type": "number",
@@ -100591,17 +101224,17 @@
           }
         ]
       },
-      "__schema12": {
+      "__schema13": {
         "type": "object",
         "properties": {
           "raceIds": {
-            "$ref": "#/$defs/__schema13"
+            "$ref": "#/$defs/__schema14"
           },
           "propose": {
-            "$ref": "#/$defs/__schema17"
+            "$ref": "#/$defs/__schema18"
           },
           "importRoutes": {
-            "$ref": "#/$defs/__schema18"
+            "$ref": "#/$defs/__schema19"
           }
         },
         "required": [
@@ -100611,69 +101244,69 @@
         ],
         "additionalProperties": false
       },
-      "__schema13": {
+      "__schema14": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema14"
+            "$ref": "#/$defs/__schema15"
           },
           {
-            "$ref": "#/$defs/__schema16"
+            "$ref": "#/$defs/__schema17"
           }
         ],
         "description": "Selected races or every past race in the approved history period."
       },
-      "__schema14": {
+      "__schema15": {
         "minItems": 1,
         "maxItems": 20,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema15"
+          "$ref": "#/$defs/__schema16"
         }
       },
-      "__schema15": {
+      "__schema16": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema16": {
+      "__schema17": {
         "type": "string",
         "const": "all"
-      },
-      "__schema17": {
-        "type": "boolean"
       },
       "__schema18": {
         "type": "boolean"
       },
       "__schema19": {
+        "type": "boolean"
+      },
+      "__schema20": {
         "type": "object",
         "properties": {
           "read": {
-            "$ref": "#/$defs/__schema20"
-          },
-          "from": {
             "$ref": "#/$defs/__schema21"
           },
-          "to": {
+          "from": {
             "$ref": "#/$defs/__schema22"
           },
-          "raceIds": {
+          "to": {
             "$ref": "#/$defs/__schema23"
           },
-          "managePastRaces": {
-            "$ref": "#/$defs/__schema25"
+          "raceIds": {
+            "$ref": "#/$defs/__schema24"
           },
-          "raceAnalysis": {
+          "managePastRaces": {
             "$ref": "#/$defs/__schema26"
           },
-          "raceSensors": {
+          "raceAnalysis": {
             "$ref": "#/$defs/__schema27"
           },
-          "raceLessons": {
+          "raceSensors": {
             "$ref": "#/$defs/__schema28"
           },
-          "raceResults": {
+          "raceLessons": {
             "$ref": "#/$defs/__schema29"
+          },
+          "raceResults": {
+            "$ref": "#/$defs/__schema30"
           }
         },
         "required": [
@@ -100684,14 +101317,9 @@
         ],
         "additionalProperties": false
       },
-      "__schema20": {
+      "__schema21": {
         "type": "boolean",
         "const": true
-      },
-      "__schema21": {
-        "type": "string",
-        "format": "date",
-        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
       },
       "__schema22": {
         "type": "string",
@@ -100699,6 +101327,11 @@
         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
       },
       "__schema23": {
+        "type": "string",
+        "format": "date",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+      },
+      "__schema24": {
         "anyOf": [
           {
             "type": "string",
@@ -100709,17 +101342,17 @@
             "maxItems": 100,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema24"
+              "$ref": "#/$defs/__schema25"
             }
           }
         ]
       },
-      "__schema24": {
+      "__schema25": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema25": {
+      "__schema26": {
         "type": "object",
         "properties": {
           "from": {
@@ -100736,27 +101369,6 @@
         "required": [
           "from",
           "to"
-        ],
-        "additionalProperties": false
-      },
-      "__schema26": {
-        "type": "object",
-        "properties": {
-          "read": {
-            "type": "boolean",
-            "const": true
-          },
-          "intervals": {
-            "type": "boolean",
-            "const": true
-          },
-          "splits": {
-            "type": "boolean",
-            "const": true
-          }
-        },
-        "required": [
-          "read"
         ],
         "additionalProperties": false
       },
@@ -100784,6 +101396,27 @@
       "__schema28": {
         "type": "object",
         "properties": {
+          "read": {
+            "type": "boolean",
+            "const": true
+          },
+          "intervals": {
+            "type": "boolean",
+            "const": true
+          },
+          "splits": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "read"
+        ],
+        "additionalProperties": false
+      },
+      "__schema29": {
+        "type": "object",
+        "properties": {
           "propose": {
             "type": "boolean",
             "const": true
@@ -100794,7 +101427,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema29": {
+      "__schema30": {
         "type": "object",
         "properties": {
           "read": {
@@ -100819,82 +101452,82 @@
         ],
         "additionalProperties": false
       },
-      "__schema30": {
+      "__schema31": {
         "anyOf": [
           {
             "type": "object",
             "properties": {
               "from": {
-                "$ref": "#/$defs/__schema7"
-              },
-              "to": {
-                "$ref": "#/$defs/__schema31"
-              },
-              "includeNotes": {
                 "$ref": "#/$defs/__schema8"
               },
-              "logOnly": {
+              "to": {
                 "$ref": "#/$defs/__schema32"
               },
-              "includeCoachingHistory": {
+              "includeNotes": {
+                "$ref": "#/$defs/__schema9"
+              },
+              "logOnly": {
                 "$ref": "#/$defs/__schema33"
               },
-              "allowCoachingDecision": {
+              "includeCoachingHistory": {
                 "$ref": "#/$defs/__schema34"
               },
-              "includeEquipmentPreferences": {
+              "allowCoachingDecision": {
                 "$ref": "#/$defs/__schema35"
               },
-              "allowEquipmentPreferences": {
+              "includeEquipmentPreferences": {
                 "$ref": "#/$defs/__schema36"
               },
-              "includeCoachingPreferences": {
+              "allowEquipmentPreferences": {
                 "$ref": "#/$defs/__schema37"
               },
-              "allowCoachingPreferences": {
+              "includeCoachingPreferences": {
                 "$ref": "#/$defs/__schema38"
               },
-              "includeFollowUp": {
+              "allowCoachingPreferences": {
                 "$ref": "#/$defs/__schema39"
               },
-              "allowFeedback": {
+              "includeFollowUp": {
                 "$ref": "#/$defs/__schema40"
               },
-              "injuryManagement": {
+              "allowFeedback": {
                 "$ref": "#/$defs/__schema41"
               },
-              "allowEventCreation": {
-                "$ref": "#/$defs/__schema47"
+              "injuryManagement": {
+                "$ref": "#/$defs/__schema42"
               },
-              "allowPhaseChanges": {
+              "allowEventCreation": {
                 "$ref": "#/$defs/__schema48"
               },
-              "allowProfileChanges": {
+              "allowPhaseChanges": {
                 "$ref": "#/$defs/__schema49"
               },
-              "allowNutritionChanges": {
+              "allowProfileChanges": {
                 "$ref": "#/$defs/__schema50"
               },
-              "allowRaceScenarios": {
+              "allowNutritionChanges": {
                 "$ref": "#/$defs/__schema51"
               },
-              "allowStrengthLogs": {
+              "allowRaceScenarios": {
                 "$ref": "#/$defs/__schema52"
               },
-              "allowWorkoutLogs": {
+              "allowStrengthLogs": {
                 "$ref": "#/$defs/__schema53"
               },
-              "workoutFiles": {
+              "allowWorkoutLogs": {
                 "$ref": "#/$defs/__schema54"
               },
+              "workoutFiles": {
+                "$ref": "#/$defs/__schema55"
+              },
               "raceIds": {
-                "$ref": "#/$defs/__schema56"
+                "$ref": "#/$defs/__schema57"
               },
               "includeRehearsals": {
-                "$ref": "#/$defs/__schema58"
+                "$ref": "#/$defs/__schema59"
               },
               "includeRaceLessons": {
-                "$ref": "#/$defs/__schema59"
+                "$ref": "#/$defs/__schema60"
               }
             },
             "required": [
@@ -100909,10 +101542,10 @@
           }
         ]
       },
-      "__schema31": {
+      "__schema32": {
         "anyOf": [
           {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           },
           {
             "type": "null"
@@ -100920,15 +101553,12 @@
         ],
         "description": "Inclusive last proposal date, or null for no end date."
       },
-      "__schema32": {
+      "__schema33": {
         "type": "string",
         "enum": [
           "workout.complete",
           "workout.logStrengthLoads"
         ]
-      },
-      "__schema33": {
-        "type": "boolean"
       },
       "__schema34": {
         "type": "boolean"
@@ -100952,28 +101582,31 @@
         "type": "boolean"
       },
       "__schema41": {
+        "type": "boolean"
+      },
+      "__schema42": {
         "type": "object",
         "properties": {
           "from": {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           },
           "to": {
-            "$ref": "#/$defs/__schema7"
+            "$ref": "#/$defs/__schema8"
           },
           "create": {
-            "$ref": "#/$defs/__schema42"
-          },
-          "progress": {
             "$ref": "#/$defs/__schema43"
           },
-          "correct": {
+          "progress": {
             "$ref": "#/$defs/__schema44"
           },
-          "resolve": {
+          "correct": {
             "$ref": "#/$defs/__schema45"
           },
-          "delete": {
+          "resolve": {
             "$ref": "#/$defs/__schema46"
+          },
+          "delete": {
+            "$ref": "#/$defs/__schema47"
           }
         },
         "required": [
@@ -100981,9 +101614,6 @@
           "to"
         ],
         "additionalProperties": false
-      },
-      "__schema42": {
-        "type": "boolean"
       },
       "__schema43": {
         "type": "boolean"
@@ -101019,6 +101649,9 @@
         "type": "boolean"
       },
       "__schema54": {
+        "type": "boolean"
+      },
+      "__schema55": {
         "type": "object",
         "properties": {
           "library": {
@@ -101033,7 +101666,7 @@
             "maxItems": 24,
             "type": "array",
             "items": {
-              "$ref": "#/$defs/__schema55"
+              "$ref": "#/$defs/__schema56"
             }
           }
         },
@@ -101042,7 +101675,7 @@
         ],
         "additionalProperties": false
       },
-      "__schema55": {
+      "__schema56": {
         "type": "object",
         "properties": {
           "id": {
@@ -101062,23 +101695,23 @@
         ],
         "additionalProperties": false
       },
-      "__schema56": {
+      "__schema57": {
         "minItems": 1,
         "maxItems": 5,
         "type": "array",
         "items": {
-          "$ref": "#/$defs/__schema57"
+          "$ref": "#/$defs/__schema58"
         }
       },
-      "__schema57": {
+      "__schema58": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
-      "__schema58": {
+      "__schema59": {
         "type": "boolean"
       },
-      "__schema59": {
+      "__schema60": {
         "type": "boolean"
       }
     }
@@ -103016,6 +103649,10 @@
             "expiresInHours": {
               "$ref": "#/$defs/__schema1"
             },
+            "raceProposalStatus": {
+              "type": "boolean",
+              "const": true
+            },
             "version": {
               "type": "number",
               "const": 2
@@ -103729,6 +104366,10 @@
                 {
                   "type": "object",
                   "properties": {
+                    "raceProposalStatus": {
+                      "type": "boolean",
+                      "const": true
+                    },
                     "version": {
                       "type": "number",
                       "const": 2

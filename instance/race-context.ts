@@ -163,3 +163,5 @@ export function writeRecordedRoutes(...args: Parameters<typeof storeRecordedRout
   assertRaceAnalysisEnabled();
   return storeRecordedRoutes(...args);
 }
+
+export { matchingIdentity } from '../plugins/race-analysis/public/server';

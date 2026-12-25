@@ -1,3 +1,4 @@
+import { activeRaceGrant, raceFilter, raceRows, raceTargets } from './race-proposal-rows';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { sampleFlag, visibleGrant } from './demo';
 import { unexpired, revisionFields, type RevisionColumns } from './revisions';
@@ -233,17 +234,28 @@ export function inactiveGrantsPage(body: unknown, context?: OperationContext) {
 }
 
 // This is an owner inbox operation. Agent tokens cannot request proposal IDs here.
-// Project at most one exact review target per visible race, even beyond the first inbox page.
+// Return every affected action for the visible races, independent of inbox pages.
 export async function pendingRaces(body: unknown, context?: OperationContext) {
   const { raceIds } = pendingRaceQuerySchema.parse(body);
   const sql = connection();
-  return sql<{ raceId: string; proposalId: string }[]>`select distinct on (race.id)
-   race.id as "raceId", p.id as "proposalId"
-   from host.proposals p cross join lateral jsonb_array_elements(p.changes) c
-   cross join lateral (values(coalesce(c#>>'{after,eventId}', c#>>'{before,eventId}'))) race(id)
-   where p.status='pending' and ${unexpired(sql, false, true)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
-     and c->>'entity' in ('raceReview','raceLink') and race.id=any(${raceIds}::text[])
-   order by race.id, (c->>'entity'='raceReview') desc, p.created_at desc, p.id desc`;
+  const rows = await raceRows(
+    sql,
+    sql`p.status='pending' and ${unexpired(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
+     and ${activeRaceGrant(sql)} and ${raceFilter(sql, raceIds)}`,
+  );
+  const items = rows.flatMap((row) =>
+    raceTargets(row.changes, row.commands).flatMap(({ raceId, kind }) =>
+      raceId && raceIds.includes(raceId) && kind !== 'pastRace'
+        ? [{ raceId, kind, proposalId: row.id }]
+        : [],
+    ),
+  );
+  // Keep the existing primary action. The stable sort preserves newest first
+  // within each action type and leaves every other review independently usable.
+  const priority = { raceResult: 0, raceLessons: 1, raceLink: 2, racePlan: 3 };
+  return items.sort(
+    (a, b) => a.raceId.localeCompare(b.raceId) || priority[a.kind] - priority[b.kind],
+  );
 }
 
 async function proposalPage(group: ProposalGroup, body: unknown, context?: OperationContext) {

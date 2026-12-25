@@ -129,6 +129,9 @@ export function PermissionReceipt({
               envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
             )}
           </strong>
+          {'version' in grant && grant.raceProposalStatus && (
+            <p>Race proposal status and review links shared for this connection only.</p>
+          )}
           <dl>
             <div>
               <dt>

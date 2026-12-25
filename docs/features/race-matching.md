@@ -38,6 +38,8 @@ A tied best eligible score, a nonpositive best score or no available candidate l
 
 ### Agent workspace
 
+With [proposal status](race-overview.md#proposal-status) enabled, matching rows include actionable pending hints. Use `race-proposals` to page through decisions beyond the recent 50, including older links. A multi-race draft stays hidden if any affected race is outside the grant. These hints never enter the matching digest. A changed batch requires a fresh read and a deliberate revision.
+
 New private Full coaching connections with Race analysis select all three rights on initial display, when switching back to this preset and on reset. Each read is limited by the approved history dates, the activity category and the chosen races. Manually logged workouts also require training history. Matching is unavailable in the public demo and workout-only connections.
 
 | Right | Stored under `history.raceMatching` | Effect |

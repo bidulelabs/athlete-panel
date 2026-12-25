@@ -26,7 +26,7 @@ import './history-page.css';
 
 import { PastRaceDialog } from './past-race-dialog';
 import { Totals, sources } from './history-summary';
-import { usePendingRaces } from './history-pending';
+import { usePendingRaces, type PendingAction } from './history-pending';
 
 function initialQuery(year: number): RaceHistoryQuery {
   try {
@@ -183,7 +183,13 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
   useEffect(() => {
     // A workspace refresh can start another read in the very commit that
     // rendered this result. Keep the saved target for the replacement row.
-    if (!result || result !== latest.current || !restore.current) return;
+    if (
+      !result ||
+      result !== latest.current ||
+      !restore.current ||
+      (restore.current.startsWith('proposal-') && pending.checking)
+    )
+      return;
     const target =
       document.getElementById(restore.current) ??
       document.getElementById(window.history.state?.raceFallback ?? '') ??
@@ -197,7 +203,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
       else target.scrollIntoView({ block: 'center' });
     }
     restore.current = null;
-  }, [result]);
+  }, [result, pending.checking]);
   function apply(next: RaceHistoryQuery) {
     window.history.replaceState(
       { ...window.history.state, raceFocus: null },
@@ -244,7 +250,7 @@ export function HistoryPage({ today, races }: { today: string; races: TrainingEv
   }
   function follow(path: string, focus: string) {
     remember(focus);
-    navigate(path);
+    navigate(path.startsWith('/agent?proposal=') ? path + '&fromHistory=1' : path);
   }
   function open(
     id: string,
@@ -499,7 +505,7 @@ function HistoryRow({
   open: (id: string, focus: string, review?: boolean | 'record' | 'route' | 'analysis') => void;
   setMatching: (value: { id: string; track?: boolean }) => void;
   follow: (path: string, focus: string) => void;
-  proposal?: string;
+  proposal?: PendingAction[];
   checking: boolean;
   missing?: RaceHistoryQuery['missing'];
   showActivity: (race: RaceHistoryRow) => void;
@@ -516,27 +522,28 @@ function HistoryRow({
     r.result?.partialDistanceMeters != null;
   const manage = () => setMatching({ id: r.id, track: true });
   const link = () => setMatching({ id: r.id });
-  const canLink = !!r.missing?.includes('activity');
-  const canRecord = r.status === 'unknown' && !r.dateConflict;
+  const pending = proposal ?? [];
+  const canLink =
+    !!r.missing?.includes('activity') && !pending.some((p) => p.kinds.includes('raceLink'));
+  const canRecord =
+    r.status === 'unknown' &&
+    !r.dateConflict &&
+    !pending.some((p) => p.kinds.includes('raceResult'));
   const primary = checking
     ? 'View race'
-    : proposal
-      ? 'Review proposal'
-      : r.dateConflict
-        ? 'Check review'
-        : missing === 'route' && r.missing?.includes('route')
-          ? 'Manage GPS track'
-          : missing === 'activity' && canLink
-            ? 'Link activity'
-            : canRecord
-              ? 'Record result'
-              : canLink
-                ? 'Link activity'
-                : 'View race';
+    : r.dateConflict
+      ? 'Check review'
+      : missing === 'route' && r.missing?.includes('route')
+        ? 'Manage GPS track'
+        : missing === 'activity' && canLink
+          ? 'Link activity'
+          : canRecord
+            ? 'Record result'
+            : canLink
+              ? 'Link activity'
+              : 'View race';
   function next() {
     switch (primary) {
-      case 'Review proposal':
-        return follow('/agent?proposal=' + proposal, actionId);
       case 'Check review':
         return open(r.id, actionId, true);
       case 'Manage GPS track':
@@ -550,7 +557,11 @@ function HistoryRow({
     }
   }
   return (
-    <article className="rh-row" aria-label={r.title + ' ' + r.date}>
+    <article
+      className="rh-row"
+      data-pending={pending.length > 0 || undefined}
+      aria-label={r.title + ' ' + r.date}
+    >
       <div className="rh-race">
         <button type="button" className="rh-link" id={focus} onClick={() => open(r.id, focus)}>
           {r.title}
@@ -583,6 +594,7 @@ function HistoryRow({
           </small>
         )}
         {r.best && <small>Best time</small>}
+        {pending.length > 0 && <small className="rh-waiting">Awaiting approval</small>}
       </div>
       <div>
         <small className="rh-caption">Time</small>
@@ -607,9 +619,45 @@ function HistoryRow({
             (units === 'imperial' ? ' /mi' : ' /km')}
       </div>
       <div className="rh-links">
-        <button className="rh-primary" type="button" id={actionId} onClick={next}>
-          {primary}
-        </button>
+        <div className="rh-waiting-action">
+          <small id={actionId + '-label'} hidden={!pending[0]}>
+            {pending[0]?.labels.join(' + ')}
+            {pending.some((p, i) => i > 0 && p.labels.join() === pending[0]!.labels.join()) &&
+              ' · 1'}
+          </small>
+          <button
+            className="rh-primary"
+            type="button"
+            id={actionId}
+            aria-describedby={pending[0] ? actionId + '-label' : undefined}
+            onClick={() =>
+              pending[0] ? follow('/agent?proposal=' + pending[0].id, actionId) : next()
+            }
+          >
+            {pending[0] ? 'Review proposal' : primary}
+          </button>
+        </div>
+        {pending.slice(1).map((item, index) => {
+          const target = 'proposal-' + r.id + '-' + item.id;
+          return (
+            <div key={item.id} className="rh-waiting-action">
+              <small id={target + '-label'}>
+                {item.labels.join(' + ')}
+                {pending.some((p) => p.id !== item.id && p.labels.join() === item.labels.join()) &&
+                  ' · ' + (index + 2)}
+              </small>
+              <button
+                className="rh-primary"
+                type="button"
+                id={target}
+                aria-describedby={target + '-label'}
+                onClick={() => follow('/agent?proposal=' + item.id, target)}
+              >
+                Review proposal
+              </button>
+            </div>
+          );
+        })}
       </div>
       <details className="rh-actions">
         <summary aria-label={'More actions for ' + r.title}>More actions</summary>
@@ -652,14 +700,14 @@ function HistoryRow({
                 View activity
               </button>
             )}
-            {canLink && primary !== 'Link activity' && (
+            {canLink && (pending.length > 0 || primary !== 'Link activity') && (
               <button type="button" onClick={link}>
                 Link activity
               </button>
             )}
             {r.track &&
               (r.status !== 'dns' || r.hasActivity || r.hasRoute) &&
-              primary !== 'Manage GPS track' && (
+              (pending.length > 0 || primary !== 'Manage GPS track') && (
                 <button type="button" onClick={manage}>
                   Manage GPS track
                 </button>
@@ -682,7 +730,7 @@ function HistoryRow({
                 Analysis
               </button>
             )}
-            {canRecord && primary !== 'Record result' && (
+            {canRecord && (pending.length > 0 || primary !== 'Record result') && (
               <button
                 type="button"
                 id={'record-' + r.id}

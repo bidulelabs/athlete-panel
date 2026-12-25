@@ -418,6 +418,16 @@ export function ConnectionAccess({
           </summary>
           <details>
             <summary>Shared data</summary>
+            {!publicDemo &&
+              raceAnalysis &&
+              (h?.raceMatching?.propose ||
+                h?.raceHistory?.raceResults?.propose ||
+                h?.raceHistory?.managePastRaces ||
+                !!p?.raceIds?.length) &&
+              option(
+                'raceProposalStatus',
+                'Share race proposal status and review links for this connection only',
+              )}
             {history && canMatch && (
               <fieldset>
                 <legend>Race history</legend>
@@ -1054,6 +1064,9 @@ export function ConnectionAccess({
                 ? ' Can propose replacements and removals. You approve changes and confirm each permanent deletion separately.'
                 : ' Can propose replacement, detaching and deletion of unused selected files.')}
           </p>
+        )}
+        {scope.raceProposalStatus && (
+          <p>Race proposal status and review links shared for this connection only.</p>
         )}
         {h?.raceHistory && (
           <p>{describeRaceHistory(h.raceHistory, h.categories, eventTitlesById(pastRaces))}</p>

@@ -68,6 +68,9 @@ function ConnectionRow({
       </div>
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
+        {'version' in grant && grant.raceProposalStatus && (
+          <span>Race proposal status and links · this connection only</span>
+        )}
         {!!history?.categories.length && (
           <span>
             {history.from === null

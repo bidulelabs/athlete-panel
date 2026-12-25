@@ -33,6 +33,7 @@ export function recommendedPermissions(
   const full = profile === 'Full coaching';
   const shareRaces = full && !publicDemo && raceAnalysis;
   return {
+    raceProposalStatus: shareRaces,
     allPastRaces: shareRaces,
     raceLinks: shareRaces,
     recordedRoutes: shareRaces,
@@ -191,6 +192,14 @@ export function assistantAccess({
       : null);
   return {
     version: 2,
+    ...(r.raceProposalStatus &&
+      ((history &&
+        (raceMatching?.propose ||
+          raceHistory?.raceResults?.propose ||
+          raceHistory?.managePastRaces)) ||
+        (profile !== 'Analyse' && races?.raceIds?.length)) && {
+        raceProposalStatus: true as const,
+      }),
     history: history
       ? {
           ...history,
@@ -292,7 +301,9 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   const fullRaceAccess =
     publicDemo || !raceAnalysis
       ? !matching && !raceHistory
-      : matching?.raceIds === 'all' &&
+      : 'version' in scope &&
+        scope.raceProposalStatus &&
+        matching?.raceIds === 'all' &&
         matching.propose &&
         matching.importRoutes &&
         raceHistory?.raceIds === 'all' &&

@@ -323,6 +323,25 @@ for (const allow of [false, true]) {
           join(agent.home, 'draft.json'),
           JSON.stringify({ ...input, idempotencyKey: randomUUID() }),
         );
+        const blocked = agent.invoke('propose', '--file', 'draft.json');
+        expect(await blocked.done).not.toBe(0);
+        expect(blocked.output()).toContain('retryRejected');
+        await writeFile(
+          join(agent.home, 'query.json'),
+          JSON.stringify({ draftRef: value.draftRef, status: 'rejected' }),
+        );
+        const decision = JSON.parse(await agent.success('race-proposals', '--file', 'query.json'))
+          .items[0];
+        expect(decision).toMatchObject({ proposalId: rejected.id, nextStep: 'askOwner' });
+        await writeFile(
+          join(agent.home, 'draft.json'),
+          JSON.stringify({
+            ...input,
+            idempotencyKey: randomUUID(),
+            contextDigest: (await read()).rows[0].contextDigest,
+            retryRejected: decision.proposalId,
+          }),
+        );
         const saved = JSON.parse(await agent.success('propose', '--file', 'draft.json'));
         expect((await read()).rows[0].disposition).toBe('new');
         await page.goto(saved.ownerPath);

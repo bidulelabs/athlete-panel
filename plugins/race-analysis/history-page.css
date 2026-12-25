@@ -235,6 +235,21 @@
 .rh-next button {
   padding-inline: 0;
 }
+@container (min-width: 851px) {
+  .rh-row[data-pending] .rh-actions {
+    margin-top: 0;
+  }
+}
+.rh-waiting-action small[hidden] {
+  display: none;
+}
+.rh-row .rh-waiting {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.rh-waiting-action + .rh-waiting-action {
+  margin-top: 8px;
+}
 .rh-row .rh-links {
   text-align: right;
 }

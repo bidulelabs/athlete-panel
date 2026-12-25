@@ -25,6 +25,7 @@ import './workspace.css';
 
 export default function AgentBridgePage(_: PluginPageProps) {
   const { envelope, proposalFeed = envelope, publicDemo, data, navigate } = useWorkspace();
+  const [fromHistory, setFromHistory] = useState(false);
   const [returnId, setReturnId] = useState<string | null>(null);
   const returnButton = useRef<HTMLButtonElement>(null);
   const returnRace =
@@ -43,7 +44,13 @@ export default function AgentBridgePage(_: PluginPageProps) {
     const address = new URLSearchParams(window.location.search);
     setConnectionId(address.get('connect'));
     setDecisionId(address.get('proposal'));
-    if (address.has('proposal')) setReturnId(address.get('returnRace'));
+    if (address.has('proposal')) {
+      setReturnId(address.get('returnRace'));
+      // Only offer Back on an internal navigation, never an externally opened review link.
+      setFromHistory(
+        address.get('fromHistory') === '1' && window.history.state?.athletePanelPosition > 0,
+      );
+    }
     const race = address.get('race');
     setRaceId(race);
     if (race) setConnectOpen(true);
@@ -102,6 +109,11 @@ export default function AgentBridgePage(_: PluginPageProps) {
           </>
         }
       />
+      {fromHistory && envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled) && (
+        <Button variant="outline" ref={returnButton} onClick={() => window.history.back()}>
+          Back to race history
+        </Button>
+      )}
       {returnRace && (
         <Button
           variant="outline"

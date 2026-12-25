@@ -284,6 +284,10 @@ async function connect(
         console.log(
           'Use file-library to find active files and file-download to read a specific revision. Include libraryRevisions for existing files in proposals.',
         );
+      if ('version' in status.grant && status.grant.raceProposalStatus)
+        console.log(
+          'Use race-proposals to check your scoped decisions. Pass nextBefore as before to continue. Prefer an existing ownerPath. Refresh stale evidence. Ask before using replaces for a revision or retryRejected with a rejection ID.',
+        );
       if (planningScope(status.grant)?.raceIds || historicalScope(status.grant)?.raceHistory)
         console.log(
           'Use race-overview <race-id> for shared facts and next actions. Omitted fields are not evidence of missing data.',
@@ -392,6 +396,7 @@ function printHelp() {
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
       `${command} past-races --file <rows.json> [--out <file>] (pastRaceQuery, up to 25 rows, read only. Use each new row contextDigest for one reviewed pastRace.create proposal.)`,
+      `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       '  Check garminGps.action and importRoutes. Use tryGarmin only for explicitly requested unknown GPS. Downloads require owner Apply.',
@@ -510,6 +515,7 @@ export async function runAgentCli(args: string[]) {
       'context',
       'file-library',
       'file-download',
+      'race-proposals',
       'race-history',
       'past-races',
       'race-overview',
@@ -618,6 +624,7 @@ export async function runAgentCli(args: string[]) {
     action === 'race-overview' || action === 'race-recording'
       ? { raceId: z.uuid().parse(positionals[1]) }
       : action === 'past-races' ||
+          action === 'race-proposals' ||
           action === 'race-history' ||
           action === 'race-intervals' ||
           action === 'race-splits' ||

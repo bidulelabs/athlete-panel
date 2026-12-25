@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **[Race proposal status](features/race-overview.md#proposal-status)**. Open each waiting proposal directly from History or Overview. New eligible private Full coaching connections can check their own reviews by default. Duplicate drafts require an explicit revision or retry after rejection. Back up and run `pnpm db:migrate` for index migration 008, then rebuild and restart web, worker and plugin manager together. Refresh the standalone CLI and reconnect to opt in. See [upgrade and rollback](development.md#race-proposal-status-upgrade).
+
 - **[Published race results](features/race-results.md#published-results)**. Compare official and watch times, keep overall, gender and category places separate and check each source correction. New eligible Full coaching connections share published details and selected runner references. Existing grants stay unchanged. Run `pnpm db:migrate` to refresh composition, rebuild, restart web, worker and any manager together and refresh the standalone CLI. See the [upgrade guide](development.md#published-results-upgrade).
 
 - **[Add past race](features/race-history.md#add-past-race)**. Reconstruct missing entries from a run, a pasted results table or manual details. Check possible duplicates and approve each entry separately. New eligible Full coaching connections include date-limited creation proposals. Existing grants stay unchanged. Run `pnpm db:migrate`, rebuild, restart web, worker and plugin manager together and refresh the standalone CLI. See the [upgrade guide](development.md#past-race-import-upgrade).

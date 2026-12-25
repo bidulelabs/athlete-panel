@@ -106,6 +106,7 @@ const proposalFilesSchema = z
 export type ProposalFiles = z.infer<typeof proposalFilesSchema>;
 export const proposalSubmissionSchema = z
   .object({
+    retryRejected: z.uuid().optional(),
     coachingDecision: coachingDecisionSchema.optional(),
     commands: submissionCommandList,
     libraryRevisions: libraryRevisions.optional(),

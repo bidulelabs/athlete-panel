@@ -44,7 +44,7 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.44.0"
+      "version": "1.45.0"
     },
     {
       "path": "plugins/charts",
@@ -54,7 +54,7 @@
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.53.0"
+      "version": "2.54.0"
     },
     {
       "path": "plugins/igpsport",

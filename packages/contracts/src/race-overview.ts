@@ -1,3 +1,4 @@
+import { resultSummarySchema } from './race-results';
 import { z } from 'zod';
 import { raceTypeSchema } from './race-type';
 
@@ -60,6 +61,9 @@ export const raceOverviewSchema = z
         forecastSeconds: measurement.optional(),
         forecastDifferenceSeconds: z.number().optional(),
         watchDifferenceSeconds: z.number().optional(),
+        published: resultSummarySchema
+          .omit({ watch: true, contextDigest: true, designation: true })
+          .optional(),
       })
       .strict()
       .optional(),

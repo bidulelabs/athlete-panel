@@ -153,6 +153,10 @@ export const proposalSummarySchema = z.object({
 });
 export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
 export const proposalDetailsSchema = z.object({
+  withheldResultLinks: z
+    .object({ before: z.literal(true).optional(), after: z.literal(true).optional() })
+    .strict()
+    .optional(),
   splitEvidence: pacingEvidenceSchema.optional(),
   coachingDecision: coachingDecisionSchema.optional(),
   ...proposalFields,

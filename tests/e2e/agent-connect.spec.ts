@@ -605,6 +605,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const analysis = raceHistory.getByRole('checkbox', { name: /Read recording coverage/ });
     const sensors = raceHistory.getByRole('checkbox', { name: /Include heart rate and cadence/ });
     const metrics = raceHistory.getByRole('checkbox', { name: /Read result metrics/ });
+    const published = raceHistory.getByRole('checkbox', {
+      name: /Share published classifications/,
+    });
     const structured = raceHistory.getByRole('checkbox', { name: /Share official results/ });
     const drafts = raceHistory.getByRole('checkbox', { name: /Allow result proposals/ });
     const lessons = raceHistory.getByRole('checkbox', { name: 'Allow suggested lessons' });
@@ -614,6 +617,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       readHistory,
       metrics,
       structured,
+      published,
       drafts,
       lessons,
       analysis,
@@ -632,6 +636,13 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       animations: 'disabled',
       scale: 'css',
     });
+    await published.uncheck();
+    await expect(summary).toContainText('Published evidence excluded');
+    await expect(drafts).toBeChecked();
+    await drafts.uncheck();
+    await expect(published).not.toBeChecked();
+    await drafts.check();
+    await lessons.check();
     await intervalSensors.uncheck();
     await expect(summary).toContainText('Interval sensor averages excluded');
     await intervals.uncheck();
@@ -656,6 +667,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Lesson suggestions allowed.');
     await expect(drafts).toBeChecked();
     await structured.uncheck();
+    await expect(published).toHaveCount(0);
     await expect(drafts).toHaveCount(0);
     await expect(lessons).toHaveCount(0);
     await expect(summary).not.toContainText('Result proposals allowed.');
@@ -669,6 +681,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(splitSensors).toBeChecked();
     await expect(sensors).toBeChecked();
     await expect(lessons).toBeChecked();
+    await expect(published).toBeChecked();
     const matching = page.getByRole('group', { name: 'Match past races' });
     const allPast = matching.getByRole('checkbox', { name: /All past races/ });
     const links = matching.getByRole('checkbox', { name: /Allow link/ });
@@ -689,6 +702,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(lessons).toBeChecked();
     await expect(splits).toBeChecked();
     await expect(splitSensors).toBeChecked();
+    await expect(published).toBeChecked();
     await expect(routes).toBeChecked();
     await page.getByRole('checkbox', { name: 'Recorded activities', exact: true }).uncheck();
     await expect(matching).toHaveCount(0);
@@ -780,7 +794,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       }),
       raceIds: 'all',
       read: true,
-      raceResults: { read: true, structured: true, propose: true },
+      raceResults: { read: true, structured: true, published: true, propose: true },
       raceLessons: { propose: true },
       raceAnalysis: { read: true, intervals: true, splits: true },
       raceSensors: { read: true, intervals: true, splits: true },

@@ -94,6 +94,9 @@ function ConnectionRow({
                 history.raceHistory.managePastRaces.from +
                 ' – ' +
                 history.raceHistory.managePastRaces.to}
+            {history.raceHistory.raceResults?.published
+              ? ' · Published details, evidence and runner IDs'
+              : ' · Published evidence excluded'}
             {history.raceHistory.raceResults?.propose && ' · Result proposals'}
             {history.raceHistory.raceLessons?.propose && ' · Lesson suggestions'}
             {history.raceHistory.raceAnalysis && ' · Recording analysis'}

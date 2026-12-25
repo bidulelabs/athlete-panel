@@ -25,6 +25,7 @@ import {
   historicalScope,
   planningScope,
   storedAgentProposalCommandsSchema,
+  safeResultsUrl,
   entityChangeSchema,
   contextChangeSchema,
   proposalContextSchema,
@@ -258,6 +259,13 @@ export async function evaluateProposal(
       'Result access changed.',
       403,
     );
+    const link = results[0]!.values.resultsUrl;
+    if (link && !safeResultsUrl(link))
+      return blocked(
+        'conflict',
+        'unsafe_result_link',
+        'This older proposal contains a private results link. Request a new proposal with a public link without credentials, parameters or fragments.',
+      );
     try {
       const checked = await checkRaceResult(
         tx,

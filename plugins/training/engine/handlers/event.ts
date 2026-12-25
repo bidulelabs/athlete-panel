@@ -1,3 +1,4 @@
+import { resultIdentityProblem } from '../../result-evidence';
 import { fail } from '../errors';
 import { eventSchema, type Command } from '@athlete-panel/contracts';
 import type { CommandContext } from '../context';
@@ -18,13 +19,23 @@ export function handleEvent(
       break;
     }
     case 'event.update': {
-      const { priority, raceEdition, ...otherValues } = command.values;
+      const { priority, raceEdition, resultDesignation, ...otherValues } = command.values;
       const event = get(state.events, command.id, command.expectedRevision);
       Object.assign(event, otherValues);
       if (event.kind !== 'race' && event.pastRace)
         fail('HISTORY_CONFLICT', 'An imported race must remain a race. Undo the import instead.');
       if (event.kind !== 'race' || raceEdition === null) delete event.raceEdition;
       else if (raceEdition) event.raceEdition = raceEdition;
+      if (resultDesignation === null) delete event.resultDesignation;
+      else if (resultDesignation) {
+        const issue = resultIdentityProblem(event, resultDesignation);
+        if (issue) fail('INVALID_STATE', issue);
+        event.resultDesignation = resultDesignation;
+      } else if (event.resultDesignation && resultIdentityProblem(event, event.resultDesignation))
+        fail(
+          'HISTORY_CONFLICT',
+          'Remove the selected results source in Review before changing the race identity.',
+        );
       if (priority === null || (priority === undefined && event.kind !== 'race'))
         delete event.priority;
       else if (priority !== undefined) event.priority = priority;

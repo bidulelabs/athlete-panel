@@ -331,7 +331,7 @@ async function connect(
         );
       if (historicalScope(status.grant)?.raceHistory?.raceResults?.propose)
         console.log(
-          'Use the selected race-history row’s result.contextDigest to propose one raceResult.patch. Confirm differences with the athlete first.',
+          'Use the selected race-history row’s result.contextDigest to propose one raceResult.patch. Confirm differences with the athlete first. With access.published, use only the selected result.designation plus checkedOn as the external source. Ask before adding replaceFields and verify the source and exact diff with propose --check.',
         );
       if (
         planningScope(status.grant) ||
@@ -392,7 +392,7 @@ function printHelp() {
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
       `${command} past-races --file <rows.json> [--out <file>] (pastRaceQuery, up to 25 rows, read only. Use each new row contextDigest for one reviewed pastRace.create proposal.)`,
-      `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists)`,
+      `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       '  Check garminGps.action and importRoutes. Use tryGarmin only for explicitly requested unknown GPS. Downloads require owner Apply.',
       `${command} propose [--check] --file <file> [--attach <path> ...]`,

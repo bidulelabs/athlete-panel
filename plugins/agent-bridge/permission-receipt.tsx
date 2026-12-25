@@ -139,6 +139,12 @@ export function PermissionReceipt({
                 {history?.raceHistory && !history.categories.length
                   ? 'Race history only'
                   : periodLabel(history)}
+                {history?.raceHistory?.raceResults?.published && (
+                  <p>
+                    Agents may compare published results with the selected source. Only you confirm
+                    corrections.
+                  </p>
+                )}
                 {history?.raceHistory && (
                   <span className="permission-receipt-caption">
                     {describeRaceHistory(

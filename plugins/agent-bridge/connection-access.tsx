@@ -700,6 +700,24 @@ export function ConnectionAccess({
                     {historyRead.raceResults?.structured && (
                       <label className="checkbox-row">
                         <Checkbox
+                          checked={!!historyRead.raceResults.published}
+                          onCheckedChange={(v) =>
+                            setHistoryRead({
+                              ...historyRead,
+                              raceResults: {
+                                ...historyRead.raceResults!,
+                                published: v === true ? true : undefined,
+                              },
+                            })
+                          }
+                        />
+                        Share published classifications, statistics, source links and selected
+                        competitor references
+                      </label>
+                    )}
+                    {historyRead.raceResults?.structured && (
+                      <label className="checkbox-row">
+                        <Checkbox
                           checked={!!historyRead.raceResults.propose}
                           onCheckedChange={(v) =>
                             setHistoryRead({
@@ -707,6 +725,7 @@ export function ConnectionAccess({
                               raceResults: {
                                 read: true,
                                 structured: true,
+                                published: historyRead.raceResults?.published,
                                 propose: v === true ? true : undefined,
                               },
                               raceLessons: undefined,

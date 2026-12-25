@@ -93,10 +93,21 @@ function comparison({ status, timeSeconds, timeSource, result }: RaceHistoryRow)
 
 function outcome(row: RaceHistoryRow): NonNullable<Overview['result']> {
   const { status, timeSeconds, timeSource, result } = row;
-  if (status === 'dns') return { status };
+  const details: Pick<NonNullable<Overview['result']>, 'published'> = {};
+  if (result?.evidence) {
+    const {
+      watch: _watch,
+      contextDigest: _digest,
+      designation: _designation,
+      ...published
+    } = result;
+    details.published = published;
+  }
+  if (status === 'dns') return { status, ...details };
   const difference = result?.watch?.differenceSeconds;
   return {
     status,
+    ...details,
     ...(timeSource && { timeSeconds, timeSource }),
     ...(result?.partialDistanceMeters != null && {
       partialDistanceMeters: result.partialDistanceMeters,

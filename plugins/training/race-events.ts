@@ -72,7 +72,7 @@ export async function raceImportIdentities(
         editions: boolean;
       },
 ) {
-  const excluded = ['notes'];
+  const excluded = ['notes', 'resultDesignation'];
   if (scope !== 'owner') {
     excluded.push('pastRace');
     if (!scope.editions) excluded.push('raceEdition');

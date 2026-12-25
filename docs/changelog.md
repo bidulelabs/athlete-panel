@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- **[Published race results](features/race-results.md#published-results)**. Compare official and watch times, keep overall, gender and category places separate and check each source correction. New eligible Full coaching connections share published details and selected runner references. Existing grants stay unchanged. Run `pnpm db:migrate` to refresh composition, rebuild, restart web, worker and any manager together and refresh the standalone CLI. See the [upgrade guide](development.md#published-results-upgrade).
+
 - **[Add past race](features/race-history.md#add-past-race)**. Reconstruct missing entries from a run, a pasted results table or manual details. Check possible duplicates and approve each entry separately. New eligible Full coaching connections include date-limited creation proposals. Existing grants stay unchanged. Run `pnpm db:migrate`, rebuild, restart web, worker and plugin manager together and refresh the standalone CLI. See the [upgrade guide](development.md#past-race-import-upgrade).
 
 - **[Race history](features/race-history.md)**. See watch totals even when official times lead the rows. Check linked activities, saved outcomes and recorded GPS paths separately, then open the races missing each item. Review a proposal or manage the current run’s track from its row. History hides outdated review links while the inbox refreshes. Back keeps the race list and keyboard focus even while a proposal decision finishes. No permission changes. Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and plugin manager together, then refresh the standalone CLI. See the [upgrade guide](development.md#race-history-upgrade).

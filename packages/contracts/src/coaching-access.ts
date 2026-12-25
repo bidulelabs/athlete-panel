@@ -132,7 +132,7 @@ export function assistantAccess({
           : undefined,
         to: history.to,
         raceIds: 'all',
-        raceResults: { read: true, structured: true, propose: true },
+        raceResults: { read: true, structured: true, published: true, propose: true },
         raceLessons: { propose: true },
         raceAnalysis: { read: true, intervals: true, splits: true },
         raceSensors: { read: true, intervals: true, splits: true },
@@ -303,6 +303,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.managePastRaces?.to === expectedRange?.to &&
         raceHistory.raceResults?.read &&
         raceHistory.raceResults.structured &&
+        raceHistory.raceResults.published &&
         raceHistory.raceResults.propose &&
         raceHistory.raceLessons?.propose &&
         raceHistory.raceAnalysis?.intervals &&

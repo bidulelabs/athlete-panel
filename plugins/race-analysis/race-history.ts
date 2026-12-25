@@ -76,7 +76,9 @@ export function projectRaces(
         : null;
     const source = manual ?? watch ?? snapshot;
     const measured = status === 'dns' ? null : source;
-    const result = access.structured ? resultSummary(review) : undefined;
+    const result = access.structured
+      ? resultSummary(review, access.published, event.resultDesignation)
+      : undefined;
     const distanceMeters =
       status === 'dns' ? null : (measured?.distanceMeters ?? result?.partialDistanceMeters ?? null);
     const ascentMeters = measured
@@ -446,6 +448,10 @@ export async function readRaceHistory(
     ...(!q.hideResults &&
       !q.hideStructured &&
       (!history || grant?.raceResults?.structured) && { structured: true }),
+    ...(!q.hideResults &&
+      !q.hideStructured &&
+      !q.hidePublished &&
+      (!history || grant?.raceResults?.published) && { published: true }),
     raceResults: !q.hideResults && (!history || !!grant?.raceResults),
     activities,
     manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
@@ -477,6 +483,7 @@ export async function readRaceHistory(
     raceIds: ids?.filter((id) => visible.has(id)),
     ...(grant && { scopeFrom: from ?? undefined, scopeTo: to }),
     hideStructured: !access.structured || undefined,
+    hidePublished: !access.published || undefined,
     hideResults: !access.raceResults || undefined,
     hideActivities: !activities || undefined,
     hideManual: !access.manual || undefined,

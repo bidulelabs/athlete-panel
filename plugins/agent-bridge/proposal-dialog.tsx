@@ -145,7 +145,9 @@ export function ProposalDialog({
   const raceAnalysisEnabled = envelope.plugins.some(
     (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
   );
-  const resultDiff = raceResult?.after && raceResultDiff(raceResult.before, raceResult.after);
+  const resultDiff =
+    raceResult?.after &&
+    raceResultDiff(raceResult.before, raceResult.after, proposal.withheldResultLinks);
   const lessonLabel = resultDiff?.lessonsOnly
     ? resultDiff.lessons.length === 1
       ? 'lesson'
@@ -527,6 +529,7 @@ export function ProposalDialog({
             <ProposalRaceResult
               raceAnalysisEnabled={raceAnalysisEnabled}
               before={raceResult.before}
+              hiddenLinks={proposal.withheldResultLinks}
               after={raceResult.after}
               title={data.events.find((e) => e.id === raceResult.after?.eventId)?.title ?? 'Race'}
               watch={review?.resultWatchSeconds}
@@ -682,8 +685,8 @@ export function ProposalDialog({
                 ? 'I confirm this new past race and its source details.'
                 : lessonLabel
                   ? `I approve adding the suggested ${lessonLabel} to my race review.`
-                  : raceResult
-                    ? 'I confirm the official facts, any cleared fields and the proposed lessons.'
+                  : resultDiff
+                    ? resultDiff.confirmation
                     : review?.fileDeletes?.length
                       ? 'I have reviewed the changes and any files selected for deletion.'
                       : review?.applicability === 'review-required'
@@ -776,11 +779,13 @@ export function ProposalDialog({
                   ? 'Applying…'
                   : lessonLabel
                     ? `Apply ${lessonLabel}`
-                    : review?.fileDeletes?.length
-                      ? 'Apply selected changes'
-                      : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
-                        ? 'Apply change'
-                        : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
+                    : changeCount === 1 && resultDiff
+                      ? 'Apply result'
+                      : review?.fileDeletes?.length
+                        ? 'Apply selected changes'
+                        : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'
+                          ? 'Apply change'
+                          : `Apply all ${changeCount} change${changeCount === 1 ? '' : 's'}`}
               </Button>
             </>
           ) : (

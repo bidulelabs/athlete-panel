@@ -59,6 +59,7 @@ import {
   type Command,
   proposalApplyInputSchema,
   proposalDetailsSchema,
+  safeResultsUrl,
   proposalExpiresAt,
   raceEffortProposalActor,
   fileCleanupActor,
@@ -714,10 +715,11 @@ export async function preflightProposal(
 ) {
   return withProposal(token, body, uploads, async (tx, grant, _scope, input, simulate) => {
     await revisionFor(tx, grant.id, input);
-    const { raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
+    const { result, raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
     const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...('resultPreview' in result && { raceResult: result.resultPreview }),
       ...(past && {
         pastRace: { before: null, after: { kind: 'race', ...past.values }, createsOnlyEvent: true },
       }),
@@ -769,6 +771,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
+          ...(commands[0]?.action === 'raceResult.patch' && { ownerPath: '/agent?proposal=' + id }),
           ...(commands[0]?.action === 'pastRace.create'
             ? {
                 draftRef: commands[0].values.draftRef,
@@ -1013,7 +1016,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
       'This decision has changed.',
       409,
     );
-  return proposalDetailsSchema.parse({
+  const details = proposalDetailsSchema.parse({
     ...(row.splitEvidence ? { splitEvidence: row.splitEvidence } : {}),
     ...(row.decision ? { coachingDecision: row.decision } : {}),
     id: row.id,
@@ -1030,4 +1033,17 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
     expiresAt: proposalExpiresAt(row.created_at),
     warnings: [],
   });
+  // Do not serialize private legacy links, even on the owner review route.
+  // Leave the stored content intact for digest checks and undo.
+  for (const change of details.changes) {
+    if (change.entity !== 'raceReview') continue;
+    for (const side of ['before', 'after'] as const) {
+      const review = change[side];
+      if (review?.resultsUrl && !safeResultsUrl(review.resultsUrl)) {
+        review.resultsUrl = null;
+        details.withheldResultLinks = { ...details.withheldResultLinks, [side]: true };
+      }
+    }
+  }
+  return details;
 }

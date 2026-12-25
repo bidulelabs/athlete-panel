@@ -427,9 +427,14 @@ for (const flow of ['read', 'review', 'back'] as const)
           await expect(modal).toContainText('26:03:07');
           const proposalURL = page.url();
           await expect(modal).toContainText('Assistant suggestion');
-          const apply = modal.getByRole('button', { name: /^Apply all/ });
+          const apply = modal.getByRole('button', { name: 'Apply result', exact: true });
           await expect(apply).toBeDisabled();
-          await modal.getByRole('checkbox', { name: /I confirm the official facts/ }).check();
+          await modal
+            .getByRole('checkbox', {
+              name: 'I confirm the official facts. I approve adding the proposed lesson.',
+              exact: true,
+            })
+            .check();
           await apply.click();
           await expect(modal).toHaveCount(0);
           const back = page.getByRole('button', { name: 'Back to ' + title + ' · 2024-07-14' });

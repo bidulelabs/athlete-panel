@@ -22,6 +22,7 @@ import {
   savePastRace,
   sourceActivity,
 } from '../../plugins/race-analysis/past-races';
+import { raceImportIdentities } from '../../plugins/training/public/server';
 import { evaluateProposal } from '../../plugins/agent-bridge/proposal-review';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { mutate, undoChange } from '../../plugins/training/service';
@@ -549,5 +550,92 @@ it('allows only eligible imported runs or hikes as source evidence', async () =>
   await transaction((tx) => recordsRepository.save('activity', ride, tx));
   await expect(readSnapshot((tx) => sourceActivity(tx, ride.id))).rejects.toMatchObject({
     code: 'activity_unavailable',
+  });
+});
+
+it('carries an imported edition into an exact result without sharing the runner in import previews', async () => {
+  const values = draft({
+    editionId: 'tr 7',
+    variant: 'North #7: 20 km / loop',
+    sourceUrl: 'https://timing.example.test/north',
+  });
+  const first = (await owner(values)).rows[0]!;
+  const { raceId } = await savePastRace({ ...key(), values, contextDigest: first.contextDigest });
+  const selected = {
+    kind: 'organizer',
+    provider: 'North Timing',
+    url: values.sourceUrl!,
+    date: values.date,
+    eventName: values.title,
+    variant: values.variant!,
+    editionRef: values.editionId!,
+    runnerRef: 'PRIVATE-RUNNER-7',
+  };
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'event.update',
+        id: raceId,
+        expectedRevision: 1,
+        values: { resultDesignation: selected },
+      },
+    ],
+  });
+  const scoped = { ...period, raceIds: [raceId], editions: true };
+  for (const scope of ['owner', scoped] as const) {
+    const rows = await readSnapshot((tx) => raceImportIdentities(tx, [date], [], scope));
+    expect(rows[0]?.event.id).toBe(raceId);
+    expect(rows[0]?.event).not.toHaveProperty('resultDesignation');
+  }
+  const { token } = await grant(false, false, [raceId], true);
+  const preview = await pastRacesForToken(token, { rows: [values] });
+  expect(preview.rows[0]?.existing[0]?.id).toBe(raceId);
+  expect(JSON.stringify(preview)).not.toContain(selected.runnerRef);
+  const access = await createGrant({
+    version: 2,
+    label: 'Imported results',
+    planning: null,
+    history: {
+      ...period,
+      weekStartsOn: 1,
+      includeNotes: false,
+      categories: [],
+      raceHistory: {
+        ...period,
+        raceIds: [raceId],
+        read: true,
+        raceResults: { read: true, structured: true, published: true, propose: true },
+      },
+    },
+  });
+  const result = (await raceHistoryForToken(access.token, {})).rows[0]!.result!;
+  expect(result.designation).toEqual(selected);
+  const source = { ...selected, checkedOn: date };
+  const proposal = await submitProposal(access.token, {
+    ...key(),
+    summary: 'Review north finish',
+    contextDigest: result.contextDigest,
+    commands: [
+      {
+        action: 'raceResult.patch',
+        raceId,
+        source,
+        values: { outcome: 'finished', genderRank: 21 },
+      },
+    ],
+  });
+  const ref = { id: proposal.id, digest: proposal.digest };
+  const reviewed = await reviewProposal(ref);
+  expect(reviewed.applicability).toBe('ready');
+  await applyProposal({
+    ...key(),
+    ...ref,
+    reviewedContextDigest: reviewed.currentContextDigest,
+    confirmedRaceResult: true,
+  });
+  expect((await raceHistoryForToken(access.token, {})).rows[0]!.result).toMatchObject({
+    genderRank: 21,
+    evidence: [{ source }],
   });
 });

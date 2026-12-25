@@ -1,4 +1,4 @@
-import { resultFields, type RaceReview } from '@athlete-panel/contracts';
+import { publishedFields, resultFields, type RaceReview } from '@athlete-panel/contracts';
 import { cutoffFromForm } from './race-plan-form';
 import { reachableStations, type PlannedRace } from './race-review';
 
@@ -30,6 +30,7 @@ const scalarFields = [
   'outcomeStationId',
   'startedAt',
   'finishedAt',
+  ...(Object.keys(publishedFields) as (keyof typeof publishedFields)[]),
   'officialSeconds',
   'overallRank',
   'categoryRank',
@@ -63,6 +64,16 @@ export function resultFromForm(
   const number = (field: string) => typedNumber(form.get(field) ?? undefined);
   const partial = number('partialDistanceMeters');
   return {
+    ...Object.fromEntries(
+      Object.keys(publishedFields)
+        .filter((k) => form.has(k))
+        .map((k) => [
+          k,
+          ['genderLabel', 'categoryLabel', 'scoreProvider', 'distanceClass'].includes(k)
+            ? String(form.get(k) ?? '').trim() || null
+            : number(k),
+        ]),
+    ),
     officialSeconds: !rawTime
       ? null
       : parts
@@ -127,6 +138,7 @@ export function changedResult(
 ): ResultChange {
   const values: RaceReviewValues = {};
   for (const field of scalarFields) {
+    if (edited[field] === undefined) continue;
     // Converting display units back to metres can introduce floating-point noise.
     if (
       field === 'partialDistanceMeters' &&

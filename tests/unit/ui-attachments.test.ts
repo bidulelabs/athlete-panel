@@ -238,11 +238,15 @@ it('resolves CLI uploads by asset ID and ignores lookalike or unrelated image so
     src.replace(asset, 'abcdef'),
     src.replace('https:', 'http:'),
   ]) {
-    const load = renderedImages('<img src="' + url + '" alt="example">');
+    const load = renderedImages(
+      '<h2>Visual review</h2><table><tr><td><img src="' +
+        url +
+        '" alt="example"></td></tr></table>',
+    );
     if (url === src || url === canonical) {
-      await load(canonical);
+      await load(canonical, 0, 'example');
       expect(fetch.mock.lastCall?.[0]).toBe(url);
-    } else await expect(load(canonical)).rejects.toThrow('rendered PR');
+    } else await expect(load(canonical, 0, 'example')).rejects.toThrow('rendered PR');
   }
 });
 
@@ -263,4 +267,41 @@ it('checks the live PR number, base name, base tip and head even before a no-UI 
     response(original).replace('body_html', 'missing'),
   ])
     expect(() => currentPull(json, expected)).toThrow('Cannot read');
+});
+
+it('requires the matching ordered gallery in the rendered PR even when its URLs appear elsewhere', async () => {
+  const { body, remote } = await fixture();
+  const markdown = [...body.matchAll(/!\[([^\]]+)\]\((https:[^)]+)\)/g)];
+  const cells = markdown.map(([, alt, url]) => `<td><a><img src="${url}" alt="${alt}"></a></td>`);
+  expect(cells).toHaveLength(6);
+  const title = '<h2 dir="auto">Visual review</h2>';
+  const table = (images: string[]) =>
+    '<table role="table"><tr>' + images.join('') + '</tr></table>';
+  const main = table(cells.slice(0, 4));
+  const more = '<details><summary>More views</summary>' + table(cells.slice(4)) + '</details>';
+  const gallery = title + '<h3>Races · /races</h3>' + main + more;
+  const elsewhere = '<h2>Other notes</h2>' + table(cells);
+  const fetch = vi.fn(async (url: string) => new Response(new Uint8Array(remote.get(url)!)));
+  vi.stubGlobal('fetch', fetch);
+
+  const hidden =
+    body.replace(start, '~~~\n' + start).replace(end, end + '\n~~~') +
+    '\n\n## Other notes\n\n' +
+    markdown.map(([image]) => image).join('\n');
+  for (const html of [
+    '<pre><code>## Visual review</code></pre>' + elsewhere,
+    title + elsewhere,
+    '<details>' + gallery + '</details>' + elsewhere,
+    title + cells.join('') + elsewhere,
+    title + table([...cells].reverse()) + elsewhere,
+    gallery.replace('Races · Before', 'Other') + elsewhere,
+  ]) {
+    await expect(verifyAttachments(hidden, plans, revisions, renderedImages(html))).rejects.toThrow(
+      'rendered PR',
+    );
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  await expect(
+    verifyAttachments(body, plans, revisions, renderedImages(elsewhere + gallery + elsewhere)),
+  ).resolves.toContain('Verified 6');
 });

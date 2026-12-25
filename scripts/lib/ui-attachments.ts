@@ -140,23 +140,36 @@ async function download(url: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-// GitHub can serve CLI uploads through temporary signed image URLs, even on a
-// public PR where a direct request for the permanent asset link returns 404.
-// Use only GitHub's rendered img sources for that UUID. Never log the signed URLs.
+// GitHub strips the managed Markdown comments. Only consider the tables
+// under the rendered heading, including the gallery's own folded views.
+function galleryImages(html: string) {
+  const title = /<h2\b[^>]*>\s*Visual review\s*<\/h2>/i.exec(html);
+  if (!title) return [];
+  const before = html.slice(0, title.index);
+  if ((before.match(/<details\b/gi)?.length ?? 0) > (before.match(/<\/details>/gi)?.length ?? 0))
+    return [];
+  const section = html.slice(title.index + title[0].length).split(/<h[12]\b/i, 1)[0];
+  return Array.from(section.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)).flatMap(
+    ([, table]) => table.match(/<img\b[^>]*>/gi) ?? [],
+  );
+}
+
+// GitHub can use temporary signed sources even for public CLI uploads.
+// Match their stable asset IDs and never log the signed URLs.
 export function renderedImages(html: string) {
-  const sources = new Map<string, string>();
-  for (const [, src] of html.matchAll(/<img\b[^>]*?\ssrc="(https:\/\/[^"]+)"/g)) {
-    if (/^https:\/\/github\.com\/user-attachments\/assets\/[a-f0-9-]+$/.test(src))
-      sources.set(src, src);
-    const match = src.match(
+  const images = galleryImages(html);
+  return async (url: string, index: number, alt: string) => {
+    const tag = images[index] ?? '';
+    const src = tag.match(/\ssrc="(https:\/\/[^"]+)"/i)?.[1];
+    const label = tag.match(/\salt="([^"]*)"/i)?.[1];
+    const signed = src?.match(
       /^https:\/\/private-user-images\.githubusercontent\.com\/\d+\/\d+-([a-f0-9-]+)\.png\?jwt=[A-Za-z0-9._-]+$/,
     );
-    if (match) sources.set('https://github.com/user-attachments/assets/' + match[1], src);
-  }
-  return async (url: string) => {
-    const src = sources.get(url);
-    if (!src)
-      throw new Error('Screenshot missing from the rendered PR. Check the published gallery.');
+    const asset = url.match(/^https:\/\/github\.com\/user-attachments\/assets\/([a-f0-9-]+)$/)?.[1];
+    if (!src || !asset || (src !== url && signed?.[1] !== asset) || label !== alt)
+      throw new Error(
+        'Screenshot missing or misplaced in the rendered PR. Check the published gallery.',
+      );
     return download(src);
   };
 }
@@ -179,7 +192,7 @@ export async function verifyAttachments(
   body: string,
   plans: Plan[],
   revisions: Revisions,
-  load = download,
+  load: (url: string, index: number, alt: string) => Promise<Buffer> = download,
 ) {
   const normalized = body.replaceAll('\r\n', '\n');
   const range = blockRange(normalized);
@@ -195,27 +208,27 @@ export async function verifyAttachments(
   if (data.head !== revisions.head || data.base !== revisions.base)
     throw new Error('Stale visual review. Recapture and publish for the latest commits.');
   const { markdown, paths } = render(data, plans);
-  const urls: string[] = [];
+  const images: { url: string; alt: string }[] = [];
   const restored = section.replace(attachment, (_, alt: string, url: string) => {
-    const path = paths[urls.length];
-    urls.push(url);
+    const path = paths[images.length];
+    images.push({ url, alt });
     return `![${alt}](${path})`;
   });
   if (
-    urls.length !== paths.length ||
-    new Set(urls).size !== paths.length ||
+    images.length !== paths.length ||
+    new Set(images.map(({ url }) => url)).size !== paths.length ||
     restored !== [start, receipt[0], '', markdown, '', end].join('\n')
   )
     throw new Error(
       'Incomplete or edited screenshot gallery. Republish the required GitHub attachments.',
     );
   const hashes: string[] = [];
-  for (const [i, url] of urls.entries()) {
-    const image = await load(url);
+  for (const [i, { url, alt }] of images.entries()) {
+    const image = await load(url, i, alt);
     await inspectPng(image, /-mobile-(light|dark)\.png$/.test(paths[i]) ? 'mobile' : 'desktop');
     hashes.push(digest(image));
   }
   if (fingerprint(metadata, hashes) !== expected)
     throw new Error('Screenshot contents differ from the checked gallery.');
-  return `Verified ${urls.length} GitHub attachments from ${plans.length} review folders at ${data.head}.`;
+  return `Verified ${images.length} GitHub attachments from ${plans.length} review folders at ${data.head}.`;
 }

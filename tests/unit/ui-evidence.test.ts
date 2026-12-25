@@ -256,39 +256,119 @@ it('keeps new routes separate from unchanged siblings and requires a baseline fo
   );
 });
 
+const recipe = (slug: string) => change('docs/images/' + slug + '/ui-review.json', 'A');
+const loadRecipe = (id: string) => {
+  const target = { ...scene, path: '/' + id.split('/')[2] };
+  return Buffer.from(
+    JSON.stringify({ ...config, change: 'existing', before: target, after: target }),
+  );
+};
+
+function garminGraph(registration: string) {
+  return index({
+    'plugins/garmin/manifest.json': JSON.stringify({
+      routes: [{ path: '/garmin' }],
+      slots: [
+        { id: 'connection', kind: 'onboarding' },
+        { id: 'expiry', kind: 'calendar-header' },
+      ],
+      client: 'client.tsx',
+    }),
+    'plugins/calendar/manifest.json': manifestFor('/calendar'),
+    'plugins/athlete/manifest.json': manifestFor('/settings'),
+    'plugins/garmin/client.tsx': `
+      import { OnboardingConnection as Connect } from './onboarding-contribution';
+      import { Alert } from './expiry';
+      export const contributions = ${registration};
+    `,
+    'plugins/garmin/onboarding-contribution.tsx': `
+      import { Button } from './buttons';
+      import './onboarding.css';
+      export function OnboardingConnection(){ return <Button/>; }
+    `,
+    'plugins/garmin/buttons.tsx': 'export const Button = () => null;',
+    'plugins/garmin/expiry.tsx': 'export function Alert(){ return null; }',
+  });
+}
+it('requires Settings for a Garmin onboarding edit even when the primary page is reviewed', () => {
+  const graph = garminGraph('{ connection: Connect, expiry: Alert }');
+  const impact = { before: graph, after: graph };
+  const page = recipe('garmin');
+  for (const file of ['onboarding-contribution.tsx', 'buttons.tsx', 'onboarding.css']) {
+    const changed = change('plugins/garmin/' + file);
+    expect(() => reviewPlans([changed, page], impact, loadRecipe)).toThrow('/settings requires');
+    expect(reviewPlans([changed, page, recipe('settings')], impact, loadRecipe)).toHaveLength(2);
+  }
+  expect(
+    reviewPlans(
+      [change('plugins/garmin/expiry.tsx'), page, recipe('calendar')],
+      impact,
+      loadRecipe,
+    ),
+  ).toHaveLength(2);
+  expect(
+    reviewPlans([change('plugins/garmin/coverage.tsx'), page], impact, loadRecipe),
+  ).toHaveLength(1);
+});
+
+it('keeps old and new slot hosts when components move and falls back on unresolved registrations', () => {
+  const before = garminGraph('{ connection: Connect, expiry: Alert }');
+  const after = garminGraph('{ connection: Alert, expiry: Connect }');
+  const owner = recipe('garmin');
+  for (const file of ['onboarding-contribution.tsx', 'client.tsx', 'registrations.tsx']) {
+    const edit = change('plugins/garmin/' + file);
+    expect(() =>
+      reviewPlans([edit, owner, recipe('calendar')], { before, after }, loadRecipe),
+    ).toThrow('/settings requires');
+    expect(() =>
+      reviewPlans([edit, owner, recipe('settings')], { before, after }, loadRecipe),
+    ).toThrow('/calendar requires');
+  }
+  const removed = change('plugins/garmin/onboarding-contribution.tsx', 'D');
+  const moved = garminGraph('{ connection: Alert, expiry: Alert }');
+  expect(() => reviewPlans([removed, owner], { before, after: moved }, loadRecipe)).toThrow(
+    '/settings requires',
+  );
+  const unknown = garminGraph('registerSlots()');
+  expect(() =>
+    reviewPlans(
+      [change('plugins/garmin/buttons.tsx'), owner],
+      { before: unknown, after: unknown },
+      loadRecipe,
+    ),
+  ).toThrow('/settings requires');
+});
+
 it('requires reachable representatives for shared imports while retaining direct routes and global coverage', () => {
   const graph = index({
     'plugins/races/manifest.json': JSON.stringify({
       routes: [{ path: '/races' }],
-      slots: [{ kind: 'workout-actions' }],
+      slots: [{ id: 'link', kind: 'workout-actions' }],
       client: 'client.tsx',
     }),
     'plugins/calendar/manifest.json': manifestFor('/calendar'),
     'plugins/training/manifest.json': manifestFor('/plans'),
     'plugins/other/manifest.json': manifestFor('/other'),
-    'plugins/races/client.tsx': "export * from '../../packages/helpers/format'",
+    'plugins/races/client.tsx':
+      "import { Link } from './link'; export const contributions = { link: Link }; export * from '../../packages/helpers/format'",
+    'plugins/races/link.tsx': 'export function Link() { return null; }',
     'packages/helpers/format.ts': "export const format='a'",
   });
   const impact = { before: graph, after: graph };
-  const recipe = (slug: string) => change('docs/images/' + slug + '/ui-review.json', 'A');
-  const load = (id: string) => {
-    const target = { ...scene, path: '/' + id.split('/')[2] };
-    return Buffer.from(
-      JSON.stringify({ ...config, change: 'existing', before: target, after: target }),
-    );
-  };
   const shared = change('packages/helpers/format.ts');
   const races = recipe('races'),
     other = recipe('other');
-  expect(() => reviewPlans([shared, other], impact, load)).toThrow('representative');
-  expect(reviewPlans([shared, races], impact, load)).toHaveLength(1);
+  expect(() => reviewPlans([shared, other], impact, loadRecipe)).toThrow('representative');
+  expect(reviewPlans([shared, races], impact, loadRecipe)).toHaveLength(1);
   const direct = change('plugins/races/client.tsx');
-  expect(() => reviewPlans([direct, recipe('calendar')], impact, load)).toThrow('/races requires');
-  expect(reviewPlans([direct, races], impact, load)).toHaveLength(1);
-  expect(() => reviewPlans([direct, races, ui], impact, load)).toThrow('/calendar requires');
+  expect(() => reviewPlans([direct, recipe('calendar')], impact, loadRecipe)).toThrow(
+    '/races requires',
+  );
+  expect(reviewPlans([direct, races], impact, loadRecipe)).toHaveLength(1);
+  expect(() => reviewPlans([direct, races, ui], impact, loadRecipe)).toThrow('/calendar requires');
   const global = change('apps/web/app/globals.css');
-  expect(() => reviewPlans([global, races], impact, load)).toThrow('2 representative');
-  expect(reviewPlans([global, races, other], impact, load)).toHaveLength(2);
+  expect(() => reviewPlans([global, races], impact, loadRecipe)).toThrow('2 representative');
+  expect(reviewPlans([global, races, other], impact, loadRecipe)).toHaveLength(2);
 });
 
 it('covers standalone app pages and plugins that only contribute to other pages', () => {

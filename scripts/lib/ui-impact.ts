@@ -148,12 +148,12 @@ function runtimeImports(files: Map<string, string>) {
     });
     imports.set(file, targets);
   }
-  return { imports, clients };
+  return { imports, clients, program };
 }
 
 type Manifest = {
   routes?: { path: string }[];
-  slots?: { kind: string }[];
+  slots?: { id: string; kind: string }[];
   client?: string;
   public?: { client?: string; shared?: string };
   workoutValidator?: string;
@@ -166,21 +166,96 @@ const slotHosts: Record<string, string[]> = {
   'activity-detail': ['/activities'],
   onboarding: ['/settings'],
 };
+
+const hostsFor = (kind: string) => slotHosts[kind] ?? ['/calendar'];
+
+// A single client entry can register unrelated controls on several host pages.
+// Trace the registered value, not every import used by the plugin's main page.
+function slotTarget(checker: ts.TypeChecker, source: ts.SourceFile | undefined, id: string) {
+  if (!source) return;
+  const module = checker.getSymbolAtLocation(source);
+  const registry =
+    module && checker.getExportsOfModule(module).find((s) => s.name === 'contributions');
+  const property =
+    registry &&
+    checker.getTypeOfSymbolAtLocation(registry, source).getProperty(id)?.valueDeclaration;
+  if (!property) return;
+  if (ts.isShorthandPropertyAssignment(property))
+    return checker.getShorthandAssignmentValueSymbol(property);
+  if (ts.isPropertyAssignment(property)) return checker.getSymbolAtLocation(property.initializer);
+}
+
+function valueOf(checker: ts.TypeChecker, symbol?: ts.Symbol) {
+  if (!symbol) return;
+  return symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+}
+
+function slotImplementation(checker: ts.TypeChecker, symbol: ts.Symbol | undefined, dir: string) {
+  const target = valueOf(checker, symbol);
+  const root = target?.valueDeclaration;
+  if (!root || !root.getSourceFile().fileName.startsWith('/' + dir + '/')) return;
+  const files = new Set<string>();
+  const seen = new Set<ts.Node>();
+  const visit = (node: ts.Node) => {
+    if (seen.has(node) || ts.isTypeNode(node)) return;
+    seen.add(node);
+    if (ts.isIdentifier(node)) {
+      const value = valueOf(checker, checker.getSymbolAtLocation(node))?.valueDeclaration;
+      if (value && value.getSourceFile().fileName.startsWith('/' + dir + '/')) {
+        files.add(value.getSourceFile().fileName.slice(1));
+        visit(value);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  files.add(root.getSourceFile().fileName.slice(1));
+  visit(root);
+  return { files, binding: root.getSourceFile().fileName + '#' + target.name };
+}
+
+function slotIndex(
+  { program, imports }: ReturnType<typeof runtimeImports>,
+  manifests: Map<string, Manifest>,
+) {
+  const checker = program.getTypeChecker();
+  const slots = new Map<
+    string,
+    { hosts: string[]; implementation: ReturnType<typeof slotImplementation> }
+  >();
+  for (const [dir, manifest] of manifests) {
+    const client = posix.join(dir, manifest.client ?? '');
+    const source = program.getSourceFile('/' + client);
+    for (const { id, kind } of manifest.slots ?? []) {
+      const target = slotTarget(checker, source, id);
+      const implementation = slotImplementation(checker, target, dir);
+      // Styles and other side-effect assets have no identifier in a JSX expression.
+      if (implementation) {
+        for (const file of implementation.files)
+          for (const edge of imports.get(file) ?? [])
+            if (!script.test(edge.target)) implementation.files.add(edge.target);
+      }
+      slots.set(dir + '/' + id, { hosts: hostsFor(kind), implementation });
+    }
+  }
+  return slots;
+}
+
 function screenRoots(files: Map<string, string>) {
   const pages = new Set(['/plugins']);
   const owners = new Map<string, string[]>();
+  const manifests = new Map<string, Manifest>();
   const primary = new Map<string, string[]>();
   const roots: [string, string[]][] = [];
   for (const [file, text] of files) {
     if (manifestPath.test(file)) {
       const manifest: Manifest = JSON.parse(text);
       const dir = posix.dirname(file);
+      manifests.set(dir, manifest);
       const routes = (manifest.routes ?? []).map(({ path }) => path);
       for (const route of routes) pages.add(route);
       if (routes.length) primary.set(dir, [...routes]);
       // A client can also contribute controls to another page, even without a route of its own.
-      for (const { kind } of manifest.slots ?? [])
-        routes.push(...(slotHosts[kind] ?? ['/calendar']));
+      for (const { kind } of manifest.slots ?? []) routes.push(...hostsFor(kind));
       owners.set(dir, routes);
       for (const entry of [
         manifest.client,
@@ -196,11 +271,11 @@ function screenRoots(files: Map<string, string>) {
       owners.set(posix.dirname(file), ['/' + page[1]]);
     }
   }
-  return { pages, owners, roots, primary };
+  return { pages, owners, roots, primary, manifests };
 }
 
 export function screenIndex(files: Map<string, string>) {
-  const { pages, owners, roots, primary } = screenRoots(files);
+  const { pages, owners, roots, primary, manifests } = screenRoots(files);
   const browser = new Map<string, Set<string>>();
   const workspace = [...pages].filter((p) => p !== '/login');
   const owner = (file: string) => {
@@ -210,7 +285,9 @@ export function screenIndex(files: Map<string, string>) {
     }
     return [];
   };
-  const { imports, clients } = runtimeImports(files);
+  const graph = runtimeImports(files);
+  const { imports, clients } = graph;
+  const slots = slotIndex(graph, manifests);
   for (const file of clients) roots.push([file, owner(file)]);
   for (const [root, routes] of roots) {
     const seen = new Set<string>();
@@ -238,12 +315,24 @@ export function screenIndex(files: Map<string, string>) {
     // Unscoped workspace controls and assets are shared by all workspace pages.
     return new Set(workspace);
   }
-  // Page ownership is stronger evidence than sharing a plugin entry point with a slot.
-  function direct(file: string) {
+  function direct(file: string, other = slots) {
     const plugin = file.match(pluginPath)?.[0];
-    return (plugin && primary.get(plugin)) || owner(file);
+    if (!plugin || !primary.has(plugin)) return owner(file);
+    const routes = new Set(primary.get(plugin));
+    for (const [key, { hosts, implementation }] of slots) {
+      if (!key.startsWith(plugin + '/')) continue;
+      // Keep the host when a registration cannot be resolved, or a client or
+      // re-export switches the control without changing its implementation.
+      if (
+        !implementation ||
+        implementation.files.has(file) ||
+        implementation.binding !== other.get(key)?.implementation?.binding
+      )
+        for (const host of hosts) routes.add(host);
+    }
+    return routes;
   }
-  return { pages, browser, screens, direct };
+  return { pages, browser, screens, direct, slots };
 }
 
 export type ScreenIndex = ReturnType<typeof screenIndex>;

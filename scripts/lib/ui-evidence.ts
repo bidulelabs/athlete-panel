@@ -179,7 +179,10 @@ function affectedScreens(ui: Change[], { before, after }: Impact, read: typeof r
     if (manifestPath.test(file)) scopeManifest(change, screens, read);
     // A runtime import is evidence of reach, not proof that every consumer changed.
     // Keep directly owned routes and page lifecycle changes mandatory.
-    const direct = new Set([...before.direct(file), ...after.direct(file)]);
+    const direct = new Set([
+      ...before.direct(file, after.slots),
+      ...after.direct(file, before.slots),
+    ]);
     const global = file === 'apps/web/app/globals.css' || file === 'apps/web/app/layout.tsx';
     const broad = screens.size > 2 && !manifestPath.test(file);
     screens.forEach((path) => {

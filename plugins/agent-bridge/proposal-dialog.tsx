@@ -15,6 +15,8 @@ import {
   useWorkspace,
 } from '@athlete-panel/ui';
 import {
+  downloadSummary,
+  garminRetrievalLabels,
   coachingDecisionLabels,
   recordedRouteLabel,
   proposalReviewSchema,
@@ -100,15 +102,18 @@ export function ProposalLoader({
   );
 }
 
-function proposedRecordingLabel(before: RaceLink | null | undefined, after: RaceLink) {
+function proposedRecordingLabel(
+  before: RaceLink | null | undefined,
+  after: RaceLink,
+  retrieval?: string,
+) {
   if (after.sampleId) return 'Keep FIT measurements without a route';
   const route = after.route;
-  const label = !route
-    ? 'No recorded route'
-    : before?.route?.assetId === route.assetId
-      ? 'Keep route'
-      : 'Import ' + recordedRouteLabel(route.source);
-  return before?.sampleId ? label + ' · Detach previous FIT measurements' : label;
+  if (route && before?.route?.assetId === route.assetId) return 'Keep route';
+  const label =
+    retrieval ?? (route ? 'Import ' + recordedRouteLabel(route.source) : 'No recorded route');
+  if (before?.sampleId) return label + ' · Detach previous FIT measurements';
+  return before?.route ? label + ' · Detach previous route' : label;
 }
 
 export function ProposalDialog({
@@ -460,9 +465,17 @@ export function ProposalDialog({
                 Only recording links change. Courses, results, review snapshots and source
                 activities stay as they are.
               </p>
+              {!!review?.garminRetrievals?.length && (
+                <p>
+                  <strong>{downloadSummary(review.garminRetrievals.map((g) => g.action))}</strong>
+                </p>
+              )}
               {proposal.changes.map((c) => {
                 if (c.entity !== 'raceLink' || !c.after) return null;
                 const old = c.before;
+                const retrieval = review?.garminRetrievals?.find(
+                  (g) => g.raceId === c.after?.eventId,
+                );
                 const saved = data.raceReviews.find(
                   (r) => r.eventId === c.after?.eventId,
                 )?.activity;
@@ -483,7 +496,11 @@ export function ProposalDialog({
                     </p>
                     <p>
                       After · {c.after.recording ?? 'Unlinked'} ·{' '}
-                      {proposedRecordingLabel(old, c.after)}
+                      {proposedRecordingLabel(
+                        old,
+                        c.after,
+                        retrieval && garminRetrievalLabels[retrieval.action],
+                      )}
                     </p>
                   </article>
                 );

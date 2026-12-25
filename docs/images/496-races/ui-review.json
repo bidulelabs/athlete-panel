@@ -1,0 +1,42 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/races?race=00000496-1234-4222-8000-000000000001",
+    "click": [
+      "button:has-text(\"Find matching activities\")",
+      "[role=dialog] button:has-text(\"Find recordings\")",
+      ".match-candidate:has-text(\"18.0 km\") input[type=radio]"
+    ],
+    "ready": "[role=dialog] button:has-text(\"Review changes (1)\")"
+  },
+  "after": {
+    "path": "/races?race=00000496-1234-4222-8000-000000000001",
+    "click": [
+      "button:has-text(\"Find matching activities\")",
+      "[role=dialog] button:has-text(\"Find recordings\")",
+      ".match-candidate:has-text(\"18.0 km\") input[type=radio]"
+    ],
+    "ready": "[role=dialog] button:has-text(\"Review changes (1)\")"
+  },
+  "interaction": {
+    "path": "/races?race=00000496-1234-4222-8000-000000000001",
+    "click": [
+      "button:has-text(\"Find matching activities\")",
+      "[role=dialog] button:has-text(\"Find recordings\")",
+      ".match-candidate:has-text(\"18.0 km\") input[type=radio]",
+      "[role=dialog] button:has-text(\"Review changes (1)\")"
+    ],
+    "ready": "[role=dialog] button:has-text(\"Confirm changes\")"
+  },
+  "empty": {
+    "path": "/races?race=00000496-1234-4222-8000-000000000005",
+    "click": [
+      "button:has-text(\"Find matching activities\")",
+      "[role=dialog] button:has-text(\"Find recordings\")"
+    ],
+    "ready": "text=No compatible recording found."
+  }
+}

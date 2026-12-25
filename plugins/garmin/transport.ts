@@ -50,6 +50,7 @@ export type GarminTokenCache = {
   save(token: CachedGarminToken): Promise<void>;
   clear?(generation: string): Promise<void>;
 };
+type DispatchGuard = () => Promise<void>;
 export type GarminQuery = Record<string, string | number | boolean>;
 export type GarminReader = { get(path: string, query?: GarminQuery): Promise<unknown> };
 export type GarminClientOptions = {
@@ -178,10 +179,14 @@ export function createGarminClient(options: GarminClientOptions) {
     authorization: string,
     read: (response: Response) => Promise<T>,
     query?: GarminQuery,
+    beforeDispatch?: DispatchGuard,
   ): Promise<T | null> {
     if (options.signal?.aborted) throw new GarminError('aborted', 'Garmin request was cancelled.');
     const wait = interval - (now() - lastRequest);
     if (wait > 0) await delay(wait, options.signal);
+    // Scope the guard to one queued operation. A token exchange, 401 retry or
+    // spacing delay can outlive consent. Refusals are not provider failures.
+    if (beforeDispatch) await beforeDispatch();
     if (options.signal?.aborted) throw new GarminError('aborted', 'Garmin request was cancelled.');
     const url = new URL(path, GARMIN_ORIGIN);
     for (const [key, value] of Object.entries(query ?? {}))
@@ -250,7 +255,7 @@ export function createGarminClient(options: GarminClientOptions) {
     }
   }
 
-  async function obtainToken(force = false): Promise<string> {
+  async function obtainToken(force: boolean, beforeDispatch?: DispatchGuard): Promise<string> {
     if (!loaded && !force) {
       token = (await options.tokenCache?.load(generation)) ?? null;
       loaded = true;
@@ -264,7 +269,14 @@ export function createGarminClient(options: GarminClientOptions) {
       return token.accessToken;
     token = null;
     if (force) await options.tokenCache?.clear?.(generation);
-    const raw = await request(GARMIN_TOKEN_PATH, 'POST', `ApiKey ${apiKey}`, readText);
+    const raw = await request(
+      GARMIN_TOKEN_PATH,
+      'POST',
+      `ApiKey ${apiKey}`,
+      readText,
+      undefined,
+      beforeDispatch,
+    );
     if (!raw) throw new GarminError('invalid_payload', 'Garmin returned an empty access token.');
     token = {
       credentialGeneration: generation,
@@ -282,19 +294,21 @@ export function createGarminClient(options: GarminClientOptions) {
     path: string,
     read: (response: Response) => Promise<T>,
     query?: GarminQuery,
+    beforeDispatch?: DispatchGuard,
   ) {
     const operation = queue.then(async () => {
       const remaining = downloadRetryAt - now();
       if (read === readArchive && remaining > 0) {
         throw new GarminError('rate_limited', 'Garmin rate limit reached.', 429, remaining, true);
       }
-      const send = (bearer: string) => request(path, 'GET', 'Bearer ' + bearer, read, query);
-      const bearer = await obtainToken();
+      const send = (bearer: string) =>
+        request(path, 'GET', 'Bearer ' + bearer, read, query, beforeDispatch);
+      const bearer = await obtainToken(false, beforeDispatch);
       try {
         return await send(bearer);
       } catch (error) {
         if (!(error instanceof GarminError) || error.status !== 401) throw error;
-        return send(await obtainToken(true));
+        return send(await obtainToken(true, beforeDispatch));
       }
     });
     queue = operation.then(
@@ -316,10 +330,17 @@ export function createGarminClient(options: GarminClientOptions) {
       const text = await authorizedGet(path, readText, query);
       return text === null ? null : parseGarminJson(text);
     },
-    async downloadActivity(id: string) {
+    // A fixed instant keeps repeated discovery stable during a cooldown.
+    downloadRetryAt: () => (downloadRetryAt > now() ? downloadRetryAt : null),
+    async downloadActivity(id: string, beforeDispatch?: DispatchGuard) {
       if (!/^[1-9][0-9]*$/.test(id))
         throw new GarminError('invalid_configuration', 'Invalid Garmin activity number.');
-      return authorizedGet('/download-service/files/activity/' + id, readArchive);
+      return authorizedGet(
+        '/download-service/files/activity/' + id,
+        readArchive,
+        undefined,
+        beforeDispatch,
+      );
     },
   };
 }

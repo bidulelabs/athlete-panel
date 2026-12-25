@@ -3,6 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   activityProviderLabel,
   matchesSavedSchema,
+  downloadSummary,
+  garminRetrieval,
+  garminRetrievalLabels,
+  isRouteImport,
   raceFileLimit,
   recordedRouteLabel,
   retainsAttachedFit,
@@ -56,16 +60,23 @@ function routeDecision(
     retainsAttachedFit(row.activityId, selected?.id ?? null, choice.route)
   )
     return 'Keep FIT measurements without a route';
+  const retrieval = garminRetrieval(choice.route, selected);
   const actions = {
     none: 'No recorded route',
     manual: file?.name ?? 'Upload recording',
-    enrich: 'Enrich recording from Garmin and keep this route',
+    enrich: garminRetrievalLabels.enrich,
+    tryGarmin: garminRetrievalLabels.attempt,
     provider: selected ? 'Import ' + providerName(selected.provider) + ' track' : 'Import track',
     keep: 'Keep route',
     course: 'Use course copy',
   };
   return (
-    actions[choice.route] + (row.hasFitWithoutRoute ? ' · Detach previous FIT measurements' : '')
+    (retrieval ? garminRetrievalLabels[retrieval] : actions[choice.route]) +
+    (row.hasFitWithoutRoute
+      ? ' · Detach previous FIT measurements'
+      : row.route && choice.route !== 'keep' && choice.route !== 'enrich'
+        ? ' · Detach previous route'
+        : '')
   );
 }
 
@@ -96,6 +107,13 @@ async function manualUpload(file: File, payload: unknown) {
   matchesSavedSchema.parse(body);
 }
 
+function initialRoute(row: MatchRow, candidate: MatchCandidate): Choice['route'] {
+  if (row.activityId === candidate.id && row.route) return 'keep';
+  return !row.route && !row.hasFitWithoutRoute && candidate.garminGps?.action === 'provider'
+    ? 'provider'
+    : 'none';
+}
+
 function CandidateList({
   row,
   choice,
@@ -112,6 +130,8 @@ function CandidateList({
   const { data } = useWorkspace();
   const units = data.profile?.units ?? 'metric';
   const selected = row.candidates.find((c) => c.id === choice.id);
+  const gps = selected?.garminGps;
+  const keep = row.activityId === choice.id && row.route;
   const options = [
     { id: 'skip', label: 'Skip this race' },
     ...(row.recording || row.route
@@ -142,9 +162,7 @@ function CandidateList({
             name={row.raceId}
             disabled={c.conflict}
             checked={choice.id === c.id}
-            onChange={() =>
-              choose({ id: c.id, route: row.activityId === c.id && row.route ? 'keep' : 'none' })
-            }
+            onChange={() => choose({ id: c.id, route: initialRoute(row, c) })}
           />
           <span>
             <strong>
@@ -154,7 +172,21 @@ function CandidateList({
             {c.elevationMeters === null
               ? 'Ascent unknown'
               : elevationLabel(c.elevationMeters, units) + ' ascent'}{' '}
-            · {c.routeAvailable ? 'Route available' : 'No provider route'}
+            {c.garminGps ? (
+              <small>
+                {c.garminGps.reason}
+                {c.garminGps.retryAt &&
+                  ' Retry after ' +
+                    new Date(c.garminGps.retryAt).toLocaleTimeString('en-GB', {
+                      timeZone: data.profile?.timezone,
+                    }) +
+                    '.'}
+              </small>
+            ) : c.routeAvailable ? (
+              ' · Route available'
+            ) : (
+              ' · No provider route'
+            )}
             <small>
               {row.activityId === c.id && 'Current recording · '}
               {c.reasons.join(' · ')}
@@ -162,6 +194,29 @@ function CandidateList({
           </span>
         </label>
       ))}
+      {gps?.action && !(keep && row.route === 'garmin') && (
+        <div className="match-gps">
+          <label className="checkbox-row">
+            <Checkbox
+              checked={isRouteImport(choice.route)}
+              onCheckedChange={(checked) =>
+                choose({
+                  ...choice,
+                  route: checked === true && gps.action ? gps.action : keep ? 'keep' : 'none',
+                })
+              }
+            />
+            {gps.action === 'tryGarmin'
+              ? 'Try Garmin for this recording'
+              : 'Save GPS track with this race'}
+          </label>
+          <small>
+            {gps.action === 'tryGarmin'
+              ? 'Only on confirmation, download the original to check for GPS. If it has no track, review a link-only choice.'
+              : garminRetrievalLabels[gps.evidence === 'cached' ? 'cached' : 'download']}
+          </small>
+        </div>
+      )}
       {options.map((o) => (
         <label className="checkbox-row" key={o.id}>
           <input
@@ -175,7 +230,7 @@ function CandidateList({
           {o.label}
         </label>
       ))}
-      {selected && (
+      {selected && !(gps && isRouteImport(choice.route)) && (
         <Field label="Recorded route">
           <NativeSelect
             value={choice.route}
@@ -194,7 +249,7 @@ function CandidateList({
             {row.canEnrich && row.activityId === selected.id && (
               <option value="enrich">Enrich recording from Garmin</option>
             )}
-            {selected.routeAvailable && (
+            {selected.routeAvailable && !gps && (
               <option value="provider">Import from {providerName(selected.provider)}</option>
             )}
             {allowUpload && <option value="manual">Upload GPX or FIT</option>}
@@ -244,6 +299,13 @@ export function MatchDialog({
     [saved, setSaved] = useState(false);
   const chosen = rows.filter((r) => (choices[r.raceId] ?? skip).id !== 'skip');
   const commands = chosen.map((row) => command(row, choices[row.raceId]!));
+  const retrievals = chosen.map((row) => {
+    const choice = choices[row.raceId]!;
+    return garminRetrieval(
+      choice.route,
+      row.candidates.find((c) => c.id === choice.id),
+    );
+  });
   const manual = commands.some((c) => c.route === 'manual');
   const units = data.profile?.units ?? 'metric';
   async function run(work: () => Promise<void>) {
@@ -258,12 +320,21 @@ export function MatchDialog({
     }
   }
   async function search() {
+    // A failed download can change availability and the match digest for several races.
+    // Show the search state first so a failed refresh cannot leave a stale choice active.
+    setPreview(false);
+    setRows([]);
+    setFile(undefined);
     await run(async () => {
       const found = await request('race-analysis', 'match-candidates', { raceIds: ids });
+      const retained: Record<string, Choice> = {};
+      for (const row of found) {
+        const previous = rows.find((r) => r.raceId === row.raceId);
+        const choice = choices[row.raceId];
+        if (choice && previous?.matchDigest === row.matchDigest) retained[row.raceId] = choice;
+      }
       setRows(found);
-      setChoices({});
-      setFile(undefined);
-      setPreview(false);
+      setChoices(retained);
     });
   }
   async function save() {
@@ -294,6 +365,9 @@ export function MatchDialog({
       }
     >
       <div className="dialog-body race-form">
+        {chosen.some((row) =>
+          row.candidates.some((c) => c.id === choices[row.raceId]?.id && c.provider === 'garmin'),
+        ) && <strong role="status">{downloadSummary(retrievals)}</strong>}
         <fieldset className="match-body" disabled={busy}>
           {!rows.length ? (
             <>
@@ -348,7 +422,9 @@ export function MatchDialog({
                   </section>
                 );
               })}
-              {commands.some((c) => ['provider', 'manual', 'enrich'].includes(c.route)) && (
+              {commands.some(
+                (c) => isRouteImport(c.route) || c.route === 'manual' || c.route === 'enrich',
+              ) && (
                 <p>
                   Saving a recording keeps available GPS, elevation, timing, distance, heart rate
                   and cadence data on your server.
@@ -375,7 +451,15 @@ export function MatchDialog({
             ))
           )}
         </fieldset>
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p role="alert">
+            {error}{' '}
+            {preview &&
+              !saved &&
+              retrievals.some(Boolean) &&
+              'Use Change selection to refresh recordings. Select changed recordings again. You can link without a track or upload a file for one race.'}
+          </p>
+        )}
         <div className="dialog-actions">
           <Button variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
@@ -385,6 +469,7 @@ export function MatchDialog({
               variant="outline"
               disabled={busy}
               onClick={() => {
+                if (preview && error) return search();
                 setError('');
                 if (preview) {
                   if (manual) setFile(undefined);
@@ -401,7 +486,13 @@ export function MatchDialog({
             </Button>
           ) : preview ? (
             <Button disabled={busy} onClick={save}>
-              {saved ? 'Reload saved links' : busy ? 'Saving…' : 'Confirm changes'}
+              {saved
+                ? 'Reload saved links'
+                : busy
+                  ? 'Saving…'
+                  : error
+                    ? 'Retry confirmation'
+                    : 'Confirm changes'}
             </Button>
           ) : (
             <Button

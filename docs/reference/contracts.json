@@ -46257,6 +46257,33 @@
                 "null"
               ]
             },
+            "garminRetrievals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "raceId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "cached",
+                      "download",
+                      "attempt",
+                      "enrich"
+                    ]
+                  }
+                },
+                "required": [
+                  "raceId",
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            },
             "unmatchedRaces": {
               "type": "array",
               "items": {
@@ -61478,6 +61505,64 @@
                     "routeAvailable": {
                       "type": "boolean"
                     },
+                    "garminGps": {
+                      "type": "object",
+                      "properties": {
+                        "evidence": {
+                          "type": "string",
+                          "enum": [
+                            "cached",
+                            "hint",
+                            "unknown",
+                            "noPolyline",
+                            "indoor"
+                          ]
+                        },
+                        "availability": {
+                          "type": "string",
+                          "enum": [
+                            "local",
+                            "ready",
+                            "paused",
+                            "disabled",
+                            "unavailable",
+                            "rateLimited",
+                            "withheld",
+                            "conflict",
+                            "unsupported"
+                          ]
+                        },
+                        "action": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "provider",
+                                "tryGarmin"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "retryAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "evidence",
+                        "availability",
+                        "action",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
                     "conflict": {
                       "type": "boolean"
                     },
@@ -61627,6 +61712,7 @@
                   "enum": [
                     "none",
                     "provider",
+                    "tryGarmin",
                     "keep",
                     "manual",
                     "course",
@@ -69772,6 +69858,7 @@
                 "enum": [
                   "none",
                   "provider",
+                  "tryGarmin",
                   "keep",
                   "manual",
                   "course",
@@ -78291,6 +78378,64 @@
                 "routeAvailable": {
                   "type": "boolean"
                 },
+                "garminGps": {
+                  "type": "object",
+                  "properties": {
+                    "evidence": {
+                      "type": "string",
+                      "enum": [
+                        "cached",
+                        "hint",
+                        "unknown",
+                        "noPolyline",
+                        "indoor"
+                      ]
+                    },
+                    "availability": {
+                      "type": "string",
+                      "enum": [
+                        "local",
+                        "ready",
+                        "paused",
+                        "disabled",
+                        "unavailable",
+                        "rateLimited",
+                        "withheld",
+                        "conflict",
+                        "unsupported"
+                      ]
+                    },
+                    "action": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "provider",
+                            "tryGarmin"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "retryAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "evidence",
+                    "availability",
+                    "action",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                },
                 "conflict": {
                   "type": "boolean"
                 },
@@ -78368,6 +78513,9 @@
               "expired",
               "undone"
             ]
+          },
+          "ownerPath": {
+            "type": "string"
           }
         },
         "required": [
@@ -80044,9 +80192,10 @@
                 "enum": [
                   "none",
                   "provider",
+                  "tryGarmin",
                   "keep"
                 ],
-                "description": "Import a recorded provider track, keep the same activity’s existing track, or link without a track. Linking the same activity without a track retains any separate FIT measurements."
+                "description": "Use provider for an available or cached track and tryGarmin only for an explicitly requested check of unknown GPS availability. Keep the same activity’s existing track or link without a track. Linking the same activity without a track retains any separate FIT measurements."
               }
             },
             "required": [
@@ -84264,9 +84413,10 @@
                 "enum": [
                   "none",
                   "provider",
+                  "tryGarmin",
                   "keep"
                 ],
-                "description": "Import a recorded provider track, keep the same activity’s existing track, or link without a track. Linking the same activity without a track retains any separate FIT measurements."
+                "description": "Use provider for an available or cached track and tryGarmin only for an explicitly requested check of unknown GPS availability. Keep the same activity’s existing track or link without a track. Linking the same activity without a track retains any separate FIT measurements."
               }
             },
             "required": [

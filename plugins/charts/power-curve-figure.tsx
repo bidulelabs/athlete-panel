@@ -272,7 +272,12 @@ export function PowerCurveFigure({
         legend={[
           { label: 'Measured, your best efforts', keyClass: 'charts-key-power-measured' },
           { label: 'Extrapolated by the model', keyClass: 'charts-key-power-extrapolated' },
-          { label: 'Critical power', keyClass: 'charts-key-critical-power' },
+          {
+            // The drawn line names itself 'Profile FTP' when no fit was possible, so the key
+            // has to say the same thing: one reference line cannot be two different terms.
+            label: profile.model.source === 'profile-ftp' ? 'Profile FTP' : 'Critical power',
+            keyClass: 'charts-key-critical-power',
+          },
         ]}
         loading={loading}
         chart={

@@ -89,4 +89,6 @@ Limits: no browser verification, in either theme or at phone width — the phone
 
 [Development and verification guide](../development.md#verification)
 
+Browser verification used two isolated synthetic builds, the merge base and this head, each seeded with `pnpm demo:seed` and then `pnpm seed:power-rides`. That second fixture is what the committed capture recipe in `docs/images/469-charts-power/` depends on: the demo seed stores no power stream, so without it the **Power** section shows its missing-data state and the curve cannot be photographed. The recipe's `after` and `interaction` scenes read the default 12-week period, where all three rides fall and the curve is drawn; its `empty` scene reads `?period=4`, where only one does and the page says what is missing. Both states are reached from the same fixture, on the same athlete.
+
 Release records a new Charts version (2.10.0) and its dependencies on Activity Records and Athlete. There is no SQL migration of its own: the tables come from [cycling race pacing](cycling-race-pacing.md), which adds them in the same release. Run `pnpm db:migrate` before restarting web and worker together, so the stored composition records the new Charts version; the migration step applies that feature's migrations, not one of this page's.

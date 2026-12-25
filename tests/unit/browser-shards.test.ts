@@ -1,4 +1,4 @@
-import type { TestCase, TestResult } from '@playwright/test/reporter';
+import type { TestCase } from '@playwright/test/reporter';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -68,22 +68,25 @@ describe('browser scheduling', () => {
     } as TestCase;
     const failure = {
       retry: 0,
-      status: 'failed',
+      status: 'failed' as const,
       duration: 42,
       error: { message: 'private' },
-    } as TestResult;
+      steps: [],
+    };
     const first = attempt(test, failure);
     expect(first).toEqual({
       id: 'opaque',
       file: 'path.spec.ts',
       attempt: 1,
       status: 'failed',
+      category: 'unclassified',
       durationMs: 42,
     });
     expect(attempt(test, { ...failure, retry: 1, status: 'passed' })).toEqual({
       ...first,
       attempt: 2,
       status: 'passed',
+      category: null,
     });
   });
 });

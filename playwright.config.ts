@@ -9,6 +9,9 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname)) {
   throw new Error('Browser tests only run against a loopback synthetic instance.');
 }
 
+// The demo runs after the main suite on shard one. Its cleanup must not
+// remove a recovered first-attempt trace from that suite.
+const folder = process.env.BROWSER_COMPOSITION === 'public-demo' ? '/public-demo' : '';
 export default defineConfig({
   testDir: './tests/e2e',
   globalSetup: './tests/e2e/setup.ts',
@@ -20,10 +23,10 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [
     ['list'],
-    ['html', { outputFolder: '.runtime/playwright-report', open: 'never' }],
+    ['html', { outputFolder: '.runtime/playwright-report' + folder, open: 'never' }],
     ...(process.env.BROWSER_COMPOSITION ? [['./scripts/playwright-timings.ts'] as [string]] : []),
   ],
-  outputDir: '.runtime/playwright-results',
+  outputDir: '.runtime/playwright-results' + folder,
   use: {
     baseURL,
     timezoneId: 'Europe/Paris',

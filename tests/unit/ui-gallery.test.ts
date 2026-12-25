@@ -34,12 +34,12 @@ it('shows up to six images, keeps each comparison together and collapses the oth
   expect(top).toContain('after-mobile-light.png');
   expect(top).not.toMatch(/interaction-|empty-|dark\.png|activities\//);
   expect(report).toContain('<summary>More views · Results · /races</summary>');
-  expect(report).toContain('interaction-desktop-dark.png');
-  expect(report).toContain('empty-mobile-light.png');
+  expect(report).toContain('interaction-desktop-light.png');
+  expect(report).toContain('empty-desktop-light.png');
   expect(report).not.toContain('activities/after-mobile-dark.png');
   expect(report).toContain('[Mockup review](' + results.config.mockup + ')');
   expect(report).not.toMatch(/secret|popup|<details open/);
-  expect(images(report)).toHaveLength(32);
+  expect(images(report)).toHaveLength(12);
   expect(report.match(/<details>/g)?.length).toEqual(report.match(/<\/details>/g)?.length);
 });
 
@@ -56,7 +56,7 @@ it('keeps the original workflow order and excludes unrelated actions even in fol
   const top = preview(report);
   expect(top.indexOf('### Races')).toBeLessThan(top.indexOf('### Agent'));
   expect(report).not.toContain('other/');
-  expect(report).toContain('agent/after-mobile-dark.png');
+  expect(report).toContain('agent/after-mobile-light.png');
   expect(images(preview(compactGallery(all, root, ['races'])))).toHaveLength(4);
   for (const bad of [['typo'], ['agent', 'agent'], ['races', 'other', 'agent']])
     expect(() => compactGallery(all, root, bad)).toThrow('--focus');
@@ -73,7 +73,7 @@ it('keeps new screens and interactions visible even when the surrounding UI is i
   expect(preview(report)).toContain('interaction-desktop-light.png');
   expect(preview(report)).toContain('new/after-mobile-light.png');
   expect(report).not.toMatch(/before-|review\/after-/);
-  expect(report).toContain('empty-mobile-dark.png');
+  expect(report).toContain('empty-desktop-light.png');
   expect(report).toContain('20 screenshots checked');
 });
 
@@ -116,25 +116,22 @@ it('preserves tiny changes to a focused screen and skips unrelated ones of any s
   expect(compactGallery([other, main], root)).not.toContain('small-control/');
   const report = compactGallery([other, main], root, ['small-control']);
   expect(images(preview(report))).toHaveLength(4);
-  expect(report).toContain('small-control/after-mobile-dark.png');
+  expect(report).toContain('small-control/after-mobile-light.png');
   expect(report).not.toContain('unrelated');
   expect(report).not.toContain('interaction-');
   main.differences = fractions(0);
   const unchanged = compactGallery([other, main], root, ['small-control']);
-  expect(images(unchanged)).toHaveLength(0);
-  expect(unchanged).toContain('All captures');
+  expect(images(unchanged)).toHaveLength(1);
+  expect(unchanged).toContain('Identical on both builds');
 });
 
-it('keeps large reviews bounded with a single commit-pinned evidence link', () => {
+it('keeps large reviews bounded without linking to a tracked image folder', () => {
   const all = Array.from({ length: 50 }, (_, i) => gallery('example-' + i, true));
   const report = compactGallery(all, root);
   expect(report).toContain('800 screenshots checked');
   expect(images(preview(report))).toHaveLength(6);
-  expect(images(report)).toHaveLength(32);
-  expect(report).toContain(
-    '[All captures](https://github.com/owner/fork/tree/1234567/docs/images)',
-  );
-  expect(report.match(/\/tree\/1234567/g)).toHaveLength(1);
+  expect(images(report)).toHaveLength(12);
+  expect(report).not.toContain('All captures');
   expect(report.match(/<details>/g)).toHaveLength(2);
   expect(report).not.toContain('Additional screenshots by screen');
 });
@@ -147,7 +144,7 @@ it('separates new features from comparisons without empty columns in either tabl
   expect(report).toContain('20 screenshots checked');
   expect(report).toContain('| View | New feature |');
   expect(report).toContain('| Desktop · light · Interaction |');
-  expect(report).toContain('| Mobile · light · Empty state |');
+  expect(report).toContain('| Desktop · light · Empty state |');
   expect(report).not.toContain('interaction-mobile-light.png');
   expect(report).not.toContain('—');
   const rows = report
@@ -171,9 +168,9 @@ it('keeps a changed action paired in the preview when the main screen is identic
   g.config['before-empty'] = scene;
   const report = compactGallery([g], root);
   const top = preview(report);
-  expect(images(top)).toHaveLength(4);
-  expect(top).toContain('before-interaction-mobile-light.png');
-  expect(top).toContain('/interaction-mobile-light.png');
+  expect(images(top)).toHaveLength(2);
+  expect(top).toContain('before-interaction-desktop-light.png');
+  expect(top).toContain('/interaction-desktop-light.png');
   expect(report).toContain('before-empty-desktop-light.png');
   expect(report).not.toContain('New feature');
 });

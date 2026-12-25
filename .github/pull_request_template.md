@@ -6,18 +6,13 @@ Explain the user-facing problem and what changes.
 
 List checks actually run, their results, and anything not verified.
 
+<!-- athlete-panel-ui -->
 ## Visual review
 
-<!-- For UI changes by people or agents, replace this section (including its heading) with the output of pnpm ui:check.
-     Check small-change warnings. Use --focus to include only the main workflows. Keep at most six images visible.
-     Keep related states collapsed and retain the All captures link. Replace old previews on updates.
-     Commit ui-review.json, ui-comparisons.json for interactive reviews and synthetic PNGs per screen. See docs/development.md#visual-review.
+<!-- For UI changes, keep the markers and use pnpm ui:publish after reviewing the synthetic captures.
+     Commit the JSON recipes only. See docs/development.md#visual-review.
      For a non-UI PR, replace this section with “No UI changes” and the reason. -->
-
-- [ ] Every changed screen is captured on desktop and mobile in light and dark themes.
-- [ ] Existing screens, dialogs, actions and changed empty states have matching before and after views.
-- [ ] Only genuinely new views appear under New feature. Unchanged empty states stay in All captures.
-- [ ] Major UI features link to the mockups reviewed before implementation.
+<!-- /athlete-panel-ui -->
 
 ## Review notes
 

@@ -4,6 +4,7 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -16,7 +17,17 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
+      - name: Read current PR and rendered screenshot sources
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" -H 'Accept: application/vnd.github.full+json' > "$RUNNER_TEMP/ui-pull.json"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -25,10 +36,10 @@ jobs:
       - name: Require visual review for UI changes
         if: github.event_name == 'pull_request'
         env:
+          UI_PULL_PATH: ${{ runner.temp }}/ui-pull.json
           UI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           UI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          UI_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-        run: pnpm ui:check "$UI_BASE_SHA" "$UI_HEAD_SHA"
+        run: pnpm ui:check "$UI_BASE_SHA" "$UI_HEAD_SHA" --ci
       - run: pnpm check
 
   local-setup-rehearsal:

@@ -169,6 +169,7 @@ const slotHosts: Record<string, string[]> = {
 function screenRoots(files: Map<string, string>) {
   const pages = new Set(['/plugins']);
   const owners = new Map<string, string[]>();
+  const primary = new Map<string, string[]>();
   const roots: [string, string[]][] = [];
   for (const [file, text] of files) {
     if (manifestPath.test(file)) {
@@ -176,6 +177,7 @@ function screenRoots(files: Map<string, string>) {
       const dir = posix.dirname(file);
       const routes = (manifest.routes ?? []).map(({ path }) => path);
       for (const route of routes) pages.add(route);
+      if (routes.length) primary.set(dir, [...routes]);
       // A client can also contribute controls to another page, even without a route of its own.
       for (const { kind } of manifest.slots ?? [])
         routes.push(...(slotHosts[kind] ?? ['/calendar']));
@@ -194,11 +196,11 @@ function screenRoots(files: Map<string, string>) {
       owners.set(posix.dirname(file), ['/' + page[1]]);
     }
   }
-  return { pages, owners, roots };
+  return { pages, owners, roots, primary };
 }
 
 export function screenIndex(files: Map<string, string>) {
-  const { pages, owners, roots } = screenRoots(files);
+  const { pages, owners, roots, primary } = screenRoots(files);
   const browser = new Map<string, Set<string>>();
   const workspace = [...pages].filter((p) => p !== '/login');
   const owner = (file: string) => {
@@ -236,7 +238,12 @@ export function screenIndex(files: Map<string, string>) {
     // Unscoped workspace controls and assets are shared by all workspace pages.
     return new Set(workspace);
   }
-  return { pages, browser, screens };
+  // Page ownership is stronger evidence than sharing a plugin entry point with a slot.
+  function direct(file: string) {
+    const plugin = file.match(pluginPath)?.[0];
+    return (plugin && primary.get(plugin)) || owner(file);
+  }
+  return { pages, browser, screens, direct };
 }
 
 export type ScreenIndex = ReturnType<typeof screenIndex>;

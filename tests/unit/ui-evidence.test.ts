@@ -9,7 +9,7 @@ import {
   affectsUI,
   changedFraction,
   changesSince,
-  checkEvidence,
+  reviewPlans,
   type Change,
 } from '../../scripts/lib/ui-evidence';
 import {
@@ -23,6 +23,7 @@ import {
   viewports,
   type State,
 } from '../../scripts/lib/ui-review';
+import { prepareAttachments } from '../../scripts/lib/ui-attachments';
 import { requireSyntheticServer } from '../e2e/setup';
 
 const change = (path: string, status = 'M'): Change => ({
@@ -37,7 +38,8 @@ const scene = { path: '/calendar', ready: '.page-content' };
 const config = { synthetic: true, change: 'new', interactive: false, major: false, after: scene };
 const dir = 'docs/images/calendar/';
 const review = change(dir + 'ui-review.json', 'A');
-const root = 'https://raw.githubusercontent.com/owner/project/commit';
+const revisions = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
+const root = './.runtime/ui-review/' + revisions.head;
 const files = (state: State) =>
   devices.flatMap((d) => themes.map((t) => change(dir + screenshot(state, d, t), 'A')));
 const read = (id: string) =>
@@ -47,12 +49,39 @@ const index = (sources: Record<string, string>) => screenIndex(new Map(Object.en
 const manifestFor = (...routes: string[]) =>
   JSON.stringify({ client: 'client.tsx', routes: routes.map((path) => ({ path })) });
 const calendar = index({ 'plugins/calendar/manifest.json': manifestFor('/calendar') });
-const check = (
+const check = async (
   changes: Change[],
   load: (id: string) => Buffer = read,
   before = empty,
   after = before,
-) => checkEvidence(changes, { before, after }, root, { read: load });
+  focus: string[] = [],
+  warn?: (msg: string) => void,
+) => {
+  const local = new Set(
+    changes
+      .filter((c) => c.path.startsWith('docs/images/') && c.path.endsWith('.png'))
+      .map((c) => c.path),
+  );
+  const plans = reviewPlans(
+    changes.filter((c) => !local.has(c.path)),
+    { before, after },
+    load,
+  );
+  if (!plans.length) return 'No UI changes detected.';
+  return (
+    await prepareAttachments(
+      plans,
+      revisions,
+      focus,
+      (path) => {
+        const file = path.slice(root.length + 1);
+        if (!local.has(file)) throw new Error('Missing local image');
+        return load(file);
+      },
+      warn,
+    )
+  ).block;
+};
 afterEach(() => vi.unstubAllGlobals());
 
 it.each([
@@ -211,7 +240,7 @@ it('keeps new routes separate from unchanged siblings and requires a baseline fo
   const added = [manifest, change('instance/registry.client.ts'), review, ...matrix];
   const loadAdded = (id: string) => data.get(id) ?? load(false)(id);
   const gallery = await check(added, loadAdded, calendar, expanded);
-  expect(gallery.match(/!\[|<img /g)).toHaveLength(4);
+  expect(gallery.match(/!\[|<img /g)).toHaveLength(2);
   expect(gallery).toContain('/week');
   await expect(check([...added, ui], loadAdded, calendar, expanded)).rejects.toThrow(
     '/calendar requires matching',
@@ -225,6 +254,41 @@ it('keeps new routes separate from unchanged siblings and requires a baseline fo
   await expect(check([manifest, review], load(true), expanded, calendar)).rejects.toThrow(
     'before-desktop-light.png',
   );
+});
+
+it('requires reachable representatives for shared imports while retaining direct routes and global coverage', () => {
+  const graph = index({
+    'plugins/races/manifest.json': JSON.stringify({
+      routes: [{ path: '/races' }],
+      slots: [{ kind: 'workout-actions' }],
+      client: 'client.tsx',
+    }),
+    'plugins/calendar/manifest.json': manifestFor('/calendar'),
+    'plugins/training/manifest.json': manifestFor('/plans'),
+    'plugins/other/manifest.json': manifestFor('/other'),
+    'plugins/races/client.tsx': "export * from '../../packages/helpers/format'",
+    'packages/helpers/format.ts': "export const format='a'",
+  });
+  const impact = { before: graph, after: graph };
+  const recipe = (slug: string) => change('docs/images/' + slug + '/ui-review.json', 'A');
+  const load = (id: string) => {
+    const target = { ...scene, path: '/' + id.split('/')[2] };
+    return Buffer.from(
+      JSON.stringify({ ...config, change: 'existing', before: target, after: target }),
+    );
+  };
+  const shared = change('packages/helpers/format.ts');
+  const races = recipe('races'),
+    other = recipe('other');
+  expect(() => reviewPlans([shared, other], impact, load)).toThrow('representative');
+  expect(reviewPlans([shared, races], impact, load)).toHaveLength(1);
+  const direct = change('plugins/races/client.tsx');
+  expect(() => reviewPlans([direct, recipe('calendar')], impact, load)).toThrow('/races requires');
+  expect(reviewPlans([direct, races], impact, load)).toHaveLength(1);
+  expect(() => reviewPlans([direct, races, ui], impact, load)).toThrow('/calendar requires');
+  const global = change('apps/web/app/globals.css');
+  expect(() => reviewPlans([global, races], impact, load)).toThrow('2 representative');
+  expect(reviewPlans([global, races, other], impact, load)).toHaveLength(2);
 });
 
 it('covers standalone app pages and plugins that only contribute to other pages', () => {
@@ -295,15 +359,23 @@ it('requires a linked mockup and the matching after scene for every newly regist
     check([manifest, review], load('/calendar?week=1', true), empty, calendar),
   ).rejects.toThrow('after-desktop-light.png');
 });
-it('fails on placeholders, omitted files, unchanged files and symlinks', async () => {
+it('rejects generated PNGs in Git, unsafe recipes and missing or fake local captures', async () => {
   const added = change(ui.path, 'A');
-  await expect(check([added, review])).rejects.toThrow('after-desktop-light.png');
   const first = files('after')[0];
+  expect(() => reviewPlans([first], undefined)).toThrow('Remove generated capture');
+  expect(() => reviewPlans([change('.runtime/ui-review/example.png')], undefined)).toThrow(
+    'Remove generated',
+  );
+  expect(() => reviewPlans([review, change(dir + 'renamed.PNG')], undefined)).toThrow(
+    'Remove generated',
+  );
+  expect(reviewPlans([change('docs/images/manual/install.png')], undefined)).toEqual([]);
+  await expect(check([added, review])).rejects.toThrow('after-desktop-light.png');
   for (const entry of [
-    { ...first, mode: '120000' },
-    { ...first, oldId: first.id },
+    { ...review, mode: '120000' },
+    { ...review, oldId: review.id },
   ])
-    await expect(check([added, review, entry])).rejects.toThrow('Missing or unchanged');
+    await expect(check([added, entry])).rejects.toThrow('Missing or unchanged');
   await expect(check([added, review, first])).rejects.toThrow('expected a PNG');
 });
 it('requires an explicit comparison choice for each action and empty state', () => {
@@ -369,8 +441,8 @@ it('checks committed comparison files and compares only matching devices, themes
   const paired = await check(changed, load);
   expect(paired).toContain('24 screenshots checked');
   expect(paired).not.toContain('interaction-desktop-light.png');
-  expect(paired).toContain('before-interaction-mobile-light.png');
-  expect(paired).toContain('before-empty-mobile-light.png');
+  expect(paired).toMatch(/before-interaction-(mobile|desktop)-(light|dark)\.png/);
+  expect(paired).toMatch(/before-empty-(mobile|desktop)-(light|dark)\.png/);
   data.set(path, load(dir + 'before-desktop-light.png'));
   await expect(check(changed, load)).rejects.toThrow('duplicates');
   data.set(companion.id, Buffer.from(JSON.stringify({ interaction: 'new', empty: 'unchanged' })));
@@ -402,8 +474,8 @@ it('requires four decoded images per scene and a baseline for modifications', as
   const load = (id: string) => data.get(id) ?? read(id);
   const added = [change(ui.path, 'A'), review, ...matrix];
   const result = await check(added, load);
-  expect(result.match(/!\[|<img /g)).toHaveLength(4);
-  expect(result).toContain(root + '/' + dir + 'after-mobile-dark.png');
+  expect(result.match(/!\[|<img /g)).toHaveLength(2);
+  expect(result).toContain(root + '/' + dir + 'after-mobile-light.png');
   await expect(check(added.slice(0, -1), load)).rejects.toThrow('after-mobile-dark.png');
   await expect(check([ui, ...added.slice(1)], load)).rejects.toThrow('before scene');
   const baseline = files('before');
@@ -415,11 +487,9 @@ it('requires four decoded images per scene and a baseline for modifications', as
   const existing = [ui, review, ...matrix, ...baseline];
   const unchanged = await check(existing, load);
   expect(unchanged).toContain('8 screenshots checked');
-  expect(unchanged).toContain('No preview');
-  expect(unchanged).not.toMatch(/!\[|<img /);
-  expect(unchanged).toContain(
-    '[All captures](https://github.com/owner/project/tree/commit/docs/images)',
-  );
+  expect(unchanged).toContain('Identical on both builds');
+  expect(unchanged.match(/!\[/g)).toHaveLength(1);
+  expect(unchanged).not.toContain('All captures');
   // Distinct PNG encodings of the same pixels must still count as identical.
   const recoded = await sharp(load(matrix[0].id)).png({ compressionLevel: 1 }).toBuffer();
   expect(recoded.equals(load(matrix[0].id))).toBe(false);
@@ -436,9 +506,9 @@ it('requires four decoded images per scene and a baseline for modifications', as
     ...c,
     path: c.path.replace('calendar/', 'other/'),
   }));
-  await expect(check([...existing, ...copy], load)).rejects.toThrow(
-    'duplicates docs/images/calendar/',
-  );
+  await expect(
+    check([...existing, ...copy], (id) => load(id.replace('other/', 'calendar/'))),
+  ).rejects.toThrow('duplicates docs/images/calendar/');
   data.set(matrix[1].id, load(matrix[0].id));
   await expect(check(existing, load)).rejects.toThrow('duplicates');
   data.set(matrix[1].id, load(matrix[2].id));
@@ -446,7 +516,7 @@ it('requires four decoded images per scene and a baseline for modifications', as
   data.set(matrix[1].id, load(matrix[0].id).subarray(0, 40));
   await expect(check(existing, load)).rejects.toThrow('after-desktop-dark.png');
 });
-it('validates hidden files and reports a subtle change without printing unrelated screens', async () => {
+it('validates all local states without publishing unrelated screens', async () => {
   const existing = [review, ...files('before'), ...files('after')];
   const related = existing.map((c) => change(c.path.replace('calendar/', 'other/'), 'A'));
   const all = [...existing, ...related];
@@ -471,12 +541,12 @@ it('validates hidden files and reports a subtle change without printing unrelate
     focus: ['calendar'],
     warn: (msg: string) => warnings.push(msg),
   };
-  const text = await checkEvidence(all, undefined, root, opts);
+  const text = await check(all, opts.read, empty, empty, opts.focus, opts.warn);
   expect(text).toContain('16 screenshots checked');
   expect(text).toContain('calendar/before-desktop-light.png');
   expect(text).not.toContain('other/');
   expect(warnings.join('\n')).toContain('--focus other');
-  await expect(checkEvidence(all.slice(0, -1), undefined, root, opts)).rejects.toThrow(
+  await expect(check(all.slice(0, -1), opts.read, empty, empty, opts.focus)).rejects.toThrow(
     'other/after-mobile-dark.png',
   );
 });
@@ -547,8 +617,13 @@ it('refuses remote origins, redirects and ordinary loopback instances before log
 it('gates every pull request through the existing required verify job', () => {
   const yaml = readFileSync('.github/workflows/verify.yml', 'utf8');
   const step = yaml.split('  check:\n')[1].split('  local-setup-rehearsal:')[0];
-  expect(step).toContain('pnpm ui:check "$UI_BASE_SHA" "$UI_HEAD_SHA"');
+  expect(step).toContain('pnpm ui:check "$UI_BASE_SHA" "$UI_HEAD_SHA" --ci');
+  expect(yaml).toContain('types: [opened, synchronize, reopened, edited, ready_for_review]');
   expect(step).toContain("if: github.event_name == 'pull_request'\n");
+  expect(step).toContain('pull-requests: read');
+  expect(step).toContain('application/vnd.github.full+json');
+  expect(step).toContain('UI_PULL_PATH: ${{ runner.temp }}/ui-pull.json');
+  expect(step.slice(step.indexOf('actions/checkout'))).not.toContain('GH_TOKEN');
   expect(step).not.toMatch(/github.actor|continue-on-error/);
   expect(yaml).toContain('needs: [check,');
 });

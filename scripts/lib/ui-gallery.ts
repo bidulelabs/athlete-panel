@@ -15,7 +15,7 @@ export type Gallery = {
   differences: Map<string, number | 'resized'>;
 };
 
-type View = { device: Device; theme: (typeof themes)[number]; states: State[] };
+type View = { device: Device; theme: (typeof themes)[number]; states: State[]; same?: boolean };
 const slug = (g: Gallery) => g.dir.split('/').pop()!;
 const route = (g: Gallery) =>
   new URL(g.config.after.path, 'http://localhost').pathname.replace(/\/+$/, '') || '/';
@@ -31,20 +31,29 @@ const count = (n: number, word: string) => n + ' ' + word + (n === 1 ? '' : 's')
 const threshold = 0.005;
 function visibleViews({ config, differences }: Gallery, keepSmall: boolean) {
   const views: View[] = [];
-  for (const theme of themes)
-    for (const device of devices) {
-      for (const [before, after] of pairs) {
-        if (!config[after] || (after === 'empty' && config.skipEmpty)) continue;
-        const delta = differences.get(screenshot(after, device, theme));
-        if (
-          delta === undefined ||
-          delta === 'resized' ||
-          delta >= threshold ||
-          (keepSmall && delta > 0)
-        )
-          views.push({ device, theme, states: config[before] ? [before, after] : [after] });
-      }
+  for (const [before, after] of pairs) {
+    if (!config[after] || (after === 'empty' && config.skipEmpty)) continue;
+    const candidates = devices
+      .flatMap((device) =>
+        themes.map((theme) => {
+          const delta = differences.get(screenshot(after, device, theme));
+          const score = typeof delta === 'number' ? delta : 1;
+          const view: View = { device, theme, states: config[before] ? [before, after] : [after] };
+          return { view, score };
+        }),
+      )
+      .sort((a, b) => b.score - a.score);
+    // Compare both themes locally. Publish the clearest changed pair per device,
+    // and just one example of a supplemental state.
+    if (after !== 'after') {
+      if (candidates[0].score > 0) views.push(candidates[0].view);
+      continue;
     }
+    for (const device of devices) {
+      const best = candidates.find((c) => c.view.device === device)!;
+      if (best.score >= threshold || (keepSmall && best.score > 0)) views.push(best.view);
+    }
+  }
   return views;
 }
 
@@ -65,25 +74,25 @@ const names = {
   interaction: 'Interaction',
   empty: 'Empty state',
 };
-function tables(g: Gallery, views: View[], source: string, compact = false) {
+function tables(g: Gallery, views: View[], source: string) {
   const paired = views.filter((v) => v.states.length === 2);
-  const added = views.filter((v) => v.states.length === 1);
+  const added = views.filter((v) => v.states.length === 1 && !v.same);
+  const same = views.filter((v) => v.same);
   return [
-    paired.length ? table(g, paired, source, compact, ['Before', 'After']) : '',
-    added.length ? table(g, added, source, compact, ['New feature']) : '',
+    paired.length ? table(g, paired, source, ['Before', 'After']) : '',
+    added.length ? table(g, added, source, ['New feature']) : '',
+    same.length ? table(g, same, source, ['Identical on both builds']) : '',
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
-function table(g: Gallery, views: View[], source: string, compact: boolean, columns: string[]) {
+function table(g: Gallery, views: View[], source: string, columns: string[]) {
   const rows = views.map(({ device, theme, states }) => {
     const images = states.map((state) => {
       const url = source + '/' + g.dir + '/' + screenshot(state, device, theme);
       const alt = [label(g), names[state], device, theme].join(' · ');
-      return compact && device === 'mobile'
-        ? '[<img src="' + url + '" alt="' + alt + '" width="200">](' + url + ')'
-        : '![' + alt + '](' + url + ')';
+      return '![' + alt + '](' + url + ')';
     });
     const state = states[states.length - 1];
     const caption = [
@@ -116,18 +125,24 @@ function selectGalleries(galleries: Gallery[], focus: string[]) {
       'Choose one or two distinct review folder names with --focus. Available folders: ' +
         galleries.map(slug).join(', '),
     );
-  // An explicit choice also limits the folded views. Shared dependencies can reach
-  // unrelated screens that should stay in the complete evidence only.
   const ordered = focus.length
     ? focus.map((id) => galleries.find((g) => slug(g) === id)!)
     : [...galleries].sort((a, b) => priority(b) - priority(a));
-  return ordered
-    .map((g) => ({
-      g,
-      views: visibleViews(g, focus.length > 0 || galleries.length === 1 || g.config.major),
-    }))
-    .filter((group) => group.views.length)
-    .slice(0, 2);
+  for (const keepSmall of [false, true]) {
+    const groups = ordered
+      .map((g) => ({
+        g,
+        views: visibleViews(
+          g,
+          keepSmall || !!focus.length || galleries.length === 1 || g.config.major,
+        ),
+      }))
+      .filter((group) => group.views.length);
+    if (groups.length) return groups.slice(0, 2);
+  }
+  // An invisible refactor still gets one honest picture instead of a duplicate pair.
+  const same: View = { device: 'desktop', theme: 'light', states: ['after'], same: true };
+  return [{ g: ordered[0], views: [same] }];
 }
 
 function reviewSmallChanges(galleries: Gallery[], warn: (message: string) => void) {
@@ -153,7 +168,7 @@ function feature(g: Gallery, views: View[], source: string, primary: boolean) {
   const shown = preview(views, primary);
   const remaining = views.filter((v) => !shown.includes(v));
   return {
-    main: '### ' + title + '\n\n' + tables(g, shown, source, true),
+    main: '### ' + title + '\n\n' + tables(g, shown, source),
     more: remaining.length ? details('More views · ' + title, tables(g, remaining, source)) : '',
   };
 }
@@ -172,10 +187,6 @@ export function compactGallery(
     0,
   );
   const routes = new Set(galleries.map(route));
-  const tree = source.replace(
-    /^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\//,
-    'https://github.com/$1/tree/',
-  );
   const panels = featured.map(({ g, views }, i) => feature(g, views, source, i === 0));
   const sections = [
     '## Visual review',
@@ -183,16 +194,10 @@ export function compactGallery(
       count(routes.size, 'route') +
       '** · ' +
       count(checked, 'screenshot') +
-      ' checked · [All captures](' +
-      tree +
-      '/docs/images)',
-    ...panels.map((panel) => panel.main),
+      ' checked locally',
+    ...panels.map((panel) => panel.main).filter(Boolean),
     ...panels.map((panel) => panel.more).filter(Boolean),
   ];
-  if (!featured.length)
-    sections.push(
-      'No preview to show. Check the original captures for identical or small differences.',
-    );
   const mockups = [
     ...new Set(galleries.flatMap(({ config }) => (config.mockup ? [config.mockup] : []))),
   ];

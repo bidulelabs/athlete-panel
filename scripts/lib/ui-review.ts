@@ -14,6 +14,7 @@ export const pairs = [
   ['before-empty', 'empty'],
 ] as const;
 export type State = (typeof pairs)[number][number];
+export const captureRoot = (head: string) => '.runtime/ui-review/' + head;
 export const comparisonsFile = 'ui-comparisons.json';
 
 const selector = z.string().trim().min(1);

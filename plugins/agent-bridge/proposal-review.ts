@@ -148,6 +148,12 @@ export async function evaluateProposal(
     'The reviewed proposal does not match this request.',
     409,
   );
+  assert(
+    (proposal.context as { kind?: string }).kind !== 'raceImport',
+    'selection_required',
+    'Review this race import and preview the selection first.',
+    409,
+  );
   const review: ProposalReview = {
     id: proposal.id,
     expiresAt: proposalExpiresAt(proposal.created_at),

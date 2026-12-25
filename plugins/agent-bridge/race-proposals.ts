@@ -1,4 +1,5 @@
 import {
+  grantScopeSchema,
   historicalScope,
   includesAgentDate,
   planningScope,
@@ -11,6 +12,7 @@ import {
   type RaceProposalsQuery,
   type RaceProposalTarget,
 } from '@athlete-panel/contracts';
+import { visibleImport, importDetails, currentImport } from './import-instructions';
 import { canonical } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
@@ -123,6 +125,20 @@ async function scopedTarget(
 export async function visibleRaceTargets(tx: Transaction, row: RaceRow, access: GrantScope) {
   const targets = raceTargets(row.changes, row.commands);
   if (!targets.length) return;
+  const command = importDetails(row.commands);
+  if (command) {
+    const created = row.status === 'applied' && !row.undone ? row.createdRaces : undefined;
+    if (
+      canonical(row.scope) !== canonical(access) ||
+      !(await visibleImport(tx, access, command, created))
+    )
+      return;
+    const decisions = row.status === 'applied' ? row.appliedTargets : targets;
+    if (!decisions?.length) return;
+    return decisions.map((t) =>
+      t.draftRef && created?.[t.draftRef] ? { ...t, raceId: created[t.draftRef] } : t,
+    );
+  }
   for (const { kind } of targets) {
     const scope = scopeFor(access, kind);
     if (!scope || canonical(row.scope) !== canonical(scope)) return;
@@ -133,6 +149,8 @@ export async function visibleRaceTargets(tx: Transaction, row: RaceRow, access: 
 // A collision on the same instructions can span two private grants with
 // different date windows. This check grants no read access to that other row.
 export async function coversCollision(tx: Transaction, row: RaceRow, access: GrantScope) {
+  const command = importDetails(row.commands);
+  if (command) return visibleImport(tx, access, command);
   return !!(await coveredTargets(tx, row, access, raceTargets(row.changes, row.commands)));
 }
 
@@ -176,6 +194,22 @@ async function project(
         } as const
       )[status],
     };
+  const command = importDetails(row.commands);
+  if (command) {
+    const current = await currentImport(
+      tx,
+      grantScopeSchema.parse(row.scope),
+      grantId,
+      command,
+      row.contextDigest,
+    );
+    return {
+      ...entry,
+      evidence: current ? 'current' : 'stale',
+      ownerPath: '/agent?proposal=' + row.id,
+      nextStep: current ? 'review' : 'refresh',
+    };
+  }
   // Reuse the owner's simulator without locking or returning comments, diffs,
   // source facts, provider downloads or messages from protected dependencies.
   const { review } = await evaluateProposal(tx, row, undefined, { grantId });
@@ -285,7 +319,10 @@ export async function matchingDecisions(tx: Transaction, access: GrantScope, gra
   );
   const decisions = [];
   for (const row of rows)
-    if (await visibleRaceTargets(tx, row, access))
+    if (
+      (!importDetails(row.commands) || sharesRaceStatus(access)) &&
+      (await visibleRaceTargets(tx, row, access))?.some((t) => t.kind === 'raceLink')
+    )
       decisions.push({
         id: row.id,
         status: row.undone ? 'undone' : row.status,

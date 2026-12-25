@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { eventSchema, type PastRaceDraft, type WorkspaceState } from '@athlete-panel/contracts';
+import {
+  eventSchema,
+  type ResultDesignation,
+  type PastRaceDraft,
+  type WorkspaceState,
+} from '@athlete-panel/contracts';
 import { applyCommands } from './engine';
 import { fail } from './engine/errors';
 
@@ -9,12 +14,25 @@ export function createPastRace(
   state: WorkspaceState,
   draft: PastRaceDraft,
   id = randomUUID() as string,
+  resultDesignation?: ResultDesignation,
 ) {
   const { date, title, raceType, multiStageTotal, ...pastRace } = draft;
   if (multiStageTotal) fail('INVALID_RACE', 'Choose one race before creating an entry.');
   const result = applyCommands(
     state,
-    [{ action: 'event.create', values: { id, kind: 'race', date, title, raceType } }],
+    [
+      {
+        action: 'event.create',
+        values: {
+          id,
+          ...(resultDesignation && { resultDesignation }),
+          kind: 'race',
+          date,
+          title,
+          raceType,
+        },
+      },
+    ],
     { actor: 'owner' },
   );
   const event = result.state.events.find((e) => e.id === id);

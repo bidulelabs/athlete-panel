@@ -1,3 +1,6 @@
+import { grantForToken, scopedRaceRead, markApplied, activeRouteApproval } from './race-access';
+export { grantForToken } from './race-access';
+import { importCapabilities } from './import-instructions';
 import {
   matchingDecisions,
   pendingHints,
@@ -7,13 +10,7 @@ import {
 import { checkRaceDuplicates } from './race-duplicates';
 import { checkPacingSource } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
-import {
-  checkDemoAgentStorage,
-  demoGrantFilter,
-  requireDemoOwnership,
-  sampleFlag,
-  visibleGrant,
-} from './demo';
+import { checkDemoAgentStorage, requireDemoOwnership, sampleFlag, visibleGrant } from './demo';
 import {
   acceptUploads,
   sharedFileContext,
@@ -57,7 +54,6 @@ import {
   grantScopeSchema,
   readableActivityDates,
   type GrantScope,
-  type EntityChange,
   scopeFromGrant,
   planningScope,
   agentGrantValuesSchema,
@@ -151,15 +147,6 @@ export async function revokeGrant(body: unknown, context?: OperationContext) {
   });
   return { ok: true };
 }
-export async function grantForToken(
-  token: string,
-  tx: Transaction | ReturnType<typeof connection> = connection(),
-) {
-  const [grant] =
-    await tx`select * from host.grants where token_hash=${digest(token)} and revoked=false and expires_at>clock_timestamp() ${demoGrantFilter(tx)}`;
-  assert(grant, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
-  return grant;
-}
 function matchCapabilities(access: GrantScope) {
   const grant = historicalScope(access)?.raceMatching;
   const available = !!grant && isRaceAnalysisEnabled();
@@ -221,28 +208,6 @@ export async function libraryForToken(token: string, body: unknown) {
 }
 export async function libraryDownloadForToken(token: string, body: unknown) {
   return readLibrary(token, (tx) => activeLibraryOriginal(tx, libraryRevisionSchema.parse(body)));
-}
-
-async function scopedRaceRead<T>(
-  token: string,
-  read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
-) {
-  // Check credentials and maintenance outside the data snapshot so a concurrent
-  // revocation takes effect before delivery. Never hold two pooled connections.
-  const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
-  const grant = await liveGrant();
-  assert(isRaceAnalysisEnabled(), 'forbidden', 'Race analysis is disabled.', 403);
-  const result = await readSnapshot((tx) =>
-    read(tx, grantScopeSchema.parse(grant.scope), grant.id),
-  );
-  const current = await liveGrant();
-  assert(
-    current.id === grant.id && canonical(current.scope) === canonical(grant.scope),
-    'invalid_grant',
-    'This agent grant expired or changed.',
-    401,
-  );
-  return result;
 }
 
 export function raceProposalsForToken(token: string, body: unknown) {
@@ -353,6 +318,7 @@ export async function contextForToken(token: string) {
       capabilities: {
         zwiftWorkouts: Boolean(await zwiftValidator(tx)),
         raceMatching: matchCapabilities(access),
+        ...(isRaceAnalysisEnabled() && { raceImport: importCapabilities(access) }),
         ...(isRaceAnalysisEnabled() && sharesRaceStatus(access) && { raceProposalStatus: true }),
         ...(historicalScope(access)?.raceHistory && isRaceAnalysisEnabled()
           ? { raceHistory: historicalScope(access)?.raceHistory }
@@ -982,45 +948,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       return output;
     });
   };
-  return withRecordedRoutes(apply, async () => {
-    // The full proposal and its scope were revalidated under the domain lock.
-    // Check the grant clock once more after releasing that lock, at dispatch.
-    const sql = connection();
-    const [active] = await sql`select 1 from host.proposals p join host.grants g on g.id=p.grant_id
-      where p.id=${input.id} and p.digest=${input.digest} and p.status='pending'
-        and ${unexpired(sql, true, true)} and not g.revoked and g.expires_at>clock_timestamp()`;
-    assert(
-      active,
-      'invalid_grant',
-      'Route import approval expired or was withdrawn. Request a new proposal.',
-      403,
-    );
-  });
-}
-
-async function markApplied(
-  tx: Transaction,
-  output: { id: string; proposalId: string; changes: EntityChange[]; deletedFileIds?: string[] },
-  requireLiveGrant: boolean,
-) {
-  // The grant is locked during evaluation, but its expiry can pass while applying.
-  // Check at the final write so a refusal rolls back the result and audit together.
-  const [applied] = await tx<
-    { authorized: boolean }[]
-  >`update host.proposals set status='applied',decided_at=statement_timestamp(),result=${tx.json(output as never)}
-  where id=${output.proposalId} and status='pending' and ${unexpired(tx, true)}
-  returning ${
-    requireLiveGrant
-      ? tx`exists(select 1 from host.grants g where g.id=host.proposals.grant_id and not g.revoked and g.expires_at > clock_timestamp())`
-      : tx`true`
-  } as authorized`;
-  assert(
-    applied,
-    'proposal_expired',
-    'This proposal expired after seven days. Request a replacement.',
-    409,
-  );
-  assert(applied.authorized, 'invalid_grant', 'Agent access expired. Request a new proposal.', 403);
+  return withRecordedRoutes(apply, () => activeRouteApproval(input));
 }
 
 async function rejectActive(tx: Transaction, ids: string[]) {
@@ -1063,7 +991,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const sql = connection();
   const rows =
-    await sql`select p.id,${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+    await sql`select p.id,case when p.context->>'kind'='raceImport' then coalesce(p.result->'receipt',p.context->'projection') end as "raceImport",${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
       p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}
       ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}`;
@@ -1084,7 +1012,8 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
     status: row.status,
     digest: row.digest,
     summary: row.summary,
-    changes: row.changes,
+    changes: row.raceImport ? [] : row.changes,
+    ...(row.raceImport && { raceImport: row.raceImport }),
     ...revisionFields({ title: row.title, replaces: row.replaces, predecessors: row.predecessors }),
     ...(row.supersededBy && { supersededBy: row.supersededBy }),
     decidedAt: row.decided_at?.toISOString(),

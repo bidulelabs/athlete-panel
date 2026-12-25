@@ -9,6 +9,8 @@ import {
   type GrantScope,
   type RaceResultCommand,
   type RaceReview,
+  type RaceResultSummary,
+  type WorkspaceState,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
@@ -17,7 +19,7 @@ import { attributedChanges, currentEvidence, resultDiscrepancies } from '../trai
 import { applyCommands } from '../training/public/server';
 import { readRaceIntervals, verifySplitEvidence } from './recording-coverage';
 import { readRaceHistory } from './race-history';
-import { freezePlan, writtenForEarlierCourse } from './race-review';
+import { freezePlan, writtenForEarlierCourse, reviewActivity } from './race-review';
 import { analysisInTransaction } from './service';
 
 // Rebuild a single, allowlisted review edit under the same lock as owner application.
@@ -29,6 +31,13 @@ export async function simulateRaceResult(
   command: RaceResultCommand,
   expected: string,
   prior: EntityChange[] = [],
+  coordinated?: {
+    state: WorkspaceState;
+    row: { date: string; result: RaceResultSummary };
+    reviewId: string;
+    frozenAt: string;
+    fuelingId: (index: number) => string;
+  },
 ) {
   const history = historicalScope(access);
   const grant = history?.raceHistory;
@@ -53,7 +62,9 @@ export async function simulateRaceResult(
     'Share published details and source evidence first.',
     403,
   );
-  const [row] = (await readRaceHistory(tx, { raceIds: [raceId] }, history, grantId)).rows;
+  const row =
+    coordinated?.row ??
+    (await readRaceHistory(tx, { raceIds: [raceId] }, history, grantId)).rows[0];
   assert(row, 'forbidden', 'Choose a past race in shared history.', 403);
   assert(
     row.result?.contextDigest === expected,
@@ -84,7 +95,7 @@ export async function simulateRaceResult(
         access,
       );
   }
-  const state = await loadWorkspace(tx, undefined, { records: 'linked' });
+  const state = coordinated?.state ?? (await loadWorkspace(tx, undefined, { records: 'linked' }));
   const saved = state.raceReviews.find((r) => r.eventId === raceId);
   const resultSource = source === 'owner' ? undefined : source;
   const changed = attributedChanges(saved, values, resultSource);
@@ -149,14 +160,26 @@ export async function simulateRaceResult(
       analysis.estimate,
       analysis.sections,
       state.profile?.nutrition?.products ?? [],
-      proposed?.planned ? new Date(proposed.planned.frozenAt) : new Date(),
+      coordinated
+        ? new Date(coordinated.frozenAt)
+        : proposed?.planned
+          ? new Date(proposed.planned.frozenAt)
+          : new Date(),
       courseId,
     );
     planned.fueling.forEach((f, i) => {
-      f.id = proposed?.planned?.fueling[i]?.id ?? f.id;
+      f.id = coordinated?.fuelingId(i) ?? proposed?.planned?.fueling[i]?.id ?? f.id;
     });
   }
   // No raw review command crosses the agent boundary. Training validates the full merged record.
+  // Freeze a new review against the simulated recording. Never replace the
+  // original watch snapshot of an existing review when refreshing a result.
+  const linked =
+    coordinated && history.categories.includes('activities')
+      ? state.raceLinks.find((l) => l.eventId === raceId)?.activityId
+      : null;
+  const activity =
+    linked && state.activities.find((a) => a.id === linked && a.localDate === row.date);
   const result = applyCommands(
     state,
     [
@@ -172,7 +195,8 @@ export async function simulateRaceResult(
             action: 'raceReview.create',
             resultSource,
             values: {
-              id: proposed?.id ?? randomUUID(),
+              id: coordinated?.reviewId ?? proposed?.id ?? randomUUID(),
+              ...(activity ? { activity: reviewActivity(activity) } : {}),
               eventId: raceId,
               raceDate: row.date,
               planned,

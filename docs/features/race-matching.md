@@ -60,6 +60,12 @@ The [agent instructions](../ai-agents.md#match-past-races) cover the standalone 
 
 Each Garmin candidate carries `garminGps` evidence, availability, a safe reason and a permitted action or null. A retry time is an absolute instant. `withheld` means the import was not shared. Only propose the exact requested action on an eligible row. Use `provider` for a local copy or positive hint and `tryGarmin` only for an explicitly requested attempt with unknown GPS. Never infer consent from the hint. Decisions include an owner review path. The owner can match recordings with Agent Bridge disabled.
 
+### Coordinated matching
+
+A [race import](agent-training.md#coordinated-race-import) can use several ordered 20-race windows. Read every member of each affected window from the same unmodified snapshot, including skipped races. A backdated insertion can change membership even when the chosen activity is unchanged. Refresh the selection before another preview. Recompute the same evidence for a prospective event after validating its draft. The owner must explicitly verify an ambiguous run, a different recording or course variant. Reuse an existing entry when the identity is already known.
+
+Only the owner can approve a selected track. A cached track needs no remote request. An unknown Garmin track requires the explicit try option. A missing or unavailable file can be omitted without dropping an otherwise valid link. A failed retrieval never silently reduces an approved set. Save all selected changes only after validating the full decision again. Original single-purpose commands keep their one-window limit and strict matching rules.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |

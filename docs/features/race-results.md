@@ -28,6 +28,12 @@ When only lessons change, the proposal shows the review it will create or update
 - Review shows prior values, corrections and clears grouped by revision. Owner entries record their entry date. Older rows with unknown provenance keep their original facts and gain a legacy group on first correction. Overview shows current references. The stored [evidence](../../plugins/training/result-evidence.ts) never includes a copy of the page, credentials or other runners. Use only a stable public link. Credential links, query parameters, fragments and local addresses are rejected. Unsafe earlier links remain hidden and are preserved through unrelated edits until deliberately cleared. Owner proposal details mark a hidden link separately from a missing one. A pending pre-upgrade proposal that supplies an unsafe link is blocked on review and Apply. Request a fresh proposal with a public link. The original signed proposal and private audit record stay intact.
 - [Agent Workspace](agent-training.md#race-result-proposals) requires a new published evidence grant for these details. Preflight uses the projected facts. The owner confirms the source, runner and field changes in a single proposal or rejects it for correction. An outside selection, result or recording change invalidates pending evidence. Approved corrections use the ordinary change history and conflict-checked undo.
 
+## Results in a season import
+
+For a [coordinated import](agent-training.md#coordinated-race-import), verify the original race, plan, course, review, link, activity and source first. Resolve each proposed event once. Simulate the confirmed recording before creating the first review and freezing its plan. A planned link change cannot invalidate its dependent result. Later outside edits require a fresh preview. An existing review retains its original snapshot.
+
+Compare each saved value and its evidence against the incoming value and provider. Confirm the runner and exact edition, including the variant. A published result for a new event requires explicit designation with that creation. Existing events require the owner’s selected results source. Choose **Keep saved**, **Use proposed** or **Clear saved value** for every conflict. Confirm the remaining facts separately before approval. Only changed fields acquire new evidence. Clearing a GPS choice does not discard an official result. Excluding the entire row discards its dependent result.
+
 ## Acceptance scenarios
 
 | Scenario | Expected behavior | Evidence |

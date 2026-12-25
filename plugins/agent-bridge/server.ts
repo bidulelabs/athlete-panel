@@ -1,3 +1,4 @@
+import { inspectImport, previewImport, applyImport } from './race-import';
 import { stagedDownload } from './proposal-files';
 import { coachingHistory, setDecisionVisibility } from './coaching-memory';
 import {
@@ -28,6 +29,9 @@ export default {
     'decision-visibility': setDecisionVisibility,
     grant: createGrant,
     details: proposalDetails,
+    'import-inspect': inspectImport,
+    'import-preview': previewImport,
+    'import-apply': applyImport,
     'inactive-grants': inactiveGrantsPage,
     'pending-proposals': pendingProposalsPage,
     'past-proposals': pastProposalsPage,

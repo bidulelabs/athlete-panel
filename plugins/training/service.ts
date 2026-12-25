@@ -230,15 +230,22 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
   const state = await loadWorkspace(tx, undefined, { records: 'linked', activityIds });
   for (const c of original)
     if (c.entity === 'event' && !c.before && (c.after as TrainingEvent | null)?.pastRace) {
-      const dependents = [
-        ...state.raceReviews,
-        ...state.raceLinks,
-        ...state.racePlans,
-        ...state.raceScenarios,
-        ...state.rehearsals,
-      ];
+      const independent =
+        (entity: 'raceReview' | 'raceLink') => (value: { id: string; eventId: string }) =>
+          value.eventId === c.id &&
+          !original.some(
+            (part) =>
+              !part.before &&
+              part.entity === entity &&
+              part.id === value.id &&
+              (part.after as { eventId: string })?.eventId === c.id,
+          );
       assert(
-        !dependents.some((value) => value.eventId === c.id),
+        !state.raceReviews.some(independent('raceReview')) &&
+          !state.raceLinks.some(independent('raceLink')) &&
+          ![...state.racePlans, ...state.raceScenarios, ...state.rehearsals].some(
+            (value) => value.eventId === c.id,
+          ),
         'undo_conflict',
         'A review, recording or race plan now depends on this entry. Resolve the later change in Overview before undoing.',
         409,

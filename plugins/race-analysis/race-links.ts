@@ -51,7 +51,7 @@ function requireMatching(access: GrantScope) {
   return history;
 }
 
-async function permittedRaceIds(tx: Transaction, history: HistoryScope) {
+export async function permittedRaceIds(tx: Transaction, history: HistoryScope) {
   const ids = history.raceMatching!.raceIds;
   if (ids !== 'all') return ids;
   const today = todayInTimeZone((await loadProfile(tx))?.timezone);
@@ -212,6 +212,20 @@ export async function simulateRaceLinks(
     raceIds = batch;
   }
   const { rows, state } = await matchCandidates(tx, { raceIds }, history);
+  return simulateSelectedLinks(tx, commands, { rows, state }, prior, samplesOnly, !!access);
+}
+
+// Only the coordinated owner review may resolve an ambiguous candidate. All
+// paths still recheck revisions, attachment compatibility and exclusive use.
+export async function simulateSelectedLinks(
+  tx: Transaction,
+  commands: readonly OwnerMatchCommand[],
+  { rows, state }: Awaited<ReturnType<typeof matchCandidates>>,
+  prior: EntityChange[],
+  samplesOnly: boolean,
+  agent: boolean,
+  ids?: { link: string; asset: string },
+) {
   const next = structuredClone(state);
   for (const c of commands) {
     const row = rows.find((row) => row.raceId === c.raceId)!;
@@ -227,7 +241,7 @@ export async function simulateRaceLinks(
     const candidate = checkedCandidate(c, row);
     if (c.route === 'enrich')
       assert(
-        !access &&
+        !agent &&
           row.canEnrich &&
           existing?.activityId === candidate?.id &&
           candidate?.provider === 'garmin',
@@ -235,19 +249,20 @@ export async function simulateRaceLinks(
         'Choose the current Garmin recording that needs measurements.',
         409,
       );
-    if (access) checkAgentSelection(c, row);
+    if (agent) checkAgentSelection(c, row);
     const proposed = prior.find(
       (v) => v.entity === 'raceLink' && (v.after as RaceLink)?.eventId === c.raceId,
     )?.after as RaceLink | undefined;
     const timeOnly = samplesOnly && c.route === 'manual';
     const route = timeOnly ? null : await resolveRoute(tx, c, candidate, existing, proposed);
+    if (route && ids && isRouteImport(c.route)) route.assetId = ids.asset;
     const sampleId = timeOnly
       ? randomUUID()
       : retainsAttachedFit(existing?.activityId, c.activityId, c.route)
         ? existing?.sampleId
         : undefined;
     const value: RaceLink = {
-      id: existing?.id ?? proposed?.id ?? randomUUID(),
+      id: existing?.id ?? proposed?.id ?? ids?.link ?? randomUUID(),
       revision: existing?.revision ?? 1,
       eventId: c.raceId,
       title: row.title,

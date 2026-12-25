@@ -1,17 +1,21 @@
 /**
  * Three synthetic cycling rides that carry power, so the Charts power curve has the minimum it
  * asks for and a spread of efforts inside the 2-20 minute fitting window. Disposable fixtures
- * only: it refuses a database whose name does not end `_test`. Run it on both the base and the
- * proposed build so every other figure on the page reads the same rides.
+ * only: it reuses the demo seeder's own target check, so it writes to an opted-in loopback
+ * `_test` database and nothing else, and confirms the connection it got is that database before
+ * it writes. Run it on both the base and the proposed build so every other figure on the page
+ * reads the same rides.
  */
 import { activitySchema } from '../packages/contracts/src';
 import { closeDatabase, transaction } from '../packages/host/src/db';
+import { demoDatabaseTarget, verifyConnectedDatabase } from './lib/demo-database';
 import { recordsRepository } from '../plugins/activity-records/repository';
 import { savePowerStream } from '../plugins/activity-records/power-repository';
 
-const url = new URL(process.env.DATABASE_URL ?? 'postgres://nowhere/none');
-if (!url.pathname.endsWith('_test'))
-  throw new Error('Point DATABASE_URL at a disposable database whose name ends in _test.');
+// The same gate the demo seeder uses: a loopback `_test` database that opted in through
+// ATHLETE_PANEL_DEMO, with ambiguous URLs and connection-switching options refused. These rides
+// are fixtures for looking at a chart, so they must never be able to land anywhere else.
+const { name: database } = demoDatabaseTarget('seed');
 
 /** Fixed ids and dates: the same three rides on either build, so only the curve differs. */
 const rides = [
@@ -98,6 +102,8 @@ for (const ride of rides) {
     },
   });
   await transaction(async (tx) => {
+    // The URL said which database this should be; ask the connection itself before writing.
+    await verifyConnectedDatabase(tx, database);
     await recordsRepository.saveMany('activity', [activity], tx);
     await savePowerStream(tx, {
       activityId: ride.id,

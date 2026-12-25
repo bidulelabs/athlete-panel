@@ -196,6 +196,8 @@ test('WD-01/04/05/07: the planned effort leads into grouped instructions and a r
   for (const units of ['metric', 'imperial'] as const) {
     data.profile!.units = units;
     await page.goto('/calendar?date=2030-01-10');
+    // Applying the fixture's Monday preference replaces the initial Sunday week and its cards.
+    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
     const card = page.getByRole('button', { name: 'Threshold intervals' });
     if (mobile) await card.tap();
     else await card.press('Enter');

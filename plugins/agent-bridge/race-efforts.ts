@@ -4,6 +4,7 @@ import {
   type Activity,
   type GrantScope,
   type RaceEffortCommand,
+  type ObjectiveCommand,
   type BenchmarkCommand,
   type RaceLinkCommand,
   type RaceResultCommand,
@@ -20,6 +21,7 @@ export function splitRaceEffortCommands<TrainingCommand extends { action: string
   commands: readonly (
     | TrainingCommand
     | RaceEffortCommand
+    | ObjectiveCommand
     | BenchmarkCommand
     | RaceLinkCommand
     | RaceResultCommand
@@ -34,6 +36,7 @@ export function splitRaceEffortCommands<TrainingCommand extends { action: string
       (c): c is RaceResultCommand | RaceFeedbackCommand =>
         c.action === 'raceResult.patch' || c.action === 'raceFeedback.patch',
     ),
+    objectives: commands.filter((c): c is ObjectiveCommand => c.action.startsWith('objective.')),
     benchmarks: commands.filter((c): c is BenchmarkCommand => c.action.startsWith('benchmark.')),
     links: commands.filter((c): c is RaceLinkCommand => c.action === 'raceLink.set'),
     trainingCommands: commands.filter(
@@ -42,12 +45,14 @@ export function splitRaceEffortCommands<TrainingCommand extends { action: string
       ): command is Exclude<
         TrainingCommand,
         | RaceEffortCommand
+        | ObjectiveCommand
         | BenchmarkCommand
         | RaceLinkCommand
         | RaceResultCommand
         | RaceFeedbackCommand
         | PastRaceCommand
       > =>
+        !command.action.startsWith('objective.') &&
         !command.action.startsWith('benchmark.') &&
         !isRaceEffortCommand(command) &&
         command.action !== 'raceLink.set' &&

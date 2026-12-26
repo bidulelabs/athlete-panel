@@ -64,6 +64,10 @@ async function sharedDecisions(tx: Transaction) {
   );
 }
 
+export async function sharedDecisionDigest(tx: Transaction) {
+  return digest(canonical(await sharedDecisions(tx)));
+}
+
 // Advice needs no planning snapshot or digest for submission.
 export function coachingHistoryForToken(token: string) {
   return scopedGrantRead(token, (tx, access) => {

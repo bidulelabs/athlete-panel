@@ -3,6 +3,7 @@ import { activityProviderLabel, type ActivityProvider } from '@athlete-panel/con
 /** Human-readable audit heading; subject selection belongs to the training read service. */
 export function auditTitle(summary: string, subject?: string, provider?: ActivityProvider) {
   if (summary.startsWith('Undo:')) return 'Reverted training changes';
+  if (summary.includes('objective.')) return 'Updated phase objective';
   if (summary.includes('benchmark.')) return 'Updated benchmark';
   if (summary === 'workout.reorder') return 'Reordered workouts';
   if (summary === 'profile.set') return 'Updated your profile';

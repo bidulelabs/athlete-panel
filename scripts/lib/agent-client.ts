@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
+  weeklyReviewQuerySchema,
   workoutFileLimit,
   workoutFileTypes,
   libraryRevisionSchema,
@@ -306,6 +307,10 @@ async function connect(
         console.log(
           'Use race-recording <race-id> to check timing, gaps and available series. Hidden sensors are unknown.',
         );
+      if (planningScope(status.grant)?.objectives)
+        console.log(
+          'Use objectives --file query.json for one shared phaseId. Check evidence and proposal permission separately.',
+        );
       if (historicalScope(status.grant)?.benchmarks)
         console.log(
           'Use benchmarks --file query.json with {} for definitions or benchmarkId for shared results. Read the selected source before proposing any changes.',
@@ -409,6 +414,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
+      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
@@ -425,6 +431,7 @@ function printHelp() {
       `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
       `${command} activity-comparison-options --file <query.json> [--out <file>] (shared recordings and revisions)`,
       `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources with bounds, or ordered benchmark attempts with the baseline first)`,
+      `${command} objectives --file <query.json> [--out <file>] (objectiveQuery with phaseId and optional candidate)`,
       `${command} benchmarks --file <query.json> [--out <file>] (benchmarkQuery, use {} for protocols and benchmarkId for history)`,
       `${command} strength-history --file <query.json> [--out <file>] (strengthHistoryQuery, limit 1–10, pass next as after, requires training history and performed sets)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,
@@ -543,6 +550,7 @@ export async function runAgentCli(args: string[]) {
       'connect',
       release ? 'disconnect' : 'configure',
       'context',
+      'weekly-review',
       'coaching-history',
       'file-library',
       'file-download',
@@ -552,6 +560,7 @@ export async function runAgentCli(args: string[]) {
       'race-import-check',
       'activity-comparison',
       'activity-comparison-options',
+      'objectives',
       'benchmarks',
       'strength-history',
       'race-history',
@@ -644,6 +653,13 @@ export async function runAgentCli(args: string[]) {
     await writeFile(file, data, { flag: 'wx', mode: 0o600 });
     return;
   }
+  if (
+    action === 'weekly-review' &&
+    (!values.file || Object.keys(values).some((key) => !['url', 'out', 'file'].includes(key)))
+  )
+    throw new Error(
+      'Use weekly-review --file <week.json> with week and optional planningWeek and objective.',
+    );
   if (action === 'history') {
     await runHistoryCli(
       positionals[1],
@@ -682,6 +698,7 @@ export async function runAgentCli(args: string[]) {
       : action.startsWith('race-import') ||
           action === 'past-races' ||
           action === 'race-proposals' ||
+          action === 'objectives' ||
           action === 'benchmarks' ||
           action === 'strength-history' ||
           action === 'race-history' ||
@@ -695,7 +712,11 @@ export async function runAgentCli(args: string[]) {
           : {}
         : action === 'propose'
           ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
-          : undefined;
+          : action === 'weekly-review'
+            ? weeklyReviewQuerySchema.parse(
+                JSON.parse(await readFile(resolve(values.file!), 'utf8')),
+              )
+            : undefined;
   const path = values.batch
     ? `race-matches?batch=${values.batch}`
     : values.check

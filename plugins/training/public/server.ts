@@ -1,3 +1,4 @@
+export { readObjectives, checkObjective } from '../objective-read';
 export {
   activeLibraryPage,
   activeLibraryOriginal,
@@ -41,3 +42,4 @@ export {
 export { readStrengthHistory } from '../strength-history';
 export { benchmarkState, readBenchmarks, benchmarkVisible } from '../benchmark-read';
 export { resolveBenchmarkAttempts } from '../benchmark-attempts';
+export * from '../weekly-review';

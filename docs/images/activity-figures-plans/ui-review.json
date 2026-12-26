@@ -1,0 +1,14 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/plans",
+    "ready": "section.volume-figure"
+  },
+  "after": {
+    "path": "/plans",
+    "ready": "section.volume-figure"
+  }
+}

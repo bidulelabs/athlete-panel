@@ -781,6 +781,15 @@
 .proposal-recordings > p {
   color: var(--muted);
 }
+.proposal-weekly {
+  padding-bottom: 4px;
+}
+.proposal-weekly-links {
+  display: flex;
+  gap: 20px;
+  font-size: 13px;
+}
+.proposal-weekly-links a,
 .proposal-recordings a {
   display: inline-flex;
   align-items: center;

@@ -1,3 +1,4 @@
+import { checkObjective } from './objective-read';
 import { readBenchmarks } from './benchmark-read';
 import { z } from 'zod';
 import { assertRaceUndoAvailable } from '../../instance/race-context';
@@ -113,7 +114,15 @@ export async function applyOwnerCommands(
       );
     }
   const workoutCopies = new Map<string, string>();
-  const result = applyCommands(initial, commands, { actor: 'owner', workoutCopies });
+  const first = commands[0];
+  const result =
+    commands.length === 1 &&
+    first &&
+    (first.action === 'objective.create' ||
+      first.action === 'objective.revise' ||
+      first.action === 'objective.retire')
+      ? await checkObjective(tx, initial, first)
+      : applyCommands(initial, commands, { actor: 'owner', workoutCopies });
   markFileChanges(initial, result.changes, commands, fileEdits);
   const id = result.changes.length
     ? await persistAndAudit(

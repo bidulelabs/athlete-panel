@@ -1,3 +1,4 @@
+import { handleObjective } from './engine/handlers/objective';
 import { handleBenchmark, guardTrackedWorkouts } from './engine/handlers/benchmark';
 import {
   storedAgentCommandSchema,
@@ -62,6 +63,13 @@ export function applyCommands(
   const context = createCommandContext(initial, state, options);
   for (const command of commands) {
     switch (command.action) {
+      case 'objective.create':
+      case 'objective.revise':
+      case 'objective.retire':
+        if (commands.length !== 1)
+          fail('FORBIDDEN', 'Change one objective separately from other edits.');
+        handleObjective(context, command);
+        break;
       case 'benchmark.define':
       case 'benchmark.revise':
       case 'benchmark.attach':

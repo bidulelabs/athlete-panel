@@ -53,7 +53,7 @@ export async function trainingHistoryAvailability(tx: Transaction, q: HistoryFil
 export async function readTrainingHistory(
   tx: Transaction,
   q: HistorySelection,
-  scope: HistoryScope,
+  scope: Pick<HistoryScope, 'categories' | 'includeNotes' | 'includeFollowUp'>,
 ) {
   const followUp = scope.categories.includes('training') && scope.includeFollowUp;
   const answers = !followUp

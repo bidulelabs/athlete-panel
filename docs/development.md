@@ -675,19 +675,20 @@ The offline iPhone project exercises the saved calendar in mobile WebKit. Playwr
 
 #### Browser shard benchmarks
 
-Full PR checks and pushes to main use `current` (four native Playwright shards per device). Release tags always use four native shards, including manual tag runs. The [Verify application workflow](../.github/workflows/verify.yml) selects both the matrix and planner in **Select browser shards**. Only branch dispatches honor the manual `browser_strategy` choice.
+Full PR checks and pushes to main use `balanced-8` (eight balanced Playwright shards per device), which halves the slowest browser job without dropping a single test. Release tags always use four native shards, including manual tag runs. The [Verify application workflow](../.github/workflows/verify.yml) selects both the matrix and planner in **Select browser shards**. Only branch dispatches honor the manual `browser_strategy` choice.
 
 | Choice | Desktop and mobile, each | Expected default report |
 | --- | --- | --- |
 | `current` | Four native shards | `current`, 1/4 through 4/4 |
 | `balanced` | Four balanced shards | `balanced`, 1/4 through 4/4 |
 | `balanced-5` | Five balanced shards | `balanced`, 1/5 through 5/5 |
+| `balanced-8` | Eight balanced shards | `balanced`, 1/8 through 8/8 |
 
 Each job has its own synthetic service, one worker and the usual failure traces. Shard one also runs the public demo on separate storage for each device. The two omitted-plugin jobs and offline iPhone run individually. All these special runs use native 1/1.
 
 Run `pnpm exec tsx scripts/browser-shards.ts check` without a server to compare real collected test IDs for all splits, the offline iPhone project and each special composition. To replay a job, use the [isolated browser setup](#isolated-browser-checks) and replace its final command with `pnpm exec tsx scripts/browser-shards.ts mobile default 2/4 balanced`. Substitute `desktop`, the desired shard (including `2/5` for five jobs) or `current` as needed. Use fresh storage for each run. Set `CI=true` to match the workflow's one visible retry.
 
-The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing or invalid [history](../scripts/browser-timings.json), including a missing device or empty timing map, disables balancing. A device with no matching files or an empty planned shard also falls back. Expect a warning and `current` in the report. The selected shard count stays fixed, so a five-way run falls back to native five. To restore native four for PRs and main, set `ORDINARY` in **Select browser shards** to `current` and check all eight default shards on the resulting PR.
+The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing or invalid [history](../scripts/browser-timings.json), including a missing device or empty timing map, disables balancing. A device with no matching files or an empty planned shard also falls back. Expect a warning and `current` in the report. The selected shard count stays fixed, so an eight-way run falls back to native eight: a stale history costs balance, never coverage. To change the split for PRs and main, set `ORDINARY` in **Select browser shards** to another choice in the table, then check every default shard on the resulting PR.
 
 To refresh, download the seven-day `browser-timings-*` artifacts for several successful, comparable runs. Check each run's commit, strategy and complete shard set. For each device and default file, sum passed attempt durations in milliseconds per run, excluding skipped tests and failed attempts. Store the rounded median of positive samples in `projects.<device>.files`. Set `demoMs` to the median duration of the entire public demo workflow step, including startup, and update `runs` with the source run IDs. Review the diff, rerun the ID check and benchmark before changing defaults.
 
@@ -806,7 +807,7 @@ If the base has advanced or the history cannot establish a matching full run, th
 
 ### Additional operational checks
 
-Build and unit success do not establish Docker deployment, HTTPS, off-host durability, Garmin account permissions or visual correctness.
+Build and unit success do not establish Docker deployment, HTTPS, off-host durability, Garmin account permissions or visual correctness. CI runs the packaging and installation rehearsals on `main`, on release tags and on a pull request labelled `verify-containers`; see the [container tier](#container-tier).
 
 After building the production image, exercise worker process reaping with:
 
@@ -1206,6 +1207,24 @@ Use the same selectors with `install` for a new custom instance. A registry-host
 
 No application SQL migration is introduced by this image workflow. Existing managed state is read in place and gains image metadata at the next successful upgrade. Older source-built installations can upgrade through `--source`/`--local-image`; switching deliberately to a stock registry image needs the acknowledgement above. Finish any pending operation with the controller that started it before changing controller versions. Older manual Compose and local installations are not automatically adopted: use their existing coordinated procedures below. A controller protocol change or PostgreSQL major upgrade requires a separately documented transition.
 
+### Container tier
+
+`container-build` and the five `container-rehearsal` jobs verify packaging, installation, upgrade
+and recovery. They form the longest chain in the workflow after the browser shards and they gate
+publication, not review, so **Decide whether container verification applies to this event** runs
+them on pushes to `main`, on release tags and on manual dispatches, and skips them on an ordinary
+pull request. A release therefore still passes every container gate: the tag run builds and
+rehearses the candidate before `publish-release`.
+
+Label a pull request `verify-containers` and push again to run the tier there. Do that whenever the
+change can affect the image or an installation: the `Dockerfile`, Compose files, the packaging and
+release scripts, `instance/` composition, a new SQL migration or anything the guided install reads.
+
+On a deferred run `container-installation` still reports, passes and writes a **Container tier
+deferred** summary, so the required check stays green without claiming the rehearsals ran. A
+packaging regression that reaches `main` fails that push's run and must be fixed before the next
+tag.
+
 ### Measuring container verification
 
 In **Verify application**, open the `container-installation` summary. It uses read-only Actions metadata for the current attempt to show queue and step seconds, elapsed time from first job creation to last completion, and summed active runner minutes for the build and five parallel rehearsals. If the summary is unavailable, inspect the individual jobs. Compare matching successful first attempts, report sample size, median and p90, and record retries separately. Measure end-to-end time through the last required check independently.
@@ -1224,7 +1243,7 @@ Add user-visible changes to **Unreleased** in the [changelog](changelog.md) as t
 
 If operators need to do anything specific to this version, add a `### Upgrade steps` subsection in that entry. Say who needs to act, what they should do and when. Link to the release and its tagged documentation; use absolute URLs so the links also work on the release page. The publisher copies the entry from the verified commit above the standard managed upgrade and fresh install instructions. A missing, empty or duplicate entry blocks publication before any image is pushed. Retrying an interrupted draft regenerates its notes; retrying an already published release leaves its notes untouched.
 
-The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile [browser shards](#browser-shard-benchmarks) have separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
+The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile [browser shards](#browser-shard-benchmarks) have separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. The [container tier](#container-tier) decides whether the build and rehearsals run at all. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
 
 After an authorized version tag such as `v0.1.0` is pushed, or manual dispatch selects that existing tag, all gates run before publication. The tag must match the package version and verified commit. Only the publication job receives package/release write access. It serializes the same release, loads the tested artifact without rebuilding, publishes version and `sha-FULL_COMMIT` tags to `ghcr.io/bidulelabs/athlete-panel`, pulls the resolved digest and verifies image/metadata identity. GitHub Release assets include `athlete-panel-deploy.tgz`, its SHA-256 checksum, `release-record.json` and sanitized `verification.json` with rehearsal timings. A retry preserves existing matching assets and refuses different contents; use a new version for changed contents. An interrupted draft can be completed. Published incomplete/conflicting releases require explicit investigation, not overwrite.
 

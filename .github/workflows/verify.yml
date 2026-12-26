@@ -11,7 +11,7 @@ on:
       browser_strategy:
         description: Browser scheduling benchmark (branches only)
         type: choice
-        options: [current, balanced, balanced-5]
+        options: [current, balanced, balanced-5, balanced-8]
         default: current
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.action == 'edited' && github.run_id || github.event.pull_request.number || github.run_id }}
@@ -35,11 +35,12 @@ jobs:
       metadata: ${{ steps.reuse.outputs.source != '' }}
       browser_shards: ${{ steps.browsers.outputs.shards }}
       browser_strategy: ${{ steps.browsers.outputs.strategy }}
+      containers: ${{ steps.containers.outputs.applies }}
     steps:
       - name: Select browser shards
         id: browsers
         env:
-          ORDINARY: current
+          ORDINARY: balanced-8
           REQUESTED: ${{ inputs.browser_strategy }}
         run: |
           case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
@@ -54,10 +55,25 @@ jobs:
               strategy=balanced
               shards='["1/5","2/5","3/5","4/5","5/5"]'
               ;;
+            balanced-8)
+              strategy=balanced
+              shards='["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]'
+              ;;
             *) echo "::error::Invalid browser strategy"; exit 1 ;;
           esac
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
           echo "strategy=$strategy" >> "$GITHUB_OUTPUT"
+      - name: Decide whether container verification applies to this event
+        id: containers
+        run: |
+          # Packaging and installation rehearsals gate releases, not reviews.
+          # Main and tags always run them. A pull request opts in by label.
+          applies=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+            ! jq -e 'any(.pull_request.labels[]?; .name == "verify-containers")' "$GITHUB_EVENT_PATH" > /dev/null; then
+            applies=false
+          fi
+          echo "applies=$applies" >> "$GITHUB_OUTPUT"
       - name: Identify metadata edits and effective screenshot enforcement
         if: github.event_name == 'pull_request'
         id: rules
@@ -399,7 +415,7 @@ jobs:
         run: pnpm exec tsx scripts/browser-shards.ts ${{ matrix.project }} default ${{ matrix.shard }} "$STRATEGY"
       - name: Verify public demo entry and workout logging
         id: demo
-        if: matrix.composition == 'default' && (matrix.shard == '1/4' || matrix.shard == '1/5')
+        if: matrix.composition == 'default' && (matrix.shard == '1/4' || matrix.shard == '1/5' || matrix.shard == '1/8')
         env:
           DATABASE_URL: postgres://athlete_panel_test:synthetic-test-only@127.0.0.1:55439/athlete_panel_demo_ui_test
           ATHLETE_PANEL_DEMO: 'true'
@@ -542,7 +558,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
   container-build:
     needs: route
-    if: *full
+    if: needs.route.outputs.metadata != 'true' && needs.route.outputs.containers == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -635,8 +651,17 @@ jobs:
       actions: read
     steps:
       - name: Fail when a job did not succeed
-        if: needs.route.result != 'success' || (needs.route.outputs.metadata != 'true' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')))
+        if: needs.route.result != 'success' || (needs.route.outputs.metadata != 'true' && needs.route.outputs.containers == 'true' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')))
         run: exit 1
+      - name: Report a deferred container tier
+        if: needs.route.outputs.containers != 'true' && needs.route.outputs.metadata != 'true'
+        run: |
+          {
+            echo '### Container tier deferred'
+            echo
+            echo 'Packaging, installation and recovery rehearsals run on `main` and on release tags.'
+            echo 'Add the `verify-containers` label and push again to run them on this pull request.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Report container critical path and runner time
         if: always()
         env:

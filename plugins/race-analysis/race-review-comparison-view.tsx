@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { describeLimiters } from '../training/public/shared';
 import {
   Button,
   ErrorMessage,
@@ -560,6 +561,10 @@ export function ReviewComparisonView({
             </a>
           </Fact>
         )}
+        {review.limiters && (
+          <Fact label="What limited you">{describeLimiters(review.limiters)}</Fact>
+        )}
+        {review.limiterNote && <Fact label="Private feedback note">{review.limiterNote}</Fact>}
         {review.perceivedEffort != null && (
           <Fact label="Perceived effort">{review.perceivedEffort}/10</Fact>
         )}

@@ -21,6 +21,15 @@ import { assert } from '../../packages/host/src/errors';
 import { effectiveDate } from '../training/public/shared';
 import { assertRaceScenarioChange, assertRaceScenarioDrafts } from './race-scenario-drafts';
 type Scope = PlanningScope;
+
+// Skipping also removes any previously saved report.
+export const editsWorkoutFeedback = (commands: readonly (Command | AgentCommand)[]) =>
+  commands.some(
+    (c) =>
+      c.action === 'workout.complete' &&
+      (c.values.feedback !== undefined || c.values.status === 'skipped'),
+  );
+
 export const hasExerciseInstructions = (
   exercises: WorkspaceState['workouts'][number]['exercises'],
 ) => exercises?.some((exercise) => Boolean(exercise.instructions)) ?? false;
@@ -119,6 +128,11 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
       if (completion?.feedback && (!scope.includeFollowUp || !performedInScope)) {
         const { feedback: _feedback, ...visible } = completion;
         completion = visible;
+      }
+      if (completion?.feedback && !scope.includeNotes) {
+        const { limiterNote: _private, ...feedback } = completion.feedback;
+        const { feedback: _original, ...visible } = completion;
+        completion = Object.keys(feedback).length ? { ...visible, feedback } : visible;
       }
       if (completion?.strengthLoads && !canLog) {
         const { strengthLoads: _loads, ...visible } = completion;
@@ -464,12 +478,25 @@ export function assertReadableSources(
       );
       if (command.action === 'workout.complete') {
         const feedback = command.values.feedback;
-        if (
-          feedback !== undefined ||
-          (state.workouts.find((w) => w.id === command.id)?.completion?.feedback &&
-            command.values.status === 'skipped')
-        ) {
-          assert(scope.allowFeedback, 'forbidden', 'Workout feedback is disabled.', 403);
+        const savedFeedback = state.workouts.find((w) => w.id === command.id)?.completion?.feedback;
+        if (feedback !== undefined || (savedFeedback && command.values.status === 'skipped')) {
+          assert(
+            scope.includeFollowUp && scope.allowFeedback,
+            'forbidden',
+            'Workout feedback is disabled.',
+            403,
+          );
+          assert(
+            scope.includeNotes ||
+              (feedback?.limiterNote === undefined &&
+                !(
+                  (feedback === null || command.values.status === 'skipped') &&
+                  savedFeedback?.limiterNote
+                )),
+            'forbidden',
+            'Changing a private explanation requires notes access.',
+            403,
+          );
           assert(
             !feedback?.injuryId ||
               context.injuries.some((i) => i.id === feedback.injuryId) ||

@@ -133,6 +133,7 @@ export function assistantAccess({
           : undefined,
         to: history.to,
         raceIds: 'all',
+        raceFeedback: { read: true, propose: true },
         raceResults: { read: true, structured: true, published: true, propose: true },
         raceLessons: { propose: true },
         raceAnalysis: { read: true, intervals: true, splits: true },
@@ -195,6 +196,7 @@ export function assistantAccess({
     ...(r.raceProposalStatus &&
       ((history &&
         (raceMatching?.propose ||
+          raceHistory?.raceFeedback?.propose ||
           raceHistory?.raceResults?.propose ||
           raceHistory?.managePastRaces)) ||
         (profile !== 'Analyse' && races?.raceIds?.length)) && {
@@ -312,6 +314,8 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.read &&
         raceHistory.managePastRaces?.from === expectedRange?.from &&
         raceHistory.managePastRaces?.to === expectedRange?.to &&
+        raceHistory.raceFeedback?.read &&
+        raceHistory.raceFeedback.propose &&
         raceHistory.raceResults?.read &&
         raceHistory.raceResults.structured &&
         raceHistory.raceResults.published &&

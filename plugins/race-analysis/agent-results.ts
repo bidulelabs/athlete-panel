@@ -8,6 +8,7 @@ import {
   type EntityChange,
   type GrantScope,
   type RaceResultCommand,
+  type RaceFeedbackCommand,
   type RaceReview,
   type RaceResultSummary,
   type WorkspaceState,
@@ -144,33 +145,7 @@ export async function simulateRaceResult(
       ],
     }),
   };
-  let planned: RaceReview['planned'] = null;
-  const plan = state.racePlans.find((p) => p.eventId === raceId);
-  if (!saved && plan) {
-    const analysis = await analysisInTransaction(raceId, tx);
-    const courseId = analysis.course?.id ?? null;
-    assert(
-      !writtenForEarlierCourse(plan, courseId),
-      'stale_context',
-      'Check the saved plan against the course in Preparation first.',
-      409,
-    );
-    planned = freezePlan(
-      plan,
-      analysis.estimate,
-      analysis.sections,
-      state.profile?.nutrition?.products ?? [],
-      coordinated
-        ? new Date(coordinated.frozenAt)
-        : proposed?.planned
-          ? new Date(proposed.planned.frozenAt)
-          : new Date(),
-      courseId,
-    );
-    planned.fueling.forEach((f, i) => {
-      f.id = coordinated?.fuelingId(i) ?? proposed?.planned?.fueling[i]?.id ?? f.id;
-    });
-  }
+  const planned = saved ? null : await planForNewReview(tx, state, raceId, proposed, coordinated);
   // No raw review command crosses the agent boundary. Training validates the full merged record.
   // Freeze a new review against the simulated recording. Never replace the
   // original watch snapshot of an existing review when refreshing a result.
@@ -239,6 +214,129 @@ export async function simulateRaceResult(
         incoming.officialSeconds != null && {
           watchDifferenceSeconds: watchSeconds - incoming.officialSeconds,
         }),
+    },
+  };
+}
+
+async function planForNewReview(
+  tx: Transaction,
+  state: WorkspaceState,
+  raceId: string,
+  proposed?: RaceReview,
+  coordinated?: { frozenAt: string; fuelingId: (index: number) => string },
+) {
+  let planned: RaceReview['planned'] = null;
+  const plan = state.racePlans.find((p) => p.eventId === raceId);
+  if (plan) {
+    const analysis = await analysisInTransaction(raceId, tx);
+    const courseId = analysis.course?.id ?? null;
+    assert(
+      !writtenForEarlierCourse(plan, courseId),
+      'stale_context',
+      'Check the saved plan against the course in Preparation first.',
+      409,
+    );
+    planned = freezePlan(
+      plan,
+      analysis.estimate,
+      analysis.sections,
+      state.profile?.nutrition?.products ?? [],
+      coordinated
+        ? new Date(coordinated.frozenAt)
+        : proposed?.planned
+          ? new Date(proposed.planned.frozenAt)
+          : new Date(),
+      courseId,
+    );
+    planned.fueling.forEach((f, i) => {
+      f.id = coordinated?.fuelingId(i) ?? proposed?.planned?.fueling[i]?.id ?? f.id;
+    });
+  }
+  return planned;
+}
+
+// A separate allowlist keeps official facts, lessons and provider evidence out of feedback drafts.
+export async function simulateRaceFeedback(
+  tx: Transaction,
+  grantId: string,
+  access: GrantScope,
+  command: RaceFeedbackCommand,
+  expected: string,
+  prior: EntityChange[] = [],
+) {
+  const history = historicalScope(access);
+  const { raceId, values } = command;
+  assert(
+    history?.raceHistory?.raceFeedback?.propose && history.raceHistory.raceFeedback.read,
+    'forbidden',
+    'Approve feedback proposals for this race first.',
+    403,
+  );
+  assert(
+    history.includeNotes || values.limiterNote === undefined,
+    'forbidden',
+    'Changing private feedback requires historical notes access.',
+    403,
+  );
+  const row = (await readRaceHistory(tx, { raceIds: [raceId] }, history, grantId)).rows[0];
+  assert(row?.feedback, 'forbidden', 'Choose a race within shared feedback history.', 403);
+  const baseline = row.feedback;
+  assert(
+    baseline.contextDigest === expected,
+    'stale_context',
+    'Refresh race-history and check the reported feedback again.',
+    409,
+  );
+  const fields = (Object.keys(values) as (keyof typeof values)[]).flatMap((key) => {
+    const before = baseline[key] ?? null,
+      after = values[key] ?? null;
+    return JSON.stringify(before) === JSON.stringify(after) ? [] : [{ key, before, after }];
+  });
+  assert(fields.length, 'unchanged_feedback', 'Propose a changed answer.', 409);
+  const patch = Object.fromEntries(fields.map(({ key, after }) => [key, after]));
+  const state = await loadWorkspace(tx, undefined, { records: 'linked' });
+  const saved = state.raceReviews.find((r) => r.eventId === raceId);
+  const proposed = prior.find((c) => c.entity === 'raceReview')?.after as RaceReview | undefined;
+  const result = applyCommands(
+    state,
+    [
+      saved
+        ? {
+            action: 'raceReview.update',
+            id: saved.id,
+            expectedRevision: saved.revision,
+            values: patch,
+          }
+        : {
+            action: 'raceReview.create',
+            values: {
+              id: proposed?.id ?? randomUUID(),
+              eventId: raceId,
+              raceDate: row.date,
+              planned: await planForNewReview(tx, state, raceId, proposed),
+              ...patch,
+            },
+          },
+    ],
+    { actor: 'owner' },
+  );
+  assert(
+    result.changes.length === 1 && result.changes[0]?.entity === 'raceReview',
+    'unchanged_feedback',
+    'Propose a changed answer.',
+    409,
+  );
+  return {
+    ...result,
+    watchSeconds: null,
+    feedbackPreview: {
+      raceId,
+      date: row.date,
+      source: baseline.source,
+      revision: baseline.revision,
+      fields,
+      linkedWorkout: baseline.linkedWorkout,
+      requiresOwnerConfirmation: true,
     },
   };
 }

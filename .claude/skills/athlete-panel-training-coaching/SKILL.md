@@ -36,6 +36,8 @@ Do not infer rest from missing activity records, readiness from absent health me
 
 Reconcile current statements with dated restrictions and what was actually performed. An open injury alone cannot justify continuing a return-to-training plan. Completed sessions alone cannot show recovery. Respect current clinician instructions. Ask about remaining limits only when the answer changes the training.
 
+Use the planning guide's [reported limitations](../athlete-panel-training-planning/SKILL.md#reported-limitations) when an athlete describes a difficult session. Cite the dated sources and revisions, count repeated reports with missing responses, and ask about conflicting reports before changing the next workout. Keep the athlete's explanation distinct from measurements. A missing answer leaves the cause open.
+
 ## Clarify only material gaps
 
 A question is useful when different plausible answers would change the goal, training dose, schedule, feasibility or relevant constraints. Ask only for information that is missing, ambiguous or materially conflicting. Do not repeat information already supplied or require a standard questionnaire for every request.

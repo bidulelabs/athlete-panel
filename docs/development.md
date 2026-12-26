@@ -384,6 +384,10 @@ Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 
 
 Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
 
+#### Reported feedback upgrade
+
+Upgrade Contracts 2.75, Training 2.53, Race analysis 1.47, Agent Bridge 2.56 and the standalone agent bundle together using the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh installed versions before restarting the web and worker processes. [Reported limitations](features/reported-feedback.md) use optional JSON fields with no SQL migration or backfill. Previous grants stay unchanged. Approve a new connection to share race feedback. Once new records or proposals exist, rollback requires the matching pre-upgrade backup and build.
+
 #### Race results upgrade
 
 Upgrade Training 2.44, Race analysis 1.35, Charts 2.8 and Agent Bridge 2.43 with contracts 2.61. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no SQL migration or backfill. Existing permissions stay unchanged. Reconnect for [result drafts](ai-agents.md#draft-a-race-result). After saving new fields, grants or proposals, rollback needs the matching backup and release.

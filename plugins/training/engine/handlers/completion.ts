@@ -94,10 +94,15 @@ export function handleCompletion(
     case 'workout.complete': {
       const workout = get(state.workouts, command.id, command.expectedRevision);
       if (isRest(workout)) fail('INVALID_COMPLETION', 'Rest days cannot have recorded completion.');
-      const feedback =
+      const feedbackInput =
         command.values.feedback === undefined
           ? workout.completion?.feedback
-          : command.values.feedback;
+          : context.options.actor === 'agent' && command.values.feedback
+            ? { ...workout.completion?.feedback, ...command.values.feedback }
+            : command.values.feedback;
+      const feedback = feedbackInput ? { ...feedbackInput } : undefined;
+      if (feedback && !feedback.limiters) delete feedback.limiters;
+      if (feedback && !feedback.limiterNote) delete feedback.limiterNote;
       if (
         feedback?.injuryId &&
         feedback.injuryId !== workout.completion?.feedback?.injuryId &&
@@ -116,7 +121,10 @@ export function handleCompletion(
         reason: workout.completion?.reason ?? '',
         ...(workout.completion?.notes !== undefined ? { notes: workout.completion.notes } : {}),
         ...command.values,
-        feedback: command.values.status === 'skipped' ? undefined : (feedback ?? undefined),
+        feedback:
+          command.values.status !== 'skipped' && feedback && Object.values(feedback).some(Boolean)
+            ? feedback
+            : undefined,
       });
       if (workout.completion?.activityId) {
         const activity = state.activities.find(

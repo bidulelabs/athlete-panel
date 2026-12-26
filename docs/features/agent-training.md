@@ -596,6 +596,10 @@ The read-only `POST /api/agent/past-races` checks up to 25 typed `pastRaceQuery`
 
 Only a new row with fresh evidence can be proposed, using one `pastRace.create` with the exact input as values, contextDigest, summary and UUID idempotency key. Preflight describes the before and after. Submission returns a pending ID, draftRef and ownerPath. The owner checks the evidence and confirms before Apply, rejects to skip, or rejects and reviews a correction as a separate owner edit. Review and Apply recheck scopes, evidence, versions, duplicate matches and the stored diff. Stale evidence requires refresh. Replayed writes are idempotent. A rejected or expired proposal creates nothing. Read again after approval for the authorized committed ID. Links, tracks and results require separate approvals. Undo checks later dependencies. [Public API and undo](../../tests/integration/past-races.test.ts) and [standalone and browser tests](../../tests/e2e/past-races.spec.ts) exercise both granted and denied paths.
 
+### Race feedback proposals
+
+[Reported limitations](reported-feedback.md#contracts-and-constraints) use separate race history read and proposal permissions. A feedback-only reader can use the existing race history command. A proposal patches just one race review and requires the owner's confirmation of the reported answers. A result or recording permission alone grants neither the answers nor their counts.
+
 ### Race result proposals
 
 `raceResults.published` requires structured access. It permits reading current [published facts and evidence](race-results.md#published-results), including the approved source and public runner reference. History and Overview omit this data for earlier and narrower grants. A URL is a reference only. The server never fetches it. Hidden evidence cannot be replaced with a manual proposal. `result.contextDigest` covers the scoped row, event and saved review revisions, selection and shared recording. A source change after preflight or submission requires a new read and decision.

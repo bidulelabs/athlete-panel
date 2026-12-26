@@ -15,6 +15,8 @@ import { loadProfile } from '../../instance/services';
 
 import { raceHistoryFacts } from '../training/public/server';
 import {
+  countLimitations,
+  linkedWorkoutReport,
   formatDateInTimeZone,
   todayInTimeZone,
   reviewedRaceSeconds,
@@ -42,6 +44,7 @@ export function projectRaces(
   facts: Facts,
   activities: Activity[],
   access: Access,
+  feedbackAccess?: { notes: boolean; workout: boolean },
 ): RaceHistoryRow[] {
   const links = new Map(facts.links.map((l) => [l.eventId, l]));
   const reviews = new Map(facts.reviews.map((r) => [r.eventId, r]));
@@ -132,6 +135,29 @@ export function projectRaces(
       type: event.raceType ?? 'trail',
       status,
       reviewed: !!review,
+      ...(access.feedback &&
+        (!candidate || review) && {
+          feedback: {
+            source: 'raceReview' as const,
+            id: review?.id ?? null,
+            date,
+            revision: review?.revision ?? null,
+            perceivedEffort: review?.perceivedEffort ?? null,
+            satisfaction: review?.satisfaction ?? null,
+            limiters: review?.limiters ?? null,
+            ...(feedbackAccess?.notes && { limiterNote: review?.limiterNote ?? null }),
+            ...(feedbackAccess?.workout &&
+              status !== 'dns' &&
+              source && {
+                linkedWorkout: linkedWorkoutReport(
+                  facts.workouts,
+                  date,
+                  link,
+                  review?.activity?.id,
+                ),
+              }),
+          },
+        }),
       ...(access.raceResults && candidate && !review && { dateConflict: true as const }),
       hasActivity: permitted ? !!source : null,
       hasRoute: permitted ? !!link?.route : null,
@@ -321,6 +347,15 @@ function totals(rows: RaceHistoryRow[], access: Access) {
       : [],
   );
   return {
+    ...(access.feedback && {
+      limitations: countLimitations(
+        rows.flatMap((r) =>
+          r.feedback && r.status !== 'dns'
+            ? [r.feedback.limiters ?? r.feedback.linkedWorkout?.limiters]
+            : [],
+        ),
+      ),
+    }),
     coverage: {
       results: { count: rows.length - count('unknown'), eligible: rows.length },
       ...(access.activities && {
@@ -445,6 +480,7 @@ export async function readRaceHistory(
   const activities = !q.hideActivities && (!history || history.categories.includes('activities'));
   const access: Access = {
     raceHistory: true,
+    ...(grant?.raceFeedback?.read && { feedback: true as const }),
     ...(!q.hideResults &&
       !q.hideStructured &&
       (!history || grant?.raceResults?.structured) && { structured: true }),
@@ -456,13 +492,15 @@ export async function readRaceHistory(
     activities,
     manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
   };
+  const workout = !!(access.manual && access.feedback && history?.includeFollowUp);
   const facts = await raceHistoryFacts(
     tx,
     from,
     to,
     ids,
     access.manual,
-    !!grant?.raceResults?.propose,
+    !!(grant?.raceResults?.propose || grant?.raceFeedback?.propose),
+    workout,
   );
   const linked = new Map(facts.links.map((l) => [l.eventId, l]));
   const recorded = activities
@@ -488,7 +526,11 @@ export async function readRaceHistory(
     hideActivities: !activities || undefined,
     hideManual: !access.manual || undefined,
   };
-  const result = raceHistoryPage(projectRaces(facts, recorded, access), query, access);
+  const result = raceHistoryPage(
+    projectRaces(facts, recorded, access, { notes: !!history?.includeNotes, workout }),
+    query,
+    access,
+  );
   if (grant) {
     const matching = history?.raceMatching;
     result.proposals = {
@@ -502,10 +544,11 @@ export async function readRaceHistory(
               )
               .map((r) => r.id)
           : [],
+      ...(grant.raceFeedback?.propose && { feedback: true as const }),
       results: !!(access.structured && grant.raceResults?.propose),
       ...(access.structured && grant.raceLessons?.propose && { lessons: true }),
     };
-    if (result.proposals.results && grantId) {
+    if ((result.proposals.results || result.proposals.feedback) && grantId) {
       // Only a scoped race and its recording can supply the baseline for this proposal.
       const courseRevisions = new Map(
         (
@@ -515,7 +558,22 @@ export async function readRaceHistory(
       );
       for (const row of result.rows) {
         const review = facts.reviews.find((r) => r.eventId === row.id);
-        if (!row.result || (review && review.raceDate !== row.date)) continue;
+        if (review && review.raceDate !== row.date) continue;
+        if (result.proposals.feedback && row.feedback) {
+          row.feedback.contextDigest = digest(
+            canonical({
+              grantId,
+              history,
+              race: row.id,
+              event: facts.events.find((e) => e.id === row.id)?.revision,
+              feedback: row.feedback,
+              link: linked.get(row.id)?.revision,
+              course: !review ? (courseRevisions.get(row.id) ?? 0) : undefined,
+              plan: !review ? facts.planRevisions?.get(row.id) : undefined,
+            }),
+          );
+        }
+        if (!result.proposals.results || !row.result) continue;
         row.result.contextDigest = digest(
           canonical({
             grantId,

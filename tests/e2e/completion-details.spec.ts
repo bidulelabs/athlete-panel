@@ -255,6 +255,7 @@ for (const theme of ['light', 'dark'])
       await page.goto(workout.address);
       const { log, dialog, save, sheet, edit } = loggingControls(page);
       await log.click();
+      await expect(dialog.getByRole('group', { name: 'What limited you?' })).toHaveCount(0);
       await dialog.getByRole('button', { name: 'As expected', exact: true }).click();
       await dialog.getByRole('button', { name: 'Mild', exact: true }).click();
       await dialog.getByLabel('Affected area').selectOption(id);
@@ -267,6 +268,16 @@ for (const theme of ['light', 'dark'])
       });
       await edit.click();
       await dialog.getByRole('button', { name: 'Hard', exact: true }).click();
+      const factors = dialog.getByRole('group', { name: 'What limited you?' });
+      const choice = (name: string) => factors.getByRole('button', { name, exact: true });
+      await choice('Unknown').press('Enter');
+      await choice('None').press('Space');
+      await expect(choice('Unknown')).toHaveAttribute('aria-pressed', 'false');
+      await choice('Legs').press('Enter');
+      await choice('Heat').press('Space');
+      await expect(choice('None')).toHaveAttribute('aria-pressed', 'false');
+      await factors.getByText('Add a private note').click();
+      await factors.getByLabel('Private feedback note').fill('Second interval');
       const current = await workout.read();
       await ownerCommand(page, baseURL!, {
         action: 'workout.complete',
@@ -285,11 +296,15 @@ for (const theme of ['light', 'dark'])
       await expect(compare).toContainText(
         'Your draft · Feeling · hard / Discomfort · mild / ' + bodyPart,
       );
+      await expect(compare).toContainText('Legs, Heat');
+      await expect(compare).toContainText('Second interval');
       await compare.getByLabel('Keep for Feedback').selectOption('draft');
       await compare.getByRole('button', { name: 'Save reviewed changes' }).click();
       await expect(compare).toBeHidden();
       expect((await workout.read()).completion?.feedback).toMatchObject({
         feeling: 'hard',
+        limiters: ['legs', 'heat'],
+        limiterNote: 'Second interval',
         injuryId: id,
       });
     } finally {

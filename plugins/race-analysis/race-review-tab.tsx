@@ -22,6 +22,7 @@ import {
   coveragePageSchema,
   workspaceEnvelopeSchema,
   type Activity,
+  type Workout,
   type CommandInput,
   type RaceAnalysis,
   type RaceReview,
@@ -49,6 +50,7 @@ function useRaceDayRead(raceDate: string, matchedId: string | null) {
   const sequence = useRef(0);
   const [state, setState] = useState<{
     activities: Activity[];
+    workouts: Workout[];
     pendingProposals: number;
     importFailed: boolean;
     importCheckFailed: boolean;
@@ -72,6 +74,7 @@ function useRaceDayRead(raceDate: string, matchedId: string | null) {
         : { importFailed: false, importCheckFailed: false };
       if (sequence.current !== request) return;
       setState({
+        workouts: envelope.state.workouts,
         activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),
         pendingProposals: envelope.proposals.filter((proposal) => proposal.status === 'pending')
           .length,
@@ -82,6 +85,7 @@ function useRaceDayRead(raceDate: string, matchedId: string | null) {
       if (sequence.current !== request) return;
       setState({
         activities: [],
+        workouts: [],
         pendingProposals: 0,
         importFailed: false,
         importCheckFailed: false,
@@ -366,6 +370,11 @@ export function RaceReviewTab({
         }
       }
       activities={activities.state?.activities ?? []}
+      raceTitle={race.title}
+      workouts={activities.state?.workouts ?? []}
+      link={link}
+      raceType={event?.raceType}
+      raceDate={event?.date}
       units={data.profile?.units ?? 'metric'}
       refresh={refresh}
       linkingActivity={editing === 'activity'}

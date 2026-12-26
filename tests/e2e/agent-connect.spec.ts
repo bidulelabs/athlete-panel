@@ -615,6 +615,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     });
     const analysis = raceHistory.getByRole('checkbox', { name: /Read recording coverage/ });
     const sensors = raceHistory.getByRole('checkbox', { name: /Include heart rate and cadence/ });
+    const readFeedback = raceHistory.getByRole('checkbox', { name: /Read race feedback/ });
+    const writeFeedback = raceHistory.getByRole('checkbox', { name: /Propose race feedback/ });
     const metrics = raceHistory.getByRole('checkbox', { name: /Read result metrics/ });
     const published = raceHistory.getByRole('checkbox', {
       name: /Share published classifications/,
@@ -626,6 +628,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const resultPermissions = 'Result proposals allowed. Lesson suggestions allowed.';
     for (const control of [
       readHistory,
+      readFeedback,
+      writeFeedback,
       metrics,
       structured,
       published,
@@ -647,6 +651,12 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       animations: 'disabled',
       scale: 'css',
     });
+    await expect(summary).toContainText('Race feedback proposals allowed.');
+    await writeFeedback.uncheck();
+    await expect(summary).toContainText('Read-only feedback.');
+    await readFeedback.uncheck();
+    await expect(writeFeedback).toHaveCount(0);
+    await expect(summary).toContainText('Race feedback excluded.');
     await published.uncheck();
     await expect(summary).toContainText('Published evidence excluded');
     await expect(drafts).toBeChecked();
@@ -686,6 +696,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Race history ·');
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
     await expect(status).toBeChecked();
+    await expect(writeFeedback).toBeChecked();
     await expect(analysis).toBeChecked();
     await expect(intervals).toBeChecked();
     await expect(intervalSensors).toBeChecked();
@@ -713,6 +724,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(readHistory).not.toBeChecked();
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
     await expect(status).toBeChecked();
+    await expect(writeFeedback).toBeChecked();
     await expect(lessons).toBeChecked();
     await expect(splits).toBeChecked();
     await expect(splitSensors).toBeChecked();
@@ -783,6 +795,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.locator('.permission-receipt')).toContainText(
       'Past race matching for all past races in shared history',
     );
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'Race feedback proposals allowed.',
+    );
     await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
     await expect(page.locator('.permission-receipt')).toContainText(statusText);
     await page.locator('.permission-receipt-scope').screenshot({
@@ -814,6 +829,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       }),
       raceIds: 'all',
       read: true,
+      raceFeedback: { read: true, propose: true },
       raceResults: { read: true, structured: true, published: true, propose: true },
       raceLessons: { propose: true },
       raceAnalysis: { read: true, intervals: true, splits: true },

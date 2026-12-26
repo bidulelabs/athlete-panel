@@ -311,6 +311,8 @@ The workout inspector names the plan of a plan session ("Part of <plan title>"),
 
 ## Athlete reports
 
+[Reported limitations](reported-feedback.md) extends the same completion editor with skippable factors and a private explanation.
+
 [Adaptive coaching](adaptive-coaching.md) specifies injury progress, optional feedback on manual and linked workouts, and the relationship between deletion and undo.
 
 ## Equipment prescriptions

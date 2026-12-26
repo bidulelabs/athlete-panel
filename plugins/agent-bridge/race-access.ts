@@ -39,7 +39,9 @@ export async function scopedRaceRead<T>(
   );
   const current = await liveGrant();
   assert(
-    current.id === grant.id && canonical(current.scope) === canonical(grant.scope),
+    isRaceAnalysisEnabled() &&
+      current.id === grant.id &&
+      canonical(current.scope) === canonical(grant.scope),
     'invalid_grant',
     'This agent grant expired or changed.',
     401,

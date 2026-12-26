@@ -176,9 +176,11 @@ export function PermissionReceipt({
                   ? 'Past race proposals'
                   : !planning && history?.raceHistory?.raceResults?.propose
                     ? 'Race results' + (history.raceMatching?.propose ? ' and recordings' : '')
-                    : !planning && history?.raceMatching?.propose
-                      ? 'Race recording links only'
-                      : periodLabel(planning)}
+                    : !planning && history?.raceHistory?.raceFeedback?.propose
+                      ? 'Race feedback'
+                      : !planning && history?.raceMatching?.propose
+                        ? 'Race recording links only'
+                        : periodLabel(planning)}
                 {history?.raceMatching && (
                   <span className="permission-receipt-caption">
                     {describeRaceMatching(history.raceMatching, eventTitlesById(data.events))}
@@ -240,6 +242,7 @@ export function PermissionReceipt({
           <ShieldCheck size={16} aria-hidden="true" />
           {planning ||
           history?.raceHistory?.managePastRaces ||
+          history?.raceHistory?.raceFeedback?.propose ||
           history?.raceHistory?.raceResults?.propose ||
           history?.raceMatching?.propose
             ? 'Review proposals in Agent workspace. Only you can apply them.'

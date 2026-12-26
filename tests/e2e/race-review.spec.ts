@@ -1402,8 +1402,11 @@ for (const theme of ['light', 'dark']) {
         path: '.runtime/browser/result-' + info.project.name + '-' + theme + '.png',
         scale: 'css',
       });
-      await dialog.getByText('Results link, effort and lessons').click();
+      await dialog.getByText('Results link and lessons').click();
       await dialog.getByLabel('Satisfaction').fill('0');
+      const factors = dialog.getByRole('group', { name: 'What limited you?' });
+      await factors.getByRole('button', { name: 'Legs' }).press('Enter');
+      await factors.getByRole('button', { name: 'Fueling' }).press('Space');
       await dialog.getByLabel('Repeat next time').fill('Even start');
       await page.route(
         '**/api/plugins/race-analysis/review-start',
@@ -1416,6 +1419,10 @@ for (const theme of ['light', 'dark']) {
       );
       await save.click();
       await expect(dialog.getByRole('alert')).toBeVisible();
+      await expect(factors.getByRole('button', { name: 'Fueling' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
       await expect(dialog.getByLabel('Official time', { exact: true })).toHaveValue('1:42:08');
       await save.click();
       await expect(dialog).toHaveCount(0);
@@ -1425,6 +1432,7 @@ for (const theme of ['light', 'dark']) {
       await expect(facts).toContainText('1:42:08');
       await expect(facts).toContainText('54 of 310');
       await expect(facts).toContainText('0/10');
+      await expect(facts).toContainText('Legs, Fueling');
       await page.getByRole('button', { name: 'Edit result', exact: true }).click();
       const edit = page.getByRole('dialog');
       await edit

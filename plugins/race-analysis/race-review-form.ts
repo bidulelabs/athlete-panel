@@ -17,6 +17,8 @@ export type ResultValues = Pick<
   | 'stations'
   | 'fueling'
   | keyof typeof resultFields
+  | 'limiters'
+  | 'limiterNote'
   | 'perceivedEffort'
   | 'satisfaction'
   | 'explanation'
@@ -38,6 +40,8 @@ const scalarFields = [
   'categoryFieldSize',
   'partialDistanceMeters',
   'resultsUrl',
+  'limiters',
+  'limiterNote',
   'perceivedEffort',
   'satisfaction',
   'explanation',

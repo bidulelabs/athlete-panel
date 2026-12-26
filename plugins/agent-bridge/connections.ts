@@ -129,6 +129,7 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
         isRaceAnalysisEnabled() &&
         !plan?.logOnly &&
         (rights?.propose ||
+          h?.raceHistory?.raceFeedback?.propose ||
           h?.raceHistory?.raceResults?.propose ||
           h?.raceHistory?.managePastRaces ||
           plan?.raceIds?.length),

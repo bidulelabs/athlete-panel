@@ -6,7 +6,25 @@ import {
   resultLabels as labels,
   safeResultsUrl,
 } from '@athlete-panel/contracts';
-import { currentEvidence, resultDiscrepancies, snapshotTiming } from '../training/public/shared';
+import {
+  describeLimiters,
+  currentEvidence,
+  resultDiscrepancies,
+  snapshotTiming,
+} from '../training/public/shared';
+
+const answerLabels = {
+  limiters: 'What limited you',
+  limiterNote: 'Private feedback note',
+  perceivedEffort: 'Perceived effort',
+  satisfaction: 'Satisfaction',
+};
+type Answer = keyof typeof answerLabels;
+function answer(key: Answer, review: RaceReview | null) {
+  if (key === 'limiters') return describeLimiters(review?.limiters);
+  const value = review?.[key];
+  return value == null ? 'Not answered' : typeof value === 'number' ? value + '/10' : value;
+}
 
 const outcomes = {
   finished: 'Finished',
@@ -31,6 +49,9 @@ export function raceResultDiff(
   after: RaceReview,
   hiddenLinks?: ProposalDetails['withheldResultLinks'],
 ) {
+  const answers = (Object.keys(answerLabels) as Answer[]).filter(
+    (key) => JSON.stringify(before?.[key] ?? null) !== JSON.stringify(after[key] ?? null),
+  );
   const added =
     (after.resultEvidence?.length ?? 0) > (before?.resultEvidence?.length ?? 0)
       ? after.resultEvidence?.at(-1)?.values
@@ -60,7 +81,8 @@ export function raceResultDiff(
     fields,
     lessons,
     source,
-    confirmation,
+    answers,
+    confirmation: answers.length ? 'I confirm these are my reported answers.' : confirmation,
     lessonsOnly: fields.length === 0 && lessons.length > 0,
   };
 }
@@ -89,12 +111,22 @@ export function ProposalRaceResult({
 }) {
   const snapshot = snapshotTiming(after);
   const saved = currentEvidence(before ?? undefined);
-  const { fields, lessons, lessonsOnly, source } = raceResultDiff(before, after, hiddenLinks);
+  const { fields, lessons, lessonsOnly, source, answers } = raceResultDiff(
+    before,
+    after,
+    hiddenLinks,
+  );
   const external = source && source !== 'owner' ? source : null;
   return (
     <article
       className="proposal-recordings"
-      aria-label={lessonsOnly ? 'Race lesson changes' : 'Race result changes'}
+      aria-label={
+        answers.length
+          ? 'Race feedback changes'
+          : lessonsOnly
+            ? 'Race lesson changes'
+            : 'Race result changes'
+      }
     >
       <h3>
         {title} · {after.raceDate}
@@ -111,11 +143,21 @@ export function ProposalRaceResult({
                 : snapshot === 'afterStart'
                   ? 'Captured after the start.'
                   : 'Timing relative to start unknown.')
-            : lessonsOnly
+            : lessonsOnly || answers.length
               ? 'Create a race review.'
               : 'Create a result without a plan.'}
-        {lessonsOnly && ' The official result stays unchanged.'}
+        {(lessonsOnly || answers.length > 0) && ' The official result stays unchanged.'}
       </p>
+      {answers.length > 0 && (
+        <p>Athlete report · {before ? 'Review revision ' + before.revision : 'First review'}</p>
+      )}
+      {answers.map((key) => (
+        <p key={key}>
+          <strong>{answerLabels[key]}</strong>
+          <br />
+          {answer(key, before)} → {after[key] == null ? 'Clear' : answer(key, after)}
+        </p>
+      ))}
       {external && (
         <p>
           <strong>

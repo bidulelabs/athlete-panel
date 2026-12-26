@@ -26,6 +26,10 @@ On private instances with Race analysis, Full coaching separately enables [past 
 
 Athletes record dated reports in Settings and review them in Calendar. The most recent report sets the current state. Corrections can reorder the history. Equal dates keep entry order, including after a backdated report is corrected. The owner record keeps the original order when it differs from date order. This metadata stays out of assistant reads. Resolution requires a reported date. Each injury supports up to 200 progress updates, including resolution. At the limit an existing update can still be corrected. A proposal that reopens a resolved injury needs correction rights covering the original resolution date as well as permission for the command. The management window ends no later than today in the athlete’s time zone, with UTC as the fallback when there is no profile. A workout may carry optional feeling, discomfort and an injury reference or free area. Missing answers stay unknown. Linking a supported activity retains annotations.
 
+### Reported limitations
+
+[Optional workout and race feedback](reported-feedback.md) adds athlete-reported factors and a short private note. New private Full coaching approvals with Race analysis include reading and proposing feedback for races in the selected history period. Switching back or resetting restores these defaults. Earlier grants and narrower presets keep their scope. Workout follow-up, private notes and race permissions are independent.
+
 ### Coaching preferences and recorded strength
 
 Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences**, **Equipment and training locations** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.

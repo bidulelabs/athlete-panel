@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Record [what limited a workout or race](features/reported-feedback.md) with several optional answers, even without a watch. Review a proposed correction before it changes your log. New private Full coaching approvals include race feedback for shared races. Existing connections keep their permissions. Follow the [upgrade steps](development.md#reported-feedback-upgrade) to refresh the application and agent bundle together.
+
 ## v0.20.0 (2026-12-26)
 
 You can now review a season of races in one proposal, compare recorded efforts and plan cycling races with power targets. You can also set up COROS and iGPSPORT from Activity sources.

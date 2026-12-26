@@ -68,5 +68,5 @@ export async function historicalRecords(tx: Transaction, q: HistorySelection, sc
     if (!(await readRuntimePluginEnabled('garmin', tx))) return [];
     return readHistoryCoverage(tx, q, coverageStreams(scope));
   }
-  return readTrainingHistory(tx, q);
+  return readTrainingHistory(tx, q, scope);
 }

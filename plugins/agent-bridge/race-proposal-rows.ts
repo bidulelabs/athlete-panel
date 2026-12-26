@@ -47,6 +47,7 @@ export const indexedActions: Record<RaceProposalKind, string[]> = {
   raceLink: ['raceLink'],
   raceLessons: ['raceReview'],
   raceResult: ['raceReview'],
+  raceFeedback: ['raceFeedback.patch'],
   pastRace: ['pastRace.create'],
 };
 export function raceFilter(sql: ISql, ids?: string[], kind?: RaceProposalKind) {
@@ -71,7 +72,7 @@ export function raceFilter(sql: ISql, ids?: string[], kind?: RaceProposalKind) {
 export function activeRaceGrant(sql: ISql) {
   return sql`exists(select 1 from host.grants g where g.id=p.grant_id and not g.revoked and
     (g.expires_at>clock_timestamp() or (
-      p.commands->0->>'action' not in ('raceResult.patch','pastRace.create','raceImport.submit') and
+      p.commands->0->>'action' not in ('raceFeedback.patch','raceResult.patch','pastRace.create','raceImport.submit') and
       not exists(select 1 from jsonb_array_elements(p.commands) cmd where cmd->>'action'='raceLink.set' and cmd->>'route' in ('provider','tryGarmin')) and
       not (p.context ? 'splitEvidence' or p.context#>'{workoutFiles,libraryRevisions}' is not null)
     )))`;
@@ -101,6 +102,8 @@ export function raceRows(sql: ISql, where: Fragment, limit?: number) {
 }
 
 function resultKinds(command: unknown): RaceProposalKind[] {
+  if ((command as { action?: string } | undefined)?.action === 'raceFeedback.patch')
+    return ['raceFeedback'];
   const result = command as { values?: object; suggestedLessons?: unknown[] } | undefined;
   if (!result?.suggestedLessons?.length) return ['raceResult'];
   return Object.keys(result.values ?? {}).length ? ['raceResult', 'raceLessons'] : ['raceLessons'];

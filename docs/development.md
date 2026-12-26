@@ -271,6 +271,18 @@ pnpm agent connect --log-weights 2026-12-02
 
 The browser starts with the requested day. Open **Adjust workout dates** to include another day. After **Connected.**, the agent reads the approved context with `pnpm agent context --out context.json` and submits the reported changes with `pnpm agent propose --file proposal.json`. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
+#### Phase objectives
+
+For [one shared phase](features/phase-objectives.md#agent-workspace), save its `phaseId` and optional source `candidate` in a private query file. Use the returned `contextDigest` on both the single objective command and proposal. Review the [command fields](../packages/contracts/src/phase-objective.ts) before proposing.
+
+```sh
+pnpm agent objectives --file /secure/query.json --out /secure/phase.json
+pnpm agent propose --check --file /secure/objective.json
+pnpm agent propose --file /secure/objective.json
+```
+
+Upgrade Contracts 2.81.0, Training 2.57.0 and Agent Bridge 2.62.0 through the [coordinated procedure](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record the composition, restart web and worker together and refresh browser tabs and agent downloads. No SQL change or backfill. Existing grants need a new approval for objective access. After new records or approvals, roll back with the matching artifact and pre-upgrade backup.
+
 #### Repeatable workout benchmarks
 
 Save a [benchmark query](features/workout-benchmarks.md#agent-workspace) in a private file. Start with `{}` for definitions and then select the shared benchmark and source IDs.

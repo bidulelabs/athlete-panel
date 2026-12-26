@@ -29,6 +29,8 @@ Requirement source: [issue #97](https://github.com/bidulelabs/athlete-panel/issu
 - **Calendar:** a week inside a phase with an hours target shows Target, Planned and Recorded hours side by side; Planned always comes from workouts, and with no workouts the target takes the place of **No plan**. Details in [Training workspace](training-workspace.md).
 - Agents read the phases that touch their planning dates as context, focus included. With the **Allow proposals to change plan phases** permission, they propose phase changes within their proposal dates through the usual owner review, in the same proposal as the workouts. Details in [Agent training](agent-training.md#plan-phase-proposals).
 
+[Phase objectives](phase-objectives.md) add an optional outcome inside **Phases & targets**. A move must still cover the active objective dates. Revise or retire the objective before removing its phase or moving it outside those dates.
+
 ## Acceptance scenarios
 
 | Situation or input | Expected observable result | Verification approach or reference |

@@ -1,3 +1,5 @@
+import { checkObjectiveProposal } from './objectives';
+import { objectiveContextSchema } from '@athlete-panel/contracts';
 import { checkActivitySource } from './activity-comparison';
 import { benchmarkContextSchema } from '@athlete-panel/contracts';
 import { checkBenchmark } from './benchmarks';
@@ -191,6 +193,7 @@ export async function evaluateProposal(
       'This proposal expired after seven days. Request a replacement.',
     );
   const {
+    objectives,
     benchmarks,
     trainingCommands: commands,
     raceEffortCommands,
@@ -206,6 +209,42 @@ export async function evaluateProposal(
       'Workout feedback access expired. Request a new proposal.',
       403,
     );
+  if (objectives.length) {
+    if (proposal.grantExpired)
+      return blocked('expired', 'invalid_grant', 'Objective access expired.', 403);
+    const context = objectiveContextSchema.parse(proposal.context);
+    verifyContent({ ...proposal, context });
+    try {
+      assert(
+        storedProposalCommands(proposal).length === 1,
+        'mixed_objective',
+        'Review one objective at a time.',
+        400,
+      );
+      const checked = await checkObjectiveProposal(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        objectives[0]!,
+        context.digest,
+      );
+      assert(
+        canonical(checked.changes) === canonical(changes),
+        'stale_objective',
+        'Refresh the objective and its evidence.',
+        409,
+      );
+      const [live] =
+        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+      assert(live, 'invalid_grant', 'Objective access expired.', 403);
+      review.objective = checked.objectivePreview;
+      review.currentContextDigest = digest(canonical({ changes, source: context.digest }));
+      return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
+    } catch (error) {
+      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
   if (benchmarks.length) {
     if (proposal.grantExpired)
       return blocked('expired', 'invalid_grant', 'Benchmark access expired.', 403);

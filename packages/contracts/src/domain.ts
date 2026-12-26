@@ -1,4 +1,9 @@
 import {
+  phaseObjectiveSchema,
+  objectiveCommandSchema,
+  type PhaseObjective,
+} from './phase-objective';
+import {
   benchmarkSchema,
   benchmarkCommandSchema,
   benchmarkGrantSchema,
@@ -1631,6 +1636,7 @@ export const workspaceStateSchema = z
     racePlans: z.array(racePlanSchema).default([]),
     rehearsals: z.array(rehearsalSchema).default([]),
     raceScenarios: z.array(raceScenarioSchema).default([]),
+    objectives: z.array(phaseObjectiveSchema).default([]),
     benchmarks: z.array(benchmarkSchema).default([]),
     raceLinks: z.array(raceLinkSchema).default([]),
     raceReviews: z.array(raceReviewSchema).default([]),
@@ -1650,6 +1656,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
   racePlans: [],
   rehearsals: [],
   raceScenarios: [],
+  objectives: [],
   benchmarks: [],
   raceLinks: [],
   raceReviews: [],
@@ -2135,6 +2142,7 @@ export const submissionCommandList = z
     z.discriminatedUnion('action', [
       ...agentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      ...objectiveCommandSchema.options,
       ...benchmarkCommandSchema.options,
       raceLinkCommandSchema,
       raceFeedbackCommandSchema,
@@ -2152,6 +2160,7 @@ export const storedAgentProposalCommandsSchema = z
     z.discriminatedUnion('action', [
       ...storedAgentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      ...objectiveCommandSchema.options,
       ...benchmarkCommandSchema.options,
       raceLinkCommandSchema,
       raceFeedbackCommandSchema,
@@ -2251,6 +2260,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   periodCreateCommand,
   periodUpdateCommand,
   periodDeleteCommand,
+  ...objectiveCommandSchema.options,
   ...benchmarkCommandSchema.options,
   ownerRacePlanCreateCommand,
   ownerRacePlanUpdateCommand,
@@ -2313,6 +2323,7 @@ export type EntityKind =
   | 'racePlan'
   | 'rehearsal'
   | 'raceScenario'
+  | 'objective'
   | 'benchmark'
   | 'raceLink'
   | 'raceReview'
@@ -2329,6 +2340,7 @@ export type Entity =
   | RacePlan
   | Rehearsal
   | RaceScenario
+  | PhaseObjective
   | Benchmark
   | RaceLink
   | RaceReview
@@ -2434,6 +2446,10 @@ export const planningScopeSchema = z
       .optional(),
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
+    objectives: z
+      .object({ read: z.literal(true), propose: z.boolean() })
+      .strict()
+      .optional(),
     allowProfileChanges: z.boolean().optional(),
     allowNutritionChanges: z.boolean().optional(),
     allowRaceScenarios: z.boolean().optional(),
@@ -2517,6 +2533,7 @@ export const planningScopeSchema = z
         (scope.workoutFiles && scope.logOnly !== 'workout.complete') ||
         scope.includeFollowUp ||
         scope.allowEventCreation ||
+        scope.objectives ||
         scope.allowPhaseChanges ||
         scope.allowProfileChanges ||
         scope.includeNotes ||
@@ -2802,6 +2819,14 @@ export function describeAgentAccess(
           `Training proposals: ${agentDateLabel(planning)}; profile, training, events, injuries, activities and health; ${planning.includeNotes ? 'private notes included' : 'private notes excluded'}.`,
           `Create and change races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change goals and heart rate settings: ${planning.allowProfileChanges === true ? 'permitted, for the goals text, heart rate zones, resting and maximum heart rate' : 'not permitted'}.`,
+          ...(planning.objectives
+            ? [
+                'Read phase objectives within the proposal dates. ' +
+                  (planning.objectives.propose
+                    ? 'Propose creating, revising and retiring objectives.'
+                    : 'Read only.'),
+              ]
+            : []),
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
           ...(planning.allowStrengthLogs && planning.allowWorkoutLogs
             ? ['Propose corrections to reported weights and sets.']

@@ -1,4 +1,6 @@
 'use client';
+export { Conditions } from '../conditions-view';
+export { GroupSummary } from '../condition-groups';
 
 import {
   activityProviderLabel,

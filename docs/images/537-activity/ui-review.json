@@ -1,0 +1,35 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/537",
+  "before": {
+    "path": "/activities?date=2025-06-21&activity=00000000-0537-4000-8000-000000000002",
+    "ready": ".activity-detail-metrics.activity-detail-context:visible >> nth=0"
+  },
+  "after": {
+    "path": "/activities?date=2025-06-21&activity=00000000-0537-4000-8000-000000000002",
+    "click": [
+      ".ec-head > button"
+    ],
+    "ready": ".effort-conditions:has(.ec-contrast)"
+  },
+  "interaction": {
+    "path": "/activities?date=2025-06-21&activity=00000000-0537-4000-8000-000000000002",
+    "click": [
+      ".ec-head > button",
+      ".ec-contrast button"
+    ],
+    "ready": ".ec-group form"
+  },
+  "empty": {
+    "path": "/activities?date=2025-06-21&activity=00000000-0537-4000-8000-000000000002",
+    "click": [
+      ".ec-head > button",
+      ".ec-contrast button",
+      ".ec-group button:text-is(\"Group efforts\")"
+    ],
+    "ready": ".ec-group form:has(input:invalid)"
+  }
+}

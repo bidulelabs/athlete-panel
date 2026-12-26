@@ -1,3 +1,9 @@
+export {
+  readConditions,
+  projectConditions,
+  changeConditions,
+  assertConditionAccess,
+} from '../effort-conditions';
 import type { Transaction } from '../../../packages/host/src/db';
 import { activeImportedActivitiesByField, importedActivitiesById } from '../imported-activities';
 

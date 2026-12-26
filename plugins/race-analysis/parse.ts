@@ -241,6 +241,7 @@ function parseGpx(bytes: Uint8Array, recording?: RecordingBuilder): ParsedTrack 
           null,
           numeric(ext.hr),
           numeric(ext.cad),
+          numeric(ext.atemp),
         );
       }
     }
@@ -329,6 +330,7 @@ function parseFit(bytes: Uint8Array, recording?: RecordingBuilder): ParsedTrack 
       numeric(record.distance),
       numeric(record.heartRate),
       numeric(record.cadence),
+      numeric(record.temperature),
     );
   }
   assert(

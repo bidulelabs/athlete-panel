@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.58.0",
+    "version": "2.59.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.58.0",
+      "version": "2.59.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -97,15 +97,15 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.24.0",
+    "version": "2.25.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.24.0",
+      "version": "2.25.0",
       "hostApi": "^1.5.0",
       "dependencies": {
-        "training": "^2.56.0"
+        "training": "^2.59.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -125,6 +125,11 @@ export const registry = [
         }
       ],
       "slots": [
+        {
+          "id": "effort-conditions",
+          "kind": "inspector",
+          "title": "Effort conditions"
+        },
         {
           "id": "trainer-sync",
           "kind": "workspace",
@@ -444,17 +449,17 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.50.0",
+    "version": "1.51.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.50.0",
+      "version": "1.51.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.24.0",
         "athlete": "^1.6.0",
-        "training": "^2.56.0"
+        "training": "^2.59.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -544,17 +549,17 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.63.0",
+    "version": "2.64.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.63.0",
+      "version": "2.64.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.58.0",
+        "training": "^2.59.0",
         "athlete": "^1.3.0",
-        "activity-records": "^2.23.0"
+        "activity-records": "^2.24.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -1020,4 +1025,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="52a9862dd4cbd2a85273c9ed4511a2ff731736da2665c1ce9c29ceaf491a3285";
+export const schemaSignature="cbfdf490f3eb9b09cb47392e1222e8dd104898abc5ea37d7592b12afadc3e974";

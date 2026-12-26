@@ -1,5 +1,6 @@
 'use client';
 
+import { describeConditions } from '@athlete-panel/contracts';
 import { ImportAccess } from './import-access';
 import { useEffect, useRef } from 'react';
 import {
@@ -148,6 +149,7 @@ export function PermissionReceipt({
                 {history?.raceHistory && !history.categories.length
                   ? 'Race history only'
                   : periodLabel(history)}
+                {history?.conditions && <p>{describeConditions(history.conditions)}</p>}
                 {history?.activityComparisons && (
                   <p>{describeActivityComparison(history.activityComparisons, data.activities)}</p>
                 )}

@@ -38,7 +38,11 @@ import { ProposalBrowser } from './proposal-browser';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
 import { sessionLabel } from '../training/public/shared';
-import { activityComparisonPath, raceComparisonPath } from '@athlete-panel/contracts';
+import {
+  activityComparisonPath,
+  activityEvidenceRequest,
+  raceComparisonPath,
+} from '@athlete-panel/contracts';
 import { ProposalSplitEvidence, Instructions } from './proposal-split-evidence';
 import { ProposalRaceResult, raceResultDiff } from './proposal-race-result';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
@@ -490,7 +494,10 @@ export function ProposalDialog({
               Activity comparison v{activity.version} · {activity.query.metric}
             </h3>
             <p>
-              {activity.query.method} · {activity.query.sport}
+              {activity.protocol
+                ? 'Same benchmark protocol · v' + activity.protocol.attempts[0]!.protocolVersion
+                : activity.query.method}{' '}
+              · {activity.query.sport}
             </p>
             {activity.observations.map((o) => (
               <p key={o.id}>
@@ -501,7 +508,11 @@ export function ProposalDialog({
               </p>
             ))}
             {canApply && (
-              <a target="_blank" rel="noreferrer" href={activityComparisonPath(activity.query)}>
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href={activityComparisonPath(activityEvidenceRequest(activity))}
+              >
                 Inspect activity comparison
               </a>
             )}
@@ -798,7 +809,9 @@ export function ProposalDialog({
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
             {activity
-              ? 'I reviewed the activity comparison and approve this workout prescription.'
+              ? review?.benchmark
+                ? 'I reviewed the activity comparison and approve this benchmark change.'
+                : 'I reviewed the activity comparison and approve this workout prescription.'
               : comparison
                 ? 'I reviewed the comparison and approve the ' +
                   (pacingPlan ? 'pacing proposal' : 'lesson suggestion') +

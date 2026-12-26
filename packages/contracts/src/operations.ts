@@ -56,7 +56,7 @@ import {
 import {
   activityComparisonOptionsQuerySchema,
   activityComparisonOptionsSchema,
-  activityComparisonQuerySchema,
+  activityComparisonRequestSchema,
   activityComparisonResultSchema,
 } from './activity-comparison';
 import { activityTrackSchema } from './activity-track';
@@ -349,7 +349,7 @@ export const operationContracts = {
       readOnly: true,
     },
     'activity-comparison': {
-      ...operation(activityComparisonQuerySchema, activityComparisonResultSchema),
+      ...operation(activityComparisonRequestSchema, activityComparisonResultSchema),
       readOnly: true,
     },
     'activity-track': { ...operation(id.strict(), activityTrackSchema.nullable()), readOnly: true },

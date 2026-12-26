@@ -1,14 +1,25 @@
 {
   "synthetic": true,
   "change": "existing",
-  "interactive": false,
+  "interactive": true,
   "major": false,
   "before": {
-    "path": "/calendar",
-    "ready": "h1:visible:has-text(\"Training calendar\")"
+    "path": "/calendar?date=2025-12-16&workout=df5ed652-85d5-4cab-bd29-111122223333",
+    "ready": ".benchmark-history .benchmark-source"
   },
   "after": {
-    "path": "/calendar",
-    "ready": "h1:visible:has-text(\"Training calendar\")"
+    "path": "/calendar?date=2025-12-16&workout=df5ed652-85d5-4cab-bd29-111122223333",
+    "ready": ".benchmark-history .benchmark-source:has(svg.lucide-watch)"
+  },
+  "interaction": {
+    "path": "/calendar?date=2025-12-16&workout=df5ed652-85d5-4cab-bd29-111122223333",
+    "click": [
+      ".benchmark-history a:text-is(\"Compare recorded attempts\")"
+    ],
+    "ready": ".ac-headline"
+  },
+  "empty": {
+    "path": "/activities?compareActivities=%7B%22attempts%22%3A%5B%7B%22benchmarkId%22%3A%22ade45010-9c5f-44cc-a5bc-c00f88b01321%22%2C%22attemptId%22%3A%2200000535-0053-4000-8000-000000000001%22%2C%22activityId%22%3A%2200000535-0053-4000-8001-000000000001%22%2C%22protocolVersion%22%3A2%2C%22sourceRevision%22%3A%220000000000000000000000000000000000000000000000000000000000000000%22%7D%2C%7B%22benchmarkId%22%3A%22ade45010-9c5f-44cc-a5bc-c00f88b01321%22%2C%22attemptId%22%3A%2200000535-0053-4000-8000-000000000002%22%2C%22activityId%22%3A%2200000535-0053-4000-8001-000000000002%22%2C%22protocolVersion%22%3A2%2C%22sourceRevision%22%3A%220000000000000000000000000000000000000000000000000000000000000000%22%7D%5D%7D",
+    "ready": ".dialog-body:has-text(\"These attempts changed\")"
   }
 }

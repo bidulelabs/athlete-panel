@@ -1,5 +1,6 @@
 import { operationContracts } from '@athlete-panel/contracts';
-import { readActivityComparison, activityComparisonOptions } from './activity-comparison';
+import { ownerActivityComparison } from './activity-attempts';
+import { activityComparisonOptions } from './activity-comparison';
 import { readSnapshot, readTransaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
@@ -26,7 +27,7 @@ export default {
     },
     'activity-comparison': (body, ctx) => {
       assert(ctx.actor === 'owner', 'forbidden', 'Owner only.', 403);
-      return readSnapshot((tx) => readActivityComparison(tx, body, null));
+      return readSnapshot((tx) => ownerActivityComparison(tx, body));
     },
     'set-sport': async (body, context) => {
       assert(

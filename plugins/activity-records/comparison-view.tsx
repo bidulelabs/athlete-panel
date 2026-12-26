@@ -8,6 +8,7 @@ import {
   activityProviderLabel,
   sensorNames,
   type ActivityComparison as Result,
+  type ActivityComparisonRequest,
   type ActivityComparisonQuery as Query,
   type ActivityInterval,
   type ComparisonRow,
@@ -56,6 +57,8 @@ export function CompareAction({ id }: { id: string }) {
 }
 export function LinkedComparison({ value, onClose }: { value: string; onClose: () => void }) {
   const query = activityComparisonFromLink(value);
+  if (query && 'attempts' in query)
+    return <ProtocolComparison selection={query} onClose={onClose} />;
   return query ? (
     <ActivityComparisonDialog initialQuery={query} onClose={onClose} />
   ) : (
@@ -65,6 +68,46 @@ export function LinkedComparison({ value, onClose }: { value: string; onClose: (
   );
 }
 
+function ProtocolComparison({
+  selection,
+  onClose,
+}: {
+  selection: ActivityComparisonRequest;
+  onClose: () => void;
+}) {
+  const { request } = useWorkspace();
+  const [result, setResult] = useState<Result>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void request('activity-records', 'activity-comparison', selection).then(
+      (r) => {
+        if (active) setResult(r);
+      },
+      () => {
+        if (active) setFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [request, selection]);
+  return result ? (
+    <ActivityComparisonDialog
+      initialQuery={result.evidence.query}
+      initialResult={result}
+      onClose={onClose}
+    />
+  ) : (
+    <Modal open title="Compare recorded attempts" onClose={onClose}>
+      <div className="dialog-body">
+        {failed
+          ? 'These attempts changed or are unavailable. Reopen the benchmark to refresh.'
+          : 'Checking recorded attempts…'}
+      </div>
+    </Modal>
+  );
+}
 function amount(r: ComparisonRow, n: number | null, miles: boolean) {
   if (n === null) return '—';
   if (r.unit === 's') return timeText(n);
@@ -185,16 +228,18 @@ function Legend({ motion }: { motion: boolean }) {
 
 function ActivityComparisonDialog({
   initialQuery,
+  initialResult,
   onClose,
 }: {
   initialQuery: Query;
+  initialResult?: Result;
   onClose: () => void;
 }) {
   const { request, data } = useWorkspace();
   const [q, setQuery] = useState(initialQuery);
   const [miles, setMiles] = useState(data.profile?.units === 'imperial');
   const [view, setView] = useState<'compare' | 'setup' | 'edit'>('compare');
-  const [result, setResult] = useState<Result>();
+  const [result, setResult] = useState<Result | undefined>(initialResult);
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState(0);
   const [draft, setDraft] = useState<Range>();
@@ -213,6 +258,7 @@ function ActivityComparisonDialog({
   };
   useEffect(() => {
     let active = true;
+    if (initialResult) return;
     void request('activity-records', 'activity-comparison', q).then(
       (r) => {
         if (active) setResult(r);
@@ -227,7 +273,7 @@ function ActivityComparisonDialog({
     return () => {
       active = false;
     };
-  }, [q, request]);
+  }, [q, request, initialResult]);
   useEffect(() => {
     if (!editing || !draft) return;
     let active = true;
@@ -261,7 +307,9 @@ function ActivityComparisonDialog({
   const second = result?.intervals.find((i) => i.id === result.result.pairs[cursor]?.id);
   const rows =
     pair?.rows.filter((r) =>
-      ['elapsed', 'moving', 'stops', ...(time ? ['distance'] : [])].includes(r.metric),
+      initialResult
+        ? r.metric === q.metric
+        : ['elapsed', 'moving', 'stops', ...(time ? ['distance'] : [])].includes(r.metric),
     ) ?? [];
   const back = () => {
     setView('compare');
@@ -360,13 +408,16 @@ function ActivityComparisonDialog({
                 <div className="ac-bar">
                   <div>
                     <h3>
-                      {q.method === 'confirmed section'
-                        ? 'Confirmed section'
-                        : q.method === 'similar gradient'
-                          ? 'Similar gradient'
-                          : time
-                            ? 'Equal time'
-                            : 'Equal distance'}
+                      {result.evidence.protocol
+                        ? 'Same benchmark protocol · v' +
+                          result.evidence.protocol.attempts[0]!.protocolVersion
+                        : q.method === 'confirmed section'
+                          ? 'Confirmed section'
+                          : q.method === 'similar gradient'
+                            ? 'Similar gradient'
+                            : time
+                              ? 'Equal time'
+                              : 'Equal distance'}
                     </h3>
                     <span>
                       {q.window ? rangeLabel(q.window, time, miles) : label(size, time, miles)}
@@ -464,17 +515,19 @@ function ActivityComparisonDialog({
                     ].join(' / ')}{' '}
                     · {q.sport}
                   </span>
-                  <div>
-                    <Button variant="outline" onClick={() => apply({ ...q, baselineId: b.id })}>
-                      <ArrowLeftRight size={14} />
-                      Swap baseline
-                    </Button>
-                    {result.intervals.length === 2 && (
-                      <Button variant="outline" onClick={() => setView('setup')}>
-                        Change activity
+                  {!initialResult && (
+                    <div>
+                      <Button variant="outline" onClick={() => apply({ ...q, baselineId: b.id })}>
+                        <ArrowLeftRight size={14} />
+                        Swap baseline
                       </Button>
-                    )}
-                  </div>
+                      {result.intervals.length === 2 && (
+                        <Button variant="outline" onClick={() => setView('setup')}>
+                          Change activity
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {pair.reasons.slice(1).map((r) => (
                   <p key={r}>{r}</p>
@@ -487,8 +540,9 @@ function ActivityComparisonDialog({
                   {[a, b].map((r) => (
                     <p key={r.id}>
                       {title(r)} · {r.date} · {rangeLabel(r.bounds, time, miles)}{' '}
-                      {r.sampleSeconds ? ' · ' + r.sampleSeconds + ' s samples' : ' · GPS'} ·{' '}
-                      {r.stats?.excludedSeconds ?? 'Unknown'} s excluded
+                      {r.protocolCoverage ??
+                        (r.sampleSeconds ? ' · ' + r.sampleSeconds + ' s samples' : ' · GPS')}{' '}
+                      · {r.stats?.excludedSeconds ?? 'Unknown'} s excluded
                     </p>
                   ))}
                   <Table

@@ -1,5 +1,9 @@
 import {
   activityComparisonOptionsQuerySchema,
+  activityComparisonPath,
+  type BenchmarkAttemptRef,
+  type ActivityComparisonEvidence,
+  type ResolvedActivityAttempts,
   activityComparisonOptionsSchema,
   activityComparisonQuerySchema,
   activityComparisonResultSchema,
@@ -32,6 +36,7 @@ type Metadata = ActivityComparisonOption & {
   device: string | null;
   startedAt: string;
   elapsed: number | null;
+  exactGrid: boolean;
   generation: string | null;
   route: string | null;
   streamStart: string | null;
@@ -65,6 +70,8 @@ async function available(tx: Transaction, s: Scope, filter: Filter) {
  r.data->>'startedAt' as "startedAt",r.data->>'sport' as sport,r.data->>'provider' as provider,
  ${s.grant ? tx`null` : tx`r.data->>'title'`} as title,
  coalesce(r.data#>>'{igpsport,deviceName}',r.data#>>'{appleHealth,recordingSource}') as device,
+ (r.data->>'elapsedSeconds')::float8 as "elapsedSeconds",
+ (r.data->>'provider'<>'igpsport' or coalesce((r.data#>>'{igpsport,exactSampleGrid}')::boolean,false)) as "exactGrid",
  (r.data->>'durationSeconds')::float8 as "durationSeconds",(r.data->>'distanceMeters')::float8 as "distanceMeters",
  p.xmin::text as generation,t.xmin::text as route,p.started_at as "streamStart",
  p.sample_seconds*(jsonb_array_length(p.watts)-1) as elapsed,
@@ -91,7 +98,7 @@ async function available(tx: Transaction, s: Scope, filter: Filter) {
     const grant = s.races;
     const start = Date.parse(r.startedAt);
     const end = Math.max(
-      start + 1000 * (r.durationSeconds ?? 0),
+      start + 1000 * Math.max(r.elapsedSeconds ?? 0, r.durationSeconds ?? 0),
       new Date(r.streamStart ?? start).getTime() + 1000 * (r.elapsed ?? 0),
     );
     const until = formatDateInTimeZone(new Date(end), s.zone);
@@ -127,6 +134,7 @@ async function available(tx: Transaction, s: Scope, filter: Filter) {
       sport,
       provider,
       durationSeconds,
+      ...(r.elapsedSeconds && { elapsedSeconds: r.elapsedSeconds }),
       distanceMeters,
       recorded,
       revision,
@@ -136,6 +144,7 @@ async function available(tx: Transaction, s: Scope, filter: Filter) {
       {
         option,
         start,
+        exactGrid: r.exactGrid,
         device: r.device,
         until,
         linked: !!refs.length,
@@ -163,6 +172,21 @@ export async function activityComparisonRevision(
 ) {
   const scope = await scopeFor(tx, access);
   return (await selectedOption(tx, scope, id)).revision;
+}
+
+// Check the entire recording and sensor selection before Training reads attempt values.
+export async function assertAttemptAccess(
+  tx: Transaction,
+  access: GrantScope,
+  refs: readonly BenchmarkAttemptRef[],
+  power: boolean,
+) {
+  const scope = await scopeFor(tx, access);
+  const ids = refs.map((r) => r.activityId!);
+  const choices = await available(tx, scope, { ids });
+  authorized(
+    ids.every((id) => choices.some((c) => c.option.id === id && (!power || c.allows('power')))),
+  );
 }
 
 export async function activityComparisonOptions(tx: Transaction, body: unknown, agent: Agent) {
@@ -233,8 +257,8 @@ async function resolve(tx: Transaction, s: Scope, q: ActivityComparisonQuery) {
     routes.push(fixes);
   }
   const records: RecordingInput[] = [];
-  for (const [i, { option, start, device }] of chosen.entries()) {
-    const grid = await readComparisonGrid(tx, option.id, sensors);
+  for (const [i, { option, start, device, exactGrid }] of chosen.entries()) {
+    const grid = exactGrid ? await readComparisonGrid(tx, option.id, sensors) : null;
     const metered = !!(
       sensors.includes('power') &&
       (await tx`select 1 from activity_records.power_curves where activity_id=${option.id}`).length
@@ -244,10 +268,21 @@ async function resolve(tx: Transaction, s: Scope, q: ActivityComparisonQuery) {
   return { query: { ...q, sensors }, records };
 }
 
-export async function readActivityComparison(tx: Transaction, body: unknown, agent: Agent) {
+type VerifiedProtocol = NonNullable<ActivityComparisonEvidence['protocol']> &
+  Pick<ResolvedActivityAttempts, 'measurements'>;
+export async function readActivityComparison(
+  tx: Transaction,
+  body: unknown,
+  agent: Agent,
+  verified?: VerifiedProtocol,
+) {
   const request = activityComparisonQuerySchema.parse(body);
   const scope = await scopeFor(tx, agent?.access ?? null);
   const { query, records } = await resolve(tx, scope, request);
+  if (verified)
+    records.forEach((r, i) => {
+      r.protocol = verified.measurements[i];
+    });
   const output = compareRecordings(query, records, !agent);
   const { result, intervals } = output;
   const metric = result.pairs.map((p) => p.rows.find((r) => r.metric === query.metric)!);
@@ -266,13 +301,33 @@ export async function readActivityComparison(tx: Transaction, body: unknown, age
         : row.exclusion,
     };
   });
+  const protocol = verified && {
+    attempts: verified.attempts,
+    stamp: verified.stamp,
+    protocolRevision: verified.protocolRevision,
+  };
+  if (protocol) {
+    output.ownerPath = activityComparisonPath({
+      attempts: protocol.attempts,
+      stamp: protocol.stamp,
+    });
+    for (const source of result.sources) source.ownerPath = output.ownerPath;
+  }
   const evidence = {
+    ...(protocol && { protocol }),
     version: comparisonVersion,
     query,
     observations,
     unit: metric[0]!.unit,
     digest: digest(
-      canonical({ grantId: agent?.grantId, scope: scope.history, query, result, intervals }),
+      canonical({
+        grantId: agent?.grantId,
+        scope: scope.history,
+        protocol,
+        query,
+        result,
+        intervals,
+      }),
     ),
   };
   return activityComparisonResultSchema.parse({ ...output, evidence });

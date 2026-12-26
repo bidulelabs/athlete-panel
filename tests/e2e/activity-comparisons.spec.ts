@@ -1,12 +1,14 @@
 import { test, expect } from '@playwright/test';
-import { writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ActivityComparison, ActivityComparisonOption } from '@athlete-panel/contracts';
 import { seedActivityComparisons } from '../support/activity-comparisons';
 import { climb, climbQuery } from '../fixtures/activity-comparisons';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { signIn } from '../support/browser-login';
-import { standaloneAgent } from '../support/agent-cli';
+import { cli, standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import postgres from 'postgres';
 
@@ -190,3 +192,129 @@ test('strength history alone does not advertise activity comparisons in the stan
     await agent.dispose();
   }
 });
+for (const theme of ['light', 'dark']) {
+  test(
+    'compares a recorded benchmark and explicitly approves a cited repeat in ' + theme,
+    async ({ page, baseURL }) => {
+      await signIn(page, theme);
+      const owner = async (path: string, data: unknown) => {
+        const response = await page.request.post('/api/plugins/' + path, {
+          headers: { Origin: baseURL! },
+          data,
+        });
+        expect(response.ok(), await response.text()).toBe(true);
+        return response.json();
+      };
+      const id = randomUUID();
+      const commands: unknown[] = [
+        {
+          action: 'benchmark.define',
+          id,
+          name: 'Measured climb',
+          sport: 'cycling',
+          protocol: {
+            metric: 'climbTime',
+            timing: 'elapsed',
+            direction: 'lower',
+            unit: 's',
+            distanceMeters: 2000,
+            confirmation: 'same climb',
+          },
+        },
+      ];
+      for (const i of [0, 1]) {
+        const activityId = climb(i).option.id;
+        const { source } = await owner('training/benchmarks', { activityId });
+        commands.push({
+          action: 'benchmark.attach',
+          id,
+          expectedRevision: 1,
+          attemptId: randomUUID(),
+          sourceRevision: source.revision,
+          source: { activityId, confirmedClimb: true },
+        });
+      }
+      await owner('training/mutate', { commands, idempotencyKey: randomUUID() });
+      const { token, grant } = await owner('agent-bridge/grant', {
+        label: 'Benchmark intervals',
+        version: 2,
+        history: {
+          from: '2020-01-01',
+          to: demoProfileDate(),
+          weekStartsOn: 1,
+          categories: ['training', 'activities'],
+          activityComparisons: { recordings: 'all', sensors: [] },
+          benchmarks: { results: true, define: false, link: false, schedule: true },
+        },
+        planning: { from: '2096-08-01', to: '2096-08-31' },
+      });
+      const dir = await mkdtemp(join(tmpdir(), 'compare-protocol-'));
+      try {
+        await page.goto('/activities?q=North%20ridge%20ride');
+        await page.getByRole('button', { name: 'View North ridge ride' }).click();
+        await page.getByRole('link', { name: 'Compare recorded attempts' }).press('Enter');
+        await expect(page.locator('.ac-dialog')).toContainText('Same benchmark protocol · v1');
+        await expect(page.locator('.ac-dialog')).toContainText('30s faster');
+        const config = join(dir, 'agent.json'),
+          file = join(dir, 'request.json'),
+          out = join(dir, 'result.json');
+        await writeFile(config, JSON.stringify({ token, url: baseURL }), { mode: 0o600 });
+        const run = async (cmd: string, body: unknown, flags: string[] = []) => {
+          await writeFile(file, JSON.stringify(body));
+          const op = await cli(baseURL!, config, [cmd, ...flags, '--file', file, '--out', out]);
+          expect(await op.done, op.output()).toBe(0);
+          return JSON.parse(await readFile(out, 'utf8'));
+        };
+        const { results, contextDigest, definitions } = await run('benchmarks', {
+          benchmarkId: id,
+        });
+        const attempts = results.attempts;
+        const comparison = await run('activity-comparison', {
+          attempts: [attempts[1].ref, attempts[0].ref],
+        });
+        expect(comparison.matches[0].improved).toBe(true);
+        await page.goto(comparison.ownerPath);
+        await expect(page.locator('.ac-dialog')).toContainText('5% less elapsed time');
+        const draft = {
+          contextDigest,
+          idempotencyKey: randomUUID(),
+          summary: 'Repeat the climb in August.',
+          activityEvidence: comparison.evidence,
+          commands: [
+            {
+              action: 'benchmark.schedule',
+              id,
+              expectedRevision: definitions[0].revision,
+              tests: [{ date: '2096-08-07', attemptId: randomUUID(), workoutId: randomUUID() }],
+            },
+          ],
+        };
+        await run('propose', draft, ['--check']);
+        const pending = await run('propose', draft);
+        await page.goto(pending.ownerPath);
+        const review = page.getByRole('dialog', { name: 'Review proposed changes' });
+        await expect(review).toContainText('Schedule tests on 2096-08-07');
+        await expect(review).toContainText('Same benchmark protocol · v1');
+        await expect(
+          review.getByRole('link', { name: 'Inspect activity comparison' }),
+        ).toHaveAttribute('href', comparison.ownerPath);
+        const apply = review.getByRole('button', { name: /Apply all/ });
+        await expect(apply).toBeDisabled();
+        await review
+          .getByRole('checkbox', { name: /I reviewed the activity comparison/ })
+          .press('Space');
+        const response = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
+        await apply.press('Enter');
+        const receipt = await response;
+        expect(receipt.ok(), await receipt.text()).toBe(true);
+        await owner('training/undo', {
+          id: (await receipt.json()).id,
+          idempotencyKey: randomUUID(),
+        });
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+        await owner('agent-bridge/revoke', { id: grant.id });
+      }
+    },
+  );
+}

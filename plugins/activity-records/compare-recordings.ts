@@ -10,6 +10,7 @@ import {
   comparisonVersion,
   sensorNames,
 } from '@athlete-panel/contracts';
+import { comparisonImproved } from '../training/public/shared';
 import { change, timing, gradeBand } from './comparison-rows';
 import { measureRecording, type RecordingInput } from './comparison-trace';
 import { alignedSections, routeIndex } from './comparison-overlap';
@@ -32,6 +33,7 @@ function match(q: Query, a: Measured, b: Measured, duplicate: boolean): [Status,
     return ['incompatible', 'Different or unresolved sport.'];
   const reason = x.exclusions[0] ?? y.exclusions[0];
   if (reason) return ['insufficient coverage', reason];
+  if (x.protocolCoverage && y.protocolCoverage) return ['exact', null];
   if (q.method === 'confirmed section') {
     if (!a.geometry.length || !b.geometry.length)
       return ['insufficient coverage', 'Both sections need a continuous timed route.'];
@@ -78,10 +80,15 @@ function sensorChange(
     key,
     sensorNames[key],
     units[key],
-    'time weighted',
+    a.protocolCoverage ? 'verified protocol average' : 'time weighted',
     x?.mean ?? null,
     y?.mean ?? null,
-    reason ?? (adequate(a, x) && adequate(b, y) ? null : 'Less than 90% sensor coverage.'),
+    reason ??
+      (key === 'power' && (x?.mean == null || y?.mean == null)
+        ? 'Power needs a complete measured one-second grid or a verified benchmark average.'
+        : adequate(a, x) && adequate(b, y)
+          ? null
+          : 'Less than 90% sensor coverage.'),
   );
 }
 function rows(q: Query, a: ActivityInterval, b: ActivityInterval, error: string | null) {
@@ -162,6 +169,7 @@ function duplicate(a: RecordingInput, b: RecordingInput) {
         1000 *
           Math.max(
             r.option.durationSeconds ?? 0,
+            r.option.elapsedSeconds ?? 0,
             r.grid ? (r.grid.count - 1) * r.grid.sampleSeconds : 0,
           ),
       r.fixes.at(-1)?.time ?? 0,
@@ -171,7 +179,8 @@ function duplicate(a: RecordingInput, b: RecordingInput) {
 
 // Inputs have already passed selection, revision and sensor gates. Keep their order.
 export function compareRecordings(q: Query, records: RecordingInput[], owner = false) {
-  const showPlot = owner && records.length === 2;
+  const protocol = !!records[0]?.protocol;
+  const showPlot = !protocol && owner && records.length === 2;
   const measured = records.map((r, i) =>
     measureRecording(
       r,
@@ -201,9 +210,15 @@ export function compareRecordings(q: Query, records: RecordingInput[], owner = f
     );
     seen.push(record);
     const changes = rows(q, a, b, reason);
+    if (protocol)
+      for (const row of changes) {
+        if (row.metric === 'distance') row.basis = 'confirmed benchmark distance';
+        if (row.metric === 'elapsed') row.basis = 'verified elapsed protocol clock';
+      }
     const deviceChange =
       reference.option.provider !== record.option.provider || reference.device !== record.device;
-    const missing = changes.find((r) => r.metric === q.metric)?.exclusion;
+    const primary = changes.find((r) => r.metric === q.metric)!;
+    const missing = primary.exclusion;
     const distanceWarning = a.distanceExclusion ?? b.distanceExclusion;
     const exclusions = [
       ...new Set([
@@ -213,7 +228,11 @@ export function compareRecordings(q: Query, records: RecordingInput[], owner = f
         ...(missing ? [missing] : []),
       ]),
     ];
-    matches.push({ id: b.id, status: !reason && missing ? 'insufficient coverage' : status });
+    matches.push({
+      id: b.id,
+      improved: q.direction === 'context' ? null : comparisonImproved(primary),
+      status: !reason && missing ? 'insufficient coverage' : status,
+    });
     pairs.push({
       id: b.id,
       match: reason
@@ -222,13 +241,13 @@ export function compareRecordings(q: Query, records: RecordingInput[], owner = f
           ? 'shared sections'
           : 'broadly similar',
       reasons: [
-        q.method,
+        protocol ? 'Same benchmark protocol' : q.method,
         ...(distanceWarning && !exclusions.includes(distanceWarning) ? [distanceWarning] : []),
         ...(deviceChange ? ['Device or provider changed. Compare readings cautiously.'] : []),
       ],
       rows: changes,
       sections:
-        reason || a.bounds.axis !== 'meters'
+        protocol || reason || a.bounds.axis !== 'meters'
           ? []
           : [
               {
@@ -253,37 +272,44 @@ export function compareRecordings(q: Query, records: RecordingInput[], owner = f
     baselineId: q.baselineId,
     metric: q.metric,
     pairs,
-    sources: intervals.map(({ id, date, revision, stats, exclusions, distanceExclusion }) => {
-      const other = id === q.baselineId ? pairs[0]!.id : id;
-      const pair = {
-        ...q,
-        sources: q.sources.filter((s) => s.id === q.baselineId || s.id === other),
-      };
-      return {
-        id,
-        date,
-        revision,
-        ownerPath: activityComparisonPath(pair),
-        coverage:
-          exclusions[0] ??
-          distanceExclusion ??
-          stats?.elapsedSeconds + ' s measured · stationary stops detected at 10 s',
-      };
-    }),
+    sources: intervals.map(
+      ({ id, date, revision, stats, exclusions, distanceExclusion, protocolCoverage }) => {
+        const other = id === q.baselineId ? pairs[0]!.id : id;
+        const pair = {
+          ...q,
+          sources: q.sources.filter((s) => s.id === q.baselineId || s.id === other),
+        };
+        return {
+          id,
+          date,
+          revision,
+          ownerPath: activityComparisonPath(pair),
+          coverage:
+            exclusions[0] ??
+            distanceExclusion ??
+            protocolCoverage ??
+            stats?.elapsedSeconds + ' s measured · stationary stops detected at 10 s',
+        };
+      },
+    ),
     trend: trend(q, intervals, pairs),
   };
   const limitations = [
     'Changes are selected minus baseline. Percentages require a positive baseline. Stationary runs of at least 10 seconds count as detected stops.',
     'Clock precision is limited by sampling and interpolation. Device, conditions and effort may differ.',
-    ...(q.method === 'confirmed section'
-      ? ['Unique forward GPS overlap checked every 25 m with up to 35 m drift.']
-      : ['Length, time or grade alone cannot establish equal terrain.']),
-    ...(q.sensors.length
+    ...(protocol
+      ? [
+          'Exact benchmark bounds. Elapsed time includes pauses. Movement and stops require an independently measured section.',
+        ]
+      : q.method === 'confirmed section'
+        ? ['Unique forward GPS overlap checked every 25 m with up to 35 m drift.']
+        : ['Length, time or grade alone cannot establish equal terrain.']),
+    ...(!protocol && q.sensors.length
       ? ['Sensor changes need at least 30 seconds, three edges and 90% coverage per side.']
       : []),
-    ...(q.sensors.includes('power')
+    ...(!protocol && q.sensors.includes('power')
       ? [
-          'Stored watts include coasting and dropouts as zero. Power coverage measures grid time, not signal continuity.',
+          'Power excludes wide buckets, filled grids and zero readings that could represent dropouts.',
         ]
       : []),
   ];

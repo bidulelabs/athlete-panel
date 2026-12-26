@@ -311,7 +311,7 @@ async function connect(
       const history = historicalScope(status.grant);
       if (history?.activityComparisons && history.categories.includes('activities'))
         console.log(
-          'Use activity-comparison-options and activity-comparison --file <query.json> under shared activity comparisons. Cite activityEvidence only for a requested future workout.',
+          'Use activity-comparison-options and activity-comparison --file <query.json> under shared activity comparisons. Cite activityEvidence only for a requested future workout or matching benchmark draft.',
         );
       if (history?.includePerformedExercises && history.categories.includes('training'))
         console.log(
@@ -421,7 +421,7 @@ function printHelp() {
       `${command} race-import-status --file <query.json> [--out <file>] (raceImportStatusQuery, proposalId and optional page. Use nextPage and follow recovery. Check race-proposals before retrying.)`,
       `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
       `${command} activity-comparison-options --file <query.json> [--out <file>] (shared recordings and revisions)`,
-      `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources, explicit baseline and measured bounds)`,
+      `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources with bounds, or ordered benchmark attempts with the baseline first)`,
       `${command} benchmarks --file <query.json> [--out <file>] (benchmarkQuery, use {} for protocols and benchmarkId for history)`,
       `${command} strength-history --file <query.json> [--out <file>] (strengthHistoryQuery, limit 1–10, pass next as after, requires training history and performed sets)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,

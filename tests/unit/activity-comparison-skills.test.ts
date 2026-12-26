@@ -19,6 +19,11 @@ for (const folder of ['.agents', '.claude']) {
         'exclusions',
         'Only on request',
         'activityEvidence',
+        'history.benchmarks.results',
+        'baseline first',
+        'protocolRevision',
+        'benchmark.schedule',
+        'propose --check',
         'owner review',
         'Refresh stale evidence',
       ])
@@ -26,6 +31,7 @@ for (const folder of ['.agents', '.claude']) {
       const coaching = await read('coaching');
       expect(coaching).toContain('sensor coverage and device changes');
       expect(coaching).toContain('ambiguous loops');
+      expect(coaching).toContain('660 s elapsed');
       expect(coaching).toContain('If effort is unknown');
     },
   );

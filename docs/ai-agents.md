@@ -227,7 +227,11 @@ For “Compare my last three hill repeats at similar effort”, check shared act
 
 Add the third source in order. A relative `window` of `{"from":250,"to":1750}` inspects the middle 1.5 km. Use seconds for equal time. Quote the [measured rows](features/activity-comparisons.md) with units and coverage, give the returned owner link and explain excluded efforts. Distinguish effort evidence from pace. If an effort sensor is missing or withheld, say what remains uncertain.
 
+For recorded benchmarks, read the [benchmark results](features/workout-benchmarks.md#agent-workspace) first. Use the same activity-comparison command with one `attempts` array containing two to six complete eligible `ref` objects. Put the baseline first. Choose one current protocol, distinct activities and exact measured bounds. The result requires both comparison grants and every requested sensor, including power for a power test. A protocol result covers the verified effort only. Preserve the returned `evidence.protocol` when citing it.
+
 Only when requested, copy the complete returned `evidence` to top-level `activityEvidence` on a separately authorized proposal for one future workout of the same sport. Update only steps, duration, distance or planned elevation gain on an existing workout. Show the exact change for owner review. Refresh on conflict. Never claim protocol membership from distance alone.
+
+For a requested benchmark draft, send the same `activityEvidence` with a single matching `benchmark.define`, `benchmark.revise` or `benchmark.schedule`. Use the destination benchmark read’s `contextDigest` and the current `expectedRevision` when editing or scheduling. Require define permission for a protocol change, or schedule and planning permissions for repeat dates. Keep attach and detach proposals separate. Preflight with `propose --check` and show the exact change and source link for review.
 
 ## Compare race editions
 

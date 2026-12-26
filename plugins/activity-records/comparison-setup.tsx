@@ -16,7 +16,10 @@ export const title = (r: Option) => (r.title || r.sport) + ' · ' + day(r.date);
 const source = (r: Option) => ({ id: r.id, revision: r.revision, from: 0 });
 export function initial(a: Option, b: Option) {
   const meters = Math.min(a.distanceMeters ?? 0, b.distanceMeters ?? 0);
-  const seconds = Math.min(a.durationSeconds ?? 0, b.durationSeconds ?? 0);
+  const seconds = Math.min(
+    a.elapsedSeconds ?? a.durationSeconds ?? 0,
+    b.elapsedSeconds ?? b.durationSeconds ?? 0,
+  );
   const time = meters < 100;
   return activityComparisonQuerySchema.safeParse({
     version: 1,

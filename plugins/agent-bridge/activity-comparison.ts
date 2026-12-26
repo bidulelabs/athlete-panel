@@ -1,5 +1,7 @@
 import {
   planningScope,
+  activityComparisonRequestSchema,
+  activityEvidenceRequest,
   type GrantScope,
   type ActivityComparisonEvidence,
   type AgentCommand,
@@ -11,9 +13,13 @@ import { canonical } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import {
   activityComparisonOptions,
+  compareActivityAttempts,
+  activityComparisonRevision,
   readActivityComparison,
 } from '../activity-records/public/server';
 import { effectiveDate, todayInTimeZone } from '../training/public/shared';
+import { assertBenchmarkAccess } from './benchmark-access';
+import { benchmarkAttemptResolver } from './benchmark-attempts';
 import { scopedGrantRead } from './race-access';
 
 export function activityOptionsForToken(token: string, body: unknown) {
@@ -21,9 +27,24 @@ export function activityOptionsForToken(token: string, body: unknown) {
     activityComparisonOptions(tx, body, { grantId, access }),
   );
 }
+async function compare(tx: Transaction, access: GrantScope, grantId: string, body: unknown) {
+  const request = activityComparisonRequestSchema.parse(body);
+  const agent = { access, grantId };
+  if (!('attempts' in request)) return readActivityComparison(tx, request, agent);
+  const result = await compareActivityAttempts(
+    tx,
+    agent,
+    request.attempts,
+    benchmarkAttemptResolver(activityComparisonRevision),
+    request.stamp,
+  );
+  return result.comparison;
+}
 export function activityComparisonForToken(token: string, body: unknown) {
-  return scopedGrantRead(token, (tx, access, grantId) =>
-    readActivityComparison(tx, body, { grantId, access }),
+  return scopedGrantRead(
+    token,
+    (tx, access, grantId) => compare(tx, access, grantId, body),
+    body && typeof body === 'object' && 'attempts' in body ? assertBenchmarkAccess : undefined,
   );
 }
 export async function checkActivitySource(
@@ -63,7 +84,15 @@ export async function checkActivitySource(
     'Use a future workout of the same sport within the planning grant. Change only the prescription.',
     403,
   );
-  const fresh = await readActivityComparison(tx, evidence.query, { access, grantId });
+  await checkActivityEvidence(tx, access, grantId, evidence);
+}
+export async function checkActivityEvidence(
+  tx: Transaction,
+  access: GrantScope,
+  grantId: string,
+  evidence: ActivityComparisonEvidence,
+) {
+  const fresh = await compare(tx, access, grantId, activityEvidenceRequest(evidence));
   assert(
     canonical(fresh.evidence) === canonical(evidence) &&
       // Another valid pair cannot rehabilitate a conflicting cited source.

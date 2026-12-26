@@ -1,4 +1,4 @@
-import { assertBenchmarkAccess } from './benchmarks';
+import { assertBenchmarkAccess } from './benchmark-access';
 import { clearInactiveFiles, validateSelection } from './proposal-files';
 import { requiredRow } from '../../packages/host/src/rows';
 import { randomBytes, randomUUID } from 'node:crypto';

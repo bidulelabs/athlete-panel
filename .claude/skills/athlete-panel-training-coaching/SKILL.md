@@ -50,6 +50,8 @@ When asked whether to add a repetition, weigh comparable results, technique, eff
 
 ## Comparing performances on request
 
+For a recorded benchmark, use the planning skill’s same-protocol comparison only when both the benchmark and recording permissions cover every attempt and sensor. Compare the returned signed change and improved flag. A 600 s active timer with 660 s elapsed is 30 s slower than a 630 s elapsed climb. Leave movement and stops unknown when only the verified protocol value is available.
+
 For hill repeats, use the planning skill’s recorded activity comparison. Separate moving time from stops. Check sensor coverage and device changes before calling effort similar. Explain exclusions including gaps and ambiguous loops. Equal distance alone cannot establish equal terrain. If effort is unknown, describe the measured difference and leave the cause open. Ask only for missing context that would change the recommendation.
 
 Use the planning skill’s race comparison read for selected editions. Start with official time for the finish, measured elapsed and stops for shared ground, and moving pace for comparable slopes. Use a chronological trend only when returned. A quicker downhill second half and a slower late climb can both be true. Cite the section links, actual lengths, grade and timing coverage. Leave fatigue, technical difficulty and conditions open unless independent evidence supports them. Missing feedback establishes nothing about the day. Offer a specific training focus only if requested. Do not score the athlete or save anything from a read. Use the separate evidence-bound proposal workflow for requested lessons or pacing.

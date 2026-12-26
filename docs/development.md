@@ -369,7 +369,9 @@ Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities 
 
 For [activity comparisons](features/activity-comparisons.md), back up and ship Contracts 2.79, Training 2.56, Activity Records 2.23, Race analysis 1.49 and Agent Bridge 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload tabs. No SQL change or backfill is required. Existing grants stay unchanged. Approve a new connection to share comparisons. Older readers cannot validate the new grant and proposal fields. Restore a matching pre-upgrade backup and release for rollback.
 
-Use the [activity query example](ai-agents.md#compare-recorded-activities) on an approved private origin.
+Keep the provider and Calendar versions from the [benchmark upgrade](#repeatable-workout-benchmarks). Refresh the skills together with the CLI. Reimport a timer-only recording when elapsed evidence is unavailable. The upgrade never downloads a recording on read.
+
+Use the [activity query example](ai-agents.md#compare-recorded-activities) on an approved private origin. For a recorded benchmark, first obtain the eligible attempt references using the [benchmark query](#repeatable-workout-benchmarks). Supply their ordered `attempts` array in comparison.json instead of specifying interval bounds yourself.
 
 ```sh
 pnpm agent activity-comparison-options --file options.json

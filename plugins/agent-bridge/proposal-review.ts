@@ -224,6 +224,7 @@ export async function evaluateProposal(
         proposal.grant_id,
         benchmarks[0]!,
         context.digest,
+        context.activityEvidence,
       );
       assert(
         canonical(checked.changes) === canonical(changes),
@@ -235,7 +236,9 @@ export async function evaluateProposal(
         await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
       assert(live, 'invalid_grant', 'Benchmark access expired.', 403);
       review.benchmark = checked.benchmarkPreview;
-      review.currentContextDigest = digest(canonical({ changes, source: context.digest }));
+      review.currentContextDigest = digest(
+        canonical({ changes, source: context.digest, activityEvidence: context.activityEvidence }),
+      );
       return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
     } catch (error) {
       if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;

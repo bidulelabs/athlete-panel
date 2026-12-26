@@ -61,7 +61,7 @@ it('does not rank ambiguous loops, gaps, resets, conflicting summaries, duplicat
     gap,
     { ...b, start: a.start },
     { ...b, option: { ...b.option, sport: 'running' } },
-    { ...b, option: { ...b.option, durationSeconds: 440 } },
+    { ...b, option: { ...b.option, elapsedSeconds: 440 } },
     { ...b, grid: { ...b.grid!, distanceMeters: null } },
     { ...b, fixes: [] },
   ]) {
@@ -98,6 +98,7 @@ it('compares equal times without distance and reports partial coverage, grade un
 it('includes the last whole watt bucket on a timed trainer repeat without inventing motion', () => {
   const rows = [climb(0), climb(1)];
   for (const r of rows) {
+    r.option.elapsedSeconds = r.option.durationSeconds!;
     r.grid!.count--;
     r.grid!.watts!.pop();
     r.grid!.distanceMeters = null;
@@ -215,4 +216,41 @@ it('locates whole and clipped stops by source even across many buckets and cance
     [0, 15, 15],
   ]);
   expect(clipped.intervals.map((r) => r.stats?.stoppedSeconds)).toEqual([15, 15]);
+});
+it('distinguishes elapsed clocks from timers, supports legacy timed tracks and excludes unverifiable samples', () => {
+  const records = [climb(0), climb(1)];
+  const q = climbQuery(records.map((r) => r.option));
+  for (const [i, r] of records.entries()) {
+    const elapsed = i ? 660 : 630;
+    r.option.elapsedSeconds = elapsed;
+    r.option.durationSeconds = i ? 600 : 630;
+    r.grid!.count = elapsed + 1;
+    r.grid!.distanceMeters = Array.from({ length: elapsed + 1 }, (_, n) => (2000 * n) / elapsed);
+    r.grid!.watts = Array(elapsed + 1).fill(i ? 210 : 200);
+    r.fixes = [];
+  }
+  const pair = compareRecordings({ ...q, method: 'equal distance' }, records);
+  expect(pair.matches[0]).toMatchObject({ status: 'exact', improved: false });
+  expect(pair.result.pairs[0].rows[0]).toMatchObject({ baseline: 630, value: 660, delta: 30 });
+  const timed = {
+    ...q,
+    method: 'equal time' as const,
+    length: 120,
+    metric: 'power' as const,
+    direction: 'higher' as const,
+  };
+  const b = records[1];
+  b.grid!.watts!.fill(0, 0, 1);
+  expect(compareRecordings(timed, records).matches[0].improved).toBeNull();
+  b.grid!.sampleSeconds = 2;
+  b.grid!.count = 331;
+  expect(compareRecordings(timed, records).intervals[1].sensors.power?.mean).toBeNull();
+  delete b.option.elapsedSeconds;
+  expect(compareRecordings(timed, records).matches[0].status).toBe('insufficient coverage');
+  const legacy = climb(1);
+  legacy.option.durationSeconds = 540;
+  expect(
+    compareRecordings({ ...q, method: 'equal distance' }, [records[0], legacy]).result.pairs[0]
+      .rows[0].value,
+  ).toBe(570);
 });

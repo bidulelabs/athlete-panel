@@ -1,5 +1,6 @@
 import type {
   ActivityComparison,
+  ResolvedActivityAttempts,
   ActivityComparisonOption,
   ActivityInterval,
   ComparisonSensor,
@@ -19,6 +20,7 @@ export type RecordingInput = {
   grid: Grid | null;
   fixes: TimedFix[];
   metered: boolean;
+  protocol?: ResolvedActivityAttempts['measurements'][number];
 };
 function point(seconds: number, meters: number, known: boolean): TracePoint {
   return {
@@ -95,6 +97,7 @@ function located(points: TracePoint[], route: TracePoint[], offset: number) {
 }
 function power(grid: Grid, points: TracePoint[], bounds: RaceInterval) {
   const integral = sensorIntegral();
+  let missing = false;
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!,
       b = points[i]!;
@@ -102,9 +105,14 @@ function power(grid: Grid, points: TracePoint[], bounds: RaceInterval) {
     if (!part || b.breakBefore) continue;
     const [left, right] = part;
     const watts = grid.watts![i - 1]!;
+    if (watts <= 0 || !Number.isFinite(watts)) {
+      missing = true;
+      continue;
+    }
     integral.add(watts, watts, left, right, (right - left) * grid.sampleSeconds);
   }
-  return integral.summary();
+  const summary = integral.summary();
+  return missing ? { ...summary, mean: null } : summary;
 }
 
 export function measureRecording(
@@ -116,15 +124,17 @@ export function measureRecording(
   const { grid, option, fixes, start } = input;
   const route = timedRoute(fixes);
   const points = grid ? gridPoints(grid) : route;
+  // A legacy timer cannot establish an elapsed clock. A timed route can.
+  const elapsed = option.elapsedSeconds ?? route.at(-1)?.seconds;
   // A power value covers its whole bucket. Only extend a time selection
   // when the summary confirms the endpoint. Never extend the measured route.
   if (
     grid &&
     bounds.axis === 'seconds' &&
     grid.count &&
-    option.durationSeconds === grid.count * grid.sampleSeconds
+    elapsed === grid.count * grid.sampleSeconds
   ) {
-    points.push(point(option.durationSeconds, points.at(-1)!.meters, false));
+    points.push(point(elapsed, points.at(-1)!.meters, false));
   }
   const last = points.at(-1);
   const errors: string[] = [];
@@ -180,6 +190,41 @@ export function measureRecording(
   const offset = ((routeStart ?? start) - start) / 1000;
   const geometry = grid ? located(points, route, offset) : route;
   const measured = { interval, read, geometry, stops, omittedStops };
+  // The benchmark service verifies exact elapsed clocks, source quality and
+  // whole-recording or lap bounds. Never invent subintervals or stop locations
+  // from that evidence. An independent grid can still contradict its summary.
+  if (input.protocol) {
+    const { value, elapsedSeconds, coverage } = input.protocol;
+    interval.protocolCoverage = coverage;
+    if (errors.length) return measured;
+    if (
+      grid &&
+      option.elapsedSeconds &&
+      (Math.abs(Date.parse(grid.startedAt) - start) > 1000 * grid.sampleSeconds ||
+        Math.abs((grid.count - 1) * grid.sampleSeconds - option.elapsedSeconds) >
+          grid.sampleSeconds + 0.01)
+    ) {
+      errors.push('Recording clock conflicts with the summary. Timing excluded.');
+      return measured;
+    }
+    interval.stats = {
+      elapsedSeconds,
+      movingSeconds: null,
+      stoppedSeconds: null,
+      recordedPauseSeconds: null,
+      detectedPauseSeconds: null,
+      excludedSeconds: 0,
+      gaps: 0,
+      distanceMeters: bounds.axis === 'meters' ? bounds.to - bounds.from : null,
+      ascentMeters: null,
+      descentMeters: null,
+      elevationCoverageSeconds: 0,
+      paceSecondsPerKm: null,
+    };
+    if (sensors.includes('power'))
+      interval.sensors.power = { mean: value, coveredSeconds: elapsedSeconds };
+    return measured;
+  }
   if (!last || points.length < 2) {
     errors.push('No continuous stored recording. Summary only.');
     return measured;
@@ -187,8 +232,9 @@ export function measureRecording(
   if (
     (grid && Math.abs(new Date(grid.startedAt).getTime() - start) > 1000 * (dt ?? 1)) ||
     (!grid && Math.abs(offset) > 2) ||
-    (option.durationSeconds !== null &&
-      Math.abs(last.seconds - option.durationSeconds) > (dt ?? 1) + 0.01)
+    elapsed === undefined ||
+    (option.durationSeconds !== null && option.durationSeconds > elapsed + (dt ?? 1) + 0.01) ||
+    Math.abs(last.seconds - elapsed) > (dt ?? 1) + 0.01
   ) {
     errors.push('Recording clock conflicts with the summary. Timing excluded.');
   }
@@ -228,7 +274,7 @@ export function measureRecording(
     interval.sensors.cadence = readings.cadenceCyclesPerMinute;
   if (sensors.includes('power'))
     interval.sensors.power =
-      grid?.watts && input.metered
+      grid?.watts && grid.sampleSeconds === 1 && input.metered
         ? power(grid, points, bounds)
         : { mean: null, coveredSeconds: 0 };
   return measured;

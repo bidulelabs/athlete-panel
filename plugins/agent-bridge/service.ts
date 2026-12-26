@@ -443,9 +443,9 @@ async function simulateProposal(
         !input.deleteUnusedFileIds &&
         !input.coachingDecision &&
         input.commands.length === 1 &&
-        trainingCommands.length === 1,
+        (trainingCommands.length === 1 || benchmarks.length === 1),
       'invalid_comparison_target',
-      'Submit one future workout separately from other changes.',
+      'Submit one future workout or benchmark separately from other changes.',
       400,
     );
   if (benchmarks.length) {
@@ -464,11 +464,22 @@ async function simulateProposal(
       'Propose one benchmark operation separately.',
       400,
     );
-    const result = await checkBenchmark(tx, access, grantId, benchmarks[0]!, input.contextDigest);
+    const result = await checkBenchmark(
+      tx,
+      access,
+      grantId,
+      benchmarks[0]!,
+      input.contextDigest,
+      input.activityEvidence,
+    );
     return {
       result,
       commands: benchmarks,
-      raceContext: { kind: 'benchmark' as const, digest: input.contextDigest },
+      raceContext: {
+        kind: 'benchmark' as const,
+        digest: input.contextDigest,
+        ...(input.activityEvidence && { activityEvidence: input.activityEvidence }),
+      },
       raceScenarioOutcomes: [],
       raceEffortOutcomes: [],
     };

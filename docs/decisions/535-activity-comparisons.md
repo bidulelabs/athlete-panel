@@ -12,7 +12,7 @@ A recording may be useful outside a race. Race permissions and edition matching 
 
 ## Decision and rationale
 
-Place the pure interval calculator, directed overlap and row definitions in Activity Records. Reuse the versioned neutral result from [455](455-race-comparisons.md). Keep race selection in Race analysis. Require the additional race grants for ordinary agent reads of race-linked recordings. Bind evidence to a digest of record revisions, stream and route row generations and linked races. Recompute from the approved snapshot at review and apply.
+Place the pure interval calculator, directed overlap and interval row definitions in Activity Records. Use Training’s shared signed change and improvement rules. Resolve recorded benchmark attempts through Training and pin both the recording and protocol revisions. Reuse the versioned neutral result from [455](455-race-comparisons.md). Keep race selection in Race analysis. Require the additional race grants for ordinary agent reads of race-linked recordings. Bind evidence to a digest of record revisions, stream and route row generations and linked races. Recompute from the approved snapshot at review and apply.
 
 ## Consequences
 

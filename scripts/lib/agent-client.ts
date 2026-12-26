@@ -304,6 +304,13 @@ async function connect(
         console.log(
           'Use race-recording <race-id> to check timing, gaps and available series. Hidden sensors are unknown.',
         );
+      if (
+        historicalScope(status.grant)?.includePerformedExercises &&
+        historicalScope(status.grant)?.categories.includes('training')
+      )
+        console.log(
+          'Use strength-history --file <query.json> to compare performed sets. Cite strengthEvidence only for a requested future dose change.',
+        );
       if (historicalScope(status.grant)?.raceHistory)
         console.log(
           'Use race-history with a raceHistoryQuery JSON file for filtered results, totals.recorded, coverage and missingPaths for the owner. Compare only shared fields with race-comparison --file <query.json>. Set raceIds, baselineId and metric.',
@@ -402,6 +409,7 @@ function printHelp() {
       `${command} race-import --file <proposal.json> [--out <file>] (raceImportSubmit, same rows plus contextDigest, summary and UUID idempotencyKey. Only the owner can select, confirm and apply.)`,
       `${command} race-import-status --file <query.json> [--out <file>] (raceImportStatusQuery, proposalId and optional page. Use nextPage and follow recovery. Check race-proposals before retrying.)`,
       `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
+      `${command} strength-history --file <query.json> [--out <file>] (strengthHistoryQuery, limit 1–10, pass next as after, requires training history and performed sets)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       '  Check garminGps.action and importRoutes. Use tryGarmin only for explicitly requested unknown GPS. Downloads require owner Apply.',
@@ -524,6 +532,7 @@ export async function runAgentCli(args: string[]) {
       'race-import',
       'race-import-status',
       'race-import-check',
+      'strength-history',
       'race-history',
       'past-races',
       'race-overview',
@@ -622,7 +631,7 @@ export async function runAgentCli(args: string[]) {
     );
     return;
   }
-  if (action.startsWith('race-comparison') && !values.file)
+  if ((action === 'strength-history' || action.startsWith('race-comparison')) && !values.file)
     throw new Error(`Use ${command} ${action} --file <query.json>.`);
   if (action === 'race-splits' && !values.file)
     throw new Error(`Use ${command} race-splits --file <splits.json>.`);
@@ -640,6 +649,7 @@ export async function runAgentCli(args: string[]) {
       : action.startsWith('race-import') ||
           action === 'past-races' ||
           action === 'race-proposals' ||
+          action === 'strength-history' ||
           action === 'race-history' ||
           action === 'race-intervals' ||
           action.startsWith('race-comparison') ||

@@ -33,9 +33,23 @@ function recordSets(workout: Workout, entries: ExerciseSetsEdit[]) {
   for (const entry of entries) {
     const exerciseName = recordedExerciseName(workout, entry.exerciseId, entry.exerciseName);
     if (entry.sets) {
-      const perSide = entry.sets.perSide ?? sets[entry.exerciseId]?.perSide;
+      const previous = sets[entry.exerciseId];
+      const exercise =
+        previous ??
+        workout.exercises?.find((row, i) => strengthExerciseId(row, i) === entry.exerciseId);
+      const perSide = entry.sets.perSide ?? previous?.perSide;
+      if (previous?.details && !entry.sets.details)
+        fail('INVALID_EXERCISE', 'Keep the logged details when editing individual sets.');
+      if (entry.sets.details && completion.strengthLoads) {
+        delete completion.strengthLoads[entry.exerciseId];
+        if (!Object.keys(completion.strengthLoads).length) delete completion.strengthLoads;
+      }
       sets[entry.exerciseId] = {
         reps: entry.sets.reps,
+        ...(entry.sets.measure ? { measure: entry.sets.measure } : {}),
+        ...(entry.sets.details ? { details: entry.sets.details } : {}),
+        ...(exercise?.movementId ? { movementId: exercise.movementId } : {}),
+        ...(exercise?.variant ? { variant: exercise.variant } : {}),
         ...(perSide ? { perSide } : {}),
         exerciseName,
       };
@@ -72,6 +86,8 @@ export function handleCompletion(
       const loads = { ...completion.strengthLoads };
       for (const { exerciseId, exerciseName, load } of command.loads) {
         const name = recordedExerciseName(workout, exerciseId, exerciseName);
+        if (completion.strengthSets?.[exerciseId]?.details)
+          fail('INVALID_EXERCISE', 'Edit the individual set weights for this exercise.');
         if (load === null) delete loads[exerciseId];
         else {
           const equipment =

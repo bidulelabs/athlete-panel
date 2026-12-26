@@ -55,6 +55,7 @@ import {
   type BoundedContext,
 } from './proposal-validation';
 
+import { checkStrengthSource, requiresLiveStrengthGrant } from './strength-history';
 import { verifyContent, unexpired, type RevisionColumns } from './revisions';
 type ProposalRow = RevisionColumns & {
   grant_id: string;
@@ -370,6 +371,13 @@ export async function evaluateProposal(
     403,
   );
   verifyContent({ ...proposal, context });
+  if (proposal.grantExpired && requiresLiveStrengthGrant(context, commands))
+    return blocked(
+      'expired',
+      'invalid_grant',
+      'Strength access expired. Request a new proposal.',
+      403,
+    );
   const workoutFiles = 'workoutFiles' in context ? context.workoutFiles : undefined;
   if (workoutFiles?.libraryRevisions && proposal.grantExpired)
     return blocked(
@@ -382,7 +390,7 @@ export async function evaluateProposal(
   const { context: current } = await withMemory(
     tx,
     context.scope,
-    boundedContext(before, context.scope),
+    boundedContext(before, context.scope, historicalScope(grantScopeSchema.parse(proposal.scope))),
   );
   review.currentContextDigest = digest(canonical(current));
   let changed = review.currentContextDigest !== context.digest;
@@ -446,7 +454,21 @@ export async function evaluateProposal(
         commands,
       );
     }
-    assertReadableSources(commands, before, context.scope);
+    if ('strengthEvidence' in context && context.strengthEvidence)
+      await checkStrengthSource(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        context.strengthEvidence,
+        before,
+        commands,
+      );
+    assertReadableSources(
+      commands,
+      before,
+      context.scope,
+      'athleteReported' in context && context.athleteReported,
+    );
     result = commands.length
       ? applyCommands(before, commands, {
           workoutCopies,

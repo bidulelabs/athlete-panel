@@ -1,3 +1,4 @@
+import { checkStrengthSource, requiresLiveStrengthGrant } from './strength-history';
 import { grantForToken, scopedRaceRead, markApplied, activeRouteApproval } from './race-access';
 export { grantForToken } from './race-access';
 import { importCapabilities } from './import-instructions';
@@ -321,7 +322,7 @@ export async function contextForToken(token: string) {
       401,
     );
     const state = await loadWorkspace(tx, planningSelection(scope));
-    const base = boundedContext(state, scope);
+    const base = boundedContext(state, scope, historicalScope(access));
     const { context, shared } = await withMemory(tx, scope, base);
     const raceCourses = scope.raceIds
       ? await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx)
@@ -423,6 +424,21 @@ async function simulateProposal(
 ) {
   const { trainingCommands, raceEffortCommands, links, results, pastRaces } =
     splitRaceEffortCommands(input.commands);
+  if (input.strengthEvidence || input.athleteReported)
+    assert(
+      'version' in access &&
+        !input.comparisonEvidence &&
+        !input.splitEvidence &&
+        !input.requirements &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds &&
+        input.commands.length === trainingCommands.length &&
+        !(input.strengthEvidence && input.athleteReported),
+      'invalid_strength_target',
+      'Submit strength evidence, log corrections and race evidence in separate proposals.',
+      400,
+    );
   if (input.comparisonEvidence)
     assert(
       input.commands.length === 1 &&
@@ -539,7 +555,11 @@ async function simulateProposal(
   }
   assert(scope, 'forbidden', 'This connection has no training proposal permission.', 403);
   const before = await loadWorkspace(tx, planningSelection(scope)),
-    { context } = await withMemory(tx, scope, boundedContext(before, scope));
+    { context } = await withMemory(
+      tx,
+      scope,
+      boundedContext(before, scope, historicalScope(access)),
+    );
   assert(
     raceEffortCommands.length === 0 ||
       (trainingCommands.length === 0 && !input.deleteUnusedFileIds),
@@ -576,7 +596,16 @@ async function simulateProposal(
       : context,
   );
   const submittedCommands = assignIds(trainingCommands);
-  assertReadableSources(submittedCommands, before, scope);
+  assertReadableSources(submittedCommands, before, scope, input.athleteReported);
+  if (input.strengthEvidence)
+    await checkStrengthSource(
+      tx,
+      access,
+      grantId,
+      input.strengthEvidence,
+      before,
+      submittedCommands,
+    );
   const commands = await withStoredRaceScenarios(submittedCommands, before, tx);
   if (input.splitEvidence)
     await checkPacingSource(tx, access, input.splitEvidence, before, commands);
@@ -803,6 +832,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           result.changes,
         );
         const requirements = {
+          ...(input.strengthEvidence ? { strengthEvidence: input.strengthEvidence } : {}),
+          ...(input.athleteReported ? { athleteReported: true } : {}),
           ...(input.comparisonEvidence && { comparisonEvidence: input.comparisonEvidence }),
           ...(input.splitEvidence ? { splitEvidence: input.splitEvidence } : {}),
           ...(prepared ? { workoutFiles: prepared.files } : {}),
@@ -915,9 +946,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         'Confirm the deletion of each injury in the proposal.',
         400,
       );
-      const { raceEffortCommands, links, results, pastRaces } = splitRaceEffortCommands(
-        storedProposalCommands(proposal),
-      );
+      const { trainingCommands, raceEffortCommands, links, results, pastRaces } =
+        splitRaceEffortCommands(storedProposalCommands(proposal));
       if (pastRaces.length)
         assert(
           input.confirmedPastRace &&
@@ -985,7 +1015,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        !!comparison ||
+        requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
+          !!comparison ||
           pastRaces.length > 0 ||
           results.length > 0 ||
           links.some((c) => isRouteImport(c.route)) ||
@@ -1037,7 +1068,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const sql = connection();
   const rows =
-    await sql`select p.id,case when p.context->>'kind'='raceImport' then coalesce(p.result->'receipt',p.context->'projection') end as "raceImport",${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'comparisonEvidence' as "comparisonEvidence",p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+    await sql`select p.id,case when p.context->>'kind'='raceImport' then coalesce(p.result->'receipt',p.context->'projection') end as "raceImport",${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'strengthEvidence' as "strengthEvidence",p.context->'athleteReported' as "athleteReported",p.context->'comparisonEvidence' as "comparisonEvidence",p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
       p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}
       ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}`;
@@ -1051,6 +1082,8 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
       409,
     );
   const details = proposalDetailsSchema.parse({
+    ...(row.strengthEvidence ? { strengthEvidence: row.strengthEvidence } : {}),
+    ...(row.athleteReported ? { athleteReported: true } : {}),
     ...(row.comparisonEvidence ? { comparisonEvidence: row.comparisonEvidence } : {}),
     ...(row.splitEvidence ? { splitEvidence: row.splitEvidence } : {}),
     ...(row.decision ? { coachingDecision: row.decision } : {}),

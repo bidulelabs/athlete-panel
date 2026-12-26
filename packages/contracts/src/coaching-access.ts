@@ -229,7 +229,7 @@ export function assistantAccess({
             allowProfileChanges: r.editProfile,
             allowPhaseChanges: r.phases,
             allowWorkoutLogs: r.logs,
-            allowStrengthLogs: r.logs || r.loads,
+            allowStrengthLogs: r.loads,
             ...(r.workoutFiles
               ? {
                   workoutFiles: {

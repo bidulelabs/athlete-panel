@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Check [comparable strength sets](features/strength-history.md) before choosing a weight. Log reps per side, holds and per-item loads. Shared history can support reviewed dose changes. Reading prior weights now requires performed exercises in training history. Corrections need reported facts and strength logging permission. [Upgrade the app and agent together](development.md#comparable-strength-history).
 - [Compare race editions](features/race-comparisons.md) from History or Analysis. Swap the baseline, separate official, owner and watch times, inspect matched climbs and review a suggested lesson against the original evidence. [Refresh the composition](development.md#race-comparison-upgrade), rebuild and restart the services, then reload tabs and update the standalone CLI. Existing permissions stay unchanged.
 - [Agent workspace](features/agent-training.md#proposal-review-presentation) now checks the saved decision if an Apply response is lost, replaced by a gateway error or missing a matching receipt. A completed import shows as applied, and **Reload saved data** checks the same proposal without submitting it again. Reviewing a pending proposal again requires fresh confirmation of each injury deletion.
 - [Race Analysis](features/race-recording-data.md#analysis-tab) leaves gaps in the pace chart near stops and keeps running and slow climbs readable together. Recorded distances, times and splits stay unchanged.

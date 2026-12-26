@@ -1,0 +1,202 @@
+.strength-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.strength-heading strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.strength-heading button {
+  flex: none;
+  padding-inline: 0;
+  min-height: 32px;
+}
+.strength-history {
+  margin-block: 10px 0;
+  padding: 0 11px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.strength-history summary {
+  cursor: pointer;
+  padding-block: 9px;
+  min-height: 44px;
+  list-style: none;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.strength-history summary::-webkit-details-marker {
+  display: none;
+}
+.strength-history summary svg {
+  flex: none;
+}
+.strength-history summary span {
+  flex: 1;
+  min-width: 0;
+}
+.strength-history summary strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 600;
+}
+.strength-history[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.strength-list {
+  border-top: 1px solid var(--line);
+  padding-block: 12px 4px;
+}
+.strength-list > strong {
+  color: var(--text);
+  font-size: 14px;
+}
+.strength-skipped {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-block: 7px;
+}
+.strength-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr) minmax(0, 1fr) 12px;
+  gap: 3px 4px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--text);
+  text-decoration: none;
+}
+.strength-row:hover:not(.strength-columns) {
+  background: var(--hover);
+}
+.strength-row time {
+  font-weight: 600;
+}
+.strength-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.strength-row > :nth-child(3),
+.strength-meta small:last-child {
+  text-align: right;
+}
+.strength-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  grid-column: 1/5;
+  grid-row: 2;
+}
+.strength-row svg {
+  color: var(--muted);
+  grid-area: 1/4;
+  align-self: center;
+}
+.strength-columns {
+  font-size: 12px;
+  color: var(--muted);
+  padding-block: 7px;
+}
+.strength-list details p {
+  margin-bottom: 8px;
+}
+.strength-list details summary {
+  font-weight: 500;
+  list-style: revert;
+  display: list-item;
+}
+.strength-history :is(summary, a):focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .strength-heading button {
+    min-height: 44px;
+  }
+}
+.set-editor .strength-heading {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.set-editor .set-counter {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px auto;
+  gap: 8px;
+}
+.set-counter input {
+  font-size: 18px;
+  text-align: center;
+  font-weight: 600;
+  min-width: 0;
+}
+.set-counter button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.set-editor :is(input, select, button:not([role='checkbox'])) {
+  min-height: 44px;
+}
+.set-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.set-editor .form-footnote {
+  margin-top: 4px;
+}
+@media (max-width: 350px) {
+  .set-counter button:last-child {
+    grid-column: 1/-1;
+  }
+  .set-pair {
+    grid-template-columns: 1fr;
+  }
+}
+.strength-heading button[data-variant='link'],
+.strength-heading button:first-of-type,
+.strength-list > button {
+  color: var(--accent-ink);
+}
+.set-counter {
+  margin-top: 5px;
+}
+.set-editor .field > label[for='set-count'] {
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .ui-modal.set-dialog {
+    --tw-translate-x: 0;
+    --tw-translate-y: 0;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    translate: none;
+    transform: none;
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+    border-radius: 12px 12px 0 0;
+  }
+  .set-dialog .dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+  }
+  .set-dialog .dialog-actions button {
+    width: 100%;
+  }
+  .set-dialog .dialog-head h2 {
+    font-size: 20px;
+  }
+}

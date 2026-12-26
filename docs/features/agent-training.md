@@ -119,7 +119,9 @@ An unplanned workout can be created with a stable ID and logged at revision 1 in
 
 ### Strength log proposals
 
-Weight-only proposals accept either full workout logging or the earlier explicit `allowStrengthLogs` permission. A weights-only grant exposes recorded weights for the approved performed dates. Fresh approval is required for performed sets and other completion edits. [Original weight logging](https://github.com/bidulelabs/athlete-panel/issues/194)
+[Comparable strength history](strength-history.md#agent-workspace) requires independently approved performed sets. A future exercise update based on that read carries its exact `strengthEvidence`. An edit to existing weights or sets needs `athleteReported: true` and `allowStrengthLogs`. Editing performed sets also needs workout logging. Submit corrections separately from programming. Preserve the set IDs and remaining details.
+
+Initial weight-only entries accept either full workout logging or the earlier explicit `allowStrengthLogs` permission. Weight-only approval shares row identifiers for logging. Reading previous weights and sets requires training history with performed exercises for the performed day. Other completion edits need workout logging. [Original weight logging](https://github.com/bidulelabs/athlete-panel/issues/194)
 
 The agent resolves a relative day in the athlete’s timezone and matches the reported exercises against the workout. Ambiguous sessions or exercise names need clarification. The command `workout.logStrengthLoads` contains the workout ID, expected revision and the reported exercise entries. Each entry supplies the row ID, exact current name and total kilograms with optional equipment, or an explicit null to clear a recorded weight. Omitted rows retain their values. Logging cannot modify the prescription, provider facts or completion status. The performed day determines eligibility and where the proposal appears in review, including when the planned day differs.
 

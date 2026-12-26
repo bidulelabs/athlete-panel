@@ -20,6 +20,7 @@ import {
   sourceActivitySchema,
 } from './past-races';
 import { ownerPendingRaceSchema } from './race-proposals';
+import { strengthHistoryQuerySchema, strengthHistoryResultSchema } from './strength-history';
 import { raceComparisonQuerySchema } from './comparison-query';
 import {
   raceComparisonResultSchema,
@@ -142,6 +143,10 @@ export const operationContracts = {
   },
   training: {
     ...fileOperations,
+    'strength-history': {
+      ...operation(strengthHistoryQuerySchema, strengthHistoryResultSchema),
+      readOnly: true,
+    },
     mutate: operation(
       z
         .object({

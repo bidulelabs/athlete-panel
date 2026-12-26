@@ -1,6 +1,7 @@
 import { objectivePreviewSchema } from './phase-objective';
 import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { benchmarkPreviewSchema } from './benchmark-read';
+import { weeklyBasisSchema, weeklyEvidenceSchema } from './weekly-review';
 import { strengthEvidenceSchema } from './strength-history';
 import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
@@ -129,6 +130,7 @@ export const proposalSubmissionSchema = z
     idempotencyKey: z.uuid(),
     activityEvidence: activityComparisonEvidenceSchema.optional(),
     strengthEvidence: strengthEvidenceSchema.optional(),
+    weeklyEvidence: weeklyEvidenceSchema.optional(),
     athleteReported: z
       .literal(true)
       .optional()
@@ -165,6 +167,7 @@ export const proposalContextSchema = z.union([
       version: z.literal(3),
       activityEvidence: activityComparisonEvidenceSchema.optional(),
       strengthEvidence: strengthEvidenceSchema.optional(),
+      weeklyEvidence: weeklyEvidenceSchema.optional(),
       athleteReported: z
         .literal(true)
         .optional()
@@ -276,6 +279,7 @@ const plannedVolumeSchema = z.object({
   }),
 });
 export const plannedLoadSchema = z.object({
+  weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
   weeks: z.array(
     z.object({
       weekStart: dateSchema,
@@ -306,6 +310,7 @@ export const proposalReviewSchema = z.object({
   currentContextDigest: z.string().length(64).nullable(),
   contextChanges: z.array(contextChangeSchema),
   plannedLoad: plannedLoadSchema.optional(),
+  weeklyBasis: weeklyBasisSchema.optional(),
   readyForZwift: z.array(z.uuid()).optional(),
   fileDeletes: z
     .array(libraryFileSchema.extend({ remainingUses: z.number().int().nonnegative() }))

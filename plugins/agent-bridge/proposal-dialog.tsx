@@ -1,4 +1,5 @@
 'use client';
+import { ProposalWeeklyBasis } from './proposal-weekly-basis';
 import { ProposalObjective } from './proposal-objective';
 import { ProposalBenchmark } from './proposal-benchmark';
 import { ProposalFooter, useProposalApply } from './proposal-apply';
@@ -379,6 +380,9 @@ export function ProposalDialog({
             <p className="proposal-expiration">Apply before {dateTimeLabel(review.expiresAt)}</p>
           )}
         </section>
+        {reviewApplicable && review?.weeklyBasis && (
+          <ProposalWeeklyBasis week={review.weeklyBasis} />
+        )}
         {!pending && (
           <Badge className="badge">{proposal.undoneAt ? 'Undone' : proposal.status}</Badge>
         )}

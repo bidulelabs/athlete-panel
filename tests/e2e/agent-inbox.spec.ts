@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
+import { AppError } from '../../packages/host/src/errors';
+import { failure } from '../../packages/host/src/http';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { switchTheme } from './theme';
 
@@ -481,11 +483,15 @@ test('preserves the reading position when a filtered second page refreshes', asy
 for (const deliveryMode of [
   'delayed',
   'lost',
+  502,
+  503,
+  504,
   'lost with failed status read',
   'lost with pending status',
 ] as const) {
   test(
-    'the review reflects the saved decision when the apply response is ' + deliveryMode,
+    'the review reflects the saved decision when the apply response is ' +
+      (typeof deliveryMode === 'number' ? 'replaced by a JSON ' + deliveryMode : deliveryMode),
     async ({ page }) => {
       const f = await setup(page);
       let release!: () => void;
@@ -508,6 +514,11 @@ for (const deliveryMode of [
           changeId = (await response.json()).id;
           await delivery;
           if (deliveryMode === 'delayed') await route.fulfill({ response });
+          else if (typeof deliveryMode === 'number')
+            await route.fulfill({
+              status: deliveryMode,
+              json: { error: { code: 'gateway_failure', message: 'Upstream unavailable' } },
+            });
           else await route.abort();
         });
         await dialog.getByRole('button', { name: /Apply all/ }).click();
@@ -556,6 +567,48 @@ for (const deliveryMode of [
     },
   );
 }
+
+test('explicit application rejections keep their reason even with gateway status codes', async ({
+  page,
+}) => {
+  const f = await setup(page);
+  try {
+    const id = await f.submit('Pending after rejection');
+    await page.goto('/agent?proposal=' + id);
+    const dialog = page.getByRole('dialog');
+    const consent = dialog.getByRole('checkbox');
+    await expect(consent).toBeVisible();
+    let lookups = 0;
+    page.on('request', (request) => {
+      if (request.url().endsWith('/agent-bridge/details')) lookups++;
+    });
+    for (const rejection of [
+      new AppError('maintenance', 'The instance is in maintenance mode.', 503),
+      new AppError('garmin_unavailable', 'No readable original. Nothing changed.', 502),
+    ]) {
+      const response = failure(rejection);
+      await page.route(
+        '**/agent-bridge/apply',
+        async (route) =>
+          route.fulfill({
+            status: response.status,
+            headers: Object.fromEntries(response.headers),
+            body: await response.text(),
+          }),
+        { times: 1 },
+      );
+      await consent.check();
+      await dialog.getByRole('button', { name: /Apply all/ }).click();
+      await expect(dialog.getByRole('alert')).toContainText(rejection.message);
+      await expect(consent).toBeVisible();
+      await expect(consent).not.toBeChecked();
+      await expect(dialog.getByRole('button', { name: 'Reload saved data' })).toHaveCount(0);
+    }
+    expect(lookups).toBe(0);
+  } finally {
+    await f.dispose();
+  }
+});
 
 test('recovery requires the exact proposal and distinguishes pending from rejected', async ({
   page,

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, ReloadableRequestError, useWorkspace } from '@athlete-panel/ui';
 import type { ProposalDetails } from '@athlete-panel/contracts';
 
@@ -8,9 +8,10 @@ const applyTimeoutMs = 120_000;
 
 export function useProposalApply() {
   const { requestWithTimeout } = useWorkspace();
+  const request = useMemo(() => requestWithTimeout(applyTimeoutMs), [requestWithTimeout]);
   const [uncertain, setUncertain] = useState(false);
   return {
-    request: requestWithTimeout(applyTimeoutMs),
+    request,
     uncertain,
     recover(error: unknown) {
       if (!(error instanceof ReloadableRequestError) || error.rejectionReason) return false;

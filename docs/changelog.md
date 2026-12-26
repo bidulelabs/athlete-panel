@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- [Agent workspace](features/agent-training.md#proposal-review-presentation) now checks the saved decision if an Apply response is lost. A completed import shows as applied, and **Reload saved data** checks the same proposal without submitting it again.
+- [Agent workspace](features/agent-training.md#proposal-review-presentation) now checks the saved decision if an Apply response is lost or replaced by a gateway error. A completed import shows as applied, and **Reload saved data** checks the same proposal without submitting it again. Reviewing a pending proposal again requires fresh confirmation of each injury deletion.
 - [Race Analysis](features/race-recording-data.md#analysis-tab) leaves gaps in the pace chart near stops and keeps running and slow climbs readable together. Recorded distances, times and splits stay unchanged.
 
 ## v0.20.0 (2026-12-26)

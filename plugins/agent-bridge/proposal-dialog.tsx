@@ -175,7 +175,9 @@ export function ProposalDialog({
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
   const apply = useProposalApply();
-  const applying = action.busy || apply.uncertain;
+  const [correcting, setCorrecting] = useState(false);
+  const applying = action.busy && !correcting;
+  const deciding = action.busy || apply.uncertain;
   const [fileDeletes, setFileDeletes] = useState<string[]>([]);
   const [filesConfirmed, setFilesConfirmed] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -192,7 +194,7 @@ export function ProposalDialog({
   const unavailable =
     decided || review?.applicability === 'unavailable' || review?.applicability === 'expired';
   useEffect(() => {
-    if (applying || !proposalFeed || proposal.status !== 'pending' || decided) return;
+    if (deciding || !proposalFeed || proposal.status !== 'pending' || decided) return;
     if (proposalFeed.proposals.some((p) => p.status === 'pending' && p.id === proposal.id)) return;
     let live = true;
     // Search and filters can see newer drafts than the last workspace poll.
@@ -213,7 +215,7 @@ export function ProposalDialog({
     return () => {
       live = false;
     };
-  }, [applying, proposalFeed, proposal.id, proposal.status, proposal.expiresAt, decided, request]);
+  }, [deciding, proposalFeed, proposal.id, proposal.status, proposal.expiresAt, decided, request]);
   useEffect(() => {
     if (!review?.expiresAt || !proposal.expiresAt || proposal.expiresAt !== review.expiresAt)
       return;
@@ -229,6 +231,8 @@ export function ProposalDialog({
   }, [proposal.expiresAt, review?.expiresAt]);
   const [filtered, setFiltered] = useState(false);
   const pending = proposal.status === 'pending';
+  const canCorrect =
+    pending && !proposal.demoSample && !decided && !expired && !applying && !apply.uncertain;
   const raceEffortCount =
     review?.raceEffortOutcomes?.reduce((total, outcome) => total + outcome.efforts.length, 0) ?? 0;
   const changeCount = proposal.changes.length + raceEffortCount + fileDeletes.length;
@@ -250,6 +254,7 @@ export function ProposalDialog({
     const controller = new AbortController();
     let active = true;
     setAcknowledged(false);
+    setConfirmed([]);
     setReview(null);
     setFilesConfirmed(false);
     setFileDeletes([]);
@@ -423,6 +428,7 @@ export function ProposalDialog({
           <RaceEffortOutcomes outcomes={review.raceEffortOutcomes} />
         )}
         {pending &&
+          !deciding &&
           deletions.map((i) => (
             <section className="callout" key={i.id}>
               <h3>Delete injury?</h3>
@@ -512,7 +518,7 @@ export function ProposalDialog({
               {!raceAnalysisEnabled && (pending || proposal.status === 'rejected') && (
                 <p>Enable Race analysis to correct this entry.</p>
               )}
-              {raceAnalysisEnabled && pending && !proposal.demoSample && !decided && !expired && (
+              {raceAnalysisEnabled && canCorrect && (
                 <details>
                   <summary>Correct a field</summary>
                   <p>
@@ -522,21 +528,24 @@ export function ProposalDialog({
                   <Button
                     variant="outline"
                     disabled={action.busy}
-                    onClick={() =>
-                      action.run(
-                        () =>
-                          request('agent-bridge', 'reject-proposals', {
-                            ids: [proposal.id],
-                            idempotencyKey: requestId(),
-                          }),
-                        () => {
-                          onClose();
-                          navigate('/races?history=1&correctPastRace=' + proposal.id);
-                        },
-                      )
-                    }
+                    onClick={() => {
+                      setCorrecting(true);
+                      return action
+                        .run(
+                          () =>
+                            request('agent-bridge', 'reject-proposals', {
+                              ids: [proposal.id],
+                              idempotencyKey: requestId(),
+                            }),
+                          () => {
+                            onClose();
+                            navigate('/races?history=1&correctPastRace=' + proposal.id);
+                          },
+                        )
+                        .finally(() => setCorrecting(false));
+                    }}
                   >
-                    Reject and correct
+                    {correcting ? 'Rejecting…' : 'Reject and correct'}
                   </Button>
                 </details>
               )}
@@ -605,7 +614,7 @@ export function ProposalDialog({
                   {row.title} · {row.date} · {row.reason} · No change
                 </p>
               ))}
-              {pending && !applying && (
+              {pending && !deciding && (
                 <p>
                   Reject the proposal to request a different selection.
                   {proposal.changes.some(
@@ -633,7 +642,7 @@ export function ProposalDialog({
         onDecision={onDecision}
         uncertain={apply.uncertain}
         onReview={apply.reviewAgain}
-        applying={action.busy}
+        applying={applying}
         downloads={!!review?.garminRetrievals?.some((g) => g.action !== 'cached')}
       >
         {expired && (
@@ -805,7 +814,7 @@ export function ProposalDialog({
                 }}
               >
                 <CheckCircle2 size={16} />
-                {action.busy
+                {applying
                   ? 'Applying…'
                   : lessonLabel
                     ? `Apply ${lessonLabel}`

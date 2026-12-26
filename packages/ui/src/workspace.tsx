@@ -536,6 +536,18 @@ export function WorkspaceApp({
       if (!response.ok) {
         if (result === null) throw noAnswerError();
         const code = responseErrorCode(result);
+        // A gateway can replace a committed write's reply with JSON, even
+        // with its own error code. Keep explicit provider rejections intact.
+        if (
+          !readOnly &&
+          [502, 503, 504].includes(response.status) &&
+          !(response.headers.get('X-Athlete-Panel-Error') === '1' && typeof code === 'string')
+        ) {
+          const detail = responseError(result, '');
+          throw reloadError(
+            detail ? `${detail} ${serverDidNotAnswerMessage}` : serverDidNotAnswerMessage,
+          );
+        }
         if (response.status === 401 && code === 'unauthorized') await endSession();
         if (
           code === 'STALE_REVISION' ||
@@ -568,10 +580,13 @@ export function WorkspaceApp({
     [reloadSavedData, endSession],
   );
   const request = useMemo(() => createPluginRequester(transport), [transport]);
-  const requestWithTimeout = (timeoutMs: number) =>
-    createPluginRequester((plugin, operation, body) =>
-      transport(plugin, operation, body, timeoutMs),
-    );
+  const requestWithTimeout = useCallback(
+    (timeoutMs: number) =>
+      createPluginRequester((plugin, operation, body) =>
+        transport(plugin, operation, body, timeoutMs),
+      ),
+    [transport],
+  );
   const navigate = useWorkspaceNavigation();
   const hasSettings = visiblePages.some((page) => page.path === '/settings');
   const content = useRef<HTMLDivElement>(null);

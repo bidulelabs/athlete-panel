@@ -405,6 +405,12 @@ Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 
 
 Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
 
+#### Performance assessment upgrade
+
+Ship Agent Bridge 2.59 and contracts 2.78 with the matching training skills. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required for existing access. Rollback uses the prior matched release and composition.
+
+For [read-only assessment](features/adaptive-coaching.md#on-demand-performance-assessment), check `pnpm agent --help` and the approved scope, then use [historical review](#historical-review-and-annual-planning-commands). Only with shared coaching history, use `pnpm agent coaching-history` (optional `--out FILE`). It has no date or sport filter. Keep ordinary planning context for requested edits.
+
 #### Reported feedback upgrade
 
 Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 with the standalone agent bundle together using the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh installed versions before restarting the web and worker processes. [Reported limitations](features/reported-feedback.md) use optional JSON fields with no SQL migration or backfill. Previous grants stay unchanged. Approve a new connection to share race feedback. Once new records or proposals exist, rollback requires the matching pre-upgrade backup and build.

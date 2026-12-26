@@ -1,9 +1,11 @@
 ---
 name: athlete-panel-training-coaching
-description: Choose or adapt training in Athlete Panel using recent progress, current limitations and the athlete’s goals. Use for individual workouts, weekly adjustments and longer programs, alongside training-planning for scoped reads and proposals.
+description: Assess performance on request, choose or adapt training in Athlete Panel using recent progress, current limitations and the athlete’s goals. Use for progress reviews, event priorities, individual workouts, weekly adjustments and longer programs, alongside training-planning for scoped reads and proposals.
 ---
 
-Use this workflow when a request involves choosing or adapting training. If entered directly, read the [training-planning skill](../athlete-panel-training-planning/SKILL.md) for context access and proposal submission. If it is already loaded, continue here. For a precise mechanical edit such as moving an identified workout unchanged, skip this entire workflow and use planning directly.
+If entered directly, read the [training-planning skill](../athlete-panel-training-planning/SKILL.md) for scoped access. If it is already loaded, continue here. For a precise mechanical edit such as moving an identified workout unchanged, skip this entire workflow and use planning directly.
+
+For “What improved?”, “What should I keep?” or “What should I work on for my next event?”, follow the performance assessment below first. Stop at advice in the conversation unless the athlete explicitly asks for a change. Planning, preference and memory instructions below apply only to their respective tasks.
 
 Help the athlete progress toward their goal. Reassess both improvements and setbacks. Give every restriction a current reason and every repeated session a purpose. A previous plan reflects choices made at the time. It does not define the athlete’s capacity today.
 
@@ -13,6 +15,7 @@ Use the following references at the indicated decision. Combine applicable rows 
 
 | When | Read |
 | --- | --- |
+| Assess performance or prioritize what to work on | [Review evidence and choose up to three priorities](../../../.agents/skills/athlete-panel-training-coaching/references/performance-assessment.md) |
 | Before asking or choosing training | [Assess recent and usual training](../../../.agents/skills/athlete-panel-training-coaching/references/athlete-assessment.md) |
 | An injury, return to activity or past restriction could affect the request | [Reassess each relevant limitation](../../../.agents/skills/athlete-panel-training-coaching/references/injury-management.md) |
 | Before choosing the dose or direction of any session or program | [Weigh ambition, progression, maintenance and recovery](../../../.agents/skills/athlete-panel-training-coaching/references/progressive-overload.md) |

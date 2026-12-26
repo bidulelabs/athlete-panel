@@ -57,9 +57,14 @@ export async function standaloneAgent(origin: string) {
       } else expect(files).toContain(file);
     }
   }
-  expect(await asset('coaching.md')).toContain('references/equipment-selection.md');
+  const coaching = await asset('coaching.md');
+  expect(coaching).toContain('references/equipment-selection.md');
+  expect(coaching).toContain('references/performance-assessment.md');
+  expect(await asset('references/performance-assessment.md')).toContain('../coaching.md');
   expect(await asset('references/equipment-selection.md')).toContain('Check quantity');
   const schemas = JSON.parse(await asset('contracts.json'));
+  expect(schemas.history.response.properties.reviewToken).toBeDefined();
+  expect(schemas.agentCoachingHistory.maxItems).toBe(10);
   expect(JSON.stringify(schemas.agentCommands)).toContain('equipmentPreferences.update');
   expect(schemas.agentRaceMatches.properties.races).toBeDefined();
   expect(schemas.agentRaceMatches.properties.nextBatch).toBeDefined();

@@ -464,6 +464,13 @@ test('standalone agent submits, keeps its profile after a decline and disconnect
     }
 
     await agent.success('history', 'summary', '--period', 'week', '--out', 'history.json');
+    expect(pairing.output()).toContain('coaching-history');
+    expect(JSON.parse(await agent.success('coaching-history'))).toBeInstanceOf(Array);
+    expect(
+      await sql`select 1 from host.grants g where g.label=${label} and
+      (exists(select 1 from agent_bridge.planning_reads where grant_id=g.id)
+       or exists(select 1 from host.proposals where grant_id=g.id))`,
+    ).toHaveLength(0);
     proposalId = await agent.propose(label);
     await page.goto('/agent');
     await expect(page.locator(`[data-review="${proposalId}"]`)).toBeVisible();

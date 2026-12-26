@@ -3,7 +3,10 @@ import {
   submitImport,
   importStatusForToken,
 } from '../../../../../../plugins/agent-bridge/race-import';
-import { strengthHistoryForToken } from '../../../../../../plugins/agent-bridge/public/server';
+import {
+  coachingHistoryForToken,
+  strengthHistoryForToken,
+} from '../../../../../../plugins/agent-bridge/public/server';
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
 import {
   libraryForToken,
@@ -92,6 +95,7 @@ async function dispatch(request: Request, operation: string) {
       (history ||
         [
           'context',
+          'coaching-history',
           'race-overview',
           'race-recording',
           'race-intervals',
@@ -166,6 +170,8 @@ async function dispatch(request: Request, operation: string) {
       assert(isRaceMatchBatch(batch), 'invalid_batch', 'Choose a positive race batch number.', 400);
       return json(await raceMatchesForToken(token, Number(batch)));
     }
+    if (operation === 'coaching-history' && request.method === 'GET')
+      return json(await coachingHistoryForToken(token));
     if (operation === 'context' && request.method === 'GET')
       return json(await contextForToken(token));
     if ((operation === 'propose-check' || operation === 'propose') && request.method === 'POST') {

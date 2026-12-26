@@ -1,5 +1,9 @@
 import { seedProviders } from '../support/providers';
-import { coachingHistory, setDecisionVisibility } from '../../plugins/agent-bridge/coaching-memory';
+import {
+  coachingHistory,
+  coachingHistoryForToken,
+  setDecisionVisibility,
+} from '../../plugins/agent-bridge/coaching-memory';
 import { randomUUID } from 'node:crypto';
 import { injurySchema } from '@athlete-panel/contracts';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -17,6 +21,7 @@ import {
   applyProposal,
   proposalDetails,
   rejectProposal,
+  revokeGrant,
   contextForToken,
   createGrant,
   reviewProposal,
@@ -628,6 +633,41 @@ async function program(token: string, index: number, extra = {}) {
   });
   return { id, digest, idempotencyKey: randomUUID() };
 }
+it('reads decisions for advice without creating a planning snapshot or acquiring write rights', async () => {
+  const author = await connect({ allowCoachingDecision: true });
+  const applied = await program(author.token, 1);
+  await applyProposal(applied);
+  const historyOnly = await createGrant({
+    version: 2,
+    label: 'History only',
+    history: { ...history, weekStartsOn: 1, categories: ['context'] },
+    planning: null,
+  });
+  for (const denied of [historyOnly, author])
+    await expect(coachingHistoryForToken(denied.token)).rejects.toMatchObject({ status: 403 });
+
+  const { grant, token } = await connect({ includeCoachingHistory: true });
+  const rows = await coachingHistoryForToken(token);
+  expect(rows).toEqual([
+    {
+      proposalId: applied.id,
+      appliedAt: expect.any(String),
+      decision: { ...decision, objective: 'Hill endurance 1' },
+    },
+  ]);
+  expect(
+    await connection()`select 1 from agent_bridge.planning_reads where grant_id=${grant.id}`,
+  ).toHaveLength(0);
+  expect(rows).toEqual((await contextForToken(token)).context.coachingHistory);
+  await expect(program(token, 2)).rejects.toMatchObject({ status: 403 });
+  await setDecisionVisibility({ proposalId: applied.id, hidden: true });
+  expect(await coachingHistoryForToken(token)).toEqual([]);
+  await revokeGrant({ id: grant.id });
+  await expect(coachingHistoryForToken(token)).rejects.toMatchObject({ status: 401 });
+  const expired = await connect({ includeCoachingHistory: true });
+  await connection()`update host.grants set expires_at=now() where id=${expired.grant.id}`;
+  await expect(coachingHistoryForToken(expired.token)).rejects.toMatchObject({ status: 401 });
+});
 it('reviews and binds decisions to approved training, excludes rejected, undone, superseded and hidden records before limiting history', async () => {
   const old = await connect();
   const { token } = await connect({ includeCoachingHistory: true, allowCoachingDecision: true });
@@ -760,6 +800,7 @@ it('rejects altered applied decisions in owner history and assistant context', a
   await changeSavedDecision(input.id);
   const mismatch = { code: 'digest_mismatch', status: 409 };
   await expect(coachingHistory()).rejects.toMatchObject(mismatch);
+  await expect(coachingHistoryForToken(token)).rejects.toMatchObject(mismatch);
   await expect(contextForToken(token)).rejects.toMatchObject(mismatch);
 });
 

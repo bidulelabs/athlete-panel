@@ -51,6 +51,7 @@ import {
 } from '../packages/contracts/src';
 import { onboardingSchema, onboardingActionSchema } from '../packages/contracts/src/onboarding';
 import { manifestSchema } from '../packages/plugin-sdk/src';
+import { agentCoachingHistorySchema } from '../packages/contracts/src/agent-coaching';
 const toJsonSchema = (schema: z.ZodType, options: { unrepresentable?: 'any' } = {}) =>
   z.toJSONSchema(schema, { ...options, reused: 'ref' });
 const output =
@@ -125,6 +126,7 @@ const output =
       raceHistoryResult: toJsonSchema(raceHistoryResultSchema),
       agentRaceMatches: toJsonSchema(agentRaceMatchesSchema),
       agentProposal: toJsonSchema(proposalSubmissionSchema, { unrepresentable: 'any' }),
+      agentCoachingHistory: toJsonSchema(agentCoachingHistorySchema),
       agentCommands: toJsonSchema(agentProposalCommandsSchema, { unrepresentable: 'any' }),
       workspace: toJsonSchema(workspaceStateSchema, { unrepresentable: 'any' }),
       plugin: toJsonSchema(manifestSchema, { unrepresentable: 'any' }),

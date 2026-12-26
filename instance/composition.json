@@ -54,7 +54,7 @@
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.58.0"
+      "version": "2.59.0"
     },
     {
       "path": "plugins/igpsport",

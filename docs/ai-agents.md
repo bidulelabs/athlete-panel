@@ -31,6 +31,14 @@ Use made-up data only. Your agent can read records other visitors have edited. O
 
 Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. All agents you approve in one session share 8 MiB for planning snapshots and proposals. History reads count toward demo request limits. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
 
+## Assess progress on request
+
+Ask “What improved in the past eight weeks? What should I keep and which two things should I work on for Ridge Trail?” Or ask “How have my split squats changed?” **Analyse** with relevant history is enough. For lifts share training and performed sets. Race comparisons, feedback, private notes and sensors each depend on what you chose to share.
+
+The assistant can link to the sessions or sections behind up to three priorities and suggest how to check each one. A faster second half with more downhill can coexist with a slower climb. Ask for the two climbs to see how they were matched. Missing readings stay unknown.
+
+The [assessment](features/adaptive-coaching.md#on-demand-performance-assessment) stays in your conversation. To change something, ask separately, for example “Draft two sets of nine for the next split squat session and leave everything else alone.” The assistant needs permission for that change. Check the evidence and exact edits in **Agent workspace** before applying or rejecting them.
+
 ## Propose training changes
 
 On the approval page, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. General connections share all available history through the approval day. Plan and Full coaching can read plans and propose changes from that day onward, with no end date. **Access duration** controls how long the agent can connect. It defaults to one week on a private instance. Earlier connections keep their approved dates. Reconnect to use the new permissions.

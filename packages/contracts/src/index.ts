@@ -39,3 +39,5 @@ export * from './performance-comparison';
 export * from './race-import';
 export * from './race-comparison';
 export * from './comparison-query';
+export * from './benchmark-attempt';
+export * from './benchmark';

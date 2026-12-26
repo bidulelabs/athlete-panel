@@ -25,7 +25,16 @@ export async function grantForToken(
   assert(grant, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
   return grant;
 }
-export async function scopedRaceRead<T>(
+export function scopedRaceRead<T>(
+  token: string,
+  read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
+) {
+  return scopedGrantRead(token, (tx, access, id) => {
+    assert(isRaceAnalysisEnabled(), 'forbidden', 'Race analysis is disabled.', 403);
+    return read(tx, access, id);
+  });
+}
+export async function scopedGrantRead<T>(
   token: string,
   read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
 ) {
@@ -33,7 +42,6 @@ export async function scopedRaceRead<T>(
   // revocation takes effect before delivery. Never hold two pooled connections.
   const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
   const grant = await liveGrant();
-  assert(isRaceAnalysisEnabled(), 'forbidden', 'Race analysis is disabled.', 403);
   const result = await readSnapshot((tx) =>
     read(tx, grantScopeSchema.parse(grant.scope), grant.id),
   );

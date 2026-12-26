@@ -34,6 +34,12 @@ Do not infer rest from missing activity records, readiness from absent health me
 
 Reconcile current statements with dated restrictions and what was actually performed. An open injury alone cannot justify continuing a return-to-training plan. Completed sessions alone cannot show recovery. Respect current clinician instructions. Ask about remaining limits only when the answer changes the training.
 
+## Before progressing a strength set
+
+For “what did I lift the last three times?” follow the [performed-set lookup](../athlete-panel-training-planning/SKILL.md#comparable-strength-history). Compare matching movement, variant, implements, sides and measure. Cite dates and actual sets. Two 6 kg dumbbells mean 12 kg external total. A partial 9 and 8 does not establish three sets of 10. Explain missing or incompatible sessions. Treat a hold as seconds and assistance as assistance. Never infer a personal record.
+
+When asked whether to add a repetition, weigh comparable results, technique, effort and available weight steps. Use feedback and equipment preferences only with their respective grants. Explain uncertainty and ask only if the answer changes the choice. Offer a reason to repeat or change the dose. Never progress automatically. A request for advice alone does not authorize a proposal.
+
 ## Clarify only material gaps
 
 A question is useful when different plausible answers would change the goal, training dose, schedule, feasibility or relevant constraints. Ask only for information that is missing, ambiguous or materially conflicting. Do not repeat information already supplied or require a standard questionnaire for every request.

@@ -35,6 +35,8 @@ type StoredContent = RevisionColumns & {
     digest: string;
     workoutFiles?: unknown;
     requirements?: unknown;
+    strengthEvidence?: unknown;
+    athleteReported?: unknown;
     splitEvidence?: unknown;
     coachingDecisionDigest?: string;
   };
@@ -59,6 +61,8 @@ export function verifyContent(row: StoredContent) {
         summary,
         contextDigest: context.digest,
         requirements: context.requirements,
+        strengthEvidence: context.strengthEvidence,
+        athleteReported: context.athleteReported,
         splitEvidence: context.splitEvidence,
         workoutFiles: context.workoutFiles,
         coachingDecisionDigest: context.coachingDecisionDigest,
@@ -87,6 +91,8 @@ export async function revisionFor(
         select proposal_title as title, replaces, predecessors, summary, commands, changes, digest,
 (select decision from agent_bridge.coaching_decisions where proposal_id=host.proposals.id) as decision,
           jsonb_strip_nulls(jsonb_build_object('digest',context->'digest','requirements',context->'requirements','splitEvidence',context->'splitEvidence','coachingDecisionDigest',context->'coachingDecisionDigest')) ||
+          case when context ? 'strengthEvidence' then jsonb_build_object('strengthEvidence',context->'strengthEvidence') else '{}'::jsonb end ||
+          case when context ? 'athleteReported' then jsonb_build_object('athleteReported',true) else '{}'::jsonb end ||
           case when context ? 'workoutFiles' then jsonb_build_object('workoutFiles',context->'workoutFiles') else '{}'::jsonb end as context
         from host.proposals where grant_id=${grantId} and id=${id}
           and status='pending' and ${unexpired(tx, true)} for update`;

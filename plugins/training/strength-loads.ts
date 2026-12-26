@@ -8,9 +8,11 @@ import {
   type StrengthLoadEdit,
   type Workout,
 } from '@athlete-panel/contracts';
-import { storedFromUnitField, unitFieldText } from './unit-field';
+import { performedSets } from './strength-comparison';
+import { sessionLabel } from './strength-display';
+import { kilogramsPerPound, storedFromUnitField, unitFieldText } from './unit-field';
 
-export const kilogramsPerPound = 0.45359237;
+export { kilogramsPerPound };
 
 export function recordedExerciseResultsText(completion: Completion | null | undefined) {
   return [
@@ -72,8 +74,13 @@ export function weightUsedText(load: StrengthLoad | undefined, imperial: boolean
   return [label, load.equipment].filter(Boolean).join(' · ');
 }
 
-export function recordedSetsText(sets: RecordedSets | undefined) {
+export function recordedSetsText(sets: RecordedSets | undefined, imperial = false) {
   if (!sets) return 'Unlogged';
+  if (sets.details)
+    return sessionLabel(
+      { measure: sets.measure ?? 'reps', perSide: !!sets.perSide, sets: performedSets(sets) },
+      imperial,
+    );
   return `${sets.reps.map((count) => count ?? '?').join(', ')} reps${sets.perSide ? ' per side' : ''}`;
 }
 
@@ -90,11 +97,20 @@ export function strengthLoadChanges(
   }
   return [...exercises].flatMap(([id, name]) => {
     if (field === 'strengthSets') {
-      const previous = recordedSetsText(before?.completion?.strengthSets?.[id]);
-      const next = recordedSetsText(after?.completion?.strengthSets?.[id]);
+      const previous = recordedSetsText(before?.completion?.strengthSets?.[id], imperial);
+      const next = recordedSetsText(after?.completion?.strengthSets?.[id], imperial);
+      const detailed =
+        before?.completion?.strengthSets?.[id]?.details ||
+        after?.completion?.strengthSets?.[id]?.details;
       return previous === next
         ? []
-        : [{ label: `Reps per set · ${name}`, before: previous, after: next }];
+        : [
+            {
+              label: `${detailed ? 'Performed sets' : 'Reps per set'} · ${name}`,
+              before: previous,
+              after: next,
+            },
+          ];
     }
     const a = before?.completion?.strengthLoads?.[id],
       b = after?.completion?.strengthLoads?.[id];

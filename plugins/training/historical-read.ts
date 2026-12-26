@@ -103,7 +103,7 @@ export async function readTrainingHistory(tx: Transaction, q: HistorySelection) 
  select key,loads->key as load, sets->key as performed,row_number() over(order by key collate "C")::int as index
  from actual cross join lateral jsonb_object_keys(coalesce(loads,'{}'::jsonb)||coalesce(sets,'{}'::jsonb)) as ids(key)
 )
-select index,jsonb_build_object('exerciseId',key,'exerciseName',coalesce(performed->'exerciseName',load->'exerciseName'),'weightKg',load->'weightKg','equipment',load->'equipment','reps',performed->'reps','perSide',performed->'perSide') as part
+select index,(coalesce(performed,'{}'::jsonb) - 'reps' - 'perSide' - 'exerciseName') || jsonb_build_object('exerciseId',key,'exerciseName',coalesce(performed->'exerciseName',load->'exerciseName'),'weightKg',load->'weightKg','equipment',load->'equipment','reps',performed->'reps','perSide',performed->'perSide') as part
 from entries where index>${Number(q.after?.id.split(':').at(-1) ?? 0)} order by index limit ${q.take}`;
     return parts.map((row) => {
       const parsed = performedExerciseSchema.safeParse(row.part);
@@ -112,7 +112,7 @@ from entries where index>${Number(q.after?.id.split(':').at(-1) ?? 0)} order by 
         `${q.recordId}:${row.index}`,
         day,
         parsed.success
-          ? { performedDate: day, part: parsed.data }
+          ? { performedDate: day, revision: workout.data.revision, part: parsed.data }
           : { unsupportedFields: [q.section] },
       );
     });

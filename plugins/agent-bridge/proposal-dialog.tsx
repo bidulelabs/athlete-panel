@@ -35,6 +35,7 @@ import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
+import { sessionLabel } from '../training/public/shared';
 import { ProposalSplitEvidence } from './proposal-split-evidence';
 import { ProposalRaceResult, raceResultDiff } from './proposal-race-result';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
@@ -441,6 +442,20 @@ export function ProposalDialog({
             Shared coaching history has changed since this proposal was drafted. Check whether the
             decision still fits.
           </p>
+        )}
+        {proposal.athleteReported && <p>Reported by the athlete · Strength log correction</p>}
+        {proposal.strengthEvidence && (
+          <section aria-label="Strength evidence" className="proposal-context">
+            <h3>Performed sets · {proposal.strengthEvidence.query.target.name}</h3>
+            {proposal.strengthEvidence.sources.map((s) => (
+              <p key={s.workoutId}>
+                <a href={s.ownerPath} target="_blank" rel="noreferrer">
+                  {s.performedDate} · {s.exerciseName}
+                </a>{' '}
+                · {sessionLabel(s, data.profile?.units === 'imperial')} · Revision {s.revision}
+              </p>
+            ))}
+          </section>
         )}
         {evidence && (
           <ProposalSplitEvidence evidence={evidence} plan={pacingPlan} raceLabel={raceLabel} />

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Check [comparable strength sets](features/strength-history.md) before choosing a weight. Log reps per side, holds and per-item loads. Shared history can support reviewed dose changes. Reading prior weights now requires performed exercises in training history. Corrections need reported facts and strength logging permission. [Upgrade the app and agent together](development.md#comparable-strength-history).
+
 ## v0.20.0 (2026-12-26)
 
 You can now review a season of races in one proposal, compare recorded efforts and plan cycling races with power targets. You can also set up COROS and iGPSPORT from Activity sources.

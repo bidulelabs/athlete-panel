@@ -1,3 +1,4 @@
+import { strengthHistory } from './strength-history';
 import { libraryOperations, libraryUpload, downloadFile } from './file-library';
 import { mutate, undoChange } from './service';
 import { changeDetails } from './history-read';
@@ -8,6 +9,7 @@ export default {
   downloads: { file: downloadFile(false), thumbnail: downloadFile(true) },
   operations: {
     ...libraryOperations,
+    'strength-history': strengthHistory,
     mutate,
     undo: undoChange,
     'history-details': changeDetails,

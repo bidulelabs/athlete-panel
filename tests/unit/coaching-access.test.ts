@@ -742,3 +742,26 @@ it('offers proposal status only on new eligible private Full coaching grants and
     'raceProposalStatus',
   );
 });
+
+it('separates performed history and log corrections on full selection, opt-out and reset', () => {
+  const full = options('Full coaching');
+  const custom = assistantAccess({
+    ...full,
+    rights: { ...full.rights, loads: false, performed: false },
+  });
+  expect(custom.planning?.allowWorkoutLogs).toBe(true);
+  expect(custom.planning?.allowStrengthLogs).toBe(false);
+  expect(custom.history?.includePerformedExercises).toBe(false);
+  expect(effectiveProfile(custom)).toBe('Customized');
+  const reset = assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') });
+  expect(reset.planning?.allowStrengthLogs).toBe(true);
+  expect(reset.history?.includePerformedExercises).toBe(true);
+  expect(
+    assistantAccess({ ...full, categories: ['health'] }).history?.includePerformedExercises,
+  ).toBe(false);
+  expect(assistantAccess(options('Analyse')).planning).toBeNull();
+  const prior = structuredClone(reset);
+  delete prior.planning!.allowStrengthLogs;
+  delete prior.history!.includePerformedExercises;
+  expect(agentAccessSchema.parse(prior)).toEqual(prior);
+});

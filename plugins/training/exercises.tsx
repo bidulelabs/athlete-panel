@@ -1,6 +1,10 @@
 'use client';
 import type { ReactNode } from 'react';
-import type { Attachment } from '@athlete-panel/contracts';
+import { ExerciseHistory } from './exercise-history';
+import { withoutSet } from './set-drafts';
+import { performedSets, strengthTarget } from './strength-comparison';
+import { sessionLabel } from './strength-display';
+import type { Attachment, ExerciseSetsEdit, RecordedSets } from '@athlete-panel/contracts';
 import { AttachedFiles } from './file-viewer';
 type FileFieldRenderer = (id: string, index: number) => ReactNode;
 
@@ -14,8 +18,16 @@ import {
   type Completion,
   type Workout,
 } from '@athlete-panel/contracts';
-import { Button, Checkbox, Field, Input, requestId, Textarea } from '@athlete-panel/ui';
-import { ArrowUp, Trash2 } from 'lucide-react';
+import {
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  requestId,
+  Textarea,
+  NativeSelect,
+} from '@athlete-panel/ui';
+import { ArrowUp, Trash2, Plus } from 'lucide-react';
 import {
   kilogramsPerPound,
   recordedSetsText,
@@ -67,6 +79,70 @@ export function ExerciseEditor({
               onChange={(event) => change(index, { name: event.target.value })}
             />
           </Field>
+          <details>
+            <summary>Exercise matching and counting</summary>
+            <div className="form-grid">
+              <Field
+                label="Movement key"
+                hint="Use the same key across names. Otherwise history matches the exercise name."
+              >
+                <Input
+                  maxLength={100}
+                  value={exercise.movementId ?? ''}
+                  onChange={(e) => change(index, { movementId: e.target.value || undefined })}
+                />
+              </Field>
+              <Field label="Variant">
+                <Input
+                  maxLength={100}
+                  placeholder="e.g. Front foot elevated"
+                  value={exercise.variant ?? ''}
+                  onChange={(e) => change(index, { variant: e.target.value || undefined })}
+                />
+              </Field>
+              <Field label="Count">
+                <NativeSelect
+                  value={exercise.measure ?? ''}
+                  onChange={(e) =>
+                    change(index, { measure: (e.target.value || undefined) as Exercise['measure'] })
+                  }
+                >
+                  <option value="">From target</option>
+                  <option value="reps">Reps</option>
+                  <option value="hold">Timed hold</option>
+                </NativeSelect>
+              </Field>
+              <Field label="Sides">
+                <NativeSelect
+                  value={exercise.perSide === undefined ? '' : String(exercise.perSide)}
+                  onChange={(e) =>
+                    change(index, {
+                      perSide: e.target.value ? e.target.value === 'true' : undefined,
+                    })
+                  }
+                >
+                  <option value="">From target</option>
+                  <option value="true">Per side</option>
+                  <option value="false">Combined</option>
+                </NativeSelect>
+              </Field>
+              <Field label="Load type">
+                <NativeSelect
+                  value={exercise.loadKind ?? ''}
+                  onChange={(e) =>
+                    change(index, {
+                      loadKind: (e.target.value || undefined) as Exercise['loadKind'],
+                    })
+                  }
+                >
+                  <option value="">From target</option>
+                  <option value="external">External weight</option>
+                  <option value="assisted">Assisted</option>
+                  <option value="bodyweight">Bodyweight</option>
+                </NativeSelect>
+              </Field>
+            </div>
+          </details>
           <PrescriptionFields
             settings={settings}
             locationId={locationId}
@@ -186,20 +262,28 @@ function plannedLoad(exercise: Exercise, imperial: boolean) {
       : `${Number((total / (imperial ? kilogramsPerPound : 1)).toFixed(2))} ${imperial ? 'lb' : 'kg'} ${total === 0 ? 'added' : 'total'}`;
   return [
     ...(exercise.equipment ?? []).map((row) => prescriptionEquipment(row, imperial)),
-    weight,
-    exercise.loadDescription,
+    exercise.loadKind === 'assisted' ? 'Assisted' : weight,
+    exercise.loadKind === 'bodyweight' ? 'Bodyweight' : exercise.loadDescription,
   ]
     .filter(Boolean)
     .join(' · ');
 }
 
 export function ExerciseLoadFields({
+  edits,
+  openSet,
+  stage,
+  date,
   fileField,
   workout,
   imperial,
   settings,
 }: {
   workout: Workout;
+  edits: ExerciseSetsEdit[];
+  openSet: (id: string, index?: number) => void;
+  stage: (id: string, name: string, sets: RecordedSets | null) => void;
+  date: string | null;
   imperial: boolean;
   fileField?: FileFieldRenderer;
   settings?: EquipmentPreferences;
@@ -223,7 +307,14 @@ export function ExerciseLoadFields({
       <p className="form-footnote">
         Enter the total added weight. Use 0 for bodyweight or leave it blank if unknown.
       </p>
-      {rows.map(({ id, label, load, sets, exercise }, index) => {
+      {rows.map(({ id, label, load, sets, exercise, name }, index) => {
+        const edit = edits.find((e) => e.exerciseId === id);
+        const current = edit ? edit.sets : sets;
+        const target = exercise && strengthTarget(exercise);
+        const detailed =
+          !!edit ||
+          !!sets?.details ||
+          (!sets && !load && (target?.measure === 'hold' || target?.loadKind === 'assisted'));
         return (
           <fieldset className="exercise-editor" key={id}>
             <legend>{label}</legend>
@@ -242,41 +333,97 @@ export function ExerciseLoadFields({
                     .join(' · ')}
                 </p>
               )}
-            <div className="form-grid">
-              <Field label={`Weight used · ${imperial ? 'lb' : 'kg'}`}>
-                <Input
-                  type="number"
-                  step="any"
-                  min="0"
-                  name={`weight-${id}`}
-                  placeholder="Unknown"
-                  defaultValue={unitFieldText(load?.weightKg, imperial ? kilogramsPerPound : 1)}
-                />
-              </Field>
-              <Field label="Equipment used">
-                <Input
-                  list="equipment-used-options"
-                  name={`equipment-${id}`}
-                  maxLength={255}
-                  defaultValue={load?.equipment ?? ''}
-                  placeholder="e.g. 2 × 8 kg kettlebells"
-                />
-              </Field>
-              <Field
-                label="Reps per set"
-                hint="Separate sets with commas. Use ? for an unknown count."
-              >
-                <Input
-                  name={`reps-${id}`}
-                  placeholder="e.g. 8, 8, 6"
-                  defaultValue={sets?.reps.map((count) => count ?? '?').join(', ') ?? ''}
-                />
-              </Field>
-              <label className="checkbox-row">
-                <Checkbox name={`per-side-${id}`} defaultChecked={sets?.perSide === true} />
-                Reps counted per side
-              </label>
-            </div>
+            {exercise && (
+              <ExerciseHistory
+                workoutId={workout.id}
+                date={date}
+                exercise={exercise}
+                imperial={imperial}
+              />
+            )}
+            {detailed ? (
+              <div aria-label="Performed sets">
+                {current &&
+                  performedSets(current).map((s, i) => (
+                    <div key={s.setId} className="strength-heading">
+                      <span>
+                        Set {i + 1} ·{' '}
+                        {sessionLabel(
+                          {
+                            measure: current.measure ?? 'reps',
+                            perSide: !!current.perSide,
+                            sets: [s],
+                          },
+                          imperial,
+                        )}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="link"
+                        aria-label={'Edit set ' + (i + 1)}
+                        onClick={() => openSet(id, i)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        aria-label={'Remove set ' + (i + 1)}
+                        onClick={() => stage(id, name, withoutSet(current, i))}
+                      >
+                        <Trash2 size={16} />
+                      </Button>
+                    </div>
+                  ))}
+                {!current && <p>No sets recorded.</p>}
+              </div>
+            ) : (
+              <div className="form-grid">
+                <Field label={`Weight used · ${imperial ? 'lb' : 'kg'}`}>
+                  <Input
+                    type="number"
+                    step="any"
+                    min="0"
+                    name={`weight-${id}`}
+                    placeholder="Unknown"
+                    defaultValue={unitFieldText(load?.weightKg, imperial ? kilogramsPerPound : 1)}
+                  />
+                </Field>
+                <Field label="Equipment used">
+                  <Input
+                    list="equipment-used-options"
+                    name={`equipment-${id}`}
+                    maxLength={255}
+                    defaultValue={load?.equipment ?? ''}
+                    placeholder="e.g. 2 × 8 kg kettlebells"
+                  />
+                </Field>
+                <Field
+                  label="Reps per set"
+                  hint="Separate sets with commas. Use ? for an unknown count."
+                >
+                  <Input
+                    name={`reps-${id}`}
+                    placeholder="e.g. 8, 8, 6"
+                    defaultValue={sets?.reps.map((count) => count ?? '?').join(', ') ?? ''}
+                  />
+                </Field>
+                <label className="checkbox-row">
+                  <Checkbox name={`per-side-${id}`} defaultChecked={sets?.perSide === true} />
+                  Reps counted per side
+                </label>
+              </div>
+            )}
+            <Button
+              data-add-set={id}
+              type="button"
+              variant="link"
+              disabled={(current?.reps.length ?? 0) >= 100}
+              onClick={() => openSet(id)}
+            >
+              <Plus size={14} />
+              Log set
+            </Button>
             {exercise && fileField?.(id, index)}
           </fieldset>
         );
@@ -309,6 +456,8 @@ function ExerciseTarget({ exercise, imperial }: { exercise: Exercise; imperial: 
 }
 
 export function ExercisePrescription({
+  history,
+  logSet,
   attachments = [],
   exercises,
   imperial,
@@ -316,6 +465,8 @@ export function ExercisePrescription({
 }: {
   exercises: Exercise[];
   imperial: boolean;
+  history?: { workoutId: string; date: string | null };
+  logSet?: (id: string) => void;
   attachments?: Attachment[];
   completion?: Completion | null;
 }) {
@@ -335,22 +486,43 @@ export function ExercisePrescription({
       <ol className="prescription-list" role="list">
         {rows.map(({ id, label, exercise, load, sets }) => (
           <li key={id} className="prescription-step">
-            <strong>{label}</strong>
+            <div className="strength-heading">
+              <strong>
+                {label}
+                {exercise?.variant ? ' · ' + exercise.variant : ''}
+              </strong>
+              {logSet && exercise && (sets?.reps.length ?? 0) < 100 && (
+                <Button
+                  variant="link"
+                  type="button"
+                  aria-label={'Log set · ' + label}
+                  onClick={() => logSet(id)}
+                >
+                  <Plus size={14} />
+                  Log set
+                </Button>
+              )}
+            </div>
             {exercise ? (
               <ExerciseTarget exercise={exercise} imperial={imperial} />
             ) : (
               <p>No longer prescribed</p>
             )}
+            {exercise && history && (
+              <ExerciseHistory {...history} exercise={exercise} imperial={imperial} />
+            )}
             {recorded && (
               <dl className="exercise-load-comparison" aria-label="Recorded results">
-                <div>
-                  <dt>Weight used</dt>
-                  <dd>{weightUsedText(load, imperial)}</dd>
-                </div>
+                {!sets?.details && (
+                  <div>
+                    <dt>Weight used</dt>
+                    <dd>{weightUsedText(load, imperial)}</dd>
+                  </div>
+                )}
                 {sets && (
                   <div>
-                    <dt>Reps performed</dt>
-                    <dd>{recordedSetsText(sets)}</dd>
+                    <dt>{sets.details ? 'Performed sets' : 'Reps performed'}</dt>
+                    <dd>{recordedSetsText(sets, imperial)}</dd>
                   </div>
                 )}
               </dl>

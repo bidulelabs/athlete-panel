@@ -144,6 +144,9 @@ export function PermissionReceipt({
                 {history?.raceHistory && !history.categories.length
                   ? 'Race history only'
                   : periodLabel(history)}
+                {history?.includePerformedExercises && history.categories.includes('training') && (
+                  <p>Recorded strength sets, equipment, loads and holds shared.</p>
+                )}
                 {history?.raceHistory?.raceResults?.published && (
                   <p>
                     Agents may compare published results with the selected source. Only you confirm
@@ -172,6 +175,9 @@ export function PermissionReceipt({
                 Propose changes
               </dt>
               <dd>
+                {planning?.allowStrengthLogs && planning.allowWorkoutLogs && (
+                  <p>Corrections to reported weights and sets allowed.</p>
+                )}
                 {!planning && history?.raceHistory?.managePastRaces
                   ? 'Past race proposals'
                   : !planning && history?.raceHistory?.raceResults?.propose

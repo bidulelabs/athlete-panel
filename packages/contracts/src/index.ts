@@ -9,6 +9,8 @@ export * from './domain';
 export * from './trainer';
 export * from './workout-files';
 export * from './equipment';
+export * from './strength';
+export * from './strength-history';
 export * from './coaching-access';
 export * from './onboarding';
 export * from './activity-sources';

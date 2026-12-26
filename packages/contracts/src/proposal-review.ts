@@ -1,3 +1,4 @@
+import { strengthEvidenceSchema } from './strength-history';
 import { pacingEvidenceSchema } from './race-splits';
 import { z } from 'zod';
 import {
@@ -122,6 +123,13 @@ export const proposalSubmissionSchema = z
       .optional(),
     contextDigest: z.string().length(64),
     idempotencyKey: z.uuid(),
+    strengthEvidence: strengthEvidenceSchema.optional(),
+    athleteReported: z
+      .literal(true)
+      .optional()
+      .describe(
+        'Required for corrections to recorded strength facts. Only after an explicit athlete report.',
+      ),
     splitEvidence: pacingEvidenceSchema.optional(),
     requirements: proposalRequirementsSchema.optional(),
   })
@@ -137,6 +145,7 @@ export const proposalContextSchema = z.union([
       coachingDecisionDigest: z.string().length(64).optional(),
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(4),
+      athleteReported: z.literal(true).optional(),
       scope: z.union([planningScopeSchema, agentScopeSchema]),
       digest: z.string().length(64),
       snapshot: contextSnapshotSchema,
@@ -148,6 +157,13 @@ export const proposalContextSchema = z.union([
       coachingDecisionDigest: z.string().length(64).optional(),
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(3),
+      strengthEvidence: strengthEvidenceSchema.optional(),
+      athleteReported: z
+        .literal(true)
+        .optional()
+        .describe(
+          'Required for corrections to recorded strength facts. Only after an explicit athlete report.',
+        ),
       splitEvidence: pacingEvidenceSchema.optional(),
       scope: planningScopeSchema,
       digest: z.string().length(64),

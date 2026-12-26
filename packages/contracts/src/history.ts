@@ -1,3 +1,4 @@
+import { movementFields } from './strength';
 import { z } from 'zod';
 import {
   dateSchema,
@@ -15,6 +16,9 @@ import {
 
 export const performedExerciseSchema = z
   .object({
+    ...movementFields,
+    measure: recordedSetsSchema.shape.measure,
+    details: recordedSetsSchema.shape.details,
     exerciseId: exerciseIdSchema,
     exerciseName: z.string().min(1).max(255),
     weightKg: strengthLoadSchema.shape.weightKg.nullable(),

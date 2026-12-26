@@ -1,3 +1,9 @@
+import {
+  movementFields,
+  measureSchema,
+  loadKindSchema,
+  performedSetDetailSchema,
+} from './strength';
 import { intervalEvidenceSchema } from './race-intervals';
 import {
   raceLinkSchema,
@@ -454,8 +460,27 @@ export const recordedSetsSchema = z
       .max(100)
       .describe('One entry per performed set, in order. Null means the rep count is unknown.'),
     perSide: z.boolean().optional().describe('True when the athlete counted reps per side.'),
+    measure: measureSchema.optional(),
+    details: z
+      .array(performedSetDetailSchema)
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        'One detail per performed set in reps order. For holds use null reps and record durationSeconds.',
+      ),
   })
-  .strict();
+  .strict()
+  .refine(({ details, reps, measure }) => {
+    if (!details) return measure !== 'hold';
+    return (
+      details.length === reps.length &&
+      new Set(details.map((d) => d.id)).size === details.length &&
+      (measure === 'hold'
+        ? reps.every((r) => r === null)
+        : details.every((d) => d.durationSeconds === undefined))
+    );
+  }, 'Keep a distinct detail for each set. Holds use seconds and null reps.');
 export type RecordedSets = z.infer<typeof recordedSetsSchema>;
 const exerciseSetsEditSchema = z
   .object({
@@ -530,7 +555,10 @@ const sharedCompletionSchema = completionFields
   .extend({
     strengthLoads: strengthLoadsSchema.optional(),
     strengthSets: z
-      .record(exerciseIdSchema, recordedSetsSchema.extend({ exerciseName: text }))
+      .record(
+        exerciseIdSchema,
+        recordedSetsSchema.safeExtend({ exerciseName: text, ...movementFields }),
+      )
       .optional(),
     source: z.enum(['manual', ...activityProviderSchema.options]),
     activityId: idSchema.nullable(),
@@ -595,6 +623,10 @@ export const strengthExerciseSchema = z
         'Stable row id within this prescription. Preserve it when editing an existing exercise.',
       ),
     name: text,
+    ...movementFields,
+    measure: measureSchema.optional(),
+    perSide: z.boolean().optional(),
+    loadKind: loadKindSchema.optional(),
     sets: z.number().int().positive().nullable().optional().describe('Number of sets.'),
     repetitions: z
       .string()
@@ -2670,7 +2702,9 @@ export function describeAgentAccess(
             ? [describeRaceHistory(history.raceHistory, history.categories, raceTitles)]
             : []),
           ...(history.includePerformedExercises && history.categories.includes('training')
-            ? ['Share performed strength exercises, loads and repetitions.']
+            ? [
+                'Share performed strength exercises, loads and repetitions. Compare recorded sets, equipment and holds.',
+              ]
             : []),
           ...(history.includeFollowUp
             ? ['Share historical injury progress and workout feedback within selected categories.']
@@ -2721,6 +2755,9 @@ export function describeAgentAccess(
           `Create and change races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change goals and heart rate settings: ${planning.allowProfileChanges === true ? 'permitted, for the goals text, heart rate zones, resting and maximum heart rate' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
+          ...(planning.allowStrengthLogs && planning.allowWorkoutLogs
+            ? ['Propose corrections to reported weights and sets.']
+            : []),
           planning.allowWorkoutLogs
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'
             : `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,

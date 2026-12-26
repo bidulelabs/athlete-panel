@@ -41,3 +41,4 @@ export * from './race-comparison';
 export * from './comparison-query';
 export * from './benchmark-attempt';
 export * from './benchmark';
+export * from './benchmark-read';

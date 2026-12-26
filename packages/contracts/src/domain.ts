@@ -1,4 +1,11 @@
 import {
+  benchmarkSchema,
+  benchmarkCommandSchema,
+  benchmarkGrantSchema,
+  describeBenchmarks,
+  type Benchmark,
+} from './benchmark';
+import {
   movementFields,
   measureSchema,
   loadKindSchema,
@@ -1618,6 +1625,7 @@ export const workspaceStateSchema = z
     racePlans: z.array(racePlanSchema).default([]),
     rehearsals: z.array(rehearsalSchema).default([]),
     raceScenarios: z.array(raceScenarioSchema).default([]),
+    benchmarks: z.array(benchmarkSchema).default([]),
     raceLinks: z.array(raceLinkSchema).default([]),
     raceReviews: z.array(raceReviewSchema).default([]),
     injuries: z.array(injurySchema),
@@ -1636,6 +1644,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
   racePlans: [],
   rehearsals: [],
   raceScenarios: [],
+  benchmarks: [],
   raceLinks: [],
   raceReviews: [],
   injuries: [],
@@ -2120,6 +2129,7 @@ export const submissionCommandList = z
     z.discriminatedUnion('action', [
       ...agentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      ...benchmarkCommandSchema.options,
       raceLinkCommandSchema,
       raceFeedbackCommandSchema,
       raceResultCommandSchema,
@@ -2136,6 +2146,7 @@ export const storedAgentProposalCommandsSchema = z
     z.discriminatedUnion('action', [
       ...storedAgentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      ...benchmarkCommandSchema.options,
       raceLinkCommandSchema,
       raceFeedbackCommandSchema,
       storedRaceResultCommandSchema,
@@ -2234,6 +2245,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   periodCreateCommand,
   periodUpdateCommand,
   periodDeleteCommand,
+  ...benchmarkCommandSchema.options,
   ownerRacePlanCreateCommand,
   ownerRacePlanUpdateCommand,
   z
@@ -2295,6 +2307,7 @@ export type EntityKind =
   | 'racePlan'
   | 'rehearsal'
   | 'raceScenario'
+  | 'benchmark'
   | 'raceLink'
   | 'raceReview'
   | 'injury'
@@ -2310,6 +2323,7 @@ export type Entity =
   | RacePlan
   | Rehearsal
   | RaceScenario
+  | Benchmark
   | RaceLink
   | RaceReview
   | Injury
@@ -2540,6 +2554,7 @@ export const historyScopeSchema = z
       .max(4)
       .refine((v) => new Set(v).size === v.length, 'Choose each category once.'),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+    benchmarks: benchmarkGrantSchema.optional(),
     raceMatching: matchingGrantSchema.optional(),
     raceHistory: raceHistoryGrantSchema.optional(),
   })
@@ -2704,6 +2719,7 @@ export function describeAgentAccess(
           ...(history.raceHistory
             ? [describeRaceHistory(history.raceHistory, history.categories, raceTitles)]
             : []),
+          ...(history.benchmarks ? [describeBenchmarks(history.benchmarks)] : []),
           ...(history.includePerformedExercises && history.categories.includes('training')
             ? [
                 'Share performed strength exercises, loads and repetitions. Compare recorded sets, equipment and holds.',

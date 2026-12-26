@@ -220,6 +220,8 @@ Requirement source: backlog item 10 of the December 2026 candidate list, answere
 
 One save sends a `workout.duplicate` command for each workout of the week, placed by its scheduled date: a workout scheduled in a plan stays in that plan on the day that falls on the same weekday of the target week, and an independent workout keeps its weekday as an independent date. A copy keeps the prescription and its title but never the completion, logged results or imported activity links (the existing duplicate rule). Notes and events are not copied. Workouts already in the target week stay and the copies are added after them. A copy that would land before its plan starts is not saved and is listed in the dialog with the reason; the others are saved. The whole week is one audited change: **Recent changes** shows it once and one **Undo** removes every copy. After saving, **Show that week** moves the calendar to the target week.
 
+Optionally [mark a workout or exercise as a benchmark](workout-benchmarks.md). Compare eligible evidence and schedule a repeat in workout details. The ordinary save path remains available.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |

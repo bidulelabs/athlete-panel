@@ -29,7 +29,7 @@ export function protocolLabel(p: BenchmarkProtocol) {
     case 'climbTime':
       return p.distanceMeters + ' m climb · elapsed time';
     case 'firstSet':
-      return p.target.name + ' · first set · ' + p.loadKg + ' kg';
+      return p.target.name.slice(0, 160) + ' · first set · ' + p.loadKg + ' kg';
   }
 }
 

@@ -1,3 +1,4 @@
+import { assertBenchmarkAccess } from './benchmarks';
 import { clearInactiveFiles, validateSelection } from './proposal-files';
 import { requiredRow } from '../../packages/host/src/rows';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -122,6 +123,7 @@ export async function inspectConnection(body: unknown, context?: OperationContex
 export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
+  if (h?.benchmarks) await assertBenchmarkAccess(tx, scope);
   if ('version' in scope && scope.raceProposalStatus) {
     const plan = planningScope(scope);
     assert(

@@ -796,3 +796,41 @@ it('reports comparison scope without widening opt-outs or old result-only approv
     true,
   );
 });
+it('limits benchmark permissions to eligible new approvals and preserves selections and opt-outs', () => {
+  const full = options('Full coaching');
+  const grant = assistantAccess(full);
+  expect(grant.history?.benchmarks).toEqual({
+    results: true,
+    define: true,
+    link: true,
+    schedule: true,
+  });
+  for (const profile of ['Analyse', 'Plan'] as const)
+    expect(assistantAccess(options(profile)).history?.benchmarks).toBeUndefined();
+  expect(
+    assistantAccess({ ...full, rights: recommendedPermissions('Full coaching', true) }).history
+      ?.benchmarks,
+  ).toBeUndefined();
+  expect(
+    assistantAccess({ ...full, categories: ['activities'] }).history?.benchmarks,
+  ).toBeUndefined();
+  expect(assistantAccess({ ...full, logOnly: 'workout.complete' }).history).toBeNull();
+  const id = randomUUID();
+  const limited = assistantAccess({
+    ...full,
+    benchmarkSport: 'cycling',
+    benchmarkActivity: id,
+    rights: { ...full.rights, benchmarkResults: false, benchmarkDefine: false },
+  });
+  expect(limited.history?.benchmarks).toEqual({
+    results: false,
+    link: false,
+    define: false,
+    schedule: true,
+    sports: ['cycling'],
+    activityIds: [id],
+  });
+  expect(effectiveProfile(limited)).toBe('Customized');
+  delete grant.history!.benchmarks;
+  expect(agentAccessSchema.parse(grant).history?.benchmarks).toBeUndefined();
+});

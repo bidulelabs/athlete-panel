@@ -58,6 +58,8 @@ A programming proposal can carry a short `coachingDecision` with objective, deci
 
 Only applied decisions join Coaching history in Settings. Owners can open the original proposal and change visibility. An authorized assistant receives at most ten decisions ordered by application time and proposal ID, after excluding hidden and undone records. Rejected, expired, pending and superseded proposals are ineligible. Context reads never recover prior conversations. Current reports, permissions and actual performance take precedence over a past intention. When the shared history changes after review, the athlete must review the new context before applying. Undone decisions remain in the owner's history. Their visibility can no longer be changed. The public demo allows history reads and denies visibility changes. A decision that fails its integrity check is rejected on proposal inspection, application and history reads.
 
+Eligible new private Full coaching approvals include [benchmark definitions, results, protocol proposals, attempt proposals and repeat scheduling](workout-benchmarks.md#agent-workspace), including on profile selection and reset. Keep narrower profiles and existing grants unchanged.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |

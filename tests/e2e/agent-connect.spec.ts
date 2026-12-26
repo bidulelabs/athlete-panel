@@ -608,6 +608,11 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText(statusText);
     await expect(summary).toContainText('Customized');
     const raceHistory = page.getByRole('group', { name: 'Race history', exact: true });
+    const repeat = page.getByRole('checkbox', { name: 'Propose repeat dates' });
+    await expect(repeat).toBeChecked();
+    await expect(summary).toContainText('propose repeat dates');
+    await repeat.uncheck();
+    await expect(summary).not.toContainText('propose repeat dates');
     const readHistory = raceHistory.getByRole('checkbox', { name: 'Read race history' });
     const splits = raceHistory.getByRole('checkbox', { name: /Read recorded splits/ });
     const splitSensors = raceHistory.getByRole('checkbox', { name: /Share split heart/ });
@@ -727,7 +732,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(allPast).not.toBeChecked();
     await expect(summary).not.toContainText(statusText);
     await expect(readHistory).not.toBeChecked();
+    await expect(summary).not.toContainText('Benchmarks · definitions');
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
+    await expect(repeat).toBeChecked();
+    await repeat.uncheck();
     await expect(status).toBeChecked();
     await expect(writeFeedback).toBeChecked();
     await expect(lessons).toBeChecked();
@@ -742,6 +750,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Past race matching for');
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
     await expect(routes).toBeChecked();
+    await expect(repeat).toBeChecked();
     await routes.uncheck();
     await shared.click();
     await page.getByText('Injury management', { exact: true }).click();
@@ -814,6 +823,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.locator('.permission-receipt')).toContainText(
       'Corrections to reported weights and sets allowed',
     );
+    await expect(page.locator('.permission-receipt')).toContainText('propose repeat dates');
     await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
     await expect(page.locator('.permission-receipt')).toContainText(statusText);
     await page.locator('.permission-receipt-scope').screenshot({

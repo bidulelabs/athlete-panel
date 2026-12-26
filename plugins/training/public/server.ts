@@ -38,3 +38,4 @@ export {
   raceImportIdentities,
 } from '../race-events';
 export { readStrengthHistory } from '../strength-history';
+export { benchmarkState, readBenchmarks, benchmarkVisible } from '../benchmark-read';

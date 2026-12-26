@@ -1,0 +1,534 @@
+import { randomUUID } from 'node:crypto';
+import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
+import { isolatedDatabaseUrl } from '../support/test-database';
+import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
+import { migrate } from '../../packages/host/src/migrations';
+import { savePowerStream } from '../../plugins/activity-records/public/server';
+import { applyCommands } from '../../plugins/training/public/server';
+import { loadWorkspace } from '../../instance/services';
+import { ownerBenchmarks } from '../../plugins/training/benchmark-read';
+import { undoChange } from '../../plugins/training/service';
+import { benchmarksForToken } from '../../plugins/agent-bridge/public/server';
+import {
+  createGrant,
+  preflightProposal,
+  submitProposal,
+  reviewProposal,
+  applyProposal,
+  revokeGrant,
+  rejectProposal,
+} from '../../plugins/agent-bridge/service';
+import { indoorPower } from '../fixtures/benchmarks';
+import { seedBenchmarks, owner, ride, benchmarkActivityId } from '../fixtures/benchmark-recordings';
+import { recordsRepository } from '../../plugins/activity-records/repository';
+const id = indoorPower.id,
+  q = { benchmarkId: id };
+const rights = { define: true, results: true, link: true, schedule: true };
+const history = {
+  from: '2025-01-01',
+  to: '2025-12-31',
+  categories: ['training', 'activities'],
+  includePerformedExercises: true,
+  weekStartsOn: 1,
+  benchmarks: rights,
+};
+const connect = (patch = {}) =>
+  createGrant({
+    version: 2,
+    label: 'Synthetic benchmarks',
+    history: { ...history, ...patch },
+    planning: { from: '2098-01-01', to: '2098-12-31' },
+  });
+const proposal = (contextDigest: string, c: unknown) => ({
+  contextDigest,
+  commands: [c],
+  summary: 'Review the selected benchmark',
+  idempotencyKey: randomUUID(),
+});
+const ref = ({ id, digest }: { id: string; digest: string }) => ({ id, digest });
+beforeAll(async () => {
+  await closeDatabase();
+  process.env.DATABASE_URL = isolatedDatabaseUrl();
+  await migrate();
+});
+afterAll(closeDatabase);
+beforeEach(async () => {
+  await connection()`truncate agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,athlete.records,training.records,activity_records.records,activity_records.power_streams,activity_records.power_curves`;
+  await seedBenchmarks();
+});
+it('applies source and date limits before deriving deltas and never writes on read', async () => {
+  const { token } = await connect();
+  const [start] = await connection()`select count(*) from host.changes`;
+  const page = await benchmarksForToken(token, q);
+  expect(page.results).toEqual((await ownerBenchmarks(q)).results);
+  expect(page.results?.change).toMatchObject({ delta: 10, percent: 5, value: 210, baseline: 200 });
+  expect(page.results?.attempts[1]?.exclusion).toContain('01:28 short');
+  expect(page.results?.attempts.at(-1)?.exclusion).toContain('v1');
+  expect(JSON.stringify(page)).not.toMatch(/latitude|longitude|externalId|ftpWatts/);
+  for (const patch of [
+    { from: '2025-12-10' },
+    { benchmarks: { ...rights, activityIds: [benchmarkActivityId] } },
+  ]) {
+    const limited = await benchmarksForToken((await connect(patch)).token, q);
+    expect(limited.results?.change).toBeNull();
+    expect(limited.results?.attempts).toHaveLength(1);
+  }
+  for (const patch of [
+    { benchmarks: undefined },
+    { benchmarks: { ...rights, sports: ['running'] } },
+    { categories: ['training'] },
+  ]) {
+    await expect(benchmarksForToken((await connect(patch)).token, q)).rejects.toMatchObject({
+      status: 403,
+    });
+  }
+  const defs = await connect({ benchmarks: { ...rights, results: false, link: false } });
+  expect((await benchmarksForToken(defs.token, q)).results).toBeUndefined();
+  expect((await connection()`select count(*) from host.changes`)[0]).toEqual(start);
+});
+it('replays a selected recording at review and apply, rejects stale, revoked and unapproved proposals', async () => {
+  const a = ride('2025-12-22', 220);
+  await transaction((tx) => recordsRepository.save('activity', a, tx));
+  const attach = async (token: string) => {
+    const source = { activityId: a.id };
+    const read = await benchmarksForToken(token, { ...q, ...source });
+    return proposal(read.contextDigest, {
+      action: 'benchmark.attach',
+      id,
+      expectedRevision: 1,
+      attemptId: randomUUID(),
+      source,
+      sourceRevision: read.source!.revision,
+    });
+  };
+  const denied = await connect({ benchmarks: { ...rights, link: false } });
+  await expect(submitProposal(denied.token, await attach(denied.token))).rejects.toMatchObject({
+    status: 403,
+  });
+  const { token, grant } = await connect();
+  const draft = await attach(token);
+  await preflightProposal(token, draft);
+  const pending = ref(await submitProposal(token, draft));
+  expect((await reviewProposal(pending)).applicability).toBe('ready');
+  await transaction((tx) =>
+    recordsRepository.save('activity', { ...a, revision: 2, averagePowerWatts: 222 }, tx),
+  );
+  expect((await reviewProposal(pending)).applicability).toBe('conflict');
+  await expect(applyProposal({ ...pending, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    status: 409,
+  });
+  await rejectProposal({ id: pending.id });
+  const next = ref(await submitProposal(token, await attach(token)));
+  await revokeGrant({ id: grant.id });
+  expect((await reviewProposal(next)).applicability).toBe('revoked');
+  await expect(benchmarksForToken(token, q)).rejects.toMatchObject({ status: 401 });
+  await expect(applyProposal({ ...next, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    status: 403,
+  });
+});
+it('reviews and undoes links, keeps protocol edits separate and schedules only in planning dates', async () => {
+  const { token } = await connect();
+  const read = () => benchmarksForToken(token, q);
+  const first = await read();
+  const attemptId = first.results!.latestId!;
+  const pending = ref(
+    await submitProposal(
+      token,
+      proposal(first.contextDigest, {
+        action: 'benchmark.detach',
+        id,
+        expectedRevision: 1,
+        attemptId,
+      }),
+    ),
+  );
+  const review = await reviewProposal(pending);
+  expect(review.benchmark?.after?.change?.value).toBe(200);
+  await expect(applyProposal({ ...pending, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    status: 409,
+  });
+  const audit = await applyProposal({
+    ...pending,
+    reviewedContextDigest: (await reviewProposal(pending)).currentContextDigest,
+    idempotencyKey: randomUUID(),
+  });
+  expect((await read()).results).toEqual((await ownerBenchmarks(q)).results);
+  await undoChange({ id: audit.id, idempotencyKey: randomUUID() });
+  expect((await read()).results).toEqual(first.results);
+  const b = await read();
+  const test = (date: string) =>
+    proposal(b.contextDigest, {
+      action: 'benchmark.schedule',
+      id,
+      expectedRevision: b.definitions[0].revision,
+      tests: [{ date, attemptId: randomUUID(), workoutId: randomUUID() }],
+    });
+  await expect(submitProposal(token, test('2099-01-01'))).rejects.toMatchObject({ status: 403 });
+  const repeat = ref(await submitProposal(token, test('2098-01-17')));
+  const scheduled = await applyProposal({
+    ...repeat,
+    reviewedContextDigest: (await reviewProposal(repeat)).currentContextDigest,
+    idempotencyKey: randomUUID(),
+  });
+  expect(scheduled.changes.map((c) => c.entity).sort()).toEqual(['benchmark', 'workout']);
+  await owner([
+    {
+      action: 'benchmark.revise',
+      id,
+      expectedRevision: (await read()).definitions[0].revision,
+      protocol: {
+        metric: 'averagePower',
+        unit: 'W',
+        timing: 'elapsed',
+        direction: 'higher',
+        durationSeconds: 900,
+      },
+    },
+  ]);
+  expect((await read()).results?.latestId).toBeNull();
+  await expect(
+    undoChange({ id: scheduled.id, idempotencyKey: randomUUID() }),
+  ).rejects.toMatchObject({ status: 409 });
+});
+it('confirms the climb, keeps the same distance and measures elapsed time instead of a power estimate', async () => {
+  const climb = randomUUID(),
+    { token } = await connect();
+  const definition = {
+    action: 'benchmark.define',
+    id: climb,
+    sport: 'cycling',
+    name: 'Ridge climb',
+    protocol: {
+      metric: 'climbTime',
+      unit: 's',
+      direction: 'lower',
+      timing: 'elapsed',
+      distanceMeters: 10000,
+      confirmation: 'same climb',
+    },
+  };
+  const pending = ref(
+    await submitProposal(
+      token,
+      proposal((await benchmarksForToken(token, {})).contextDigest, definition),
+    ),
+  );
+  const applied = await applyProposal({
+    ...pending,
+    reviewedContextDigest: (await reviewProposal(pending)).currentContextDigest,
+    idempotencyKey: randomUUID(),
+  });
+  expect(applied.changes.map((c) => c.entity)).toEqual(['benchmark']);
+  for (const [i, a] of [
+    ride('2025-03-01', 180, 600),
+    ride('2025-03-02', 190, 570),
+    ride('2025-03-03', 215, 466),
+    { ...ride('2025-03-04', 210, 505), distanceMeters: 8000 },
+  ].entries()) {
+    await transaction((tx) => recordsRepository.save('activity', a, tx));
+    const page = await benchmarksForToken(token, { benchmarkId: climb, activityId: a.id });
+    const draft = proposal(page.contextDigest, {
+      action: 'benchmark.attach',
+      id: climb,
+      expectedRevision: i + 1,
+      sourceRevision: page.source!.revision,
+      source: { activityId: a.id, ...(i !== 2 && { confirmedClimb: true }) },
+      attemptId: randomUUID(),
+    });
+    const next = ref(await submitProposal(token, draft));
+    await applyProposal({
+      ...next,
+      reviewedContextDigest: (await reviewProposal(next)).currentContextDigest,
+      idempotencyKey: randomUUID(),
+    });
+  }
+  const page = await benchmarksForToken(token, { benchmarkId: climb });
+  expect(page.results?.attempts[0]?.exclusion).toContain('distance');
+  expect(page.results?.attempts[1]?.exclusion).toContain('Confirm');
+  expect(page.results?.change).toMatchObject({
+    delta: -30,
+    percent: -5,
+    lowerIsBetter: true,
+    unit: 's',
+  });
+});
+it.each(['hold', 'reps'] as const)(
+  'uses the first performed %s set and refreshes corrections and undo',
+  async (measure) => {
+    const bid = randomUUID(),
+      exercise = { name: 'Lunge', measure, loadKind: 'bodyweight' as const };
+    const log = (
+      wid: string,
+      expectedRevision: number,
+      day: string,
+      value: number,
+      status = 'completed',
+    ) => ({
+      action: 'workout.complete' as const,
+      id: wid,
+      expectedRevision,
+      values: {
+        performedDate: day,
+        status: status as 'completed' | 'partial',
+        ...(status === 'partial' && { reason: 'Short' }),
+      },
+      exerciseSets: [
+        {
+          exerciseId: 'slot-1',
+          exerciseName: exercise.name,
+          sets: {
+            measure,
+            reps: [measure === 'hold' ? null : value],
+            details: [
+              {
+                id: randomUUID(),
+                loadKind: 'bodyweight' as const,
+                ...(measure === 'hold' && { durationSeconds: value }),
+              },
+            ],
+          },
+        },
+      ],
+    });
+    await owner([
+      {
+        action: 'benchmark.define',
+        id: bid,
+        name: 'Test',
+        sport: 'fitness_equipment',
+        protocol: {
+          metric: 'firstSet',
+          unit: measure === 'hold' ? 's' : 'reps',
+          direction: 'higher',
+          timing: 'performed',
+          target: { ...exercise, perSide: false, equipment: [] },
+          loadKg: 0,
+        },
+      },
+    ]);
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    for (const [i, wid] of ids.entries()) {
+      const date = '2025-05-0' + (i + 1);
+      await owner([
+        {
+          action: 'workout.create',
+          values: {
+            id: wid,
+            title: 'Strength',
+            sport: 'fitness_equipment',
+            schedule: { kind: 'independent', date },
+            exercises: [exercise],
+          },
+        },
+        log(wid, 1, date, 10 + i, i === 2 ? 'partial' : 'completed'),
+        {
+          action: 'benchmark.attach',
+          id: bid,
+          expectedRevision: i + 1,
+          source: { workoutId: wid, exerciseId: 'slot-1' },
+          attemptId: randomUUID(),
+        },
+      ]);
+    }
+    const { token } = await connect();
+    const query = { benchmarkId: bid };
+    const read = async () => {
+      const page = await benchmarksForToken(token, query);
+      expect(page.results).toEqual((await ownerBenchmarks(query)).results);
+      return page.results!;
+    };
+    const old = await read();
+    expect(old.change?.delta).toBe(1);
+    expect(old.attempts[0]?.exclusion).toContain('Partial');
+    const saved = await owner([log(ids[1]!, 1, '2025-05-02', 13)]);
+    expect((await read()).change?.delta).toBe(3);
+    await undoChange({ id: saved.id, idempotencyKey: randomUUID() });
+    expect((await read()).change?.delta).toBe(1);
+    const denied = await connect({ includePerformedExercises: false });
+    await expect(benchmarksForToken(denied.token, query)).rejects.toMatchObject({ status: 403 });
+  },
+);
+it('rechecks expiry, definition and schedule permission independently', async () => {
+  const { token, grant } = await connect();
+  const draft = (contextDigest: string) =>
+    proposal(contextDigest, {
+      action: 'benchmark.schedule',
+      id,
+      expectedRevision: 1,
+      tests: [{ date: '2098-01-03', attemptId: randomUUID(), workoutId: randomUUID() }],
+    });
+  const limited = await connect({ benchmarks: { ...rights, define: false, schedule: false } });
+  const page = await benchmarksForToken(limited.token, q);
+  await expect(submitProposal(limited.token, draft(page.contextDigest))).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(
+    submitProposal(
+      limited.token,
+      proposal(page.contextDigest, {
+        action: 'benchmark.revise',
+        id,
+        expectedRevision: 1,
+        protocol: indoorPower.protocols[0],
+      }),
+    ),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    createGrant({ label: 'No plan', version: 2, history, planning: null }),
+  ).rejects.toMatchObject({ status: 403 });
+  const pending = ref(
+    await submitProposal(token, draft((await benchmarksForToken(token, q)).contextDigest)),
+  );
+  await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
+  expect((await reviewProposal(pending)).applicability).toBe('expired');
+  await expect(applyProposal({ ...pending, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(benchmarksForToken(token, q)).rejects.toMatchObject({ status: 401 });
+});
+it('pins the stream even if a reimport kept the same activity revision and mean', async () => {
+  const { token } = await connect();
+  const a = ride('2025-11-24', 205);
+  await transaction((tx) => recordsRepository.save('activity', a, tx));
+  const save = (watts: (number | null)[]) =>
+    transaction((tx) =>
+      savePowerStream(tx, {
+        activityId: a.id,
+        localDate: a.localDate,
+        startedAt: a.startedAt,
+        sampleSeconds: 1,
+        watts,
+        lapIndex: watts.map(() => 0),
+        distanceMeters: null,
+      }),
+    );
+  const query = { ...q, activityId: a.id };
+  const read = () => benchmarksForToken(token, query);
+  await save(Array(1200).fill(null));
+  expect((await read()).source?.efforts[1]?.averagePowerWatts).toBeNull();
+  await save(Array(1200).fill(205));
+  const before = await read();
+  const pending = ref(
+    await submitProposal(
+      token,
+      proposal(before.contextDigest, {
+        action: 'benchmark.attach',
+        id,
+        expectedRevision: 1,
+        attemptId: randomUUID(),
+        sourceRevision: before.source!.revision,
+        source: { activityId: a.id, lap: 1 },
+      }),
+    ),
+  );
+  const review = await reviewProposal(pending);
+  expect(review.applicability).toBe('ready');
+  await save(Array.from({ length: 1200 }, (_, i) => (i % 2 ? 206 : 204)));
+  const next = await read();
+  expect(next.source?.efforts).toEqual(before.source?.efforts);
+  expect(next.source?.revision).not.toBe(before.source?.revision);
+  await expect(
+    applyProposal({
+      ...pending,
+      reviewedContextDigest: review.currentContextDigest,
+      idempotencyKey: randomUUID(),
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect((await reviewProposal(pending)).applicability).toBe('conflict');
+});
+it('counts two views of one recording once and forbids indirect moves of tracked sessions', async () => {
+  const a = ride('2025-12-20', 220);
+  await transaction((tx) => recordsRepository.save('activity', a, tx));
+  const wid = randomUUID(),
+    planId = randomUUID();
+  const source = { activityId: a.id };
+  await owner([
+    { action: 'plan.create', values: { id: planId, title: 'Test block', startDate: a.localDate } },
+    {
+      action: 'workout.create',
+      values: {
+        id: wid,
+        title: a.title,
+        sport: a.sport,
+        schedule: { kind: 'plan', planId, day: 1 },
+      },
+    },
+    { action: 'workout.link', id: wid, expectedRevision: 1, activityId: a.id },
+    {
+      action: 'benchmark.attach',
+      id,
+      expectedRevision: 1,
+      attemptId: randomUUID(),
+      source: { workoutId: wid },
+    },
+    {
+      action: 'benchmark.attach',
+      id,
+      expectedRevision: 1,
+      attemptId: randomUUID(),
+      source,
+      sourceRevision: (await ownerBenchmarks(source)).source!.revision,
+    },
+  ]);
+  const { token } = await connect();
+  const results = (await benchmarksForToken(token, q)).results!;
+  expect(results.change).toMatchObject({ baseline: 210, value: 220, delta: 10 });
+  expect(results.attempts.filter((x) => x.exclusion === 'Already counted')).toHaveLength(1);
+  const pending = randomUUID(),
+    nextBlock = randomUUID();
+  await owner([
+    {
+      action: 'plan.create',
+      values: { id: nextBlock, title: 'Next block', startDate: '2025-12-21' },
+    },
+    {
+      action: 'workout.create',
+      values: {
+        id: pending,
+        title: a.title,
+        sport: a.sport,
+        schedule: { kind: 'plan', planId: nextBlock, day: 1 },
+      },
+    },
+    {
+      action: 'benchmark.attach',
+      id,
+      expectedRevision: 2,
+      attemptId: randomUUID(),
+      source: { workoutId: pending },
+    },
+  ]);
+  const state = await loadWorkspace();
+  expect(() =>
+    applyCommands(
+      state,
+      [
+        {
+          action: 'plan.update',
+          id: nextBlock,
+          expectedRevision: 1,
+          values: { startDate: '2025-12-22' },
+        },
+      ],
+      { actor: 'agent' },
+    ),
+  ).toThrow(/tracked workout/);
+  const restricted = await connect({
+    benchmarks: { ...rights, activityIds: [benchmarkActivityId] },
+  });
+  await expect(
+    benchmarksForToken(restricted.token, { ...q, workoutId: wid }),
+  ).rejects.toMatchObject({ status: 403 });
+  const scoped = await benchmarksForToken(restricted.token, q);
+  await expect(
+    submitProposal(
+      restricted.token,
+      proposal(scoped.contextDigest, {
+        action: 'benchmark.revise',
+        id,
+        expectedRevision: 2,
+        protocol: indoorPower.protocols[0],
+      }),
+    ),
+  ).rejects.toMatchObject({ status: 403 });
+});

@@ -44,6 +44,7 @@ export type BenchmarkAttempt = z.infer<typeof benchmarkAttemptSchema>;
 export const benchmarkResultsSchema = z
   .object({
     attempts: z.array(benchmarkAttemptSchema),
+    unavailable: z.number().int().positive().optional(),
     latestId: z.uuid().nullable(),
     previousId: z.uuid().nullable(),
     change: comparisonRowSchema.nullable(),

@@ -39,6 +39,11 @@ export function recommendedPermissions(
     recordedRoutes: shareRaces,
     fullRaceHistory: shareRaces,
     managePastRaces: shareRaces,
+    benchmarks: full && !publicDemo,
+    benchmarkResults: full && !publicDemo,
+    benchmarkDefine: full && !publicDemo,
+    benchmarkLink: full && !publicDemo,
+    benchmarkSchedule: full && !publicDemo,
     performed: true,
     memory: full,
     remember: full,
@@ -75,6 +80,8 @@ export type AccessOptions = {
   history: Pick<HistoryScope, 'from' | 'to'> | null;
   categories: HistoryScope['categories'];
   weekStartsOn: 0 | 1;
+  benchmarkSport?: string;
+  benchmarkActivity?: string;
   pastRaceIds?: string[];
   // Omitted uses the preset. An explicit null opts out, including on Full coaching.
   raceHistory?: HistoryScope['raceHistory'] | null;
@@ -122,6 +129,8 @@ export function assistantAccess({
   history,
   categories,
   weekStartsOn,
+  benchmarkSport,
+  benchmarkActivity,
   pastRaceIds = [],
   today,
   raceHistory = history && r.fullRaceHistory
@@ -209,6 +218,18 @@ export function assistantAccess({
           ...(raceMatching ? { raceMatching } : {}),
           weekStartsOn,
           categories,
+          ...(r.benchmarks &&
+            categories.includes('training') &&
+            (categories.includes('activities') || r.performed) && {
+              benchmarks: {
+                results: r.benchmarkResults,
+                define: r.benchmarkDefine,
+                link: r.benchmarkLink && r.benchmarkResults,
+                schedule: r.benchmarkSchedule && profile !== 'Analyse',
+                ...(benchmarkSport && { sports: [benchmarkSport] }),
+                ...(benchmarkActivity && { activityIds: [benchmarkActivity] }),
+              },
+            }),
           includePerformedExercises: r.performed && categories.includes('training'),
           includeNotes: r.historyNotes,
           includeFollowUp:
@@ -275,12 +296,13 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   if (p?.logOnly) return 'Workout logging';
   if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
   if (!p)
-    return h.raceHistory || h.raceMatching || h.includeFollowUp || h.includeNotes
+    return h.benchmarks || h.raceHistory || h.raceMatching || h.includeFollowUp || h.includeNotes
       ? 'Customized'
       : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';
   if (
+    !h.benchmarks &&
     !h.raceHistory &&
     !h.raceMatching &&
     !h.includeNotes &&
@@ -325,7 +347,11 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.raceSensors?.intervals &&
         raceHistory.raceAnalysis.splits &&
         raceHistory.raceSensors.splits;
-  return fullRaceAccess &&
+  const b = h.benchmarks;
+  return (publicDemo
+    ? !b
+    : b?.define && b.link && b.schedule && b.results && !b.activityIds && !b.sports) &&
+    fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&
     (publicDemo ? !p.workoutFiles : p.workoutFiles?.library && p.workoutFiles.manage) &&

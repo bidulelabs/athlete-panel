@@ -40,6 +40,7 @@ const readable = (key: string) =>
 
 export function recordName(change: EntityChange) {
   const value = change.after ?? change.before;
+  if (change.entity === 'benchmark' && value && 'name' in value) return value.name;
   if (value && 'title' in value) return value.title;
   if (value && 'displayName' in value) return value.displayName;
   return readable(entityNames[change.entity] ?? change.entity);

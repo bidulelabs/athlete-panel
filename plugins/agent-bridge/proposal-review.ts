@@ -1,3 +1,5 @@
+import { benchmarkContextSchema } from '@athlete-panel/contracts';
+import { checkBenchmark } from './benchmarks';
 import { checkComparison } from './comparison-evidence';
 import { checkPacingSource, checkPacingTarget } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
@@ -188,6 +190,7 @@ export async function evaluateProposal(
       'This proposal expired after seven days. Request a replacement.',
     );
   const {
+    benchmarks,
     trainingCommands: commands,
     raceEffortCommands,
     links,
@@ -202,6 +205,42 @@ export async function evaluateProposal(
       'Workout feedback access expired. Request a new proposal.',
       403,
     );
+  if (benchmarks.length) {
+    if (proposal.grantExpired)
+      return blocked('expired', 'invalid_grant', 'Benchmark access expired.', 403);
+    const context = benchmarkContextSchema.parse(proposal.context);
+    verifyContent({ ...proposal, context });
+    try {
+      assert(
+        storedProposalCommands(proposal).length === 1,
+        'mixed_benchmark',
+        'Review one benchmark operation.',
+        400,
+      );
+      const checked = await checkBenchmark(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        benchmarks[0]!,
+        context.digest,
+      );
+      assert(
+        canonical(checked.changes) === canonical(changes),
+        'stale_benchmark',
+        'The affected records changed. Refresh this proposal.',
+        409,
+      );
+      const [live] =
+        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+      assert(live, 'invalid_grant', 'Benchmark access expired.', 403);
+      review.benchmark = checked.benchmarkPreview;
+      review.currentContextDigest = digest(canonical({ changes, source: context.digest }));
+      return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
+    } catch (error) {
+      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
   if (pastRaces.length) {
     if (proposal.grantExpired)
       return blocked(

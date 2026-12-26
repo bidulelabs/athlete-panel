@@ -62,3 +62,91 @@ export const benchmarkDefinitionSchema = z
   })
   .strict();
 export type BenchmarkDefinition = z.infer<typeof benchmarkDefinitionSchema>;
+
+const uuid = z.uuid();
+const selection = z
+  .object({
+    workoutId: uuid.optional(),
+    activityId: uuid.optional(),
+    exerciseId: z.union([uuid, z.string().regex(/^slot-(?:[1-9]\d?|100)$/)]).optional(),
+    lap: z.number().int().min(1).max(1000).optional(),
+    confirmedClimb: z.literal(true).optional(),
+  })
+  .strict()
+  .refine(
+    (s) =>
+      !!(s.workoutId || s.activityId) && (!s.exerciseId || s.workoutId) && (!s.lap || s.activityId),
+  );
+const link = z.object({ attemptId: uuid, protocolVersion: version, source: selection }).strict();
+export const benchmarkSchema = benchmarkDefinitionSchema.extend({ links: z.array(link).max(1000) });
+export type Benchmark = z.infer<typeof benchmarkSchema>;
+export type BenchmarkLink = z.infer<typeof link>;
+export const benchmarkQuerySchema = z
+  .object({ benchmarkId: uuid.optional(), activityId: uuid.optional(), workoutId: uuid.optional() })
+  .strict();
+export type BenchmarkQuery = z.infer<typeof benchmarkQuerySchema>;
+const existing = { id: uuid, expectedRevision: version };
+export const benchmarkCommandSchema = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('benchmark.define'),
+      id: uuid,
+      name: benchmarkDefinitionSchema.shape.name,
+      sport,
+      protocol: benchmarkProtocolSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('benchmark.revise'),
+      ...existing,
+      protocol: benchmarkProtocolSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('benchmark.attach'),
+      ...existing,
+      attemptId: uuid,
+      source: selection,
+      sourceRevision: z.string().length(64).optional(),
+    })
+    .strict(),
+  z.object({ action: z.literal('benchmark.detach'), ...existing, attemptId: uuid }).strict(),
+  z
+    .object({
+      action: z.literal('benchmark.schedule'),
+      ...existing,
+      tests: z
+        .array(z.object({ date: z.iso.date(), workoutId: uuid, attemptId: uuid }).strict())
+        .min(1)
+        .max(12),
+    })
+    .strict(),
+]);
+export type BenchmarkCommand = z.infer<typeof benchmarkCommandSchema>;
+export const benchmarkGrantSchema = z
+  .object({
+    results: z.boolean(),
+    define: z.boolean(),
+    link: z.boolean(),
+    schedule: z.boolean(),
+    sports: z.array(sport).min(1).max(100).optional(),
+    activityIds: z.array(uuid).max(500).optional(),
+  })
+  .strict()
+  .refine((g) => !g.link || g.results, 'Share results before permitting attempt changes.');
+export type BenchmarkGrant = z.infer<typeof benchmarkGrantSchema>;
+export function describeBenchmarks(g: BenchmarkGrant) {
+  return [
+    'Benchmarks · definitions',
+    g.results && 'results',
+    g.define && 'propose protocols',
+    g.link && 'propose attaching or detaching attempts',
+    g.schedule && 'propose repeat dates',
+    g.sports?.join(' / '),
+    g.activityIds && g.activityIds.length + ' selected recordings',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}

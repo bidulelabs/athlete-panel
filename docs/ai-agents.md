@@ -69,6 +69,10 @@ For trail and mountain races, give the coach the heart rate at your aerobic and 
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
 
+### Repeat a benchmark
+
+Ask an assistant to compare eligible results or propose a monthly climb. Choose which [benchmark operations](features/workout-benchmarks.md#agent-workspace) to share. Check the source, protocol and recorded conditions before accepting an attempt. Review definition changes, attempt changes and dates separately. A measured power result leaves FTP unchanged.
+
 ### Training equipment
 
 In **Settings → Coaching → Training equipment**, add a location such as Home. Use **Search equipment** to narrow the list or create a custom item. Enter weight per item, in your usual units. Leave quantities or weights blank if unknown. Use **Partial list** while building your inventory, **Complete list** when everything is listed or **Bodyweight only** for workouts without equipment. Choose general preferences and override them at a particular location if needed. Select **Save preferences**.

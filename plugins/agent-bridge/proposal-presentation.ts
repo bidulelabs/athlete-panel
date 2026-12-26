@@ -36,6 +36,7 @@ export const typeLabels: Record<string, string> = {
   period: 'Phase',
   racePlan: 'Race plan',
   rehearsal: 'Fueling rehearsal',
+  benchmark: 'Benchmark',
   raceLink: 'Race recording',
   raceReview: 'Race result',
   raceScenario: 'Race scenario',
@@ -69,6 +70,7 @@ export function changeTitle(change: EntityChange) {
   const record = change.after ?? change.before;
   if (change.entity === 'profile')
     return profileTitle(change.before as Profile | null, change.after as Profile | null);
+  if (change.entity === 'benchmark' && record && 'name' in record) return record.name;
   if (change.entity === 'raceScenario' && record) return (record as RaceScenario).name;
   return record && 'title' in record
     ? record.title
@@ -82,6 +84,7 @@ export function changeTitle(change: EntityChange) {
 export function undatedGroupTitle(changes: readonly EntityChange[]) {
   const entities = new Set(changes.map((change) => change.entity));
   const names = [
+    entities.has('benchmark') && 'Benchmarks',
     entities.has('racePlan') && 'Race plan',
     entities.has('raceScenario') && 'Race scenarios',
     entities.has('profile') && changeTitle(changes.find((c) => c.entity === 'profile')!),

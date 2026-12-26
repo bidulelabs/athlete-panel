@@ -26,3 +26,4 @@ export * from '../result-evidence';
 export { strengthTarget, matchesStrengthTarget, performedSets } from '../strength-comparison';
 export { sessionLabel } from '../strength-display';
 export { comparisonChange } from '../comparison-change';
+export { protocolLabel } from '../benchmark-results';

@@ -26,6 +26,8 @@ The CLI stores each instance's credential privately on this machine. Reuse an ex
 
 Read the [training planning skill](planning.md), its [coaching workflow](coaching.md) and the [proposal and command schemas](contracts.json) from this release. Use `agentProposal` for the whole file and `agentCommands` for the commands array. Custom validation also runs on the server.
 
+For progress or event priorities, use the [performance assessment](references/performance-assessment.md). Check `--help` and approved access, then start with `history discover` for shared history. For [benchmarks](planning.md#repeatable-benchmarks) check the shared protocol, result and source rights. With separate coaching history access, `coaching-history` reads visible decisions without saving a planning snapshot. Answer in chat and stop before the planning and proposal steps below unless a change was requested.
+
 Use only commands needed for the athlete's request and allowed by the grant. Keep all exports private. Replace ORIGIN throughout.
 
 ```sh
@@ -35,7 +37,7 @@ node athlete-panel.mjs --url ORIGIN propose --check --file proposal.json
 node athlete-panel.mjs --url ORIGIN propose --file proposal.json
 ```
 
-To compare recordings, use `node athlete-panel.mjs --url ORIGIN activity-comparison-options --file options.json` with the shared sport, then `activity-comparison --file comparison.json` with ordered IDs, revisions and a baseline. Use the returned owner link, exclusions and coverage. Only on request, cite the complete evidence as `activityEvidence` in one separately authorized future workout proposal.
+To compare recordings, use `node athlete-panel.mjs --url ORIGIN activity-comparison-options --file options.json` with the shared sport, then `activity-comparison --file comparison.json` with ordered IDs, revisions and a baseline. For shared [benchmark attempts](planning.md#comparing-recorded-activities), send the ordered eligible references, baseline first, with the same comparison command. See `activityComparisonRequest` and `activityComparisonResult`. Use the owner link, measured rows, exclusions and coverage. Only on request, cite the complete evidence including any protocol as `activityEvidence` for one separately authorized future workout or compatible benchmark proposal.
 
 To compare race editions, run `node athlete-panel.mjs --url ORIGIN race-comparison-options --file options.json` with an approved `raceId`. Then use `race-comparison --file comparison.json` with two to six distinct `raceIds`, one selected `baselineId` and a `metric` such as `official`. Use shared fields only. Cite version, revisions, coverage, section links and exclusions. For a requested lesson or pacing proposal, copy `evidence` to top-level `comparisonEvidence`, add `targetRaceId` there and read the authorized destination context separately. See the planning guide for proposal requirements.
 

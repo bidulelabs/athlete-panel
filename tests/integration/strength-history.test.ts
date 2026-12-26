@@ -15,6 +15,7 @@ import { mutate, undoChange } from '../../plugins/training/service';
 import { strengthTarget } from '../../plugins/training/public/shared';
 import { strengthHistory } from '../../plugins/training/strength-history';
 import { strengthHistoryForToken } from '../../plugins/agent-bridge/public/server';
+import { readHistory } from '../../plugins/agent-bridge/history';
 import {
   createGrant,
   contextForToken,
@@ -96,6 +97,7 @@ async function propose(token: string, strengthEvidence: StrengthEvidence) {
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
+  process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
 });
 afterAll(closeDatabase);
@@ -120,6 +122,91 @@ beforeEach(async () => {
     logged(1, [15, 15], hidden, '2025-04-01'),
     create(targetId, future),
   ]);
+});
+it('assesses partial strength weeks without a write, then binds a requested dose to fresh evidence', async () => {
+  const { token } = await connect({ planning: null });
+  const discovery = await readHistory(token, 'discover');
+  expect(discovery.categories).toEqual(['training']);
+  expect(discovery.supportedFilters?.performedExercises).toBe(true);
+  const window = { reviewToken: discovery.reviewToken, from: '2025-03-10', to: past };
+  const weekly = await readHistory(token, 'summary', { ...window, period: 'week' });
+  expect(weekly.summaries?.find((r) => r.category === 'actual')).toMatchObject({
+    partial: true,
+    calendarDays: 6,
+    count: 2,
+    durationSeconds: { value: null, knownCount: 0, missingCount: 2 },
+  });
+  const workouts = { ...window, category: 'workouts' };
+  const records = await readHistory(token, 'records', workouts);
+  expect(records.records).toHaveLength(2);
+  const performed = await readHistory(token, 'records', {
+    ...workouts,
+    recordId: id,
+    section: 'performedExercises',
+  });
+  expect(performed.records).toMatchObject([
+    { data: { part: { exerciseName: exercise.name, reps: [9, 8] } } },
+  ]);
+  const selection = { ...query, from: window.from, to: window.to };
+  const assessment = await strengthHistoryForToken(token, selection);
+  expect(assessment.sessions.map((s) => s.sets.map((set) => set.reps))).toEqual([
+    [9, 8],
+    [8, 7],
+  ]);
+  expect(
+    assessment.sessions.every((s) => s.status === 'partial' && s.ownerPath.includes(s.workoutId)),
+  ).toBe(true);
+  expect(assessment.sessions).toEqual((await strengthHistory(selection)).sessions);
+  expect(JSON.stringify([weekly, records, assessment])).not.toMatch(
+    /"feedback"|"rpe"|"reason"|"limiterNote"/,
+  );
+  await readHistory(token, 'discover', { reviewToken: window.reviewToken });
+  for (const rows of [
+    await connection()`select 1 from host.proposals`,
+    await connection()`select 1 from agent_bridge.planning_reads`,
+    await connection()`select 1 from agent_bridge.coaching_decisions`,
+    await connection()`select 1 from athlete.records`,
+  ])
+    expect(rows).toHaveLength(0);
+
+  // A correction between turns invalidates the review. The athlete now asks
+  // for two repeat sets in the next session and approves planning separately.
+  await owner([logged(1, [9, 9])]);
+  await expect(readHistory(token, 'summary', window)).rejects.toMatchObject({
+    code: 'history_changed',
+  });
+  const coach = await connect();
+  const refreshed = await strengthHistoryForToken(coach.token, selection);
+  const draft = {
+    contextDigest: (await contextForToken(coach.token)).contextDigest,
+    strengthEvidence: refreshed.strengthEvidence,
+    idempotencyKey: randomUUID(),
+    summary: 'Repeat the two sets of 9 from March 15. Check both sides at the same load.',
+    commands: [
+      {
+        action: 'workout.update',
+        id: targetId,
+        expectedRevision: 1,
+        values: { exercises: [{ ...exercise, sets: 2, repetitions: '9 per side' }] },
+      },
+    ],
+  };
+  await preflightProposal(coach.token, draft);
+  expect(await connection()`select 1 from host.proposals`).toHaveLength(0);
+  const pending = await submitProposal(coach.token, draft);
+  const detail = await proposalDetails({ id: pending.id });
+  expect(detail.status).toBe('pending');
+  expect(detail.strengthEvidence?.sources[0]?.sets.map((s) => s.reps)).toEqual([9, 9]);
+  expect(detail.changes).toMatchObject([
+    {
+      id: targetId,
+      entity: 'workout',
+      before: { exercises: [exercise] },
+      after: { exercises: draft.commands[0]!.values.exercises },
+    },
+  ]);
+  await rejectProposal({ id: pending.id });
+  expect((await proposalDetails({ id: pending.id })).status).toBe('rejected');
 });
 it('scopes before selection, pages only performed sets, shows corrections and undo on both paths', async () => {
   const { token } = await connect();

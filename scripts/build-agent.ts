@@ -5,6 +5,9 @@ import { build } from 'esbuild';
 import { z } from 'zod';
 import { registry } from '../instance/registry.metadata';
 import {
+  agentCoachingHistorySchema,
+  historyQuerySchema,
+  historyResponseSchema,
   agentRaceMatchesSchema,
   agentLibraryQuerySchema,
   agentLibraryResultSchema,
@@ -21,6 +24,7 @@ import {
   raceRecordingSchema,
   raceIntervalsQuerySchema,
   raceSplitsQuerySchema,
+  activityComparisonRequestSchema,
   activityComparisonQuerySchema,
   activityComparisonResultSchema,
   activityComparisonOptionsQuerySchema,
@@ -121,12 +125,18 @@ async function generate() {
     .replace('{{SHA256}}', sha256);
   const options = { reused: 'ref', unrepresentable: 'any' } as const;
   const contracts = {
+    history: {
+      request: z.toJSONSchema(historyQuerySchema, options),
+      response: z.toJSONSchema(historyResponseSchema, options),
+    },
+    agentCoachingHistory: z.toJSONSchema(agentCoachingHistorySchema, options),
     agentLibraryQuery: z.toJSONSchema(agentLibraryQuerySchema),
     agentLibraryResult: z.toJSONSchema(agentLibraryResultSchema),
     agentFileDownload: z.toJSONSchema(libraryRevisionSchema),
     raceRecordingQuery: z.toJSONSchema(raceSelectionSchema, options),
     raceRecording: z.toJSONSchema(raceRecordingSchema, options),
     raceIntervalsQuery: z.toJSONSchema(raceIntervalsQuerySchema, options),
+    activityComparisonRequest: z.toJSONSchema(activityComparisonRequestSchema, options),
     activityComparisonQuery: z.toJSONSchema(activityComparisonQuerySchema, options),
     activityComparisonResult: z.toJSONSchema(activityComparisonResultSchema, options),
     activityComparisonOptionsQuery: z.toJSONSchema(activityComparisonOptionsQuerySchema, options),

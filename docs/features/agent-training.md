@@ -335,6 +335,12 @@ Questions are brief and grouped, with choices when useful and a free-text answer
 
 After clarification the agent completes the requested duration and level of detail, validates the proposed changes and submits them through the existing scoped workflow. A three-month request is not silently reduced to two weeks or twelve weeks. Material scope/access conflicts are explained and resolved through the owner connection workflow before affected changes are submitted. Context is refreshed after a clarification pause. Coaching answers do not authorize application; the exact proposal is still reviewed/applied in Agent workspace.
 
+### Read-only coaching history
+
+For [performance assessments](adaptive-coaching.md#on-demand-performance-assessment), `GET /api/agent/coaching-history` returns [agentCoachingHistory](../../packages/contracts/src/agent-coaching.ts), a list of at most ten applied, visible decisions across programs. The [bridge](../../plugins/agent-bridge/coaching-memory.ts) shares the same selection, order, integrity checks and projection as planning context. It requires the existing planning `includeCoachingHistory` grant. History categories and decision proposal permission cannot substitute. Revocation and expiry are checked before and after the read. The usual demo budget applies.
+
+There is no planning snapshot, context digest or proposal. Use a fresh permitted destination read for a separately requested edit. The [CLI](../development.md#performance-assessment-upgrade) and standalone schemas expose the decision list and the [history request and response](#historical-read-protocol) as `agentCoachingHistory` and `history`. [Benchmark results](workout-benchmarks.md#agent-workspace) have their own permissions and source revisions. The standalone `activityComparisonRequest` accepts ordinary intervals or eligible recorded attempts. The [comparison result](activity-comparisons.md#recorded-benchmarks) preserves the distinction in its evidence.
+
 ### Adaptive training choices
 
 The owner approved the [first stage of adaptive coaching](https://github.com/bidulelabs/athlete-panel/issues/367) on 2026-12-14. This extends the clarification workflow above with guidance for the external assistant. The owner still approves each proposal. The [second stage](adaptive-coaching.md) adds reviewed preferences, reported progress and optional decision summaries. No questionnaire or chat transcript is retained by this workflow. The server does not run a coaching algorithm or recurring reviews.

@@ -13,6 +13,7 @@ export * from './equipment';
 export * from './strength';
 export * from './strength-history';
 export * from './coaching-access';
+export * from './agent-coaching';
 export * from './onboarding';
 export * from './activity-sources';
 export * from './garmin-connection';

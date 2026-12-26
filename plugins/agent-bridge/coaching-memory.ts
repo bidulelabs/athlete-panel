@@ -1,9 +1,11 @@
 import {
+  agentCoachingHistorySchema,
   coachingHistoryRowSchema,
-  coachingHistoryItemSchema,
+  planningScope,
   decisionVisibilitySchema,
   type PlanningScope,
 } from '@athlete-panel/contracts';
+import { scopedGrantRead } from './race-access';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
@@ -52,12 +54,33 @@ export function setDecisionVisibility(body: unknown) {
   });
 }
 
+async function sharedDecisions(tx: Transaction) {
+  return agentCoachingHistorySchema.parse(
+    (await decisions(tx, true)).map(({ proposalId, appliedAt, decision }) => ({
+      proposalId,
+      appliedAt,
+      decision,
+    })),
+  );
+}
+
+// Advice needs no planning snapshot or digest for submission.
+export function coachingHistoryForToken(token: string) {
+  return scopedGrantRead(token, (tx, access) => {
+    assert(
+      planningScope(access)?.includeCoachingHistory,
+      'forbidden',
+      'Coaching history was not shared.',
+      403,
+    );
+    return sharedDecisions(tx);
+  });
+}
+
 // Keep only a fingerprint in planning reads and future proposal snapshots.
 export async function withMemory(tx: Transaction, scope: PlanningScope, base: BoundedContext) {
   if (!scope.includeCoachingHistory) return { context: base, shared: {} };
-  const coachingHistory = (await decisions(tx, true)).map(({ proposalId, appliedAt, decision }) =>
-    coachingHistoryItemSchema.parse({ proposalId, appliedAt, decision }),
-  );
+  const coachingHistory = await sharedDecisions(tx);
   return {
     context: { ...base, coachingHistoryDigest: digest(canonical(coachingHistory)) },
     shared: { coachingHistory },

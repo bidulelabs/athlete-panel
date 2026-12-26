@@ -280,6 +280,8 @@ async function connect(
       console.log(
         `\nConnected. Your credential was saved privately.\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.`,
       );
+      if (planningScope(status.grant)?.includeCoachingHistory)
+        console.log('Use coaching-history to read shared decisions without starting a proposal.');
       if (planningScope(status.grant)?.workoutFiles?.library)
         console.log(
           'Use file-library to find active files and file-download to read a specific revision. Include libraryRevisions for existing files in proposals.',
@@ -407,6 +409,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
+      `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
       `${command} race-comparison-options --file <query.json> [--out <file>] (raceId, optional search and page)`,
@@ -540,6 +543,7 @@ export async function runAgentCli(args: string[]) {
       'connect',
       release ? 'disconnect' : 'configure',
       'context',
+      'coaching-history',
       'file-library',
       'file-download',
       'race-proposals',
@@ -573,6 +577,13 @@ export async function runAgentCli(args: string[]) {
     throw new Error('Use --id and --revision only with file-download.');
   if (attach && action !== 'propose') throw new Error('Use --attach only with propose.');
   if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
+  if (
+    action === 'coaching-history' &&
+    Object.keys(values).some((key) => key !== 'url' && key !== 'out')
+  )
+    throw new Error(
+      'Coaching history accepts no filters. It covers the last ten shared decisions across programs.',
+    );
   if (values.batch !== undefined && (action !== 'race-matches' || !isRaceMatchBatch(values.batch)))
     throw new Error('Use --batch with a positive integer only for race-matches.');
   if (release && !values.url)

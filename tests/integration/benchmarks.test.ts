@@ -30,6 +30,7 @@ import {
   revokeGrant,
   rejectProposal,
 } from '../../plugins/agent-bridge/service';
+import { readHistory } from '../../plugins/agent-bridge/history';
 import { indoorPower } from '../fixtures/benchmarks';
 import { seedBenchmarks, owner, ride, benchmarkActivityId } from '../fixtures/benchmark-recordings';
 import { recordsRepository } from '../../plugins/activity-records/repository';
@@ -61,6 +62,7 @@ const ref = ({ id, digest }: { id: string; digest: string }) => ({ id, digest })
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
+  process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
 });
 afterAll(closeDatabase);
@@ -68,6 +70,121 @@ beforeEach(async () => {
   await connection()`truncate agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,athlete.records,training.records,activity_records.records,activity_records.power_streams,activity_records.power_curves`;
   await seedBenchmarks();
 });
+async function replaceTestLapWithDropout(date: string) {
+  // The same recording ID and revision can mask a replacement stream.
+  await transaction((tx) =>
+    savePowerStream(tx, {
+      activityId: benchmarkActivityId,
+      localDate: date,
+      startedAt: date + 'T12:00:00.000Z',
+      sampleSeconds: 1,
+      watts: Array.from({ length: 2400 }, (_, i) => (i === 900 ? null : 230)),
+      lapIndex: Array.from({ length: 2400 }, (_, i) => (i < 720 ? 0 : i < 1920 ? 1 : 2)),
+      distanceMeters: null,
+    }),
+  );
+}
+
+it('assesses a shared power test without writes and refreshes a dropout and missing elapsed clock', async () => {
+  const { token } = await connect({
+    from: '2025-12-01',
+    benchmarks: { ...rights, define: false, link: false },
+  });
+  const [before] = await connection()`select count(*) from host.changes`;
+  const { scope, reviewToken } = await readHistory(token, 'discover');
+  expect(scope.benchmarks?.results).toBe(true);
+  await readHistory(token, 'summary', { reviewToken, period: 'week', sport: 'cycling' });
+  const definitions = await benchmarksForToken(token, {});
+  expect(definitions.results).toBeUndefined();
+  expect(definitions.definitions).toMatchObject([
+    { id, protocols: [{ durationSeconds: 900 }, indoorPower.protocols[0]] },
+  ]);
+  const query = { benchmarkId: definitions.definitions[0].id };
+  const page = await benchmarksForToken(token, query);
+  const { attempts, latestId, previousId, improved, change } = page.results!;
+  expect(improved).toBe(true);
+  expect(change).toMatchObject({
+    baseline: 200,
+    value: 210,
+    delta: 10,
+    percent: 5,
+    unit: 'W',
+    basis: 'elapsed',
+  });
+  expect(attempts).toMatchObject([
+    {
+      date: '2025-12-16',
+      eligible: true,
+      coverage: 'Lap 2',
+      ref: {
+        benchmarkId: id,
+        protocolVersion: 2,
+        attemptId: latestId,
+        activityId: benchmarkActivityId,
+        lap: 2,
+      },
+    },
+    { date: '2025-12-09', eligible: false, value: 218, exclusion: '01:28 short of 20 min' },
+    { date: '2025-12-02', eligible: true, ref: { protocolVersion: 2, attemptId: previousId } },
+  ]);
+  const [latest, , baseline] = attempts;
+  for (const a of [latest, baseline]) {
+    expect(a.ownerPath).toContain(a.ref.activityId);
+    expect(a.ref.sourceRevision).toMatch(/^[a-f0-9]{64}$/);
+  }
+  expect(await benchmarksForToken(token, query)).toEqual(page);
+  await readHistory(token, 'discover', { reviewToken });
+  expect((await connection()`select count(*) from host.changes`)[0]).toEqual(before);
+  for (const rows of [
+    await connection()`select 1 from host.proposals`,
+    await connection()`select 1 from agent_bridge.planning_reads`,
+    await connection()`select 1 from agent_bridge.coaching_decisions`,
+    await connection()`select 1 from athlete.records`,
+  ])
+    expect(rows).toHaveLength(0);
+
+  await replaceTestLapWithDropout(latest.date);
+  const refreshed = await benchmarksForToken(token, query);
+  expect(refreshed.contextDigest).not.toBe(page.contextDigest);
+  expect(refreshed.results?.attempts[0]).toMatchObject({
+    ref: { attemptId: latestId },
+    eligible: false,
+    exclusion: 'Missing measured power',
+    value: null,
+  });
+  expect(refreshed.results!.attempts[0].ref.sourceRevision).not.toBe(latest.ref.sourceRevision);
+  expect(refreshed.results).toMatchObject({
+    latestId: previousId,
+    previousId: null,
+    change: null,
+    improved: null,
+  });
+  const missing = ride(baseline.date, 200, 1200, baseline.ref.activityId);
+  delete missing.elapsedSeconds;
+  await transaction((tx) => recordsRepository.save('activity', { ...missing, revision: 2 }, tx));
+  const final = await benchmarksForToken(token, query);
+  expect(final.results?.attempts.at(-1)).toMatchObject({
+    eligible: false,
+    exclusion: 'Missing elapsed time',
+    durationSeconds: null,
+  });
+  expect(final.results).toMatchObject({ latestId: null, change: null, improved: null });
+
+  // Only a separate retest request reaches preflight. The old digest must fail.
+  await expect(
+    preflightProposal(
+      token,
+      proposal(page.contextDigest, {
+        action: 'benchmark.schedule',
+        id,
+        expectedRevision: page.definitions[0].revision,
+        tests: [{ date: '2098-01-17', attemptId: randomUUID(), workoutId: randomUUID() }],
+      }),
+    ),
+  ).rejects.toMatchObject({ status: 409, code: 'stale_benchmark' });
+  expect(await connection()`select 1 from host.proposals`).toHaveLength(0);
+});
+
 it('applies source and date limits before deriving deltas and never writes on read', async () => {
   const { token } = await connect();
   const [start] = await connection()`select count(*) from host.changes`;

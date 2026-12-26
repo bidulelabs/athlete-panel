@@ -540,12 +540,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.60.0",
+    "version": "2.61.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.60.0",
+      "version": "2.61.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.56.0",
@@ -1001,4 +1001,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="2b75019ad3efe25422ebf333ed8c681717aae849e9fef15fd69e0fe0a08d06d8";
+export const schemaSignature="d4b4408aea9c02833a557b5d0b2a52efc0814320fd8f7f06ddf0050d9822ff00";

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test, expect } from '@playwright/test';
-import type { RaceComparison } from '@athlete-panel/contracts';
+import { test, expect, type Page } from '@playwright/test';
+import type { HistoryResponse, RaceComparison, RaceHistoryResult } from '@athlete-panel/contracts';
 import { editions } from '../support/race-comparisons';
 import { signIn } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
@@ -71,6 +71,135 @@ for (const theme of ['light', 'dark']) {
     },
   );
 }
+type Agent = Awaited<ReturnType<typeof standaloneAgent>>;
+
+async function assessPacing(agent: Agent, ids: string[]) {
+  // Advice first. Establish access and the exact pair before measuring, even
+  // though this connection could also submit a lesson.
+  const help = await agent.success('--help');
+  for (const command of ['history', 'race-history', 'race-comparison'])
+    expect(help).toContain(command);
+  const discovery: HistoryResponse = JSON.parse(await agent.success('history', 'discover'));
+  expect(discovery.scope.raceHistory?.raceAnalysis?.splits).toBe(true);
+  expect(discovery.scope.raceHistory?.raceSensors).toBeUndefined();
+  const week: HistoryResponse = JSON.parse(
+    await agent.success(
+      'history',
+      'summary',
+      '--period',
+      'week',
+      '--category',
+      'activities',
+      '--sport',
+      'running',
+      '--from',
+      '2026-06-08',
+      '--to',
+      '2026-06-13',
+    ),
+  );
+  expect(week.reviewToken).toBe(discovery.reviewToken);
+  expect(week.summaries).toContainEqual(
+    expect.objectContaining({ category: 'actual', partial: true }),
+  );
+  await writeFile(join(agent.home, 'races.json'), JSON.stringify({ raceIds: ids }));
+  const races: RaceHistoryResult = JSON.parse(
+    await agent.success('race-history', '--file', 'races.json'),
+  );
+  expect(races.rows.map((r) => r.id).sort()).toEqual([...ids].sort());
+  expect(races.access.feedback).toBeUndefined();
+  expect(races.totals.limitations).toBeUndefined();
+  const query = { raceIds: ids, baselineId: ids[0], metric: 'official', detail: 'splits' };
+  await writeFile(join(agent.home, 'comparison.json'), JSON.stringify(query));
+  const view: RaceComparison = JSON.parse(
+    await agent.success('race-comparison', '--file', 'comparison.json'),
+  );
+  const later = view.races.find((r) => r.id === ids[1])!.effort!;
+  const halves = later.within.find((c) => c.baselineSection === 'halves-1')!;
+  expect(halves.rows.find((r) => r.metric === 'elapsed')).toMatchObject({
+    baseline: 1480,
+    value: 1380,
+    delta: -100,
+    unit: 's',
+  });
+  expect(halves.rows.find((r) => r.metric === 'descent')!.delta).toBeGreaterThan(0);
+  const within = later.within.find((c) => c.method === 'similar slopes')!;
+  expect(within.rows.find((r) => r.metric === 'pace')).toMatchObject({
+    baseline: 600,
+    value: 660,
+    delta: 60,
+    unit: 's/km',
+  });
+  const climbs = view.races.map((r) =>
+    r.effort!.sections.find((s) => s.kind === 'climb' && s.fromMeters === 6000)!,
+  );
+  for (const [i, climb] of climbs.entries()) {
+    expect(climb.ownerPath).toContain(ids[i]!);
+    expect(climb).toMatchObject({ complete: true, toMeters: 7000 });
+  }
+  const matched = view.result.pairs[0]!.sections.find(
+    (c) => c.baselineSection === climbs[0]!.id && c.section === climbs[1]!.id,
+  )!;
+  expect(matched.rows.find((r) => r.metric === 'pace')).toMatchObject({
+    baseline: 620,
+    value: 660,
+    delta: 40,
+    unit: 's/km',
+  });
+  expect(view.result.sources.map((s) => s.date)).toEqual(['2025-06-14', '2026-06-13']);
+  expect(view.result.trend).toEqual([]);
+  // Also challenge the server with an unauthorized sensor request.
+  await writeFile(
+    join(agent.home, 'sensor-request.json'),
+    JSON.stringify({ ...query, includeSensors: true }),
+  );
+  const output = await agent.success('race-comparison', '--file', 'sensor-request.json');
+  expect(output).not.toMatch(/sensors|heartRate|cadence|latitude|longitude|sample|assetId/i);
+  expect(JSON.parse(output).result).toEqual(view.result);
+  expect(JSON.parse(await agent.success('history', 'discover')).reviewToken).toBe(
+    discovery.reviewToken,
+  );
+  return { view, query };
+}
+
+async function requestLesson(agent: Agent, page: Page, ids: string[], view: RaceComparison) {
+  // Only the follow-up asks for a race lesson. Refresh the evidence and destination.
+  const current: RaceComparison = JSON.parse(
+    await agent.success('race-comparison', '--file', 'comparison.json'),
+  );
+  expect(current.evidence).toEqual(view.evidence);
+  const history: RaceHistoryResult = JSON.parse(
+    await agent.success('race-history', '--file', 'races.json'),
+  );
+  const draft = {
+    summary: 'Check pacing on the final climb',
+    contextDigest: history.rows.find((r) => r.id === ids[1])!.result!.contextDigest,
+    idempotencyKey: randomUUID(),
+    comparisonEvidence: { ...current.evidence, targetRaceId: ids[1] },
+    commands: [
+      {
+        action: 'raceResult.patch',
+        source: 'owner',
+        raceId: ids[1],
+        values: {},
+        suggestedLessons: [{ kind: 'change', text: 'Keep the opening climb controlled.' }],
+      },
+    ],
+  };
+  await writeFile(join(agent.home, 'lesson.json'), JSON.stringify(draft));
+  await agent.success('propose', '--check', '--file', 'lesson.json');
+  const { id } = JSON.parse(await agent.success('propose', '--file', 'lesson.json'));
+  await page.goto('/agent?proposal=' + id);
+  const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+  await expect(dialog.getByRole('link', { name: 'Inspect current comparison' })).toHaveAttribute(
+    'href',
+    view.ownerPath,
+  );
+  await expect(dialog.getByRole('button', { name: 'Apply lesson', exact: true })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: /I reviewed the comparison/ }).check();
+  await expect(dialog.getByRole('button', { name: 'Apply lesson', exact: true })).toBeEnabled();
+}
+
 test('standalone comparison uses the owner calculation with approved races and no sensor access', async ({
   page,
   baseURL,
@@ -131,14 +260,7 @@ test('standalone comparison uses the owner calculation with approved races and n
     await connection.getByRole('button', { name: 'Access details' }).click();
     await expect(connection).toContainText('Compare selected races using only shared fields');
     await expect(connection).toContainText('Expires');
-    const query = { raceIds: ids, baselineId: ids[0], metric: 'official', detail: 'splits' };
-    await writeFile(
-      join(agent.home, 'comparison.json'),
-      JSON.stringify({ ...query, includeSensors: true }),
-    );
-    const output = await agent.success('race-comparison', '--file', 'comparison.json');
-    expect(output).not.toMatch(/sensors|heartRate|cadence|latitude|longitude|sample|assetId/i);
-    const view: RaceComparison = JSON.parse(output);
+    const { view, query } = await assessPacing(agent, ids);
     const owner = await page.request.post('/api/plugins/race-analysis/race-comparison', {
       headers: { Origin: baseURL! },
       data: query,
@@ -166,34 +288,7 @@ test('standalone comparison uses the owner calculation with approved races and n
       '51:0048:00−3:00',
     );
     await expect(page.locator('.rc .trace-instrument')).toHaveCount(0);
-    const historyRows = JSON.parse(await agent.success('race-history')).rows;
-    const draft = {
-      summary: 'Check pacing on the final climb',
-      contextDigest: historyRows.find((r: { id: string }) => r.id === ids[1]).result.contextDigest,
-      idempotencyKey: randomUUID(),
-      comparisonEvidence: { ...view.evidence, targetRaceId: ids[1] },
-      commands: [
-        {
-          action: 'raceResult.patch',
-          source: 'owner',
-          raceId: ids[1],
-          values: {},
-          suggestedLessons: [{ kind: 'change', text: 'Keep the opening climb controlled.' }],
-        },
-      ],
-    };
-    await writeFile(join(agent.home, 'lesson.json'), JSON.stringify(draft));
-    await agent.success('propose', '--check', '--file', 'lesson.json');
-    const { id } = JSON.parse(await agent.success('propose', '--file', 'lesson.json'));
-    await page.goto('/agent?proposal=' + id);
-    const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
-    await expect(dialog.getByRole('link', { name: 'Inspect current comparison' })).toHaveAttribute(
-      'href',
-      view.ownerPath,
-    );
-    await expect(dialog.getByRole('button', { name: 'Apply lesson', exact: true })).toBeDisabled();
-    await dialog.getByRole('checkbox', { name: /I reviewed the comparison/ }).check();
-    await expect(dialog.getByRole('button', { name: 'Apply lesson', exact: true })).toBeEnabled();
+    await requestLesson(agent, page, ids, view);
   } finally {
     if (connected) await agent.success('disconnect');
     else pairing.child.kill();

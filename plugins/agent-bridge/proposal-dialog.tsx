@@ -1,4 +1,5 @@
 'use client';
+import { ProposalFooter, useProposalApply } from './proposal-apply';
 import { ImportDialog } from './import-dialog';
 import './import.css';
 import { useEffect, useMemo, useState } from 'react';
@@ -89,14 +90,18 @@ export function ProposalLoader({
     >
       {details?.raceImport ? (
         <ImportDialog
+          key={details.status}
           proposal={details}
+          onDecision={setDetails}
           onClose={onClose}
           onApplied={onApplied}
           onReject={onReject}
         />
       ) : details ? (
         <ProposalDialog
+          key={details.status}
           proposal={details}
+          onDecision={setDetails}
           onClose={onClose}
           onApplied={onApplied}
           onReject={onReject}
@@ -128,11 +133,13 @@ function proposedRecordingLabel(
 
 export function ProposalDialog({
   proposal,
+  onDecision,
   onClose,
   onApplied,
   onReject,
 }: {
   proposal: ProposalDetails;
+  onDecision: (saved: ProposalDetails) => void;
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
   onReject?: () => void;
@@ -167,6 +174,8 @@ export function ProposalDialog({
     lessonLabel && changes.length === 1 ? '1 race review' : describeTypes(changes);
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
+  const apply = useProposalApply();
+  const applying = action.busy || apply.uncertain;
   const [fileDeletes, setFileDeletes] = useState<string[]>([]);
   const [filesConfirmed, setFilesConfirmed] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -183,7 +192,7 @@ export function ProposalDialog({
   const unavailable =
     decided || review?.applicability === 'unavailable' || review?.applicability === 'expired';
   useEffect(() => {
-    if (!proposalFeed || proposal.status !== 'pending' || decided) return;
+    if (applying || !proposalFeed || proposal.status !== 'pending' || decided) return;
     if (proposalFeed.proposals.some((p) => p.status === 'pending' && p.id === proposal.id)) return;
     let live = true;
     // Search and filters can see newer drafts than the last workspace poll.
@@ -204,7 +213,7 @@ export function ProposalDialog({
     return () => {
       live = false;
     };
-  }, [proposalFeed, proposal.id, proposal.status, proposal.expiresAt, decided, request]);
+  }, [applying, proposalFeed, proposal.id, proposal.status, proposal.expiresAt, decided, request]);
   useEffect(() => {
     if (!review?.expiresAt || !proposal.expiresAt || proposal.expiresAt !== review.expiresAt)
       return;
@@ -245,7 +254,7 @@ export function ProposalDialog({
     setFilesConfirmed(false);
     setFileDeletes([]);
     setReviewError(null);
-    if (!pending) return;
+    if (!pending || apply.uncertain) return;
     void (async () => {
       try {
         const response = await fetch('/api/plugins/agent-bridge/review', {
@@ -273,6 +282,7 @@ export function ProposalDialog({
     proposal.id,
     proposal.digest,
     pending,
+    apply.uncertain,
     reviewVersion,
     data.profile?.ftpWatts,
     zwoEnabled,
@@ -595,16 +605,18 @@ export function ProposalDialog({
                   {row.title} · {row.date} · {row.reason} · No change
                 </p>
               ))}
-              <p>
-                Reject the proposal to request a different selection.
-                {proposal.changes.some(
-                  (c) =>
-                    c.entity === 'raceLink' &&
-                    c.after?.route &&
-                    c.after.route.assetId !== c.before?.route?.assetId,
-                ) &&
-                  ' Import keeps available GPS, timing, elevation, distance, heart rate and cadence data on your server. If a track import fails, request a link-only proposal.'}
-              </p>
+              {pending && !applying && (
+                <p>
+                  Reject the proposal to request a different selection.
+                  {proposal.changes.some(
+                    (c) =>
+                      c.entity === 'raceLink' &&
+                      c.after?.route &&
+                      c.after.route.assetId !== c.before?.route?.assetId,
+                  ) &&
+                    ' Import keeps available GPS, timing, elevation, distance, heart rate and cadence data on your server. If a track import fails, request a link-only proposal.'}
+                </p>
+              )}
             </section>
           ) : (
             <ProposalBrowser
@@ -616,7 +628,14 @@ export function ProposalDialog({
           )}
         </section>
       </div>
-      <div className="proposal-review-footer">
+      <ProposalFooter
+        proposal={proposal}
+        onDecision={onDecision}
+        uncertain={apply.uncertain}
+        onReview={apply.reviewAgain}
+        applying={action.busy}
+        downloads={!!review?.garminRetrievals?.some((g) => g.action !== 'cached')}
+      >
         {expired && (
           <p role="status">This proposal expired after seven days. Request a replacement.</p>
         )}
@@ -680,7 +699,7 @@ export function ProposalDialog({
             linked earlier revision{proposal.predecessors.length === 1 ? '' : 's'} as Superseded.
           </p>
         )}
-        {canApply && (
+        {canApply && !action.busy && (
           <label className="checkbox-row">
             <Checkbox
               checked={acknowledged}
@@ -741,7 +760,7 @@ export function ProposalDialog({
                   if (proposal.demoSample) return;
                   return action.run(async () => {
                     try {
-                      const result = await request('agent-bridge', 'apply', {
+                      const result = await apply.request('agent-bridge', 'apply', {
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
@@ -774,14 +793,15 @@ export function ProposalDialog({
                         undoable: raceEffortCount === 0 && !fileDeletes.length,
                         deletedFiles: fileDeletes.length,
                       });
-                      return result;
+                      onClose();
                     } catch (error) {
+                      if (apply.recover(error)) return;
                       setAcknowledged(false);
                       setReview(null);
                       setReviewVersion((value) => value + 1);
                       throw error;
                     }
-                  }, onClose);
+                  });
                 }}
               >
                 <CheckCircle2 size={16} />
@@ -804,7 +824,7 @@ export function ProposalDialog({
             </Button>
           )}
         </div>
-      </div>
+      </ProposalFooter>
     </>
   );
 }

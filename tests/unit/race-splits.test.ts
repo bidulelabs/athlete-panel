@@ -57,6 +57,23 @@ function road(meters: number) {
 }
 
 describe('recorded splits', () => {
+  it('includes near-stop distance and time in intervals and splits even without chart pace', () => {
+    const recording = trace([sample(0, 0), sample(100, 30), sample(100.12, 60), sample(1000, 330)]);
+    expect(recording.points[2]!.pace).toBeNull();
+    expect(
+      intervalStats(recording, { axis: 'seconds', from: 30, to: 60 }, false, false),
+    ).toMatchObject({
+      distanceMeters: 0.12,
+      elapsedSeconds: 30,
+      movingSeconds: 30,
+      paceSecondsPerKm: 250000,
+    });
+    expect(calculateSplits(recording, 'km', false).rows[0]!.stats).toMatchObject({
+      distanceMeters: 1000,
+      elapsedSeconds: 330,
+      paceSecondsPerKm: 330,
+    });
+  });
   it('uses the measured length and assigns exactly one remainder', () => {
     for (const [preset, full] of [
       ['km', 10],

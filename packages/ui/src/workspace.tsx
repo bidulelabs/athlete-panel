@@ -166,6 +166,7 @@ type ProposalFeed = Pick<
   'proposals' | 'pendingProposalsPage' | 'agentArchives' | 'proposalInbox'
 >;
 interface WorkspaceContextValue extends PluginPageProps {
+  requestWithTimeout: (timeoutMs: number) => PluginRequest;
   proposalFeed?: ProposalFeed;
   proposalRefreshFailed?: boolean;
   checkProposals?: () => Promise<void>;
@@ -510,23 +511,25 @@ export function WorkspaceApp({
       clearTimeout(expiry);
     };
   }, [watchesProposals, checkProposals, deadline]);
-  const request = useCallback(
-    createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
+  const transport = useCallback(
+    async (pluginId: string, operation: string, body: unknown, timeoutMs = 15000) => {
       const readOnly = operationContract(pluginId, operation)?.readOnly;
       const serverDidNotAnswerMessage =
         'The server did not answer, so the change may have been saved. Use Reload saved data to check before trying again.';
       const reloadError = (message: string) => new ReloadableRequestError(message, reloadSavedData);
-      const noAnswerError = () =>
-        readOnly
-          ? new Error('The server did not answer. Try loading the data again.')
-          : reloadError(serverDidNotAnswerMessage);
+      const noAnswerError = () => {
+        if (readOnly) return new Error('The server did not answer. Try loading the data again.');
+        // A lost response can hide a committed change from the cached calendar.
+        lastCalendar.current = null;
+        return reloadError(serverDidNotAnswerMessage);
+      };
       const response = await fetch(
         `/api/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(operation)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.timeout(timeoutMs),
         },
       ).catch(() => {
         throw noAnswerError();
@@ -563,9 +566,14 @@ export function WorkspaceApp({
       setAwaitingSavedData(true);
       await latestRefresh.current();
       return result;
-    }),
+    },
     [reloadSavedData, endSession],
   );
+  const request = useMemo(() => createPluginRequester(transport), [transport]);
+  const requestWithTimeout = (timeoutMs: number) =>
+    createPluginRequester((plugin, operation, body) =>
+      transport(plugin, operation, body, timeoutMs),
+    );
   const navigate = useWorkspaceNavigation();
   const hasSettings = visiblePages.some((page) => page.path === '/settings');
   const content = useRef<HTMLDivElement>(null);
@@ -595,6 +603,7 @@ export function WorkspaceApp({
           publicDemo,
           refresh,
           request,
+          requestWithTimeout,
           backgroundSave: {
             ...backgroundSave,
             busy: backgroundSave.busy || awaitingSavedData,

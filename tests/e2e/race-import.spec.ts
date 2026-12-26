@@ -276,8 +276,18 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         await preview.click();
         await expect(modal).toContainText('Confirm 1 selected race');
         await expect(warning).toHaveCount(0);
+        if (theme === 'dark')
+          await page.route(
+            '**/agent-bridge/import-apply',
+            async (route) => {
+              const response = await route.fetch();
+              expect(response.ok()).toBe(true);
+              await route.fulfill({ status: 502, body: 'Bad gateway' });
+            },
+            { times: 1 },
+          );
         await btn('Approve selected changes').click();
-        await btn('View race decisions').click();
+        if (theme !== 'dark') await btn('View race decisions').click();
         await expect(modal).toContainText('Race import · applied');
         await expect(warning).toHaveCount(0);
         const blocked = modal.locator('summary').filter({ hasText: 'River series 2' });

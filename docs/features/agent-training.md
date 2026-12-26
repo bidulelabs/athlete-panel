@@ -196,6 +196,10 @@ Each open week group of a pending proposal starts with its planned load: the pla
 
 Changed-context, checking, unavailable and blocked states appear beside the approval controls. A ready proposal shows its acknowledgement and Apply action without a redundant ready-status line. Explicit acknowledgement, current-context checks, immutable proposal validation and atomic application remain required. Review later closes without rejecting. On success the workspace displays saved type counts and offers Open calendar at the proposal's first affected date and Undo proposal through the existing whole-batch undo/confirmation service. Later edits can still block undo. No new contracts, permissions, SQL storage or automatic application are introduced.
 
+During Apply, the review shows that the server is saving changes and warns that Garmin downloads can take several minutes. Both standard proposals and selected race imports allow a longer wait than ordinary workspace requests. If the reply is lost, the [review footer](../../plugins/agent-bridge/proposal-apply.tsx) reads owner details for the exact ID and checks the immutable digest. A saved decision replaces the open review with the same details available from the archive, including any undo or saved race selection. A missing row in the inbox proves nothing.
+
+While the outcome is unknown or pending, **Reload saved data** and live inbox updates check the same proposal without repeating Apply. A failed check stays retryable. If the server still reports pending, **Review again** requires fresh review and owner confirmation before another attempt. A definitive conflict still shows the server’s explanation and requires review.
+
 Acceptance: [event browser scenarios](../../tests/e2e/agent-events.spec.ts) cover the initially visible summary, type labels/icons/colors, keyboard return focus, phone overflow and fixed controls, creation details, filtering without partial application, calendar visibility and receipt undo in both themes. [Proposal review scenarios](../../tests/e2e/proposal-review.spec.ts) cover changed context, retry after concurrent changes, weekly summaries and exact updates. [Annual review](../../tests/e2e/agent-history.spec.ts) covers lazy month/week disclosure and atomic application of 1,500 commands. Actual results belong in the execution record.
 
 ### Focused agent workspace
@@ -352,6 +356,7 @@ Review the draft for unsupported restrictions, accidental repetition, progressio
 
 | Input or situation | Expected result | Verification |
 | --- | --- | --- |
+| Apply commits but the response is lost or the first status read fails | The open review shows the confirmed decision automatically or on reload. A pending, unrelated or rejected proposal never indicates success. | [Inbox recovery](../../tests/e2e/agent-inbox.spec.ts) and [season import](../../tests/e2e/race-import.spec.ts) |
 | Activity or steps arrive between planning read and submission | Pending draft shows the unseen record. Apply requires acknowledgement. A second import invalidates the first review and both changes appear. | [Integration cases](../../tests/integration/proposal-review.test.ts), [owner browser flow](../../tests/e2e/proposal-review.spec.ts) |
 | Import outside the planning window, changed workout/profile, or unrecognized digest | Outside-window import allows ordinary review. Changed training and unknown or other-grant reads return `409 stale_context`. | Integration cases and [linked Garmin correction](../../tests/integration/garmin.test.ts) |
 | Repeated planning reads, excluded notes, grant revocation or expiry | Identical reads share a row, private notes stay excluded and temporary copies are removed independently of proposal retention. | Integration cases |

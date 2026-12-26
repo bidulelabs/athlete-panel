@@ -477,3 +477,133 @@ test('preserves the reading position when a filtered second page refreshes', asy
     await f.dispose();
   }
 });
+
+for (const deliveryMode of [
+  'delayed',
+  'lost',
+  'lost with failed status read',
+  'lost with pending status',
+] as const) {
+  test(
+    'the review reflects the saved decision when the apply response is ' + deliveryMode,
+    async ({ page }) => {
+      const f = await setup(page);
+      let release!: () => void;
+      const delivery = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let changeId: string | undefined;
+      let attempts = 0;
+      try {
+        const id = await f.submit('Weekend runs');
+        const pending = await f.owner('details', { id });
+        await page.clock.install();
+        await page.goto('/agent?proposal=' + id);
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('checkbox').check();
+        await page.route('**/agent-bridge/apply', async (route) => {
+          attempts++;
+          const response = await route.fetch();
+          expect(response.ok()).toBe(true);
+          changeId = (await response.json()).id;
+          await delivery;
+          if (deliveryMode === 'delayed') await route.fulfill({ response });
+          else await route.abort();
+        });
+        await dialog.getByRole('button', { name: /Apply all/ }).click();
+        await expect.poll(() => changeId).toBeTruthy();
+        // Let the live inbox see the decision before the response reaches the review.
+        await page.clock.fastForward(31000);
+        await expect(page.locator('[data-review="' + id + '"]')).toHaveCount(0);
+        await expect(dialog.getByRole('status')).toContainText('Applying changes');
+        await expect(dialog.getByRole('button', { name: 'Applying…' })).toBeDisabled();
+        await expect(dialog).not.toContainText('no longer pending');
+        if (deliveryMode === 'lost with failed status read')
+          await page.route('**/agent-bridge/details', (route) => route.abort(), { times: 1 });
+        if (deliveryMode === 'lost with pending status')
+          await page.route('**/agent-bridge/details', (route) => route.fulfill({ json: pending }), {
+            times: 1,
+          });
+        release();
+        if (deliveryMode === 'delayed') {
+          await expect(page.getByRole('region', { name: 'Proposal result' })).toContainText(
+            'Proposal applied',
+          );
+          await expect(dialog).toHaveCount(0);
+          expect(attempts).toBe(1);
+          return;
+        }
+        if (deliveryMode === 'lost with pending status') {
+          await expect(dialog).toContainText('still pending');
+          await page.clock.fastForward(31000);
+        }
+        if (deliveryMode === 'lost with failed status read') {
+          await expect(dialog).toContainText('Could not confirm');
+          await dialog.getByRole('button', { name: 'Reload saved data' }).click();
+        }
+        await expect(dialog.getByText('applied', { exact: true })).toBeVisible();
+        await expect(dialog).not.toContainText(
+          /Blocked|no longer pending|may have been saved|Could not confirm/,
+        );
+        await expect(dialog.getByRole('button', { name: /Apply|Reload|Reject/ })).toHaveCount(0);
+        expect(attempts).toBe(1);
+      } finally {
+        release();
+        await page.unrouteAll({ behavior: 'wait' });
+        if (changeId) await f.owner('undo', { id: changeId, idempotencyKey: randomUUID() });
+        await f.dispose();
+      }
+    },
+  );
+}
+
+test('recovery requires the exact proposal and distinguishes pending from rejected', async ({
+  page,
+}) => {
+  const f = await setup(page);
+  try {
+    const id = await f.submit('Pending runs');
+    await page.goto('/agent?proposal=' + id);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('checkbox').check();
+    let attempts = 0;
+    await page.route('**/agent-bridge/apply', async (route) => {
+      attempts++;
+      await route.abort();
+    });
+    await page.route(
+      '**/agent-bridge/details',
+      async (route) => {
+        expect(route.request().postDataJSON()).toEqual({ id });
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), id: randomUUID(), status: 'applied' },
+        });
+      },
+      { times: 1 },
+    );
+    const apply = dialog.getByRole('button', { name: /Apply all/ });
+    await apply.click();
+    await expect(dialog).toContainText('Could not confirm');
+    await expect(dialog.getByText('applied', { exact: true })).toHaveCount(0);
+    const reload = dialog.getByRole('button', { name: 'Reload saved data' });
+    await reload.click();
+    await expect(dialog).toContainText('still pending');
+    await dialog.getByRole('button', { name: 'Review again' }).click();
+    await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+    await expect(apply).toBeDisabled();
+    expect(attempts).toBe(1);
+    await dialog.getByRole('checkbox').check();
+    await apply.click();
+    await expect(dialog).toContainText('still pending');
+    await f.owner('reject-proposals', { ids: [id], idempotencyKey: randomUUID() });
+    await reload.click();
+    await expect(dialog.getByText('rejected', { exact: true })).toBeVisible();
+    await expect(dialog).not.toContainText(/applied|Blocked|still pending/);
+    await expect(apply).toHaveCount(0);
+    expect(attempts).toBe(2);
+  } finally {
+    await f.dispose();
+  }
+});

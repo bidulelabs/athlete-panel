@@ -1,5 +1,6 @@
 import type { ComparisonCitation, GrantScope, RaceResultCommand } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
+import { canonical } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { queryRaceComparison } from '../../instance/race-context';
 
@@ -22,8 +23,11 @@ export async function checkComparison(
       400,
     );
   const fresh = await queryRaceComparison(tx, evidence.query, { grantId, access });
+  // An owner link replays the submitted query with owner privileges. Never
+  // accept flags that were silently narrowed by the agent's read permissions.
   assert(
-    fresh.evidence.digest === evidence.digest,
+    canonical(evidence.query) === canonical(fresh.evidence.query) &&
+      fresh.evidence.digest === evidence.digest,
     'stale_context',
     'Comparison evidence changed. Run the comparison again and submit a fresh proposal.',
     409,

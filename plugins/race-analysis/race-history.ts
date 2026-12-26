@@ -43,11 +43,18 @@ export function projectRaces(
   activities: Activity[],
   access: Access,
 ): RaceHistoryRow[] {
+  return projectRaceClocks(facts, activities, access).rows;
+}
+
+// History displays the preferred clock. Keep each independently entered elapsed
+// time available to comparison without extending the serialized history rows.
+export function projectRaceClocks(facts: Facts, activities: Activity[], access: Access) {
+  const ownerSeconds = new Map<string, number>();
   const links = new Map(facts.links.map((l) => [l.eventId, l]));
   const reviews = new Map(facts.reviews.map((r) => [r.eventId, r]));
   const recordings = new Map(activities.map((a) => [a.id, a]));
   const workouts = new Map(facts.workouts.map((w) => [w.id, w]));
-  return facts.events.map((event) => {
+  const rows = facts.events.map((event): RaceHistoryRow => {
     const { id, title, date } = event;
     const candidate = reviews.get(id);
     const review = candidate?.raceDate === date ? candidate : undefined;
@@ -87,6 +94,7 @@ export function projectRaces(
           : measured.elevationGainMeters) ?? null)
       : null;
     const elapsed = access.raceResults ? reviewedRaceSeconds(review) : null;
+    if (elapsed !== null) ownerSeconds.set(id, elapsed);
     const timeSeconds = result?.officialSeconds ?? elapsed ?? measured?.durationSeconds ?? null;
     const timeSource =
       timeSeconds === null
@@ -168,6 +176,7 @@ export function projectRaces(
       suggestions: [],
     };
   });
+  return { rows, ownerSeconds };
 }
 
 function compareEditions(rows: RaceHistoryRow[], access: Access) {
@@ -502,7 +511,8 @@ export async function historyProjection(
 ) {
   const grant = history?.raceHistory;
   assert(!history || grant?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
-  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+  const zone = (await loadProfile(tx))?.timezone ?? 'UTC';
+  const today = todayInTimeZone(zone);
   const from =
     [history?.from, grant?.from, q.scopeFrom]
       .filter((v): v is string => !!v)
@@ -547,5 +557,5 @@ export async function historyProjection(
         ),
       ])
     : [];
-  return { grant, today, from, to, ids, activities, access, facts, linked, recorded };
+  return { grant, today, zone, from, to, ids, activities, access, facts, linked, recorded };
 }

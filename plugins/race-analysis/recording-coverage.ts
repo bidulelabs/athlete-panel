@@ -14,6 +14,7 @@ import {
   type GrantScope,
   type RaceLink,
   type RaceRecording,
+  type RaceHistoryRow,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
@@ -26,8 +27,10 @@ import { projectTraces } from './trace-projection';
 import {
   recordedMeasurements,
   recordingMetadata,
+  recordingMetadataById,
   visibleRaceActivities,
 } from '../activity-records/public/server';
+import type { historyProjection } from './race-history';
 import { raceHistoryFacts } from '../training/public/server';
 import { formatDateInTimeZone, todayInTimeZone } from '../training/public/shared';
 
@@ -80,6 +83,57 @@ function recordingSource(link: RaceLink | undefined) {
   return { id: route.assetId, source: route.source };
 }
 
+function recordingInWindow(metadata: Metadata, zone: string, date: string, to: string) {
+  return (
+    metadata?.first == null ||
+    metadata.last == null ||
+    (formatDateInTimeZone(new Date(metadata.first), zone) === date &&
+      formatDateInTimeZone(new Date(metadata.last), zone) <= to)
+  );
+}
+
+// The history page has already checked each activity's date and projected
+// only visible links. Reuse those rows and fetch just this page's metadata.
+export async function suggestionCoverage(
+  tx: Transaction,
+  rows: RaceHistoryRow[],
+  p: Awaited<ReturnType<typeof historyProjection>>,
+  access: GrantScope | null,
+) {
+  const entries = rows.flatMap((row) => {
+    if (row.status === 'dns') return [];
+    const { to } = recordingWindow(access, row.id, p.today);
+    const link = p.linked.get(row.id);
+    const { id } = recordingSource(link);
+    if (!link || !id) return [];
+    if (
+      access &&
+      (link.date !== row.date ||
+        (link.activityId &&
+          (link.activityId !== row.activityId ||
+            (link.provider && link.provider !== row.provider))))
+    )
+      return [];
+    return [{ row, id, to }];
+  });
+  const metadata = await recordingMetadataById(
+    tx,
+    entries.map((e) => e.id),
+  );
+  const result = new Map<string, { label: string; terrain: boolean }>();
+  for (const { row, id, to } of entries) {
+    const m = metadata.get(id);
+    const c = m?.coverage;
+    if (!c?.timestampedSamples || (access && !recordingInWindow(m, p.zone, row.date, to))) continue;
+    const n = c.series.elevation?.samples ?? 0;
+    result.set(row.id, {
+      label: c.format.toUpperCase() + ' · ' + n + '/' + c.timestampedSamples + ' elevation samples',
+      terrain: n > 1 && n >= c.timestampedSamples * 0.9 && !c.gaps && !c.missingTimestamps,
+    });
+  }
+  return result;
+}
+
 function projectRecording(
   source: RaceRecording['source'],
   metadata: Metadata,
@@ -125,11 +179,7 @@ export async function loadRecording(tx: Transaction, body: unknown, access: Gran
   const { id, source } = recordingSource(link);
   if (access && id) requireInScope(link?.date === race.date);
   const metadata = id ? await recordingMetadata(tx, id) : undefined;
-  if (access && metadata?.first != null && metadata.last != null) {
-    // The race itself passed the date filter. Also check overnight recordings.
-    requireInScope(formatDateInTimeZone(new Date(metadata.first), zone) === race.date);
-    requireInScope(formatDateInTimeZone(new Date(metadata.last), zone) <= to);
-  }
+  if (access) requireInScope(recordingInWindow(metadata, zone, race.date, to));
   const grant = access === null ? null : historicalScope(access)?.raceHistory;
   const intervalAccess =
     link &&

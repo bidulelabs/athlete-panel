@@ -13,11 +13,11 @@ import {
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { canonical, digest } from '../../packages/host/src/crypto';
-import { AppError, assert } from '../../packages/host/src/errors';
+import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { recordedMeasurements } from '../activity-records/public/server';
-import { loadRecording } from './recording-coverage';
-import { historyProjection, projectRaces } from './race-history';
+import { loadRecording, suggestionCoverage } from './recording-coverage';
+import { historyProjection, projectRaceClocks } from './race-history';
 import { comparisonResult, courseMatch, summaryPair, type RaceFacts } from './comparison-summary';
 import { compareEfforts, measuredEffort, type Measured } from './comparison-sections';
 import { routeIndex } from './comparison-overlap';
@@ -66,10 +66,13 @@ function authorize(agent: Access, ids: string[], q?: RaceComparisonQuery) {
   };
 }
 type Projection = Awaited<ReturnType<typeof historyProjection>>;
-function facts(row: RaceHistoryRow, p?: Projection): RaceFacts {
+function facts(
+  row: RaceHistoryRow,
+  ownerSeconds: ReadonlyMap<string, number>,
+  p?: Projection,
+): RaceFacts {
   const review = p?.access.raceResults ? p.facts.reviews.find((r) => r.eventId === row.id) : null;
-  const { id, title, date, type, status, edition, recording, activityId, timeSource, timeSeconds } =
-    row;
+  const { id, title, date, type, status, edition, recording, activityId } = row;
   return {
     id,
     title,
@@ -79,8 +82,7 @@ function facts(row: RaceHistoryRow, p?: Projection): RaceFacts {
     edition,
     recording,
     activityId,
-    timeSource,
-    timeSeconds,
+    ownerSeconds: ownerSeconds.get(id) ?? null,
     official: row.result?.officialSeconds ?? null,
     reportedPartial: row.result?.partialDistanceMeters ?? null,
     revision: !p
@@ -131,7 +133,7 @@ function preview(
     ascentMeters: recording?.ascentMeters ?? totals?.ascentMeters ?? null,
     available: [
       ...(official != null ? ['Official time'] : []),
-      ...(r.timeSource === 'owner' ? ['Owner time'] : []),
+      ...(r.ownerSeconds !== null ? ['Owner time'] : []),
       ...(recording ? [recording.source === 'watch' ? 'Watch summary' : 'Manual workout'] : []),
       ...(hasRoute ? ['Recorded route'] : []),
       ...(measured ? [measured.effort.format.toUpperCase()] : []),
@@ -139,42 +141,28 @@ function preview(
   };
 }
 
+type Suggestion = { score: number; row: RaceHistoryRow };
+function rankSuggestions(a: Suggestion, b: Suggestion) {
+  return (
+    b.score - a.score || b.row.date.localeCompare(a.row.date) || a.row.id.localeCompare(b.row.id)
+  );
+}
+
 export async function comparisonOptions(tx: Transaction, body: unknown, agent: Access) {
   const { raceId, search, page = 1 } = comparisonOptionsQuerySchema.parse(body);
   const { history, hideActivities } = authorize(agent, [raceId]);
   const p = await historyProjection(tx, { hideActivities }, history);
-  const rows = projectRaces(p.facts, p.recorded, p.access);
+  const { rows, ownerSeconds } = projectRaceClocks(p.facts, p.recorded, p.access);
   const selected = rows.find((r) => r.id === raceId);
   assert(selected, 'forbidden', deny, 403);
-  // The history projection supplies only summary hints. Check actual sample
-  // availability for the visible page, without projecting any route or sensors.
-  async function coverage(row: RaceHistoryRow, option: ComparisonOptions['selected']) {
-    const link = p.linked.get(row.id);
-    if (hideActivities || row.status === 'dns' || (!link?.sampleId && row.track !== 'recorded'))
-      return false;
-    try {
-      const { recording } = await loadRecording(tx, { raceId: row.id }, agent?.access ?? null);
-      const c = recording.coverage;
-      if (!c?.timestampedSamples) return false;
-      const n = c.series.elevation?.samples ?? 0;
-      option.available.push(
-        c.format.toUpperCase() + ' · ' + n + '/' + c.timestampedSamples + ' elevation samples',
-      );
-      return n > 1 && n >= c.timestampedSamples * 0.9 && !c.gaps && !c.missingTimestamps;
-    } catch (error) {
-      if (!(error instanceof AppError && error.status === 403)) throw error;
-      return false;
-    }
-  }
-  const first = facts(selected);
+  const first = facts(selected, ownerSeconds);
   const selectedChoice = preview(first, false);
-  const hasTerrain = await coverage(selected, selectedChoice);
   const options = rows
     .filter(
       (r) => r.id !== raceId && (!search || r.title.toLowerCase().includes(search.toLowerCase())),
     )
     .map((row) => {
-      const other = facts(row);
+      const other = facts(row, ownerSeconds);
       const { match, reasons } = courseMatch(first, other);
       const score =
         (match === 'same course' ? 16 : 0) +
@@ -183,22 +171,29 @@ export async function comparisonOptions(tx: Transaction, body: unknown, agent: A
         (reasons.includes('Distances within 10%') ? 2 : 0);
       return { row, score, choice: { ...preview(other, false), reasons } };
     })
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        b.choice.date.localeCompare(a.choice.date) ||
-        a.choice.id.localeCompare(b.choice.id),
-    );
+    .sort(rankSuggestions);
   const visible = options.slice((page - 1) * 20, page * 20);
-  for (const o of visible) {
-    if ((await coverage(o.row, o.choice)) && hasTerrain) {
-      o.choice.reasons.push('Both have at least 90% elevation coverage without timing gaps');
-      o.score++;
+  if (!hideActivities) {
+    const coverage = await suggestionCoverage(
+      tx,
+      [selected, ...visible.map((o) => o.row)],
+      p,
+      agent?.access ?? null,
+    );
+    const base = coverage.get(selected.id);
+    if (base) selectedChoice.available.push(base.label);
+    for (const o of visible) {
+      const other = coverage.get(o.row.id);
+      if (other) o.choice.available.push(other.label);
+      if (base?.terrain && other?.terrain) {
+        o.choice.reasons.push('Both have at least 90% elevation coverage without timing gaps');
+        o.score++;
+      }
     }
   }
   return comparisonOptionsSchema.parse({
     selected: selectedChoice,
-    options: visible.sort((a, b) => b.score - a.score).map((o) => o.choice),
+    options: visible.sort(rankSuggestions).map((o) => o.choice),
     pages: Math.ceil(options.length / 20),
   });
 }
@@ -280,10 +275,11 @@ export async function readRaceComparison(tx: Transaction, body: unknown, agent: 
     deny,
     403,
   );
-  const rows = projectRaces(p.facts, p.recorded, p.access);
+  const { rows, ownerSeconds } = projectRaceClocks(p.facts, p.recorded, p.access);
   const races = raceIds.map((id) =>
     facts(
       rows.find((r) => r.id === id)!,
+      ownerSeconds,
       p,
     ),
   );
@@ -302,7 +298,7 @@ export async function readRaceComparison(tx: Transaction, body: unknown, agent: 
       );
       return pair;
     });
-  const result = comparisonResult(races, baselineId, metric, pairs);
+  const result = comparisonResult(races, baselineId, metric, pairs, recordings);
   const views = races.map((r) => {
     const measured = recordings.get(r.id);
     const source = result.sources.find((s) => s.id === r.id)!;

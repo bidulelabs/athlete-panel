@@ -26,6 +26,7 @@ import {
 } from '../../plugins/activity-records/public/server';
 import { mutate, undoChange } from '../../plugins/training/service';
 import { loadWorkspace } from '../../instance/services';
+import * as services from '../../instance/services';
 import {
   applyProposal,
   createGrant,
@@ -1119,6 +1120,44 @@ describe('race recording measurements', () => {
     });
     expect(provider).toHaveBeenCalledOnce();
   });
+  it('keeps entered clocks in result scope and excludes them from coverage-only suggestions', async () => {
+    for (const [i, id] of races.entries()) {
+      const review = await addReview(id, null);
+      await mutate({
+        ...key(),
+        commands: [
+          {
+            action: 'raceReview.update',
+            id: review,
+            expectedRevision: 1,
+            values: {
+              outcome: 'finished',
+              officialSeconds: i ? 2850 : 3000,
+              startedAt: '08:00',
+              finishedAt: { time: i ? '08:48' : '08:51', dayOffset: 0 },
+            },
+          },
+        ],
+      });
+    }
+    const limited = await read(false, true, false, false, true, null, races);
+    const granted = await read(false, true, false, true, true, null, races);
+    const choices = await comparisonOptionsForToken(granted.token, request);
+    const hidden = await comparisonOptionsForToken(limited.token, request);
+    for (const row of [choices.selected, ...choices.options])
+      expect(row.available).toEqual(['Official time', 'Owner time']);
+    for (const row of [hidden.selected, ...hidden.options]) expect(row.available).toEqual([]);
+    const query = { ...compareQuery, metric: 'owner' };
+    const full = await raceComparisonForToken(granted.token, query);
+    expect(full.result.pairs[0]?.rows.find((r) => r.metric === 'owner')).toMatchObject({
+      baseline: 3060,
+      value: 2880,
+    });
+    const restricted = await raceComparisonForToken(limited.token, query);
+    expect(restricted.result.pairs[0]?.rows.map((r) => r.metric)).not.toContain('owner');
+    expect(restricted.races.every((r) => !r.available.length)).toBe(true);
+  });
+
   it('binds comparison lessons to both reviews, acknowledgement and scoped undo', async () => {
     const full = await read(false, true, false, true, true, null, races);
     const limited = await read(false, true, false, false, true, null, races);
@@ -1150,6 +1189,25 @@ describe('race recording measurements', () => {
         comparisonEvidence: { ...proposal.comparisonEvidence, targetRaceId: second },
       }),
     ).rejects.toMatchObject({ code: 'invalid_comparison_target' });
+    const query = source.evidence.query;
+    expect(query).toMatchObject({ detail: 'splits', hideManual: true });
+    expect(query.includeSensors).toBeUndefined();
+    for (const edited of [
+      { ...query, includeSensors: true },
+      { ...query, detail: undefined },
+      { ...query, hideManual: undefined },
+      { ...query, hideManual: false },
+    ]) {
+      const altered = {
+        ...proposal,
+        ...key(),
+        comparisonEvidence: { ...proposal.comparisonEvidence, query: edited },
+      };
+      await expect(preflightProposal(token, altered)).rejects.toMatchObject({
+        code: 'stale_context',
+      });
+      await expect(submitProposal(token, altered)).rejects.toMatchObject({ code: 'stale_context' });
+    }
     const rejected = await submitProposal(token, proposal);
     await rejectProposal({ id: rejected.id });
     expect((await loadWorkspace()).raceReviews).toHaveLength(0);
@@ -1158,6 +1216,7 @@ describe('race recording measurements', () => {
       ...key(),
       retryRejected: rejected.id,
     });
+    expect((await proposalDetails({ id })).comparisonEvidence).toEqual(proposal.comparisonEvidence);
     const review = await reviewProposal({ id, digest });
     expect(review.conflicts).toEqual([]);
     const apply = {
@@ -1453,6 +1512,17 @@ describe('race recording measurements', () => {
         comparisonEvidence: { ...evidence, targetRaceId: other },
       }),
     ).rejects.toMatchObject({ code: 'forbidden' });
+    expect(evidence.query).toMatchObject({ hideStructured: true, hideResults: true });
+    await expect(
+      submitProposal(token, {
+        ...draft,
+        ...key(),
+        comparisonEvidence: {
+          ...draft.comparisonEvidence,
+          query: { ...evidence.query, hideResults: undefined, hideStructured: undefined },
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
     await preflightProposal(token, draft);
     const { id, digest } = await submitProposal(token, draft);
     const review = await reviewProposal({ id, digest });
@@ -1467,6 +1537,63 @@ describe('race recording measurements', () => {
     ).toHaveLength(1);
     await undoChange({ id: saved.id, ...key() });
     expect((await loadWorkspace()).racePlans.find((r) => r.eventId === target)).toBeUndefined();
+  });
+
+  it('blocks owner review and apply if split permission is withdrawn from a cited comparison', async () => {
+    const { token, proposal, target, grant } = await pacingFixture(races);
+    const { evidence } = await raceComparisonForToken(token, compareQuery);
+    const { id, digest } = await submitProposal(token, {
+      ...(await proposal(target)),
+      splitEvidence: undefined,
+      comparisonEvidence: { ...evidence, targetRaceId: target },
+    });
+    const review = await reviewProposal({ id, digest });
+    expect(review.conflicts).toEqual([]);
+    await connection()`update host.grants set scope=scope#-'{history,raceHistory,raceAnalysis,splits}' where id=${grant.id}`;
+    expect((await reviewProposal({ id, digest })).conflicts[0]?.code).toBe('forbidden');
+    await expect(
+      applyProposal({
+        id,
+        digest,
+        ...key(),
+        confirmedComparison: true,
+        reviewedContextDigest: review.currentContextDigest,
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    expect((await loadWorkspace()).racePlans.some((p) => p.eventId === target)).toBe(false);
+  });
+
+  it('rechecks the comparison grant at the final pacing write and rolls back an expired application', async () => {
+    const { token, proposal, target, grant } = await pacingFixture(races);
+    const { evidence } = await raceComparisonForToken(token, compareQuery);
+    const { id, digest } = await submitProposal(token, {
+      ...(await proposal(target)),
+      splitEvidence: undefined,
+      comparisonEvidence: { ...evidence, targetRaceId: target },
+    });
+    const review = await reviewProposal({ id, digest });
+    expect(review.conflicts).toEqual([]);
+    const load = services.loadProfile;
+    const hook = vi.spyOn(services, 'loadProfile').mockImplementationOnce(async (tx) => {
+      if (!tx) throw new Error('Expected the application transaction');
+      await tx`update host.grants set expires_at=clock_timestamp()-interval '1 second' where id=${grant.id}`;
+      return load(tx);
+    });
+    try {
+      await expect(
+        applyProposal({
+          id,
+          digest,
+          ...key(),
+          confirmedComparison: true,
+          reviewedContextDigest: review.currentContextDigest,
+        }),
+      ).rejects.toMatchObject({ code: 'invalid_grant' });
+    } finally {
+      hook.mockRestore();
+    }
+    expect((await loadWorkspace()).racePlans.some((p) => p.eventId === target)).toBe(false);
+    expect((await reviewProposal({ id, digest })).conflicts).toEqual([]);
   });
 
   it('hides a pacing proposal after split access to the source race is removed', async () => {
@@ -1979,6 +2106,14 @@ describe('race recording measurements', () => {
     );
     const limited = await read(true);
     await expect(raceRecordingForToken(limited.token, request)).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    const choices = await comparisonOptionsForToken(limited.token, request);
+    expect(choices.selected.available).toEqual([]);
+    const raceDay = await read(false, true, false, false, true, null, races);
+    const page = await comparisonOptionsForToken(raceDay.token, { raceId: second });
+    expect(page.options[0]?.available).toEqual([]);
+    await expect(raceComparisonForToken(raceDay.token, compareQuery)).rejects.toMatchObject({
       code: 'forbidden',
     });
     expect(provider).not.toHaveBeenCalled();

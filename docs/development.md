@@ -347,7 +347,7 @@ Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities 
 
 #### Race comparison upgrade
 
-For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.75, Race analysis 1.47 and Agent Bridge 2.56 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.
+For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.75, Activity Records 2.21, Race analysis 1.47 and Agent Bridge 2.56 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.
 
 Read the [query and proposal example](ai-agents.md#compare-race-editions). Use these commands in a checkout or substitute the standalone CLI on the approved origin.
 

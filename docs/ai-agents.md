@@ -202,6 +202,8 @@ Read the revision, units, timing and gap counts. If `sensorsShared` is false, se
 
 ## Compare race editions
 
+For a proposal, copy the returned evidence query exactly. Preserve the resolved detail level and any hidden-field flags, even where they differ from the original request.
+
 Ask “Where did time change between these two editions, on shared climbs and at stops?” Use [the comparison commands](development.md#race-comparison-upgrade) on a private connection. Find the first ID in race history. For suggestions send `{"raceId":"<shared ID>"}` with optional `search` and `page`. For the actual comparison replace both example IDs below with approved events. Choose the baseline explicitly.
 
 ```json

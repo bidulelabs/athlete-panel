@@ -461,7 +461,7 @@ export function ProposalDialog({
                   </li>
                 ))}
               </ul>
-              {envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled) && (
+              {canApply && envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled) && (
                 <a target="_blank" rel="noreferrer" href={raceComparisonPath(comparison.query)}>
                   Inspect current comparison
                 </a>

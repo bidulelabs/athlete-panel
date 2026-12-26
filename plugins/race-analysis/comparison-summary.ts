@@ -8,17 +8,9 @@ import {
 
 export type RaceFacts = Pick<
   RaceHistoryRow,
-  | 'id'
-  | 'date'
-  | 'title'
-  | 'type'
-  | 'status'
-  | 'edition'
-  | 'recording'
-  | 'activityId'
-  | 'timeSource'
-  | 'timeSeconds'
+  'id' | 'date' | 'title' | 'type' | 'status' | 'edition' | 'recording' | 'activityId'
 > & {
+  ownerSeconds: number | null;
   official: number | null;
   reportedPartial: number | null;
   revision: string;
@@ -101,8 +93,6 @@ export function summaryPair(a: RaceFacts, b: RaceFacts): PerformancePair {
         0.05 * r.edition.distanceMeters,
   );
   const watch = duplicate ? 'Same recording' : short ? 'Different recording coverage' : timing;
-  const manual = (r: RaceFacts) =>
-    r.timeSource === 'owner' && r.status === 'finished' ? r.timeSeconds : null;
   const rec = (r: RaceFacts, source: 'watch' | 'manual') =>
     r.recording?.source === source ? r.recording : undefined;
   const rows = [
@@ -124,7 +114,7 @@ export function summaryPair(a: RaceFacts, b: RaceFacts): PerformancePair {
       rec(b, 'watch')?.durationSeconds ?? null,
       watch,
     ),
-    change('owner', 'Owner time', 's', 'reported elapsed', manual(a), manual(b), timing),
+    change('owner', 'Owner time', 's', 'reported elapsed', a.ownerSeconds, b.ownerSeconds, timing),
     change(
       'manual',
       'Manual workout',
@@ -215,6 +205,7 @@ export function comparisonResult(
   baselineId: string,
   metric: string,
   pairs: PerformancePair[],
+  recordings?: ReadonlyMap<string, { key: string }>,
 ): PerformanceComparison {
   const sources = races.map(({ id, date, revision, recording, status }) => ({
     id,
@@ -224,7 +215,11 @@ export function comparisonResult(
     coverage: status + ' · ' + (recording?.source ?? 'no recording summary'),
   }));
   const trend: PerformanceComparison['trend'] = [];
+  // Official and owner clocks belong to the event even when two events
+  // reference one upload. A recording may have several activity IDs, or none.
+  const recordedMetric = metric !== 'official' && metric !== 'owner';
   const seen = new Set<string>();
+  const streams = new Set<string>();
   const baseline = races.find((r) => r.id === baselineId)!;
   for (const r of [baseline, ...races.filter((r) => r !== baseline)]) {
     const row = pairs
@@ -237,14 +232,13 @@ export function comparisonResult(
       )
       ?.rows.find((v) => v.metric === metric);
     const value = r === baseline ? row?.baseline : row?.value;
-    if (
-      !row ||
-      value == null ||
-      r.status !== 'finished' ||
-      (r.activityId && seen.has(r.activityId))
-    )
-      continue;
-    if (r.activityId) seen.add(r.activityId);
+    if (!row || value == null || r.status !== 'finished') continue;
+    if (recordedMetric) {
+      const key = recordings?.get(r.id)?.key;
+      if ((r.activityId && seen.has(r.activityId)) || (key && streams.has(key))) continue;
+      if (r.activityId) seen.add(r.activityId);
+      if (key) streams.add(key);
+    }
     trend.push({ id: r.id, date: r.date, value, unit: row.unit });
   }
   return {

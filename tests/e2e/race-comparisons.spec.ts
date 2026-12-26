@@ -84,7 +84,7 @@ test('standalone comparison uses the owner calculation with approved races and n
   const ids = [randomUUID(), randomUUID()],
     title = 'Falls ' + randomUUID().slice(-6);
   await signIn(page, 'light');
-  await editions(page, baseURL!, title, ids);
+  await editions(page, baseURL!, title, ids, true);
   const agent = await standaloneAgent(baseURL!);
   const pairing = agent.invoke('connect', '--no-open', '--label', 'Compare performances');
   let connected = false;
@@ -144,10 +144,28 @@ test('standalone comparison uses the owner calculation with approved races and n
       data: query,
     });
     const actual: RaceComparison = await owner.json();
+    expect(view.result.pairs[0]?.rows.slice(0, 3)).toMatchObject([
+      { metric: 'official', delta: -150 },
+      { metric: 'watch', delta: -155 },
+      { metric: 'owner', baseline: 3060, value: 2880, delta: -180 },
+    ]);
+    const options = await page.request.post('/api/plugins/race-analysis/race-comparison-options', {
+      headers: { Origin: baseURL! },
+      data: { raceId: ids[0], search: title },
+    });
+    const choices = await options.json();
+    for (const row of [choices.selected, choices.options[0], ...view.races])
+      expect(row.available).toEqual(
+        expect.arrayContaining(['Official time', 'Owner time', 'Watch summary']),
+      );
     expect(view.result).toEqual(actual.result);
     expect(view.races).toEqual(actual.races);
     await page.goto(view.ownerPath);
     await expect(page.getByRole('table', { name: 'Time sources' })).toContainText('−2:30 faster');
+    await expect(page.getByRole('row').filter({ hasText: 'Owner time' })).toContainText(
+      '51:0048:00−3:00',
+    );
+    await expect(page.locator('.rc .trace-instrument')).toHaveCount(0);
     const historyRows = JSON.parse(await agent.success('race-history')).rows;
     const draft = {
       summary: 'Check pacing on the final climb',

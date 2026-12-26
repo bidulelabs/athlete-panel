@@ -20,8 +20,7 @@ function race(year: number, official: number | null, watch?: number): RaceFacts 
     reportedPartial: null,
     revision: 'a'.repeat(64),
     activityId: watch ? id : null,
-    timeSeconds: official,
-    timeSource: 'official',
+    ownerSeconds: null,
     ...(watch && {
       recording: {
         source: 'watch' as const,
@@ -48,6 +47,29 @@ describe('comparison v1', () => {
       delta: 20,
       percent: null,
     });
+  });
+  it('compares owner elapsed, published finish and watch clocks independently', () => {
+    const pair = summaryPair({ ...a, ownerSeconds: 3060 }, { ...b, ownerSeconds: 2880 });
+    expect(pair.rows.slice(0, 3)).toMatchObject([
+      { metric: 'official', delta: -150 },
+      { metric: 'watch', delta: -155 },
+      { metric: 'owner', baseline: 3060, value: 2880, delta: -180, percent: -5.882 },
+    ]);
+  });
+  it('counts finishes by event but counts a recorded effort only once across non-baseline races', () => {
+    const c = race(2024, 3200, 3210);
+    const d = { ...b, activityId: c.activityId };
+    const pairs = [summaryPair(a, c), summaryPair(a, d)];
+    expect(comparisonResult([a, c, d], a.id, 'official', pairs).trend).toHaveLength(3);
+    expect(comparisonResult([a, c, d], a.id, 'watch', pairs).trend).toEqual([]);
+    const uploads = new Map([
+      [b.id, { key: 'same data' }],
+      [c.id, { key: 'same data' }],
+    ]);
+    const distinct = [summaryPair(a, c), summaryPair(a, b)];
+    expect(comparisonResult([a, c, b], a.id, 'watch', distinct, uploads).trend).toEqual([]);
+    expect(comparisonResult([a, c, b], a.id, 'official', distinct, uploads).trend).toHaveLength(3);
+    expect(comparisonResult([a, c, b], a.id, 'watch', distinct).trend).toHaveLength(3);
   });
   it('keeps facts without ranking a DNF, duplicate watch, or changed course', () => {
     const dnf = summaryPair(a, { ...b, status: 'dnf', reportedPartial: 6000 });
@@ -155,6 +177,30 @@ function trace(
   };
   return { key: id, index: routeIndex(trace), effort: measuredEffort(trace, true)! };
 }
+it('collapses duplicate non-baseline uploaded streams with no linked activity for measured trends', () => {
+  const base = race(2023, 3150),
+    other = race(2024, 3100),
+    copy = race(2025, 2900);
+  const x = trace(base.id),
+    y = trace(other.id);
+  const pairs = [other, copy].map((r) => {
+    const pair = summaryPair(base, r);
+    compareEfforts(pair, x, y);
+    return pair;
+  });
+  const uploads = new Map([
+    [base.id, x],
+    [other.id, y],
+    [copy.id, y],
+  ]);
+  expect(comparisonResult([base, other, copy], base.id, 'moving', pairs, uploads).trend).toEqual(
+    [],
+  );
+  expect(
+    comparisonResult([base, other, copy], base.id, 'official', pairs, uploads).trend,
+  ).toHaveLength(3);
+});
+
 it('keeps elapsed halves distinct from moving climbing pace, including in imperial display', () => {
   const one = trace(a.id);
   const climb = one.effort.within.find((c) => c.method === 'similar slopes')!;

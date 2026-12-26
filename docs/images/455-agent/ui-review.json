@@ -5,11 +5,11 @@
   "major": false,
   "mockup": "https://github.com/bidulelabs/athlete-panel/issues/455",
   "before": {
-    "path": "/agent?proposal=153fc652-0d10-49ed-a94c-bb0018444eeb",
+    "path": "/agent?proposal=6bdf2d7a-96bc-4aab-b52c-2b6cd804861c",
     "ready": "[role=\"dialog\"] [role=\"checkbox\"]"
   },
   "after": {
-    "path": "/agent?proposal=87db7e36-ca68-4b1c-be05-0a112e6556c6",
+    "path": "/agent?proposal=aeebe5af-2c91-44bb-8759-ad400d76d0f6",
     "ready": "[role=\"dialog\"] [role=\"checkbox\"]"
   }
 }

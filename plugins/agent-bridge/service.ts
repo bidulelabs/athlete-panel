@@ -884,7 +884,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       );
       assert(result, 'proposal_unavailable', 'This proposal cannot be applied.', 409);
       assertCurrentReview(review, input.reviewedContextDigest);
-      if ((proposal.context as { comparisonEvidence?: unknown }).comparisonEvidence)
+      const comparison = (proposal.context as { comparisonEvidence?: unknown }).comparisonEvidence;
+      if (comparison)
         assert(
           input.confirmedComparison && input.reviewedContextDigest === review.currentContextDigest,
           'confirmation_required',
@@ -984,7 +985,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        pastRaces.length > 0 ||
+        !!comparison ||
+          pastRaces.length > 0 ||
           results.length > 0 ||
           links.some((c) => isRouteImport(c.route)) ||
           !!workoutFiles?.libraryRevisions,

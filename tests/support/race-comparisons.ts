@@ -6,7 +6,13 @@ import { editionFit } from '../fixtures/race-recording';
 import { syntheticDay } from '../fixtures/historical';
 import { ownerCommand } from '../e2e/race-helpers';
 
-export async function editions(page: Page, origin: string, title: string, ids: string[]) {
+export async function editions(
+  page: Page,
+  origin: string,
+  title: string,
+  ids: string[],
+  withClocks = false,
+) {
   const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
   try {
     for (const [i, id] of ids.entries()) {
@@ -71,6 +77,10 @@ export async function editions(page: Page, origin: string, title: string, ids: s
           planned: null,
           outcome: 'finished',
           officialSeconds: i ? 2850 : 3000,
+          ...(withClocks && {
+            startedAt: '08:00',
+            finishedAt: { time: i ? '08:48' : '08:51', dayOffset: 0 },
+          }),
         },
       });
     }

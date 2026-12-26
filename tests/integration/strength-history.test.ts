@@ -212,7 +212,12 @@ it('requires an independent correction grant and a report, applies and undoes on
     });
   };
   const logging = await connect({
-    planning: { ...historyRange(), allowWorkoutLogs: true, allowFeedback: true },
+    planning: {
+      ...historyRange(),
+      allowWorkoutLogs: true,
+      includeFollowUp: true,
+      allowFeedback: true,
+    },
   });
   await expect(
     submitProposal(logging.token, {

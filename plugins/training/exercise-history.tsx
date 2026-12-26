@@ -125,7 +125,8 @@ function HistoryPages({ workoutId, exercise, imperial, date }: Props) {
       History unavailable · Retry
     </Button>
   );
-  if (!first && !excluded.length && !next) return error || null;
+  if (!first && !next && excluded.every((s) => s.reason.startsWith('Skipped')))
+    return error || null;
   return (
     <details className="strength-history">
       <summary>

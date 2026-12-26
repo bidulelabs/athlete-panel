@@ -136,8 +136,8 @@ async function deviceReadings(tx: Transaction, p: Awaited<ReturnType<typeof reso
   }
   if (!parent.activityId || start === null) return {};
   const [route] = await tx<
-    { gpx: string }[]
-  >`select gpx from activity_records.routes where activity_id=${parent.activityId} and gpx like '%atemp%'`;
+    { gpx: string; generation: string }[]
+  >`select gpx,xmin::text as generation from activity_records.routes where activity_id=${parent.activityId} and gpx like '%atemp%'`;
   if (!route) return {};
   const points = readComparisonTrack(route.gpx).flatMap((f) =>
     f.time === null
@@ -151,7 +151,10 @@ async function deviceReadings(tx: Transaction, p: Awaited<ReturnType<typeof reso
         inScope(times.reduce((a, b) => Math.max(a, b))),
     );
   }
-  return temperatureSeries(points, start, elapsedSeconds, 'gpx');
+  return {
+    ...temperatureSeries(points, start, elapsedSeconds, 'gpx'),
+    generation: route.generation,
+  };
 }
 
 export async function readConditions(
@@ -198,7 +201,8 @@ export async function readConditions(
   });
   if (target.kind === 'race' && anchor.kind === 'race' && parent.activityId)
     warnings.push('Saved for this race only. Review the linked recording separately.');
-  const { device, plot } = await deviceReadings(tx, p);
+  const readings = await deviceReadings(tx, p);
+  const { device, plot } = readings;
   const heat = parent.heat.filter((r) => r.date === date);
   if (parent.raceDate && parent.raceDate !== date)
     warnings.push('The race and recording dates differ.');
@@ -232,6 +236,7 @@ export async function readConditions(
       anchor,
       parent: parent.revisions,
       sample: parent.sampleId,
+      generation: 'generation' in readings ? readings.generation : undefined,
       activity: activity?.revision,
       rows: rows.map((r) => r.revision),
       plot,

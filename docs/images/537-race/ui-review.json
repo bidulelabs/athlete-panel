@@ -24,10 +24,10 @@
     "ready": ".ec-editor"
   },
   "empty": {
-    "path": "/calendar?date=2025-06-21&workout=00000000-0537-4000-8000-000000000003",
+    "path": "/races?race=00000000-0537-4000-8000-000000000007&tab=review",
     "click": [
       ".ec-head > button"
     ],
-    "ready": ".effort-conditions:has-text(\"No device temperature\")"
+    "ready": ".effort-conditions:has-text(\"No report yet\")"
   }
 }

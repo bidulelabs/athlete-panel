@@ -571,7 +571,14 @@ it('preserves partial device readings on a reviewed correction, owner-only apply
     await expect(applyProposal(data)).rejects.toMatchObject({ code: 'confirmation_required' });
     return applyProposal({ ...data, confirmedConditions: true });
   };
-  const first = await approve(draft);
+  // The same visible summary can mask a replacement of the underlying series.
+  const outdated = await submitProposal(token, draft);
+  await sql`update activity_records.routes set gpx=gpx where activity_id=${ids[0]}`;
+  expect((await reviewProposal({ id: outdated.id, digest: outdated.digest })).applicability).toBe(
+    'conflict',
+  );
+  await rejectProposal({ id: outdated.id });
+  const first = await approve(await draftConditions(token, 0));
   expect((await page()).warnings.join(' ')).toContain('differ');
   await undoChange({ id: first.id, idempotencyKey: randomUUID() });
   expect((await page()).observations).toHaveLength(0);

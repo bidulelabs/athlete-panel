@@ -111,6 +111,12 @@ for (const theme of ['light', 'dark']) {
             '.runtime/browser/conditions-' + name + '-' + theme + '-' + info.project.name + '.png',
         });
       }
+      await page.goto('/races?race=' + f.unreviewed + '&tab=review');
+      const blank = page.locator('.effort-conditions');
+      await expect(blank).toContainText('Optional');
+      await blank.getByRole('button', { name: /Conditions/ }).press('Enter');
+      await expect(blank).toContainText('No report yet');
+      await expect(blank).toContainText('No device temperature');
       expect(external).toEqual([]);
     },
   );

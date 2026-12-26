@@ -14,6 +14,7 @@ export const conditionFixture = {
   workout: '00000000-0537-4000-8000-000000000003',
   review: '00000000-0537-4000-8000-000000000004',
   partner: '00000000-0537-4000-8000-000000000005',
+  unreviewed: '00000000-0537-4000-8000-000000000007',
 };
 export async function seedConditions() {
   const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
@@ -81,6 +82,13 @@ export async function seedConditions() {
         notes: '',
         raceEdition: { series: 'Riverside', variant: 'Loop', distanceMeters: 10000 },
       };
+      const unreviewed = {
+        ...event,
+        id: conditionFixture.unreviewed,
+        title: 'Park circuit',
+        date: '2025-05-04',
+      };
+      await tx`insert into training.records(kind,id,revision,data) values('event',${unreviewed.id},1,${tx.json(unreviewed)}) on conflict do nothing`;
       const result = raceReviewSchema.parse({
         ...emptyRaceReviewFields,
         id: review,
@@ -117,7 +125,7 @@ export async function clearConditions() {
     await sql.begin(async (tx) => {
       await tx`delete from activity_records.routes where activity_id in (${activity},${partner})`;
       await tx`delete from activity_records.records where (kind='condition' and data#>>'{target,id}' in (${workout},${activity},${partner},${race})) or (kind='activity' and id in (${activity},${partner}))`;
-      await tx`delete from training.records where id in (${race},${review},${workout})`;
+      await tx`delete from training.records where id in (${race},${review},${workout},${conditionFixture.unreviewed})`;
     });
   } finally {
     await sql.end();

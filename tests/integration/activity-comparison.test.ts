@@ -1,3 +1,4 @@
+import { ownerConditions, saveConditions } from '../../plugins/activity-records/effort-conditions';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
 import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
@@ -12,6 +13,7 @@ import {
 } from '../../plugins/activity-records/public/server';
 import * as recordings from '../../plugins/activity-records/power-repository';
 import {
+  conditionsForToken,
   activityComparisonForToken,
   activityOptionsForToken,
 } from '../../plugins/agent-bridge/public/server';
@@ -30,6 +32,9 @@ import { mutate, undoChange } from '../../plugins/training/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import {
   activityComparisonResultSchema,
+  grantScopeSchema,
+  emptyRaceReviewFields,
+  raceReviewSchema,
   type ActivityComparisonEvidence,
 } from '@athlete-panel/contracts';
 
@@ -424,4 +429,239 @@ it('cannot propose from an equal-time distance conflict, while measured watts re
     'ready',
   );
   await rejectProposal({ id: proposal.id });
+});
+
+const owner = { actor: 'owner' } as const;
+const effort = (i: number) => ({ kind: 'activity' as const, id: ids[i]! });
+const conditionHistory = { ...history, conditions: { read: true, propose: true } };
+const grouping = {
+  source: 'report',
+  coverage: 'start',
+  threshold: { unit: 'F', value: 68 },
+} as const;
+async function saveReport(i: number, value: number, source = 'report') {
+  const target = effort(i);
+  const { contextDigest } = await ownerConditions(target, owner);
+  return saveConditions(
+    {
+      target,
+      source,
+      contextDigest,
+      idempotencyKey: randomUUID(),
+      values: { temperature: { unit: 'C', value }, coverage: { kind: 'point', fromSeconds: 0 } },
+    },
+    owner,
+  );
+}
+async function draftConditions(token: string, value: number) {
+  const target = effort(0);
+  return {
+    summary: 'Record my reported start temperature',
+    contextDigest: (await conditionsForToken(token, target)).contextDigest,
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'conditions.report',
+        target,
+        values: { temperature: { value, unit: 'C' }, coverage: { kind: 'point', fromSeconds: 0 } },
+      },
+    ],
+  };
+}
+it('groups shared climbs through the same calculation, with no lookup or location, and invalidates the dependent workout', async () => {
+  const { token } = await connect({ history: conditionHistory });
+  await saveReport(0, 0);
+  await saveReport(1, 20);
+  await saveReport(0, 28, 'station');
+  const q = { ...(await selection(token)), conditions: grouping };
+  const net = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+  try {
+    await expect(conditionsForToken(token, { ...effort(0), lookup: true })).rejects.toThrow();
+    const page = await conditionsForToken(token, effort(0));
+    expect(page.heat).toBeUndefined();
+    expect(page.observations).toHaveLength(2);
+    expect(page.warnings.join(' ')).toContain('differ');
+    const result = await activityComparisonForToken(token, q);
+    const local = await readSnapshot((tx) => readActivityComparison(tx, q, null));
+    const g = result.evidence.conditions!;
+    expect(g.groups).toEqual(local.evidence.conditions?.groups);
+    expect(g.groups).toEqual([
+      { band: 'mild', count: 1, mean: 600 },
+      { band: 'warm', count: 1, mean: 570 },
+    ]);
+    expect(g.efforts.map((row) => row.temperature)).toEqual([32, 68, null]);
+    expect(g).toMatchObject({ included: 2, excluded: 1 });
+    expect(JSON.stringify({ g, page })).not.toMatch(
+      /longitude|latitude|coordinate|<trk|private-source|Mill Road|deviceName|timeZone|plot|externalId/i,
+    );
+    expect(net).not.toHaveBeenCalled();
+    expect(await connection()`select id from host.proposals`).toHaveLength(0);
+    const { id, digest } = await propose(token, result.evidence);
+    await saveReport(1, 12);
+    expect((await reviewProposal({ id, digest })).applicability).toBe('conflict');
+    await expect(
+      applyProposal({ id, digest, confirmedComparison: true, idempotencyKey: randomUUID() }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    await rejectProposal({ id });
+  } finally {
+    net.mockRestore();
+  }
+});
+it('requires condition, comparison, dates and parent selection independently before returning any counts', async () => {
+  const all = await connect({ history: conditionHistory });
+  const query = { ...(await selection(all.token)), conditions: grouping };
+  for (const h of [
+    history,
+    { ...conditionHistory, activityComparisons: undefined },
+    { ...conditionHistory, from: '2025-03-11' },
+    {
+      ...conditionHistory,
+      activityComparisons: { recordings: ids.slice(1).map((id) => ({ id, sensors })), sensors },
+    },
+  ]) {
+    const { token } = await connect({ history: h });
+    await expect(activityComparisonForToken(token, query)).rejects.toMatchObject({ status: 403 });
+    if (h.activityComparisons)
+      await expect(conditionsForToken(token, effort(0))).rejects.toMatchObject({ status: 403 });
+  }
+  const { token } = await connect({
+    history: { ...conditionHistory, conditions: { read: true, propose: false } },
+    planning: null,
+  });
+  await expect(submitProposal(token, await draftConditions(token, 7))).rejects.toMatchObject({
+    status: 403,
+  });
+  await revokeGrant({ id: all.grant.id });
+  await expect(conditionsForToken(all.token, effort(0))).rejects.toMatchObject({ status: 401 });
+  await expect(activityComparisonForToken(all.token, query)).rejects.toMatchObject({ status: 401 });
+});
+it('preserves partial device readings on a reviewed correction, owner-only apply, undo, rejection and conflicts', async () => {
+  const { token, grant } = await connect({ history: conditionHistory, planning: null });
+  const sql = connection();
+  const [route] = await sql`select gpx from activity_records.routes where activity_id=${ids[0]}`;
+  let n = 0;
+  const gpx = route!.gpx.replaceAll('</trkpt>', () =>
+    ++n <= 300
+      ? '<extensions><TrackPointExtension><atemp>32</atemp></TrackPointExtension></extensions></trkpt>'
+      : '</trkpt>',
+  );
+  await sql`update activity_records.routes set gpx=${gpx} where activity_id=${ids[0]}`;
+  const page = () => conditionsForToken(token, effort(0));
+  expect((await page()).device).toMatchObject({
+    samples: 300,
+    coveredSeconds: 300,
+    gaps: [{ fromSeconds: 300, toSeconds: 600 }],
+  });
+  const draft = await draftConditions(token, 0);
+  expect(await preflightProposal(token, draft)).toMatchObject({
+    status: 'checked',
+    changes: [{ before: null, after: { source: 'report' } }],
+  });
+  expect((await page()).observations).toHaveLength(0);
+  const approve = async (input: typeof draft) => {
+    const { id, digest } = await submitProposal(token, input);
+    const review = await reviewProposal({ id, digest });
+    expect(review.conditions?.device?.samples).toBe(300);
+    const data = {
+      id,
+      digest,
+      idempotencyKey: randomUUID(),
+      reviewedContextDigest: review.currentContextDigest,
+    };
+    await expect(applyProposal(data)).rejects.toMatchObject({ code: 'confirmation_required' });
+    return applyProposal({ ...data, confirmedConditions: true });
+  };
+  const first = await approve(draft);
+  expect((await page()).warnings.join(' ')).toContain('differ');
+  await undoChange({ id: first.id, idempotencyKey: randomUUID() });
+  expect((await page()).observations).toHaveLength(0);
+  const next = await approve(await draftConditions(token, 12));
+  const { id, digest } = await submitProposal(token, await draftConditions(token, 20));
+  await saveReport(0, 21);
+  expect((await reviewProposal({ id, digest })).applicability).toBe('conflict');
+  await rejectProposal({ id });
+  await expect(undoChange({ id: next.id, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    code: 'undo_conflict',
+  });
+  const pending = await submitProposal(token, await draftConditions(token, 25));
+  await revokeGrant({ id: grant.id });
+  expect((await reviewProposal({ id: pending.id, digest: pending.digest })).applicability).toBe(
+    'revoked',
+  );
+});
+
+it('withholds race feedback, other races and private notes across both paths to a recording', async () => {
+  const sql = connection();
+  const race = randomUUID(),
+    other = randomUUID(),
+    id = randomUUID(),
+    date = '2025-03-10';
+
+  const review = raceReviewSchema.parse({
+    ...emptyRaceReviewFields,
+    id,
+    revision: 1,
+    raceDate: date,
+    eventId: race,
+    planned: null,
+    timezone: 'UTC',
+    outcome: 'finished',
+    limiters: ['heat'],
+    limiterNote: 'Hidden medical detail',
+    activity: {
+      id: ids[0],
+      startedAt: date + 'T07:00:00.000Z',
+      durationSeconds: 600,
+      distanceMeters: 2000,
+      elevationGainMeters: 20,
+      averageHeartRate: 145,
+    },
+  });
+  for (const key of [race, other])
+    await sql`insert into training.records(kind,id,revision,data) values ('event',${key},1,${sql.json({ id: key, title: 'Secret venue', revision: 1, kind: 'race', date })})`;
+  await sql`insert into training.records(kind,id,revision,data) values ('raceReview',${id},1,${sql.json(review)})`;
+  const r = { read: true, from: history.from, to: history.to, raceIds: [race] };
+  const grant = (raceHistory: object) => connect({ history: { ...conditionHistory, raceHistory } });
+  const hidden = await grant({ ...r, raceIds: [other] });
+  const limited = await grant(r),
+    full = await grant({ ...r, raceFeedback: { read: true } });
+  for (const target of [effort(0), { kind: 'race', id: race }]) {
+    await expect(conditionsForToken(hidden.token, target)).rejects.toMatchObject({ status: 403 });
+    expect((await conditionsForToken(limited.token, target)).heat).toBeUndefined();
+    const view = await conditionsForToken(full.token, target);
+    expect(view.heat).toMatchObject([{ source: 'race', limited: true }]);
+    expect(JSON.stringify(view)).not.toMatch(
+      /Hidden medical detail|Secret venue|averageHeartRate|limiterNote/,
+    );
+  }
+});
+
+it('checks dates through midnight and fails closed on demo and expired grants', async () => {
+  const sql = connection();
+  const { token, grant } = await connect({ history: conditionHistory });
+  const query = { ...(await selection(token)), conditions: grouping };
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+  try {
+    await expect(
+      readSnapshot((tx) =>
+        readActivityComparison(tx, query, {
+          access: grantScopeSchema.parse({ version: 2, history: conditionHistory, planning: null }),
+          grantId: grant.id,
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(() => ownerConditions(effort(0), owner)).toThrow();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  await sql`update activity_records.records set data=jsonb_set(data,'{startedAt}',to_jsonb('2025-03-10T23:59:00Z'::text)) where id=${ids[0]}`;
+  const trimmed = await connect({ history: { ...conditionHistory, to: '2025-03-10' } });
+  await expect(conditionsForToken(trimmed.token, effort(0))).rejects.toMatchObject({ status: 403 });
+  await saveReport(0, 0);
+  expect(
+    (await conditionsForToken(token, effort(0))).observations[0]?.values.temperature?.value,
+  ).toBe(0);
+  await sql`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
+  await expect(conditionsForToken(token, effort(0))).rejects.toMatchObject({ status: 401 });
+  await expect(activityComparisonForToken(token, query)).rejects.toMatchObject({ status: 401 });
 });

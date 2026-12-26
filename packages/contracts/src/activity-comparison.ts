@@ -1,3 +1,4 @@
+import { conditionGroupingSchema, conditionGroupsSchema } from './effort-conditions';
 import { z } from 'zod';
 import { benchmarkAttemptRefSchema } from './benchmark-attempt';
 import {
@@ -87,6 +88,7 @@ export const activityComparisonOptionsSchema = z
 export const activityComparisonQuerySchema = z
   .object({
     version: z.literal(comparisonVersion),
+    conditions: conditionGroupingSchema.optional(),
     sources: z.array(source).min(2).max(6),
     baselineId: z.uuid(),
     sport: sport.regex(/^[a-zA-Z0-9_-]+$/),
@@ -171,6 +173,7 @@ export type ActivityInterval = z.infer<typeof interval>;
 export const activityComparisonEvidenceSchema = z
   .object({
     version: z.literal(comparisonVersion),
+    conditions: conditionGroupsSchema.optional(),
     query: activityComparisonQuerySchema,
     digest: revision,
     protocol: z

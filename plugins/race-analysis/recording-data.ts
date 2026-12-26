@@ -42,6 +42,7 @@ function pauses(timers: Timers, first: number, last: number) {
 }
 
 export class RecordingBuilder {
+  private temperatureC: (number | null)[] = [];
   private samples: RecordingSample[] = [];
   private timers: Timers = [];
   private missingTimestamps = 0;
@@ -72,6 +73,7 @@ export class RecordingBuilder {
     distance: number | null,
     heartRate: number | null,
     cadence: number | null,
+    temperature: number | null = null,
   ) {
     if (time === null) {
       this.missingTimestamps++;
@@ -93,6 +95,7 @@ export class RecordingBuilder {
           : time - previous[0] > 60000
             ? 'gap'
             : null;
+    this.temperatureC.push(valid(temperature, -100, 100));
     this.samples.push([
       time,
       lat,
@@ -121,6 +124,7 @@ export class RecordingBuilder {
       if (counts[i]) Object.assign(series, { [key]: { unit: units[i], samples: counts[i] } });
     });
     const data: RecordingData = { processingVersion: 1, format, samples, timers };
+    if (this.temperatureC.some((t) => t !== null)) data.temperatureC = this.temperatureC;
     const coverage = recordingCoverageSchema.parse({
       processingVersion: 1,
       format,

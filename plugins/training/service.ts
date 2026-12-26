@@ -246,7 +246,11 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
       change.entity === 'workout' && (change.before as Workout | null)?.completion?.activityId;
     return activityId ? [activityId] : [];
   });
-  const state = await loadWorkspace(tx, undefined, { records: 'linked', activityIds });
+  const state = await loadWorkspace(tx, undefined, {
+    records: 'linked',
+    activityIds,
+    conditionIds: original.filter((c) => c.entity === 'condition').map((c) => c.id),
+  });
   for (const c of original)
     if (c.entity === 'event' && !c.before && (c.after as TrainingEvent | null)?.pastRace) {
       const independent =

@@ -363,6 +363,8 @@ Review the draft for unsupported restrictions, accidental repetition, progressio
 
 Use the [benchmark read and proposal rules](workout-benchmarks.md#agent-workspace) for versioned protocols, attempt links and scheduling. Each operation has its own scope and reviewed evidence.
 
+A separately authorized [condition report](effort-conditions.md#contracts-and-constraints) is a single historical proposal. Use its own read context. A training change based on a grouped comparison needs independent planning access and fresh activity evidence.
+
 ## Acceptance scenarios
 
 - An agent starting in an empty directory can fetch the matching files, pair, read permitted context, validate and submit a proposal, then disconnect. Both the [demo](../../tests/e2e/workspace.spec.ts) and [private](../../tests/e2e/agent-connect.spec.ts) browser tests run the downloaded file with an isolated home.

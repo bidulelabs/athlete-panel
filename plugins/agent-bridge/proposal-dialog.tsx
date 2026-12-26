@@ -1,4 +1,6 @@
 'use client';
+import { ProposalConditions } from './proposal-conditions';
+import { GroupSummary } from '../activity-records/public/client';
 import { ProposalBenchmark } from './proposal-benchmark';
 import { ProposalFooter, useProposalApply } from './proposal-apply';
 import { ImportDialog } from './import-dialog';
@@ -472,6 +474,7 @@ export function ProposalDialog({
           </p>
         )}
         {proposal.athleteReported && <p>Reported by the athlete · Strength log correction</p>}
+        <ProposalConditions changes={proposal.changes} page={review?.conditions} />
         {review?.benchmark && (
           <ProposalBenchmark changes={proposal.changes} preview={review.benchmark} />
         )}
@@ -499,6 +502,7 @@ export function ProposalDialog({
                 : activity.query.method}{' '}
               · {activity.query.sport}
             </p>
+            <GroupSummary evidence={activity} />
             {activity.observations.map((o) => (
               <p key={o.id}>
                 {o.date}
@@ -808,34 +812,36 @@ export function ProposalDialog({
               checked={acknowledged}
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            {activity
-              ? review?.benchmark
-                ? 'I reviewed the activity comparison and approve this benchmark change.'
-                : 'I reviewed the activity comparison and approve this workout prescription.'
-              : comparison
-                ? 'I reviewed the comparison and approve the ' +
-                  (pacingPlan ? 'pacing proposal' : 'lesson suggestion') +
-                  ' for ' +
-                  raceLabel(comparison.targetRaceId) +
-                  '.'
-                : evidence
-                  ? 'I have reviewed the recorded splits and approve ' +
-                    (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
-                    raceLabel(evidence.targetRaceId) +
+            {review?.conditions
+              ? 'I reviewed the source and approve this athlete report.'
+              : activity
+                ? review?.benchmark
+                  ? 'I reviewed the activity comparison and approve this benchmark change.'
+                  : 'I reviewed the activity comparison and approve this workout prescription.'
+                : comparison
+                  ? 'I reviewed the comparison and approve the ' +
+                    (pacingPlan ? 'pacing proposal' : 'lesson suggestion') +
+                    ' for ' +
+                    raceLabel(comparison.targetRaceId) +
                     '.'
-                  : past
-                    ? 'I confirm this new past race and its source details.'
-                    : lessonLabel
-                      ? `I approve adding the suggested ${lessonLabel} to my race review.`
-                      : resultDiff
-                        ? resultDiff.confirmation
-                        : review?.fileDeletes?.length
-                          ? 'I have reviewed the changes and any files selected for deletion.'
-                          : review?.applicability === 'review-required'
-                            ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                            : proposal.changes[0]?.entity === 'raceLink'
-                              ? 'I have reviewed the recording and route changes and want to apply them.'
-                              : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+                  : evidence
+                    ? 'I have reviewed the recorded splits and approve ' +
+                      (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
+                      raceLabel(evidence.targetRaceId) +
+                      '.'
+                    : past
+                      ? 'I confirm this new past race and its source details.'
+                      : lessonLabel
+                        ? `I approve adding the suggested ${lessonLabel} to my race review.`
+                        : resultDiff
+                          ? resultDiff.confirmation
+                          : review?.fileDeletes?.length
+                            ? 'I have reviewed the changes and any files selected for deletion.'
+                            : review?.applicability === 'review-required'
+                              ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                              : proposal.changes[0]?.entity === 'raceLink'
+                                ? 'I have reviewed the recording and route changes and want to apply them.'
+                                : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -882,6 +888,9 @@ export function ProposalDialog({
                           : {}),
                         ...(evidence && acknowledged
                           ? { confirmedSplitEvidence: true as const }
+                          : {}),
+                        ...(review?.conditions && acknowledged
+                          ? { confirmedConditions: true as const }
                           : {}),
                         ...(past && acknowledged ? { confirmedPastRace: true as const } : {}),
                         ...(raceResult && acknowledged

@@ -1,3 +1,9 @@
+import {
+  conditionContrastSchema,
+  conditionTargetSchema,
+  conditionSaveSchema,
+  ownerConditionsSchema,
+} from './effort-conditions';
 import { benchmarkQuerySchema } from './benchmark';
 import { benchmarkPageSchema } from './benchmark-read';
 import {
@@ -56,6 +62,7 @@ import {
 import {
   activityComparisonOptionsQuerySchema,
   activityComparisonOptionsSchema,
+  activityComparisonQuerySchema,
   activityComparisonRequestSchema,
   activityComparisonResultSchema,
 } from './activity-comparison';
@@ -344,6 +351,15 @@ export const operationContracts = {
     'change-ride-sources': operation(rideSourceDecision, ok),
     'resolve-ride': operation(trainerMatchSchema, ok),
     'ride-cardio': { ...operation(id.strict(), trainerCardioSchema), readOnly: true },
+    'condition-contrast': {
+      ...operation(activityComparisonQuerySchema, conditionContrastSchema.nullable()),
+      readOnly: true,
+    },
+    'effort-conditions': {
+      ...operation(conditionTargetSchema, ownerConditionsSchema),
+      readOnly: true,
+    },
+    'save-conditions': operation(conditionSaveSchema, z.object({ id: z.uuid() })),
     'activity-comparison-options': {
       ...operation(activityComparisonOptionsQuerySchema, activityComparisonOptionsSchema),
       readOnly: true,

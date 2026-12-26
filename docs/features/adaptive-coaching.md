@@ -70,6 +70,8 @@ Only applied decisions join Coaching history in Settings. Owners can open the or
 
 Eligible new private Full coaching approvals include [benchmark definitions, results, protocol proposals, attempt proposals and repeat scheduling](workout-benchmarks.md#agent-workspace), including on profile selection and reset. Keep narrower profiles and existing grants unchanged.
 
+For [effort conditions](effort-conditions.md), eligible new private Full coaching approvals include reading observations and proposing athlete reports separately. Preserve opt-outs and existing grants. Apply parent selections before reporting any counts. Subjective feedback and recorded comparisons each require their own permissions.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |

@@ -33,6 +33,8 @@ Keep corrections in their own proposal. Confirm athlete-reported facts and requi
 
 ## Comparing recorded activities
 
+For warm and mild groups or an athlete report, follow [effort conditions](../../../.agents/skills/athlete-panel-training-coaching/references/effort-conditions.md).
+
 For “Compare my last three hill repeats at similar effort”, require activities, `history.activityComparisons`, shared dates, every recording and the relevant sensor grants. Race-linked recordings also need race history and interval grants. Discover with `pnpm agent activity-comparison-options --file options.json` using sport, dates and page. Use `pnpm agent activity-comparison --file comparison.json` with version 1, two to six ordered sources (id, revision, from), baselineId, sport, method, length, metric, direction and sensors. Use metres for confirmed section, equal distance or similar gradient and seconds for equal time. Clarify missing offsets or baseline if material. Never silently substitute a recording, claim a protocol from a route or fetch a track on read.
 
 For a same-protocol comparison, require history.benchmarks.results as well as comparison and sensor rights. From the current benchmark read, copy two to six eligible recorded attempt ref objects into the attempts array in comparison.json, baseline first. Use the same activity-comparison command. Keep the returned protocolRevision, recording revisions and evidence together. A changed source, withheld power or incompatible attempt needs fresh selection. Never remove an attempt silently.

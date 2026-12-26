@@ -1,4 +1,6 @@
 'use client';
+import { contrastText } from './condition-measurements';
+import { ConditionGroupsView } from './condition-groups';
 import { useEffect, useState } from 'react';
 import { ArrowLeftRight, ChartNoAxesCombined, ChevronRight, Ruler } from 'lucide-react';
 import { Button, Field, Modal, NativeSelect, useWorkspace } from '@athlete-panel/ui';
@@ -7,6 +9,8 @@ import {
   activityComparisonQuerySchema,
   activityProviderLabel,
   sensorNames,
+  type ConditionContrast,
+  type Temperature,
   type ActivityComparison as Result,
   type ActivityComparisonRequest,
   type ActivityComparisonQuery as Query,
@@ -17,8 +21,15 @@ import { DifferenceChart, label, rangeLabel, sign, timeText, type Range } from '
 import './comparison.css';
 
 import { Setup, initial, title, day, chooseTime } from './comparison-setup';
-export function CompareAction({ id }: { id: string }) {
+export function CompareAction({
+  id,
+  conditions,
+}: {
+  id: string;
+  conditions?: Temperature['unit'];
+}) {
   const { request } = useWorkspace();
+  const [contrast, setContrast] = useState<ConditionContrast | null>(null);
   const [start, setStart] = useState<Query>();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -44,14 +55,50 @@ export function CompareAction({ id }: { id: string }) {
       active = false;
     };
   }, [id, request]);
+  const preview = !!conditions;
+  useEffect(() => {
+    let active = true;
+    if (preview && start && start.metric === 'elapsed') {
+      void request('activity-records', 'condition-contrast', start).then(
+        (v) => {
+          if (active) setContrast(v);
+        },
+        () => {
+          if (active) setContrast(null);
+        },
+      );
+    }
+    return () => {
+      active = false;
+    };
+  }, [request, preview, start]);
   if (!start) return null;
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        <ChartNoAxesCombined size={16} />
-        Compare
-      </Button>
-      {open && <ActivityComparisonDialog initialQuery={start} onClose={() => setOpen(false)} />}
+      {conditions && contrast ? (
+        <div className="ec-contrast">
+          <strong>{contrastText(contrast, conditions)}</strong>
+          <p>
+            {contrast.source === 'ambient' ? 'Estimated air' : 'Athlete report'} · Equal distance ·{' '}
+            {start.length} m
+          </p>
+          <Button variant="link" onClick={() => setOpen(true)}>
+            Compare with {day(contrast.baselineDate)} <ChevronRight size={14} />
+          </Button>
+        </div>
+      ) : (
+        <Button variant="outline" onClick={() => setOpen(true)}>
+          <ChartNoAxesCombined size={16} />
+          {conditions ? 'Compare by conditions' : 'Compare'}
+        </Button>
+      )}
+      {open && (
+        <ActivityComparisonDialog
+          initialQuery={start}
+          showConditions={preview}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -228,14 +275,16 @@ function Legend({ motion }: { motion: boolean }) {
 
 function ActivityComparisonDialog({
   initialQuery,
+  showConditions,
   initialResult,
   onClose,
 }: {
   initialQuery: Query;
+  showConditions?: boolean;
   initialResult?: Result;
   onClose: () => void;
 }) {
-  const { request, data } = useWorkspace();
+  const { request, data, publicDemo } = useWorkspace();
   const [q, setQuery] = useState(initialQuery);
   const [miles, setMiles] = useState(data.profile?.units === 'imperial');
   const [view, setView] = useState<'compare' | 'setup' | 'edit'>('compare');
@@ -502,6 +551,13 @@ function ActivityComparisonDialog({
                   </>
                 )}
                 <Table a={a} b={b} rows={rows} miles={miles} />
+                {!initialResult && !publicDemo && (
+                  <ConditionGroupsView
+                    evidence={result.evidence}
+                    apply={apply}
+                    show={showConditions}
+                  />
+                )}
                 <div className="ac-bar ac-actions">
                   <span>
                     {[

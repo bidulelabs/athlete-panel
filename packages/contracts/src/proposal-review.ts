@@ -1,3 +1,4 @@
+import { effortConditionsSchema } from './effort-conditions';
 import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { benchmarkPreviewSchema } from './benchmark-read';
 import { strengthEvidenceSchema } from './strength-history';
@@ -194,6 +195,7 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     confirmedComparison: z.literal(true).optional(),
     confirmedSplitEvidence: z.literal(true).optional(),
     confirmedPastRace: z.literal(true).optional(),
+    confirmedConditions: z.literal(true).optional(),
     confirmedRaceFeedback: z.literal(true).optional(),
     confirmedRaceResult: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
@@ -321,6 +323,7 @@ export const proposalReviewSchema = z.object({
       }),
     )
     .optional(),
+  conditions: effortConditionsSchema.optional(),
   benchmark: benchmarkPreviewSchema.optional(),
   resultWatchSeconds: z.number().nullable().optional(),
   garminRetrievals: z

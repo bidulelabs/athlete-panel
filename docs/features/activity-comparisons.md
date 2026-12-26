@@ -12,6 +12,8 @@ Offer **Compare** when there are two recorded efforts of the same sport. Start w
 
 Use stored recordings only. Preserve source order, revisions, method and bounds. Reject unauthorized explicit choices without substitution. Keep private notes, provider identifiers, raw samples and locations out of agent results. Follow [Agent Workspace access](adaptive-coaching.md#intended-behavior). Reading a comparison saves nothing and grants no changes.
 
+For [warm and mild comparisons](effort-conditions.md), filter the same measured intervals using an explicit temperature threshold, source and coverage rule. Require independent observation rights. Replaying a grouped citation also revalidates the condition revisions.
+
 ## Acceptance scenarios
 
 | Situation | Observable result | Verification |

@@ -15,6 +15,7 @@ Use the following references at the indicated decision. Combine applicable rows 
 
 | When | Read |
 | --- | --- |
+| Compare efforts by temperature or assess the influence of heat | [Check observed conditions and coverage](../../../.agents/skills/athlete-panel-training-coaching/references/effort-conditions.md) |
 | Assess performance or prioritize what to work on | [Review evidence and choose up to three priorities](../../../.agents/skills/athlete-panel-training-coaching/references/performance-assessment.md) |
 | Before asking or choosing training | [Assess recent and usual training](../../../.agents/skills/athlete-panel-training-coaching/references/athlete-assessment.md) |
 | An injury, return to activity or past restriction could affect the request | [Reassess each relevant limitation](../../../.agents/skills/athlete-panel-training-coaching/references/injury-management.md) |

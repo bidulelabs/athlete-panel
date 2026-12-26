@@ -1,3 +1,5 @@
+import { assertConditionAccess, readConditions } from './effort-conditions';
+import { startContrast, groupConditions } from './condition-measurements';
 import {
   activityComparisonOptionsQuerySchema,
   activityComparisonPath,
@@ -278,7 +280,12 @@ export async function readActivityComparison(
 ) {
   const request = activityComparisonQuerySchema.parse(body);
   const scope = await scopeFor(tx, agent?.access ?? null);
+  if (request.conditions && agent) await assertConditionAccess(tx, agent.access);
   const { query, records } = await resolve(tx, scope, request);
+  const pages = [];
+  if (request.conditions)
+    for (const { id } of request.sources)
+      pages.push(await readConditions(tx, { kind: 'activity', id }, agent));
   if (verified)
     records.forEach((r, i) => {
       r.protocol = verified.measurements[i];
@@ -313,7 +320,11 @@ export async function readActivityComparison(
     });
     for (const source of result.sources) source.ownerPath = output.ownerPath;
   }
+  const conditions = query.conditions
+    ? groupConditions(query.conditions, pages, observations)
+    : undefined;
   const evidence = {
+    ...(conditions && { conditions }),
     ...(protocol && { protocol }),
     version: comparisonVersion,
     query,
@@ -323,6 +334,7 @@ export async function readActivityComparison(
       canonical({
         grantId: agent?.grantId,
         scope: scope.history,
+        conditions,
         protocol,
         query,
         result,
@@ -331,4 +343,24 @@ export async function readActivityComparison(
     ),
   };
   return activityComparisonResultSchema.parse({ ...output, evidence });
+}
+
+export async function conditionContrast(tx: Transaction, body: unknown) {
+  const query = activityComparisonQuerySchema.parse(body);
+  if (
+    query.sources.length !== 2 ||
+    query.metric !== 'elapsed' ||
+    query.window ||
+    query.sources.some((s) => s.from !== 0)
+  )
+    return null;
+  const result = await readActivityComparison(tx, { ...query, sensors: [] }, null);
+  const row = result.result.pairs[0]?.rows.find((r) => r.metric === 'elapsed');
+  if (!row || row.exclusion || row.delta === null) return null;
+  const current = query.sources.find((s) => s.id !== query.baselineId)!;
+  return startContrast(
+    await readConditions(tx, { kind: 'activity', id: current.id }, null),
+    await readConditions(tx, { kind: 'activity', id: query.baselineId }, null),
+    row.delta,
+  );
 }

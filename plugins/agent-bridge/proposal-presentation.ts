@@ -36,6 +36,7 @@ export const typeLabels: Record<string, string> = {
   period: 'Phase',
   racePlan: 'Race plan',
   rehearsal: 'Fueling rehearsal',
+  condition: 'Effort report',
   benchmark: 'Benchmark',
   raceLink: 'Race recording',
   raceReview: 'Race result',

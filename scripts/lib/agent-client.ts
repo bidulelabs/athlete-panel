@@ -311,6 +311,10 @@ async function connect(
           'Use benchmarks --file query.json with {} for definitions or benchmarkId for shared results. Read the selected source before proposing any changes.',
         );
       const history = historicalScope(status.grant);
+      if (history?.conditions)
+        console.log(
+          'Use effort-conditions --file <query.json> for one shared effort. Use conditions in activity-comparison only with separate comparison access.',
+        );
       if (history?.activityComparisons && history.categories.includes('activities'))
         console.log(
           'Use activity-comparison-options and activity-comparison --file <query.json> under shared activity comparisons. Cite activityEvidence only for a requested future workout or matching benchmark draft.',
@@ -423,6 +427,7 @@ function printHelp() {
       `${command} race-import --file <proposal.json> [--out <file>] (raceImportSubmit, same rows plus contextDigest, summary and UUID idempotencyKey. Only the owner can select, confirm and apply.)`,
       `${command} race-import-status --file <query.json> [--out <file>] (raceImportStatusQuery, proposalId and optional page. Use nextPage and follow recovery. Check race-proposals before retrying.)`,
       `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
+      `${command} effort-conditions --file <query.json> [--out <file>] (kind and id of a shared activity, workout or race)`,
       `${command} activity-comparison-options --file <query.json> [--out <file>] (shared recordings and revisions)`,
       `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources with bounds, or ordered benchmark attempts with the baseline first)`,
       `${command} benchmarks --file <query.json> [--out <file>] (benchmarkQuery, use {} for protocols and benchmarkId for history)`,
@@ -550,6 +555,7 @@ export async function runAgentCli(args: string[]) {
       'race-import',
       'race-import-status',
       'race-import-check',
+      'effort-conditions',
       'activity-comparison',
       'activity-comparison-options',
       'benchmarks',
@@ -660,7 +666,8 @@ export async function runAgentCli(args: string[]) {
     return;
   }
   if (
-    (action === 'strength-history' ||
+    (action === 'effort-conditions' ||
+      action === 'strength-history' ||
       action.startsWith('activity-comparison') ||
       action.startsWith('race-comparison')) &&
     !values.file
@@ -682,6 +689,7 @@ export async function runAgentCli(args: string[]) {
       : action.startsWith('race-import') ||
           action === 'past-races' ||
           action === 'race-proposals' ||
+          action === 'effort-conditions' ||
           action === 'benchmarks' ||
           action === 'strength-history' ||
           action === 'race-history' ||

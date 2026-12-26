@@ -1,4 +1,5 @@
 'use client';
+import { describeConditions } from '@athlete-panel/contracts';
 import { ImportAccess } from './import-access';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound } from 'lucide-react';
@@ -71,6 +72,7 @@ function ConnectionRow({
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
         <ImportAccess history={history} />
+        {history?.conditions && <span>{describeConditions(history.conditions)}</span>}
         {history?.activityComparisons && (
           <span>{describeActivityComparison(history.activityComparisons, data.activities)}</span>
         )}

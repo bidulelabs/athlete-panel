@@ -1,0 +1,33 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/537",
+  "before": {
+    "path": "/races?race=00000000-0537-4000-8000-000000000001&tab=review",
+    "ready": ".race-review-facts"
+  },
+  "after": {
+    "path": "/races?race=00000000-0537-4000-8000-000000000001&tab=review",
+    "click": [
+      ".ec-head > button"
+    ],
+    "ready": ".effort-conditions:has(.ec-contrast)"
+  },
+  "interaction": {
+    "path": "/races?race=00000000-0537-4000-8000-000000000001&tab=review",
+    "click": [
+      ".ec-head > button",
+      ".ec-title button:has-text(\"Edit report\")"
+    ],
+    "ready": ".ec-editor"
+  },
+  "empty": {
+    "path": "/calendar?date=2025-06-21&workout=00000000-0537-4000-8000-000000000003",
+    "click": [
+      ".ec-head > button"
+    ],
+    "ready": ".effort-conditions:has-text(\"No device temperature\")"
+  }
+}

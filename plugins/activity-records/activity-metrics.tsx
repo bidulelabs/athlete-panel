@@ -1,4 +1,5 @@
 'use client';
+import { Conditions } from './conditions-view';
 
 import { activityProviderLabel, type Activity } from '@athlete-panel/contracts';
 import { ActivityDetailSlot, useWorkspace, distance, duration, elevation } from '@athlete-panel/ui';
@@ -227,6 +228,7 @@ export function ActivityMetrics({
         </Metric>
         <Metric label="Source">{apple ? `${source} · ${apple.recordingSource}` : source}</Metric>
       </dl>
+      <Conditions kind="activity" id={activity.id} />
       {activity.provider === 'trainer' && activity.averageHeartRateBpm != null && (
         <TrainerZones activity={activity} />
       )}

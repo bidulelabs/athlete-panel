@@ -21,6 +21,7 @@ export const collections = {
   racePlan: 'racePlans',
   rehearsal: 'rehearsals',
   raceScenario: 'raceScenarios',
+  condition: 'conditions',
   benchmark: 'benchmarks',
   raceLink: 'raceLinks',
   raceReview: 'raceReviews',

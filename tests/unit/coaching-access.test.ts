@@ -912,3 +912,29 @@ it('describes benchmark-only proposals on customized Analyse approvals and prese
     }
   }
 });
+
+it('separates historical condition observations from report proposals and other history', () => {
+  const full = options('Full coaching');
+  const grant = assistantAccess(full);
+  expect(grant.history?.conditions).toEqual({ read: true, propose: true });
+  expect(
+    assistantAccess({ ...full, rights: { ...full.rights, proposeConditions: false } }).history
+      ?.conditions,
+  ).toEqual({ read: true, propose: false });
+  for (const scope of [
+    options('Analyse'),
+    options('Plan'),
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, rights: { ...full.rights, conditions: false } },
+    { ...full, history: null },
+    { ...full, logOnly: 'workout.complete' as const },
+  ]) {
+    expect(assistantAccess(scope).history?.conditions).toBeUndefined();
+  }
+  delete grant.history!.conditions;
+  expect(agentAccessSchema.parse(grant).history?.conditions).toBeUndefined();
+  expect(
+    assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') }).history
+      ?.conditions?.propose,
+  ).toBe(true);
+});

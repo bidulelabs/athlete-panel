@@ -1,4 +1,5 @@
 'use client';
+import { WorkoutConditions } from './conditions-view';
 
 import {
   Button,
@@ -58,6 +59,7 @@ import { TrainerMatches } from './trainer-matches';
 import './client.css';
 
 export const contributions = {
+  'effort-conditions': WorkoutConditions,
   'trainer-sync': TrainerSync,
   'ride-link-notice': RideLinkNotice,
   'ride-sources': RideSourcesAction,

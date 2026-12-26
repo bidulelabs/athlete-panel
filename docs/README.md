@@ -47,6 +47,7 @@
 | [Garmin import and health](features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |
 | [Apple Health workout import](features/apple-health-import.md) | iPhone pairing, workout sync, source selection and GPX download |
 | [iGPSPORT ride import](features/igpsport-import.md) | Account sync and USB FIT import for an iGPSPORT bike computer, the stored credential and its limits |
+| [Effort conditions](features/effort-conditions.md) | Compare reports, estimated air and watch readings across recorded efforts |
 | [Compare recorded activities](features/activity-comparisons.md) | Check time gained, stops and sensor coverage over a common interval |
 | [Activity summary and details](features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](features/health-history.md) | Recent health review, date presets and independent Calendar navigation |

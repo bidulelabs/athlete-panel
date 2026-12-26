@@ -28,6 +28,7 @@ export const repositories = {
   benchmark: trainingRepository,
   raceLink: trainingRepository,
   raceReview: trainingRepository,
+  condition: recordsRepository,
   activity: recordsRepository,
   health: recordsRepository,
 };
@@ -40,6 +41,7 @@ export const collections = {
   racePlan: 'racePlans',
   rehearsal: 'rehearsals',
   raceScenario: 'raceScenarios',
+  condition: 'conditions',
   benchmark: 'benchmarks',
   raceLink: 'raceLinks',
   raceReview: 'raceReviews',
@@ -51,6 +53,7 @@ export type WorkspaceLoadOptions = {
   /** Full reads are for explicit exports/tests. Runtime mutations load linked facts plus named records. */
   records?: 'all' | 'linked';
   activityIds?: readonly string[];
+  conditionIds?: readonly string[];
   benchmarkId?: string;
   activityDates?: readonly string[];
   activityExternalIds?: readonly string[];
@@ -70,7 +73,8 @@ export async function loadWorkspace(
   const state = emptyWorkspace();
   for (const [kind, repository] of Object.entries(repositories)) {
     let selection: RecordSelection | undefined;
-    if (options.trainingSelection && (kind === 'workout' || kind === 'rehearsal')) {
+    if (kind === 'condition') selection = { ids: options.conditionIds };
+    else if (options.trainingSelection && (kind === 'workout' || kind === 'rehearsal')) {
       selection = { ids: options.trainingSelection[kind] };
     } else if (
       (kind === 'activity' || kind === 'health') &&

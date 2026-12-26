@@ -1,5 +1,6 @@
 'use client';
 
+import { describeConditions } from '@athlete-panel/contracts';
 import { RecordingSelection } from './activity-access';
 import type { ActivityComparisonGrant } from '@athlete-panel/contracts';
 import { ImportAccess } from './import-access';
@@ -957,6 +958,19 @@ export function ConnectionAccess({
             {history ? (
               <fieldset>
                 <legend>History data</legend>
+                {!publicDemo &&
+                  (selected.includes('activities') ||
+                    selected.includes('training') ||
+                    h?.raceHistory?.read) && (
+                    <>
+                      {option('conditions', 'Read effort conditions')}
+                      {rights.conditions &&
+                        option(
+                          'proposeConditions',
+                          'Propose athlete condition reports and corrections',
+                        )}
+                    </>
+                  )}
                 {!publicDemo && selected.includes('activities') && (
                   <>
                     {option('activityComparisons', 'Compare recorded activities')}
@@ -1204,6 +1218,7 @@ export function ConnectionAccess({
                 : ' Can propose replacement, detaching and deletion of unused selected files.')}
           </p>
         )}
+        {h?.conditions && <p>{describeConditions(h.conditions)}</p>}
         {h?.activityComparisons && (
           <p>{describeActivityComparison(h.activityComparisons, activities)}</p>
         )}

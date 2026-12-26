@@ -23,7 +23,9 @@ export const raceOverviewSchema = z
         .strict(),
     ),
     proposalStatus: z.array(raceProposalHintSchema).optional(),
-    proposals: z.array(z.enum(['racePlan', 'raceLink', 'raceResult', 'raceLessons'])),
+    proposals: z.array(
+      z.enum(['racePlan', 'raceLink', 'raceResult', 'raceLessons', 'raceFeedback']),
+    ),
     preparation: z
       .object({
         daysToStart: z.number().int().nonnegative(),

@@ -308,6 +308,10 @@ for (const flow of ['read', 'review', 'back'] as const)
           await expect(status).not.toBeChecked();
           await status.check();
           await page.getByRole('checkbox', { name: 'Allow suggested lessons' }).check();
+          if (flow === 'review') {
+            await page.getByRole('checkbox', { name: /Read race feedback/ }).check();
+            await page.getByRole('checkbox', { name: /Propose race feedback/ }).check();
+          }
         }
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
         expect(await pairing.done).toBe(0);
@@ -336,6 +340,7 @@ for (const flow of ['read', 'review', 'back'] as const)
           raceHistory: true,
           raceResults: true,
           ...(drafts && { structured: true }),
+          ...(flow === 'review' && { feedback: true }),
           activities: false,
           manual: false,
         });
@@ -508,6 +513,44 @@ for (const flow of ['read', 'review', 'back'] as const)
             observer.getByRole('button', { name: 'Apply result', exact: true }),
           ).toHaveCount(0);
           await other.close();
+          const source = JSON.parse(await agent.success('race-history')).rows[0].feedback;
+          expect(source).toMatchObject({
+            source: 'raceReview',
+            date: '2024-07-14',
+            limiters: null,
+          });
+          await writeFile(
+            join(agent.home, 'feedback.json'),
+            JSON.stringify({
+              summary: 'Report legs and heat for ' + title,
+              idempotencyKey: randomUUID(),
+              contextDigest: source.contextDigest,
+              commands: [
+                {
+                  action: 'raceFeedback.patch',
+                  raceId: id,
+                  values: { limiters: ['legs', 'heat'] },
+                },
+              ],
+            }),
+          );
+          expect(
+            JSON.parse(await agent.success('propose', '--check', '--file', 'feedback.json'))
+              .raceFeedback.fields,
+          ).toEqual([{ key: 'limiters', before: null, after: ['legs', 'heat'] }]);
+          const report = JSON.parse(await agent.success('propose', '--file', 'feedback.json'));
+          await page.goto(report.ownerPath);
+          await expect(modal).toContainText('Not answered → Legs, Heat');
+          const accept = modal.getByRole('button', { name: 'Apply feedback' });
+          await expect(accept).toBeDisabled();
+          await modal
+            .getByRole('checkbox', { name: 'I confirm these are my reported answers.' })
+            .check();
+          await accept.click();
+          await expect(modal).toHaveCount(0);
+          expect(
+            JSON.parse(await agent.success('race-history')).totals.limitations.factors,
+          ).toEqual({ legs: 1, heat: 1 });
           // Revisit the same proposal after the owner has turned off Race analysis.
           await page.route('**/api/workspace?*', async (route) => {
             const response = await route.fetch();

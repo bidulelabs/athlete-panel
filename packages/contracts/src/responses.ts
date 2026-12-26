@@ -1,3 +1,7 @@
+import { activityComparisonEvidenceSchema } from './activity-comparison';
+import { benchmarkSchema } from './benchmark';
+import { strengthEvidenceSchema } from './strength-history';
+import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
 import { raceLinkSchema } from './race-matching';
 import { z } from 'zod';
@@ -51,6 +55,7 @@ const changesForWorkout = (workout: typeof workoutSchema) =>
     change('racePlan', racePlanSchema),
     change('rehearsal', rehearsalSchema),
     change('raceScenario', raceScenarioSchema),
+    change('benchmark', benchmarkSchema),
     change('raceLink', raceLinkSchema),
     change('raceReview', raceReviewSchema),
     change('injury', injurySchema),
@@ -159,7 +164,16 @@ export const proposalDetailsSchema = z.object({
     .object({ before: z.literal(true).optional(), after: z.literal(true).optional() })
     .strict()
     .optional(),
+  activityEvidence: activityComparisonEvidenceSchema.optional(),
+  strengthEvidence: strengthEvidenceSchema.optional(),
+  athleteReported: z
+    .literal(true)
+    .optional()
+    .describe(
+      'Required for corrections to recorded strength facts. Only after an explicit athlete report.',
+    ),
   splitEvidence: pacingEvidenceSchema.optional(),
+  comparisonEvidence: comparisonCitationSchema.optional(),
   coachingDecision: coachingDecisionSchema.optional(),
   ...proposalFields,
   changes: z.array(entityChangeSchema),

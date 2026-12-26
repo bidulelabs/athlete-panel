@@ -8,8 +8,10 @@ import {
   type RacePriority,
   type RaceType,
   type Workout,
+  type Limiters,
 } from '@athlete-panel/contracts';
 import {
+  describeLimiters,
   equipmentName,
   locationLabel,
   formatPace,
@@ -38,6 +40,8 @@ const labels: Record<string, string> = {
   ambition: 'Training ambition',
   variety: 'Exercise variety',
   feedback: 'Feedback',
+  limiters: 'What limited you',
+  limiterNote: 'Private feedback note',
   progress: 'Progress history',
   tolerated: 'Tolerated activities',
   limitations: 'Remaining limitations',
@@ -107,6 +111,8 @@ const labels: Record<string, string> = {
   goalPerHour: 'Goal per hour',
 };
 const listItemLabels: Record<string, string> = {
+  protocols: 'Protocol',
+  links: 'Attempt',
   progress: 'Progress update',
   exercises: 'Exercise',
   equipment: 'Equipment',
@@ -308,6 +314,14 @@ export function proposalRows(
   ) => {
     if (JSON.stringify(before) === JSON.stringify(after)) return;
     const key = path.at(-1) ?? '';
+    if (path.join('.') === 'completion.feedback.limiters') {
+      rows.push({
+        field: 'What limited you',
+        before: describeLimiters(before as Limiters),
+        after: describeLimiters(after as Limiters),
+      });
+      return;
+    }
     if (change.entity === 'profile' && path.length === 1 && key === 'equipmentPreferences') {
       rows.push(
         ...equipmentRows(

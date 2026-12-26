@@ -10,6 +10,7 @@ import {
   ReloadableRequestError,
   useAction,
   duration,
+  dateLabel,
   distance,
 } from '@athlete-panel/ui';
 import {
@@ -17,6 +18,10 @@ import {
   resultFields,
   publishedFields,
   safeResultsUrl,
+  type RaceLink,
+  type Workout,
+  type RaceType,
+  type ReportedFields,
   type ResultDesignation,
   resultKeys,
   type Activity,
@@ -24,9 +29,15 @@ import {
   type RaceReview,
 } from '@athlete-panel/contracts';
 import { UseSource, ResultChanges, type ResultPreview } from './result-changes';
-import { resultProblem, attributedChanges, currentEvidence } from '../training/public/shared';
+import { LimitationFields } from '../training/public/client';
+import {
+  linkedWorkoutReport,
+  resultProblem,
+  attributedChanges,
+  currentEvidence,
+} from '../training/public/shared';
 import { unitMeters } from './history-filters';
-import { FinishFields, ReflectionFields, WatchSummary } from './result-fields';
+import { RatingFields, FinishFields, ReflectionFields, WatchSummary } from './result-fields';
 import { DialogActions } from './race-day-dialogs';
 import { changedResult, resultFromForm } from './race-review-form';
 import {
@@ -92,6 +103,11 @@ export function ResultDialog({
   units,
   refresh,
   linkingActivity,
+  workouts,
+  link,
+  raceType,
+  raceDate,
+  raceTitle,
   creating = false,
   onSave,
   onClose,
@@ -101,6 +117,11 @@ export function ResultDialog({
   today: string;
   review: RaceReview;
   activities: readonly Activity[];
+  raceTitle: string;
+  workouts: readonly Workout[];
+  link?: RaceLink;
+  raceType?: RaceType;
+  raceDate?: string;
   units: string;
   refresh: () => Promise<unknown>;
   linkingActivity: boolean;
@@ -112,6 +133,11 @@ export function ResultDialog({
   const [initial] = useState({ review, analysisRevision, creating, designation });
   const [preview, setPreview] = useState<ResultPreview | null>(null);
   const opened = initial.review;
+
+  const [feedback, setFeedback] = useState<ReportedFields>({
+    limiters: opened.limiters,
+    limiterNote: opened.limiterNote,
+  });
   const [problem, setProblem] = useState<string | null>(null);
   const invalidatePreview = () => {
     setPreview(null);
@@ -157,9 +183,12 @@ export function ResultDialog({
       description={
         linkingActivity
           ? 'Choose the watch activity of the race. The times you entered stay as they are unless you use the watch times.'
-          : 'Leave a field empty when you do not know it. It stays unknown.'
+          : raceTitle +
+            ' · ' +
+            dateLabel(opened.raceDate) +
+            (activityId ? '' : ' · No watch activity')
       }
-      className="race-dialog"
+      className="race-dialog feedback-dialog"
     >
       <form
         className="dialog-body race-form race-result-form"
@@ -182,7 +211,11 @@ export function ResultDialog({
           event.preventDefault();
           const form = event.currentTarget;
           const fields = new FormData(form);
-          const edited = resultFromForm(fields, planned, chosenActivity, unitMeters(units));
+          const edited = {
+            ...resultFromForm(fields, planned, chosenActivity, unitMeters(units)),
+            ...feedback,
+            limiterNote: feedback.limiterNote?.trim() || null,
+          };
           const invalid = (field: string, message: string) => {
             const el = form.elements.namedItem(field);
             if (el instanceof HTMLElement) {
@@ -398,6 +431,22 @@ export function ResultDialog({
           busy={action.busy}
           onClear={invalidatePreview}
         />
+        <RatingFields review={opened} busy={action.busy} />
+        <LimitationFields
+          reveal
+          busy={action.busy}
+          sport={raceType}
+          value={feedback}
+          reference={
+            outcome !== 'didNotStart' && raceDate === opened.raceDate
+              ? linkedWorkoutReport(workouts, opened.raceDate, link, activityId)
+              : undefined
+          }
+          onChange={(patch) => {
+            invalidatePreview();
+            setFeedback({ ...feedback, ...patch });
+          }}
+        />
         {creating && planned && (
           <p className="race-hint">
             Saving this result keeps a copy of the current plan for comparison.
@@ -479,7 +528,7 @@ export function ResultDialog({
           </div>
         </details>
         <details open={!creating}>
-          <summary>Results link, effort and lessons</summary>
+          <summary>Results link and lessons</summary>
           <div className="race-form">
             <ReflectionFields review={opened} busy={action.busy} />
           </div>

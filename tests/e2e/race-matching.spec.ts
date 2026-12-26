@@ -6,7 +6,7 @@ import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import postgres from 'postgres';
 import { syntheticDay } from '../fixtures/historical';
 import { recordedFit } from '../fixtures/race-recording';
-import { syntheticGpx } from '../fixtures/race-analysis';
+import { syntheticGpx, trailPaceGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { signIn, ownerCommand, uploadCourse } from './race-helpers';
 
@@ -499,4 +499,43 @@ test('replacing a long recording on page two returns to the first split', async 
   await expect(splits.getByText('Split 1', { exact: true })).toBeVisible();
   await expect(splits.getByText('Split 51', { exact: true })).toHaveCount(0);
   await expect(splits.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0);
+});
+
+test('a near-stop breaks only the pace line and a slow climb stays visible', async ({
+  page,
+  baseURL,
+}, info) => {
+  await signIn(page, 'light');
+  const id = randomUUID();
+  const date = info.project.name === 'mobile' ? '2024-07-14' : '2024-07-13';
+  await ownerCommand(page, baseURL!, {
+    action: 'event.create',
+    values: { id, date, title: 'Ridge trail', kind: 'race' },
+  });
+  await page.goto('/races?race=' + id);
+  await page.getByRole('button', { name: 'Find matching activities' }).click();
+  const modal = page.getByRole('dialog');
+  await modal.getByRole('button', { name: 'Find recordings' }).click();
+  await modal.getByRole('radio', { name: 'GPX or FIT without a watch activity' }).check();
+  await modal.getByLabel('Recorded GPX or FIT file').setInputFiles({
+    name: 'ridge.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(trailPaceGpx(date)),
+  });
+  await modal.getByRole('button', { name: 'Review changes (1)' }).click();
+  await modal.getByRole('button', { name: 'Confirm changes' }).click();
+  await expect(modal).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Analysis', exact: true }).click();
+  await page.getByRole('button', { name: 'Elapsed time', exact: true }).click();
+  const pace = page.locator('.trace-lane[data-series="pace"]');
+  await expect(pace).toContainText('log scale');
+  const slider = page.getByRole('slider', { name: 'Recording point' });
+  await slider.fill('30');
+  await expect(pace.locator('strong')).toHaveText('—');
+  await expect(pace.locator('.trace-plot i')).toHaveCount(0);
+  await expect(pace.locator('.trace-plot path[stroke]')).toHaveAttribute('d', /^M[^M]+M[^M]+$/);
+  await expect(page.locator('.trace-lane[data-series="elevation"] .trace-plot i')).toBeVisible();
+  await slider.fill('43');
+  await expect(pace.locator('strong')).toHaveText('29:31');
+  await expect(pace.locator('.trace-plot i')).toBeVisible();
 });

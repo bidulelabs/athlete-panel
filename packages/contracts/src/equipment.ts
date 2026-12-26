@@ -200,6 +200,13 @@ export function totalEquipmentWeight(rows: ExerciseEquipment[] = []): number | u
   }
   return total;
 }
+export function equipmentLoadMatches(
+  rows: ExerciseEquipment[] | undefined,
+  weightKg: number | null | undefined,
+) {
+  const total = totalEquipmentWeight(rows);
+  return total == null || weightKg == null || Math.abs(total - weightKg) < 0.00001;
+}
 export type EquipmentCompatibility = {
   equipmentId: string;
   availability: 'available' | 'unknown' | 'unavailable';

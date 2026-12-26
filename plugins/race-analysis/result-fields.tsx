@@ -255,27 +255,6 @@ export function ReflectionFields({ review, busy }: { review: RaceReview; busy: b
           readOnly={busy}
         />
       </Field>
-      <div className="race-result-grid">
-        {(
-          [
-            ['perceivedEffort', 'Perceived effort (0–10)'],
-            ['satisfaction', 'Satisfaction (0–10)'],
-          ] as const
-        ).map(([name, label]) => (
-          <Field label={label} key={name}>
-            <Input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={10}
-              step={1}
-              name={name}
-              defaultValue={review[name] ?? ''}
-              readOnly={busy}
-            />
-          </Field>
-        ))}
-      </div>
       <Field label="Your explanation">
         <Textarea
           name="explanation"
@@ -298,5 +277,31 @@ export function ReflectionFields({ review, busy }: { review: RaceReview; busy: b
         </>
       )}
     </>
+  );
+}
+
+export function RatingFields({ review, busy }: { review: RaceReview; busy: boolean }) {
+  return (
+    <div className="race-result-grid">
+      {(
+        [
+          ['perceivedEffort', 'Perceived effort (0–10)'],
+          ['satisfaction', 'Satisfaction (0–10)'],
+        ] as const
+      ).map(([name, label]) => (
+        <Field label={label} key={name}>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={10}
+            step={1}
+            name={name}
+            defaultValue={review[name] ?? ''}
+            readOnly={busy}
+          />
+        </Field>
+      ))}
+    </div>
   );
 }

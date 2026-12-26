@@ -20,6 +20,7 @@ export type RaceRow = {
   grantId: string;
   digest: string;
   contextDigest: string;
+  comparisonIds?: string[];
   sourceRaceId: string | null;
   created: Date;
   decided: Date | null;
@@ -47,6 +48,7 @@ export const indexedActions: Record<RaceProposalKind, string[]> = {
   raceLink: ['raceLink'],
   raceLessons: ['raceReview'],
   raceResult: ['raceReview'],
+  raceFeedback: ['raceFeedback.patch'],
   pastRace: ['pastRace.create'],
 };
 export function raceFilter(sql: ISql, ids?: string[], kind?: RaceProposalKind) {
@@ -71,9 +73,9 @@ export function raceFilter(sql: ISql, ids?: string[], kind?: RaceProposalKind) {
 export function activeRaceGrant(sql: ISql) {
   return sql`exists(select 1 from host.grants g where g.id=p.grant_id and not g.revoked and
     (g.expires_at>clock_timestamp() or (
-      p.commands->0->>'action' not in ('raceResult.patch','pastRace.create','raceImport.submit') and
+      p.commands->0->>'action' not in ('raceFeedback.patch','raceResult.patch','pastRace.create','raceImport.submit') and
       not exists(select 1 from jsonb_array_elements(p.commands) cmd where cmd->>'action'='raceLink.set' and cmd->>'route' in ('provider','tryGarmin')) and
-      not (p.context ? 'splitEvidence' or p.context#>'{workoutFiles,libraryRevisions}' is not null)
+      not (p.context ? 'comparisonEvidence' or p.context ? 'splitEvidence' or p.context#>'{workoutFiles,libraryRevisions}' is not null)
     )))`;
 }
 export function raceRows(sql: ISql, where: Fragment, limit?: number) {
@@ -83,7 +85,7 @@ export function raceRows(sql: ISql, where: Fragment, limit?: number) {
      case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired'
        else p.status end as status,
      p.result->'created' as "createdRaces",p.result->'appliedTargets' as "appliedTargets",
-     p.context->'scope' as scope,p.context#>>'{splitEvidence,sourceRaceId}' as "sourceRaceId",p.commands,
+     p.context->'scope' as scope,p.context#>>'{splitEvidence,sourceRaceId}' as "sourceRaceId",p.context#>'{comparisonEvidence,query,raceIds}' as "comparisonIds",p.commands,
      coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'entity', c->>'entity',
         'priorPlan', case when c->>'entity'='racePlan' and c#>>'{before,id}' is not null then
@@ -101,6 +103,8 @@ export function raceRows(sql: ISql, where: Fragment, limit?: number) {
 }
 
 function resultKinds(command: unknown): RaceProposalKind[] {
+  if ((command as { action?: string } | undefined)?.action === 'raceFeedback.patch')
+    return ['raceFeedback'];
   const result = command as { values?: object; suggestedLessons?: unknown[] } | undefined;
   if (!result?.suggestedLessons?.length) return ['raceResult'];
   return Object.keys(result.values ?? {}).length ? ['raceResult', 'raceLessons'] : ['raceLessons'];

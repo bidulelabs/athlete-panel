@@ -33,7 +33,11 @@ export { relinkRide, reconcileImportedCompletion } from '../imported-completion'
 export {
   findRaceEvent,
   racePreparationInPeriod,
+  activityRaceReferences,
   raceIdsInPeriod,
   raceHistoryFacts,
   raceImportIdentities,
 } from '../race-events';
+export { readStrengthHistory } from '../strength-history';
+export { benchmarkState, readBenchmarks, benchmarkVisible } from '../benchmark-read';
+export { resolveBenchmarkAttempts } from '../benchmark-attempts';

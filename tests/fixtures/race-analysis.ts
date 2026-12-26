@@ -152,3 +152,17 @@ export const flatClimbDescentProfile = [
   [21, 1200],
   [25, 1230],
 ] as const;
+
+// A rolling trail with a very slow climb and one drifting fix at a stop.
+export function trailPaceGpx(date: string) {
+  let meters = 0;
+  const points = Array.from({ length: 61 }, (_, i) => {
+    if (i) meters += i === 30 ? 0.12 : i >= 42 && i <= 45 ? 15 : 88 + 19 * Math.sin(i / 2);
+    const lat = 45 + meters / 111195;
+    const lon = 6 + 0.003 * Math.sin(meters / 400);
+    const altitude = 800 + 40 * Math.sin(meters / 600);
+    const time = new Date(Date.parse(date + 'T09:00:00Z') + i * 30000);
+    return `<trkpt lat="${lat.toFixed(7)}" lon="${lon.toFixed(7)}"><ele>${altitude.toFixed(1)}</ele><time>${time.toISOString()}</time></trkpt>`;
+  });
+  return `<gpx version="1.1" creator="synthetic" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${points.join('')}</trkseg></trk></gpx>`;
+}

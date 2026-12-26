@@ -79,6 +79,100 @@ function loggingControls(page: Page) {
   };
 }
 
+test('a saved race report only expands easy workout feedback while Race analysis is enabled', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  const date = '2021-10-17',
+    raceId = randomUUID(),
+    id = randomUUID();
+  await ownerCommand(page, baseURL!, {
+    action: 'workout.create',
+    values: { id, title: 'Sunday run', sport: 'running', schedule: { kind: 'independent', date } },
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'workout.complete',
+    id,
+    expectedRevision: 1,
+    values: {
+      performedDate: date,
+      status: 'completed',
+      durationSeconds: 2400,
+      feedback: { feeling: 'easy' },
+    },
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'event.create',
+    values: { id: raceId, date, title: 'River race', kind: 'race' },
+  });
+  const post = async (name: string, data: object) => {
+    const response = await page.request.post('/api/plugins/race-analysis/' + name, {
+      headers: { Origin: baseURL! },
+      data,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  const [match] = await post('match-candidates', { raceIds: [raceId] });
+  await post('save-matches', {
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'raceLink.set',
+        operation: 'link',
+        route: 'none',
+        raceId,
+        activityId: id,
+        expectedRaceRevision: match.expectedRaceRevision,
+        expectedLinkRevision: match.expectedLinkRevision,
+        expectedActivityRevision: 2,
+        matchDigest: match.matchDigest,
+      },
+    ],
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'raceReview.create',
+    values: {
+      eventId: raceId,
+      raceDate: date,
+      planned: null,
+      limiters: ['heat'],
+      limiterNote: 'Private lap',
+    },
+  });
+
+  const { edit, dialog } = loggingControls(page);
+  const question = dialog.getByRole('group', { name: 'What limited you?' });
+  const hint = 'Linked race review · Heat';
+  await page.goto(`/calendar?date=${date}&workout=${id}`);
+  await edit.click();
+  await expect(question).toContainText(hint);
+  await expect(dialog).not.toContainText('Private lap');
+
+  // Change only runtime activation. The saved race, review and manual link remain in the workspace.
+  await page.route('**/api/workspace?*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.plugins = body.plugins.map((plugin: { id: string }) =>
+      plugin.id === 'race-analysis' ? { ...plugin, enabled: false } : plugin,
+    );
+    await route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await edit.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText(hint);
+  await expect(question).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'More feedback' }).click();
+  await expect(question).toBeVisible();
+  await expect(question).not.toContainText('Linked race review');
+  await expect(question.getByRole('button', { name: 'Heat' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
 test('WD-06: sub-minute saves show seconds in the receipt and recorded results', async ({
   page,
   baseURL,
@@ -255,6 +349,7 @@ for (const theme of ['light', 'dark'])
       await page.goto(workout.address);
       const { log, dialog, save, sheet, edit } = loggingControls(page);
       await log.click();
+      await expect(dialog.getByRole('group', { name: 'What limited you?' })).toHaveCount(0);
       await dialog.getByRole('button', { name: 'As expected', exact: true }).click();
       await dialog.getByRole('button', { name: 'Mild', exact: true }).click();
       await dialog.getByLabel('Affected area').selectOption(id);
@@ -267,6 +362,16 @@ for (const theme of ['light', 'dark'])
       });
       await edit.click();
       await dialog.getByRole('button', { name: 'Hard', exact: true }).click();
+      const factors = dialog.getByRole('group', { name: 'What limited you?' });
+      const choice = (name: string) => factors.getByRole('button', { name, exact: true });
+      await choice('Unknown').press('Enter');
+      await choice('None').press('Space');
+      await expect(choice('Unknown')).toHaveAttribute('aria-pressed', 'false');
+      await choice('Legs').press('Enter');
+      await choice('Heat').press('Space');
+      await expect(choice('None')).toHaveAttribute('aria-pressed', 'false');
+      await factors.getByText('Add a private note').click();
+      await factors.getByLabel('Private feedback note').fill('Second interval');
       const current = await workout.read();
       await ownerCommand(page, baseURL!, {
         action: 'workout.complete',
@@ -285,11 +390,15 @@ for (const theme of ['light', 'dark'])
       await expect(compare).toContainText(
         'Your draft · Feeling · hard / Discomfort · mild / ' + bodyPart,
       );
+      await expect(compare).toContainText('Legs, Heat');
+      await expect(compare).toContainText('Second interval');
       await compare.getByLabel('Keep for Feedback').selectOption('draft');
       await compare.getByRole('button', { name: 'Save reviewed changes' }).click();
       await expect(compare).toBeHidden();
       expect((await workout.read()).completion?.feedback).toMatchObject({
         feeling: 'hard',
+        limiters: ['legs', 'heat'],
+        limiterNote: 'Second interval',
         injuryId: id,
       });
     } finally {

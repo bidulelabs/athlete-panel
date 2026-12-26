@@ -271,6 +271,26 @@ pnpm agent connect --log-weights 2026-12-02
 
 The browser starts with the requested day. Open **Adjust workout dates** to include another day. After **Connected.**, the agent reads the approved context with `pnpm agent context --out context.json` and submits the reported changes with `pnpm agent propose --file proposal.json`. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
+#### Repeatable workout benchmarks
+
+Save a [benchmark query](features/workout-benchmarks.md#agent-workspace) in a private file. Start with `{}` for definitions and then select the shared benchmark and source IDs.
+
+```sh
+pnpm agent benchmarks --file /secure/query.json --out /secure/benchmarks.json
+```
+
+Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) for Contracts 2.78.0, Training 2.55.0, Calendar 2.13.0, Activity Records 2.22.0, Race Analysis 1.48.1, Agent Bridge 2.59.0, Garmin 2.13.0, Apple Health 1.6.0, COROS 1.1.0 and iGPSPORT 1.1.0. Back up, rebuild and refresh composition with `pnpm db:migrate` in maintenance. Restart web and worker together, reload browser tabs and refresh the agent bundle and skills. No new SQL or backfill is needed. Reimport older efforts to supply elapsed evidence where available. Existing connections gain no rights. For rollback after benchmark writes, restore the matching pre-upgrade backup and artifact together.
+
+#### Comparable strength history
+
+With training history and performed sets enabled, save a `strengthHistoryQuery` in a private file. For example, use `{"target":{"name":"Dumbbell split squat","measure":"reps","perSide":true,"loadKind":"external","equipment":[{"equipmentId":"dumbbells","quantity":2}]},"limit":3}`. Include any saved movement key and variant. Run:
+
+```sh
+pnpm agent strength-history --file /secure/query.json --out /secure/sets.json
+```
+
+Pass a non-null `next` as `after` with the same filters. See [comparisons and proposals](features/strength-history.md#agent-workspace). Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), including backup, build, `pnpm db:migrate` to refresh composition, and restart of web and worker. Refresh browser tabs and the standalone agent bundle. No new SQL or backfill is required. Existing grants gain no rights. A logging grant alone no longer returns previous weights. Request performed exercises in training history for a comparison. Refresh pending corrections with athlete-reported facts and strength logging permission. Restore the matching backup and artifact to roll back after new set records or proposals are saved.
+
 #### Recorded strength loads upgrade
 
 The v0.7.0 release introduced opt-in weight-only proposals on existing JSON records. For the current approval experience and migration, follow the [workout logging upgrade](#workout-logging-upgrade). Rollback after writing new exercise IDs, loads, grants or proposals requires the pre-upgrade backup with its matching application. [Strength log proposals](features/agent-training.md#strength-log-proposals)
@@ -345,6 +365,30 @@ The profile gains the optional `thresholdSources`, the source (`tested`, `device
 
 Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities synced before that release, use **Refresh date range** with **Activities** for the relevant dates to update the availability flag. This refresh leaves recorded tracks alone. Follow the [race recording upgrade](#race-recording-upgrade) for the current route import and past effort behavior.
 
+#### Activity comparison upgrade
+
+For [activity comparisons](features/activity-comparisons.md), back up and ship Contracts 2.79, Training 2.56, Activity Records 2.23, Race analysis 1.49 and Agent Bridge 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload tabs. No SQL change or backfill is required. Existing grants stay unchanged. Approve a new connection to share comparisons. Older readers cannot validate the new grant and proposal fields. Restore a matching pre-upgrade backup and release for rollback.
+
+Keep the provider and Calendar versions from the [benchmark upgrade](#repeatable-workout-benchmarks). Refresh the skills together with the CLI. Reimport a timer-only recording when elapsed evidence is unavailable. The upgrade never downloads a recording on read.
+
+Use the [activity query example](ai-agents.md#compare-recorded-activities) on an approved private origin. For a recorded benchmark, first obtain the eligible attempt references using the [benchmark query](#repeatable-workout-benchmarks). Supply their ordered `attempts` array in comparison.json instead of specifying interval bounds yourself.
+
+```sh
+pnpm agent activity-comparison-options --file options.json
+pnpm agent activity-comparison --file comparison.json --out /secure/comparison.json
+```
+
+#### Race comparison upgrade
+
+For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.
+
+Read the [query and proposal example](ai-agents.md#compare-race-editions). Use these commands in a checkout or substitute the standalone CLI on the approved origin.
+
+```sh
+pnpm agent race-comparison-options --file options.json
+pnpm agent race-comparison --file comparison.json --out /secure/comparison.json
+```
+
 #### Race recording upgrade
 
 For [season imports](features/agent-training.md#coordinated-race-import), upgrade contracts 2.74, Training 2.52, Race analysis 1.46 and Agent Bridge 2.55 together. Run `pnpm db:migrate` for composition refresh, rebuild and restart web, worker and plugin manager, refresh the standalone CLI, then reload browser tabs. There is no new SQL migration. Before reverting, finish or reject outstanding imports. Restore a consistent pre-upgrade backup and matching artifacts for full rollback. An older client cannot review coordinated receipts or safely undo their combined dependencies.
@@ -383,6 +427,16 @@ Use `pnpm agent race-proposals --file filters.json` for [scoped status and retry
 Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 together. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local checkout procedure](#updating-a-local-checkout). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no new SQL migration, backfill or permission. To roll back this change alone, restore the previous matching build and refresh its composition. Earlier result or grant format changes still require their matching backup.
 
 Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
+
+#### Performance assessment upgrade
+
+Ship Agent Bridge 2.61.0 and Contracts 2.80.0 with the matching training skills and the [activity comparison dependencies](#activity-comparison-upgrade). Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required for existing access. Rollback uses the prior matched release and composition.
+
+For [read-only assessment](features/adaptive-coaching.md#on-demand-performance-assessment), check `pnpm agent --help` and the approved scope, then use [historical review](#historical-review-and-annual-planning-commands). Only with shared coaching history, use `pnpm agent coaching-history` (optional `--out FILE`). It has no date or sport filter. Keep ordinary planning context for requested edits.
+
+#### Reported feedback upgrade
+
+Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 with the standalone agent bundle together using the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh installed versions before restarting the web and worker processes. [Reported limitations](features/reported-feedback.md) use optional JSON fields with no SQL migration or backfill. Previous grants stay unchanged. Approve a new connection to share race feedback. Once new records or proposals exist, rollback requires the matching pre-upgrade backup and build.
 
 #### Race results upgrade
 
@@ -621,15 +675,25 @@ The offline iPhone project exercises the saved calendar in mobile WebKit. Playwr
 
 #### Browser shard benchmarks
 
-PRs, main and releases keep Playwright's four native shards per device. For a comparison, manually run **Verify application** on the same branch and commit with `browser_strategy` set to `current`, `balanced` and, when there is capacity for two more jobs, `balanced-5`. Avoid overlapping benchmark runs. The extra WebKit, omitted-plugin and public demo checks stay separate. Each browser job has its own synthetic service, one worker and the usual failure traces.
+Full PR checks and pushes to main use `current` (four native Playwright shards per device). Release tags always use four native shards, including manual tag runs. The [Verify application workflow](../.github/workflows/verify.yml) selects both the matrix and planner in **Select browser shards**. Only branch dispatches honor the manual `browser_strategy` choice.
+
+| Choice | Desktop and mobile, each | Expected default report |
+| --- | --- | --- |
+| `current` | Four native shards | `current`, 1/4 through 4/4 |
+| `balanced` | Four balanced shards | `balanced`, 1/4 through 4/4 |
+| `balanced-5` | Five balanced shards | `balanced`, 1/5 through 5/5 |
+
+Each job has its own synthetic service, one worker and the usual failure traces. Shard one also runs the public demo on separate storage for each device. The two omitted-plugin jobs and offline iPhone run individually. All these special runs use native 1/1.
 
 Run `pnpm exec tsx scripts/browser-shards.ts check` without a server to compare real collected test IDs for all splits, the offline iPhone project and each special composition. To replay a job, use the [isolated browser setup](#isolated-browser-checks) and replace its final command with `pnpm exec tsx scripts/browser-shards.ts mobile default 2/4 balanced`. Substitute `desktop`, the desired shard (including `2/5` for five jobs) or `current` as needed. Use fresh storage for each run. Set `CI=true` to match the workflow's one visible retry.
 
-The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing, invalid or unusable [timings](../scripts/browser-timings.json) produce a warning and revert to native Playwright for the selected shard count, including five in an explicit five-way experiment. Choose `current` to return to the original four-way split.
+The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing or invalid [history](../scripts/browser-timings.json), including a missing device or empty timing map, disables balancing. A device with no matching files or an empty planned shard also falls back. Expect a warning and `current` in the report. The selected shard count stays fixed, so a five-way run falls back to native five. To restore native four for PRs and main, set `ORDINARY` in **Select browser shards** to `current` and check all eight default shards on the resulting PR.
 
 To refresh, download the seven-day `browser-timings-*` artifacts for several successful, comparable runs. Check each run's commit, strategy and complete shard set. For each device and default file, sum passed attempt durations in milliseconds per run, excluding skipped tests and failed attempts. Store the rounded median of positive samples in `projects.<device>.files`. Set `demoMs` to the median duration of the entire public demo workflow step, including startup, and update `runs` with the source run IDs. Review the diff, rerun the ID check and benchmark before changing defaults.
 
-Use the jobs API for actual totals. Record the slowest browser job, time from workflow creation to the last browser completion, total workflow wall time, queue delay (job creation to start) and runner minutes (sum of job durations). The timing JSON records queue delay when available, setup through first test, Playwright duration and each attempt. Setup and Playwright time overlap. Compare median and p90 across matched runs and count retries per first attempt, including recovered failures. Switch defaults only after measured net gains with unchanged coverage. Target 20% lower median browser wall time and track the next 30 comparable PRs after rollout.
+For a five-pair comparison, dispatch **Verify application** on one pinned branch revision with `current` then `balanced-5`. Alternate the order each pair. Finish each run before starting the next, including any failures. Confirm the SHA, resolved job names, per-device strategy and shard numbers in the timing artifacts. Compare the first-attempt IDs and skips per project and composition. Count retries and first failures per non-skipped first attempt, including recovered failures. Investigate missing reports and fallback separately.
+
+From the jobs API, record the longest browser duration, longest browser queue (creation to start), time from workflow creation to the last browser finish, last job and total workflow wall time. Sum active job seconds for runner consumption, excluding queues. Setup and Playwright timing overlap. Compare paired changes, medians and nearest-rank p90 (maximum for five runs). After rollout track the same metrics for the next 30 comparable full PR runs. Investigate queue growth, retries or coverage drift. Revisit the split if median browser gains fall below 20%, workflow gains below 10% or median runner minutes grow by more than 5%.
 
 #### Investigating a browser failure
 
@@ -1160,7 +1224,7 @@ Add user-visible changes to **Unreleased** in the [changelog](changelog.md) as t
 
 If operators need to do anything specific to this version, add a `### Upgrade steps` subsection in that entry. Say who needs to act, what they should do and when. Link to the release and its tagged documentation; use absolute URLs so the links also work on the release page. The publisher copies the entry from the verified commit above the standard managed upgrade and fresh install instructions. A missing, empty or duplicate entry blocks publication before any image is pushed. Retrying an interrupted draft regenerates its notes; retrying an already published release leaves its notes untouched.
 
-The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile browser suites each run in four shards with separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
+The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile [browser shards](#browser-shard-benchmarks) have separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
 
 After an authorized version tag such as `v0.1.0` is pushed, or manual dispatch selects that existing tag, all gates run before publication. The tag must match the package version and verified commit. Only the publication job receives package/release write access. It serializes the same release, loads the tested artifact without rebuilding, publishes version and `sha-FULL_COMMIT` tags to `ghcr.io/bidulelabs/athlete-panel`, pulls the resolved digest and verifies image/metadata identity. GitHub Release assets include `athlete-panel-deploy.tgz`, its SHA-256 checksum, `release-record.json` and sanitized `verification.json` with rehearsal timings. A retry preserves existing matching assets and refuses different contents; use a new version for changed contents. An interrupted draft can be completed. Published incomplete/conflicting releases require explicit investigation, not overwrite.
 

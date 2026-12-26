@@ -30,6 +30,8 @@
 | [Workspace navigation](features/sidebar-facts.md) | Destinations, phone bar, plugin facts, shortcuts and the account menu |
 | [Running application version](features/application-version.md) | Where to find the running web version and how to identify a release or custom build |
 | [Garmin sport planning](features/garmin-sport-planning.md) | Sport hierarchy, rest, elevation, strength, notes and recorded metrics |
+| [Repeatable workout benchmarks](features/workout-benchmarks.md) | Compare measured power, a confirmed climb or a performed set and schedule the next test from details. |
+| [Comparable strength history](features/strength-history.md) | Review recorded sets, enter per-item loads and check a proposed dose against its evidence |
 | [Training workspace](features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
 | [Workout files](features/workout-files.md) | Private library, exercise attachments, workout logs and offline PDF and image review |
 | [Offline calendar](features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
@@ -37,6 +39,7 @@
 | [Race overview](features/race-overview.md) | Check preparation, race-day actions, saved outcomes and proposals for one race |
 | [Race results](features/race-results.md) | Record official times, DNF distance, placings and lessons, and approve scoped result drafts |
 | [Race history](features/race-history.md) | Search results, confirm comparable editions and share a scoped read with an assistant |
+| [Race comparisons](features/race-comparisons.md) | Compare official finishes, watch times and matched sections across editions |
 | [Recorded race splits](features/race-splits.md) | Compare measured kilometres, halves, terrain and linked coaching evidence |
 | [Recorded race measurements](features/race-recording-data.md) | Explore a recorded race, compare sections and review an assistant’s interval evidence |
 | [Race recordings](features/race-matching.md) | Match past races to recordings, compare suggestions and keep the recorded GPX separate from the course |
@@ -44,6 +47,7 @@
 | [Garmin import and health](features/garmin-import.md)      | Authentication, normalized records, history traversal, coverage and limits                           |
 | [Apple Health workout import](features/apple-health-import.md) | iPhone pairing, workout sync, source selection and GPX download |
 | [iGPSPORT ride import](features/igpsport-import.md) | Account sync and USB FIT import for an iGPSPORT bike computer, the stored credential and its limits |
+| [Compare recorded activities](features/activity-comparisons.md) | Check time gained, stops and sensor coverage over a common interval |
 | [Activity summary and details](features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
 | [Charts](features/charts.md) | Volume and climbing against the plan, training load and recovery over one period, with exact values |
@@ -51,6 +55,7 @@
 | [Race course analysis](features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |
 | [Cycling race pacing](features/cycling-race-pacing.md) | Power targets per course section for a cycling race, from your own recorded power |
 | [Activity track charts](features/activity-track-charts.md) | Draft: the recording behind one activity — speed, heart rate, cadence, power and laps per sample, stored at import |
+| [Reported limitations](features/reported-feedback.md) | Optional workout and race answers, linked references, coverage and owner-approved corrections |
 | [Adaptive coaching](features/adaptive-coaching.md) | Connection profiles, injury progress and workout feedback |
 | [Reviewed agent training](features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
 | [Printable training week](features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |

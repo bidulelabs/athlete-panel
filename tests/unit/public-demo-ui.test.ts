@@ -81,6 +81,7 @@ function makeState(): WorkspaceEnvelope['state'] {
     racePlans: [],
     rehearsals: [],
     raceScenarios: [],
+    benchmarks: [],
     raceLinks: [],
     raceReviews: [],
     injuries: [],
@@ -173,6 +174,7 @@ const workspaceMock = {
   weekStartsOn: 1 as 0 | 1,
   path: '/settings',
   request: noopRequest,
+  requestWithTimeout: () => noopRequest,
   refresh: noopRefresh,
   navigate: vi.fn(),
 };
@@ -465,6 +467,7 @@ describe('Public demo UI restrictions for agent-bridge', () => {
     expect(pageHtml).not.toContain('Select all');
     const dialogHtml = renderInUi(
       createElement(ProposalDialog, {
+        onDecision: vi.fn(),
         proposal: { ...makeProposalDetails(), demoSample: true },
         onClose: vi.fn(),
         onApplied: vi.fn(),
@@ -491,6 +494,7 @@ describe('Public demo UI restrictions for agent-bridge', () => {
       workspaceMock.publicDemo = demo;
       const dialogHtml = renderInUi(
         createElement(ProposalDialog, {
+          onDecision: vi.fn(),
           proposal: makeProposalDetails(),
           onClose: vi.fn(),
           onApplied: vi.fn(),

@@ -2,6 +2,13 @@ import type { Transaction } from '../../../packages/host/src/db';
 import { activeImportedActivitiesByField, importedActivitiesById } from '../imported-activities';
 
 export * from '../history';
+export { compareActivityAttempts, ownerActivityComparison } from '../activity-attempts';
+export {
+  readActivityComparison,
+  activityComparisonOptions,
+  activityComparisonRevision,
+  assertAttemptAccess,
+} from '../activity-comparison';
 export { visibleRaceActivities, activitiesOnRaceDates } from '../imported-activities';
 export {
   savePowerStream,
@@ -49,6 +56,9 @@ export {
   cachedGarminRecording,
   uncachedGarminTrackDigests,
   recordingMetadata,
+  recordingMetadataById,
   recordedMeasurements,
   garminRecordingKey,
 } from '../race-recordings';
+export { alignedSections, routeIndex } from '../comparison-overlap';
+export { benchmarkEfforts } from '../benchmark-efforts';

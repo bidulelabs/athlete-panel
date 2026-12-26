@@ -16,9 +16,12 @@ import {
   readRecordingCoverage,
   readRaceIntervals,
   readRaceSplits,
+  readRaceComparison,
+  comparisonOptions,
   verifySplitEvidence,
   simulateRaceLinks,
   simulateRaceResult,
+  simulateRaceFeedback,
   simulateRaceImport,
   inspectPastRaces,
   simulatePastRace,
@@ -107,6 +110,14 @@ export const applyRaceEffortsOrRefuse = async (
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');
 
+export function queryRaceComparison(...args: Parameters<typeof readRaceComparison>) {
+  assertRaceAnalysisEnabled();
+  return readRaceComparison(...args);
+}
+export function queryComparisonOptions(...args: Parameters<typeof comparisonOptions>) {
+  assertRaceAnalysisEnabled();
+  return comparisonOptions(...args);
+}
 export function queryRaceSplits(...args: Parameters<typeof readRaceSplits>) {
   assertRaceAnalysisEnabled();
   return readRaceSplits(...args);
@@ -152,9 +163,18 @@ export async function assertRaceUndoAvailable(tx: Transaction, id: string) {
   );
   await assertNoCourseDependents(tx, id);
 }
-export function checkRaceResult(...args: Parameters<typeof simulateRaceResult>) {
+export function checkRaceResult(
+  tx: Transaction,
+  grantId: string,
+  access: GrantScope,
+  command: Parameters<typeof simulateRaceResult>[3] | Parameters<typeof simulateRaceFeedback>[3],
+  expected: string,
+  prior?: Parameters<typeof simulateRaceResult>[5],
+) {
   assertRaceAnalysisEnabled();
-  return simulateRaceResult(...args);
+  return command.action === 'raceFeedback.patch'
+    ? simulateRaceFeedback(tx, grantId, access, command, expected, prior)
+    : simulateRaceResult(tx, grantId, access, command, expected, prior);
 }
 export function checkRaceLinks(...args: Parameters<typeof simulateRaceLinks>) {
   assertRaceAnalysisEnabled();

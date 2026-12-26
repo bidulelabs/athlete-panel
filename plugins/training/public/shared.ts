@@ -1,4 +1,5 @@
 export * from '../dates';
+export * from '../reported-feedback';
 export * from '../race-local-time';
 export * from '../race-result';
 export { kilogramsPerPound } from '../strength-loads';
@@ -22,3 +23,7 @@ export {
 export * from '../power-zones';
 
 export * from '../result-evidence';
+export { strengthTarget, matchesStrengthTarget, performedSets } from '../strength-comparison';
+export { sessionLabel } from '../strength-display';
+export { comparisonChange, comparisonImproved } from '../comparison-change';
+export { protocolLabel, tracksWorkout } from '../benchmark-results';

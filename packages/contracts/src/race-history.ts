@@ -1,3 +1,5 @@
+import { raceFeedbackSchema, limitationCountsSchema } from './reported-feedback';
+import { comparisonCitationSchema } from './comparison-query';
 import { raceProposalHintSchema } from './race-proposals';
 import { resultSummarySchema } from './race-results';
 import { z } from 'zod';
@@ -37,6 +39,10 @@ export const raceHistoryGrantSchema = z
         intervals: z.literal(true).optional(),
         splits: z.literal(true).optional(),
       })
+      .strict()
+      .optional(),
+    raceFeedback: z
+      .object({ read: z.literal(true), propose: z.literal(true).optional() })
       .strict()
       .optional(),
     raceLessons: z
@@ -91,6 +97,7 @@ export const raceHistoryGrantSchema = z
 export const raceResultContextSchema = z
   .object({
     kind: z.literal('raceResult'),
+    comparisonEvidence: comparisonCitationSchema.optional(),
     scope: raceHistoryGrantSchema,
     digest: z.string().length(64),
   })
@@ -146,6 +153,7 @@ const row = race.extend({
   hasRoute: z.boolean().nullable(),
   activityId: z.uuid().nullable(),
   provider: z.string().nullable(),
+  feedback: raceFeedbackSchema.optional(),
   result: resultSummarySchema.optional(),
   timeSeconds: measurement,
   timeSource: source.nullable(),
@@ -187,6 +195,7 @@ const recordingTotals = z
   .strict();
 const raceTotals = z
   .object({
+    limitations: limitationCountsSchema.optional(),
     events: z.number(),
     starts: z.number(),
     finished: z.number(),
@@ -223,6 +232,7 @@ export const raceHistoryResultSchema = z
     proposals: z
       .object({
         linkRaceIds: z.array(z.uuid()).max(50),
+        feedback: z.literal(true).optional(),
         results: z.boolean(),
         lessons: z.boolean().optional(),
       })
@@ -231,6 +241,7 @@ export const raceHistoryResultSchema = z
     access: z
       .object({
         raceHistory: z.literal(true),
+        feedback: z.literal(true).optional(),
         raceResults: z.boolean(),
         structured: z.boolean().optional(),
         published: z.boolean().optional(),

@@ -31,6 +31,14 @@ Use made-up data only. Your agent can read records other visitors have edited. O
 
 Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. All agents you approve in one session share 8 MiB for planning snapshots and proposals. History reads count toward demo request limits. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
 
+## Assess progress on request
+
+Ask “What improved in the past eight weeks? What should I keep and which two things should I work on for Ridge Trail?” Or ask “How have my split squats changed?” **Analyse** with relevant history is enough. For lifts share training and performed sets. For [benchmarks](#repeat-a-benchmark) share results and the supporting recordings or sets. Race comparisons, feedback, private notes and sensors each depend on what you chose to share.
+
+The assistant can link to the sessions or sections behind up to three priorities and suggest how to check each one. A faster second half with more downhill can coexist with a slower climb. For [recorded intervals](#compare-recorded-activities), check how much of a time gain came from shorter stops. Ask for the two climbs to see how they were matched. Missing readings stay unknown.
+
+The [assessment](features/adaptive-coaching.md#on-demand-performance-assessment) stays in your conversation. To change something, ask separately, for example “Draft two sets of nine for the next split squat session and leave everything else alone.” The assistant needs permission for that change. Check the evidence and exact edits in **Agent workspace** before applying or rejecting them.
+
 ## Propose training changes
 
 On the approval page, choose **Analyse** for history, **Plan** for training proposals or **Full coaching** for follow-up, and select **Connect assistant**. General connections share all available history through the approval day. Plan and Full coaching can read plans and propose changes from that day onward, with no end date. **Access duration** controls how long the agent can connect. It defaults to one week on a private instance. Earlier connections keep their approved dates. Reconnect to use the new permissions.
@@ -68,6 +76,10 @@ For trail and mountain races, give the coach the heart rate at your aerobic and 
 > My legs fail on descents after two hours of running. I have a 50 km trail on 28 February. What should my next two weeks look like?
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
+
+### Repeat a benchmark
+
+Ask an assistant to compare eligible results or propose a monthly climb. Choose which [benchmark operations](features/workout-benchmarks.md#agent-workspace) to share. Check the source, protocol and recorded conditions before accepting an attempt. Review definition changes, attempt changes and dates separately. A measured power result leaves FTP unchanged.
 
 ### Training equipment
 
@@ -200,6 +212,56 @@ Use `pnpm agent race-recording <race-id>` with an ID from shared history to chec
 
 Read the revision, units, timing and gap counts. If `sensorsShared` is false, sensor availability is unknown. A gap cannot confirm a stop. The read gives no raw samples, route coordinates or interval statistics and triggers no download. For a missing recording use the [separate matching workflow](#match-past-races). The owner can enrich a saved Garmin recording or supply a FIT or GPX.
 
+## Compare recorded activities
+
+For “Compare my last three hill repeats at similar effort”, check shared activities, comparison selection, dates and sensor scope. Follow the [comparison commands](development.md#activity-comparison-upgrade) with `{"sport":"cycling"}` in options.json. Page through available choices as needed. Resolve exact recording IDs and revisions. Use the athlete’s offsets for the climb and a named baseline. This example shows two rides starting on the climb. Replace the placeholders with returned values.
+
+```json
+{
+  "version": 1,
+  "sport": "cycling",
+  "sources": [
+    { "id": "<first>", "revision": "<first revision>", "from": 0 },
+    { "id": "<second>", "revision": "<second revision>", "from": 0 }
+  ],
+  "baselineId": "<first>",
+  "method": "confirmed section",
+  "length": 2000,
+  "metric": "elapsed",
+  "direction": "lower",
+  "sensors": ["power", "heartRate"]
+}
+```
+
+Add the third source in order. A relative `window` of `{"from":250,"to":1750}` inspects the middle 1.5 km. Use seconds for equal time. Quote the [measured rows](features/activity-comparisons.md) with units and coverage, give the returned owner link and explain excluded efforts. Distinguish effort evidence from pace. If an effort sensor is missing or withheld, say what remains uncertain.
+
+For recorded benchmarks, read the [benchmark results](features/workout-benchmarks.md#agent-workspace) first. Use the same activity-comparison command with one `attempts` array containing two to six complete eligible `ref` objects. Put the baseline first. Choose one current protocol, distinct activities and exact measured bounds. The result requires both comparison grants and every requested sensor, including power for a power test. A protocol result covers the verified effort only. Preserve the returned `evidence.protocol` when citing it.
+
+Only when requested, copy the complete returned `evidence` to top-level `activityEvidence` on a separately authorized proposal for one future workout of the same sport. Update only steps, duration, distance or planned elevation gain on an existing workout. Show the exact change for owner review. Refresh on conflict. Never claim protocol membership from distance alone.
+
+For a requested benchmark draft, send the same `activityEvidence` with a single matching `benchmark.define`, `benchmark.revise` or `benchmark.schedule`. Use the destination benchmark read’s `contextDigest` and the current `expectedRevision` when editing or scheduling. Require define permission for a protocol change, or schedule and planning permissions for repeat dates. Keep attach and detach proposals separate. Preflight with `propose --check` and show the exact change and source link for review.
+
+## Compare race editions
+
+For a proposal, copy the returned evidence query exactly. Preserve the resolved detail level and any hidden-field flags, even where they differ from the original request.
+
+Ask “Where did time change between these two editions, on shared climbs and at stops?” Use [the comparison commands](development.md#race-comparison-upgrade) on a private connection. Find the first ID in race history. For suggestions send `{"raceId":"<shared ID>"}` with optional `search` and `page`. For the actual comparison replace both example IDs below with approved events. Choose the baseline explicitly.
+
+```json
+{
+  "raceIds": ["45500000-0000-4000-8000-000000002025", "45500000-0000-4000-8000-000000002026"],
+  "baselineId": "45500000-0000-4000-8000-000000002025",
+  "metric": "official",
+  "detail": "splits"
+}
+```
+
+Choose two to six races. Use `results` for manual facts, `summary` for watch totals, `intervals` for full recording measurements or `splits` for terrain. Omitting detail uses the highest approved level. Request `includeSensors` only with sensor read and the matching detail permission. See the [permission rules](features/agent-training.md#race-comparison-read) and [available metrics](../packages/contracts/src/comparison-query.ts). The owner can change scope, dates or individual races before approval.
+
+Read `result.pairs` for signed differences and `races[].effort` for IDs, actual bounds, source, coverage and owner links. Resolve relative paths only on the approved origin. Cite revisions, version and exclusions. At 50:00 versus 47:30 the athlete used 5% less official time. A faster downhill second half and a late climb one minute per kilometre slower can coexist. Unknown time is never counted as a stop. A similar title cannot confirm a course.
+
+Only if asked, copy the returned `evidence` to top-level `comparisonEvidence` and add `targetRaceId` to that object. With result and lesson proposal permission, use the selected target’s fresh result context digest and one `raceResult.patch` with `source: "owner"`, `values: {}` and a specific repeat or change lesson. Alternatively use fresh planning context for one separately authorized future pacing change as described under recorded splits. Keep comparison evidence separate from `splitEvidence`. Show the exact proposal, then wait for owner review. If any source changes, refresh the comparison and destination before resubmitting.
+
 ## Compare recorded splits
 
 Ask “Was my second half faster?” or “How did my last comparable climb go?” The [recorded splits](features/race-splits.md) read needs access to activities, race history, recording analysis and `raceAnalysis.splits`. Check the selected race and expiry in **Connected agents**.
@@ -263,6 +325,12 @@ Ask “Which races from my shared seasons are missing? Show the evidence and dra
 Run `pnpm agent past-races --file rows.json` or `node athlete-panel.mjs --url ORIGIN past-races --file rows.json` with up to 25 entries. For example, `{"rows":[{"draftRef":"8aa4727b-8214-43b4-9c46-06d3e2aa26b5","date":"2024-06-08","title":"River Trail","raceType":"trail","distanceMeters":21100}]}`. Preserve the UUID, use local dates and leave unknown fields out. Check windows and matching reasons. A null window means no access.
 
 Use the exact new row as the values of one `pastRace.create` with its contextDigest, a summary and a UUID idempotencyKey. Check using `pnpm agent propose --check --file proposal.json`, then submit with the same file without `--check`. Open the returned ownerPath to review. Only the owner confirms the change. Correct or skip uncertain entries in [Race history](features/race-history.md#add-past-race). Refresh stale evidence and read again after Apply to find the new race ID. Recording links, GPS and official results require separate approvals.
+
+## Share workout and race feedback
+
+For “I struggled on the second interval because of the heat”, identify the session and share workout history with follow-up. Proposing a workout answer also needs workout logging, feedback proposals and planning follow-up for that performed day. For a race, choose **Customize permissions → Shared data → Race history** and review the separate read and proposal controls. Private explanations require notes access for that read or change.
+
+Use [reported limitations](features/reported-feedback.md#contracts-and-constraints) to check missing answers and exact source revisions. In Agent workspace, compare the date and previous answer with the draft. Confirm the reported answers and choose **Apply feedback** or reject the draft. An accepted race feedback change keeps the official result intact.
 
 ## Draft a race result
 

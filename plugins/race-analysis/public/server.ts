@@ -98,7 +98,7 @@ export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
 
 export { matchingIdentity } from '../past-race-matches';
 export { inspectPastRaces, simulatePastRace, assertNoCourseDependents } from '../past-races';
-export { simulateRaceResult } from '../agent-results';
+export { simulateRaceResult, simulateRaceFeedback } from '../agent-results';
 export {
   readRecordingCoverage,
   readRaceIntervals,
@@ -109,3 +109,4 @@ export { calculateSplits } from '../recorded-splits';
 export { readRaceHistory } from '../race-history';
 export { agentMatches, simulateRaceLinks, storeRecordedRoutes } from '../race-links';
 export { simulateRaceImport } from '../race-import';
+export { readRaceComparison, comparisonOptions } from '../race-comparison';

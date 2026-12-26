@@ -3,6 +3,7 @@
 import { activityProviderLabel, type Activity, type ActivityTrack } from '@athlete-panel/contracts';
 import { ActivityDetailSlot, useWorkspace, distance, duration, elevation } from '@athlete-panel/ui';
 import { zoneNumber } from '../training/public/shared';
+import { CompareAction } from './comparison-view';
 import { ActivityTrackSection } from './activity-track-view';
 import { useActivityTrack } from './use-activity-track';
 import { useEffect, useState, useId, type ReactNode } from 'react';
@@ -269,6 +270,7 @@ export function ActivityMetrics({
       {activity.provider === 'trainer' && activity.averageHeartRateBpm != null && (
         <TrainerZones activity={activity} />
       )}
+      <CompareAction key={activity.id} id={activity.id} />
       <ActivityTrackSection track={track} units={units} />
       <ActivityDetailSlot activity={activity} />
       {activity.provider === 'garmin' && zones?.some((seconds) => seconds !== null) && (

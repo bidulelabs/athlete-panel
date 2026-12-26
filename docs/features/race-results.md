@@ -18,6 +18,8 @@ A suggested lesson may include [interval evidence](race-recording-data.md#interv
 
 When only lessons change, the proposal shows the review it will create or update and asks the owner to approve the suggested lessons. The official result stays unchanged. A first review still captures the current plan if present. A proposal that also changes or clears any official field shows the full result confirmation.
 
+The same dialog records [optional limitations](reported-feedback.md) with or without a recording. Feedback drafts and official results use independent grants and confirmation.
+
 ## Published results
 
 [Issue #498](https://github.com/bidulelabs/athlete-panel/issues/498) adds an optional **Select a published result source** section in Review. Confirm an organizer or directory, provider, public HTTP(S) URL, event, date, exact course variant and your own bib or runner ID. Include the edition ID if supplied. The form keeps the exact imported edition ID and variant, including spaces and punctuation up to 120 characters. Your bib or runner ID remains limited to 80 letters, numbers, underscores, dots or hyphens. Remove a stale selection before changing the event identity. Selecting the page never starts a review, freezes the plan or authorizes a network request. Leave the selection empty for personal entries.

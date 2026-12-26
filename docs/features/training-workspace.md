@@ -220,6 +220,8 @@ Requirement source: backlog item 10 of the December 2026 candidate list, answere
 
 One save sends a `workout.duplicate` command for each workout of the week, placed by its scheduled date: a workout scheduled in a plan stays in that plan on the day that falls on the same weekday of the target week, and an independent workout keeps its weekday as an independent date. A copy keeps the prescription and its title but never the completion, logged results or imported activity links (the existing duplicate rule). Notes and events are not copied. Workouts already in the target week stay and the copies are added after them. A copy that would land before its plan starts is not saved and is listed in the dialog with the reason; the others are saved. The whole week is one audited change: **Recent changes** shows it once and one **Undo** removes every copy. After saving, **Show that week** moves the calendar to the target week.
 
+Optionally [mark a workout or exercise as a benchmark](workout-benchmarks.md). Compare eligible evidence and schedule a repeat in workout details. The ordinary save path remains available.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
@@ -311,9 +313,13 @@ The workout inspector names the plan of a plan session ("Part of <plan title>"),
 
 ## Athlete reports
 
+[Reported limitations](reported-feedback.md) extends the same completion editor with skippable factors and a private explanation.
+
 [Adaptive coaching](adaptive-coaching.md) specifies injury progress, optional feedback on manual and linked workouts, and the relationship between deletion and undo.
 
 ## Equipment prescriptions
+
+[Comparable strength history](strength-history.md) adds previous performed sets and a per-set editor in workout details and completion. The existing shared load and rep fields remain available for ordinary rep logs.
 
 New strength and fitness equipment workouts and workouts with structured exercises initially select the active default from [training equipment](adaptive-coaching.md#training-equipment). Store the selection on the workout. Unspecified and bodyweight only remain distinct. Changing the default leaves existing sessions alone. Archiving preserves names and references. Duplicating copies the prescription and location without a completion. Converting to rest clears the inherited location even when it is hidden from the assistant. An explicit location on a rest day remains invalid.
 

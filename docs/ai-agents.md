@@ -200,6 +200,31 @@ Use `pnpm agent race-recording <race-id>` with an ID from shared history to chec
 
 Read the revision, units, timing and gap counts. If `sensorsShared` is false, sensor availability is unknown. A gap cannot confirm a stop. The read gives no raw samples, route coordinates or interval statistics and triggers no download. For a missing recording use the [separate matching workflow](#match-past-races). The owner can enrich a saved Garmin recording or supply a FIT or GPX.
 
+## Compare recorded activities
+
+For “Compare my last three hill repeats at similar effort”, check shared activities, comparison selection, dates and sensor scope. Follow the [comparison commands](development.md#activity-comparison-upgrade) with `{"sport":"cycling"}` in options.json. Page through available choices as needed. Resolve exact recording IDs and revisions. Use the athlete’s offsets for the climb and a named baseline. This example shows two rides starting on the climb. Replace the placeholders with returned values.
+
+```json
+{
+  "version": 1,
+  "sport": "cycling",
+  "sources": [
+    { "id": "<first>", "revision": "<first revision>", "from": 0 },
+    { "id": "<second>", "revision": "<second revision>", "from": 0 }
+  ],
+  "baselineId": "<first>",
+  "method": "confirmed section",
+  "length": 2000,
+  "metric": "elapsed",
+  "direction": "lower",
+  "sensors": ["power", "heartRate"]
+}
+```
+
+Add the third source in order. A relative `window` of `{"from":250,"to":1750}` inspects the middle 1.5 km. Use seconds for equal time. Quote the [measured rows](features/activity-comparisons.md) with units and coverage, give the returned owner link and explain excluded efforts. Distinguish effort evidence from pace. If an effort sensor is missing or withheld, say what remains uncertain.
+
+Only when requested, copy the complete returned `evidence` to top-level `activityEvidence` on a separately authorized proposal for one future workout of the same sport. Update only steps, duration, distance or planned elevation gain on an existing workout. Show the exact change for owner review. Refresh on conflict. Never claim protocol membership from distance alone.
+
 ## Compare race editions
 
 For a proposal, copy the returned evidence query exactly. Preserve the resolved detail level and any hidden-field flags, even where they differ from the original request.

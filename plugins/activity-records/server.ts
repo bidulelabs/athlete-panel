@@ -1,5 +1,6 @@
 import { operationContracts } from '@athlete-panel/contracts';
-import { readTransaction } from '../../packages/host/src/db';
+import { readActivityComparison, activityComparisonOptions } from './activity-comparison';
+import { readSnapshot, readTransaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { readActivityRoute } from './imported-activities';
@@ -19,6 +20,14 @@ export default {
     'resolve-ride': resolveRide,
     'ride-cardio': rideCardio,
     'activity-track': activityTrack,
+    'activity-comparison-options': (body, ctx) => {
+      assert(ctx.actor === 'owner', 'forbidden', 'Owner only.', 403);
+      return readSnapshot((tx) => activityComparisonOptions(tx, body, null));
+    },
+    'activity-comparison': (body, ctx) => {
+      assert(ctx.actor === 'owner', 'forbidden', 'Owner only.', 403);
+      return readSnapshot((tx) => readActivityComparison(tx, body, null));
+    },
     'set-sport': async (body, context) => {
       assert(
         context.actor === 'owner',

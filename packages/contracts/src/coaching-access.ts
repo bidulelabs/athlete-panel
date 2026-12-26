@@ -1,3 +1,4 @@
+import { comparisonSensorSchema, type ActivityComparisonGrant } from './activity-comparison';
 import {
   yearBeforeInclusive,
   historicalScope,
@@ -33,6 +34,10 @@ export function recommendedPermissions(
   const full = profile === 'Full coaching';
   const shareRaces = full && !publicDemo && raceAnalysis;
   return {
+    activityComparisons: full && !publicDemo,
+    comparePower: full && !publicDemo,
+    compareHeartRate: full && !publicDemo,
+    compareCadence: full && !publicDemo,
     raceProposalStatus: shareRaces,
     allPastRaces: shareRaces,
     raceLinks: shareRaces,
@@ -76,6 +81,7 @@ export type AccessOptions = {
   categories: HistoryScope['categories'];
   weekStartsOn: 0 | 1;
   pastRaceIds?: string[];
+  recordings?: ActivityComparisonGrant['recordings'];
   // Omitted uses the preset. An explicit null opts out, including on Full coaching.
   raceHistory?: HistoryScope['raceHistory'] | null;
   planning: Pick<PlanningScope, 'from' | 'to'>;
@@ -123,6 +129,7 @@ export function assistantAccess({
   categories,
   weekStartsOn,
   pastRaceIds = [],
+  recordings = 'all',
   today,
   raceHistory = history && r.fullRaceHistory
     ? {
@@ -162,6 +169,22 @@ export function assistantAccess({
           : {}),
       },
     };
+  const sensors = comparisonSensorSchema.options.filter(
+    (k) => ({ power: r.comparePower, heartRate: r.compareHeartRate, cadence: r.compareCadence })[k],
+  );
+  const activityComparisons: ActivityComparisonGrant | undefined =
+    categories.includes('activities') && r.activityComparisons
+      ? {
+          recordings:
+            recordings === 'all'
+              ? 'all'
+              : recordings.map((v) => ({
+                  ...v,
+                  sensors: v.sensors.filter((k) => sensors.includes(k)),
+                })),
+          sensors,
+        }
+      : undefined;
   const library = r.fileLibrary && !sharedFiles?.length;
   const start = history && injuryStart(history);
   const raceMatching: HistoryScope['raceMatching'] =
@@ -206,6 +229,7 @@ export function assistantAccess({
       ? {
           ...history,
           ...(raceHistory ? { raceHistory } : {}),
+          ...(activityComparisons ? { activityComparisons } : {}),
           ...(raceMatching ? { raceMatching } : {}),
           weekStartsOn,
           categories,
@@ -275,12 +299,17 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   if (p?.logOnly) return 'Workout logging';
   if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
   if (!p)
-    return h.raceHistory || h.raceMatching || h.includeFollowUp || h.includeNotes
+    return h.activityComparisons ||
+      h.raceHistory ||
+      h.raceMatching ||
+      h.includeFollowUp ||
+      h.includeNotes
       ? 'Customized'
       : 'Analyse';
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';
   if (
+    !h.activityComparisons &&
     !h.raceHistory &&
     !h.raceMatching &&
     !h.includeNotes &&
@@ -325,7 +354,10 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.raceSensors?.intervals &&
         raceHistory.raceAnalysis.splits &&
         raceHistory.raceSensors.splits;
-  return fullRaceAccess &&
+  return (publicDemo
+    ? !h.activityComparisons
+    : h.activityComparisons?.recordings === 'all' && h.activityComparisons.sensors.length === 3) &&
+    fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&
     (publicDemo ? !p.workoutFiles : p.workoutFiles?.library && p.workoutFiles.manage) &&

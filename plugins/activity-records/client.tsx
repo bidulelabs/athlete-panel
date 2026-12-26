@@ -49,6 +49,7 @@ import {
   DownloadActivityRoute,
   AddPastRace,
 } from './public/client';
+import { LinkedComparison } from './comparison-view';
 import { RideLinkNotice } from './ride-link-notice';
 import { RideSourcesAction } from './ride-sources-dialog';
 import { TrainerSync } from './trainer-sync';
@@ -110,6 +111,7 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
   const subgroup = sportSubgroups(sport).some((type) => type.typeKey === chosenSubgroup)
     ? chosenSubgroup
     : '';
+  const [comparison, setComparison] = useAddressValue('compareActivities', '');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = history.activities?.find((activity) => activity.id === selectedId);
   const activitiesInPeriod = useMemo(
@@ -407,6 +409,9 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
             </EmptyState>
           )}
         </>
+      )}
+      {comparison && (
+        <LinkedComparison key={comparison} value={comparison} onClose={() => setComparison('')} />
       )}
       {selected && (
         <ActivityDetail

@@ -1,0 +1,33 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/535",
+  "before": {
+    "path": "/activities?q=North%20ridge%20ride",
+    "click": [
+      "button[aria-label=\"View North ridge ride\"]"
+    ],
+    "ready": ".activity-track .track-controls"
+  },
+  "after": {
+    "path": "/activities?q=North%20ridge%20ride",
+    "click": [
+      "button[aria-label=\"View North ridge ride\"]"
+    ],
+    "ready": "body:has(.activity-track) button:text-is(\"Compare\")"
+  },
+  "interaction": {
+    "path": "/activities?q=North%20ridge%20ride",
+    "click": [
+      "button[aria-label=\"View North ridge ride\"]",
+      "button:text-is(\"Compare\")"
+    ],
+    "ready": ".ac-headline"
+  },
+  "empty": {
+    "path": "/activities?q=Oceanview",
+    "ready": "text=No matching activities"
+  }
+}

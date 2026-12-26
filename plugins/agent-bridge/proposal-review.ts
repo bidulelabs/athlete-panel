@@ -1,3 +1,4 @@
+import { checkActivitySource } from './activity-comparison';
 import { checkComparison } from './comparison-evidence';
 import { checkPacingSource, checkPacingTarget } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
@@ -458,6 +459,22 @@ export async function evaluateProposal(
         tx,
         grantScopeSchema.parse(proposal.scope),
         context.splitEvidence,
+        before,
+        commands,
+      );
+    }
+    if ('activityEvidence' in context && context.activityEvidence) {
+      assert(
+        !proposal.grantExpired,
+        'invalid_grant',
+        'Comparison access expired. Request a new review.',
+        403,
+      );
+      await checkActivitySource(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        context.activityEvidence,
         before,
         commands,
       );

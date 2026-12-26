@@ -33,6 +33,7 @@ export { relinkRide, reconcileImportedCompletion } from '../imported-completion'
 export {
   findRaceEvent,
   racePreparationInPeriod,
+  activityRaceReferences,
   raceIdsInPeriod,
   raceHistoryFacts,
   raceImportIdentities,

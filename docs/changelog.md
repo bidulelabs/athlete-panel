@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- [Compare two recorded activities](features/activity-comparisons.md) over the same distance, time or climb. See how stops affected the difference and inspect a shorter interval. New private Full coaching approvals include recording comparisons and sensor averages. Existing grants stay unchanged. [Refresh composition and update the app and CLI together](development.md#activity-comparison-upgrade).
+
 - Record [what limited a workout or race](features/reported-feedback.md) with several optional answers, even without a watch. Review a proposed correction before it changes your log. New private Full coaching approvals include race feedback for shared races. Existing connections keep their permissions. Follow the [upgrade steps](development.md#reported-feedback-upgrade) to refresh the application and agent bundle together.
 - Check [comparable strength sets](features/strength-history.md) before choosing a weight. Log reps per side, holds and per-item loads. Shared history can support reviewed dose changes. Reading prior weights now requires performed exercises in training history. Corrections need reported facts and strength logging permission. [Upgrade the app and agent together](development.md#comparable-strength-history).
 - [Compare race editions](features/race-comparisons.md) from History or Analysis. Swap the baseline, separate official, owner and watch times, inspect matched climbs and review a suggested lesson against the original evidence. [Refresh the composition](development.md#race-comparison-upgrade), rebuild and restart the services, then reload tabs and update the standalone CLI. Existing permissions stay unchanged.

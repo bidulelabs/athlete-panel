@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordingSelection } from './activity-access';
+import type { ActivityComparisonGrant } from '@athlete-panel/contracts';
 import { ImportAccess } from './import-access';
 import { FileAccess } from './workout-files';
 import type { LibraryFile } from '@athlete-panel/contracts';
@@ -10,6 +12,7 @@ import {
   agentDateLabel,
   assistantAccess,
   assistantProfiles,
+  describeActivityComparison,
   describeAgentAccess,
   describeRaceMatching,
   describeRaceHistory,
@@ -39,6 +42,7 @@ import {
   Field,
   Input,
   NativeSelect,
+  useWorkspace,
 } from '@athlete-panel/ui';
 import { eventTitlesById, includePerformedDate } from './connection-periods';
 
@@ -139,6 +143,7 @@ export function ConnectionAccess({
   pastRaces?: readonly TrainingEvent[];
   requestedLog?: RequestedWorkoutLog;
 }) {
+  const { data } = useWorkspace();
   const [shareHistory, setShareHistory] = useState(!requestedLog);
   const [special, setSpecial] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
@@ -155,6 +160,7 @@ export function ConnectionAccess({
       ? racesToPrepare.slice(0, MAX_RACES_PER_CONNECTION).map((race) => race.id)
       : [];
   const [customHistory, setHistoryRead] = useState<RaceHistoryGrant | null>();
+  const [recordings, setRecordings] = useState<ActivityComparisonGrant['recordings']>('all');
   const [past, setPast] = useState<string[]>([]);
   const canMatch = raceAnalysis && !publicDemo;
   const [raceIds, setRaceIds] = useState(() => defaultRaces(profile));
@@ -171,6 +177,7 @@ export function ConnectionAccess({
     setSpecial(false);
     setProfile(next);
     setPast([]);
+    setRecordings('all');
     setHistoryRead(undefined);
     setRights(recommendedPermissions(next, publicDemo, raceAnalysis));
     setFiles([]);
@@ -212,6 +219,7 @@ export function ConnectionAccess({
   const scope = assistantAccess({
     profile,
     rights: canMatch ? rights : { ...rights, allPastRaces: false },
+    recordings,
     pastRaceIds: canMatch ? past : [],
     raceHistory: canMatch ? customHistory : null,
     history: history ? { from: null, to: today } : null,
@@ -883,6 +891,24 @@ export function ConnectionAccess({
             {history ? (
               <fieldset>
                 <legend>History data</legend>
+                {!publicDemo && selected.includes('activities') && (
+                  <>
+                    {option('activityComparisons', 'Compare recorded activities')}
+                    {h?.activityComparisons && (
+                      <details>
+                        <summary>Recordings and sensor averages</summary>
+                        {option('comparePower', 'Compare power')}
+                        {option('compareHeartRate', 'Compare heart rate')}
+                        {option('compareCadence', 'Compare cadence')}
+                        <RecordingSelection
+                          value={recordings}
+                          sensors={h.activityComparisons.sensors}
+                          onChange={setRecordings}
+                        />
+                      </details>
+                    )}
+                  </>
+                )}
                 {selected.includes('training') &&
                   option('performed', 'Share recorded strength loads and repetitions')}
                 {(Object.keys(categories) as Category[]).map((category) => (
@@ -1117,6 +1143,9 @@ export function ConnectionAccess({
                 ? ' Can propose replacements and removals. You approve changes and confirm each permanent deletion separately.'
                 : ' Can propose replacement, detaching and deletion of unused selected files.')}
           </p>
+        )}
+        {h?.activityComparisons && (
+          <p>{describeActivityComparison(h.activityComparisons, data.activities)}</p>
         )}
         <ImportAccess history={h} />
         {scope.raceProposalStatus && (

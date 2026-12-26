@@ -37,7 +37,7 @@ import { ProposalBrowser } from './proposal-browser';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
 import { sessionLabel } from '../training/public/shared';
-import { raceComparisonPath } from '@athlete-panel/contracts';
+import { activityComparisonPath, raceComparisonPath } from '@athlete-panel/contracts';
 import { ProposalSplitEvidence, Instructions } from './proposal-split-evidence';
 import { ProposalRaceResult, raceResultDiff } from './proposal-race-result';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
@@ -150,6 +150,7 @@ export function ProposalDialog({
     useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
+  const activity = proposal.activityEvidence;
   const comparison = proposal.comparisonEvidence;
   const evidence = proposal.splitEvidence;
   const pacingPlan = proposal.changes.find((c) => c.entity === 'racePlan');
@@ -479,6 +480,29 @@ export function ProposalDialog({
             ))}
           </section>
         )}
+        {activity && (
+          <section className="proposal-recordings" aria-label="Activity evidence">
+            <h3>
+              Activity comparison v{activity.version} · {activity.query.metric}
+            </h3>
+            <p>
+              {activity.query.method} · {activity.query.sport}
+            </p>
+            {activity.observations.map((o) => (
+              <p key={o.id}>
+                {o.date}
+                {o.id === activity.query.baselineId ? ' · baseline' : ''} · {o.bounds.from}–
+                {o.bounds.to} {o.bounds.axis} ·{' '}
+                {o.exclusion ?? (o.value === null ? 'Unavailable' : o.value + ' ' + activity.unit)}
+              </p>
+            ))}
+            {canApply && (
+              <a target="_blank" rel="noreferrer" href={activityComparisonPath(activity.query)}>
+                Inspect activity comparison
+              </a>
+            )}
+          </section>
+        )}
         {comparison && (
           <section className="proposal-recordings" aria-label="Comparison evidence">
             <article>
@@ -769,30 +793,32 @@ export function ProposalDialog({
               checked={acknowledged}
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            {comparison
-              ? 'I reviewed the comparison and approve the ' +
-                (pacingPlan ? 'pacing proposal' : 'lesson suggestion') +
-                ' for ' +
-                raceLabel(comparison.targetRaceId) +
-                '.'
-              : evidence
-                ? 'I have reviewed the recorded splits and approve ' +
-                  (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
-                  raceLabel(evidence.targetRaceId) +
+            {activity
+              ? 'I reviewed the activity comparison and approve this workout prescription.'
+              : comparison
+                ? 'I reviewed the comparison and approve the ' +
+                  (pacingPlan ? 'pacing proposal' : 'lesson suggestion') +
+                  ' for ' +
+                  raceLabel(comparison.targetRaceId) +
                   '.'
-                : past
-                  ? 'I confirm this new past race and its source details.'
-                  : lessonLabel
-                    ? `I approve adding the suggested ${lessonLabel} to my race review.`
-                    : resultDiff
-                      ? resultDiff.confirmation
-                      : review?.fileDeletes?.length
-                        ? 'I have reviewed the changes and any files selected for deletion.'
-                        : review?.applicability === 'review-required'
-                          ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                          : proposal.changes[0]?.entity === 'raceLink'
-                            ? 'I have reviewed the recording and route changes and want to apply them.'
-                            : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+                : evidence
+                  ? 'I have reviewed the recorded splits and approve ' +
+                    (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
+                    raceLabel(evidence.targetRaceId) +
+                    '.'
+                  : past
+                    ? 'I confirm this new past race and its source details.'
+                    : lessonLabel
+                      ? `I approve adding the suggested ${lessonLabel} to my race review.`
+                      : resultDiff
+                        ? resultDiff.confirmation
+                        : review?.fileDeletes?.length
+                          ? 'I have reviewed the changes and any files selected for deletion.'
+                          : review?.applicability === 'review-required'
+                            ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                            : proposal.changes[0]?.entity === 'raceLink'
+                              ? 'I have reviewed the recording and route changes and want to apply them.'
+                              : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -834,7 +860,7 @@ export function ProposalDialog({
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
-                        ...(comparison && acknowledged
+                        ...((comparison || activity) && acknowledged
                           ? { confirmedComparison: true as const }
                           : {}),
                         ...(evidence && acknowledged

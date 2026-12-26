@@ -91,3 +91,5 @@ export function mostRecordedHealthProvider(records: readonly Measured[]): Health
     ).size;
   return healthProviders(records).sort((a, b) => days(b) - days(a))[0] ?? null;
 }
+export { intervalCalculator, intervalStats } from '../interval-stats';
+export { timing, movingPace, change, gradeBand } from '../comparison-rows';

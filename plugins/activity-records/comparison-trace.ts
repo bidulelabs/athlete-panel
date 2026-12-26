@@ -1,0 +1,202 @@
+import type {
+  ActivityComparisonOption,
+  ActivityInterval,
+  ComparisonSensor,
+  RaceInterval,
+  TracePoint,
+} from '@athlete-panel/contracts';
+import { groundDistance } from './track-elevation';
+import type { TimedFix } from './track-points';
+import { intervalCalculator, fractions, sensorIntegral } from './interval-stats';
+import type { readComparisonGrid } from './power-repository';
+
+type Grid = NonNullable<Awaited<ReturnType<typeof readComparisonGrid>>>;
+export type RecordingInput = {
+  option: ActivityComparisonOption;
+  start: number;
+  device: string | null;
+  grid: Grid | null;
+  fixes: TimedFix[];
+  metered: boolean;
+};
+function point(seconds: number, meters: number, known: boolean): TracePoint {
+  return {
+    seconds,
+    meters,
+    distanceKnown: known,
+    position: null,
+    elevation: null,
+    pace: null,
+    heartRate: null,
+    cadence: null,
+    gradient: null,
+    vertical: null,
+    breakBefore: null,
+  };
+}
+// A timed GPX is usable independently of the drawing grid. Never span
+// disconnected segments, non-monotone clocks or long jumps.
+function timedRoute(fixes: TimedFix[]) {
+  const first = fixes[0]?.time;
+  if (first == null || fixes.length > 100000) return [];
+  const points: TracePoint[] = [];
+  let meters = 0;
+  for (const [i, p] of fixes.entries()) {
+    const prev = fixes[i - 1];
+    if (p.time === null || (prev && p.time <= prev.time!)) return [];
+    const edge = prev ? groundDistance(prev, p) : 0;
+    const gap = prev && (p.newSegment || p.time - prev.time! > 15000 || edge > 150);
+    if (!gap) meters += edge;
+    const row = point((p.time - first) / 1000, meters, !gap);
+    row.elevation = p.elevationMeters;
+    row.position = [p.latitude, p.longitude];
+    if (gap) row.breakBefore = 'gap';
+    points.push(row);
+  }
+  return points;
+}
+function gridPoints(grid: Grid) {
+  const points: TracePoint[] = [];
+  let meters = 0;
+  const offset = grid.distanceMeters?.[0] ?? 0;
+  for (let i = 0; i < grid.count; i++) {
+    const raw = grid.distanceMeters?.[i];
+    const distance = raw == null ? null : raw - offset;
+    const reset = distance !== null && distance < meters;
+    if (distance !== null && !reset) meters = distance;
+    const p = point(i * grid.sampleSeconds, meters, distance !== null && !reset);
+    p.elevation = grid.elevationMeters?.[i] ?? null;
+    p.cadence = grid.cadenceRpm?.[i] ?? null;
+    p.heartRate = grid.heartRateBpm?.[i] ?? null;
+    if (reset) p.breakBefore = 'reset';
+    else if ((distance === null && grid.distanceMeters) || points[i - 1]?.breakBefore === 'reset')
+      p.breakBefore = 'gap';
+    points.push(p);
+  }
+  return points;
+}
+
+// Locate route fixes on the recording clock, never by ordinal or percentage of ride.
+function located(points: TracePoint[], route: TracePoint[], offset: number) {
+  let i = 0;
+  return route.map((p) => {
+    const t = p.seconds + offset;
+    while (points[i + 1] && points[i + 1]!.seconds < t) i++;
+    const a = points[i],
+      b = points[i + 1];
+    if (!a || !b || t < a.seconds || !b.distanceKnown || !a.distanceKnown || b.breakBefore)
+      return { ...p, position: null, distanceKnown: false };
+    return {
+      ...p,
+      meters: a.meters + ((b.meters - a.meters) * (t - a.seconds)) / (b.seconds - a.seconds),
+    };
+  });
+}
+function power(grid: Grid, points: TracePoint[], bounds: RaceInterval) {
+  const integral = sensorIntegral();
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!,
+      b = points[i]!;
+    const part = fractions(a, b, bounds, points.at(-1)![bounds.axis]);
+    if (!part || b.breakBefore) continue;
+    const [left, right] = part;
+    const watts = grid.watts![i - 1]!;
+    integral.add(watts, watts, left, right, (right - left) * grid.sampleSeconds);
+  }
+  return integral.summary();
+}
+
+export function measureRecording(
+  input: RecordingInput,
+  bounds: RaceInterval,
+  sensors: ComparisonSensor[],
+) {
+  const { grid, option, fixes, start } = input;
+  const route = timedRoute(fixes);
+  const points = grid ? gridPoints(grid) : route;
+  // A power value covers its whole bucket. Only extend a time selection
+  // when the summary confirms the endpoint. Never extend the measured route.
+  if (
+    grid &&
+    bounds.axis === 'seconds' &&
+    grid.count &&
+    option.durationSeconds === grid.count * grid.sampleSeconds
+  ) {
+    points.push(point(option.durationSeconds, points.at(-1)!.meters, false));
+  }
+  const last = points.at(-1);
+  const errors: string[] = [];
+  const dt = grid?.sampleSeconds ?? null;
+  const interval: ActivityInterval = {
+    ...option,
+    bounds,
+    sampleSeconds: dt,
+    gradePercent: null,
+    stats: null,
+    sensors: {},
+    exclusions: errors,
+  };
+  const read = intervalCalculator({ points, pauses: [] }, false, sensors.length > 0);
+  const routeStart = fixes[0]?.time;
+  const offset = ((routeStart ?? start) - start) / 1000;
+  const geometry = grid ? located(points, route, offset) : route;
+  const measured = { interval, read, geometry };
+  if (!last || points.length < 2) {
+    errors.push('No continuous stored recording. Summary only.');
+    return measured;
+  }
+  if (
+    (grid && Math.abs(new Date(grid.startedAt).getTime() - start) > 1000 * (dt ?? 1)) ||
+    (!grid && Math.abs(offset) > 2) ||
+    (option.durationSeconds !== null &&
+      Math.abs(last.seconds - option.durationSeconds) > (dt ?? 1) + 0.01)
+  ) {
+    errors.push('Recording clock conflicts with the summary. Timing excluded.');
+  }
+  if (bounds.axis === 'meters' && !points[0]!.distanceKnown)
+    errors.push('Unknown measured distance.');
+  if (bounds.axis === 'meters' && points.some((p) => p.breakBefore && p.meters <= bounds.to))
+    errors.push('A gap or distance reset prevents locating this interval.');
+  if (
+    bounds.axis === 'meters' &&
+    option.distanceMeters !== null &&
+    Math.abs(last.meters - option.distanceMeters) > Math.max(10, 0.05 * option.distanceMeters)
+  )
+    errors.push('Measured distance conflicts with the summary.');
+  const stats = read(bounds);
+  if (!stats || stats.elapsedSeconds < 30)
+    errors.push('The recording does not cover these bounds for at least 30 seconds.');
+  if (!stats || errors.length) return measured;
+  const { sensors: readings, ...observed } = stats;
+  interval.stats = observed;
+  if (bounds.axis === 'seconds' && stats.movingSeconds === null) {
+    observed.distanceMeters = null;
+    observed.paceSecondsPerKm = null;
+  }
+  if (stats.gaps || stats.excludedSeconds)
+    errors.push('Recording gap. Missing time stays unexplained.');
+  if (
+    bounds.axis === 'meters' &&
+    (stats.distanceMeters === null ||
+      Math.abs(stats.distanceMeters - (bounds.to - bounds.from)) > 0.001)
+  )
+    errors.push('Incomplete distance coverage.');
+  if (
+    stats.distanceMeters &&
+    stats.elevationCoverageSeconds === stats.elapsedSeconds &&
+    stats.ascentMeters !== null &&
+    stats.descentMeters !== null
+  )
+    interval.gradePercent = Number(
+      ((100 * (stats.ascentMeters - stats.descentMeters)) / stats.distanceMeters).toFixed(3),
+    );
+  if (readings && sensors.includes('heartRate')) interval.sensors.heartRate = readings.heartRateBpm;
+  if (readings && sensors.includes('cadence'))
+    interval.sensors.cadence = readings.cadenceCyclesPerMinute;
+  if (sensors.includes('power'))
+    interval.sensors.power =
+      grid?.watts && input.metered
+        ? power(grid, points, bounds)
+        : { mean: null, coveredSeconds: 0 };
+  return measured;
+}

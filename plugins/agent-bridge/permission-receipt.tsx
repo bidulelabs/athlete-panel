@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   agentDateLabel,
+  describeActivityComparison,
   describeAgentAccess,
   describeRaceMatching,
   describeRaceHistory,
@@ -144,6 +145,9 @@ export function PermissionReceipt({
                 {history?.raceHistory && !history.categories.length
                   ? 'Race history only'
                   : periodLabel(history)}
+                {history?.activityComparisons && (
+                  <p>{describeActivityComparison(history.activityComparisons, data.activities)}</p>
+                )}
                 {history?.includePerformedExercises && history.categories.includes('training') && (
                   <p>Recorded strength sets, equipment, loads and holds shared.</p>
                 )}

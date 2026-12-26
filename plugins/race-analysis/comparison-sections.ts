@@ -1,7 +1,6 @@
 import type {
   ComparisonEffort,
   ComparisonRow,
-  IntervalStats,
   PerformancePair,
   RecordedSplit,
   RecordingTraces,
@@ -14,96 +13,7 @@ import { intervalStats } from './interval-stats';
 import { alignedSections, routeIndex } from './comparison-overlap';
 import { change } from './comparison-summary';
 
-function movingPace(s: IntervalStats | undefined) {
-  return s?.movingSeconds && s.distanceMeters ? (1000 * s.movingSeconds) / s.distanceMeters : null;
-}
-function timing(a?: IntervalStats, b?: IntervalStats, reason: string | null = null) {
-  const rows = [
-    change(
-      'elapsed',
-      'Elapsed',
-      's',
-      'including stops',
-      a?.elapsedSeconds ?? null,
-      b?.elapsedSeconds ?? null,
-      reason,
-    ),
-    change(
-      'moving',
-      'Moving time',
-      's',
-      'excluding stops',
-      a?.movingSeconds ?? null,
-      b?.movingSeconds ?? null,
-      reason,
-    ),
-    change(
-      'stops',
-      'Stopped',
-      's',
-      'timer or detected',
-      a?.stoppedSeconds ?? null,
-      b?.stoppedSeconds ?? null,
-      reason,
-    ),
-    change(
-      'pace',
-      'Moving pace',
-      's/km',
-      'moving time / measured distance',
-      movingPace(a),
-      movingPace(b),
-      reason,
-    ),
-    change(
-      'distance',
-      'Measured distance',
-      'm',
-      'continuous edges',
-      a?.distanceMeters ?? null,
-      b?.distanceMeters ?? null,
-    ),
-    change(
-      'ascent',
-      'Measured ascent',
-      'm',
-      'covered elevation',
-      a?.ascentMeters ?? null,
-      b?.ascentMeters ?? null,
-    ),
-    change(
-      'descent',
-      'Measured descent',
-      'm',
-      'covered elevation',
-      a?.descentMeters ?? null,
-      b?.descentMeters ?? null,
-    ),
-  ];
-  if (a?.sensors && b?.sensors) {
-    rows.push(
-      change(
-        'heartRate',
-        'Heart rate',
-        'bpm',
-        'time weighted',
-        a.sensors.heartRateBpm.mean,
-        b.sensors.heartRateBpm.mean,
-        reason,
-      ),
-      change(
-        'cadence',
-        'Cadence',
-        'cycles/min',
-        'time weighted',
-        a.sensors.cadenceCyclesPerMinute.mean,
-        b.sensors.cadenceCyclesPerMinute.mean,
-        reason,
-      ),
-    );
-  }
-  return rows;
-}
+import { timing, movingPace } from '../activity-records/public/shared';
 // The common window starts at each slope's actual start. Do not assign
 // the original split ID to a shortened interval.
 function windowFor(

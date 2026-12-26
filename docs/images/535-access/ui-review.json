@@ -35,8 +35,8 @@
     "click": [
       "summary:has-text(\"Customize permissions\")",
       "summary:text-is(\"Shared data\")",
-      "label:has-text(\"Recorded activities\") [role=checkbox]"
+      "[role=checkbox][value=activities]"
     ],
-    "ready": "label:has-text(\"Recorded activities\"):has([role=checkbox][aria-checked=false])"
+    "ready": "[role=checkbox][value=activities][aria-checked=false]"
   }
 }

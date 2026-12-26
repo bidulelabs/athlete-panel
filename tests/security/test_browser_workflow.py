@@ -28,8 +28,8 @@ def select(event, ref, requested='', ordinary=ORDINARY):
 
 class BrowserWorkflow(unittest.TestCase):
     def test_pr_merge_ref_and_main_push_use_the_same_setting_including_rollback(self):
-        self.assertIn(ORDINARY, ('current', 'balanced-5'))
         for event, ref in [('pull_request', 'refs/pull/42/merge'), ('push', 'refs/heads/main')]:
+            self.assertEqual(select(event, ref), NATIVE)
             self.assertEqual(select(event, ref, ordinary='balanced-5'), FIVE)
             self.assertEqual(select(event, ref, ordinary='current'), NATIVE)
 

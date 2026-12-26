@@ -8,7 +8,11 @@ import { applyCommands } from '../../plugins/training/public/server';
 import { loadWorkspace } from '../../instance/services';
 import { ownerBenchmarks } from '../../plugins/training/benchmark-read';
 import { undoChange } from '../../plugins/training/service';
-import { benchmarksForToken } from '../../plugins/agent-bridge/public/server';
+import { grantScopeSchema } from '@athlete-panel/contracts';
+import {
+  benchmarkAttemptResolver,
+  benchmarksForToken,
+} from '../../plugins/agent-bridge/public/server';
 import {
   createGrant,
   preflightProposal,
@@ -243,6 +247,19 @@ it('confirms the climb, keeps the same distance and measures elapsed time instea
     });
   }
   const page = await benchmarksForToken(token, { benchmarkId: climb });
+  const resolve = benchmarkAttemptResolver(async () => '1'.repeat(64));
+  const refs = page
+    .results!.attempts.filter((a) => a.eligible)
+    .reverse()
+    .map((a) => a.ref);
+  const comparison = await transaction((tx) => resolve(tx, null, refs));
+  expect(comparison.query).toMatchObject({
+    metric: 'elapsed',
+    direction: 'lower',
+    method: 'confirmed section',
+    length: 10000,
+    sensors: [],
+  });
   expect(page.results?.attempts[0]?.exclusion).toContain('distance');
   expect(page.results?.attempts[1]?.exclusion).toContain('Confirm');
   expect(page.results?.change).toMatchObject({
@@ -531,4 +548,46 @@ it('counts two views of one recording once and forbids indirect moves of tracked
       }),
     ),
   ).rejects.toMatchObject({ status: 403 });
+});
+it('resolves ordered citations with the correct offsets before any interval read', async () => {
+  const { token } = await connect();
+  const planning = { from: '2098-01-01', to: '2098-12-31' };
+  const access = grantScopeSchema.parse({ version: 2, history, planning });
+  const read = await benchmarksForToken(token, q);
+  const [latest, short, previous, , old] = read.results!.attempts;
+  const calls: string[] = [];
+  const resolve = benchmarkAttemptResolver(async (_tx, _scope, id) => {
+    calls.push(id);
+    return '1'.repeat(64);
+  });
+  const refs = [previous!.ref, latest!.ref];
+  const result = await transaction((tx) => resolve(tx, access, refs));
+  expect(result.query).toMatchObject({
+    version: 1,
+    baselineId: previous!.ref.activityId,
+    metric: 'power',
+    length: 1200,
+    method: 'equal time',
+    sources: [
+      { id: previous!.ref.activityId, from: 0 },
+      { id: latest!.ref.activityId, from: 720 },
+    ],
+  });
+  expect(calls).toEqual(refs.map((r) => r.activityId));
+  calls.length = 0;
+  for (const other of [
+    short!.ref,
+    old!.ref,
+    latest!.ref,
+    { ...previous!.ref, sourceRevision: '0'.repeat(64) },
+  ]) {
+    await expect(transaction((tx) => resolve(tx, access, [latest!.ref, other]))).rejects.toThrow();
+  }
+  const restricted = grantScopeSchema.parse({
+    version: 2,
+    history: { ...history, from: '2025-12-10' },
+    planning,
+  });
+  await expect(transaction((tx) => resolve(tx, restricted, refs))).rejects.toThrow();
+  expect(calls).toEqual([]);
 });

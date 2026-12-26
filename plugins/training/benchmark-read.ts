@@ -19,7 +19,7 @@ import { benchmarkResults, powerExclusion } from './benchmark-results';
 import { comparableStrength } from './strength-comparison';
 import { effectiveDate, todayInTimeZone } from './dates';
 
-export type BenchmarkAccess = { history: HistoryScope; grantId: string };
+export type BenchmarkAccess = { history: HistoryScope; grantId?: string };
 const inSport = (h: HistoryScope | undefined, sport: string) =>
   !h?.benchmarks?.sports || h.benchmarks.sports.includes(sport);
 const allowedDate = (h: HistoryScope, date: string) => (!h.from || date >= h.from) && date <= h.to;
@@ -60,6 +60,7 @@ function resolveSource(state: WorkspaceState, q: BenchmarkQuery, h?: HistoryScop
         (!w.completion ||
           w.completion.performedDate > todayInTimeZone(state.profile?.timezone) ||
           !allowedDate(h, w.completion.performedDate) ||
+          (a && w.completion.activityId !== a.id) ||
           !w.sport ||
           !inSport(h, w.sport))) ||
       (a &&
@@ -173,6 +174,14 @@ async function observe(
     source:
       p.metric === 'firstSet' ? 'Workout log' : a ? activityProviderLabel(a.provider) : 'Workout',
     coverage,
+    ...(effort &&
+      p.metric !== 'firstSet' && {
+        bounds: {
+          fromSeconds: effort.fromSeconds,
+          fromMeters: effort.fromMeters,
+          distanceMeters: effort.distanceMeters,
+        },
+      }),
     durationSeconds,
     value,
     unit: p.unit,

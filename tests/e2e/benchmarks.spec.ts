@@ -76,9 +76,9 @@ for (const theme of ['light', 'dark']) {
           to: date,
           weekStartsOn: 1,
           categories: ['training', 'activities'],
-          benchmarks: { results: true, define: false, link: false, schedule: false },
+          benchmarks: { results: true, define: false, link: false, schedule: true },
         },
-        planning: null,
+        planning: { from: '2096-08-01', to: '2096-08-31' },
       });
       const dir = await mkdtemp(join(tmpdir(), 'benchmark-cli-'));
       try {
@@ -94,7 +94,48 @@ for (const theme of ['light', 'dark']) {
         const out = join(dir, 'results.json');
         const read = await cli(baseURL!, config, ['benchmarks', '--file', file, '--out', out]);
         expect(await read.done, read.output()).toBe(0);
-        expect(JSON.parse(await readFile(out, 'utf8')).results.attempts).toEqual([]);
+        const { results, contextDigest, definitions } = JSON.parse(await readFile(out, 'utf8'));
+        expect(results.attempts).toEqual([]);
+        const proposal = {
+          contextDigest,
+          idempotencyKey: randomUUID(),
+          summary: 'Repeat the 20-minute test on 7 August.',
+          commands: [
+            {
+              action: 'benchmark.schedule',
+              id: definitions[0].id,
+              expectedRevision: definitions[0].revision,
+              tests: [{ date: '2096-08-07', attemptId: randomUUID(), workoutId: randomUUID() }],
+            },
+          ],
+        };
+        await writeFile(file, JSON.stringify(proposal));
+        for (const flags of [['--check'], []]) {
+          const submit = await cli(baseURL!, config, [
+            'propose',
+            ...flags,
+            '--file',
+            file,
+            '--out',
+            out,
+          ]);
+          expect(await submit.done, submit.output()).toBe(0);
+        }
+        const { ownerPath } = JSON.parse(await readFile(out, 'utf8'));
+        await page.goto(ownerPath);
+        const review = page.getByRole('dialog', { name: 'Review proposed changes' });
+        await expect(review.locator('[aria-label="Benchmark evidence"]')).toContainText(
+          'Schedule tests on 2096-08-07',
+        );
+        await review.getByRole('checkbox', { name: /I have reviewed all/ }).press('Space');
+        const applying = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
+        await review.getByRole('button', { name: /Apply all/ }).press('Enter');
+        const result = await applying;
+        expect(result.ok(), await result.text()).toBe(true);
+        await owner('training/undo', {
+          id: (await result.json()).id,
+          idempotencyKey: randomUUID(),
+        });
       } finally {
         await rm(dir, { recursive: true, force: true });
         await owner('agent-bridge/revoke', { id: grant.id });

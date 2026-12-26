@@ -279,7 +279,7 @@ Save a [benchmark query](features/workout-benchmarks.md#agent-workspace) in a pr
 pnpm agent benchmarks --file /secure/query.json --out /secure/benchmarks.json
 ```
 
-Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) for Contracts 2.78.0, Training 2.55.0, Activity Records 2.22.0, Race Analysis 1.48.1 and Agent Bridge 2.59.0. Back up, rebuild and refresh composition with `pnpm db:migrate` in maintenance. Restart web and worker together, reload browser tabs and refresh the agent bundle and skills. No new SQL or backfill is needed. Existing connections gain no rights. For rollback after benchmark writes, restore the matching pre-upgrade backup and artifact together.
+Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) for Contracts 2.78.0, Training 2.55.0, Calendar 2.13.0, Activity Records 2.22.0, Race Analysis 1.48.1 and Agent Bridge 2.59.0. Back up, rebuild and refresh composition with `pnpm db:migrate` in maintenance. Restart web and worker together, reload browser tabs and refresh the agent bundle and skills. No new SQL or backfill is needed. Existing connections gain no rights. For rollback after benchmark writes, restore the matching pre-upgrade backup and artifact together.
 
 #### Comparable strength history
 

@@ -4,6 +4,8 @@ import { benchmarkResultsSchema } from './benchmark-attempt';
 export const benchmarkEffortSchema = z
   .object({
     lap: z.number().int().positive().nullable(),
+    fromSeconds: z.number().nonnegative(),
+    fromMeters: z.number().nonnegative().nullable(),
     durationSeconds: z.number().nonnegative().nullable(),
     distanceMeters: z.number().nonnegative().nullable(),
     averagePowerWatts: z.number().nonnegative().nullable(),

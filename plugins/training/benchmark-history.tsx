@@ -17,7 +17,7 @@ import type {
   BenchmarkResults,
   Workout,
 } from '@athlete-panel/contracts';
-import { protocolLabel } from './benchmark-results';
+import { protocolLabel, tracksWorkout } from './benchmark-results';
 import { addDays, todayInTimeZone } from './dates';
 import './benchmarks.css';
 
@@ -50,12 +50,7 @@ export function WorkoutBenchmarks({ workout }: { workout: Workout }) {
   if (disconnected) return null;
   const activityId = workout.completion?.activityId ?? undefined;
   return data.benchmarks
-    .filter((b) =>
-      b.links.some(
-        ({ source: s }) =>
-          s.workoutId === workout.id || (activityId && activityId === s.activityId),
-      ),
-    )
+    .filter((b) => tracksWorkout(b, workout))
     .map((b) => (
       <BenchmarkHistory key={b.id} benchmark={b} workoutId={workout.id} activityId={activityId} />
     ));

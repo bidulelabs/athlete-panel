@@ -1184,7 +1184,7 @@ export function ConnectionAccess({
                 : ' Can propose replacement, detaching and deletion of unused selected files.')}
           </p>
         )}
-        {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks)}</p>}
+        {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks, recordings)}</p>}
         <ImportAccess history={h} />
         {scope.raceProposalStatus && (
           <p>Race proposal status and review links shared for this connection only.</p>

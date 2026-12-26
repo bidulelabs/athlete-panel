@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   strengthExerciseId,
   type BenchmarkCommand,
@@ -64,7 +65,10 @@ export function handleBenchmark(context: CommandContext, c: BenchmarkCommand) {
         source.activityId
       )
         fail('INVALID_SOURCE', 'Choose the matching exercise, equipment and counting convention.');
-    } else if (source.exerciseId || (source.confirmedClimb && p.metric !== 'climbTime'))
+    } else if (
+      source.exerciseId ||
+      (source.confirmedClimb && (p.metric !== 'climbTime' || !source.activityId))
+    )
       fail('INVALID_SOURCE', 'Choose an effort for this protocol.');
     if (
       state.benchmarks.some((x) => x.links.some((l) => l.attemptId === attemptId)) ||
@@ -134,7 +138,7 @@ export function guardTrackedWorkouts(
       !n ||
       effectiveDate(w, before.plans) !== effectiveDate(n, after.plans) ||
       n.sport !== w.sport ||
-      JSON.stringify([w.exercises, w.completion]) !== JSON.stringify([n.exercises, n.completion])
+      !isDeepStrictEqual([w.exercises, w.completion], [n.exercises, n.completion])
     )
       fail('FORBIDDEN', 'Review tracked workout and recording changes with the owner.');
   }

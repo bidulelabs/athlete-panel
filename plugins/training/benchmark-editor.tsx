@@ -173,7 +173,7 @@ export function useBenchmarkDraft(
           ? (totalEquipmentWeight(row.exercise.equipment) ?? row.exercise.weightKg ?? 0)
           : metric === 'climbTime'
             ? Math.round(activity?.distanceMeters ?? 1000)
-            : 1200);
+            : Math.min(86400, Math.max(1, Math.round(activity?.durationSeconds ?? 1200))));
     return { key, original, link, draft, choice, b, p, metric, amount };
   }
   function commands(rest = false) {
@@ -361,9 +361,17 @@ export function useBenchmarkDraft(
                 <Field label="Recorded effort">
                   <NativeSelect
                     value={lap ?? ''}
-                    onChange={(e) =>
-                      update({ lap: Number(e.target.value) || undefined, confirmed: false })
-                    }
+                    onChange={(e) => {
+                      const lap = Number(e.target.value) || undefined;
+                      const effort = source.efforts.find((x) => x.lap === (lap ?? null));
+                      const selected =
+                        metric === 'climbTime' ? effort?.distanceMeters : effort?.durationSeconds;
+                      update({
+                        lap,
+                        confirmed: false,
+                        ...(!b && selected && { amount: Math.round(selected) }),
+                      });
+                    }}
                   >
                     {lap && !source.efforts.some((x) => x.lap === lap) && (
                       <option value={lap}>Lap {lap} unavailable</option>

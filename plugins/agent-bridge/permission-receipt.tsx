@@ -145,7 +145,9 @@ export function PermissionReceipt({
                 {history?.raceHistory && !history.categories.length
                   ? 'Race history only'
                   : periodLabel(history)}
-                {history?.benchmarks && <p>{describeBenchmarks(history.benchmarks)}</p>}
+                {history?.benchmarks && (
+                  <p>{describeBenchmarks(history.benchmarks, data.activities)}</p>
+                )}
                 {history?.includePerformedExercises && history.categories.includes('training') && (
                   <p>Recorded strength sets, equipment, loads and holds shared.</p>
                 )}

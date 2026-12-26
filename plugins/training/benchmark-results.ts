@@ -1,11 +1,18 @@
 import {
   benchmarkResultsSchema,
+  type Benchmark,
+  type Workout,
   type BenchmarkAttempt,
   type BenchmarkDefinition,
   type BenchmarkProtocol,
 } from '@athlete-panel/contracts';
 import { comparisonChange } from './comparison-change';
 
+function durationLabel(seconds: number) {
+  return seconds % 60 === 0
+    ? seconds / 60 + ' min'
+    : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
 export function powerExclusion(seconds: number | null, watts: number | null, required: number) {
   if (seconds === null) return 'Missing duration';
   if (seconds < required) {
@@ -15,17 +22,16 @@ export function powerExclusion(seconds: number | null, watts: number | null, req
       ':' +
       String(gap % 60).padStart(2, '0') +
       ' short of ' +
-      required / 60 +
-      ' min'
+      durationLabel(required)
     );
   }
-  if (seconds !== required) return 'Select an exact ' + required / 60 + ' min effort';
+  if (seconds !== required) return 'Select an exact ' + durationLabel(required) + ' effort';
   return watts === null ? 'Missing measured power' : null;
 }
 export function protocolLabel(p: BenchmarkProtocol) {
   switch (p.metric) {
     case 'averagePower':
-      return p.durationSeconds / 60 + ' min average power';
+      return durationLabel(p.durationSeconds) + ' average power';
     case 'climbTime':
       return p.distanceMeters + ' m climb · elapsed time';
     case 'firstSet':
@@ -38,7 +44,8 @@ export function benchmarkResults(b: BenchmarkDefinition, observations: Benchmark
   const p = b.protocols.at(-1)!;
   const seen = new Set<string>();
   const attempts = [...observations]
-    .sort((a, b) => b.date.localeCompare(a.date) || b.ref.attemptId.localeCompare(a.ref.attemptId))
+    .reverse()
+    .sort((a, b) => b.date.localeCompare(a.date))
     .map((a) => {
       const v = a.ref.protocolVersion;
       if (v !== b.protocols.length)
@@ -72,4 +79,12 @@ export function benchmarkResults(b: BenchmarkDefinition, observations: Benchmark
           )
         : null,
   });
+}
+
+export function tracksWorkout(b: Benchmark, w: Workout) {
+  return b.links.some(
+    ({ source }) =>
+      source.workoutId === w.id ||
+      (source.activityId && source.activityId === w.completion?.activityId),
+  );
 }

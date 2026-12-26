@@ -105,7 +105,8 @@ export async function applyOwnerCommands(
         workoutId: c.source.workoutId,
       });
       assert(
-        c.sourceRevision === page.source?.revision,
+        c.sourceRevision === page.source?.revision &&
+          (!c.source.lap || page.source?.efforts.some((x) => x.lap === c.source.lap)),
         'stale_recording',
         'Refresh the recording before attaching it.',
         409,

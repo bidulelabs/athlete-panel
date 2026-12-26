@@ -164,16 +164,16 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.12.0",
+    "version": "2.13.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.12.0",
+      "version": "2.13.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "athlete": "^1.10.0",
-        "training": "^2.35.0",
+        "training": "^2.55.0",
         "activity-records": "^2.15.0"
       },
       "optionalDependencies": {},
@@ -1001,4 +1001,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="1fdd9845b3052da068c4b759c9dad404325798917f6f41df73dcf0dd956a825e";
+export const schemaSignature="57e2e9935da7bcedddda63915d961c7c7485a201c553df2f0fd6311fe809a7b7";

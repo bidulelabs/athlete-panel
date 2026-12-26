@@ -32,6 +32,14 @@ export const benchmarkAttemptSchema = z
     ownerPath: z.string().startsWith('/').max(1024),
     source: z.string().min(1).max(100),
     coverage: z.string().max(240),
+    bounds: z
+      .object({
+        fromSeconds: z.number().nonnegative(),
+        fromMeters: z.number().nonnegative().nullable(),
+        distanceMeters: z.number().nonnegative().nullable(),
+      })
+      .strict()
+      .optional(),
     durationSeconds: z.number().nonnegative().nullable(),
     value: z.number().nonnegative().nullable(),
     unit: z.enum(['W', 's', 'reps']),

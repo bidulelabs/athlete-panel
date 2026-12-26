@@ -1,4 +1,5 @@
 'use client';
+import { ProposalBenchmark } from './proposal-benchmark';
 import { ProposalFooter, useProposalApply } from './proposal-apply';
 import { ImportDialog } from './import-dialog';
 import './import.css';
@@ -467,38 +468,7 @@ export function ProposalDialog({
         )}
         {proposal.athleteReported && <p>Reported by the athlete · Strength log correction</p>}
         {review?.benchmark && (
-          <section className="proposal-context" aria-label="Benchmark evidence">
-            <h3>Benchmark results</h3>
-            {(['before', 'after'] as const).map((side) => {
-              const r = review.benchmark?.[side];
-              if (!r) return null;
-              const latest = r.attempts.find((a) => a.ref.attemptId === r.latestId);
-              return (
-                <div key={side}>
-                  <strong>
-                    {side === 'before' ? 'Before' : 'After'} ·{' '}
-                    {latest ? latest.value + ' ' + latest.unit : 'No eligible result'}
-                  </strong>
-                  {r.change && (
-                    <p>
-                      Change from previous {r.change.delta} {r.change.unit}
-                      {r.change.percent !== null ? ' (' + r.change.percent + '%)' : ''}
-                    </p>
-                  )}
-                  {r.attempts.map((a) => (
-                    <p key={a.ref.attemptId}>
-                      <a target="_blank" rel="noreferrer" href={a.ownerPath}>
-                        {a.date} · {a.source} · {a.coverage}
-                      </a>{' '}
-                      · v{a.ref.protocolVersion} · {a.value ?? 'Unknown'} {a.unit}
-                      {a.exclusion && ' · Excluded · ' + a.exclusion}
-                    </p>
-                  ))}
-                </div>
-              );
-            })}
-            <p>Profile settings and FTP stay unchanged.</p>
-          </section>
+          <ProposalBenchmark changes={proposal.changes} preview={review.benchmark} />
         )}
         {proposal.strengthEvidence && (
           <section aria-label="Strength evidence" className="proposal-context">

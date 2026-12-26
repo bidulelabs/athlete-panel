@@ -137,7 +137,10 @@ export const benchmarkGrantSchema = z
   .strict()
   .refine((g) => !g.link || g.results, 'Share results before permitting attempt changes.');
 export type BenchmarkGrant = z.infer<typeof benchmarkGrantSchema>;
-export function describeBenchmarks(g: BenchmarkGrant) {
+export function describeBenchmarks(
+  g: BenchmarkGrant,
+  recordings: readonly { id: string; localDate: string; title: string }[] = [],
+) {
   return [
     'Benchmarks · definitions',
     g.results && 'results',
@@ -145,7 +148,14 @@ export function describeBenchmarks(g: BenchmarkGrant) {
     g.link && 'propose attaching or detaching attempts',
     g.schedule && 'propose repeat dates',
     g.sports?.join(' / '),
-    g.activityIds && g.activityIds.length + ' selected recordings',
+    g.activityIds &&
+      (g.activityIds
+        .map((id) => {
+          const a = recordings.find((r) => r.id === id);
+          return a ? a.title + ' · ' + a.localDate : id;
+        })
+        .join(' / ') ||
+        'No recordings'),
   ]
     .filter(Boolean)
     .join(', ');

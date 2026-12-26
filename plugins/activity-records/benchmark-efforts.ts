@@ -11,6 +11,8 @@ export async function benchmarkEfforts(tx: Transaction, a: Activity) {
   const efforts: BenchmarkEffort[] = [
     {
       lap: null,
+      fromSeconds: 0,
+      fromMeters: 0,
       durationSeconds: a.durationSeconds,
       distanceMeters: a.distanceMeters,
       averagePowerWatts: a.averagePowerWatts ?? null,
@@ -39,6 +41,8 @@ export async function benchmarkEfforts(tx: Transaction, a: Activity) {
         if (end - start + 1 !== group.length) return;
         efforts.push({
           lap: index + 1,
+          fromSeconds: start * sampleSeconds,
+          fromMeters: d0 != null && (d0 > 0 || start === 0) ? d0 : null,
           durationSeconds: group.length * sampleSeconds,
           distanceMeters:
             d0 != null && (d0 > 0 || start === 0) && d1 != null && d1 >= d0 ? d1 - d0 : null,

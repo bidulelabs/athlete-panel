@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   agentDateLabel,
+  describeActivityComparison,
   describeBenchmarks,
   historyProposalLabel,
   describeAgentAccess,
@@ -147,6 +148,9 @@ export function PermissionReceipt({
                 {history?.raceHistory && !history.categories.length
                   ? 'Race history only'
                   : periodLabel(history)}
+                {history?.activityComparisons && (
+                  <p>{describeActivityComparison(history.activityComparisons, data.activities)}</p>
+                )}
                 {history?.benchmarks && (
                   <p>{describeBenchmarks(history.benchmarks, data.activities)}</p>
                 )}

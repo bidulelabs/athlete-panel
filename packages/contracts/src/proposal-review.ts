@@ -1,3 +1,4 @@
+import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { benchmarkPreviewSchema } from './benchmark-read';
 import { strengthEvidenceSchema } from './strength-history';
 import { comparisonCitationSchema } from './comparison-query';
@@ -125,6 +126,7 @@ export const proposalSubmissionSchema = z
       .optional(),
     contextDigest: z.string().length(64),
     idempotencyKey: z.uuid(),
+    activityEvidence: activityComparisonEvidenceSchema.optional(),
     strengthEvidence: strengthEvidenceSchema.optional(),
     athleteReported: z
       .literal(true)
@@ -160,6 +162,7 @@ export const proposalContextSchema = z.union([
       coachingDecisionDigest: z.string().length(64).optional(),
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(3),
+      activityEvidence: activityComparisonEvidenceSchema.optional(),
       strengthEvidence: strengthEvidenceSchema.optional(),
       athleteReported: z
         .literal(true)

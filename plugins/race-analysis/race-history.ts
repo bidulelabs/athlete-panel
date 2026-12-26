@@ -80,7 +80,12 @@ export function projectRaceClocks(
       done?.source === 'manual' && done.performedDate === date && done.status !== 'skipped'
         ? done
         : null;
-    const watch = activity?.localDate === date ? activity : null;
+    // A watch can report both an active timer and total elapsed time. Use
+    // the latter consistently for the watch row, pace and official comparison.
+    const watch =
+      activity?.localDate === date
+        ? { ...activity, durationSeconds: activity.elapsedSeconds ?? activity.durationSeconds }
+        : null;
     const snapshot =
       !link &&
       !activity &&

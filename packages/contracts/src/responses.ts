@@ -1,3 +1,4 @@
+import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { benchmarkSchema } from './benchmark';
 import { strengthEvidenceSchema } from './strength-history';
 import { comparisonCitationSchema } from './comparison-query';
@@ -163,6 +164,7 @@ export const proposalDetailsSchema = z.object({
     .object({ before: z.literal(true).optional(), after: z.literal(true).optional() })
     .strict()
     .optional(),
+  activityEvidence: activityComparisonEvidenceSchema.optional(),
   strengthEvidence: strengthEvidenceSchema.optional(),
   athleteReported: z
     .literal(true)

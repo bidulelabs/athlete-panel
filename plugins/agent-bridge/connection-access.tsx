@@ -1,5 +1,7 @@
 'use client';
 
+import { RecordingSelection } from './activity-access';
+import type { ActivityComparisonGrant } from '@athlete-panel/contracts';
 import { ImportAccess } from './import-access';
 import { FileAccess } from './workout-files';
 import type { LibraryFile } from '@athlete-panel/contracts';
@@ -10,6 +12,7 @@ import {
   agentDateLabel,
   assistantAccess,
   assistantProfiles,
+  describeActivityComparison,
   describeBenchmarks,
   historyProposalLabel,
   sportGroups,
@@ -126,7 +129,7 @@ function WorkoutDates({
 }
 
 export function ConnectionAccess({
-  recordings,
+  recordings: activities,
   today,
   weekStartsOn,
   errors,
@@ -164,6 +167,7 @@ export function ConnectionAccess({
       ? racesToPrepare.slice(0, MAX_RACES_PER_CONNECTION).map((race) => race.id)
       : [];
   const [customHistory, setHistoryRead] = useState<RaceHistoryGrant | null>();
+  const [recordings, setRecordings] = useState<ActivityComparisonGrant['recordings']>('all');
   const [past, setPast] = useState<string[]>([]);
   const canMatch = raceAnalysis && !publicDemo;
   const [raceIds, setRaceIds] = useState(() => defaultRaces(profile));
@@ -182,6 +186,7 @@ export function ConnectionAccess({
     setBenchmarkSport('');
     setBenchmarkActivity('');
     setPast([]);
+    setRecordings('all');
     setHistoryRead(undefined);
     setRights(recommendedPermissions(next, publicDemo, raceAnalysis));
     setFiles([]);
@@ -225,6 +230,7 @@ export function ConnectionAccess({
     benchmarkSport,
     profile,
     rights: canMatch ? rights : { ...rights, allPastRaces: false },
+    recordings,
     pastRaceIds: canMatch ? past : [],
     raceHistory: canMatch ? customHistory : null,
     history: history ? { from: null, to: today } : null,
@@ -483,7 +489,7 @@ export function ConnectionAccess({
                             onChange={(e) => setBenchmarkActivity(e.target.value)}
                           >
                             <option value="">All shared recordings</option>
-                            {recordings
+                            {activities
                               .filter((a) => a.localDate <= today)
                               .map((a) => (
                                 <option key={a.id} value={a.id}>
@@ -951,6 +957,27 @@ export function ConnectionAccess({
             {history ? (
               <fieldset>
                 <legend>History data</legend>
+                {!publicDemo && selected.includes('activities') && (
+                  <>
+                    {option('activityComparisons', 'Compare recorded activities')}
+                    {h?.activityComparisons && (
+                      <details>
+                        <summary>Recordings and sensor averages</summary>
+                        {option('comparePower', 'Compare power')}
+                        {option('compareHeartRate', 'Compare heart rate')}
+                        {option('compareCadence', 'Compare cadence')}
+                        <RecordingSelection
+                          key={(h.from ?? 'all') + '-' + h.to}
+                          from={h.from}
+                          to={h.to}
+                          value={recordings}
+                          sensors={h.activityComparisons.sensors}
+                          onChange={setRecordings}
+                        />
+                      </details>
+                    )}
+                  </>
+                )}
                 {selected.includes('training') &&
                   option('performed', 'Share recorded strength loads and repetitions')}
                 {(Object.keys(categories) as Category[]).map((category) => (
@@ -1177,7 +1204,10 @@ export function ConnectionAccess({
                 : ' Can propose replacement, detaching and deletion of unused selected files.')}
           </p>
         )}
-        {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks, recordings)}</p>}
+        {h?.activityComparisons && (
+          <p>{describeActivityComparison(h.activityComparisons, activities)}</p>
+        )}
+        {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks, activities)}</p>}
         <ImportAccess history={h} />
         {scope.raceProposalStatus && (
           <p>Race proposal status and review links shared for this connection only.</p>

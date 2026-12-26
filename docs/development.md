@@ -365,6 +365,19 @@ The profile gains the optional `thresholdSources`, the source (`tested`, `device
 
 Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities synced before that release, use **Refresh date range** with **Activities** for the relevant dates to update the availability flag. This refresh leaves recorded tracks alone. Follow the [race recording upgrade](#race-recording-upgrade) for the current route import and past effort behavior.
 
+#### Activity comparison upgrade
+
+For [activity comparisons](features/activity-comparisons.md), back up and ship Contracts 2.79, Training 2.56, Activity Records 2.23, Race analysis 1.49 and Agent Bridge 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload tabs. No SQL change or backfill is required. Existing grants stay unchanged. Approve a new connection to share comparisons. Older readers cannot validate the new grant and proposal fields. Restore a matching pre-upgrade backup and release for rollback.
+
+Keep the provider and Calendar versions from the [benchmark upgrade](#repeatable-workout-benchmarks). Refresh the skills together with the CLI. Reimport a timer-only recording when elapsed evidence is unavailable. The upgrade never downloads a recording on read.
+
+Use the [activity query example](ai-agents.md#compare-recorded-activities) on an approved private origin. For a recorded benchmark, first obtain the eligible attempt references using the [benchmark query](#repeatable-workout-benchmarks). Supply their ordered `attempts` array in comparison.json instead of specifying interval bounds yourself.
+
+```sh
+pnpm agent activity-comparison-options --file options.json
+pnpm agent activity-comparison --file comparison.json --out /secure/comparison.json
+```
+
 #### Race comparison upgrade
 
 For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.

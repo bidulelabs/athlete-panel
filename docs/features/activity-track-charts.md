@@ -117,7 +117,7 @@ Limits: verified against synthetic FIT fixtures built with the Garmin FIT SDK en
 - Architecture: [Activity records](../architecture.md).
 - Rationale: [ADR 065](../decisions/065-recorded-activity-streams.md), widening [ADR 062](../decisions/062-recorded-power-streams.md).
 
-Privacy: these series are measurements of the owner's body and follow [ADR 048](../decisions/048-trainer-recordings.md) — they stay out of workspace state, audit payloads and agent payloads, exactly as the trainer samples and the watts already do. Nothing here is readable by an agent connection.
+Privacy: these series are measurements of the owner's body and follow [ADR 048](../decisions/048-trainer-recordings.md) — they stay out of workspace state, audit payloads and agent payloads, exactly as the trainer samples and the watts already do. Raw chart series remain private. A separately authorized [activity comparison](activity-comparisons.md) can return interval aggregates.
 
 ## Verification and release details
 

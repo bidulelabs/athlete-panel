@@ -11,6 +11,7 @@ import {
   useAction,
   useWorkspace,
 } from '@athlete-panel/ui';
+import { activityComparisonPath } from '@athlete-panel/contracts';
 import type {
   Benchmark,
   BenchmarkProtocol,
@@ -88,6 +89,17 @@ function History({ benchmark: b, workoutId, activityId }: Props) {
       (activityId && a.ref.activityId === activityId),
   );
   const history = results?.attempts.filter((a) => a !== latest);
+  const comparable =
+    latest?.ref.activityId &&
+    previous?.ref.activityId &&
+    latest.ref.activityId !== previous.ref.activityId &&
+    (p.metric === 'averagePower'
+      ? p.durationSeconds >= 30
+      : p.metric === 'climbTime' &&
+        p.distanceMeters >= 100 &&
+        [latest, previous].every(
+          (a) => a.bounds?.fromMeters != null && a.bounds.distanceMeters === p.distanceMeters,
+        ));
   const change = results?.change;
   const improved = results?.improved;
   return (
@@ -133,6 +145,14 @@ function History({ benchmark: b, workoutId, activityId }: Props) {
                 </p>
               ) : (
                 <p>No previous eligible result</p>
+              )}
+              {comparable && (
+                <a
+                  className="benchmark-source"
+                  href={activityComparisonPath({ attempts: [previous.ref, latest.ref] })}
+                >
+                  Compare recorded attempts <ChevronRight size={14} />
+                </a>
               )}
               <a
                 className="benchmark-source"

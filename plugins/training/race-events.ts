@@ -101,6 +101,17 @@ export async function raceImportIdentities(
   }));
 }
 
+// Permission checks need identities only, even when the linked race lies outside history.
+export async function activityRaceReferences(tx: Transaction, ids: string[]) {
+  const link = tx`case when l.id is not null then l.data->>'activityId' else r.data#>>'{activity,id}' end`;
+  return tx<{ id: string; date: string; activity: string; revision: number }[]>`
+ select e.id,e.data->>'date' as date,${link} as activity,coalesce(l.revision,r.revision) as revision
+ from training.records e
+ left join training.records l on l.kind='raceLink' and not l.deleted and l.data->>'eventId'=e.id
+ left join training.records r on r.kind='raceReview' and not r.deleted and r.data->>'eventId'=e.id
+ where e.kind='event' and not e.deleted and e.data->>'kind'='race' and (${link})=any(${ids}::text[]) order by e.id`;
+}
+
 /** Read only eligible event IDs and their associated records for history. */
 export async function raceHistoryFacts(
   tx: Transaction,

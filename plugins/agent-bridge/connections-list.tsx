@@ -17,6 +17,7 @@ import {
 } from '@athlete-panel/ui';
 import {
   agentDateLabel,
+  describeActivityComparison,
   describeAgentAccess,
   effectiveProfile,
   historicalScope,
@@ -70,6 +71,9 @@ function ConnectionRow({
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
         <ImportAccess history={history} />
+        {history?.activityComparisons && (
+          <span>{describeActivityComparison(history.activityComparisons, data.activities)}</span>
+        )}
         {'version' in grant && grant.raceProposalStatus && (
           <span>Race proposal status and links · this connection only</span>
         )}

@@ -2546,6 +2546,7 @@ export const planningScopeSchema = z
         message: 'Race scenarios can only be shared with a race connection.',
       });
   });
+import { activityComparisonGrantSchema, describeActivityComparison } from './activity-comparison';
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
 export const historyScopeSchema = z
   .object({
@@ -2560,12 +2561,17 @@ export const historyScopeSchema = z
       .max(4)
       .refine((v) => new Set(v).size === v.length, 'Choose each category once.'),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+    activityComparisons: activityComparisonGrantSchema.optional(),
     benchmarks: benchmarkGrantSchema.optional(),
     raceMatching: matchingGrantSchema.optional(),
     raceHistory: raceHistoryGrantSchema.optional(),
   })
   .strict()
   .superRefine(orderedDates)
+  .refine(
+    (h) => !h.activityComparisons || h.categories.includes('activities'),
+    'Activity comparisons require recorded activities.',
+  )
   .refine(
     (h) => !h.raceHistory?.raceAnalysis || h.categories.includes('activities'),
     'Recording analysis requires recorded activity history.',
@@ -2738,6 +2744,9 @@ export function describeAgentAccess(
           ...(history.raceMatching ? [describeRaceMatching(history.raceMatching, raceTitles)] : []),
           ...(history.raceHistory
             ? [describeRaceHistory(history.raceHistory, history.categories, raceTitles)]
+            : []),
+          ...(history.activityComparisons
+            ? [describeActivityComparison(history.activityComparisons)]
             : []),
           ...(history.benchmarks ? [describeBenchmarks(history.benchmarks)] : []),
           ...(history.includePerformedExercises && history.categories.includes('training')

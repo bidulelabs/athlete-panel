@@ -5,9 +5,9 @@
   "version": "1.49.0",
   "hostApi": "^1.10.0",
   "dependencies": {
-    "activity-records": "^2.22.0",
+    "activity-records": "^2.23.0",
     "athlete": "^1.6.0",
-    "training": "^2.55.0"
+    "training": "^2.56.0"
   },
   "required": false,
   "routes": [

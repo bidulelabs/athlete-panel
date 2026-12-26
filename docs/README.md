@@ -30,6 +30,7 @@
 | [Workspace navigation](features/sidebar-facts.md) | Destinations, phone bar, plugin facts, shortcuts and the account menu |
 | [Running application version](features/application-version.md) | Where to find the running web version and how to identify a release or custom build |
 | [Garmin sport planning](features/garmin-sport-planning.md) | Sport hierarchy, rest, elevation, strength, notes and recorded metrics |
+| [Repeatable workout benchmarks](features/workout-benchmarks.md) | Compare measured power, a confirmed climb or a performed set and schedule the next test from details. |
 | [Comparable strength history](features/strength-history.md) | Review recorded sets, enter per-item loads and check a proposed dose against its evidence |
 | [Training workspace](features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
 | [Workout files](features/workout-files.md) | Private library, exercise attachments, workout logs and offline PDF and image review |

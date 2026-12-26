@@ -142,6 +142,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               <Input required name="label" maxLength={100} defaultValue={connection.label} />
             </Field>
             <ConnectionAccess
+              recordings={data.activities}
               key={connection.id}
               publicDemo={publicDemo}
               requestedLog={connection.requestedLog}

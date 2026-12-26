@@ -1,3 +1,4 @@
+import { recordingLaps } from './recording-laps';
 import {
   maxRoutePoints,
   maxTrackPoints,
@@ -138,10 +139,7 @@ const rounded = (value: number | null, decimals = 1) =>
 /** One row per lap the device marked, measured over the samples that fall in it. */
 function lapsOf(stream: StoredStream): TrackLap[] {
   const { lapIndex, sampleSeconds } = stream;
-  if (!lapIndex) return [];
-  const numbers = [...new Set(measured(lapIndex))].sort((a, b) => a - b);
-  return numbers.map((lap, position) => {
-    const slots = lapIndex.flatMap((value, index) => (value === lap ? [index] : []));
+  return recordingLaps(lapIndex).map((slots, position) => {
     const at = (series: readonly (number | null)[] | null) =>
       series ? measured(slots.map((index) => series[index] ?? null)) : [];
     const distances = at(stream.distanceMeters);

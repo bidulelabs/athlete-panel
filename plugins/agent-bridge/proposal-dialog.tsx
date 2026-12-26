@@ -1,4 +1,5 @@
 'use client';
+import { ProposalBenchmark } from './proposal-benchmark';
 import { ProposalFooter, useProposalApply } from './proposal-apply';
 import { ImportDialog } from './import-dialog';
 import './import.css';
@@ -467,6 +468,9 @@ export function ProposalDialog({
           </p>
         )}
         {proposal.athleteReported && <p>Reported by the athlete · Strength log correction</p>}
+        {review?.benchmark && (
+          <ProposalBenchmark changes={proposal.changes} preview={review.benchmark} />
+        )}
         {proposal.strengthEvidence && (
           <section aria-label="Strength evidence" className="proposal-context">
             <h3>Performed sets · {proposal.strengthEvidence.query.target.name}</h3>

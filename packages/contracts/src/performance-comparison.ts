@@ -9,7 +9,7 @@ export const comparisonRowSchema = z
   .object({
     metric: key,
     source: key,
-    unit: z.enum(['s', 's/km', 'm', 'm/h', 'bpm', 'cycles/min', 'W', '%']),
+    unit: z.enum(['s', 's/km', 'm', 'm/h', 'bpm', 'cycles/min', '%', 'W', 'reps']),
     basis: key,
     lowerIsBetter: z.boolean(),
     baseline: amount.nullable(),

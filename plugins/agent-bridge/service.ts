@@ -1,4 +1,5 @@
 import { checkActivitySource } from './activity-comparison';
+import { checkBenchmark } from './benchmarks';
 import { checkStrengthSource, requiresLiveStrengthGrant } from './strength-history';
 import { grantForToken, scopedRaceRead, markApplied, activeRouteApproval } from './race-access';
 export { grantForToken } from './race-access';
@@ -427,7 +428,7 @@ async function simulateProposal(
   input: Submission,
   uploads: UploadInspection['inspected'],
 ) {
-  const { trainingCommands, raceEffortCommands, links, results, pastRaces } =
+  const { benchmarks, trainingCommands, raceEffortCommands, links, results, pastRaces } =
     splitRaceEffortCommands(input.commands);
   if (input.activityEvidence)
     assert(
@@ -447,6 +448,31 @@ async function simulateProposal(
       'Submit one future workout separately from other changes.',
       400,
     );
+  if (benchmarks.length) {
+    assert(
+      input.commands.length === 1 &&
+        !input.strengthEvidence &&
+        !input.athleteReported &&
+        !input.comparisonEvidence &&
+        !input.splitEvidence &&
+        !input.requirements &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds &&
+        !input.coachingDecision,
+      'mixed_benchmark',
+      'Propose one benchmark operation separately.',
+      400,
+    );
+    const result = await checkBenchmark(tx, access, grantId, benchmarks[0]!, input.contextDigest);
+    return {
+      result,
+      commands: benchmarks,
+      raceContext: { kind: 'benchmark' as const, digest: input.contextDigest },
+      raceScenarioOutcomes: [],
+      raceEffortOutcomes: [],
+    };
+  }
   if (input.strengthEvidence || input.athleteReported)
     assert(
       'version' in access &&
@@ -779,7 +805,9 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
-  const { links, results, pastRaces, trainingCommands } = splitRaceEffortCommands(input.commands);
+  const { benchmarks, links, results, pastRaces, trainingCommands } = splitRaceEffortCommands(
+    input.commands,
+  );
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
@@ -789,6 +817,7 @@ async function withProposal<T>(
       scope = planningScope(access);
     assert(
       scope ||
+        (benchmarks.length && historicalScope(access)?.benchmarks) ||
         (pastRaces.length && historicalScope(access)?.raceHistory?.managePastRaces) ||
         (links.length && historicalScope(access)?.raceMatching?.propose) ||
         (results[0]?.action === 'raceFeedback.patch'
@@ -819,6 +848,7 @@ async function withProposal<T>(
       input.splitEvidence;
     if (
       !!input.activityEvidence ||
+      benchmarks.length ||
       needsRaceAnalysis ||
       editsWorkoutFeedback(trainingCommands) ||
       requiresLiveStrengthGrant(input, trainingCommands)
@@ -855,6 +885,7 @@ export async function preflightProposal(
     const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...('benchmarkPreview' in result && { benchmark: result.benchmarkPreview }),
       ...('feedbackPreview' in result && { raceFeedback: result.feedbackPreview }),
       ...('resultPreview' in result && { raceResult: result.resultPreview }),
       ...(past && {
@@ -920,7 +951,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
-          ...((commands[0]?.action === 'raceFeedback.patch' ||
+          ...((commands[0]?.action.startsWith('benchmark.') ||
+            commands[0]?.action === 'raceFeedback.patch' ||
             commands[0]?.action === 'raceResult.patch' ||
             (raceAction && sharesRaceStatus(grantScopeSchema.parse(grant.scope)))) && {
             ownerPath: '/agent?proposal=' + id,
@@ -947,7 +979,8 @@ function assertCurrentReview(review: ProposalReview, reviewedContextDigest: stri
   assert(
     (review.applicability !== 'review-required' &&
       review.raceScenarioOutcomes === undefined &&
-      review.raceEffortOutcomes === undefined) ||
+      review.raceEffortOutcomes === undefined &&
+      review.benchmark === undefined) ||
       reviewedContextDigest === review.currentContextDigest,
     'stale_context',
     'Context changed. Review the latest context before applying.',
@@ -1080,6 +1113,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         tx,
         output,
         requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
+          result.changes.some((c) => c.entity === 'benchmark') ||
           !!comparison ||
           !!splitEvidence ||
           pastRaces.length > 0 ||

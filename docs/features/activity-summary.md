@@ -105,6 +105,8 @@ A resend can update the source classification, measurements and route. The owner
 
 A compatible workout keeps its link. An incompatible link requires **Unlink and save**, which returns the named workout to Planned and clears its logged results, notes, reason and perceived effort. If the workout has recorded exercise weights, the confirmation explains that it also clears them. **Cancel** keeps the link and the sport. After saving, the owner can choose a compatible session through **Link a workout**. **Training plans → Recent changes → Undo** restores the entire edit, including the previous link and annotations, when later changes permit it.
 
+From recording details, [track a benchmark](workout-benchmarks.md) using the whole recording or a saved lap. Confirm the same climb before comparing its elapsed time.
+
 ## Acceptance scenarios
 
 | Situation | Expected observable result | Verification |

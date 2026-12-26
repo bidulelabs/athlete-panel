@@ -1,3 +1,4 @@
+import { readBenchmarks } from './benchmark-read';
 import { z } from 'zod';
 import { assertRaceUndoAvailable } from '../../instance/race-context';
 import { pastRaceName, type TrainingEvent } from '@athlete-panel/contracts';
@@ -76,7 +77,11 @@ export async function applyOwnerCommands(
   fileEdits: FileEdit[] = [],
 ) {
   const activityIds = commands.flatMap((command) =>
-    command.action === 'workout.link' ? [command.activityId] : [],
+    command.action === 'benchmark.attach' && command.source.activityId
+      ? [command.source.activityId]
+      : command.action === 'workout.link'
+        ? [command.activityId]
+        : [],
   );
   const initial = await loadWorkspace(tx, undefined, { records: 'linked', activityIds });
   for (const c of commands)
@@ -93,6 +98,20 @@ export async function applyOwnerCommands(
         'An imported race already matches. Reuse it or specify another distance in Add past race.',
         409,
       );
+  for (const c of commands)
+    if (c.action === 'benchmark.attach' && c.source.activityId) {
+      const page = await readBenchmarks(tx, initial, {
+        activityId: c.source.activityId,
+        workoutId: c.source.workoutId,
+      });
+      assert(
+        c.sourceRevision === page.source?.revision &&
+          (!c.source.lap || page.source?.efforts.some((x) => x.lap === c.source.lap)),
+        'stale_recording',
+        'Refresh the recording before attaching it.',
+        409,
+      );
+    }
   const workoutCopies = new Map<string, string>();
   const result = applyCommands(initial, commands, { actor: 'owner', workoutCopies });
   markFileChanges(initial, result.changes, commands, fileEdits);

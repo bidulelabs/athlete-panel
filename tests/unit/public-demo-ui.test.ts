@@ -81,6 +81,7 @@ function makeState(): WorkspaceEnvelope['state'] {
     racePlans: [],
     rehearsals: [],
     raceScenarios: [],
+    benchmarks: [],
     raceLinks: [],
     raceReviews: [],
     injuries: [],

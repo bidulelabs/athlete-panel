@@ -1,4 +1,5 @@
 import { activityComparisonEvidenceSchema } from './activity-comparison';
+import { benchmarkSchema } from './benchmark';
 import { strengthEvidenceSchema } from './strength-history';
 import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
@@ -54,6 +55,7 @@ const changesForWorkout = (workout: typeof workoutSchema) =>
     change('racePlan', racePlanSchema),
     change('rehearsal', rehearsalSchema),
     change('raceScenario', raceScenarioSchema),
+    change('benchmark', benchmarkSchema),
     change('raceLink', raceLinkSchema),
     change('raceReview', raceReviewSchema),
     change('injury', injurySchema),

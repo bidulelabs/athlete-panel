@@ -304,6 +304,10 @@ async function connect(
         console.log(
           'Use race-recording <race-id> to check timing, gaps and available series. Hidden sensors are unknown.',
         );
+      if (historicalScope(status.grant)?.benchmarks)
+        console.log(
+          'Use benchmarks --file query.json with {} for definitions or benchmarkId for shared results. Read the selected source before proposing any changes.',
+        );
       const history = historicalScope(status.grant);
       if (history?.activityComparisons && history.categories.includes('activities'))
         console.log(
@@ -418,6 +422,7 @@ function printHelp() {
       `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
       `${command} activity-comparison-options --file <query.json> [--out <file>] (shared recordings and revisions)`,
       `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources, explicit baseline and measured bounds)`,
+      `${command} benchmarks --file <query.json> [--out <file>] (benchmarkQuery, use {} for protocols and benchmarkId for history)`,
       `${command} strength-history --file <query.json> [--out <file>] (strengthHistoryQuery, limit 1–10, pass next as after, requires training history and performed sets)`,
       `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
@@ -543,6 +548,7 @@ export async function runAgentCli(args: string[]) {
       'race-import-check',
       'activity-comparison',
       'activity-comparison-options',
+      'benchmarks',
       'strength-history',
       'race-history',
       'past-races',
@@ -665,6 +671,7 @@ export async function runAgentCli(args: string[]) {
       : action.startsWith('race-import') ||
           action === 'past-races' ||
           action === 'race-proposals' ||
+          action === 'benchmarks' ||
           action === 'strength-history' ||
           action === 'race-history' ||
           action === 'race-intervals' ||

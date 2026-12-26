@@ -60,3 +60,4 @@ export {
   garminRecordingKey,
 } from '../race-recordings';
 export { alignedSections, routeIndex } from '../comparison-overlap';
+export { benchmarkEfforts } from '../benchmark-efforts';

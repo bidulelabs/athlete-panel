@@ -12,6 +12,7 @@ import {
 import { historyRange, type HistoryPeriod } from '@athlete-panel/ui/history-range';
 import { useId, useMemo, useState } from 'react';
 import {
+  dateSchema,
   activityProviderLabel,
   hasStoredRoute,
   isUnresolvedActivitySport,
@@ -38,7 +39,7 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { LinkWorkoutDialog, mutate } from '../training/public/client';
+import { RecordedBenchmark, LinkWorkoutDialog, mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import { logCompleteness, logSentence, type LogCompleteness } from './log-completeness';
 import { activityMetricSummary } from './summary';
@@ -90,7 +91,10 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
   const { navigate, envelope } = useWorkspace();
   const today = localDate(new Date(), data.profile?.timezone);
   const [days, setDays] = useState<HistoryPeriod>(30);
-  const [endDate, setEndDate] = useState<string | null>(null);
+  const [evidenceDate] = useAddressValue('date', '');
+  const [endDate, setEndDate] = useState<string | null>(() =>
+    dateSchema.safeParse(evidenceDate).success ? evidenceDate : null,
+  );
   const { from, to } = historyRange(endDate ?? today, days);
   const history = useActivitiesInRange(from, to);
   const imports = [
@@ -112,7 +116,8 @@ export default function ActivitiesPage({ data }: PluginPageProps) {
     ? chosenSubgroup
     : '';
   const [comparison, setComparison] = useAddressValue('compareActivities', '');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [evidenceId] = useAddressValue('activity', '');
+  const [selectedId, setSelectedId] = useState<string | null>(evidenceId || null);
   const selected = history.activities?.find((activity) => activity.id === selectedId);
   const activitiesInPeriod = useMemo(
     () =>
@@ -574,6 +579,7 @@ function ActivityDetail({
             units={data.profile?.units}
             timeZone={data.profile?.timezone}
           />
+          <RecordedBenchmark activity={activity} linked={linked} />
           <AddPastRace activity={activity} />
           {hasStoredRoute(activity) && <DownloadActivityRoute id={activity.id} />}
           <div className="form-divider" />

@@ -8,6 +8,8 @@ Outside scope: writing anything back to iGPSPORT, health or sleep data (the prov
 
 ## Intended behavior
 
+For [elapsed benchmarks](workout-benchmarks.md), retain the FIT elapsed clock separately from the timer fallback. Check the original one-second timestamps before gap filling or thinning. A session average needs matching timer and elapsed times. Reimporting an older file refreshes these facts even when the file bytes are unchanged.
+
 Specification status: proposed. The requirements come from issue #461, but that issue carries no written agreement, the stored-credential decision is still proposed, and the account route's live behavior is unverified.
 Requirement source: [Issue #461](https://github.com/bidulelabs/athlete-panel/issues/461), which records the scope, the endpoints and the mitigations. The stored-credential decision is recorded separately and needs the maintainer's yes. [Decision](../decisions/059-igpsport-stored-credential.md)
 

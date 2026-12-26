@@ -1,3 +1,4 @@
+import { recordingTime } from '../activity-records/public/shared';
 import {
   appleRecordingSourceSchema,
   dateSchema,
@@ -88,6 +89,7 @@ export function normalizeWorkout(input: unknown, athleteZone: string) {
   const route = appleRoute(workout.percorso);
   const heart = heartSchema.safeParse(workout.statistiche).data?.HKQuantityTypeIdentifierHeartRate;
   const recordingSource = appleRecordingSourceSchema.safeParse(workout.fonte).data ?? null;
+  const durationSeconds = numbers.safeParse(workout.durata_s).data ?? null;
   const facts: AppleWorkout = {
     provider: 'apple-health',
     externalId: `apple-health:${workout.uuid}`,
@@ -96,7 +98,8 @@ export function normalizeWorkout(input: unknown, athleteZone: string) {
     startedAt,
     localDate,
     dateSource: zone ? 'provider' : 'inferred',
-    durationSeconds: numbers.safeParse(workout.durata_s).data ?? null,
+    durationSeconds,
+    ...recordingTime((Date.parse(workout.fine) - Date.parse(startedAt)) / 1000, durationSeconds),
     distanceMeters: numbers.safeParse(workout.distanza_m).data ?? null,
     elevationMeters: elevationMeters(metadata.HKElevationAscended),
     elevationLossMeters: elevationMeters(metadata.HKElevationDescended),

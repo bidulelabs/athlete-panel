@@ -111,6 +111,8 @@ const labels: Record<string, string> = {
   goalPerHour: 'Goal per hour',
 };
 const listItemLabels: Record<string, string> = {
+  protocols: 'Protocol',
+  links: 'Attempt',
   progress: 'Progress update',
   exercises: 'Exercise',
   equipment: 'Equipment',

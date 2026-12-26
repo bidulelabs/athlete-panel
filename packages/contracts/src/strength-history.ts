@@ -1,3 +1,5 @@
+import { strengthTargetSchema } from './strength-target';
+export * from './strength-target';
 import { z } from 'zod';
 import {
   activityProviderSchema,
@@ -10,17 +12,6 @@ import { exerciseEquipmentListSchema } from './equipment';
 import { loadKindSchema, measureSchema, movementFields } from './strength';
 
 const cursor = z.object({ performedDate: dateSchema, workoutId: z.uuid() }).strict();
-export const strengthTargetSchema = z
-  .object({
-    name: z.string().trim().min(1).max(255),
-    ...movementFields,
-    measure: measureSchema,
-    perSide: z.boolean(),
-    loadKind: loadKindSchema,
-    equipment: exerciseEquipmentListSchema,
-  })
-  .strict();
-export type StrengthTarget = z.infer<typeof strengthTargetSchema>;
 export const strengthHistoryQuerySchema = z
   .object({
     target: strengthTargetSchema,

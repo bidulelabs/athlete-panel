@@ -1,3 +1,5 @@
+import { comparisonChange as change } from '../training/public/shared';
+export { change };
 import {
   comparisonVersion,
   type PerformanceComparison,
@@ -14,8 +16,6 @@ export type RaceFacts = Pick<
   reportedPartial: number | null;
   revision: string;
 };
-import { change } from '../activity-records/public/shared';
-export { change };
 export function courseDistance(r: RaceFacts) {
   return (
     r.edition?.distanceMeters ??

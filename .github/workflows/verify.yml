@@ -33,7 +33,31 @@ jobs:
     outputs:
       independent: ${{ steps.rules.outputs.independent }}
       metadata: ${{ steps.reuse.outputs.source != '' }}
+      browser_shards: ${{ steps.browsers.outputs.shards }}
+      browser_strategy: ${{ steps.browsers.outputs.strategy }}
     steps:
+      - name: Select browser shards
+        id: browsers
+        env:
+          ORDINARY: current
+          REQUESTED: ${{ inputs.browser_strategy }}
+        run: |
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            pull_request:*|push:refs/heads/main) choice=$ORDINARY ;;
+            workflow_dispatch:refs/heads/*) choice=$REQUESTED ;;
+            *) choice=current ;;
+          esac
+          shards='["1/4","2/4","3/4","4/4"]'
+          case "$choice" in
+            current|balanced) strategy=$choice ;;
+            balanced-5)
+              strategy=balanced
+              shards='["1/5","2/5","3/5","4/5","5/5"]'
+              ;;
+            *) echo "::error::Invalid browser strategy"; exit 1 ;;
+          esac
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          echo "strategy=$strategy" >> "$GITHUB_OUTPUT"
       - name: Identify metadata edits and effective screenshot enforcement
         if: github.event_name == 'pull_request'
         id: rules
@@ -289,7 +313,7 @@ jobs:
       matrix:
         project: [desktop, mobile]
         composition: [default]
-        shard: ${{ fromJSON(github.ref_type == 'branch' && inputs.browser_strategy == 'balanced-5' && '["1/5","2/5","3/5","4/5","5/5"]' || '["1/4","2/4","3/4","4/4"]') }}
+        shard: ${{ fromJSON(needs.route.outputs.browser_shards) }}
         include:
           - project: desktop
             composition: without-printable-week
@@ -371,7 +395,7 @@ jobs:
         id: main-tests
         if: matrix.composition == 'default'
         env:
-          STRATEGY: ${{ github.ref_type == 'branch' && startsWith(inputs.browser_strategy, 'balanced') && 'balanced' || 'current' }}
+          STRATEGY: ${{ needs.route.outputs.browser_strategy }}
         run: pnpm exec tsx scripts/browser-shards.ts ${{ matrix.project }} default ${{ matrix.shard }} "$STRATEGY"
       - name: Verify public demo entry and workout logging
         id: demo

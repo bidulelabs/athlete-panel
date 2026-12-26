@@ -39,6 +39,18 @@ function manifest(project: string, index: number, files: string[]) {
   return ['--test-list=' + path];
 }
 
+function shardArgs(
+  project: string,
+  composition: keyof typeof selection,
+  index: number,
+  count: number,
+  plan?: ReturnType<typeof balance>,
+) {
+  return plan
+    ? manifest(project, index - 1, plan[index - 1].files)
+    : [`--shard=${index}/${count}`, ...selection[composition]];
+}
+
 function audit(project: Device) {
   const all = collect(project);
   const files = all.map((test) => test.file);
@@ -47,23 +59,34 @@ function audit(project: Device) {
   for (const count of [4, 5]) {
     const plan = balance(files, timings?.[project], count);
     const current = Array.from({ length: count }, (_, i) =>
-      selected([`--shard=${i + 1}/${count}`]),
+      selected(shardArgs(project, 'default', i + 1, count)),
     );
     assertCoverage(ids, current);
     if (!plan) {
       console.warn(project, count, 'shards, no valid history. Verified native fallback only.');
       continue;
     }
-    const balanced = plan.map((job, i) => selected(manifest(project, i, job.files)));
+    const balanced = plan.map((_, i) =>
+      selected(shardArgs(project, 'default', i + 1, count, plan)),
+    );
     assertCoverage(ids, balanced);
     console.log(project, ids.length, 'unique IDs, native and balanced', count, 'shards');
   }
   for (const composition of ['public-demo', 'without-printable-week'] as const) {
-    const expected = all.filter((test) =>
+    // Keep this contract independent of the CLI file and grep arguments.
+    const expected =
       composition === 'public-demo'
-        ? test.file === 'workspace.spec.ts' && new RegExp(demo).test(test.title)
-        : omitted.includes(test.file),
-    );
+        ? all.filter(
+            ({ file, title }) =>
+              file === 'workspace.spec.ts' &&
+              (title.includes('public demo') ||
+                title.startsWith('create, edit, log completion and reload a manual workout')),
+          )
+        : ['printable-week', 'cycling-zwo-export', 'trainer-control'].flatMap((plugin) => {
+            const suite = all.filter(({ file }) => file === plugin + '.spec.ts');
+            if (!suite.length) throw new Error('Missing omitted-plugin suite: ' + plugin);
+            return suite;
+          });
     const env =
       composition === 'public-demo'
         ? { E2E_PUBLIC_DEMO: 'true' }
@@ -72,7 +95,7 @@ function audit(project: Device) {
             ZWO_EXPORT_OMITTED: 'true',
             TRAINER_CONTROL_OMITTED: 'true',
           };
-    const actual = collect(project, ['--shard=1/1', ...selection[composition]], env);
+    const actual = collect(project, shardArgs(project, composition, 1, 1), env);
     assertCoverage(
       expected.map((test) => test.id),
       [actual.map((test) => test.id)],
@@ -99,7 +122,7 @@ function check() {
   );
   assertCoverage(
     iphone.map((t) => t.id),
-    [collect('offline-iphone', ['--shard=1/1']).map((t) => t.id)],
+    [collect('offline-iphone', shardArgs('offline-iphone', 'default', 1, 1)).map((t) => t.id)],
   );
   console.log('offline-iphone', iphone.length, 'unique IDs');
 }
@@ -145,9 +168,7 @@ function run() {
   if (useTimings && !plan) {
     console.warn('Missing or invalid timing history. Using native Playwright sharding.');
   }
-  const args = plan
-    ? manifest(project, index - 1, plan[index - 1].files)
-    : [`--shard=${shard}`, ...selection[composition]];
+  const args = shardArgs(project, composition, index, count, plan);
   const child = spawnSync(process.execPath, [cli, 'test', '--project=' + project, ...args], {
     stdio: 'inherit',
     env: {

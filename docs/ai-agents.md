@@ -31,6 +31,14 @@ Use made-up data only. Your agent can read records other visitors have edited. O
 
 Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. All agents you approve in one session share 8 MiB for planning snapshots and proposals. History reads count toward demo request limits. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
 
+## Review a week on request
+
+Ask “How did last week go? Does the plan still fit my Saturday race?” Share training history for prescriptions and manual completions, activities for recordings or both for a fuller comparison. Share the relevant planning dates to check what’s coming up. If you share a [phase objective](#set-a-phase-objective), the review can check which sessions support it and when to reassess. A workout adjustment leaves the objective untouched. Reports, goals, coaching history and comparisons depend on your other choices. A basic review works without them.
+
+You’ll get the main finding first. An hour run moved to Tuesday with 50 minutes on your watch counts as 50 minutes recorded against 60 minutes planned. A blank day could be missing data. Ask for the details or open Calendar and Charts from the review when available. The [weekly review](features/adaptive-coaching.md#on-demand-weekly-review) stays in your conversation. Keeping your plan takes no action.
+
+Try “Show me only the sessions you’d change before Saturday and what that does to the week.” A simulation leaves the calendar unchanged. Ask for a proposal to review the reason, evidence and individual edits together in **Agent workspace**. You decide whether to apply or reject them. If a workout or the evidence changes, ask for a fresh review.
+
 ## Assess progress on request
 
 Ask “What improved in the past eight weeks? What should I keep and which two things should I work on for Ridge Trail?” Or ask “How have my split squats changed?” **Analyse** with relevant history is enough. For lifts share training and performed sets. For [benchmarks](#repeat-a-benchmark) share results and the supporting recordings or sets. Race comparisons, feedback, private notes and sensors each depend on what you chose to share.
@@ -76,6 +84,10 @@ For trail and mountain races, give the coach the heart rate at your aerobic and 
 > My legs fail on descents after two hours of running. I have a 50 km trail on 28 February. What should my next two weeks look like?
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
+
+### Set a phase objective
+
+Ask “Set an objective to repeat a hill at a more even effort and check it again in four weeks.” Share the plan and [phase objectives](features/phase-objectives.md) under **Training and workout permissions**. Share any supporting workout, feedback or benchmark result separately. Use the [objective read](development.md#phase-objectives) for the phase ID from planning context. A missing baseline stays unknown. Only enable objective proposals if you want to review a change. Scheduling a test takes a separate proposal.
 
 ### Repeat a benchmark
 

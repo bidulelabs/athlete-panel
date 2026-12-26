@@ -1,3 +1,4 @@
+import { PhaseObjectives } from './phase-objectives';
 import type { Period, Plan } from '@athlete-panel/contracts';
 import { Button, Modal, dateLabel, duration, startOfWeek, useWorkspace } from '@athlete-panel/ui';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -382,6 +383,7 @@ export function PhasePlanner({
         ))}
       </section>
       <PhaseBlock key={selected.id} phase={selected}>
+        <PhaseObjectives phase={selected} />
         <header className="season-line">
           <h3>Weekly targets</h3>
           <span>Range · Planned time</span>

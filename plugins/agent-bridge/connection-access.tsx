@@ -1028,6 +1028,16 @@ export function ConnectionAccess({
               {option('events', 'Allow proposals to create and change races and goals')}
               {option('editProfile', 'Allow proposals to change goals and heart rate settings')}
               {option('phases', 'Allow proposals to change plan phases')}
+              {!publicDemo && (
+                <>
+                  {option('objectives', 'Read phase objectives within planning dates')}
+                  {rights.objectives &&
+                    option(
+                      'proposeObjectives',
+                      'Propose creating, revising and retiring objectives',
+                    )}
+                </>
+              )}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {option(
                 'loads',
@@ -1221,6 +1231,15 @@ export function ConnectionAccess({
         {h?.conditions && <p>{describeConditions(h.conditions)}</p>}
         {h?.activityComparisons && (
           <p>{describeActivityComparison(h.activityComparisons, activities)}</p>
+        )}
+        {p?.objectives && (
+          <p>
+            Phase objectives ·{' '}
+            {p.objectives.propose
+              ? 'Read and propose creating, revising and retiring'
+              : 'Read only'}{' '}
+            within planning dates. Supporting evidence follows shared history.
+          </p>
         )}
         {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks, activities)}</p>}
         <ImportAccess history={h} />

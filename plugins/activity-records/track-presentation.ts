@@ -1,4 +1,9 @@
-import type { ActivityTrack, TrackSeries, TrackSeriesKey } from '@athlete-panel/contracts';
+import type {
+  ActivityTrack,
+  TrackLap,
+  TrackSeries,
+  TrackSeriesKey,
+} from '@athlete-panel/contracts';
 
 /**
  * Turning one recording into something a reader can follow.
@@ -11,6 +16,7 @@ import type { ActivityTrack, TrackSeries, TrackSeriesKey } from '@athlete-panel/
 export const plotWidth = 1000;
 export const plotHeight = 220;
 export const lanePlotHeight = 120;
+export const overviewPlotHeight = 48;
 
 export type Axis = 'time' | 'distance';
 export type Layout = 'overlay' | 'stacked';
@@ -103,15 +109,124 @@ export function seriesChips(track: ActivityTrack) {
   }));
 }
 
-export type Selection = { from: number; to: number };
+/** A stretch of the drawn grid, by inclusive index: what the chart is looking at. */
+export type Range = { from: number; to: number };
 
-/** The points a selection covers, as indexes into the drawn grid. */
-export function selectionSlice(track: ActivityTrack, selection: Selection | null) {
-  const points = track.series[0]?.values.length ?? track.distanceMeters?.length ?? 0;
-  if (!selection || points === 0) return { from: 0, to: points };
-  const from = Math.max(0, Math.min(points - 1, Math.floor(selection.from * points)));
-  const to = Math.max(from + 1, Math.min(points, Math.ceil(selection.to * points)));
-  return { from, to };
+export const trackPoints = (track: ActivityTrack) =>
+  track.series[0]?.values.length ?? track.distanceMeters?.length ?? 0;
+
+export const wholeTrack = (track: ActivityTrack): Range => ({
+  from: 0,
+  to: Math.max(0, trackPoints(track) - 1),
+});
+
+export const showsWholeTrack = (track: ActivityTrack, range: Range) =>
+  range.from <= 0 && range.to >= trackPoints(track) - 1;
+
+/** A range as `readSeries` wants it: the end is past the last point, the way a slice is. */
+export const rangeSlice = (range: Range) => ({ from: range.from, to: range.to + 1 });
+
+/**
+ * Never zoom past the point where a line stops being a line. Twelve points is a dozen pixels
+ * of recording either side of the cursor, which is as close as a drawn grid can usefully go.
+ */
+export const narrowestRange = 12;
+
+/** A range held inside the recording, and never narrower than one worth drawing. */
+export function clampRange(track: ActivityTrack, from: number, to: number): Range {
+  return clampWithin(from, to, wholeTrack(track));
+}
+
+/**
+ * The same, held inside a window the reader can see rather than inside the whole recording.
+ *
+ * A window has a floor: fewer points than that and there is nothing to draw. Widening a short
+ * drag up to that floor has to push against something, and against the whole recording it
+ * pushes straight out of the stretch the reader was looking at. Against the window they drew
+ * on, a drag near its right edge grows backwards instead, and stays where they put it.
+ */
+function clampWithin(from: number, to: number, bounds: Range): Range {
+  const span = bounds.to - bounds.from;
+  if (span < narrowestRange) return { from: bounds.from, to: bounds.to };
+  const width = Math.max(narrowestRange, Math.min(span, Math.round(to - from)));
+  let start = Math.round(from);
+  if (start < bounds.from) start = bounds.from;
+  if (start + width > bounds.to) start = bounds.to - width;
+  return { from: start, to: start + width };
+}
+
+/**
+ * Where a fraction across the drawn plot falls on the whole recording's axis.
+ *
+ * A fraction of the plot is not a fraction of the samples. On the distance axis the points are
+ * spaced by how far the rider had travelled, so the middle of a plot covering a climb and the
+ * descent after it is nowhere near the middle sample. Every place a reader points at — the two
+ * ends of a drag, the anchor a click zooms around — is read back through the axis they are
+ * looking at, or the window lands on a different stretch of the ride from the one they chose.
+ */
+export function axisValueAt(axis: readonly number[], shown: Range, fraction: number) {
+  const from = axis[shown.from] ?? 0;
+  const to = axis[shown.to] ?? 1;
+  return from + fraction * (to - from);
+}
+
+/**
+ * The window between two places on the whole recording's axis.
+ *
+ * A stop leaves many samples at one distance, so a place on the distance axis can name a run
+ * of them rather than one. A window's near end takes the first of that run and its far end the
+ * last, or a drag that begins inside a stop reaches back behind where it began. `within` holds
+ * the search to what the reader can see, which is right for a drag; a zoom out leaves it off,
+ * because the point of it is to reach past the window.
+ */
+export function rangeBetween(
+  track: ActivityTrack,
+  axis: readonly number[],
+  from: number,
+  to: number,
+  within?: Range,
+): Range {
+  return clampWithin(
+    nearestIndex(axis, from, within),
+    nearestIndex(axis, to, within, 'last'),
+    within ?? wholeTrack(track),
+  );
+}
+
+/**
+ * What a drag of the navigation strip holds on to: the axis it began on, and how wide the
+ * window was then.
+ *
+ * Which axis is effective depends on the window, and a drag moves the window. Chosen afresh
+ * on every pointer event, a window being dragged out of a stop would switch from the clock to
+ * distance, and the next pixel back to the clock, so it would flicker between two places
+ * instead of following the pointer. A gesture keeps what it started with until it ends.
+ */
+export type WindowGrip = { axis: readonly number[]; span: number };
+
+export function gripWindow(axis: readonly number[], shown: Range): WindowGrip {
+  return { axis, span: axisValueAt(axis, shown, 1) - axisValueAt(axis, shown, 0) };
+}
+
+/** Where a window lands when a drag of the strip puts its middle at this place on the axis. */
+export function panWindow(track: ActivityTrack, grip: WindowGrip, centre: number): Range {
+  return rangeBetween(track, grip.axis, centre - grip.span / 2, centre + grip.span / 2);
+}
+
+/**
+ * The stretch of route a window picks out, or nothing when it picks none out.
+ *
+ * The map answers a window by dimming the rest of the route. That only means something when
+ * there is a rest: on the whole ride, dimming everything to highlight everything just says the
+ * route is dim. A window the odometer stood still through — a reader zoomed into a stop — has
+ * both ends at one distance and no stretch between them, so the map is left alone there too.
+ */
+export function framedRoute(track: ActivityTrack, shown: Range) {
+  if (!track.distanceMeters || showsWholeTrack(track, shown)) return null;
+  const fromMeters = track.distanceMeters[shown.from] ?? null;
+  const toMeters = track.distanceMeters[shown.to] ?? null;
+  if (fromMeters === null || toMeters === null || toMeters <= fromMeters) return null;
+  return { fromMeters, toMeters };
 }
 
 /**
@@ -147,15 +262,22 @@ export function readSeries(series: TrackSeries, slice: { from: number; to: numbe
   };
 }
 
-/** The range a line is drawn against, padded so a flat line is not a line on the floor. */
-export function seriesScale(values: readonly (number | null)[], zeroFloor: boolean) {
+/**
+ * The range a line is drawn against, padded so a flat line is not a line on the floor.
+ *
+ * Ground gets more room beneath it than a trace does, so the fill reads as a hillside rather
+ * than as a band stuck to the bottom of the frame. What it must not get is a floor of nought:
+ * a ride between 417 and 684 metres drawn from sea level is a flat grey smear in the top third
+ * of the plot, which says nothing about the climbing the rider actually did.
+ */
+export function seriesScale(values: readonly (number | null)[], ground: boolean) {
   const readings = values.filter((value): value is number => value !== null);
   if (!readings.length) return { low: 0, high: 1 };
   const lowest = Math.min(...readings);
   const highest = Math.max(...readings);
   if (highest === lowest) return { low: lowest - 1, high: highest + 1 };
-  const padding = (highest - lowest) * 0.08;
-  return { low: zeroFloor ? Math.min(0, lowest) : lowest - padding, high: highest + padding };
+  const span = highest - lowest;
+  return { low: lowest - span * (ground ? 0.2 : 0.08), high: highest + span * 0.08 };
 }
 
 /**
@@ -165,18 +287,63 @@ export function seriesScale(values: readonly (number | null)[], zeroFloor: boole
  * the distance axis they are not: a rider stopped at a junction puts many samples at one metre,
  * and spreading them evenly would stretch that junction across the chart.
  */
-export function axisPositions(track: ActivityTrack, axis: Axis): number[] {
-  const points = track.series[0]?.values.length ?? track.distanceMeters?.length ?? 0;
-  if (axis === 'time' || !track.distanceMeters)
-    return Array.from({ length: points }, (_, index) => (points < 2 ? 0 : index / (points - 1)));
+export function axisPositions(track: ActivityTrack, axis: Axis, shown?: Range): number[] {
+  const points = trackPoints(track);
+  const range = shown ?? wholeTrack(track);
+  const byTime = () => {
+    const width = range.to - range.from;
+    return Array.from({ length: points }, (_, index) =>
+      width < 1 ? 0 : (index - range.from) / width,
+    );
+  };
+  if (axis === 'time' || !track.distanceMeters) return byTime();
   let furthest = 0;
   const travelled = track.distanceMeters.map((value) => {
     if (value !== null && value >= furthest) furthest = value;
     return furthest;
   });
-  const total = travelled.at(-1) ?? 0;
-  return travelled.map((value) => (total > 0 ? value / total : 0));
+  const first = travelled[range.from] ?? 0;
+  const width = (travelled[range.to] ?? first) - first;
+  // A window the rider never moved through covers no distance. Spaced by distance those
+  // samples would all land on one another and nothing a reader points at could tell them
+  // apart; the clock still can, so inside a stop the plot falls back to time.
+  if (width <= 0) return byTime();
+  return travelled.map((value) => (value - first) / width);
 }
+
+/** The unbroken stretches of a series, as drawing coordinates, within the range on show. */
+function runs(
+  values: readonly (number | null)[],
+  positions: readonly number[],
+  scale: { low: number; high: number },
+  height: number,
+  shown?: Range,
+) {
+  const span = scale.high - scale.low || 1;
+  const from = Math.max(0, shown?.from ?? 0);
+  const to = Math.min(values.length - 1, shown?.to ?? values.length - 1);
+  const drawn: { x: number; y: number }[][] = [];
+  let run: { x: number; y: number }[] = [];
+  for (let index = from; index <= to; index += 1) {
+    const value = values[index];
+    if (value === null || value === undefined) {
+      if (run.length) drawn.push(run);
+      run = [];
+      continue;
+    }
+    run.push({
+      x: (positions[index] ?? 0) * plotWidth,
+      y: height - ((value - scale.low) / span) * height,
+    });
+  }
+  if (run.length) drawn.push(run);
+  return drawn;
+}
+
+const trace = (run: { x: number; y: number }[]) =>
+  run
+    .map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
+    .join('');
 
 /** A line, broken wherever the sensor said nothing, so a dropout is a gap and not a shortcut. */
 export function linePath(
@@ -184,36 +351,32 @@ export function linePath(
   positions: readonly number[],
   scale: { low: number; high: number },
   height: number,
+  shown?: Range,
 ) {
-  const span = scale.high - scale.low || 1;
-  let path = '';
-  let open = false;
-  values.forEach((value, index) => {
-    if (value === null) {
-      open = false;
-      return;
-    }
-    const x = (positions[index] ?? 0) * plotWidth;
-    const y = height - ((value - scale.low) / span) * height;
-    path += `${open ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
-    open = true;
-  });
-  return path;
+  return runs(values, positions, scale, height, shown).map(trace).join('');
 }
 
-/** The same line closed to the floor, for elevation, which reads as ground rather than a trace. */
+/**
+ * The same line closed to the floor, for elevation, which reads as ground rather than a trace.
+ *
+ * Each unbroken stretch is closed on its own base. Closing the whole broken line once leaves
+ * the fill to run from the last stretch back to the first — the diagonal ghost that used to
+ * cross the elevation profile of any ride the rider had paused.
+ */
 export function areaPath(
   values: readonly (number | null)[],
   positions: readonly number[],
   scale: { low: number; high: number },
   height: number,
+  shown?: Range,
 ) {
-  const line = linePath(values, positions, scale, height);
-  if (!line) return '';
-  const drawn = values.flatMap((value, index) => (value === null ? [] : [positions[index] ?? 0]));
-  const first = (drawn[0] ?? 0) * plotWidth;
-  const last = (drawn.at(-1) ?? 0) * plotWidth;
-  return `${line}L${last.toFixed(1)} ${height}L${first.toFixed(1)} ${height}Z`;
+  return runs(values, positions, scale, height, shown)
+    .filter((run) => run.length > 1)
+    .map(
+      (run) =>
+        `${trace(run)}L${run.at(-1)!.x.toFixed(1)} ${height}L${run[0]!.x.toFixed(1)} ${height}Z`,
+    )
+    .join('');
 }
 
 export function clockTime(seconds: number) {
@@ -246,17 +409,26 @@ export function cursorFacts(track: ActivityTrack, index: number, positions: read
 }
 
 /** The drawn point nearest a fraction across the plot, on whichever axis is in use. */
-export function nearestIndex(positions: readonly number[], fraction: number) {
+export function nearestIndex(
+  positions: readonly number[],
+  fraction: number,
+  shown?: Range,
+  tie: 'first' | 'last' = 'first',
+) {
   if (!positions.length) return 0;
-  let best = 0;
+  const from = Math.max(0, shown?.from ?? 0);
+  const to = Math.min(positions.length - 1, shown?.to ?? positions.length - 1);
+  let best = from;
   let bestGap = Infinity;
-  positions.forEach((position, index) => {
-    const gap = Math.abs(position - fraction);
-    if (gap < bestGap) {
+  for (let index = from; index <= to; index += 1) {
+    const gap = Math.abs((positions[index] ?? 0) - fraction);
+    // Samples a rider stood still through share one place on the distance axis. Which of them
+    // is meant depends on what is being asked for: the start of a window, or its end.
+    if (gap < bestGap || (tie === 'last' && gap === bestGap)) {
       bestGap = gap;
       best = index;
     }
-  });
+  }
   return best;
 }
 
@@ -294,4 +466,29 @@ export function powerZoneRange(bounds: readonly number[], index: number) {
   const upper = bounds[index];
   if (lower === undefined) return `≤ ${upper} W`;
   return upper === undefined ? `> ${lower} W` : `${lower + 1}–${upper} W`;
+}
+
+/**
+ * How a lap sat on the ground.
+ *
+ * The average gradient of a lap is its net climb over its distance, which is the one figure
+ * that tells a col from a valley road: a lap can gain three hundred metres and give them all
+ * back. Three percent is the line because a road lap rarely averages more — at five percent
+ * almost nothing on a day in the hills would read as a climb at all.
+ */
+export const climbGradePercent = 3;
+
+export type LapTerrain = 'climb' | 'flat' | 'descent';
+
+export function lapGradePercent(lap: TrackLap) {
+  if (lap.elevationChangeMeters === null || !lap.distanceMeters) return null;
+  return Number(((lap.elevationChangeMeters / lap.distanceMeters) * 100).toFixed(1));
+}
+
+export function lapTerrain(lap: TrackLap): LapTerrain | null {
+  const grade = lapGradePercent(lap);
+  if (grade === null) return null;
+  if (grade >= climbGradePercent) return 'climb';
+  if (grade <= -climbGradePercent) return 'descent';
+  return 'flat';
 }

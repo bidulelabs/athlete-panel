@@ -4,6 +4,7 @@ import {
   conditionSaveSchema,
   ownerConditionsSchema,
 } from './effort-conditions';
+import { objectiveQuerySchema, objectivePageSchema } from './phase-objective';
 import { benchmarkQuerySchema } from './benchmark';
 import { benchmarkPageSchema } from './benchmark-read';
 import {
@@ -158,6 +159,7 @@ export const operationContracts = {
   },
   training: {
     ...fileOperations,
+    objectives: { ...operation(objectiveQuerySchema, objectivePageSchema), readOnly: true },
     benchmarks: { ...operation(benchmarkQuerySchema, benchmarkPageSchema), readOnly: true },
     'strength-history': {
       ...operation(strengthHistoryQuerySchema, strengthHistoryResultSchema),

@@ -938,3 +938,40 @@ it('separates historical condition observations from report proposals and other 
       ?.conditions?.propose,
   ).toBe(true);
 });
+
+it('separates phase, objective and scheduling grants on selection, opt-out and reset', () => {
+  const full = options('Full coaching');
+  const scope = assistantAccess(full);
+  expect(scope.planning?.objectives).toEqual({ read: true, propose: true });
+  expect(describeAgentAccess(scope).join(' ')).toContain(
+    'Propose creating, revising and retiring objectives',
+  );
+  const readOnly = assistantAccess({
+    ...full,
+    rights: { ...full.rights, proposeObjectives: false },
+  });
+  expect(readOnly.planning?.objectives?.propose).toBe(false);
+  expect(effectiveProfile(readOnly)).toBe('Customized');
+  expect(
+    assistantAccess({
+      ...full,
+      rights: { ...full.rights, phases: false, benchmarkSchedule: false },
+    }).planning?.objectives,
+  ).toEqual(scope.planning?.objectives);
+  for (const entry of [
+    options('Analyse'),
+    options('Plan'),
+    { ...full, rights: { ...full.rights, objectives: false } },
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, logOnly: 'workout.complete' as const },
+  ]) {
+    expect(assistantAccess(entry).planning?.objectives).toBeUndefined();
+  }
+  expect(
+    agentAccessSchema.parse({ version: 2, history: null, planning }).planning?.objectives,
+  ).toBeUndefined();
+  expect(
+    assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') }).planning
+      ?.objectives,
+  ).toEqual(scope.planning?.objectives);
+});

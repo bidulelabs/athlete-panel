@@ -61,6 +61,8 @@ export function recommendedPermissions(
     events: planning,
     editProfile: full,
     phases: planning,
+    objectives: full && !publicDemo,
+    proposeObjectives: full && !publicDemo,
     logs: planning,
     loads: planning,
     historyNotes: full,
@@ -283,6 +285,9 @@ export function assistantAccess({
             allowEventCreation: r.events,
             allowProfileChanges: r.editProfile,
             allowPhaseChanges: r.phases,
+            ...(r.objectives && {
+              objectives: { read: true as const, propose: r.proposeObjectives },
+            }),
             allowWorkoutLogs: r.logs,
             allowStrengthLogs: r.loads,
             ...(r.workoutFiles
@@ -346,6 +351,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
     !h.raceHistory &&
     !h.raceMatching &&
     !h.includeNotes &&
+    !p.objectives &&
     !p.includeNotes &&
     !p.workoutFiles &&
     !p.raceIds &&
@@ -396,6 +402,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
     (publicDemo
       ? !b
       : b?.define && b.link && b.schedule && b.results && !b.activityIds && !b.sports) &&
+    (publicDemo ? !p.objectives : p.objectives?.propose) &&
     fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&

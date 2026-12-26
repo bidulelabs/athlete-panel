@@ -33,6 +33,7 @@ export const typeLabels: Record<string, string> = {
   health: 'Health record',
   injury: 'Injury',
   profile: 'Profile',
+  objective: 'Objective',
   period: 'Phase',
   racePlan: 'Race plan',
   rehearsal: 'Fueling rehearsal',
@@ -85,6 +86,7 @@ export function changeTitle(change: EntityChange) {
 export function undatedGroupTitle(changes: readonly EntityChange[]) {
   const entities = new Set(changes.map((change) => change.entity));
   const names = [
+    entities.has('objective') && 'Training objectives',
     entities.has('benchmark') && 'Benchmarks',
     entities.has('racePlan') && 'Race plan',
     entities.has('raceScenario') && 'Race scenarios',

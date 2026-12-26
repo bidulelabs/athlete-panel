@@ -271,6 +271,18 @@ pnpm agent connect --log-weights 2026-12-02
 
 The browser starts with the requested day. Open **Adjust workout dates** to include another day. After **Connected.**, the agent reads the approved context with `pnpm agent context --out context.json` and submits the reported changes with `pnpm agent propose --file proposal.json`. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
+#### Phase objectives
+
+For [one shared phase](features/phase-objectives.md#agent-workspace), save its `phaseId` and optional source `candidate` in a private query file. Use the returned `contextDigest` on both the single objective command and proposal. Review the [command fields](../packages/contracts/src/phase-objective.ts) before proposing.
+
+```sh
+pnpm agent objectives --file /secure/query.json --out /secure/phase.json
+pnpm agent propose --check --file /secure/objective.json
+pnpm agent propose --file /secure/objective.json
+```
+
+Upgrade Contracts 2.81.0, Training 2.57.0 and Agent Bridge 2.62.0 through the [coordinated procedure](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record the composition, restart web and worker together and refresh browser tabs and agent downloads. No SQL change or backfill. Existing grants need a new approval for objective access. After new records or approvals, roll back with the matching artifact and pre-upgrade backup.
+
 #### Repeatable workout benchmarks
 
 Save a [benchmark query](features/workout-benchmarks.md#agent-workspace) in a private file. Start with `{}` for definitions and then select the shared benchmark and source IDs.
@@ -367,7 +379,7 @@ Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities 
 
 #### Effort conditions upgrade
 
-Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.81, Training 2.57, Activity Records 2.24, Race analysis 1.50 and Agent Bridge 2.62 together. Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and refresh the standalone CLI and training skills. No new SQL or backfill is required. Existing grants retain their permissions. Reconnect for new access. Earlier imports may lack temperature. No weather provider or location configuration is needed. After saving observations or importing new sample data, restore a matched backup for rollback.
+Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.83.0, Training 2.59.0, Activity Records 2.24.0, Race Analysis 1.50.0 and Agent Bridge 2.64.0 together. Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and refresh the standalone CLI and training skills. No new SQL or backfill is required. Existing grants retain their permissions. Reconnect for new access. Earlier imports may lack temperature. No weather provider or location configuration is needed. After saving observations or importing new sample data, restore a matched backup for rollback.
 
 For [effort conditions](features/effort-conditions.md), put the shared parent kind and UUID in a private query file. Use the existing activity comparison command below for groups.
 
@@ -437,6 +449,12 @@ Use `pnpm agent race-proposals --file filters.json` for [scoped status and retry
 Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 together. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local checkout procedure](#updating-a-local-checkout). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no new SQL migration, backfill or permission. To roll back this change alone, restore the previous matching build and refresh its composition. Earlier result or grant format changes still require their matching backup.
 
 Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
+
+#### Weekly review upgrade
+
+Ship Training 2.58.0, Agent Bridge 2.63.0 and Contracts 2.82.0 with the matching skills. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required for basic reviews. Optional [phase objectives](#phase-objectives) require their existing separate access. Resolve pending weekly adjustments before restoring the previous matched release and composition. Older versions do not understand their evidence.
+
+For a [weekly review](features/agent-training.md#weekly-review-protocol) run `pnpm agent history discover` then `pnpm agent weekly-review --file week.json` with `{"week":"last"}`. Add `"planningWeek":"next"` only for an authorized planning window. For a relevant shared objective use the [phase read](#phase-objectives) and copy the [weekly selection](features/agent-training.md#weekly-review-protocol) into the same query. Keep [planning context](#historical-review-and-annual-planning-commands) and proposal commands for requested changes.
 
 #### Performance assessment upgrade
 

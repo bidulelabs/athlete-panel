@@ -37,6 +37,9 @@ async function checkAssessmentSchemas(schemas: Record<string, unknown>) {
   const reference = JSON.parse(await readFile('docs/reference/contracts.json', 'utf8'));
   for (const key of [
     'history',
+    'weeklyReviewQuery',
+    'weeklyReview',
+    'weeklyPreview',
     'agentCoachingHistory',
     'benchmarkQuery',
     'benchmarkPage',
@@ -83,6 +86,8 @@ export async function standaloneAgent(origin: string) {
   }
   const coaching = await asset('coaching.md');
   expect(coaching).toContain('references/equipment-selection.md');
+  expect(coaching).toContain('references/weekly-review.md');
+  expect(await asset('references/weekly-review.md')).toContain('../coaching.md');
   expect(coaching).toContain('references/performance-assessment.md');
   expect(await asset('references/performance-assessment.md')).toContain('../coaching.md');
   expect(await asset('references/equipment-selection.md')).toContain('Check quantity');

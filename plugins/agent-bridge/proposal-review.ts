@@ -1,5 +1,8 @@
 import { checkConditions } from './effort-conditions';
 import { conditionContextSchema } from '@athlete-panel/contracts';
+import { checkWeeklySource } from './weekly-proposal';
+import { checkObjectiveProposal } from './objectives';
+import { objectiveContextSchema } from '@athlete-panel/contracts';
 import { checkActivitySource } from './activity-comparison';
 import { benchmarkContextSchema } from '@athlete-panel/contracts';
 import { checkBenchmark } from './benchmarks';
@@ -194,6 +197,7 @@ export async function evaluateProposal(
     );
   const {
     conditions,
+    objectives,
     benchmarks,
     trainingCommands: commands,
     raceEffortCommands,
@@ -242,6 +246,42 @@ export async function evaluateProposal(
       return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
+  if (objectives.length) {
+    if (proposal.grantExpired)
+      return blocked('expired', 'invalid_grant', 'Objective access expired.', 403);
+    const context = objectiveContextSchema.parse(proposal.context);
+    verifyContent({ ...proposal, context });
+    try {
+      assert(
+        storedProposalCommands(proposal).length === 1,
+        'mixed_objective',
+        'Review one objective at a time.',
+        400,
+      );
+      const checked = await checkObjectiveProposal(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        objectives[0]!,
+        context.digest,
+      );
+      assert(
+        canonical(checked.changes) === canonical(changes),
+        'stale_objective',
+        'Refresh the objective and its evidence.',
+        409,
+      );
+      const [live] =
+        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+      assert(live, 'invalid_grant', 'Objective access expired.', 403);
+      review.objective = checked.objectivePreview;
+      review.currentContextDigest = digest(canonical({ changes, source: context.digest }));
+      return { proposal, result: checked, review, workoutCopies, workoutFiles: undefined };
+    } catch (error) {
+      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
       return blocked('conflict', error.code, error.message, error.status);
     }
   }
@@ -461,6 +501,10 @@ export async function evaluateProposal(
     403,
   );
   verifyContent({ ...proposal, context });
+  let reviewedWeekStart: 0 | 1 | undefined;
+  const weekly = 'weeklyEvidence' in context && context.weeklyEvidence;
+  if (weekly && proposal.grantExpired)
+    return blocked('expired', 'invalid_grant', 'Weekly review access expired.', 403);
   if (proposal.grantExpired && requiresLiveStrengthGrant(context, commands))
     return blocked(
       'expired',
@@ -518,6 +562,25 @@ export async function evaluateProposal(
       changedLessonRaces.length > 0;
   }
   try {
+    if (weekly) {
+      const source = await checkWeeklySource(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        weekly,
+      );
+      assert(
+        !review.coachingHistoryChanged,
+        'stale_weekly_evidence',
+        'Shared coaching decisions changed. Refresh the weekly review.',
+        409,
+      );
+      const [live] =
+        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+      assert(live, 'invalid_grant', 'Weekly review access expired.', 403);
+      reviewedWeekStart = source.weekStartsOn;
+      review.weeklyBasis = source.basis;
+    }
     if ('comparisonEvidence' in context && context.comparisonEvidence) {
       assert(
         !proposal.grantExpired,
@@ -667,7 +730,16 @@ export async function evaluateProposal(
       'Context changed, but this older proposal has no saved context to compare. Request a replacement.',
     );
   review.applicability = changed ? 'review-required' : 'ready';
-  return { proposal, result, review, before, changes, workoutCopies, workoutFiles };
+  return {
+    proposal,
+    result,
+    review,
+    before,
+    changes,
+    workoutCopies,
+    workoutFiles,
+    reviewedWeekStart,
+  };
 }
 
 export async function reviewProposal(
@@ -676,12 +748,16 @@ export async function reviewProposal(
 ): Promise<ProposalReview> {
   const { weekStartsOn, ...input } = proposalReviewRequestSchema.parse(body);
   const evaluated = await transaction((tx) => evaluateProposal(tx, input, context));
-  if (weekStartsOn !== undefined && 'before' in evaluated)
+  if (weekStartsOn !== undefined && 'before' in evaluated) {
+    // A different browser locale must not move sessions out of the simulated week.
+    const boundary = 'reviewedWeekStart' in evaluated ? evaluated.reviewedWeekStart : undefined;
     evaluated.review.plannedLoad = plannedLoadOfProposal(
       evaluated.before,
       evaluated.result.state,
       evaluated.changes,
-      weekStartsOn,
+      boundary ?? weekStartsOn,
     );
+    if (boundary !== undefined) evaluated.review.plannedLoad.weekStartsOn = boundary;
+  }
   return proposalReviewSchema.parse(evaluated.review);
 }

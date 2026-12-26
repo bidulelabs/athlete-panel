@@ -1,13 +1,17 @@
 'use client';
 import { Conditions } from './conditions-view';
 
-import { activityProviderLabel, type Activity } from '@athlete-panel/contracts';
+import { activityProviderLabel, type Activity, type ActivityTrack } from '@athlete-panel/contracts';
 import { ActivityDetailSlot, useWorkspace, distance, duration, elevation } from '@athlete-panel/ui';
 import { zoneNumber } from '../training/public/shared';
 import { CompareAction } from './comparison-view';
 import { ActivityTrackSection } from './activity-track-view';
+import { useActivityTrack } from './use-activity-track';
 import { useEffect, useState, useId, type ReactNode } from 'react';
 import './activity-metrics.css';
+
+/** A measurement this activity does not carry. One mark, used everywhere one is missing. */
+const absent = '—';
 
 type Units = 'metric' | 'imperial';
 
@@ -47,25 +51,45 @@ function TrainerZones({ activity }: { activity: Activity }) {
   ) : null;
 }
 
-function averageRate(activity: Activity, units: Units) {
+/** The speed the device measured, which is the figure the chart draws its line from. */
+function recordedSpeedMps(track: ActivityTrack | null) {
+  return track?.series.find((series) => series.key === 'speed')?.average ?? null;
+}
+
+/**
+ * How fast the activity went.
+ *
+ * A ride's stored duration is the time that elapsed, stops and all. Dividing a distance by it
+ * reads slower than the ride was, and slower than the speed line on the chart below says —
+ * two figures for one ride, on one screen. So where the recording measured speed, that
+ * measurement answers for both, and the elapsed hours are left to say what they actually say.
+ */
+function averageRate(activity: Activity, units: Units, track: ActivityTrack | null) {
   const { distanceMeters, durationSeconds, sport } = activity;
-  if (!distanceMeters || !durationSeconds) return null;
   const unit = units === 'imperial' ? 'mi' : 'km';
-  const travel = distanceMeters / (units === 'imperial' ? 1609.344 : 1000);
+  const imperial = units === 'imperial';
+  if (sport === 'cycling') {
+    const measured = recordedSpeedMps(track);
+    const speed =
+      measured !== null
+        ? measured * (imperial ? 2.236936 : 3.6)
+        : distanceMeters && durationSeconds
+          ? (distanceMeters / (imperial ? 1609.344 : 1000) / durationSeconds) * 3600
+          : null;
+    if (speed === null || !Number.isFinite(speed)) return null;
+    return {
+      label: 'Average speed',
+      value: `${speed.toFixed(1)} ${imperial ? 'mph' : 'km/h'}`,
+    };
+  }
+  if (!distanceMeters || !durationSeconds) return null;
+  const travel = distanceMeters / (imperial ? 1609.344 : 1000);
   if (sport === 'running') {
     const seconds = Math.round(durationSeconds / travel);
     if (!Number.isFinite(seconds)) return null;
     const minutes = Math.floor(seconds / 60);
     const remainder = String(seconds % 60).padStart(2, '0');
     return { label: 'Average pace', value: `${minutes}:${remainder}/${unit}` };
-  }
-  if (sport === 'cycling') {
-    const speed = (travel * 3600) / durationSeconds;
-    if (!Number.isFinite(speed)) return null;
-    return {
-      label: 'Average speed',
-      value: `${speed.toFixed(1)} ${unit === 'mi' ? 'mph' : 'km/h'}`,
-    };
   }
   return null;
 }
@@ -160,7 +184,7 @@ export function HeartRateZones({
                 <span className="activity-zone-track" aria-hidden="true">
                   <span style={{ width: `${fraction * 100}%` }} />
                 </span>
-                <span>{seconds === null ? 'Unavailable' : zoneDuration(seconds)}</span>
+                <span>{seconds === null ? absent : zoneDuration(seconds)}</span>
                 {showShare && <span>{zonePercentage.format(fraction)}</span>}
               </dd>
             </div>
@@ -182,39 +206,55 @@ export function ActivityMetrics({
 }) {
   const source = activityProviderLabel(activity.provider);
   const apple = activity.appleHealth;
-  const rate = averageRate(activity, units);
+  const track = useActivityTrack(activity.id);
+  const rate = averageRate(activity, units, track);
   const zones = activity.heartRateZoneSeconds;
+  const cadenceRpm = track?.cadence?.averageRpm ?? null;
   return (
     <div className="activity-detail-facts">
       {activity.trainerPartial && <p>Partial ride · Ended early in Trainer</p>}
       <dl className="activity-detail-metrics">
         <Metric label="Duration">
-          {activity.durationSeconds === null ? 'Unavailable' : duration(activity.durationSeconds)}
+          {activity.durationSeconds === null ? absent : duration(activity.durationSeconds)}
+          {activity.durationSeconds !== null && track?.movingSeconds != null && (
+            <small>elapsed</small>
+          )}
         </Metric>
+        {track?.movingSeconds != null && (
+          <Metric label="Moving time">{duration(track.movingSeconds)}</Metric>
+        )}
         <Metric label="Distance">
-          {activity.distanceMeters === null
-            ? 'Unavailable'
-            : distance(activity.distanceMeters, units)}
+          {activity.distanceMeters === null ? absent : distance(activity.distanceMeters, units)}
         </Metric>
         {rate && <Metric label={rate.label}>{rate.value}</Metric>}
         <Metric label="Elevation gain">
-          {activity.elevationMeters === null
-            ? 'Unavailable'
-            : elevation(activity.elevationMeters, units)}
+          {activity.elevationMeters === null ? absent : elevation(activity.elevationMeters, units)}
         </Metric>
         {activity.elevationLossMeters != null && (
           <Metric label="Elevation loss">{elevation(activity.elevationLossMeters, units)}</Metric>
         )}
         <Metric label="Average heart rate">
-          {activity.averageHeartRateBpm === null
-            ? 'Unavailable'
-            : heartRate(activity.averageHeartRateBpm)}
+          {activity.averageHeartRateBpm === null ? absent : heartRate(activity.averageHeartRateBpm)}
         </Metric>
         {activity.maxHeartRateBpm != null && (
           <Metric label="Peak heart rate">{heartRate(activity.maxHeartRateBpm)}</Metric>
         )}
         {activity.averagePowerWatts != null && (
           <Metric label="Average power">{activity.averagePowerWatts} W</Metric>
+        )}
+        {activity.normalizedPowerWatts != null && (
+          <Metric label="Normalized power">{activity.normalizedPowerWatts} W</Metric>
+        )}
+        {activity.intensityFactor != null && (
+          <Metric label="Intensity factor">{activity.intensityFactor}</Metric>
+        )}
+        {activity.trainingStressScore != null && (
+          <Metric label="TSS">{activity.trainingStressScore}</Metric>
+        )}
+        {cadenceRpm !== null && (
+          <Metric label="Average cadence">
+            {cadenceRpm} rpm<small>pedalling</small>
+          </Metric>
         )}
         {apple?.estimatedElevationMeters != null && (
           <Metric label="Route climbing estimate">
@@ -233,7 +273,7 @@ export function ActivityMetrics({
         <TrainerZones activity={activity} />
       )}
       <CompareAction key={activity.id} id={activity.id} />
-      <ActivityTrackSection activityId={activity.id} />
+      <ActivityTrackSection track={track} units={units} />
       <ActivityDetailSlot activity={activity} />
       {activity.provider === 'garmin' && zones?.some((seconds) => seconds !== null) && (
         <HeartRateZones zones={zones} source={source} />
@@ -247,15 +287,6 @@ export function ActivityMetrics({
           <Metric label="Date source">
             {activity.dateSource === 'provider' ? `${source} local date` : 'Inferred local date'}
           </Metric>
-          {activity.trainingStressScore != null && (
-            <Metric label="TSS">{activity.trainingStressScore}</Metric>
-          )}
-          {activity.intensityFactor != null && (
-            <Metric label="Intensity factor">{activity.intensityFactor}</Metric>
-          )}
-          {activity.normalizedPowerWatts != null && (
-            <Metric label="Normalized power">{activity.normalizedPowerWatts} W</Metric>
-          )}
         </dl>
       </details>
     </div>

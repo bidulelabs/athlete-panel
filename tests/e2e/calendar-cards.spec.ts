@@ -188,7 +188,7 @@ test('activity details preserve recorded dates, units and links without navigati
   await expect(metric(page, 'Average pace')).toContainText('5:38/km');
   await expect(metric(page, 'Elevation gain')).toContainText('0 m');
   await expect(metric(page, 'Elevation loss')).toContainText('87 m');
-  await expect(metric(page, 'Average heart rate')).toContainText('Unavailable');
+  await expect(metric(page, 'Average heart rate')).toContainText('—');
   await expect(metric(page, 'Peak heart rate')).toContainText('156 bpm');
   await expect(metric(page, 'Local start time')).toContainText('6 Jan 2030, 00:30');
   const zones = dialog(page).getByRole('region', { name: 'Heart-rate zones' });
@@ -196,10 +196,10 @@ test('activity details preserve recorded dates, units and links without navigati
   await expect(metric(page, 'Zone 2')).toContainText('16m');
   await expect(metric(page, 'Zone 2')).toContainText('40%');
   await expect(metric(page, 'Zone 5')).toContainText('0s');
+  await expect(metric(page, 'Normalized power')).toContainText('266 W');
   await expect(dialog(page).getByText('Start time (UTC)', { exact: true })).toBeHidden();
   await dialog(page).getByText('More details', { exact: true }).click();
   await expect(dialog(page).getByText('5 Jan 2030, 23:30 UTC', { exact: true })).toBeVisible();
-  await expect(metric(page, 'Normalized power')).toContainText('266 W');
   await close(page);
   fixture.profile!.units = 'imperial';
   await page.reload();
@@ -209,7 +209,7 @@ test('activity details preserve recorded dates, units and links without navigati
   ).toContainText('5.0 mi');
   await page.getByRole('button', { name: 'Open activity Mobility session', exact: true }).click();
   await expect(metric(page, 'Duration')).toContainText('0m');
-  await expect(metric(page, 'Distance')).toContainText('Unavailable');
+  await expect(metric(page, 'Distance')).toContainText('—');
   await expect(dialog(page).getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(0);
   await close(page);
   await expect(
@@ -222,7 +222,7 @@ test('activity details preserve recorded dates, units and links without navigati
   await expect(metric(page, 'Elevation loss')).toContainText('328 ft');
   await expect(metric(page, 'Average speed')).toContainText('18.0 mph');
   await expect(zones.getByText('Garmin zones · Some zones unavailable')).toBeVisible();
-  await expect(metric(page, 'Zone 2')).toContainText('Unavailable');
+  await expect(metric(page, 'Zone 2')).toContainText('—');
   await expect(metric(page, 'Zone 4')).toContainText('0s');
   await expect(zones.getByText(/%$/)).toHaveCount(0);
   await dialog(page).getByRole('button', { name: 'Steady endurance ride', exact: true }).click();

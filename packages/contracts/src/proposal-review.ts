@@ -1,3 +1,4 @@
+import { objectivePreviewSchema } from './phase-objective';
 import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { benchmarkPreviewSchema } from './benchmark-read';
 import { weeklyBasisSchema, weeklyEvidenceSchema } from './weekly-review';
@@ -326,6 +327,7 @@ export const proposalReviewSchema = z.object({
       }),
     )
     .optional(),
+  objective: objectivePreviewSchema.optional(),
   benchmark: benchmarkPreviewSchema.optional(),
   resultWatchSeconds: z.number().nullable().optional(),
   garminRetrievals: z

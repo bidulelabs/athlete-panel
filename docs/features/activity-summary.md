@@ -6,6 +6,8 @@ For availability in your installed version, see the [changelog](../changelog.md)
 
 Show recorded activity duration and distance with their measurement coverage. Let the owner correct the sport used to group an imported activity. Providers supply recorded measurements.
 
+Where an activity has a stored recording, the figures at the top of its detail are read from that recording rather than from the provider's totals, so the summary and the chart under it never disagree about the same ride. [Activity track charts](activity-track-charts.md) specifies which figures those are and why.
+
 ## Trainer and watch recordings
 
 A [Trainer ride](trainer-control.md) is a cycling activity. The owner can review average power, heart rate and recorded zone time in its details. Activity Records compares the selected period's rides against Garmin and Apple Health cycling activities. A candidate needs start times within ten minutes and overlap of at least half the shorter recorded duration. These thresholds identify possible matches for review. Automatic linking uses the stricter conditions below.

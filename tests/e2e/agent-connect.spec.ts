@@ -781,6 +781,19 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.getByLabel('Manage through')).toHaveValue(today);
     await separatePeriod.uncheck();
     await page.getByText('Training and workout permissions', { exact: true }).click();
+    const objectives = page.getByRole('checkbox', {
+      name: 'Read phase objectives within planning dates',
+    });
+    const proposals = page.getByRole('checkbox', {
+      name: 'Propose creating, revising and retiring objectives',
+    });
+    await expect(objectives).toBeChecked();
+    await expect(proposals).toBeChecked();
+    await proposals.uncheck();
+    await expect(summary).toContainText('Phase objectives · Read only');
+    await objectives.uncheck();
+    await expect(proposals).toHaveCount(0);
+    await expect(summary).not.toContainText('Phase objectives ·');
     const corrections = page.getByRole('checkbox', { name: 'Correct reported weights and sets' });
     await expect(corrections).toBeChecked();
     await corrections.uncheck();
@@ -802,6 +815,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(updateEquipment).toHaveCount(0);
     await expect(summary).not.toContainText('training locations');
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
+    await expect(objectives).toBeChecked();
+    await expect(proposals).toBeChecked();
     await expect(updateEquipment).toBeChecked();
     await expect(corrections).toBeChecked();
     await expect(separatePeriod).toBeChecked();
@@ -843,6 +858,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     );
     await expect(page.locator('.permission-receipt')).toContainText(
       'Corrections to reported weights and sets allowed',
+    );
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'Phase objectives · Read and propose',
     );
     await expect(page.locator('.permission-receipt')).toContainText('propose repeat dates');
     await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
@@ -928,6 +946,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.sharedWorkoutFiles).toEqual([]);
     expect(exported.scope.allowEventCreation).toBe(true);
     expect(exported.scope.allowPhaseChanges).toBe(true);
+    expect(exported.scope.objectives).toEqual({ read: true, propose: true });
     expect(exported.scope.allowStrengthLogs).toBe(true);
     expect(exported.scope.allowWorkoutLogs).toBe(true);
     expect(exported.scope).toMatchObject({

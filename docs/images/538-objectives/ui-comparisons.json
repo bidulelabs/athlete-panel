@@ -1,0 +1,7 @@
+{
+  "interaction": "new",
+  "empty": {
+    "path": "/plans?focus=55faf250-abf3-4f17-a67c-76af17500001&week=6&tab=phases&phase=856979a2-c331-415a-8208-5a6e1b3624cf",
+    "ready": ".plans-phase[aria-label=\"Recovery phase\"]"
+  }
+}

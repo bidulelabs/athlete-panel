@@ -1,3 +1,4 @@
+export { readObjectives, checkObjective } from '../objective-read';
 export {
   activeLibraryPage,
   activeLibraryOriginal,

@@ -29,6 +29,7 @@ Use the following references at the indicated decision. Combine applicable rows 
 | Preparing for a running race or planning the weeks of a running season | [Shape a running build, with an optional reference build by race distance](../../../.agents/skills/athlete-panel-training-coaching/references/race-distance-running.md) |
 | Setting zones, climbing or weekly volume for a trail, mountain or ultra race, or counting ski touring | [Apply mountain endurance principles, with optional reference values for zones, climbing and long-race volume](../../../.agents/skills/athlete-panel-training-coaching/references/mountain-endurance.md) |
 | Checking leg strength for steep climbs and descents, or planning steep hill, gym or sprint sessions | [Build muscular endurance for steep terrain, with optional reference sessions](../../../.agents/skills/athlete-panel-training-coaching/references/uphill-strength.md) |
+| Setting an outcome and review date for a phase | [Choose a measurable or qualitative check](../../../.agents/skills/athlete-panel-training-coaching/references/phase-objectives.md) |
 | Organizing multiple weeks or adjusting a session within a block or season | [Connect weekly choices to phases](../../../.agents/skills/athlete-panel-training-coaching/references/periodization.md) |
 | For every training proposal before technical validation | [Review, correct and explain the draft](../../../.agents/skills/athlete-panel-training-coaching/references/program-review.md) |
 

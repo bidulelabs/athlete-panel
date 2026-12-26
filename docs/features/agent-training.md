@@ -240,6 +240,10 @@ The [owner request and verification plan](../plans/agent-proposal-inbox.md) cove
 
 [Integration tests](../../tests/integration/proposal-inbox.test.ts) cover expiry, paging, links, digest and decision races. [Browser scenarios](../../tests/e2e/agent-inbox.spec.ts) exercise both themes, narrow widths, live arrival, comparison, confirmation, retry, ten rejections, apply and undo.
 
+### Phase objective proposals
+
+Use the [separate phase objective read and proposal](phase-objectives.md#agent-workspace) within a shared plan. Keep coaching decisions, phase edits, calendar workouts and test scheduling under their own permissions. The [CLI](../development.md#phase-objectives) uses the selected objective read’s digest for a single change.
+
 ### Plan phase proposals
 
 Specification status: approved. Requirement source: [issue #97](https://github.com/bidulelabs/athlete-panel/issues/97) and the owner's choice on 2026-11-09 to give phase changes their own permission, like race and goal creation, and the 2026-11-10 review summary (one proposal outlines the phases and details the next weeks). Phase behavior is in [Plan phases](plan-phases.md).

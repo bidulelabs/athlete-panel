@@ -109,6 +109,7 @@ export async function raceHistoryFacts(
   selection: readonly string[] | undefined,
   manual: boolean,
   includePlans = false,
+  includeLinkedReports = false,
 ) {
   // Apply every restriction to the event version being read, including an empty selection.
   const rows = await tx<{ data: unknown }[]>`
@@ -133,6 +134,21 @@ export async function raceHistoryFacts(
   const workouts = (await trainingRepository.select('workout', { ids: workoutIds }, tx)).map((w) =>
     workoutSchema.parse(w),
   );
+  if (includeLinkedReports) {
+    const linked = new Set(links.map((l) => l.eventId));
+    const activityIds = [
+      ...links.flatMap((l) => (l.provider !== 'manual' && l.activityId ? [l.activityId] : [])),
+      ...reviews.flatMap((r) => (!linked.has(r.eventId) && r.activity ? [r.activity.id] : [])),
+    ];
+    if (activityIds.length) {
+      const completed = await tx<
+        { data: unknown }[]
+      >`select data from training.records where kind='workout'
+        and not deleted and data#>>'{completion,activityId}'=any(${activityIds}::text[])
+        and data#>>'{completion,performedDate}' <= ${to} ${from ? tx`and data#>>'{completion,performedDate}' >= ${from}` : tx``}`;
+      workouts.push(...completed.map((w) => workoutSchema.parse(w.data)));
+    }
+  }
   const planRevisions = includePlans
     ? new Map(
         (

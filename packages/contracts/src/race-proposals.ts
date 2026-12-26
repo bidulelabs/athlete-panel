@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const raceProposalKindSchema = z.enum([
+  'raceFeedback',
   'raceResult',
   'raceLessons',
   'raceLink',
@@ -82,6 +83,7 @@ export const ownerPendingRaceSchema = z
 export type OwnerPendingRace = z.infer<typeof ownerPendingRaceSchema>;
 export const raceProposalLabels: Record<RaceProposalKind, string> = {
   raceLink: 'Recording',
+  raceFeedback: 'Feedback',
   raceResult: 'Result',
   raceLessons: 'Lessons',
   racePlan: 'Race plan',

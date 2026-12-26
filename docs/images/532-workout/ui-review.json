@@ -1,0 +1,38 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/532",
+  "before": {
+    "path": "/calendar?date=2026-12-08&workout=00000532-0053-4000-8000-000000000001",
+    "ready": "[role=dialog] input[name=rpe]",
+    "click": [
+      "button:text-is(\"Edit completion\")"
+    ]
+  },
+  "after": {
+    "path": "/calendar?date=2026-12-08&workout=00000532-0053-4000-8000-000000000001",
+    "ready": ".limitation-fields:has(button[aria-pressed=\"true\"]:has-text(\"Heat\"))",
+    "click": [
+      "button:text-is(\"Edit completion\")",
+      ".limitation-options button:has-text(\"Legs\")",
+      ".limitation-options button:has-text(\"Heat\")"
+    ]
+  },
+  "interaction": {
+    "path": "/calendar?date=2026-12-08&workout=00000532-0053-4000-8000-000000000001",
+    "ready": ".limitation-fields:has(button[aria-pressed=\"true\"]:has-text(\"Unknown\"))",
+    "click": [
+      "button:text-is(\"Edit completion\")",
+      ".limitation-options button:has-text(\"Unknown\")"
+    ]
+  },
+  "empty": {
+    "path": "/calendar?date=2026-12-09&workout=00000532-0053-4000-8000-000000000003",
+    "ready": ".more-limitations",
+    "click": [
+      "button:text-is(\"Log workout\")"
+    ]
+  }
+}

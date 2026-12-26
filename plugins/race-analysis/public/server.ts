@@ -98,7 +98,7 @@ export { checkRaceEfforts, applyRaceEfforts } from '../agent-efforts';
 
 export { matchingIdentity } from '../past-race-matches';
 export { inspectPastRaces, simulatePastRace, assertNoCourseDependents } from '../past-races';
-export { simulateRaceResult } from '../agent-results';
+export { simulateRaceResult, simulateRaceFeedback } from '../agent-results';
 export {
   readRecordingCoverage,
   readRaceIntervals,

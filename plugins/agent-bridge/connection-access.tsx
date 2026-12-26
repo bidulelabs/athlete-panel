@@ -421,6 +421,7 @@ export function ConnectionAccess({
             {!publicDemo &&
               raceAnalysis &&
               (h?.raceMatching?.propose ||
+                h?.raceHistory?.raceFeedback?.propose ||
                 h?.raceHistory?.raceResults?.propose ||
                 h?.raceHistory?.managePastRaces ||
                 !!p?.raceIds?.length) &&
@@ -680,6 +681,41 @@ export function ConnectionAccess({
                     )}
                     <label className="checkbox-row">
                       <Checkbox
+                        checked={!!historyRead.raceFeedback}
+                        onCheckedChange={(v) =>
+                          setHistoryRead({
+                            ...historyRead,
+                            raceFeedback: v === true ? { read: true } : undefined,
+                          })
+                        }
+                      />
+                      Read race feedback and reported limitations
+                    </label>
+                    {historyRead.raceFeedback && (
+                      <>
+                        <p>
+                          Shares effort, satisfaction and reported limitations.
+                          {h?.includeNotes
+                            ? ' Private feedback notes are included with history notes.'
+                            : ' Private feedback notes are excluded.'}
+                        </p>
+                        <label className="checkbox-row">
+                          <Checkbox
+                            checked={!!historyRead.raceFeedback.propose}
+                            onCheckedChange={(v) =>
+                              setHistoryRead({
+                                ...historyRead,
+                                raceFeedback:
+                                  v === true ? { read: true, propose: true } : { read: true },
+                              })
+                            }
+                          />
+                          Propose race feedback for my approval
+                        </label>
+                      </>
+                    )}
+                    <label className="checkbox-row">
+                      <Checkbox
                         checked={!!historyRead.raceResults}
                         onCheckedChange={(v) =>
                           setHistoryRead({
@@ -760,8 +796,8 @@ export function ConnectionAccess({
                           Allow suggested lessons
                         </label>
                         <p>
-                          You confirm each result before applying. Effort, satisfaction and
-                          explanations stay private. Sharing past lessons is separate.
+                          You confirm each result before applying. Race feedback and past lessons
+                          have separate permissions.
                         </p>
                       </>
                     )}
@@ -1014,6 +1050,8 @@ export function ConnectionAccess({
                 Race result proposals{h.raceMatching?.propose ? ' and recording links' : ''}. You
                 approve every change.
               </p>
+            ) : h?.raceHistory?.raceFeedback?.propose ? (
+              <p>Race feedback proposals. You approve every change.</p>
             ) : h?.raceMatching?.propose ? (
               <p>Race recording proposals only. You approve every change.</p>
             ) : (

@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.53.0",
+    "version": "2.54.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.53.0",
+      "version": "2.54.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -443,17 +443,17 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.47.0",
+    "version": "1.48.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.47.0",
+      "version": "1.48.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.21.0",
         "athlete": "^1.6.0",
-        "training": "^2.52.0"
+        "training": "^2.54.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -540,17 +540,17 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.57.0",
+    "version": "2.58.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.57.0",
+      "version": "2.58.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.53.0",
+        "training": "^2.54.0",
         "athlete": "^1.3.0",
-        "activity-records": "^2.20.0"
+        "activity-records": "^2.21.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -1001,4 +1001,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="948a68f334ccc77df719e5b200c327c90a1769fb25527e1bcb3abde39601c8c4";
+export const schemaSignature="df4386d906b216bfa1cfb0f34088ea46e7650b65d00f1e3faac9c3fdfd1dbb96";

@@ -340,6 +340,10 @@ async function connect(
         console.log(
           'Use past-races --file <rows.json> for source checks and authorized date windows. Submit pastRace.create only for a new row with a current contextDigest and Manage past races. Owner review checks for additional private duplicates.',
         );
+      if (historicalScope(status.grant)?.raceHistory?.raceFeedback)
+        console.log(
+          'Use race-history for reported feedback, dated sources, revisions and totals.limitations. With feedback proposal access, submit one raceFeedback.patch using feedback.contextDigest. Confirm only supplied answers, then propose --check.',
+        );
       if (historicalScope(status.grant)?.raceHistory?.raceResults?.propose)
         console.log(
           'Use the selected race-history row’s result.contextDigest to propose one raceResult.patch. Confirm differences with the athlete first. With access.published, use only the selected result.designation plus checkedOn as the external source. Ask before adding replaceFields and verify the source and exact diff with propose --check.',
@@ -348,6 +352,7 @@ async function connect(
         planningScope(status.grant) ||
         historicalScope(status.grant)?.raceMatching ||
         historicalScope(status.grant)?.raceHistory?.managePastRaces ||
+        historicalScope(status.grant)?.raceHistory?.raceFeedback?.propose ||
         historicalScope(status.grant)?.raceHistory?.raceResults?.propose
       )
         console.log(

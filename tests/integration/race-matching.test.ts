@@ -1133,6 +1133,8 @@ describe('race recording measurements', () => {
             values: {
               outcome: 'finished',
               officialSeconds: i ? 2850 : 3000,
+              limiters: ['legs', 'heat'],
+              limiterNote: 'Private detail',
               startedAt: '08:00',
               finishedAt: { time: i ? '08:48' : '08:51', dayOffset: 0 },
             },
@@ -1149,6 +1151,7 @@ describe('race recording measurements', () => {
     for (const row of [hidden.selected, ...hidden.options]) expect(row.available).toEqual([]);
     const query = { ...compareQuery, metric: 'owner' };
     const full = await raceComparisonForToken(granted.token, query);
+    expect(JSON.stringify(full)).not.toMatch(/limiters|limitations|feedback|Private detail/);
     expect(full.result.pairs[0]?.rows.find((r) => r.metric === 'owner')).toMatchObject({
       baseline: 3060,
       value: 2880,
@@ -1563,38 +1566,51 @@ describe('race recording measurements', () => {
     expect((await loadWorkspace()).racePlans.some((p) => p.eventId === target)).toBe(false);
   });
 
-  it('rechecks the comparison grant at the final pacing write and rolls back an expired application', async () => {
-    const { token, proposal, target, grant } = await pacingFixture(races);
-    const { evidence } = await raceComparisonForToken(token, compareQuery);
-    const { id, digest } = await submitProposal(token, {
-      ...(await proposal(target)),
-      splitEvidence: undefined,
-      comparisonEvidence: { ...evidence, targetRaceId: target },
-    });
-    const review = await reviewProposal({ id, digest });
-    expect(review.conflicts).toEqual([]);
-    const load = services.loadProfile;
-    const hook = vi.spyOn(services, 'loadProfile').mockImplementationOnce(async (tx) => {
-      if (!tx) throw new Error('Expected the application transaction');
-      await tx`update host.grants set expires_at=clock_timestamp()-interval '1 second' where id=${grant.id}`;
-      return load(tx);
-    });
-    try {
-      await expect(
-        applyProposal({
-          id,
-          digest,
-          ...key(),
-          confirmedComparison: true,
-          reviewedContextDigest: review.currentContextDigest,
-        }),
-      ).rejects.toMatchObject({ code: 'invalid_grant' });
-    } finally {
-      hook.mockRestore();
-    }
-    expect((await loadWorkspace()).racePlans.some((p) => p.eventId === target)).toBe(false);
-    expect((await reviewProposal({ id, digest })).conflicts).toEqual([]);
-  });
+  it.each(['comparison', 'split'])(
+    'rechecks the %s grant at the final pacing write and rolls back an expired application',
+    async (source) => {
+      const { token, proposal, target, grant } = await pacingFixture(races);
+      const draft = await proposal(target);
+      const { id, digest } = await submitProposal(
+        token,
+        source === 'split'
+          ? draft
+          : {
+              ...draft,
+              splitEvidence: undefined,
+              comparisonEvidence: {
+                ...(await raceComparisonForToken(token, compareQuery)).evidence,
+                targetRaceId: target,
+              },
+            },
+      );
+      const review = await reviewProposal({ id, digest });
+      expect(review.conflicts).toEqual([]);
+      const load = services.loadProfile;
+      const hook = vi.spyOn(services, 'loadProfile').mockImplementationOnce(async (tx) => {
+        if (!tx) throw new Error('Expected the application transaction');
+        await tx`update host.grants set expires_at=clock_timestamp()-interval '1 second' where id=${grant.id}`;
+        return load(tx);
+      });
+      try {
+        await expect(
+          applyProposal({
+            id,
+            digest,
+            ...key(),
+            ...(source === 'split'
+              ? { confirmedSplitEvidence: true }
+              : { confirmedComparison: true }),
+            reviewedContextDigest: review.currentContextDigest,
+          }),
+        ).rejects.toMatchObject({ code: 'invalid_grant' });
+      } finally {
+        hook.mockRestore();
+      }
+      expect((await loadWorkspace()).racePlans.some((p) => p.eventId === target)).toBe(false);
+      expect((await reviewProposal({ id, digest })).conflicts).toEqual([]);
+    },
+  );
 
   it('hides a pacing proposal after split access to the source race is removed', async () => {
     const { token, proposal, target, grant } = await pacingFixture();

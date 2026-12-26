@@ -1,4 +1,9 @@
-import type { ComparisonCitation, GrantScope, RaceResultCommand } from '@athlete-panel/contracts';
+import type {
+  ComparisonCitation,
+  GrantScope,
+  RaceFeedbackCommand,
+  RaceResultCommand,
+} from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { canonical } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
@@ -9,11 +14,12 @@ export async function checkComparison(
   grantId: string,
   access: GrantScope,
   evidence: ComparisonCitation,
-  lesson?: RaceResultCommand,
+  lesson?: RaceResultCommand | RaceFeedbackCommand,
 ) {
   if (lesson)
     assert(
-      lesson.raceId === evidence.targetRaceId &&
+      lesson.action === 'raceResult.patch' &&
+        lesson.raceId === evidence.targetRaceId &&
         evidence.query.raceIds.includes(lesson.raceId) &&
         lesson.suggestedLessons?.length &&
         lesson.source === 'owner' &&

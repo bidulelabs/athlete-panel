@@ -1,4 +1,5 @@
 export * from '../dates';
+export * from '../reported-feedback';
 export * from '../race-local-time';
 export * from '../race-result';
 export { kilogramsPerPound } from '../strength-loads';

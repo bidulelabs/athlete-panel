@@ -13,7 +13,7 @@ import { comparableStrength, normalizedMovement, strengthScanLimit } from './str
 export async function readStrengthHistory(
   tx: Transaction,
   query: StrengthHistoryQuery,
-  scope: { from: string | null; to: string; feedback: boolean },
+  scope: { from: string | null; to: string; feedback: boolean; context?: boolean },
 ) {
   const q = strengthHistoryQuerySchema.parse(query);
   const from = q.from && (!scope.from || q.from > scope.from) ? q.from : scope.from;
@@ -31,8 +31,14 @@ export async function readStrengthHistory(
   const match = key
     ? tx`item->>'movementId'=${key}`
     : tx`lower(regexp_replace(btrim(coalesce(item->>'exerciseName',item->>'name')), '[[:space:]]+', ' ', 'g'))=${name}`;
+  // A strength citation copies its sessions. Leave private explanations at the workout.
+  const redact = !scope.feedback
+    ? tx`- 'feedback' - 'rpe'`
+    : scope.context
+      ? tx`#- '{feedback,limiterNote}'`
+      : tx`#- '{feedback,limiterNote}' #- '{feedback,injuryId}'`;
   const rows = await tx<{ id: string; revision: number; completion: Completion }[]>`
-    select id,revision,((data->'completion') - 'notes' - 'reason' ${scope.feedback ? tx`` : tx`- 'feedback' - 'rpe'`}) as completion
+    select id,revision,((data->'completion') - 'notes' - 'reason' ${redact}) as completion
     from training.records where kind='workout' and not deleted
       and data#>>'{completion,performedDate}' between ${from ?? '0001-01-01'} and ${to}
       ${q.excludeWorkoutId ? tx`and id<>${q.excludeWorkoutId}` : tx``}

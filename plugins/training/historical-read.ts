@@ -3,6 +3,7 @@ import {
   performedExerciseSchema,
   workoutStepSchema,
   strengthExerciseSchema,
+  type HistoryScope,
   type HistorySelection,
   type HistoryFilters,
 } from '@athlete-panel/contracts';
@@ -49,7 +50,19 @@ export async function trainingHistoryAvailability(tx: Transaction, q: HistoryFil
         case when performed between ${q.from} and ${q.to} then performed end)) as "to" from scoped`;
   return { category: q.category!, ...rows[0]! };
 }
-export async function readTrainingHistory(tx: Transaction, q: HistorySelection) {
+export async function readTrainingHistory(
+  tx: Transaction,
+  q: HistorySelection,
+  scope: HistoryScope,
+) {
+  const followUp = scope.categories.includes('training') && scope.includeFollowUp;
+  const answers = !followUp
+    ? tx`null::jsonb`
+    : q.facts
+      ? tx`case when data#>>'{completion,feedback,limiters}' is not null then jsonb_build_object('limiters',data#>'{completion,feedback,limiters}') end`
+      : scope.includeNotes
+        ? tx`data#>'{completion,feedback}'`
+        : tx`nullif((data#>'{completion,feedback}') - 'limiterNote','{}'::jsonb)`;
   const fields =
     q.category === 'workouts'
       ? tx`jsonb_build_object('revision',revision,'title',data->'title','kind',data->'kind',
@@ -57,6 +70,7 @@ export async function readTrainingHistory(tx: Transaction, q: HistorySelection) 
       'distanceMeters',data->'distanceMeters','elevationMeters',data->'plannedElevationGainMeters',
       'scheduledDate',scheduled,'performedDate',performed,'planId',data#>'{schedule,planId}',
       'completionStatus',data#>'{completion,status}','completionSource',data#>'{completion,source}',
+      'feedback',case when performed between ${q.from} and ${q.to} then ${answers} end,
       'activityId',data#>'{completion,activityId}','actualDurationSeconds',data#>'{completion,durationSeconds}',
       'actualDistanceMeters',data#>'{completion,distanceMeters}',
       'actualElevationGainMeters',data#>'{completion,elevationGainMeters}','rpe',data#>'{completion,rpe}',
@@ -66,7 +80,7 @@ export async function readTrainingHistory(tx: Transaction, q: HistorySelection) 
         case when data ? 'steps' and jsonb_typeof(data->'steps')<>'array' then 'steps' end,
         case when data ? 'exercises' and jsonb_typeof(data->'exercises')<>'array' then 'exercises' end
       ],null)))
-      ${q.facts ? tx`` : tx`|| jsonb_build_object('notes',data->'notes','reason',data#>'{completion,reason}','feedback',data#>'{completion,feedback}','completionNotes',data#>'{completion,notes}')`}`
+      ${q.facts || !scope.includeNotes ? tx`` : tx`|| jsonb_build_object('notes',data->'notes','reason',data#>'{completion,reason}','completionNotes',data#>'{completion,notes}')`}`
       : q.category === 'plans'
         ? tx`jsonb_build_object('revision',revision,'title',data->'title','startDate',scheduled,'scheduledDate',scheduled,'description',data->'description')`
         : q.category === 'events'

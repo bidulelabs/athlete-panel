@@ -21,6 +21,7 @@ import {
   verifySplitEvidence,
   simulateRaceLinks,
   simulateRaceResult,
+  simulateRaceFeedback,
   simulateRaceImport,
   inspectPastRaces,
   simulatePastRace,
@@ -162,9 +163,18 @@ export async function assertRaceUndoAvailable(tx: Transaction, id: string) {
   );
   await assertNoCourseDependents(tx, id);
 }
-export function checkRaceResult(...args: Parameters<typeof simulateRaceResult>) {
+export function checkRaceResult(
+  tx: Transaction,
+  grantId: string,
+  access: GrantScope,
+  command: Parameters<typeof simulateRaceResult>[3] | Parameters<typeof simulateRaceFeedback>[3],
+  expected: string,
+  prior?: Parameters<typeof simulateRaceResult>[5],
+) {
   assertRaceAnalysisEnabled();
-  return simulateRaceResult(...args);
+  return command.action === 'raceFeedback.patch'
+    ? simulateRaceFeedback(tx, grantId, access, command, expected, prior)
+    : simulateRaceResult(tx, grantId, access, command, expected, prior);
 }
 export function checkRaceLinks(...args: Parameters<typeof simulateRaceLinks>) {
   assertRaceAnalysisEnabled();

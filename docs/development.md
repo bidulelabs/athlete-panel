@@ -279,7 +279,7 @@ With training history and performed sets enabled, save a `strengthHistoryQuery` 
 pnpm agent strength-history --file /secure/query.json --out /secure/sets.json
 ```
 
-Pass a non-null `next` as `after` with the same filters. See [comparisons and proposals](features/strength-history.md#agent-workspace). Upgrade Contracts 2.76, Training 2.53, Activity Records 2.21, Race analysis 1.47 and Agent Bridge 2.57 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), including backup, build, `pnpm db:migrate` to refresh composition, and restart of web and worker. Refresh browser tabs and the standalone agent bundle. No new SQL or backfill is required. Existing grants gain no rights. A logging grant alone no longer returns previous weights. Request performed exercises in training history for a comparison. Refresh pending corrections with athlete-reported facts and strength logging permission. Restore the matching backup and artifact to roll back after new set records or proposals are saved.
+Pass a non-null `next` as `after` with the same filters. See [comparisons and proposals](features/strength-history.md#agent-workspace). Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), including backup, build, `pnpm db:migrate` to refresh composition, and restart of web and worker. Refresh browser tabs and the standalone agent bundle. No new SQL or backfill is required. Existing grants gain no rights. A logging grant alone no longer returns previous weights. Request performed exercises in training history for a comparison. Refresh pending corrections with athlete-reported facts and strength logging permission. Restore the matching backup and artifact to roll back after new set records or proposals are saved.
 
 #### Recorded strength loads upgrade
 
@@ -357,7 +357,7 @@ Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities 
 
 #### Race comparison upgrade
 
-For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.76, Training 2.53, Activity Records 2.21, Race analysis 1.47 and Agent Bridge 2.57 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.
+For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.
 
 Read the [query and proposal example](ai-agents.md#compare-race-editions). Use these commands in a checkout or substitute the standalone CLI on the approved origin.
 
@@ -404,6 +404,10 @@ Use `pnpm agent race-proposals --file filters.json` for [scoped status and retry
 Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 together. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local checkout procedure](#updating-a-local-checkout). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no new SQL migration, backfill or permission. To roll back this change alone, restore the previous matching build and refresh its composition. Earlier result or grant format changes still require their matching backup.
 
 Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
+
+#### Reported feedback upgrade
+
+Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 with the standalone agent bundle together using the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh installed versions before restarting the web and worker processes. [Reported limitations](features/reported-feedback.md) use optional JSON fields with no SQL migration or backfill. Previous grants stay unchanged. Approve a new connection to share race feedback. Once new records or proposals exist, rollback requires the matching pre-upgrade backup and build.
 
 #### Race results upgrade
 

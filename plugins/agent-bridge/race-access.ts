@@ -25,14 +25,16 @@ export async function grantForToken(
   assert(grant, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
   return grant;
 }
-export function scopedRaceRead<T>(
+export async function scopedRaceRead<T>(
   token: string,
   read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
 ) {
-  return scopedGrantRead(token, (tx, access, id) => {
+  const result = await scopedGrantRead(token, (tx, access, id) => {
     assert(isRaceAnalysisEnabled(), 'forbidden', 'Race analysis is disabled.', 403);
     return read(tx, access, id);
   });
+  assert(isRaceAnalysisEnabled(), 'invalid_grant', 'Race analysis is disabled.', 401);
+  return result;
 }
 export async function scopedGrantRead<T>(
   token: string,

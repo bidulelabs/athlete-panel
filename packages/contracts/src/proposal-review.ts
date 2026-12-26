@@ -190,6 +190,7 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     confirmedComparison: z.literal(true).optional(),
     confirmedSplitEvidence: z.literal(true).optional(),
     confirmedPastRace: z.literal(true).optional(),
+    confirmedRaceFeedback: z.literal(true).optional(),
     confirmedRaceResult: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
     reviewedContextDigest: z.string().length(64).optional(),

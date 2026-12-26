@@ -47,6 +47,7 @@ import { loadWorkspace } from '../../instance/services';
 import { applyCommands, DomainError } from '../training/public/server';
 import {
   boundedContext,
+  editsWorkoutFeedback,
   planningActivity,
   assertReadableSources,
   assertBounded,
@@ -194,6 +195,13 @@ export async function evaluateProposal(
     pastRaces,
   } = splitRaceEffortCommands(storedProposalCommands(proposal));
   const changes = entityChangeSchema.array().parse(proposal.changes);
+  if (proposal.grantExpired && editsWorkoutFeedback(commands))
+    return blocked(
+      'expired',
+      'invalid_grant',
+      'Workout feedback access expired. Request a new proposal.',
+      403,
+    );
   if (pastRaces.length) {
     if (proposal.grantExpired)
       return blocked(
@@ -251,7 +259,7 @@ export async function evaluateProposal(
       return blocked(
         'expired',
         'invalid_grant',
-        'Result access expired. Request a new proposal.',
+        'Race review access expired. Request a new proposal.',
         403,
       );
     const context = raceResultContextSchema.parse(proposal.context);
@@ -264,10 +272,10 @@ export async function evaluateProposal(
         !raceEffortCommands.length &&
         canonical(context.scope) === canonical(historicalScope(access)?.raceHistory),
       'out_of_scope',
-      'Result access changed.',
+      'Race review access changed.',
       403,
     );
-    const link = results[0]!.values.resultsUrl;
+    const link = results[0]!.action === 'raceResult.patch' && results[0]!.values.resultsUrl;
     if (link && !safeResultsUrl(link))
       return blocked(
         'conflict',
@@ -286,7 +294,7 @@ export async function evaluateProposal(
       assert(
         canonical(checked.changes) === canonical(changes),
         'proposal_changed',
-        'The result or plan changed. Request a new proposal.',
+        'The race review or plan changed. Request a new proposal.',
         409,
       );
       if (context.comparisonEvidence)

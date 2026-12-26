@@ -9,7 +9,7 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.53.0"
+      "version": "2.54.0"
     },
     {
       "path": "plugins/activity-records",
@@ -44,7 +44,7 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.47.0"
+      "version": "1.48.0"
     },
     {
       "path": "plugins/charts",
@@ -54,7 +54,7 @@
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.57.0"
+      "version": "2.58.0"
     },
     {
       "path": "plugins/igpsport",

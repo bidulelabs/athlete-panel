@@ -85,6 +85,7 @@ function intent(commands: unknown[], plans: (PriorPlan | undefined)[]) {
       const { action, raceId, values, route, activityId, operation, suggestedLessons, id } =
         c as Record<string, unknown>;
       if (action === 'raceLink.set') return { action, raceId, route, activityId, operation };
+      if (action === 'raceFeedback.patch') return { action, raceId, values };
       if (action === 'raceResult.patch') return { action, raceId, values, suggestedLessons };
       if (typeof action === 'string' && action.startsWith('racePlan.'))
         return {
@@ -153,7 +154,9 @@ async function deliberateRevision(
   )
     return true;
   if (
-    commands.some((c) => (c as { action: string }).action === 'raceResult.patch') &&
+    commands.some((c) =>
+      ['raceResult.patch', 'raceFeedback.patch'].includes((c as { action: string }).action),
+    ) &&
     canonical(commands) !== canonical(row.commands)
   )
     return true;

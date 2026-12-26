@@ -285,6 +285,12 @@ Run `pnpm agent past-races --file rows.json` or `node athlete-panel.mjs --url OR
 
 Use the exact new row as the values of one `pastRace.create` with its contextDigest, a summary and a UUID idempotencyKey. Check using `pnpm agent propose --check --file proposal.json`, then submit with the same file without `--check`. Open the returned ownerPath to review. Only the owner confirms the change. Correct or skip uncertain entries in [Race history](features/race-history.md#add-past-race). Refresh stale evidence and read again after Apply to find the new race ID. Recording links, GPS and official results require separate approvals.
 
+## Share workout and race feedback
+
+For “I struggled on the second interval because of the heat”, identify the session and share workout history with follow-up. Proposing a workout answer also needs workout logging, feedback proposals and planning follow-up for that performed day. For a race, choose **Customize permissions → Shared data → Race history** and review the separate read and proposal controls. Private explanations require notes access for that read or change.
+
+Use [reported limitations](features/reported-feedback.md#contracts-and-constraints) to check missing answers and exact source revisions. In Agent workspace, compare the date and previous answer with the draft. Confirm the reported answers and choose **Apply feedback** or reject the draft. An accepted race feedback change keeps the official result intact.
+
 ## Draft a race result
 
 For “I finished in 1:42:08, 54th of 310. Compare my watch and draft the result”, select the race under **Read race history**. Check result metrics, official results and result proposals. You can turn off **Allow suggested lessons** and still receive result drafts. Recorded activities are needed for watch comparison. Existing connections keep their original permissions.

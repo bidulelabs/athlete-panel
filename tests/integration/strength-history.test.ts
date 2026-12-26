@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
+import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
 import {
   assistantAccess,
   recommendedPermissions,
@@ -7,6 +7,7 @@ import {
   type StrengthExercise,
   type StrengthEvidence,
 } from '@athlete-panel/contracts';
+import * as raceContext from '../../instance/race-context';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
@@ -156,6 +157,87 @@ it('scopes before selection, pages only performed sets, shows corrections and un
   expect(
     (await strengthHistoryForToken(feedback.token, query)).sessions[0]?.feedback?.feeling,
   ).toBe('hard');
+});
+it('keeps strength and feedback permissions independent with Race analysis off through correction and undo', async () => {
+  const disabled = vi.spyOn(raceContext, 'isRaceAnalysisEnabled').mockReturnValue(false);
+  try {
+    const shared = { ...history, includeFollowUp: true };
+    const plan = {
+      ...historyRange(),
+      allowWorkoutLogs: true,
+      allowStrengthLogs: true,
+      includeFollowUp: true,
+      allowFeedback: true,
+    };
+    const { token } = await connect({ history: shared, planning: plan });
+    const read = async () => {
+      const result = await strengthHistoryForToken(token, query);
+      const ui = await strengthHistory({ ...query, from: history.from, to: history.to });
+      expect(result.sessions[0]?.sets).toEqual(ui.sessions[0]?.sets);
+      expect(JSON.stringify(result)).not.toContain('Private detail');
+      expect(result.strengthEvidence?.sources).toEqual(result.sessions);
+      return result.sessions[0]!;
+    };
+    const initial = logged(1);
+    if (initial.action !== 'workout.complete') throw new Error();
+    initial.values.feedback = { limiterNote: 'Private detail' };
+    await owner([initial]);
+    expect((await read()).feedback).toBeUndefined();
+    const update = logged(2, [10, 9]);
+    if (update.action !== 'workout.complete') throw new Error();
+    update.values = {
+      performedDate: past,
+      status: 'partial',
+      feedback: { feeling: 'hard', limiters: ['legs', 'heat'] },
+    };
+    const proposal = async (grant: string) => {
+      const context = await contextForToken(grant);
+      expect(JSON.stringify(context)).not.toContain('Private detail');
+      return submitProposal(grant, {
+        contextDigest: context.contextDigest,
+        commands: [update],
+        athleteReported: true,
+        summary: 'Correct the reported reps and feedback',
+        idempotencyKey: randomUUID(),
+      });
+    };
+    for (const denied of [
+      { allowStrengthLogs: false },
+      { allowFeedback: false },
+      { allowWorkoutLogs: false, allowFeedback: false },
+    ]) {
+      const limited = await connect({ history: shared, planning: { ...plan, ...denied } });
+      await expect(proposal(limited.token)).rejects.toMatchObject({ status: 403 });
+    }
+    const pending = await proposal(token);
+    const audit = await applyProposal({
+      id: pending.id,
+      digest: pending.digest,
+      idempotencyKey: randomUUID(),
+    });
+    expect(await read()).toMatchObject({
+      feedback: update.values.feedback,
+      sets: [{ reps: 10 }, { reps: 9 }],
+    });
+    const unshared = await connect();
+    expect(
+      (await strengthHistoryForToken(unshared.token, query)).sessions[0]?.feedback,
+    ).toBeUndefined();
+    const withNotes = await connect({
+      history: { ...shared, includeNotes: true },
+      planning: { ...plan, includeNotes: true },
+    });
+    expect(JSON.stringify(await contextForToken(withNotes.token))).toContain('Private detail');
+    expect(JSON.stringify(await strengthHistoryForToken(withNotes.token, query))).not.toContain(
+      'Private detail',
+    );
+    await undoChange({ id: audit.id, idempotencyKey: randomUUID() });
+    const restored = await read();
+    expect(restored.feedback).toBeUndefined();
+    expect(restored.sets[0]?.reps).toBe(9);
+  } finally {
+    disabled.mockRestore();
+  }
 });
 it('requires performed and training, with no planning fallback, and stops on revocation', async () => {
   for (const h of [

@@ -118,6 +118,7 @@ import {
   boundedContext,
   hasStepNotes,
   hasExerciseInstructions,
+  editsWorkoutFeedback,
   assertReadableSources,
   assertKnownProducts,
   assertBounded,
@@ -448,7 +449,7 @@ async function simulateProposal(
         !input.libraryRevisions &&
         !input.deleteUnusedFileIds &&
         !input.coachingDecision &&
-        (results.length === 1 ||
+        (results[0]?.action === 'raceResult.patch' ||
           trainingCommands[0]?.action === 'racePlan.create' ||
           trainingCommands[0]?.action === 'racePlan.update'),
       'invalid_comparison_target',
@@ -505,7 +506,7 @@ async function simulateProposal(
         !input.coachingDecision &&
         !input.requirements,
       'mixed_race_results',
-      'Submit one race result per proposal, with no other changes.',
+      'Submit one race result or feedback patch per proposal, with no other changes.',
       400,
     );
     const result = await checkRaceResult(tx, grantId, access, results[0]!, input.contextDigest);
@@ -747,7 +748,7 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
-  const { links, results, pastRaces } = splitRaceEffortCommands(input.commands);
+  const { links, results, pastRaces, trainingCommands } = splitRaceEffortCommands(input.commands);
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
@@ -759,7 +760,9 @@ async function withProposal<T>(
       scope ||
         (pastRaces.length && historicalScope(access)?.raceHistory?.managePastRaces) ||
         (links.length && historicalScope(access)?.raceMatching?.propose) ||
-        (results.length && historicalScope(access)?.raceHistory?.raceResults?.propose),
+        (results[0]?.action === 'raceFeedback.patch'
+          ? historicalScope(access)?.raceHistory?.raceFeedback?.propose
+          : results.length && historicalScope(access)?.raceHistory?.raceResults?.propose),
       'forbidden',
       'This connection has no permission to submit these proposals.',
       403,
@@ -770,7 +773,7 @@ async function withProposal<T>(
       'This agent grant is expired or revoked.',
       401,
     );
-    return run(
+    const response = await run(
       tx,
       grant,
       scope,
@@ -778,6 +781,27 @@ async function withProposal<T>(
       () => simulateProposal(tx, grant.id, scope, access, input, inspected),
       fingerprints,
     );
+    // A grant can expire while simulating a review or preparing the proposal.
+    const needsRaceAnalysis =
+      results[0]?.action === 'raceFeedback.patch' ||
+      input.comparisonEvidence ||
+      input.splitEvidence;
+    if (
+      needsRaceAnalysis ||
+      editsWorkoutFeedback(trainingCommands) ||
+      requiresLiveStrengthGrant(input, trainingCommands)
+    ) {
+      const current = await grantForToken(token, tx);
+      assert(
+        current.id === grant.id &&
+          canonical(current.scope) === canonical(grant.scope) &&
+          (!needsRaceAnalysis || isRaceAnalysisEnabled()),
+        'invalid_grant',
+        'This grant changed. Refresh the authorized context.',
+        401,
+      );
+    }
+    return response;
   });
 }
 export async function preflightProposal(
@@ -799,6 +823,7 @@ export async function preflightProposal(
     const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...('feedbackPreview' in result && { raceFeedback: result.feedbackPreview }),
       ...('resultPreview' in result && { raceResult: result.resultPreview }),
       ...(past && {
         pastRace: { before: null, after: { kind: 'race', ...past.values }, createsOnlyEvent: true },
@@ -862,7 +887,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
-          ...((commands[0]?.action === 'raceResult.patch' ||
+          ...((commands[0]?.action === 'raceFeedback.patch' ||
+            commands[0]?.action === 'raceResult.patch' ||
             (raceAction && sharesRaceStatus(grantScopeSchema.parse(grant.scope)))) && {
             ownerPath: '/agent?proposal=' + id,
           }),
@@ -923,7 +949,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
           'Review and confirm the comparison and its destination.',
           400,
         );
-      if ((proposal.context as { splitEvidence?: unknown }).splitEvidence)
+      const splitEvidence = (proposal.context as { splitEvidence?: unknown }).splitEvidence;
+      if (splitEvidence)
         assert(
           input.confirmedSplitEvidence &&
             input.reviewedContextDigest === review.currentContextDigest,
@@ -959,11 +986,13 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         );
       if (results.length) {
         assert(
-          input.confirmedRaceResult &&
+          (results[0]?.action === 'raceFeedback.patch'
+            ? input.confirmedRaceFeedback
+            : input.confirmedRaceResult) &&
             input.reviewedContextDigest &&
             input.reviewedContextDigest === review.currentContextDigest,
           'confirmation_required',
-          'Review and confirm the result and any suggestions before applying.',
+          'Review and confirm the proposed race changes before applying.',
           409,
         );
       }
@@ -1017,8 +1046,10 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         output,
         requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
           !!comparison ||
+          !!splitEvidence ||
           pastRaces.length > 0 ||
           results.length > 0 ||
+          editsWorkoutFeedback(trainingCommands) ||
           links.some((c) => isRouteImport(c.route)) ||
           !!workoutFiles?.libraryRevisions,
       );

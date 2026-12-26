@@ -60,11 +60,29 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
     delete data.completionNotes;
     if (data.part) data.part = redactPrescription(data.part) as Record<string, unknown>;
   }
-  if (!scope.includeFollowUp || !within(data.performedDate) || !data.feedback) delete data.feedback;
-  else if (!scope.categories.includes('context')) {
-    data.feedback = { ...data.feedback };
-    delete data.feedback.injuryId;
-    if (!Object.keys(data.feedback).length) delete data.feedback;
+  if (
+    !scope.categories.includes('training') ||
+    !scope.includeFollowUp ||
+    !within(data.performedDate)
+  ) {
+    delete data.feedback;
+    delete data.reportedSource;
+    delete data.rpe;
+  } else {
+    if (data.feedback) {
+      data.feedback = { ...data.feedback };
+      if (!scope.categories.includes('context')) delete data.feedback.injuryId;
+      if (!scope.includeNotes) delete data.feedback.limiterNote;
+      if (!Object.keys(data.feedback).length) delete data.feedback;
+    }
+    if (data.performedDate && data.revision && data.completionStatus !== 'skipped')
+      data.reportedSource = {
+        source: 'workout',
+        id: r.id,
+        date: data.performedDate,
+        revision: data.revision,
+        limiters: data.feedback?.limiters ?? null,
+      };
   }
   if (!within(data.scheduledDate)) {
     delete data.scheduledDate;

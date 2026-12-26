@@ -103,6 +103,10 @@ function ConnectionRow({
               ? ' · Published details, evidence and runner IDs'
               : ' · Published evidence excluded'}
             {history.raceHistory.raceResults?.propose && ' · Result proposals'}
+            {history.raceHistory.raceFeedback &&
+              (history.raceHistory.raceFeedback.propose
+                ? ' · Race feedback and proposals'
+                : ' · Race feedback read only')}
             {history.raceHistory.raceLessons?.propose && ' · Lesson suggestions'}
             {history.raceHistory.raceAnalysis && ' · Recording analysis'}
             {history.raceHistory.raceSensors && ' · Heart rate and cadence coverage'}

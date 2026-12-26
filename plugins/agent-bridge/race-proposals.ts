@@ -42,6 +42,7 @@ function canReadResult(access: GrantScope, target: RaceProposalTarget) {
     (races.raceIds !== 'all' && !races.raceIds.includes(target.raceId))
   )
     return false;
+  if (target.kind === 'raceFeedback') return !!races.raceFeedback?.propose;
   if (target.kind === 'pastRace') return !!races.managePastRaces;
   return (
     !!races.raceResults?.propose &&

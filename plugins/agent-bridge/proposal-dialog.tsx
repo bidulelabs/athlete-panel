@@ -174,7 +174,11 @@ export function ProposalDialog({
       : 'lessons'
     : null;
   const describeEdits = (changes: ProposalDetails['changes']) =>
-    lessonLabel && changes.length === 1 ? '1 race review' : describeTypes(changes);
+    resultDiff?.answers.length && changes.length === 1
+      ? '1 race feedback change'
+      : lessonLabel && changes.length === 1
+        ? '1 race review'
+        : describeTypes(changes);
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
   const apply = useProposalApply();
@@ -838,7 +842,9 @@ export function ProposalDialog({
                           : {}),
                         ...(past && acknowledged ? { confirmedPastRace: true as const } : {}),
                         ...(raceResult && acknowledged
-                          ? { confirmedRaceResult: true as const }
+                          ? resultDiff?.answers.length
+                            ? { confirmedRaceFeedback: true as const }
+                            : { confirmedRaceResult: true as const }
                           : {}),
                         ...(review?.attachments?.length && filesConfirmed
                           ? { confirmedWorkoutFiles: true as const }
@@ -879,7 +885,9 @@ export function ProposalDialog({
                   : lessonLabel
                     ? `Apply ${lessonLabel}`
                     : changeCount === 1 && resultDiff
-                      ? 'Apply result'
+                      ? resultDiff.answers.length
+                        ? 'Apply feedback'
+                        : 'Apply result'
                       : review?.fileDeletes?.length
                         ? 'Apply selected changes'
                         : changeCount === 1 && proposal.changes[0]?.entity === 'raceLink'

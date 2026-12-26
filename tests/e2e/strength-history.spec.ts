@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cli } from '../support/agent-cli';
 import { test, expect } from '@playwright/test';
 import { signIn } from '../support/browser-login';
 
@@ -223,6 +227,12 @@ test('blank dumbbell weights stay unknown and a recorded total survives a reps c
   await log.getByRole('button', { name: 'Add set' }).click();
   const form = page.getByRole('dialog', { name: 'Log completion' });
   await expect(form.getByText(/Set 2 · 8 reps/)).toContainText('Load unknown');
+  await form.getByRole('button', { name: 'Hard', exact: true }).click();
+  const factors = form.getByRole('group', { name: 'What limited you?' });
+  for (const name of ['Legs', 'Heat'])
+    await factors.getByRole('button', { name, exact: true }).click();
+  await factors.getByText('Add a private note').click();
+  await factors.getByLabel('Private feedback note').fill('Private press detail');
   await form.getByRole('button', { name: 'Edit set 1' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit set', exact: true });
   await expect(edit.getByLabel('Total weight · kg')).toHaveValue('15');
@@ -230,7 +240,7 @@ test('blank dumbbell weights stay unknown and a recorded total survives a reps c
   await edit.getByRole('button', { name: 'Save set' }).click();
   await form.getByRole('button', { name: 'Save completion' }).click();
   await expect(form).toBeHidden();
-  const result = await owner('strength-history', {
+  const query = {
     target: {
       name: exercise.name,
       movementId,
@@ -239,9 +249,61 @@ test('blank dumbbell weights stay unknown and a recorded total survives a reps c
       loadKind: 'external',
       equipment,
     },
-  });
+  };
+  const result = await owner('strength-history', query);
   expect(result.sessions[0].sets).toMatchObject([
     { setId, reps: 9, totalKg: 15, equipment },
     { reps: 8, totalKg: null, equipment },
   ]);
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit completion' }).click();
+  for (const name of ['Legs', 'Heat'])
+    await expect(factors.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  await expect(form.getByText(/Set 2 · 8 reps/)).toContainText('Load unknown');
+  const headers = { Origin: baseURL! };
+  const response = await page.request.post('/api/plugins/agent-bridge/grant', {
+    headers,
+    data: {
+      version: 2,
+      label: 'Compare reported sets',
+      planning: null,
+      history: {
+        from: date,
+        to: date,
+        weekStartsOn: 1,
+        categories: ['training'],
+        includePerformedExercises: true,
+        includeFollowUp: true,
+      },
+    },
+  });
+  expect(response.ok()).toBe(true);
+  const { token, grant } = await response.json();
+  const directory = await mkdtemp(join(tmpdir(), 'strength-cli-'));
+  try {
+    const config = join(directory, 'agent.json');
+    const file = join(directory, 'query.json');
+    await writeFile(config, JSON.stringify({ token, url: baseURL }), { mode: 0o600 });
+    await writeFile(file, JSON.stringify(query));
+    const output = join(directory, 'history.json');
+    const read = await cli(baseURL!, config, ['strength-history', '--file', file, '--out', output]);
+    expect(await read.done, read.output()).toBe(0);
+    const json = await readFile(output, 'utf8');
+    expect(json).not.toContain('Private press detail');
+    const view = JSON.parse(json);
+    expect(view.sessions[0].sets).toEqual(result.sessions[0].sets);
+    expect(view.sessions[0].feedback).toMatchObject({
+      feeling: 'hard',
+      limiters: ['legs', 'heat'],
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    await page.request.post('/api/plugins/agent-bridge/revoke', {
+      headers,
+      data: { id: grant.id },
+    });
+  }
 });

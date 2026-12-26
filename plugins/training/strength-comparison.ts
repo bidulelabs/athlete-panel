@@ -135,7 +135,8 @@ function candidate(
     status: c.status,
     source: c.source,
     sets,
-    ...(feedback ? { feedback: c.feedback, rpe: c.rpe } : {}),
+    ...(feedback && { rpe: c.rpe }),
+    ...(feedback && c.feedback && Object.keys(c.feedback).length > 0 && { feedback: c.feedback }),
   };
   return {
     session,

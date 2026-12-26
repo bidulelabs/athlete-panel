@@ -1,5 +1,7 @@
 'use client';
 
+import { LimitationFields } from './limitation-fields';
+import { linkedRaceReport } from './reported-feedback';
 import {
   canLinkSport,
   isRest,
@@ -43,7 +45,18 @@ import {
   WorkspaceDraftForm,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { ArrowDown, ArrowUp, Copy, Edit3, Link2, Plus, Repeat2, Trash2, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Edit3,
+  Link2,
+  Plus,
+  Repeat2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addDays, effectiveDate, todayInTimeZone } from './dates';
 import { sortPlans } from './plan-order';
@@ -687,7 +700,7 @@ export function CompletionEditor({
   initialSet?: string;
   onSaved?: (saved: Workout, auditId: string | null) => void;
 }) {
-  const { data, disconnected } = useWorkspace();
+  const { data, envelope, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const [imperial] = useState(data.profile?.units === 'imperial');
   const today = localDate(new Date(), data.profile?.timezone);
@@ -712,7 +725,14 @@ export function CompletionEditor({
     workout.completion?.status ?? 'completed',
   );
   const [feedback, setFeedback] = useState<WorkoutFeedback>(workout.completion?.feedback ?? {});
-  const reported = Object.values(feedback).some(Boolean);
+  const [hardEffort, setHardEffort] = useState((workout.completion?.rpe ?? 0) >= 8);
+  const reference = envelope.plugins.some(
+    (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
+  )
+    ? linkedRaceReport(workout, data.raceReviews, data.raceLinks, data.events)
+    : undefined;
+  const report = { ...feedback, limiterNote: feedback.limiterNote?.trim() || undefined };
+  const reported = Object.values(report).some(Boolean);
   const feedbackChanged =
     JSON.stringify(feedback) !== JSON.stringify(workout.completion?.feedback ?? {});
   const linked = Boolean(workout.completion?.activityId);
@@ -772,7 +792,7 @@ export function CompletionEditor({
           status,
           // Skipping clears feedback even when this editor opened with no answers.
           ...(status === 'skipped' || feedbackChanged
-            ? { feedback: status !== 'skipped' && reported ? feedback : null }
+            ? { feedback: status !== 'skipped' && reported ? report : null }
             : {}),
           performedDate: linked ? workout.completion!.performedDate : String(fields.get('date')),
           durationSeconds: linked
@@ -822,12 +842,76 @@ export function CompletionEditor({
         : []),
     ];
   }
+  const performedDate = (
+    <Field label="Performed date">
+      <Input
+        required
+        disabled={action.busy}
+        readOnly={linked}
+        type="date"
+        name="date"
+        max={linked || status === 'skipped' ? undefined : today}
+        defaultValue={
+          workout.completion?.performedDate ??
+          (plannedDate && plannedDate < today ? plannedDate : today)
+        }
+      />
+    </Field>
+  );
+  const measurements = (
+    <>
+      <div className="form-grid">
+        <Field label="Actual duration · minutes">
+          <Input
+            readOnly={linked}
+            name="duration"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="Unknown"
+            defaultValue={unitFieldText(workout.completion?.durationSeconds, 60)}
+          />
+        </Field>
+        <Field label={`Actual distance · ${factor === 1000 ? 'km' : 'mi'}`}>
+          <Input
+            readOnly={linked}
+            name="distance"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="Unknown"
+            defaultValue={unitFieldText(workout.completion?.distanceMeters, factor)}
+          />
+        </Field>
+      </div>
+      <Field label={`Actual elevation gain · ${imperial ? 'ft' : 'm'}`}>
+        <Input
+          readOnly={linked}
+          name="elevation"
+          type="number"
+          min="0"
+          step="any"
+          placeholder="Unknown"
+          defaultValue={unitFieldText(recordedElevationGainMeters, metersPerElevationUnit)}
+        />
+      </Field>
+      {linked && (
+        <p className="form-footnote">
+          Date, duration, distance, and elevation gain come from the linked activity.
+        </p>
+      )}
+    </>
+  );
   const completionDialog = (
     <Modal
       open={!direct}
       onClose={close}
+      className="feedback-dialog"
       title="Log completion"
-      description={workout.title}
+      description={
+        workout.title +
+        (workout.completion ? ' · ' + dateLabel(workout.completion.performedDate) : '')
+      }
       hasUnsavedChanges={hasUnsavedChanges}
       blockDismiss={action.busy}
     >
@@ -858,65 +942,30 @@ export function CompletionEditor({
               </ToggleGroupItem>
             ))}
         </ToggleGroup>
-        <Field label="Performed date">
-          <Input
-            required
-            disabled={action.busy}
-            readOnly={linked}
-            type="date"
-            name="date"
-            max={linked || status === 'skipped' ? undefined : today}
-            defaultValue={
-              workout.completion?.performedDate ??
-              (plannedDate && plannedDate < today ? plannedDate : today)
-            }
-          />
-        </Field>
+        {linked ? (
+          <details className="completion-measurements">
+            <summary>
+              <WorkoutSource workout={workout} />
+              <span>
+                {completionDuration(workout.completion?.durationSeconds)} ·{' '}
+                {distance(workout.completion?.distanceMeters, data.profile?.units)}
+                {recordedElevationGainMeters != null &&
+                  ' · ' + elevation(recordedElevationGainMeters, data.profile?.units) + ' gain'}
+              </span>
+              <ChevronDown size={16} aria-hidden />
+            </summary>
+            {performedDate}
+            {measurements}
+          </details>
+        ) : (
+          performedDate
+        )}
         <fieldset
           className="completion-actuals"
           hidden={status === 'skipped'}
           disabled={action.busy || status === 'skipped'}
         >
-          <div className="form-grid">
-            <Field label="Actual duration · minutes">
-              <Input
-                readOnly={linked}
-                name="duration"
-                type="number"
-                min="0"
-                step="any"
-                placeholder="Unknown"
-                defaultValue={unitFieldText(workout.completion?.durationSeconds, 60)}
-              />
-            </Field>
-            <Field label={`Actual distance · ${factor === 1000 ? 'km' : 'mi'}`}>
-              <Input
-                readOnly={linked}
-                name="distance"
-                type="number"
-                min="0"
-                step="any"
-                placeholder="Unknown"
-                defaultValue={unitFieldText(workout.completion?.distanceMeters, factor)}
-              />
-            </Field>
-          </div>
-          <Field label={`Actual elevation gain · ${imperial ? 'ft' : 'm'}`}>
-            <Input
-              readOnly={linked}
-              name="elevation"
-              type="number"
-              min="0"
-              step="any"
-              placeholder="Unknown"
-              defaultValue={unitFieldText(recordedElevationGainMeters, metersPerElevationUnit)}
-            />
-          </Field>
-          {linked && (
-            <p className="form-footnote">
-              Date, duration, distance, and elevation gain come from the linked activity.
-            </p>
-          )}
+          {!linked && measurements}
           {(['feeling', 'discomfort'] as const).map((key) => (
             <fieldset key={key} className="feedback-actions">
               <legend>{key === 'feeling' ? 'How did it feel?' : 'Discomfort'}</legend>
@@ -985,6 +1034,7 @@ export function CompletionEditor({
           <Field label="Perceived effort · RPE 1–10">
             <Input
               name="rpe"
+              onChange={(event) => setHardEffort(Number(event.target.value) >= 8)}
               type="number"
               min="1"
               max="10"
@@ -993,6 +1043,21 @@ export function CompletionEditor({
               defaultValue={workout.completion?.rpe ?? ''}
             />
           </Field>
+          <LimitationFields
+            sport={workout.sport}
+            busy={action.busy}
+            value={feedback}
+            reveal={
+              status === 'partial' ||
+              hardEffort ||
+              feedback.feeling === 'hard' ||
+              feedback.feeling === 'very hard' ||
+              feedback.discomfort === 'limiting' ||
+              feedback.discomfort === 'stopped'
+            }
+            reference={reference}
+            onChange={(patch) => setFeedback({ ...feedback, ...patch })}
+          />
           <ExerciseLoadFields
             date={workout.completion?.performedDate ?? plannedDate}
             edits={setEdits}

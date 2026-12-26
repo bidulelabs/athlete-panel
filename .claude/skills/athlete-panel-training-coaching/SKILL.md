@@ -36,6 +36,8 @@ Do not infer rest from missing activity records, readiness from absent health me
 
 Reconcile current statements with dated restrictions and what was actually performed. An open injury alone cannot justify continuing a return-to-training plan. Completed sessions alone cannot show recovery. Respect current clinician instructions. Ask about remaining limits only when the answer changes the training.
 
+Use the planning guide's [reported limitations](../athlete-panel-training-planning/SKILL.md#reported-limitations) when an athlete describes a difficult session. Cite the dated sources and revisions, count repeated reports with missing responses, and ask about conflicting reports before changing the next workout. Keep the athlete's explanation distinct from measurements. A missing answer leaves the cause open.
+
 ## Before progressing a strength set
 
 For “what did I lift the last three times?” follow the [performed-set lookup](../athlete-panel-training-planning/SKILL.md#comparable-strength-history). Compare matching movement, variant, implements, sides and measure. Cite dates and actual sets. Two 6 kg dumbbells mean 12 kg external total. A partial 9 and 8 does not establish three sets of 10. Explain missing or incompatible sessions. Treat a hold as seconds and assistance as assistance. Never infer a personal record.

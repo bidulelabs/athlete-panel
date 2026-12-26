@@ -213,7 +213,7 @@ it('separates historical and planning follow-up, private notes and changes to ex
   const id = randomUUID(),
     workout = randomUUID(),
     date = history.to;
-  const feedback = { discomfort: 'mild', injuryId: id, area: 'Knee' };
+  const feedback = { discomfort: 'mild', injuryId: id, area: 'Knee', limiters: ['legs', 'heat'] };
   await mutate({
     idempotencyKey: randomUUID(),
     commands: [
@@ -240,7 +240,12 @@ it('separates historical and planning follow-up, private notes and changes to ex
         action: 'workout.complete',
         id: workout,
         expectedRevision: 1,
-        values: { performedDate: date, status: 'completed', feedback, notes: 'Private workout' },
+        values: {
+          performedDate: date,
+          status: 'completed',
+          feedback: { ...feedback, limiterNote: 'Private heat' },
+          notes: 'Private workout',
+        },
       },
     ],
   });
@@ -278,6 +283,35 @@ it('separates historical and planning follow-up, private notes and changes to ex
       expect(earlier.records?.[0]?.data).toMatchObject({ progress: [] });
     }
     expect(context.workouts[0]?.completion?.feedback).toEqual(share ? feedback : undefined);
+    const summary = await readHistory(token, 'summary', { category: 'workouts' });
+    const reports = summary.summaries?.find((r) => r.category === 'feedback');
+    expect(reports?.limitations).toEqual(
+      share
+        ? { eligible: 1, missing: 0, unknown: 0, none: 0, factors: { legs: 1, heat: 1 } }
+        : undefined,
+    );
+    if (share) {
+      expect(workouts.records?.[0]?.data).toMatchObject({
+        reportedSource: {
+          id: workout,
+          date,
+          source: 'workout',
+          revision: 1,
+          limiters: feedback.limiters,
+        },
+      });
+      for (const change of [null, { limiterNote: 'Guess' }])
+        await expect(
+          draft(token, [
+            {
+              action: 'workout.complete',
+              id: workout,
+              expectedRevision: 1,
+              values: { performedDate: date, status: 'completed', feedback: change },
+            },
+          ]),
+        ).rejects.toMatchObject({ status: 403 });
+    }
     if (share) {
       expect(workouts.records?.[0]?.data).toMatchObject({ feedback });
       await expect(

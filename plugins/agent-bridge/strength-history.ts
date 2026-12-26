@@ -52,7 +52,12 @@ async function authorizedPage(
     'Share training history and recorded strength sets to compare exercises.',
     403,
   );
-  const scope = { from: h.from, to: h.to, feedback: h.includeFollowUp === true };
+  const scope = {
+    from: h.from,
+    to: h.to,
+    feedback: h.includeFollowUp === true,
+    context: h.categories.includes('context'),
+  };
   assert(
     (!query.from || !scope.from || query.from >= scope.from) && (!query.to || query.to <= scope.to),
     'out_of_scope',

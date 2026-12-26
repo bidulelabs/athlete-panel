@@ -37,13 +37,19 @@ async function context(tx: Transaction, access: GrantScope, grantId: string, wri
   const planIds = boundedContext(state, planning, history).plans.map((p) => p.id);
   return { state, scope: { planning, history, grantId, planIds } };
 }
+export async function readSharedObjectives(
+  tx: Transaction,
+  access: GrantScope,
+  id: string,
+  query: unknown,
+) {
+  const { state, scope } = await context(tx, access, id, false);
+  return readObjectives(tx, state, objectiveQuerySchema.parse(query), scope);
+}
 export function objectivesForToken(token: string, body: unknown) {
   return scopedGrantRead(
     token,
-    async (tx, access, id) => {
-      const { state, scope } = await context(tx, access, id, false);
-      return readObjectives(tx, state, objectiveQuerySchema.parse(body), scope);
-    },
+    (tx, access, id) => readSharedObjectives(tx, access, id, body),
     assertObjectiveAccess,
   );
 }

@@ -4,10 +4,13 @@ import {
   type HistoryRecordOf,
   type HistoryScope,
   type WeeklyReview,
+  type WeeklyReviewQuery,
+  type ObjectivePage,
   type WorkspaceState,
   isRest,
   periodSchema,
 } from '@athlete-panel/contracts';
+import { assert } from '../../packages/host/src/errors';
 import { addDays, effectiveDate } from './dates';
 import { countLimitations } from './reported-feedback';
 import { possibleDuplicateWorkoutIds, sportBreakdown, sportVolume } from './summary';
@@ -31,6 +34,59 @@ const within = ({ from, to }: Range, day?: string | null): day is string =>
   !!day && from <= day && day <= to;
 const calendar = (day: string, id?: string) =>
   '/calendar?date=' + day + (id ? '&workout=' + encodeURIComponent(id) : '');
+
+// Only cite an accepted objective that actually applies to one of the shared windows.
+// The page digest also pins the selected plan, protocol, race and live source versions.
+export function weeklyObjective(
+  page: ObjectivePage,
+  ref: NonNullable<WeeklyReviewQuery['objective']>,
+  windows: Range[],
+): NonNullable<WeeklyReview['basis']['objective']> {
+  const row = page.objectives.find(({ objective }) => objective.id === ref.objectiveId);
+  assert(
+    row && row.evidenceStatus !== 'withheld',
+    'forbidden',
+    'Choose an objective with shared evidence.',
+    403,
+  );
+  const { objective, evidenceStatus, ownerPath } = row;
+  const { source, phaseId, title, startDate, reviewFrom, reviewDate } = objective;
+  const sourceRevision =
+    source?.kind === 'benchmark' ? source.ref.sourceRevision : (source?.sourceRevision ?? null);
+  assert(
+    evidenceStatus !== 'changed' &&
+      objective.status === 'active' &&
+      phaseId === page.phaseId &&
+      phaseId === ref.phaseId &&
+      page.phaseRevision === ref.phaseRevision &&
+      objective.phaseRevision === page.phaseRevision &&
+      objective.revision === ref.objectiveRevision &&
+      sourceRevision === ref.sourceRevision &&
+      page.contextDigest === ref.contextDigest,
+    'stale_objective',
+    'Refresh the phase, objective and supporting evidence.',
+    409,
+  );
+  assert(
+    windows.some(({ from, to }) => startDate <= to && reviewDate >= from),
+    'out_of_scope',
+    'Choose an objective relevant to a shared week.',
+    403,
+  );
+  return {
+    phaseId,
+    phaseRevision: page.phaseRevision,
+    objectiveId: objective.id,
+    objectiveRevision: objective.revision,
+    sourceRevision,
+    title,
+    startDate,
+    reviewFrom,
+    reviewDate,
+    evidenceStatus,
+    ownerPath,
+  };
+}
 
 function session(row: WorkoutRow | Recording, date: string, workoutId?: string) {
   const d = row.data;
@@ -62,6 +118,16 @@ export function weeklyPrescriptions(workouts: WorkoutRow[], range: Range) {
   });
 }
 
+function prescribedRestDates(workouts: WorkoutRow[], range: Range) {
+  return [
+    ...new Set(
+      workouts.flatMap(({ data: d }) =>
+        d.kind === 'rest' && within(range, d.scheduledDate) ? [d.scheduledDate] : [],
+      ),
+    ),
+  ].sort();
+}
+
 /** Input rows have already passed historical date, category and field checks. */
 export function reviewTrainingWeek(
   range: NonNullable<ReturnType<typeof reviewWindow>>,
@@ -73,13 +139,7 @@ export function reviewTrainingWeek(
   const training = scope.categories.includes('training');
   const activities = scope.categories.includes('activities');
   const planned = weeklyPrescriptions(workouts, range);
-  const restDates = [
-    ...new Set(
-      workouts.flatMap(({ data: d }) =>
-        d.kind === 'rest' && within(range, d.scheduledDate) ? [d.scheduledDate] : [],
-      ),
-    ),
-  ].sort();
+  const restDates = prescribedRestDates(workouts, range);
   const performed = workouts.filter(
     ({ data: d }) =>
       d.kind !== 'rest' &&

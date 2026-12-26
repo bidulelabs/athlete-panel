@@ -4,8 +4,23 @@ import { historyMeasureSchema } from './history';
 import { limitationCountsSchema } from './reported-feedback';
 
 const anchor = dateSchema.refine((d) => d >= '0001-01-07' && d <= '9999-12-11');
+// Copy these fields from a scoped objectives read, never from a proposed change.
+const objectiveRef = z
+  .object({
+    phaseId: z.uuid(),
+    phaseRevision: z.int().positive(),
+    objectiveId: z.uuid(),
+    objectiveRevision: z.int().positive(),
+    sourceRevision: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
+    contextDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
 export const weeklyReviewQuerySchema = z
   .object({
+    objective: objectiveRef.optional(),
     week: z.union([z.enum(['last', 'current']), anchor]),
     planningWeek: z.union([z.enum(['current', 'next']), anchor]).optional(),
   })
@@ -15,7 +30,7 @@ export type WeeklyReviewQuery = z.infer<typeof weeklyReviewQuerySchema>;
 // The citation is a replay key. It contains neither private notes nor a stored review.
 export const weeklyEvidenceSchema = z
   .object({
-    query: weeklyReviewQuerySchema.required(),
+    query: weeklyReviewQuerySchema.required({ planningWeek: true }),
     digest: z.string().length(64),
   })
   .strict();
@@ -53,6 +68,17 @@ const prescription = session.extend({
   performedDate: dateSchema.nullable(),
 });
 export const weeklyBasisSchema = range.extend({
+  objective: objectiveRef
+    .omit({ contextDigest: true })
+    .extend({
+      title: z.string(),
+      startDate: dateSchema,
+      reviewFrom: dateSchema,
+      reviewDate: dateSchema,
+      ownerPath: z.string().startsWith('/plans?'),
+      evidenceStatus: z.enum(['reported', 'current', 'awaiting-measurement', 'qualitative']),
+    })
+    .optional(),
   inProgress: z.boolean(),
   training: z.boolean(),
   activities: z.boolean(),

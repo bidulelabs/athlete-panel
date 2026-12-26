@@ -23,11 +23,13 @@ import {
   reviewTrainingWeek,
   reviewWindow,
   weeklyPhases,
+  weeklyObjective,
   weeklyPrescriptions,
 } from '../training/public/server';
 import { sanitizeHistoryRecord } from './history-policy';
 import { scopedGrantRead } from './race-access';
 import { sharedDecisionDigest } from './coaching-memory';
+import { assertObjectiveAccess, readSharedObjectives } from './objectives';
 import { unexpired } from './revisions';
 
 async function requireSources(tx: Transaction, access: GrantScope) {
@@ -178,8 +180,16 @@ export async function readWeeklyReview(
     assert(planning && !planning.logOnly, 'forbidden', 'This week requires planning access.', 403);
   const { profile, today, weekStartsOn, current, h, range } = await reviewDates(tx, query, history);
   const plan = await planningDates(tx, query, planning, current, weekStartsOn, today);
+  const objective = query.objective
+    ? weeklyObjective(
+        await readSharedObjectives(tx, access, grantId, { phaseId: query.objective.phaseId }),
+        query.objective,
+        plan ? [range, plan] : [range],
+      )
+    : undefined;
   const { workouts, activities } = await reviewedRows(tx, h, range);
   const facts = reviewTrainingWeek(range, today, h, workouts, activities);
+  if (objective) facts.basis.objective = objective;
   if (
     facts.basis.training &&
     facts.basis.activities &&
@@ -192,7 +202,7 @@ export async function readWeeklyReview(
     // Bind both windows and the same collection revisions as history discovery.
     // Pending proposals are checked separately so submitting cannot invalidate itself.
     review.weeklyEvidence = {
-      query: { week: query.week, planningWeek: query.planningWeek },
+      query: { ...query, planningWeek: query.planningWeek },
       digest: digest(
         canonical({
           grantId,
@@ -234,6 +244,9 @@ export function weeklyReviewForToken(token: string, body: unknown) {
       );
       return review;
     },
-    requireSources,
+    async (tx, access) => {
+      await requireSources(tx, access);
+      if (query.objective) await assertObjectiveAccess(tx, access);
+    },
   );
 }

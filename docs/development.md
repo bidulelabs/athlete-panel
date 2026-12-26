@@ -442,9 +442,9 @@ Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md
 
 #### Weekly review upgrade
 
-Ship Training 2.58.0, Agent Bridge 2.63.0 and Contracts 2.82.0 with the matching skills. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required. Resolve pending weekly adjustments before restoring the previous matched release and composition. Older versions do not understand their evidence.
+Ship Training 2.58.0, Agent Bridge 2.63.0 and Contracts 2.82.0 with the matching skills. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required for basic reviews. Optional [phase objectives](#phase-objectives) require their existing separate access. Resolve pending weekly adjustments before restoring the previous matched release and composition. Older versions do not understand their evidence.
 
-For a [weekly review](features/agent-training.md#weekly-review-protocol) run `pnpm agent history discover` then `pnpm agent weekly-review --file week.json` with `{"week":"last"}`. Add `"planningWeek":"next"` only for an authorized planning window. Keep [planning context](#historical-review-and-annual-planning-commands) and proposal commands for requested changes.
+For a [weekly review](features/agent-training.md#weekly-review-protocol) run `pnpm agent history discover` then `pnpm agent weekly-review --file week.json` with `{"week":"last"}`. Add `"planningWeek":"next"` only for an authorized planning window. For a relevant shared objective use the [phase read](#phase-objectives) and copy the [weekly selection](features/agent-training.md#weekly-review-protocol) into the same query. Keep [planning context](#historical-review-and-annual-planning-commands) and proposal commands for requested changes.
 
 #### Performance assessment upgrade
 

@@ -8,6 +8,33 @@ function time(volume: WeeklyBasis['actual']) {
   return (missingCount ? 'at least ' : '') + duration(value);
 }
 
+function WeeklyCoverage({ week }: { week: WeeklyBasis }) {
+  return (
+    <>
+      {(week.inProgress || week.partial) && (
+        <p>
+          {week.inProgress ? 'Week in progress. ' : ''}
+          {week.partial ? 'Only the dates shown were shared.' : ''}
+        </p>
+      )}
+      {!week.activities && <p>Only manual completions were shared.</p>}
+      {!week.training && <p>Only recordings were shared.</p>}
+      {!!week.daysWithoutRecords.length && <p>Days without records may include training.</p>}
+      {!!week.possibleDuplicateWorkoutIds.length && (
+        <p>Possible duplicate recordings are included.</p>
+      )}
+    </>
+  );
+}
+
+function reviewDates({ reviewFrom, reviewDate }: NonNullable<WeeklyBasis['objective']>) {
+  const format = (day: string) =>
+    dateLabel(day, { day: 'numeric', month: 'short', year: 'numeric' });
+  return reviewFrom === reviewDate
+    ? format(reviewDate)
+    : format(reviewFrom) + ' – ' + format(reviewDate);
+}
+
 export function ProposalWeeklyBasis({ week }: { week: WeeklyBasis }) {
   const { envelope } = useWorkspace();
   const chartsEnabled = envelope.plugins.some((plugin) => plugin.id === 'charts' && plugin.enabled);
@@ -40,22 +67,21 @@ export function ProposalWeeklyBasis({ week }: { week: WeeklyBasis }) {
         )}
       </p>
       {week.training && counts && <p>{counts}</p>}
-      {(week.inProgress || week.partial) && (
+      <WeeklyCoverage week={week} />
+      {week.objective && (
         <p>
-          {week.inProgress ? 'Week in progress. ' : ''}
-          {week.partial ? 'Only the dates shown were shared.' : ''}
+          {week.objective.title} · Review {reviewDates(week.objective)}
         </p>
-      )}
-      {!week.activities && <p>Only manual completions were shared.</p>}
-      {!week.training && <p>Only recordings were shared.</p>}
-      {!!week.daysWithoutRecords.length && <p>Days without records may include training.</p>}
-      {!!week.possibleDuplicateWorkoutIds.length && (
-        <p>Possible duplicate recordings are included.</p>
       )}
       <div className="proposal-weekly-links">
         <a href={week.calendarPath} target="_blank" rel="noreferrer">
           Calendar
         </a>
+        {week.objective && (
+          <a href={week.objective.ownerPath} target="_blank" rel="noreferrer">
+            Objective
+          </a>
+        )}
         {week.chartsPath && chartsEnabled && (
           <a href={week.chartsPath} target="_blank" rel="noreferrer">
             Charts

@@ -414,7 +414,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
-      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date)`,
+      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
@@ -658,7 +658,7 @@ export async function runAgentCli(args: string[]) {
     (!values.file || Object.keys(values).some((key) => !['url', 'out', 'file'].includes(key)))
   )
     throw new Error(
-      'Use weekly-review --file <week.json> with only week and optional planningWeek.',
+      'Use weekly-review --file <week.json> with week and optional planningWeek and objective.',
     );
   if (action === 'history') {
     await runHistoryCli(

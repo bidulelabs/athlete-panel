@@ -35,7 +35,10 @@ for (const theme of ['light', 'dark']) {
     const { token, grant } = await owner('agent-bridge/grant', {
       label: 'Trail coaching',
       version: 2,
-      history: null,
+      history:
+        theme === 'dark'
+          ? { from: '2025-12-15', to: '2025-12-21', categories: ['training'], weekStartsOn: 1 }
+          : null,
       planning: { from: startDate, to: endDate, objectives: { read: true, propose: true } },
     });
     const dir = await mkdtemp(join(tmpdir(), 'phase-objective-'));
@@ -67,6 +70,28 @@ for (const theme of ['light', 'dark']) {
       }
       const { objectives, phaseRevision, contextDigest } = await run({ phaseId }, 'objectives');
       const { id, revision } = objectives[0].objective;
+      // Preserve the planning-only path in light mode. With history, bind the same
+      // read to weekly advice without replacing the objective proposal digest.
+      if (theme === 'dark') {
+        const objective = {
+          phaseId,
+          phaseRevision,
+          objectiveId: id,
+          objectiveRevision: revision,
+          sourceRevision: null,
+          contextDigest,
+        };
+        const week = await run(
+          { week: '2025-12-16', planningWeek: endDate, objective },
+          'weekly-review',
+        );
+        expect(week.basis.objective).toMatchObject({
+          title: hillGap.title,
+          reviewDate: endDate,
+          ownerPath: path,
+        });
+        expect(week.weeklyEvidence.query.objective).toEqual(objective);
+      }
       const proposal = {
         summary: 'Tighten the hill repeat target from 10% to 8%. Repeat the test on 31 Jan.',
         contextDigest,

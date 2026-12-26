@@ -93,7 +93,9 @@ it('routes both entry points and adapters to one weekly sequence, with a hard st
     [...part.matchAll(/`([a-z][a-z-]*(?: [^`\n]+)?)`/g)]
       .map(([, s]) => s)
       .filter((s) =>
-        /^(?:history |weekly-review |race-history |coaching-history$|context$|propose )/.test(s),
+        /^(?:history |weekly-review |objectives |race-history |coaching-history$|context$|propose )/.test(
+          s,
+        ),
       );
   expect(steps(reads)).toEqual([
     'history discover',
@@ -104,12 +106,27 @@ it('routes both entry points and adapters to one weekly sequence, with a hard st
     'history context',
     'coaching-history',
     'race-history --file races.json',
+    'objectives --file phase.json',
+    'objectives --file phase.json',
     'weekly-review --file week.json',
     'history discover',
     'history discover --restart',
   ]);
   expect(reads).toContain('Stop on advice alone');
+  for (const field of [
+    'planning.objectives.read',
+    'phaseRevision',
+    'objectiveRevision',
+    'source.ref.sourceRevision',
+    'reviewFrom',
+    'reviewDate',
+    'withheld',
+    'qualitative',
+  ])
+    expect(reads).toContain(field);
+  expect(edits).toContain('stale_objective');
   expect(steps(edits)).toEqual([
+    'objectives --file phase.json',
     'weekly-review --file week.json',
     'context',
     'propose --check --file proposal.json',

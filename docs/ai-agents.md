@@ -33,7 +33,7 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 ## Review a week on request
 
-Ask “How did last week go? Does the plan still fit my Saturday race?” Share training history for prescriptions and manual completions, activities for recordings or both for a fuller comparison. Share the relevant planning dates to check what’s coming up. Reports, goals, coaching history and comparisons depend on your other choices. A basic review works without them.
+Ask “How did last week go? Does the plan still fit my Saturday race?” Share training history for prescriptions and manual completions, activities for recordings or both for a fuller comparison. Share the relevant planning dates to check what’s coming up. If you share a [phase objective](#set-a-phase-objective), the review can check which sessions support it and when to reassess. A workout adjustment leaves the objective untouched. Reports, goals, coaching history and comparisons depend on your other choices. A basic review works without them.
 
 You’ll get the main finding first. An hour run moved to Tuesday with 50 minutes on your watch counts as 50 minutes recorded against 60 minutes planned. A blank day could be missing data. Ask for the details or open Calendar and Charts from the review when available. The [weekly review](features/adaptive-coaching.md#on-demand-weekly-review) stays in your conversation. Keeping your plan takes no action.
 

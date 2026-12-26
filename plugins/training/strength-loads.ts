@@ -2,6 +2,7 @@ import {
   strengthExerciseId,
   recordedSetsSchema,
   type ExerciseSetsEdit,
+  type PerformedSetDetail,
   type RecordedSets,
   type Completion,
   type StrengthLoad,
@@ -84,6 +85,32 @@ export function recordedSetsText(sets: RecordedSets | undefined, imperial = fals
   return `${sets.reps.map((count) => count ?? '?').join(', ')} reps${sets.perSide ? ' per side' : ''}`;
 }
 
+// Names and rounded display weights can coincide. Include the precise stored
+// values for affected sets so the owner can still review the actual edit.
+function exactSetDetail(d: PerformedSetDetail) {
+  return [
+    'ID ' + d.id,
+    d.loadKind,
+    d.durationSeconds != null && d.durationSeconds + ' s',
+    d.weightKg != null && d.weightKg + ' kg total',
+    d.assistanceKg != null && d.assistanceKg + ' kg assistance',
+    ...(d.equipment ?? []).map((item) =>
+      [
+        item.equipmentId,
+        item.customName,
+        (item.quantity ?? 1) +
+          ' × ' +
+          (item.unitWeightKg == null ? '?' : item.unitWeightKg + ' kg'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    ),
+    d.description,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function strengthLoadChanges(
   before: Workout | null,
   after: Workout | null,
@@ -97,20 +124,36 @@ export function strengthLoadChanges(
   }
   return [...exercises].flatMap(([id, name]) => {
     if (field === 'strengthSets') {
-      const previous = recordedSetsText(before?.completion?.strengthSets?.[id], imperial);
-      const next = recordedSetsText(after?.completion?.strengthSets?.[id], imperial);
-      const detailed =
-        before?.completion?.strengthSets?.[id]?.details ||
-        after?.completion?.strengthSets?.[id]?.details;
-      return previous === next
-        ? []
-        : [
-            {
-              label: `${detailed ? 'Performed sets' : 'Reps per set'} · ${name}`,
-              before: previous,
-              after: next,
-            },
-          ];
+      const a = before?.completion?.strengthSets?.[id];
+      const b = after?.completion?.strengthSets?.[id];
+      let previous = recordedSetsText(a, imperial);
+      let next = recordedSetsText(b, imperial);
+      const detailed = a?.details || b?.details;
+      if (previous === next) {
+        const was = a?.details ?? [];
+        const now = b?.details ?? [];
+        const changed = Array.from(
+          { length: Math.max(was.length, now.length) },
+          (_, i) => i,
+        ).filter((i) => JSON.stringify(was[i]) !== JSON.stringify(now[i]));
+        if (!changed.length) return [];
+        const describe = (items: PerformedSetDetail[]) =>
+          changed
+            .map(
+              (i) =>
+                'Set ' + (i + 1) + ' · ' + (items[i] ? exactSetDetail(items[i]) : 'No set details'),
+            )
+            .join(' / ');
+        previous += ' · ' + describe(was);
+        next += ' · ' + describe(now);
+      }
+      return [
+        {
+          label: `${detailed ? 'Performed sets' : 'Reps per set'} · ${name}`,
+          before: previous,
+          after: next,
+        },
+      ];
     }
     const a = before?.completion?.strengthLoads?.[id],
       b = after?.completion?.strengthLoads?.[id];

@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
-import type { CommandInput, StrengthExercise, StrengthEvidence } from '@athlete-panel/contracts';
+import {
+  assistantAccess,
+  recommendedPermissions,
+  type CommandInput,
+  type StrengthExercise,
+  type StrengthEvidence,
+} from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
@@ -305,4 +311,76 @@ it('blocks review and apply when the grant expires or is withdrawn after submiss
     });
     await expect(strengthHistoryForToken(token, query)).rejects.toMatchObject({ status: 401 });
   }
+});
+
+it('round trips Full coaching slot IDs on the target and siblings, rejecting unrelated edits', async () => {
+  const sibling = { name: 'Calf raise', sets: 2, repetitions: '12' };
+  const named = { name: 'Bridge', id: randomUUID(), repetitions: '8' };
+  await owner([
+    {
+      action: 'workout.update',
+      id: targetId,
+      expectedRevision: 1,
+      values: { exercises: [sibling, exercise, named] },
+    },
+  ]);
+  const { token } = await createGrant({
+    label: 'Synthetic Full coaching',
+    ...assistantAccess({
+      profile: 'Full coaching',
+      rights: recommendedPermissions('Full coaching'),
+      today: history.to,
+      history: historyRange(),
+      planning,
+      categories: ['activities', 'health', 'training', 'context'],
+      weekStartsOn: 1,
+    }),
+  });
+  const { contextDigest, context, scope } = await contextForToken(token);
+  expect(scope.allowWorkoutLogs).toBe(true);
+  const next = context.workouts.find((w) => w.id === targetId)!;
+  const rows = next.exercises!;
+  expect(rows.map((row) => row.id)).toEqual(['slot-1', 'slot-2', named.id]);
+  const { strengthEvidence } = await strengthHistoryForToken(token, query);
+  expect(strengthEvidence).toBeDefined();
+  const proposed = rows.map((row, i) => (i === 1 ? { ...row, repetitions: '11 per side' } : row));
+  const send = (exercises: StrengthExercise[]) =>
+    submitProposal(token, {
+      contextDigest,
+      strengthEvidence,
+      idempotencyKey: randomUUID(),
+      summary: 'One extra rep per side',
+      commands: [
+        {
+          action: 'workout.update',
+          id: next.id,
+          expectedRevision: next.revision,
+          values: { exercises },
+        },
+      ],
+    });
+  for (const [i, change] of [
+    [0, { id: randomUUID() }],
+    [1, { id: 'slot-3' }],
+    [2, { id: 'slot-3' }],
+    [0, { sets: 4 }],
+    [1, { instructions: 'A new cue' }],
+    [1, { variant: 'elevated' }],
+  ] as const)
+    await expect(
+      send(proposed.map((row, j) => (j === i ? { ...row, ...change } : row))),
+    ).rejects.toMatchObject({ code: 'invalid_strength_target' });
+  await expect(send(rows)).rejects.toMatchObject({ code: 'invalid_strength_target' });
+  const proposal = await send(proposed);
+  const ref = { id: proposal.id, digest: proposal.digest };
+  expect((await reviewProposal(ref)).applicability).toBe('ready');
+  const audit = await applyProposal({ ...ref, idempotencyKey: randomUUID() });
+  const readRows = async () =>
+    (await contextForToken(token)).context.workouts.find((w) => w.id === targetId)!.exercises;
+  expect(await readRows()).toEqual(proposed);
+  await undoChange({ id: audit.id, idempotencyKey: randomUUID() });
+  expect(await readRows()).toEqual(rows);
+});
+it('refuses a history window starting after today instead of returning reversed dates', async () => {
+  await expect(strengthHistory({ ...query, from: future })).rejects.toMatchObject({ status: 400 });
 });

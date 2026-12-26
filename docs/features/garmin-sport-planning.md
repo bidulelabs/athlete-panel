@@ -42,7 +42,6 @@ The workout's existing `notes` is labeled **Workout description**. Plan descript
 
 See [comparable strength history](strength-history.md) for individual equipment, timed holds, assistance and stable movement identity. The following shared-load convention remains available on older records and simple logs.
 
-
 In **Edit completion**, enter reps in set order, for example `8, 8, 6`. Select **Reps counted per side** for unilateral exercises when that is how the athlete counted. An unknown set count is left blank. A known set with unknown reps is entered as `?`. Reps can be recorded without a weight and weight can be recorded without reps. Athlete-reported sets and weights share the stable exercise IDs in the completion log. [Workout log proposals](agent-training.md#workout-log-proposals)
 
 The owner requested per-exercise logging and reviewed agent proposals in [issue #194](https://github.com/bidulelabs/athlete-panel/issues/194). In **Log workout** or **Edit completion**, a completed or partial session accepts total added weight and optional equipment for each prescribed exercise. A pair of 8 kg kettlebells is 16 kg total. Bodyweight is zero added and a blank entry is unknown. The inspector compares planned and recorded loads in the athlete’s preferred units.

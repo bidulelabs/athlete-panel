@@ -2,11 +2,13 @@ import {
   agentStrengthHistorySchema,
   historicalScope,
   planningScope,
+  strengthExerciseId,
   strengthHistoryQuerySchema,
   type AgentCommand,
   type Command,
   type GrantScope,
   type StrengthEvidence,
+  type StrengthExercise,
   type StrengthHistoryQuery,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
@@ -73,6 +75,10 @@ export function strengthHistoryForToken(token: string, body: unknown) {
   );
 }
 
+function equipmentIdentity(row: StrengthExercise) {
+  return row.equipment?.map(({ unitWeightKg: _weight, ...item }) => item) ?? [];
+}
+
 export async function checkStrengthSource(
   tx: Transaction,
   access: GrantScope,
@@ -114,14 +120,26 @@ export async function checkStrengthSource(
     index >= 0 &&
       previous.filter((e) => matchesStrengthTarget(e, target)).length === 1 &&
       previous.length === proposed.length &&
-      proposed.every((row, i) =>
-        i === index
-          ? matchesStrengthTarget(row, target) &&
-            row.id === previous[i]?.id &&
-            row.name === previous[i]?.name &&
-            row.instructions === previous[i]?.instructions
-          : canonical(row) === canonical(previous[i]),
-      ),
+      proposed.every((row, i) => {
+        const original = previous[i]!;
+        // A logging grant exposes slot-N for an unkeyed row. Accept that same
+        // position or the original omission, never a replacement for a stored ID.
+        const id = strengthExerciseId(original, i);
+        if (strengthExerciseId(row, i) !== id || (original.id && !row.id)) return false;
+        const unchanged = canonical({ ...row, id }) === canonical({ ...original, id });
+        if (i !== index) return unchanged;
+        return (
+          !unchanged &&
+          matchesStrengthTarget(row, target) &&
+          canonical(equipmentIdentity(row)) === canonical(equipmentIdentity(original)) &&
+          row.name === original.name &&
+          row.variant === original.variant &&
+          row.measure === original.measure &&
+          row.perSide === original.perSide &&
+          row.loadKind === original.loadKind &&
+          row.instructions === original.instructions
+        );
+      }),
     'invalid_strength_target',
     'Change the dose of one matching exercise. Keep the variant, equipment and other exercises.',
     400,

@@ -5,6 +5,7 @@ import {
   type Completion,
 } from '@athlete-panel/contracts';
 import { readSnapshot, type Transaction } from '../../packages/host/src/db';
+import { assert } from '../../packages/host/src/errors';
 import { loadProfile } from '../../instance/services';
 import { todayInTimeZone } from './dates';
 import { comparableStrength, normalizedMovement, strengthScanLimit } from './strength-comparison';
@@ -18,6 +19,11 @@ export async function readStrengthHistory(
   const from = q.from && (!scope.from || q.from > scope.from) ? q.from : scope.from;
   const today = todayInTimeZone((await loadProfile(tx))?.timezone);
   const to = [scope.to, today, q.to ?? today].sort()[0]!;
+  assert(
+    !from || from <= to,
+    'invalid_strength_range',
+    'Choose a start date on or before the last available history day.',
+  );
   const name = normalizedMovement(q.target.name);
   // Match recorded names even after a prescription was edited or removed. Only
   // skipped rows use the prescription, exclusively to explain their exclusion.

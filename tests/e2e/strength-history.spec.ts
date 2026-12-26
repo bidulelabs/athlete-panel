@@ -156,3 +156,92 @@ for (const theme of ['dark', 'light']) {
     },
   );
 }
+
+test('blank dumbbell weights stay unknown and a recorded total survives a reps correction', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'light');
+  const id = randomUUID(),
+    movementId = randomUUID(),
+    setId = randomUUID();
+  const date = '2025-03-19';
+  const equipment = [{ equipmentId: 'dumbbells', quantity: 2 }];
+  const exercise = {
+    name: 'Dumbbell press',
+    movementId,
+    sets: 2,
+    repetitions: '8',
+    equipment,
+    weightKg: 12,
+  };
+  async function owner(path: string, data: unknown) {
+    const res = await page.request.post('/api/plugins/training/' + path, {
+      headers: { Origin: baseURL! },
+      data,
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    return res.json();
+  }
+  await owner('mutate', {
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          id,
+          title: 'Press practice',
+          sport: 'fitness_equipment',
+          schedule: { kind: 'independent', date },
+          exercises: [exercise],
+        },
+      },
+      {
+        action: 'workout.complete',
+        id,
+        expectedRevision: 1,
+        values: { performedDate: date, status: 'completed' },
+        exerciseSets: [
+          {
+            exerciseId: 'slot-1',
+            exerciseName: exercise.name,
+            sets: {
+              reps: [7],
+              details: [{ id: setId, loadKind: 'external', equipment, weightKg: 15 }],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  await page.goto('/calendar?date=' + date + '&workout=' + id);
+  await page.getByRole('button', { name: 'Log set · Dumbbell press' }).click();
+  const log = page.getByRole('dialog', { name: 'Log set', exact: true });
+  await expect(log.getByLabel('Weight each · kg')).toHaveValue('');
+  await expect(log.getByLabel('Total weight · kg')).toHaveCount(0);
+  await log.getByLabel('Reps', { exact: true }).fill('8');
+  await log.getByRole('button', { name: 'Add set' }).click();
+  const form = page.getByRole('dialog', { name: 'Log completion' });
+  await expect(form.getByText(/Set 2 · 8 reps/)).toContainText('Load unknown');
+  await form.getByRole('button', { name: 'Edit set 1' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit set', exact: true });
+  await expect(edit.getByLabel('Total weight · kg')).toHaveValue('15');
+  await edit.getByLabel('Reps', { exact: true }).fill('9');
+  await edit.getByRole('button', { name: 'Save set' }).click();
+  await form.getByRole('button', { name: 'Save completion' }).click();
+  await expect(form).toBeHidden();
+  const result = await owner('strength-history', {
+    target: {
+      name: exercise.name,
+      movementId,
+      measure: 'reps',
+      perSide: false,
+      loadKind: 'external',
+      equipment,
+    },
+  });
+  expect(result.sessions[0].sets).toMatchObject([
+    { setId, reps: 9, totalKg: 15, equipment },
+    { reps: 8, totalKg: null, equipment },
+  ]);
+});

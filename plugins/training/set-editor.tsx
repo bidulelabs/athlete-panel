@@ -100,12 +100,18 @@ export function SetEditor({
   const factor = imperial ? kilogramsPerPound : 1;
   const unit = imperial ? 'lb' : 'kg';
   const total = totalEquipmentWeight(rows);
+  const perItem = kind === 'external' && !!choice && choice !== 'custom';
+  // A recorded total with no item weights is independent evidence. Make it
+  // editable when correcting reps, even for a pair of dumbbells.
+  const recordedTotal =
+    totalEquipmentWeight(existing?.equipment) == null ? existing?.weightKg : undefined;
+  const showTotal = kind === 'external' && total == null && (!perItem || recordedTotal != null);
   const [weight, setWeight] = useState(
     unitFieldText(
-      existing?.weightKg ??
+      recordedTotal ??
         existing?.assistanceKg ??
         priorLoad?.weightKg ??
-        (existing || kind !== 'external' || total != null ? undefined : exercise.weightKg),
+        (!existing && showTotal ? exercise.weightKg : undefined),
       factor,
     ),
   );
@@ -134,8 +140,11 @@ export function SetEditor({
   function confirm() {
     const n = unknown ? null : Number(count);
     const kg =
-      storedFromUnitField(weight, existing?.weightKg ?? existing?.assistanceKg, factor) ??
-      undefined;
+      storedFromUnitField(
+        weight,
+        recordedTotal ?? existing?.assistanceKg ?? priorLoad?.weightKg,
+        factor,
+      ) ?? undefined;
     const detail: PerformedSetDetail = {
       id: existing?.id ?? id,
       loadKind: kind,
@@ -143,7 +152,7 @@ export function SetEditor({
       ...(description.trim() ? { description: description.trim() } : {}),
       ...(hold ? { durationSeconds: n } : {}),
       ...(kind === 'assisted' ? { assistanceKg: kg } : {}),
-      ...(kind === 'external' && total == null ? { weightKg: kg } : {}),
+      ...(showTotal ? { weightKg: kg } : {}),
     };
     const details = [...(sets?.details ?? [])],
       reps = [...(sets?.reps ?? [])];
@@ -296,7 +305,7 @@ export function SetEditor({
               <option value="unknown">Unknown</option>
             </NativeSelect>
           </Field>
-          {kind === 'external' && choice && choice !== 'custom' ? (
+          {perItem && (
             <Field label={'Weight each · ' + unit}>
               <Input
                 type="number"
@@ -320,19 +329,18 @@ export function SetEditor({
                 }}
               />
             </Field>
-          ) : (
-            (kind === 'assisted' || (kind === 'external' && total == null)) && (
-              <Field label={(kind === 'assisted' ? 'Assistance' : 'Total weight') + ' · ' + unit}>
-                <Input
-                  type="number"
-                  step="any"
-                  min="0.001"
-                  placeholder="Unknown"
-                  value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
-                />
-              </Field>
-            )
+          )}
+          {(kind === 'assisted' || showTotal) && (
+            <Field label={(kind === 'assisted' ? 'Assistance' : 'Total weight') + ' · ' + unit}>
+              <Input
+                type="number"
+                step="any"
+                min="0.001"
+                placeholder="Unknown"
+                value={weight}
+                onChange={(e) => setWeight(e.target.value)}
+              />
+            </Field>
           )}
         </div>
         {kind === 'external' && choice === 'custom' && (

@@ -30,7 +30,6 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 
 [Comparable strength history](strength-history.md) uses the existing training and performed-exercise approvals. The owner can turn off reported strength corrections separately from workout logging. Full coaching and Plan retain their existing defaults, Analyse remains read only and older grants keep their explicit choices.
 
-
 Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences**, **Equipment and training locations** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
 
 If the profile changes during an edit, **Reload saved data** refreshes the workspace and preserves the draft. **Load saved preferences** explicitly replaces it with the current values and revision. The athlete can then edit and save again.

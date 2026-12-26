@@ -4,8 +4,9 @@
 
 Status: proposed
 
-Date: 2026-12-26
- [Issue #533](https://github.com/bidulelabs/athlete-panel/issues/533) approves comparable history. The data representation is proposed for review.
+Recorded on: 2026-12-26
+
+[Issue #533](https://github.com/bidulelabs/athlete-panel/issues/533) establishes the approved behavior and design. The storage choice awaits owner review in [PR #545](https://github.com/bidulelabs/athlete-panel/pull/545).
 
 ## Context
 

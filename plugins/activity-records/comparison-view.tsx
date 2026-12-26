@@ -553,6 +553,7 @@ function ActivityComparisonDialog({
                 <Table a={a} b={b} rows={rows} miles={miles} />
                 {!initialResult && !publicDemo && (
                   <ConditionGroupsView
+                    defaultUnit={data.profile?.units === 'imperial' ? 'F' : 'C'}
                     evidence={result.evidence}
                     apply={apply}
                     show={showConditions}

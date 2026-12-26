@@ -78,6 +78,12 @@ export const conditionRecordSchema = z
     id: z.uuid(),
     revision: z.int().positive(),
     target: conditionTargetSchema,
+    // Older entries predate clock attribution. Never infer a historical
+    // race permission from the kind of record holding the observation.
+    clockSource: z
+      .object({ kind: z.enum(['race', 'activity']), id: z.uuid() })
+      .strict()
+      .optional(),
     date: z.iso.date(),
     source: z.enum(['report', 'station', 'grid']),
     values: conditionValuesSchema,
@@ -118,6 +124,7 @@ const device = z
     source: z.literal('device'),
     unit: z.literal('C'),
     format: z.enum(['fit', 'gpx']),
+    origin: z.enum(['recording', 'route']),
     observedAt: z.iso.datetime(),
     lastObservedAt: z.iso.datetime(),
     sampleSeconds: z.number().positive(),
@@ -139,7 +146,9 @@ export const effortConditionsSchema = z
     startedAt: z.iso.datetime({ offset: true }).nullable(),
     elapsedSeconds: z.number().nonnegative().nullable(),
     observations: z.array(
-      conditionRecordSchema.extend({ stale: z.boolean(), observedAt: z.iso.datetime().nullable() }),
+      conditionRecordSchema
+        .omit({ clockSource: true })
+        .extend({ stale: z.boolean(), observedAt: z.iso.datetime().nullable() }),
     ),
     device: device.optional(),
     heat: z

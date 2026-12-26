@@ -3,10 +3,13 @@ import {
   type ConditionTarget,
   type HistoryScope,
   type Limiters,
+  type RaceReview,
   workoutSchema,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
+import { addDays } from './dates';
+import { reviewedRaceSeconds } from './race-result';
 import { activityRaceReferences, raceHistoryFacts } from './race-events';
 import { instantAtLocalTime, isRepeatedLocalTime, isSkippedLocalTime } from './race-local-time';
 
@@ -21,6 +24,30 @@ export function requireConditionParent(value: unknown): asserts value {
 
 function heatAnswer(v: Limiters) {
   return v === 'unknown' ? null : Array.isArray(v) && v.includes('heat');
+}
+
+// The validation window is independent of permission to display result metrics.
+// A known finish day still bounds access when a missing or ambiguous clock
+// prevents calculation of elapsed time.
+function raceWindow(review: RaceReview | undefined, date: string | undefined) {
+  if (!review || review.raceDate !== date || review.outcome === 'didNotStart') return null;
+  const instant = (clock: string, dayOffset = 0) => {
+    const [hour, minute] = clock.split(':').map(Number);
+    const seconds = dayOffset * 86400 + hour! * 3600 + minute! * 60;
+    if (
+      isSkippedLocalTime(date, seconds, review.timezone) ||
+      isRepeatedLocalTime(date, seconds, review.timezone)
+    )
+      return null;
+    return instantAtLocalTime(date, seconds, review.timezone);
+  };
+  const finish = review.outcome === 'finished' ? review.finishedAt : null;
+  return {
+    start: review.startedAt ? instant(review.startedAt) : null,
+    end: finish ? instant(finish.time, finish.dayOffset) : null,
+    endDate: finish ? addDays(date, finish.dayOffset) : null,
+    elapsedSeconds: reviewedRaceSeconds(review),
+  };
 }
 
 // Only resolve explicit associations. A later unlink supersedes the frozen review.
@@ -73,6 +100,10 @@ export async function conditionParent(
   if (kind === 'race') {
     requireConditionParent(race && review?.outcome !== 'didNotStart');
     activityId = (link ? link.activityId : review?.activity?.id) ?? undefined;
+    if (h && activityId) {
+      const linked = await activityRaceReferences(tx, [activityId]);
+      requireConditionParent(linked.length === 1 && linked[0]?.id === id);
+    }
     if (link?.provider === 'manual' && activityId) {
       requireConditionParent(canTrain);
       w = await workout(activityId);
@@ -87,10 +118,6 @@ export async function conditionParent(
         (h.categories.includes('activities') &&
           (!selection || selection === 'all' || selection.some((r) => r.id === activityId))),
     );
-    if (h && kind === 'race') {
-      const linked = await activityRaceReferences(tx, [activityId]);
-      requireConditionParent(linked.length === 1 && linked[0]?.id === id);
-    }
     if (!w && canTrain && (!h || h.includeFollowUp)) w = await workout(activityId, true);
   }
   const date = race?.date ?? w?.completion?.performedDate;
@@ -117,23 +144,14 @@ export async function conditionParent(
       date: review.raceDate,
       limited: heatAnswer(review.limiters),
     });
-  let start: string | null = null;
-  if (review?.startedAt && review.raceDate === date && (!h || races?.raceResults)) {
-    const [hours, minutes] = review.startedAt.split(':').map(Number),
-      seconds = hours! * 3600 + minutes! * 60;
-    if (
-      !isSkippedLocalTime(date, seconds, review.timezone) &&
-      !isRepeatedLocalTime(date, seconds, review.timezone)
-    )
-      start = new Date(instantAtLocalTime(date, seconds, review.timezone)).toISOString();
-  }
+  const window = raceWindow(review, race?.date);
   return {
     activityId,
     workoutId: w?.id,
     raceId: race?.id,
     raceDate: race?.date,
     date,
-    start,
+    window,
     elapsedSeconds: w?.completion?.durationSeconds ?? null,
     title: h ? '' : (race?.title ?? w?.title ?? ''),
     heat,

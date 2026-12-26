@@ -61,9 +61,21 @@ async function resolveParent(tx: Transaction, target: ConditionTarget, agent: Ag
   const [activity] = activityId ? await visibleRaceActivities(tx, [activityId]) : [];
   if (activityId) allowed(activity);
   const date = activity?.localDate ?? parent.date!;
-  const startedAt = activity?.startedAt ?? parent.start;
-  const start = startedAt ? Date.parse(startedAt) : null;
-  const elapsedSeconds = activity ? (activity.elapsedSeconds ?? null) : parent.elapsedSeconds;
+  const raceWindow = parent.window;
+  const showResults = !h || !!h.raceHistory?.raceResults?.read;
+  const start = activity ? Date.parse(activity.startedAt) : (raceWindow?.start ?? null);
+  const clockSource = activity
+    ? { kind: 'activity' as const, id: activity.id }
+    : parent.raceId && start !== null
+      ? { kind: 'race' as const, id: parent.raceId }
+      : undefined;
+  const savedStart = activity?.startedAt ?? (start !== null ? new Date(start).toISOString() : null);
+  const startedAt = activity || showResults ? savedStart : null;
+  const duration = activity ? (activity.elapsedSeconds ?? null) : parent.elapsedSeconds;
+  const reviewed = activity ? null : (raceWindow?.elapsedSeconds ?? null);
+  const elapsedSeconds = duration ?? (showResults ? reviewed : null);
+  const limit =
+    duration !== null && reviewed !== null ? Math.min(duration, reviewed) : (duration ?? reviewed);
   const inDates = (day: string) =>
     day <= today &&
     (!h ||
@@ -74,10 +86,19 @@ async function resolveParent(tx: Transaction, target: ConditionTarget, agent: Ag
   allowed(inDates(date));
   if (h) {
     allowed((!raceDate || raceDate === date) && (!parent.date || parent.date === date));
+    if (raceWindow) {
+      allowed(
+        (raceWindow.endDate === null || inDates(raceWindow.endDate)) &&
+          (raceWindow.start === null || inScope(raceWindow.start)) &&
+          (raceWindow.end === null || inScope(raceWindow.end)),
+      );
+    }
     if (start !== null)
       allowed(
         inScope(start) &&
-          inScope(start + 1000 * Math.max(activity?.durationSeconds ?? 0, elapsedSeconds ?? 0)),
+          inScope(
+            start + 1000 * Math.max(activity?.durationSeconds ?? 0, duration ?? 0, reviewed ?? 0),
+          ),
       );
     if (sampleId) {
       const m = await recordingMetadata(tx, sampleId);
@@ -112,6 +133,9 @@ async function resolveParent(tx: Transaction, target: ConditionTarget, agent: Ag
     date,
     startedAt,
     start,
+    savedStart,
+    clockSource,
+    limit,
     elapsedSeconds,
     anchor,
     ownerPath,
@@ -122,6 +146,8 @@ async function resolveParent(tx: Transaction, target: ConditionTarget, agent: Ag
 
 async function deviceReadings(tx: Transaction, p: Awaited<ReturnType<typeof resolveParent>>) {
   const { parent, start, elapsedSeconds, h, inScope } = p;
+  // A standalone race clock must not become a device time origin for agents.
+  if (h && !parent.activityId) return {};
   const stored = parent.sampleId ? await recordedMeasurements(tx, parent.sampleId) : null;
   const temperatures = stored?.temperatureC;
   if (stored && temperatures) {
@@ -152,27 +178,37 @@ async function deviceReadings(tx: Transaction, p: Awaited<ReturnType<typeof reso
     );
   }
   return {
-    ...temperatureSeries(points, start, elapsedSeconds, 'gpx'),
+    ...temperatureSeries(points, start, elapsedSeconds, 'gpx', 'route'),
     generation: route.generation,
   };
 }
 
-export async function readConditions(
-  tx: Transaction,
-  target: ConditionTarget,
-  agent: Agent | null,
-): Promise<OwnerConditions> {
+type Parent = Awaited<ReturnType<typeof resolveParent>>;
+
+// A stored clock may belong to a previous link. Never pass its timestamp or
+// origin ID through an agent projection on the authority of the storage key.
+// Legacy manual entries have no trustworthy attribution, even after relinking.
+function visibleRecord(record: ConditionRecord, p: Parent) {
+  const { clockSource, ...entry } = record;
+  if (!p.h) return entry;
+  const matches = clockSource
+    ? clockSource.kind === p.clockSource?.kind && clockSource.id === p.clockSource.id
+    : record.target.kind !== 'workout' &&
+      record.target.kind === p.clockSource?.kind &&
+      record.target.id === p.clockSource.id;
+  return { ...entry, startedAt: matches && entry.startedAt === p.startedAt ? p.startedAt : null };
+}
+
+async function loadConditions(tx: Transaction, target: ConditionTarget, agent: Agent | null) {
   const p = await resolveParent(tx, target, agent);
-  const { zone, activity, parent, anchor, date, startedAt, start, elapsedSeconds, h, ownerPath } =
-    p;
+  const { zone, activity, parent, anchor, date, startedAt, elapsedSeconds, h, ownerPath } = p;
   const rows = await tx<
     { data: unknown; revision: number; deleted: boolean }[]
   >`select data,revision,deleted from activity_records.records
  where kind='condition' and data#>>'{target,kind}'=${anchor.kind} and data#>>'{target,id}'=${anchor.id} order by id`;
   const warnings: string[] = [];
-  const observations = rows.flatMap((r) => {
-    if (r.deleted) return [];
-    const record = conditionRecordSchema.parse(r.data);
+  const records = rows.flatMap((r) => (r.deleted ? [] : [conditionRecordSchema.parse(r.data)]));
+  const observations = records.map((record) => {
     const c = record.values.coverage;
     const observedAt =
       record.startedAt && c.kind !== 'unknown'
@@ -183,7 +219,6 @@ export async function readConditions(
     if (h)
       allowed(
         p.inDates(record.date) &&
-          (anchor.kind !== 'race' || !record.startedAt || !!h.raceHistory?.raceResults) &&
           (!record.startedAt || p.inScope(Date.parse(record.startedAt))) &&
           (!observedAt || p.inScope(Date.parse(observedAt))) &&
           (!record.startedAt ||
@@ -192,12 +227,16 @@ export async function readConditions(
       );
     const stale =
       record.date !== date ||
-      record.startedAt !== startedAt ||
-      (elapsedSeconds !== null &&
-        (('fromSeconds' in c && c.fromSeconds > elapsedSeconds) ||
-          (c.kind === 'interval' && c.toSeconds > elapsedSeconds)));
+      record.startedAt !== p.savedStart ||
+      (!!record.clockSource &&
+        (record.clockSource.id !== p.clockSource?.id ||
+          record.clockSource.kind !== p.clockSource.kind)) ||
+      (p.limit !== null &&
+        (('fromSeconds' in c && c.fromSeconds > p.limit) ||
+          (c.kind === 'interval' && c.toSeconds > p.limit)));
     if (stale) warnings.push('The effort time changed. Check the saved observation.');
-    return [{ ...record, stale, observedAt }];
+    const entry = visibleRecord(record, p);
+    return { ...entry, stale, observedAt: entry.startedAt ? observedAt : null };
   });
   if (target.kind === 'race' && anchor.kind === 'race' && parent.activityId)
     warnings.push('Saved for this race only. Review the linked recording separately.');
@@ -216,7 +255,8 @@ export async function readConditions(
     if (values.some((t) => t < device.min || t > device.max))
       warnings.push('Device readings differ from other observations.');
   }
-  if (start === null) warnings.push('Start time unknown. Times are relative to the effort.');
+  if (startedAt === null)
+    warnings.push('Start time unavailable. Times are relative to the effort.');
   const data = {
     date,
     target,
@@ -242,7 +282,7 @@ export async function readConditions(
       plot,
     }),
   );
-  return {
+  const page: OwnerConditions = {
     ...data,
     provider: activity && activityProviderLabel(activity.provider),
     activityId: anchor.kind === 'activity' ? anchor.id : undefined,
@@ -252,6 +292,15 @@ export async function readConditions(
     shared: !!parent.raceId && anchor.kind !== 'race' && !!(activity || parent.workoutId),
     plot,
   };
+  return { page, p, records };
+}
+
+export async function readConditions(
+  tx: Transaction,
+  target: ConditionTarget,
+  agent: Agent | null,
+) {
+  return (await loadConditions(tx, target, agent)).page;
 }
 
 export function projectConditions({
@@ -275,41 +324,29 @@ type Edit = {
 export async function changeConditions(tx: Transaction, edit: Edit, agent: Agent | null) {
   if (agent)
     allowed(historicalScope(agent.access)?.conditions?.propose && edit.source === 'report');
-  const page = await readConditions(tx, edit.target, agent);
+  const { page, p, records } = await loadConditions(tx, edit.target, agent);
   assert(
     page.contextDigest === edit.contextDigest,
     'stale_context',
     'Conditions or source records changed. Refresh and review the evidence again.',
     409,
   );
-  const { anchor, inScope } = await resolveParent(tx, edit.target, agent);
+  const { anchor, inScope, limit, start, clockSource, savedStart, date } = p;
   const { source, values } = edit;
-  const { startedAt, elapsedSeconds, date } = page;
   const c = values?.coverage;
   if (c && 'fromSeconds' in c) {
     const end = c.kind === 'interval' ? c.toSeconds : c.fromSeconds;
     assert(
-      elapsedSeconds === null || end <= elapsedSeconds,
+      limit === null || end <= limit,
       'invalid_coverage',
       'Choose a time within this effort.',
       400,
     );
-    if (agent && startedAt) allowed(inScope(Date.parse(startedAt) + end * 1000));
+    if (agent && start !== null) allowed(inScope(start + end * 1000));
   }
   if (values && source !== 'report') allowed(!values.surface);
-  const existing = page.observations.find((r) => (r.source === 'report') === (source === 'report'));
-  if (!values) allowed(existing && existing.source === source);
-  const before = existing
-    ? conditionRecordSchema.parse({
-        id: existing.id,
-        revision: existing.revision,
-        source: existing.source,
-        target: existing.target,
-        values: existing.values,
-        date: existing.date,
-        startedAt: existing.startedAt,
-      })
-    : null;
+  const before = records.find((r) => (r.source === 'report') === (source === 'report')) ?? null;
+  if (!values) allowed(before && before.source === source);
   // A stable identity permits deterministic preview and revalidation, including after an undo.
   const hash = digest(canonical(['conditions', anchor, source === 'report']));
   const id =
@@ -332,7 +369,8 @@ export async function changeConditions(tx: Transaction, edit: Edit, agent: Agent
         values,
         target: anchor,
         date,
-        startedAt,
+        startedAt: savedStart,
+        ...(clockSource && { clockSource }),
       })
     : null;
   assert(
@@ -354,7 +392,20 @@ export async function changeConditions(tx: Transaction, edit: Edit, agent: Agent
       afterEffectiveDate: after?.date ?? null,
     },
   ];
-  return { state: emptyWorkspace(), changes, conditionPreview: projectConditions(page) };
+  // Persist and undo the exact records. Only the scoped diff leaves preflight.
+  const previewChanges = [
+    {
+      ...changes[0]!,
+      before: before && visibleRecord(before, p),
+      after: after && visibleRecord(after, p),
+    },
+  ];
+  return {
+    state: emptyWorkspace(),
+    changes,
+    previewChanges,
+    conditionPreview: projectConditions(page),
+  };
 }
 
 export function ownerConditions(body: unknown, ctx: OperationContext) {

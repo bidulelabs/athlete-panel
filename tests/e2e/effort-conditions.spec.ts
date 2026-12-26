@@ -60,6 +60,14 @@ for (const theme of ['light', 'dark']) {
         ['activity', '/activities?date=' + f.date + '&activity=' + f.activity],
         ['workout', '/calendar?date=' + f.date + '&workout=' + f.workout],
       ] as const) {
+        const imperial = name === 'activity' && theme === 'dark';
+        if (imperial)
+          await page.route('**/api/workspace?**', async (route) => {
+            const response = await route.fetch();
+            const json = await response.json();
+            json.state.profile.units = 'imperial';
+            await route.fulfill({ response, json });
+          });
         await page.goto(path);
         const panel = page.locator('.effort-conditions').first();
         await expect(panel).toContainText('Limited by heat');
@@ -70,6 +78,7 @@ for (const theme of ['light', 'dark']) {
         if (name !== 'workout') {
           await expect(panel).toContainText('12 min gap');
           await expect(panel).toContainText('Report and air estimate differ');
+          await expect(panel).toContainText('Garmin activity route · GPX');
           await expect(panel).toContainText('36 min of 48 min');
           await panel.getByRole('button', { name: '°F' }).press('Enter');
           await expect(panel).toContainText('87.8–93.2 °F');
@@ -78,9 +87,16 @@ for (const theme of ['light', 'dark']) {
               .getByRole('button', { name: /Compare by conditions|Compare with/ })
               .press('Enter');
             const dialog = page.locator('.ac-dialog');
-            await dialog.getByLabel('Warm from').fill('20');
+            await expect(dialog.getByLabel('Threshold unit')).toHaveValue(imperial ? 'F' : 'C');
+            await dialog.getByLabel('Warm from').fill('300');
+            await dialog.getByRole('button', { name: 'Group efforts' }).press('Enter');
+            await expect(dialog).toContainText('Check the temperature and unit.');
+            await dialog.getByLabel('Warm from').fill(imperial ? '68' : '20');
             await dialog.getByRole('button', { name: 'Group efforts' }).press('Enter');
             await expect(dialog).toContainText('of 2 included');
+            await expect(dialog).not.toContainText('Check the temperature and unit.');
+            await expect(dialog).toContainText(imperial ? 'Warm from 68 °F' : 'Warm from 20 °C');
+            if (imperial) await page.unroute('**/api/workspace?**');
             await page.keyboard.press('Escape');
             await expect(dialog).toHaveCount(0);
           }

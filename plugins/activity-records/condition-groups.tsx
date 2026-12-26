@@ -44,8 +44,10 @@ export function ConditionGroupsView({
   evidence,
   apply,
   show,
+  defaultUnit,
 }: {
   show?: boolean;
+  defaultUnit: 'C' | 'F';
   evidence: ActivityComparisonEvidence;
   apply: (q: ActivityComparisonQuery) => void;
 }) {
@@ -68,6 +70,7 @@ export function ConditionGroupsView({
             setError(true);
             return;
           }
+          setError(false);
           apply({ ...query, conditions: parsed.data });
         }}
       >
@@ -95,7 +98,7 @@ export function ConditionGroupsView({
             />
           </Field>
           <Field label="Threshold unit">
-            <NativeSelect name="unit" defaultValue={q?.threshold.unit}>
+            <NativeSelect name="unit" defaultValue={q?.threshold.unit ?? defaultUnit}>
               <option value="C">°C</option>
               <option value="F">°F</option>
             </NativeSelect>

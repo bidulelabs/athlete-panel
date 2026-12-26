@@ -960,6 +960,28 @@
                     ],
                     "additionalProperties": false
                   },
+                  "clockSource": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "race",
+                          "activity"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
                   "date": {
                     "type": "string",
                     "format": "date",
@@ -20633,6 +20655,28 @@
                   ],
                   "additionalProperties": false
                 },
+                "clockSource": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "race",
+                        "activity"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
                 "date": {
                   "type": "string",
                   "format": "date",
@@ -26912,6 +26956,28 @@
                         "activity",
                         "workout",
                         "race"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                "clockSource": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "race",
+                        "activity"
                       ]
                     },
                     "id": {
@@ -33233,6 +33299,28 @@
                         "activity",
                         "workout",
                         "race"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                "clockSource": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "race",
+                        "activity"
                       ]
                     },
                     "id": {
@@ -40329,6 +40417,13 @@
                     "gpx"
                   ]
                 },
+                "origin": {
+                  "type": "string",
+                  "enum": [
+                    "recording",
+                    "route"
+                  ]
+                },
                 "observedAt": {
                   "type": "string",
                   "format": "date-time",
@@ -40386,6 +40481,7 @@
                 "source",
                 "unit",
                 "format",
+                "origin",
                 "observedAt",
                 "lastObservedAt",
                 "sampleSeconds",
@@ -50322,6 +50418,28 @@
                         "activity",
                         "workout",
                         "race"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                "clockSource": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "race",
+                        "activity"
                       ]
                     },
                     "id": {
@@ -63864,6 +63982,28 @@
                   ],
                   "additionalProperties": false
                 },
+                "clockSource": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "race",
+                        "activity"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
                 "date": {
                   "type": "string",
                   "format": "date",
@@ -67353,6 +67493,13 @@
                         "gpx"
                       ]
                     },
+                    "origin": {
+                      "type": "string",
+                      "enum": [
+                        "recording",
+                        "route"
+                      ]
+                    },
                     "observedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -67410,6 +67557,7 @@
                     "source",
                     "unit",
                     "format",
+                    "origin",
                     "observedAt",
                     "lastObservedAt",
                     "sampleSeconds",
@@ -71004,6 +71152,28 @@
                 },
                 "target": {
                   "$ref": "#/$defs/__schema196"
+                },
+                "clockSource": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "race",
+                        "activity"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
                 },
                 "date": {
                   "$ref": "#/$defs/__schema197"
@@ -77987,6 +78157,28 @@
                         "activity",
                         "workout",
                         "race"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                "clockSource": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "race",
+                        "activity"
                       ]
                     },
                     "id": {
@@ -95857,6 +96049,28 @@
                   ],
                   "additionalProperties": false
                 },
+                "clockSource": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "race",
+                        "activity"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
                 "date": {
                   "type": "string",
                   "format": "date",
@@ -106875,6 +107089,13 @@
               "gpx"
             ]
           },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "recording",
+              "route"
+            ]
+          },
           "observedAt": {
             "type": "string",
             "format": "date-time",
@@ -106932,6 +107153,7 @@
           "source",
           "unit",
           "format",
+          "origin",
           "observedAt",
           "lastObservedAt",
           "sampleSeconds",
@@ -133208,6 +133430,28 @@
                     "activity",
                     "workout",
                     "race"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "clockSource": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "race",
+                    "activity"
                   ]
                 },
                 "id": {

@@ -933,7 +933,7 @@ export async function preflightProposal(
       status: 'checked',
       ...('conditionPreview' in result && {
         conditions: result.conditionPreview,
-        changes: result.changes,
+        changes: result.previewChanges,
       }),
       ...('benchmarkPreview' in result && { benchmark: result.benchmarkPreview }),
       ...('feedbackPreview' in result && { raceFeedback: result.feedbackPreview }),

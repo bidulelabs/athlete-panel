@@ -23,6 +23,7 @@ export function temperatureSeries(
   start: number,
   elapsed: number | null,
   format: 'fit' | 'gpx',
+  origin: 'recording' | 'route' = 'recording',
 ) {
   const seconds = samples.map((s) => (s.time - start) / 1000);
   const step = Math.min(60, commonGap(seconds));
@@ -61,6 +62,7 @@ export function temperatureSeries(
     device: {
       source: 'device' as const,
       format,
+      origin,
       unit: 'C' as const,
       observedAt: new Date(first).toISOString(),
       lastObservedAt: new Date(last).toISOString(),
@@ -122,7 +124,7 @@ function summarize(page: EffortConditions, q: ConditionGrouping) {
       observedAt: device?.observedAt ?? null,
       samples: device?.samples ?? 0,
       coverage: device
-        ? `${device.coveredSeconds} s covered · ${device.gapCount} gaps`
+        ? `${device.origin === 'route' ? 'Activity route' : 'Race recording'} · ${device.format.toUpperCase()} · ${device.coveredSeconds} s covered · ${device.gapCount} gaps`
         : 'No device readings',
       temperature:
         value != null ? convertTemperature({ value, unit: 'C' }, q.threshold.unit) : null,

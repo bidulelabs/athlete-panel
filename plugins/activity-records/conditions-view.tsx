@@ -33,14 +33,17 @@ function Device({ page, unit }: { page: OwnerConditions; unit: Unit }) {
   return (
     <div className="ec-source">
       <div className="ec-title">
-        <Watch size={16} /> <strong>{page.provider ?? d.format.toUpperCase()} device</strong>
+        <Watch size={16} /> <strong>Device temperature</strong>
         <strong>
           {temp(d.min)}
           {d.min !== d.max ? '–' + temp(d.max) : ''} °{unit}
         </strong>
       </div>
       <p>
-        {span(d.coveredSeconds)}
+        {d.origin === 'recording'
+          ? 'Race recording'
+          : [page.provider, 'activity route'].filter(Boolean).join(' ')}{' '}
+        · {d.format.toUpperCase()} · {span(d.coveredSeconds)}
         {page.elapsedSeconds != null ? ' of ' + span(page.elapsedSeconds) : ''} recorded · Body heat
         can affect a watch.
       </p>

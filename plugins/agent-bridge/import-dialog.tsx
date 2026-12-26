@@ -203,11 +203,12 @@ export function ImportDialog({
           setPreview(validated);
           move(0, sorted(validated.rows).find((r) => r.chosen)?.request.ref);
         } else {
-          const saved = await apply.request('agent-bridge', 'import-apply', {
+          const saved = await apply.submitImport({
             ...input,
             version: preview.version,
             idempotencyKey: versionKey.current,
           });
+          if (!saved) return;
           onApplied({
             id: saved.id,
             summary: number(saved.receipt.counts.selected, 'race'),
@@ -218,7 +219,6 @@ export function ImportDialog({
           onClose();
         }
       } catch (reason) {
-        if (preview && apply.recover(reason)) return;
         setPreview(undefined);
         setNotice(
           'Your selection is still here. Refresh the evidence or edit it and preview again.',

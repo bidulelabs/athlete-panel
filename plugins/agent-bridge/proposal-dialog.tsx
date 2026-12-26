@@ -769,7 +769,7 @@ export function ProposalDialog({
                   if (proposal.demoSample) return;
                   return action.run(async () => {
                     try {
-                      const result = await apply.request('agent-bridge', 'apply', {
+                      const result = await apply.submit({
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
@@ -789,6 +789,7 @@ export function ProposalDialog({
                           ? { reviewedContextDigest: review.currentContextDigest }
                           : {}),
                       });
+                      if (!result) return;
                       onApplied({
                         id: result.id,
                         summary:
@@ -804,7 +805,6 @@ export function ProposalDialog({
                       });
                       onClose();
                     } catch (error) {
-                      if (apply.recover(error)) return;
                       setAcknowledged(false);
                       setReview(null);
                       setReviewVersion((value) => value + 1);

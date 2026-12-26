@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import postgres from 'postgres';
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { signIn } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -236,6 +236,7 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         await shot('preview');
         await expect(warning).toBeVisible();
         await btn('Approve selected changes').press('Enter');
+        await expect(btn('Undo proposal')).toBeVisible();
         await expect(btn('View race decisions')).toBeVisible();
         await btn('View race decisions').click();
         await expect(modal).toContainText('Race import · applied');
@@ -314,6 +315,113 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         if (connected) await agent.success('disconnect');
         else pairing.child.kill();
         await agent.dispose();
+      }
+    },
+  );
+}
+
+async function seasonConnection(page: Page, origin: string) {
+  const post =
+    (path: string, headers: Record<string, string>) => async (operation: string, data: unknown) => {
+      const response = await page.request.post(path + operation, { headers, data });
+      expect(response.ok(), operation).toBe(true);
+      return response.json();
+    };
+  const owner = post('/api/plugins/agent-bridge/', { Origin: origin });
+  const period = { from: '2010-01-01', to: '2011-12-31' };
+  const { grant, token } = await owner('grant', {
+    version: 2,
+    label: 'Season receipt',
+    planning: null,
+    raceProposalStatus: true,
+    history: {
+      ...period,
+      weekStartsOn: 1,
+      includeNotes: false,
+      categories: ['activities'],
+      raceMatching: { raceIds: 'all', propose: true, importRoutes: false },
+      raceHistory: { ...period, read: true, raceIds: 'all', managePastRaces: period },
+    },
+  });
+  const agent = post('/api/agent/', { Authorization: 'Bearer ' + token });
+  return { owner, agent, grant };
+}
+
+for (const reply of ['missing receipt', 'wrong proposal', 'wrong selection'] as const) {
+  test(
+    'season import checks the saved decision after a 200 with ' + reply,
+    async ({ page, baseURL }, info) => {
+      await signIn(page, 'dark');
+      const { owner, agent, grant } = await seasonConnection(page, baseURL!);
+      let changeId: string | undefined;
+      try {
+        const year = info.project.name === 'desktop' ? '2010' : '2011';
+        const rows = ['Hillside', 'Riverbank'].map((title, i) => {
+          const ref = randomUUID();
+          const date = year + '-06-0' + (i + 1);
+          return {
+            ref,
+            create: { draftRef: ref, title, date, raceType: 'road' },
+            evidence: 'Owner verified this start.',
+          };
+        });
+        const { contextDigest } = await agent('race-import-check', { rows });
+        const draft = await agent('race-import', {
+          rows,
+          contextDigest,
+          title: 'Selected races',
+          summary: 'Two confirmed starts for the season',
+          idempotencyKey: randomUUID(),
+        });
+        await page.goto(draft.ownerPath);
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('checkbox', { name: 'Include Riverbank' }).uncheck();
+        const preview = page.waitForResponse('**/agent-bridge/import-preview');
+        await dialog.getByRole('button', { name: 'Preview selected changes' }).press('Enter');
+        const receipt = await (await preview).json();
+        await expect(dialog).toContainText('Confirm 1 selected race');
+        let attempts = 0;
+        const reads: unknown[] = [];
+        await page.route('**/agent-bridge/details', (route) => {
+          reads.push(route.request().postDataJSON());
+          return route.continue();
+        });
+        await page.route('**/agent-bridge/import-apply', async (route) => {
+          attempts++;
+          if (reply === 'missing receipt') {
+            const saved = await route.fetch();
+            expect(saved.ok()).toBe(true);
+            changeId = (await saved.json()).id;
+            return route.fulfill({ status: 200, json: {} });
+          }
+          const proposalId = reply === 'wrong proposal' ? randomUUID() : draft.id;
+          if (reply === 'wrong selection') receipt.version = '0'.repeat(64);
+          return route.fulfill({ status: 200, json: { id: randomUUID(), proposalId, receipt } });
+        });
+        await dialog.getByRole('button', { name: 'Approve selected changes' }).press('Enter');
+        if (reply === 'missing receipt') {
+          await expect(dialog).toContainText('Race import · applied');
+          await expect(dialog.locator('summary').filter({ hasText: 'Hillside' })).toContainText(
+            'Saved',
+          );
+          await expect(dialog.locator('summary').filter({ hasText: 'Riverbank' })).toContainText(
+            'Skipped',
+          );
+          await expect(dialog).not.toContainText(/Blocked|Could not confirm|Refresh evidence/);
+        } else {
+          await expect(dialog).toContainText('still pending');
+          await expect(dialog.getByRole('button', { name: 'Reload saved data' })).toBeEnabled();
+        }
+        expect(reads).toEqual([{ id: draft.id }]);
+        expect(attempts).toBe(1);
+        await expect(dialog.getByRole('button', { name: 'Approve selected changes' })).toHaveCount(
+          0,
+        );
+        await expect(page.getByRole('region', { name: 'Proposal result' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Undo proposal' })).toHaveCount(0);
+      } finally {
+        if (changeId) await owner('undo', { id: changeId, idempotencyKey: randomUUID() });
+        await owner('revoke', { id: grant.id });
       }
     },
   );

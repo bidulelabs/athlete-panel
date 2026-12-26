@@ -1,23 +1,54 @@
 'use client';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { z } from 'zod';
 import { Button, ReloadableRequestError, useWorkspace } from '@athlete-panel/ui';
-import type { ProposalDetails } from '@athlete-panel/contracts';
+import {
+  operationContracts,
+  type ImportProjection,
+  type OperationInput,
+  type ProposalDetails,
+} from '@athlete-panel/contracts';
 
 // A batch may have to wait for multiple originals and revalidate each time.
 const applyTimeoutMs = 120_000;
+type Apply = OperationInput<'agent-bridge', 'apply'>;
+type ImportApply = OperationInput<'agent-bridge', 'import-apply'>;
 
 export function useProposalApply() {
   const { requestWithTimeout } = useWorkspace();
   const request = useMemo(() => requestWithTimeout(applyTimeoutMs), [requestWithTimeout]);
   const [uncertain, setUncertain] = useState(false);
+
+  async function checked<T extends { proposalId: string; receipt?: ImportProjection }>(
+    input: Apply | ImportApply,
+    response: Promise<T>,
+  ) {
+    try {
+      const saved = await response;
+      // Only a matching receipt can supply a change ID for Undo.
+      if (
+        saved.proposalId === input.id &&
+        (!('version' in input) || saved.receipt?.version === input.version)
+      )
+        return saved;
+    } catch (error) {
+      const unanswered = error instanceof ReloadableRequestError && !error.rejectionReason;
+      // The requester validates both sides. Invalid input never reached the server.
+      const operation = 'version' in input ? 'import-apply' : 'apply';
+      const invalidReceipt =
+        error instanceof z.ZodError &&
+        operationContracts['agent-bridge'][operation].input.safeParse(input).success;
+      if (!unanswered && !invalidReceipt) throw error;
+    }
+    setUncertain(true);
+    return null;
+  }
+
   return {
-    request,
+    submit: (input: Apply) => checked(input, request('agent-bridge', 'apply', input)),
+    submitImport: (input: ImportApply) =>
+      checked(input, request('agent-bridge', 'import-apply', input)),
     uncertain,
-    recover(error: unknown) {
-      if (!(error instanceof ReloadableRequestError) || error.rejectionReason) return false;
-      setUncertain(true);
-      return true;
-    },
     reviewAgain: () => setUncertain(false),
   };
 }

@@ -907,7 +907,11 @@ it('references only a shared linked workout, withholds its note and invalidates 
         },
       },
     });
-  const hidden = await raceHistoryForToken((await access(false)).token, {});
+  const limited = await access(false);
+  const hidden = await raceHistoryForToken(limited.token, {});
+  const filtered = await raceHistoryForToken(limited.token, { hideActivities: true });
+  expect(hidden.rows[0]!.feedback?.contextDigest).toHaveLength(64);
+  expect(filtered.rows[0]!.feedback?.contextDigest).toBe(hidden.rows[0]!.feedback?.contextDigest);
   expect(hidden.rows[0]!.feedback?.linkedWorkout).toBeUndefined();
   expect(hidden.totals.limitations?.missing).toBe(1);
   const { token } = await access(true);
@@ -924,6 +928,15 @@ it('references only a shared linked workout, withholds its note and invalidates 
   });
   expect(shared.totals.limitations?.factors).toEqual({ legs: 1, heat: 1 });
   expect(JSON.stringify(shared)).not.toContain('Private lap');
+  for (const reduced of [{ hideManual: true }, { hideActivities: true }]) {
+    const page = await raceHistoryForToken(token, reduced);
+    expect(page.rows[0]!.feedback?.linkedWorkout).toBeUndefined();
+    expect(page.rows[0]!.feedback).not.toHaveProperty('contextDigest');
+    expect(page.proposals?.feedback).toBeUndefined();
+    expect(page.totals.limitations?.missing).toBe(1);
+  }
+  expect(shared.proposals?.feedback).toBe(true);
+  expect(shared.rows[0]!.feedback?.contextDigest).toHaveLength(64);
   const { id, digest } = await submitProposal(
     token,
     await feedbackDraft(token, raceId, { satisfaction: 7 }),
@@ -1666,6 +1679,17 @@ it('reviews only reported fields on a no-watch race, keeps omitted answers and w
   expect(JSON.stringify(limited)).not.toMatch(
     /limiters|limitations|feedback|satisfaction|legs|heat/i,
   );
+  const reordered = await feedbackDraft(token, raceId, { limiters: ['heat', 'legs'] });
+  await expect(preflightProposal(token, reordered)).rejects.toMatchObject({
+    code: 'unchanged_feedback',
+  });
+  await expect(submitProposal(token, reordered)).rejects.toMatchObject({
+    code: 'unchanged_feedback',
+  });
+  const mixed = await feedbackDraft(token, raceId, { limiters: ['heat', 'legs'], satisfaction: 6 });
+  expect(await preflightProposal(token, mixed)).toMatchObject({
+    raceFeedback: { fields: [{ key: 'satisfaction', before: 0, after: 6 }] },
+  });
   const correction = await feedbackDraft(token, raceId, { limiters: 'unknown' });
   expect(await preflightProposal(token, correction)).toMatchObject({
     raceFeedback: {

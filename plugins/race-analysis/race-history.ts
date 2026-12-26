@@ -492,14 +492,23 @@ export async function readRaceHistory(
     activities,
     manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
   };
-  const workout = !!(access.manual && access.feedback && history?.includeFollowUp);
+  const linkedReportsGranted = !!(
+    access.feedback &&
+    history?.includeFollowUp &&
+    history.categories.includes('training') &&
+    history.categories.includes('activities')
+  );
+  const workout = linkedReportsGranted && access.manual;
+  // Simulation reads the full grant. A reduced query must not issue a digest for
+  // a different baseline, or reveal whether an omitted recording has a report.
+  const feedbackProposals = grant?.raceFeedback?.propose && (!linkedReportsGranted || workout);
   const facts = await raceHistoryFacts(
     tx,
     from,
     to,
     ids,
     access.manual,
-    !!(grant?.raceResults?.propose || grant?.raceFeedback?.propose),
+    !!(grant?.raceResults?.propose || feedbackProposals),
     workout,
   );
   const linked = new Map(facts.links.map((l) => [l.eventId, l]));
@@ -544,7 +553,7 @@ export async function readRaceHistory(
               )
               .map((r) => r.id)
           : [],
-      ...(grant.raceFeedback?.propose && { feedback: true as const }),
+      ...(feedbackProposals && { feedback: true as const }),
       results: !!(access.structured && grant.raceResults?.propose),
       ...(access.structured && grant.raceLessons?.propose && { lessons: true }),
     };

@@ -16,7 +16,12 @@ import {
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
-import { attributedChanges, currentEvidence, resultDiscrepancies } from '../training/public/shared';
+import {
+  attributedChanges,
+  currentEvidence,
+  resultDiscrepancies,
+  sameReportedAnswer,
+} from '../training/public/shared';
 import { applyCommands } from '../training/public/server';
 import { readRaceIntervals, verifySplitEvidence } from './recording-coverage';
 import { readRaceHistory } from './race-history';
@@ -290,7 +295,7 @@ export async function simulateRaceFeedback(
   const fields = (Object.keys(values) as (keyof typeof values)[]).flatMap((key) => {
     const before = baseline[key] ?? null,
       after = values[key] ?? null;
-    return JSON.stringify(before) === JSON.stringify(after) ? [] : [{ key, before, after }];
+    return sameReportedAnswer(before, after) ? [] : [{ key, before, after }];
   });
   assert(fields.length, 'unchanged_feedback', 'Propose a changed answer.', 409);
   const patch = Object.fromEntries(fields.map(({ key, after }) => [key, after]));

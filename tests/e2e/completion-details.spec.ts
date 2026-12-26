@@ -79,6 +79,100 @@ function loggingControls(page: Page) {
   };
 }
 
+test('a saved race report only expands easy workout feedback while Race analysis is enabled', async ({
+  page,
+  baseURL,
+}) => {
+  await signIn(page, 'dark');
+  const date = '2021-10-17',
+    raceId = randomUUID(),
+    id = randomUUID();
+  await ownerCommand(page, baseURL!, {
+    action: 'workout.create',
+    values: { id, title: 'Sunday run', sport: 'running', schedule: { kind: 'independent', date } },
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'workout.complete',
+    id,
+    expectedRevision: 1,
+    values: {
+      performedDate: date,
+      status: 'completed',
+      durationSeconds: 2400,
+      feedback: { feeling: 'easy' },
+    },
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'event.create',
+    values: { id: raceId, date, title: 'River race', kind: 'race' },
+  });
+  const post = async (name: string, data: object) => {
+    const response = await page.request.post('/api/plugins/race-analysis/' + name, {
+      headers: { Origin: baseURL! },
+      data,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  const [match] = await post('match-candidates', { raceIds: [raceId] });
+  await post('save-matches', {
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'raceLink.set',
+        operation: 'link',
+        route: 'none',
+        raceId,
+        activityId: id,
+        expectedRaceRevision: match.expectedRaceRevision,
+        expectedLinkRevision: match.expectedLinkRevision,
+        expectedActivityRevision: 2,
+        matchDigest: match.matchDigest,
+      },
+    ],
+  });
+  await ownerCommand(page, baseURL!, {
+    action: 'raceReview.create',
+    values: {
+      eventId: raceId,
+      raceDate: date,
+      planned: null,
+      limiters: ['heat'],
+      limiterNote: 'Private lap',
+    },
+  });
+
+  const { edit, dialog } = loggingControls(page);
+  const question = dialog.getByRole('group', { name: 'What limited you?' });
+  const hint = 'Linked race review · Heat';
+  await page.goto(`/calendar?date=${date}&workout=${id}`);
+  await edit.click();
+  await expect(question).toContainText(hint);
+  await expect(dialog).not.toContainText('Private lap');
+
+  // Change only runtime activation. The saved race, review and manual link remain in the workspace.
+  await page.route('**/api/workspace?*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.plugins = body.plugins.map((plugin: { id: string }) =>
+      plugin.id === 'race-analysis' ? { ...plugin, enabled: false } : plugin,
+    );
+    await route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await edit.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText(hint);
+  await expect(question).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'More feedback' }).click();
+  await expect(question).toBeVisible();
+  await expect(question).not.toContainText('Linked race review');
+  await expect(question.getByRole('button', { name: 'Heat' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
 test('WD-06: sub-minute saves show seconds in the receipt and recorded results', async ({
   page,
   baseURL,

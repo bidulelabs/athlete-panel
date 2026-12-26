@@ -10,6 +10,7 @@ import {
 } from '@athlete-panel/contracts';
 import {
   countLimitations,
+  sameReportedAnswer,
   factorOptions,
   linkedRaceReport,
   linkedWorkoutReport,
@@ -47,6 +48,16 @@ it('counts athletes’ answers separately from missing reports and rejects inval
   expect(factorOptions('cycling')).toContain('equipment');
   expect(factorOptions('running')).toContain('surface');
   expect(factorOptions('swimming')).not.toContain('surface');
+});
+
+it('compares reported factors as choices while keeping absent, explicit and zero answers distinct', () => {
+  expect(sameReportedAnswer(['heat', 'legs'], ['legs', 'heat'])).toBe(true);
+  expect(sameReportedAnswer(['heat', 'legs'], ['heat'])).toBe(false);
+  expect(sameReportedAnswer(['heat', 'legs'], ['heat', 'surface'])).toBe(false);
+  expect(sameReportedAnswer(undefined, null)).toBe(true);
+  expect(sameReportedAnswer('unknown', 'none')).toBe(false);
+  expect(sameReportedAnswer(null, 'none')).toBe(false);
+  expect(sameReportedAnswer(null, 0)).toBe(false);
 });
 
 const date = '2024-02-01',
@@ -121,6 +132,12 @@ it('resolves only a current, unambiguous linked reference without copying privat
     expect(linkedRaceReport(workout, [review], [link], events)).toBeUndefined();
     expect(linkedWorkoutReport([workout], date, link, activityId)).toBeUndefined();
   }
+  expect(
+    raceResultDiff(
+      { ...review, limiters: ['heat', 'legs'] },
+      { ...review, limiters: ['legs', 'heat'] },
+    ).answers,
+  ).toEqual([]);
   expect(raceResultDiff(review, { ...review, limiters: 'none' })).toMatchObject({
     answers: ['limiters'],
     fields: [],

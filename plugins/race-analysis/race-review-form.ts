@@ -1,4 +1,5 @@
 import { publishedFields, resultFields, type RaceReview } from '@athlete-panel/contracts';
+import { sameReportedAnswer } from '../training/public/shared';
 import { cutoffFromForm } from './race-plan-form';
 import { reachableStations, type PlannedRace } from './race-review';
 
@@ -151,13 +152,12 @@ export function changedResult(
       Math.abs(edited[field] - opened[field]) < 1e-8
     )
       continue;
-    if (
-      sameValue(edited[field] ?? null, opened[field] ?? null) ||
-      sameValue(edited[field] ?? null, saved[field] ?? null)
-    )
-      continue;
-    if (!sameValue(saved[field], opened[field]))
-      return { conflict: 'The result changed in another tab.' };
+    const sameField = (left: ResultValues, right: ResultValues) =>
+      field === 'limiters'
+        ? sameReportedAnswer(left.limiters, right.limiters)
+        : sameValue(left[field] ?? null, right[field] ?? null);
+    if (sameField(edited, opened) || sameField(edited, saved)) continue;
+    if (!sameField(saved, opened)) return { conflict: 'The result changed in another tab.' };
     (values as Record<string, unknown>)[field] = edited[field];
   }
   const stationIds = (opened.planned?.stations ?? []).map((station) => station.id);

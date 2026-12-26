@@ -19,7 +19,7 @@ import {
   type ReportedFields,
   type ReportedSource,
 } from '@athlete-panel/contracts';
-import { describeLimiters, factorOptions } from './reported-feedback';
+import { describeLimiters, factorOptions, sameReportedAnswer } from './reported-feedback';
 import './limitation-fields.css';
 
 const icons = {
@@ -90,7 +90,7 @@ export function LimitationFields({
         <p className="limitation-reference">
           Linked {reference.source === 'workout' ? 'workout' : 'race review'} ·{' '}
           {describeLimiters(reference.limiters)} · {reference.date}
-          {limiters && describeLimiters(limiters) !== describeLimiters(reference.limiters)
+          {limiters && !sameReportedAnswer(limiters, reference.limiters)
             ? '. Your answer here stays separate.'
             : '. No need to answer twice.'}
         </p>

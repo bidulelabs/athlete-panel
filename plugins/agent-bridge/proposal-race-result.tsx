@@ -8,6 +8,7 @@ import {
 } from '@athlete-panel/contracts';
 import {
   describeLimiters,
+  sameReportedAnswer,
   currentEvidence,
   resultDiscrepancies,
   snapshotTiming,
@@ -50,7 +51,7 @@ export function raceResultDiff(
   hiddenLinks?: ProposalDetails['withheldResultLinks'],
 ) {
   const answers = (Object.keys(answerLabels) as Answer[]).filter(
-    (key) => JSON.stringify(before?.[key] ?? null) !== JSON.stringify(after[key] ?? null),
+    (key) => !sameReportedAnswer(before?.[key], after[key]),
   );
   const added =
     (after.resultEvidence?.length ?? 0) > (before?.resultEvidence?.length ?? 0)

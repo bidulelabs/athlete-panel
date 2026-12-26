@@ -694,7 +694,7 @@ export function CompletionEditor({
   onClose: () => void;
   onSaved?: (saved: Workout, auditId: string | null) => void;
 }) {
-  const { data, disconnected } = useWorkspace();
+  const { data, envelope, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const [imperial] = useState(data.profile?.units === 'imperial');
   const today = localDate(new Date(), data.profile?.timezone);
@@ -704,7 +704,11 @@ export function CompletionEditor({
   );
   const [feedback, setFeedback] = useState<WorkoutFeedback>(workout.completion?.feedback ?? {});
   const [hardEffort, setHardEffort] = useState((workout.completion?.rpe ?? 0) >= 8);
-  const reference = linkedRaceReport(workout, data.raceReviews, data.raceLinks, data.events);
+  const reference = envelope.plugins.some(
+    (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
+  )
+    ? linkedRaceReport(workout, data.raceReviews, data.raceLinks, data.events)
+    : undefined;
   const report = { ...feedback, limiterNote: feedback.limiterNote?.trim() || undefined };
   const reported = Object.values(report).some(Boolean);
   const feedbackChanged =

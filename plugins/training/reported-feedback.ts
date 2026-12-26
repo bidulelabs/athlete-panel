@@ -3,6 +3,7 @@ import {
   type LimitationCounts,
   type Limiters,
   type Limiter,
+  type RaceFeedbackCommand,
   type RaceLink,
   type RaceReview,
   type ReportedSource,
@@ -16,6 +17,16 @@ export function factorOptions(sport?: string | null): Limiter[] {
     return ['legs', 'breathing', 'heat', 'fueling', 'equipment', 'pacing', 'surface'];
   return ['legs', 'breathing', 'heat', 'fueling', 'surface', 'pacing'];
 }
+type Answers = RaceFeedbackCommand['values'];
+type Answer = Answers[keyof Answers];
+
+// Validated factor lists contain distinct choices. Preserve the athlete's display order.
+export function sameReportedAnswer(left: Answer, right: Answer) {
+  return Array.isArray(left) && Array.isArray(right)
+    ? left.length === right.length && left.every((factor) => right.includes(factor))
+    : (left ?? null) === (right ?? null);
+}
+
 export function describeLimiters(value?: Limiters | null) {
   return Array.isArray(value)
     ? value.map((key) => limiterLabels[key]).join(', ')

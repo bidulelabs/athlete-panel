@@ -40364,11 +40364,30 @@
                     "$ref": "#/$defs/__schema3"
                   }
                 },
+                "pauses": {
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema4"
+                  }
+                },
+                "movingSeconds": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "laps": {
                   "maxItems": 1000,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema4"
+                    "$ref": "#/$defs/__schema5"
                   }
                 },
                 "route": {
@@ -40377,7 +40396,7 @@
                       "maxItems": 1200,
                       "type": "array",
                       "items": {
-                        "$ref": "#/$defs/__schema5"
+                        "$ref": "#/$defs/__schema7"
                       }
                     },
                     {
@@ -40400,7 +40419,7 @@
                           "maxItems": 6,
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/__schema6"
+                            "$ref": "#/$defs/__schema8"
                           }
                         },
                         "secondsPerZone": {
@@ -40408,13 +40427,13 @@
                           "maxItems": 7,
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/__schema7"
+                            "$ref": "#/$defs/__schema9"
                           }
                         },
                         "histogram": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/__schema8"
+                            "$ref": "#/$defs/__schema10"
                           }
                         },
                         "binWatts": {
@@ -40457,7 +40476,7 @@
                         "histogram": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/__schema8"
+                            "$ref": "#/$defs/__schema10"
                           }
                         },
                         "binRpm": {
@@ -40516,6 +40535,8 @@
                 "distanceMeters",
                 "series",
                 "dropouts",
+                "pauses",
+                "movingSeconds",
                 "laps",
                 "route",
                 "powerZones",
@@ -40576,6 +40597,26 @@
               "additionalProperties": false
             },
             "__schema4": {
+              "type": "object",
+              "properties": {
+                "fromSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "toSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "fromSeconds",
+                "toSeconds"
+              ],
+              "additionalProperties": false
+            },
+            "__schema5": {
               "type": "object",
               "properties": {
                 "number": {
@@ -40644,6 +40685,26 @@
                     "number",
                     "null"
                   ]
+                },
+                "elevationChangeMeters": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "elevationProfile": {
+                  "anyOf": [
+                    {
+                      "maxItems": 24,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/__schema6"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -40655,11 +40716,16 @@
                 "averageHeartRateBpm",
                 "maxHeartRateBpm",
                 "averagePowerWatts",
-                "elevationGainMeters"
+                "elevationGainMeters",
+                "elevationChangeMeters",
+                "elevationProfile"
               ],
               "additionalProperties": false
             },
-            "__schema5": {
+            "__schema6": {
+              "type": "number"
+            },
+            "__schema7": {
               "type": "object",
               "properties": {
                 "latitude": {
@@ -40684,17 +40750,17 @@
               ],
               "additionalProperties": false
             },
-            "__schema6": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "__schema7": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
             "__schema8": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "__schema9": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "__schema10": {
               "type": "object",
               "properties": {
                 "from": {

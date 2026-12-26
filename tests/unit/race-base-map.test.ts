@@ -7,6 +7,7 @@ import {
   baseMapHost,
   baseMapLayer,
   baseMapTiles,
+  closestTileZoom,
   maximumTileZoom,
   maximumTilesPerSide,
   reliefLayer,
@@ -180,6 +181,18 @@ describe('base map tiles', () => {
   });
   it('never asks the relief layer for a zoom above the 15 it publishes', () => {
     expect(maximumTileZoom).toBeLessThanOrEqual(15);
+    expect(closestTileZoom).toBeLessThanOrEqual(15);
+  });
+  it('asks for finer tiles once a reader has zoomed into part of the route', () => {
+    // Scaling one picture up is a blurred picture. A window into a route is asked for again
+    // at the zoom that matches it, and never finer than four tiles across.
+    const route = loop(13.4);
+    const whole = baseMapTiles(route);
+    const close = baseMapTiles(route, { x: 120, y: 120, size: routeViewSize / 8 });
+    expect(close[0]!.zoom).toBeGreaterThan(whole[0]!.zoom);
+    expect(close[0]!.zoom).toBeLessThanOrEqual(closestTileZoom);
+    expect(new Set(close.map((tile) => tile.column)).size).toBeLessThanOrEqual(4);
+    expect(new Set(close.map((tile) => tile.row)).size).toBeLessThanOrEqual(4);
   });
 });
 

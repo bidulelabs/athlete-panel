@@ -153,3 +153,12 @@
     min-height: 44px;
   }
 }
+
+/* A qualifier on a figure — "elapsed", "pedalling" — belongs beside it, not in its place. */
+.activity-detail-metrics dd small {
+  margin-left: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+}

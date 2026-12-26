@@ -3,7 +3,10 @@ import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
-import { savePowerStream } from '../../plugins/activity-records/public/server';
+import {
+  ownerActivityComparison,
+  savePowerStream,
+} from '../../plugins/activity-records/public/server';
 import { applyCommands } from '../../plugins/training/public/server';
 import { loadWorkspace } from '../../instance/services';
 import { ownerBenchmarks } from '../../plugins/training/benchmark-read';
@@ -12,11 +15,14 @@ import { parseFitActivity } from '../../plugins/coros/fit';
 import { rideFit } from '../fixtures/igpsport';
 import { grantScopeSchema, maxPowerSamples } from '@athlete-panel/contracts';
 import {
+  activityComparisonForToken,
   benchmarkAttemptResolver,
   benchmarksForToken,
 } from '../../plugins/agent-bridge/public/server';
 import {
   createGrant,
+  proposalDetails,
+  contextForToken,
   preflightProposal,
   submitProposal,
   reviewProposal,
@@ -673,7 +679,11 @@ it('counts two views of one recording once and forbids indirect moves of tracked
 it('resolves ordered citations with the correct offsets before any interval read', async () => {
   const { token } = await connect();
   const planning = { from: '2098-01-01', to: '2098-12-31' };
-  const access = grantScopeSchema.parse({ version: 2, history, planning });
+  const access = grantScopeSchema.parse({
+    version: 2,
+    history: { ...history, activityComparisons: { recordings: 'all', sensors: ['power'] } },
+    planning,
+  });
   const read = await benchmarksForToken(token, q);
   const [latest, short, previous, , old] = read.results!.attempts;
   const calls: string[] = [];
@@ -779,6 +789,16 @@ it('compares a paused 600 timer / 660 elapsed COROS climb with 630 elapsed and e
     exclusion: 'Missing elapsed time',
   });
   expect((await benchmarksForToken(token, query)).results).toEqual(results);
+  const climbs = await connect({ activityComparisons: { recordings: 'all', sensors: [] } });
+  const attempts = results!.attempts;
+  const measured = await activityComparisonForToken(climbs.token, {
+    attempts: [attempts[2]!.ref, attempts[1]!.ref],
+  });
+  expect(measured.matches[0]).toMatchObject({ status: 'exact', improved: false });
+  expect(measured.result.pairs[0].rows[0]).toMatchObject({ baseline: 630, value: 660, delta: 30 });
+  await expect(
+    activityComparisonForToken(climbs.token, { attempts: [attempts[2]!.ref, attempts[0]!.ref] }),
+  ).rejects.toMatchObject({ code: 'stale_benchmark' });
 });
 
 it('does not turn a dropout or a lap boundary inside a thinned bucket into a measured effort', async () => {
@@ -917,4 +937,223 @@ it('validates first-set loads and source kinds before scheduling a reviewed weig
   });
   await undoChange({ id: audit.id, idempotencyKey: randomUUID() });
   expect((await ownerBenchmarks(query)).results?.attempts).toEqual([]);
+});
+const comparisonRights = { recordings: 'all', sensors: ['power'] };
+async function selectedAttempts(token: string) {
+  const page = await benchmarksForToken(token, q);
+  const [last, short, previous] = page.results!.attempts;
+  const request = { attempts: [previous!.ref, last!.ref] };
+  return { page, request, short: short!.ref };
+}
+it('compares a verified whole effort with a saved lap through the owner and grant resolver without manufacturing stops', async () => {
+  const { token } = await connect({ activityComparisons: comparisonRights });
+  const { page, request, short } = await selectedAttempts(token);
+  const agent = await activityComparisonForToken(token, request);
+  const replay = JSON.parse(
+    new URL(agent.ownerPath, 'https://example.test').searchParams.get('compareActivities')!,
+  );
+  const ownerView = await transaction((tx) => ownerActivityComparison(tx, replay));
+  expect(agent.result).toEqual(ownerView.result);
+  expect(agent.matches).toEqual([{ id: benchmarkActivityId, status: 'exact', improved: true }]);
+  expect(agent.result.pairs[0].rows.find((r) => r.metric === 'power')).toMatchObject({
+    baseline: 200,
+    value: 210,
+    delta: 10,
+    percent: 5,
+  });
+  expect(agent.evidence.protocol?.attempts).toEqual(request.attempts);
+  expect(agent.evidence.observations.map((o) => o.bounds)).toEqual([
+    { axis: 'seconds', from: 0, to: 1200 },
+    { axis: 'seconds', from: 720, to: 1920 },
+  ]);
+  expect(agent.intervals.every((r) => r.stats?.movingSeconds === null)).toBe(true);
+  expect(JSON.stringify(agent)).not.toMatch(/externalId|latitude|longitude|\bwatts\b|plot/i);
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  for (const other of [
+    short,
+    page.results!.attempts.at(-1)!.ref,
+    { ...request.attempts[0]!, sourceRevision: '0'.repeat(64) },
+  ])
+    await expect(
+      activityComparisonForToken(token, { attempts: [other, request.attempts[1]] }),
+    ).rejects.toThrow();
+  for (const patch of [
+    { activityComparisons: undefined },
+    { benchmarks: undefined },
+    { benchmarks: { ...rights, results: false, link: false } },
+    { benchmarks: { ...rights, activityIds: [benchmarkActivityId] } },
+    { activityComparisons: { recordings: 'all', sensors: [] } },
+    {
+      activityComparisons: {
+        ...comparisonRights,
+        recordings: request.attempts.map((ref, i) => ({
+          id: ref.activityId,
+          sensors: i === 1 ? [] : ['power'],
+        })),
+      },
+    },
+    {
+      activityComparisons: {
+        ...comparisonRights,
+        recordings: [
+          { id: short.activityId, sensors: ['power'] },
+          { id: benchmarkActivityId, sensors: ['power'] },
+        ],
+      },
+    },
+  ]) {
+    const restricted = await connect({ activityComparisons: comparisonRights, ...patch });
+    await expect(activityComparisonForToken(restricted.token, request)).rejects.toMatchObject({
+      status: 403,
+    });
+  }
+  await connection()`update activity_records.power_streams set watts=watts where activity_id=${benchmarkActivityId}`;
+  await expect(transaction((tx) => ownerActivityComparison(tx, replay))).rejects.toMatchObject({
+    code: 'stale_benchmark',
+  });
+});
+it('binds immutable attempt evidence to an independently authorized repeat, review, explicit confirmation and undo', async () => {
+  const { token } = await connect({ activityComparisons: comparisonRights });
+  const { request, page } = await selectedAttempts(token);
+  const { evidence } = await activityComparisonForToken(token, request);
+  const schedule = {
+    action: 'benchmark.schedule',
+    id,
+    expectedRevision: page.definitions[0].revision,
+    tests: [{ date: '2098-01-21', workoutId: randomUUID(), attemptId: randomUUID() }],
+  };
+  const draft = { ...proposal(page.contextDigest, schedule), activityEvidence: evidence };
+  expect((await preflightProposal(token, draft)).status).toBe('checked');
+  const pending = ref(await submitProposal(token, draft));
+  expect((await proposalDetails({ id: pending.id })).activityEvidence).toEqual(evidence);
+  const review = await reviewProposal(pending);
+  expect(review.applicability).toBe('ready');
+  expect(review.benchmark?.before?.change?.delta).toBe(10);
+  const apply = {
+    ...pending,
+    reviewedContextDigest: review.currentContextDigest,
+    idempotencyKey: randomUUID(),
+  };
+  await expect(applyProposal(apply)).rejects.toMatchObject({ code: 'confirmation_required' });
+  const audit = await applyProposal({
+    ...apply,
+    confirmedComparison: true,
+    idempotencyKey: randomUUID(),
+  });
+  expect(audit.changes.map((c) => c.entity).sort()).toEqual(['benchmark', 'workout']);
+  await undoChange({ id: audit.id, idempotencyKey: randomUUID() });
+  expect((await benchmarksForToken(token, q)).results).toEqual(page.results);
+});
+it('rejects mixed, unsupported, grant-swapped and stale benchmark citations and allows rejection', async () => {
+  const { token } = await connect({ activityComparisons: comparisonRights });
+  const { page, request } = await selectedAttempts(token);
+  const { evidence } = await activityComparisonForToken(token, request);
+  const schedule = {
+    action: 'benchmark.schedule',
+    id,
+    expectedRevision: page.definitions[0].revision,
+    tests: [{ date: '2098-01-22', workoutId: randomUUID(), attemptId: randomUUID() }],
+  };
+  const draft = { ...proposal(page.contextDigest, schedule), activityEvidence: evidence };
+  await expect(
+    preflightProposal(token, { ...draft, commands: [schedule, schedule] }),
+  ).rejects.toThrow();
+  await expect(
+    preflightProposal(token, {
+      ...draft,
+      commands: [
+        {
+          action: 'benchmark.detach',
+          id,
+          expectedRevision: schedule.expectedRevision,
+          attemptId: request.attempts[0]!.attemptId,
+        },
+      ],
+    }),
+  ).rejects.toMatchObject({ code: 'invalid_comparison_target' });
+  for (const patch of [
+    {},
+    { benchmarks: { ...rights, schedule: false } },
+    { activityComparisons: undefined },
+  ]) {
+    const other = await connect({ activityComparisons: comparisonRights, ...patch });
+    const contextDigest = (await benchmarksForToken(other.token, q)).contextDigest;
+    await expect(
+      submitProposal(other.token, { ...draft, contextDigest, idempotencyKey: randomUUID() }),
+    ).rejects.toThrow();
+  }
+  const pending = ref(await submitProposal(token, draft));
+  const checked = await reviewProposal(pending);
+  expect(checked.applicability).toBe('ready');
+  // Replace only the stored stream. The benchmark result and digest are identical,
+  // but the recording stamp bound into the comparison changes.
+  await connection()`update activity_records.power_streams set watts=watts where activity_id=${benchmarkActivityId}`;
+  expect((await benchmarksForToken(token, q)).contextDigest).toEqual(page.contextDigest);
+  expect((await reviewProposal(pending)).applicability).toBe('conflict');
+  await expect(
+    applyProposal({
+      ...pending,
+      confirmedComparison: true,
+      reviewedContextDigest: checked.currentContextDigest,
+      idempotencyKey: randomUUID(),
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  await rejectProposal({ id: pending.id });
+});
+it('revalidates the protocol for a workout citation and accepts a separately requested benchmark definition', async () => {
+  const { token } = await connect({ activityComparisons: comparisonRights });
+  const { page, request } = await selectedAttempts(token);
+  const { evidence } = await activityComparisonForToken(token, request);
+  const protocol = indoorPower.protocols[0]!;
+  const definition = {
+    action: 'benchmark.define',
+    id: randomUUID(),
+    sport: 'cycling',
+    name: 'Repeat test',
+    protocol,
+  };
+  const trial = ref(
+    await submitProposal(token, {
+      ...proposal((await benchmarksForToken(token, {})).contextDigest, definition),
+      activityEvidence: evidence,
+    }),
+  );
+  expect((await reviewProposal(trial)).applicability).toBe('ready');
+  await rejectProposal({ id: trial.id });
+  const workout = {
+    action: 'workout.create',
+    values: {
+      title: 'Steady power',
+      sport: 'cycling',
+      durationSeconds: 1200,
+      schedule: { kind: 'independent', date: '2098-01-17' },
+    },
+  };
+  const pending = ref(
+    await submitProposal(token, {
+      ...proposal((await contextForToken(token)).contextDigest, workout),
+      activityEvidence: evidence,
+    }),
+  );
+  expect((await reviewProposal(pending)).applicability).toBe('ready');
+  await owner([
+    {
+      action: 'benchmark.revise',
+      id,
+      expectedRevision: page.definitions[0].revision,
+      protocol: {
+        ...protocol,
+        metric: 'averagePower',
+        timing: 'elapsed',
+        direction: 'higher',
+        unit: 'W',
+        durationSeconds: 900,
+      },
+    },
+  ]);
+  await expect(activityComparisonForToken(token, request)).rejects.toMatchObject({
+    code: 'stale_benchmark',
+  });
+  expect((await reviewProposal(pending)).applicability).toBe('conflict');
+  await rejectProposal({ id: pending.id });
 });

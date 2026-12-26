@@ -1,3 +1,4 @@
+import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { z } from 'zod';
 import { benchmarkDefinitionSchema } from './benchmark';
 import { benchmarkResultsSchema } from './benchmark-attempt';
@@ -38,5 +39,9 @@ export const benchmarkPreviewSchema = z
   })
   .strict();
 export const benchmarkContextSchema = z
-  .object({ kind: z.literal('benchmark'), digest: z.string().length(64) })
+  .object({
+    kind: z.literal('benchmark'),
+    digest: z.string().length(64),
+    activityEvidence: activityComparisonEvidenceSchema.optional(),
+  })
   .strict();

@@ -798,6 +798,43 @@ it('reports comparison scope without widening opt-outs or old result-only approv
     true,
   );
 });
+
+it('defaults to all activity comparisons and sensors only on private Full coaching, independently of race analysis', () => {
+  const full = options('Full coaching');
+  const scope = assistantAccess({
+    ...full,
+    rights: recommendedPermissions('Full coaching', false, false),
+  });
+  expect(scope.history?.activityComparisons).toEqual({
+    recordings: 'all',
+    sensors: ['power', 'heartRate', 'cadence'],
+  });
+  expect(effectiveProfile(scope, false, false)).toBe('Full coaching');
+  const narrow = assistantAccess({ ...full, rights: { ...full.rights, compareHeartRate: false } });
+  expect(narrow.history?.activityComparisons?.sensors).toEqual(['power', 'cadence']);
+  expect(effectiveProfile(narrow)).toBe('Customized');
+  for (const args of [
+    options('Analyse'),
+    options('Plan'),
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, rights: { ...full.rights, activityComparisons: false } },
+    { ...full, categories: [] },
+  ]) {
+    expect(assistantAccess(args).history?.activityComparisons).toBeUndefined();
+  }
+  expect(
+    agentAccessSchema.safeParse({
+      ...scope,
+      history: { ...scope.history, categories: ['training'] },
+    }).success,
+  ).toBe(false);
+  const legacy = { ...scope.history };
+  delete legacy.activityComparisons;
+  expect(
+    agentAccessSchema.parse({ ...scope, history: legacy }).history?.activityComparisons,
+  ).toBeUndefined();
+});
+
 it('limits benchmark permissions to eligible new approvals and preserves selections and opt-outs', () => {
   const full = options('Full coaching');
   const grant = assistantAccess(full);

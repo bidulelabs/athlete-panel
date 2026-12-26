@@ -1,37 +1,19 @@
 import {
   benchmarkQuerySchema,
-  historicalScope,
   planningScope,
   type BenchmarkCommand,
+  type ActivityComparisonEvidence,
   type GrantScope,
   type BenchmarkQuery,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
-import { isPublicDemo } from '../../packages/host/src/public-demo';
-import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
+import { assertBenchmarkAccess } from './benchmark-access';
+
 import { assert } from '../../packages/host/src/errors';
 import { applyCommands, benchmarkState, readBenchmarks } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
+import { checkActivityEvidence } from './activity-comparison';
 import { scopedGrantRead } from './race-access';
-
-export async function assertBenchmarkAccess(tx: Transaction, access: GrantScope) {
-  const h = historicalScope(access),
-    p = planningScope(access);
-  assert(
-    !isPublicDemo() &&
-      h?.benchmarks &&
-      h.categories.includes('training') &&
-      !p?.logOnly &&
-      (!h.benchmarks.schedule || p) &&
-      (await readRuntimePluginEnabled('agent-bridge', tx)) &&
-      (await readRuntimePluginEnabled('training', tx)) &&
-      (await readRuntimePluginEnabled('activity-records', tx)),
-    'forbidden',
-    'Share benchmarks and training history on a private connection. Scheduling requires planning access.',
-    403,
-  );
-  return h;
-}
 
 async function page(tx: Transaction, access: GrantScope, grantId: string, q: BenchmarkQuery) {
   const history = await assertBenchmarkAccess(tx, access);
@@ -54,6 +36,7 @@ export async function checkBenchmark(
   grantId: string,
   c: BenchmarkCommand,
   contextDigest: string,
+  evidence?: ActivityComparisonEvidence,
 ) {
   const h = await assertBenchmarkAccess(tx, access),
     g = h.benchmarks!,
@@ -92,6 +75,23 @@ export async function checkBenchmark(
     409,
   );
   const benchmark = state.benchmarks.find((b) => b.id === c.id);
+  if (evidence) {
+    const protocol = defining ? c.protocol : benchmark?.protocols.at(-1);
+    const sport = c.action === 'benchmark.define' ? c.sport : benchmark?.sport;
+    assert(
+      (defining || c.action === 'benchmark.schedule') &&
+        sport === evidence.query.sport &&
+        ((protocol?.metric === 'averagePower' && evidence.query.metric === 'power') ||
+          (protocol?.metric === 'climbTime' && evidence.query.metric === 'elapsed')) &&
+        (!evidence.protocol ||
+          c.action === 'benchmark.define' ||
+          c.id === evidence.protocol.attempts[0]!.benchmarkId),
+      'invalid_comparison_target',
+      'Choose a matching recorded test or repeat of the same benchmark.',
+      400,
+    );
+    await checkActivityEvidence(tx, access, grantId, evidence);
+  }
   if (c.action === 'benchmark.revise') {
     assert(
       !benchmark?.links.length ||

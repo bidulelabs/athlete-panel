@@ -55,7 +55,7 @@ export const reachableStations = (planned: PlannedRace) =>
 export const reviewActivity = (activity: Activity): NonNullable<RaceReview['activity']> => ({
   id: activity.id,
   startedAt: activity.startedAt,
-  durationSeconds: activity.durationSeconds,
+  durationSeconds: activity.elapsedSeconds ?? activity.durationSeconds,
   distanceMeters: activity.distanceMeters,
   elevationGainMeters: activity.elevationMeters,
   averageHeartRate: activity.averageHeartRateBpm,

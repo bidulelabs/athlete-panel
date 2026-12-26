@@ -55,7 +55,7 @@ export const performanceComparisonSchema = z
             id: key,
             date: z.iso.date(),
             revision: key,
-            ownerPath: z.string().startsWith('/').max(1024),
+            ownerPath: z.string().startsWith('/').max(5000),
             coverage: z.string().max(240),
           })
           .strict(),

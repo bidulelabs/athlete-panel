@@ -24,9 +24,14 @@ export const recordingDataSchema = z
     processingVersion: z.literal(1),
     format,
     samples: z.array(recordingSampleSchema).max(racePointLimit),
+    temperatureC: z.array(z.number().min(-100).max(100).nullable()).max(racePointLimit).optional(),
     timers: z.array(z.tuple([clock, z.enum(['start', 'stop'])])).max(racePointLimit),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) => !value.temperatureC || value.temperatureC.length === value.samples.length,
+    'Match each temperature to its sample.',
+  );
 export type RecordingData = z.infer<typeof recordingDataSchema>;
 
 const coverage = <U extends string>(unit: U) =>

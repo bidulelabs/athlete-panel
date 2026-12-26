@@ -42,4 +42,5 @@ export {
 export { readStrengthHistory } from '../strength-history';
 export { benchmarkState, readBenchmarks, benchmarkVisible } from '../benchmark-read';
 export { resolveBenchmarkAttempts } from '../benchmark-attempts';
+export { conditionParent, requireConditionParent } from '../condition-parent';
 export * from '../weekly-review';

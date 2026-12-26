@@ -1,3 +1,4 @@
+import { conditionRecordSchema } from './effort-conditions';
 import { phaseObjectiveSchema } from './phase-objective';
 import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { benchmarkSchema } from './benchmark';
@@ -56,6 +57,7 @@ const changesForWorkout = (workout: typeof workoutSchema) =>
     change('racePlan', racePlanSchema),
     change('rehearsal', rehearsalSchema),
     change('raceScenario', raceScenarioSchema),
+    change('condition', conditionRecordSchema),
     change('objective', phaseObjectiveSchema),
     change('benchmark', benchmarkSchema),
     change('raceLink', raceLinkSchema),

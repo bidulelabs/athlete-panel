@@ -36,3 +36,37 @@ for (const folder of ['.agents', '.claude']) {
     },
   );
 }
+
+for (const folder of ['.agents', '.claude']) {
+  it(
+    folder + ' distinguishes approved start evidence, gaps and a separately requested correction',
+    async () => {
+      const base = folder + '/skills/athlete-panel-training-';
+      for (const name of ['coaching', 'planning'])
+        expect(await readFile(base + name + '/SKILL.md', 'utf8')).toContain(
+          '../../../.agents/skills/athlete-panel-training-coaching/references/effort-conditions.md',
+        );
+      const text = await readFile(
+        '.agents/skills/athlete-panel-training-coaching/references/effort-conditions.md',
+        'utf8',
+      );
+      for (const phrase of [
+        'history.conditions.read',
+        'history.activityComparisons',
+        'effort-conditions --file',
+        '"source":"ambient"',
+        '2 of 3',
+        'gaps',
+        'ownerPath',
+        'restricted',
+        'history.conditions.propose',
+        'conditions.report',
+        'propose --check',
+        'owner review',
+        'Refresh stale evidence',
+        'activityEvidence',
+      ])
+        expect(text).toContain(phrase);
+    },
+  );
+}

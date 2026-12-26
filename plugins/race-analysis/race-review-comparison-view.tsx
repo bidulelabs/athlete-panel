@@ -1,4 +1,5 @@
 'use client';
+import { Conditions } from '../activity-records/public/client';
 
 import type { ReactNode } from 'react';
 import { describeLimiters } from '../training/public/shared';
@@ -621,6 +622,7 @@ export function ReviewComparisonView({
           </Fact>
         )}
       </dl>
+      {review.outcome !== 'didNotStart' && <Conditions kind="race" id={review.eventId} />}
       <PublishedDetails
         summary={resultSummary(review, true)}
         history={evidenceHistory(review).slice().reverse()}

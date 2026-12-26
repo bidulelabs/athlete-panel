@@ -1,3 +1,4 @@
+import { assertConditionAccess } from '../activity-records/public/server';
 import { assertObjectiveAccess } from './objectives';
 import { assertBenchmarkAccess } from './benchmark-access';
 import { clearInactiveFiles, validateSelection } from './proposal-files';
@@ -125,6 +126,15 @@ export async function inspectConnection(body: unknown, context?: OperationContex
 export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
+  if (h?.conditions) {
+    await assertConditionAccess(tx, scope);
+    assert(
+      h.to <= todayInTimeZone((await loadProfile(tx))?.timezone),
+      'invalid_scope',
+      'Choose historical effort dates.',
+      400,
+    );
+  }
   if (h?.activityComparisons) {
     const today = todayInTimeZone((await loadProfile(tx))?.timezone);
     assert(

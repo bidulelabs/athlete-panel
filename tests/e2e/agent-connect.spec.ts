@@ -651,11 +651,14 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       animations: 'disabled',
       scale: 'css',
     });
+    const feedbackDetails = raceHistory.getByText(/Shares effort, satisfaction/);
+    await expect(feedbackDetails).toContainText('Private feedback notes are included');
     await expect(summary).toContainText('Race feedback proposals allowed.');
     await writeFeedback.uncheck();
     await expect(summary).toContainText('Read-only feedback.');
     await readFeedback.uncheck();
     await expect(writeFeedback).toHaveCount(0);
+    await expect(feedbackDetails).toHaveCount(0);
     await expect(summary).toContainText('Race feedback excluded.');
     await published.uncheck();
     await expect(summary).toContainText('Published evidence excluded');

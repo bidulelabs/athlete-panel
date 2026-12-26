@@ -293,8 +293,33 @@ for (const allow of [false, true]) {
         await unavailable();
         disabled = '';
         await page.goto(rejected.ownerPath);
+        const dialog = page.getByRole('dialog');
+        await page.route('**/agent-bridge/apply', (route) => route.abort(), { times: 1 });
+        await dialog.getByRole('checkbox', { name: /I confirm this new past race/ }).check();
+        await dialog.getByRole('button', { name: /Apply all/ }).click();
+        await expect(dialog).toContainText('still pending');
+        await expect(dialog.getByText('Correct a field', { exact: true })).toHaveCount(0);
+        await btn(page, 'Review again').click();
         await page.getByText('Correct a field', { exact: true }).click();
-        await btn(page, 'Reject and correct').click();
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.route(
+          '**/agent-bridge/reject-proposals',
+          async (route) => {
+            await held;
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        try {
+          await btn(page, 'Reject and correct').click();
+          await expect(btn(page, 'Rejecting…')).toBeDisabled();
+          await expect(dialog).not.toContainText('Applying');
+        } finally {
+          release();
+        }
         const field = page
           .getByRole('dialog', { name: 'Add past race' })
           .getByLabel('Race name', { exact: true });

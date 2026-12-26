@@ -16,6 +16,8 @@ import {
   readRecordingCoverage,
   readRaceIntervals,
   readRaceSplits,
+  readRaceComparison,
+  comparisonOptions,
   verifySplitEvidence,
   simulateRaceLinks,
   simulateRaceResult,
@@ -107,6 +109,14 @@ export const applyRaceEffortsOrRefuse = async (
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');
 
+export function queryRaceComparison(...args: Parameters<typeof readRaceComparison>) {
+  assertRaceAnalysisEnabled();
+  return readRaceComparison(...args);
+}
+export function queryComparisonOptions(...args: Parameters<typeof comparisonOptions>) {
+  assertRaceAnalysisEnabled();
+  return comparisonOptions(...args);
+}
 export function queryRaceSplits(...args: Parameters<typeof readRaceSplits>) {
   assertRaceAnalysisEnabled();
   return readRaceSplits(...args);

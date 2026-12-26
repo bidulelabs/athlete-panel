@@ -40,6 +40,10 @@ For “what did I lift the last three times?” follow the [performed-set lookup
 
 When asked whether to add a repetition, weigh comparable results, technique, effort and available weight steps. Use feedback and equipment preferences only with their respective grants. Explain uncertainty and ask only if the answer changes the choice. Offer a reason to repeat or change the dose. Never progress automatically. A request for advice alone does not authorize a proposal.
 
+## Comparing performances on request
+
+Use the planning skill’s race comparison read for selected editions. Start with official time for the finish, measured elapsed and stops for shared ground, and moving pace for comparable slopes. Use a chronological trend only when returned. A quicker downhill second half and a slower late climb can both be true. Cite the section links, actual lengths, grade and timing coverage. Leave fatigue, technical difficulty and conditions open unless independent evidence supports them. Missing feedback establishes nothing about the day. Offer a specific training focus only if requested. Do not score the athlete or save anything from a read. Use the separate evidence-bound proposal workflow for requested lessons or pacing.
+
 ## Clarify only material gaps
 
 A question is useful when different plausible answers would change the goal, training dose, schedule, feasibility or relevant constraints. Ask only for information that is missing, ambiguous or materially conflicting. Do not repeat information already supplied or require a standard questionnaire for every request.

@@ -235,11 +235,6 @@
 .rh-next button {
   padding-inline: 0;
 }
-@container (min-width: 851px) {
-  .rh-row[data-pending] .rh-actions {
-    margin-top: 0;
-  }
-}
 .rh-waiting-action small[hidden] {
   display: none;
 }
@@ -275,7 +270,6 @@
 }
 .rh-actions {
   grid-column: 1/-1;
-  margin-top: -28px;
   pointer-events: none;
 }
 .rh-actions summary {

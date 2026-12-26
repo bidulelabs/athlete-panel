@@ -1,6 +1,7 @@
 import { readRecordingCoverage, readOwnerTraces } from './recording-coverage';
 import { inspectPastRaces, savePastRace, sourceActivity } from './past-races';
 import { operationContracts } from '@athlete-panel/contracts';
+import { readRaceComparison, comparisonOptions } from './race-comparison';
 import { readRaceHistory } from './race-history';
 import { ownerMatches, saveMatches, readRecordedAsset } from './race-links';
 import { readSnapshot } from '../../packages/host/src/db';
@@ -46,6 +47,12 @@ export default {
       ),
     ),
     'create-past-race': ownerOperation(savePastRace),
+    'race-comparison': ownerOperation((body) =>
+      readSnapshot((tx) => readRaceComparison(tx, body, null)),
+    ),
+    'race-comparison-options': ownerOperation((body) =>
+      readSnapshot((tx) => comparisonOptions(tx, body, null)),
+    ),
     'race-history': ownerOperation((body) => readSnapshot((tx) => readRaceHistory(tx, body))),
     'match-candidates': ownerOperation(ownerMatches),
     'save-matches': ownerOperation(saveMatches),

@@ -1,4 +1,5 @@
 'use client';
+import { ProposalFooter, useProposalApply } from './proposal-apply';
 import { ImportDialog } from './import-dialog';
 import './import.css';
 import { useEffect, useMemo, useState } from 'react';
@@ -36,7 +37,8 @@ import { ProposalBrowser } from './proposal-browser';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
 import { sessionLabel } from '../training/public/shared';
-import { ProposalSplitEvidence } from './proposal-split-evidence';
+import { raceComparisonPath } from '@athlete-panel/contracts';
+import { ProposalSplitEvidence, Instructions } from './proposal-split-evidence';
 import { ProposalRaceResult, raceResultDiff } from './proposal-race-result';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
 import { RaceScenarioOutcomes } from './proposal-race-scenarios';
@@ -90,14 +92,18 @@ export function ProposalLoader({
     >
       {details?.raceImport ? (
         <ImportDialog
+          key={details.status}
           proposal={details}
+          onDecision={setDetails}
           onClose={onClose}
           onApplied={onApplied}
           onReject={onReject}
         />
       ) : details ? (
         <ProposalDialog
+          key={details.status}
           proposal={details}
+          onDecision={setDetails}
           onClose={onClose}
           onApplied={onApplied}
           onReject={onReject}
@@ -129,11 +135,13 @@ function proposedRecordingLabel(
 
 export function ProposalDialog({
   proposal,
+  onDecision,
   onClose,
   onApplied,
   onReject,
 }: {
   proposal: ProposalDetails;
+  onDecision: (saved: ProposalDetails) => void;
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
   onReject?: () => void;
@@ -142,6 +150,7 @@ export function ProposalDialog({
     useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
+  const comparison = proposal.comparisonEvidence;
   const evidence = proposal.splitEvidence;
   const pacingPlan = proposal.changes.find((c) => c.entity === 'racePlan');
   const newBriefing = pacingPlan && !pacingPlan.before && pacingPlan.after?.briefing;
@@ -168,6 +177,10 @@ export function ProposalDialog({
     lessonLabel && changes.length === 1 ? '1 race review' : describeTypes(changes);
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
+  const apply = useProposalApply();
+  const [correcting, setCorrecting] = useState(false);
+  const applying = action.busy && !correcting;
+  const deciding = action.busy || apply.uncertain;
   const [fileDeletes, setFileDeletes] = useState<string[]>([]);
   const [filesConfirmed, setFilesConfirmed] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -184,7 +197,7 @@ export function ProposalDialog({
   const unavailable =
     decided || review?.applicability === 'unavailable' || review?.applicability === 'expired';
   useEffect(() => {
-    if (!proposalFeed || proposal.status !== 'pending' || decided) return;
+    if (deciding || !proposalFeed || proposal.status !== 'pending' || decided) return;
     if (proposalFeed.proposals.some((p) => p.status === 'pending' && p.id === proposal.id)) return;
     let live = true;
     // Search and filters can see newer drafts than the last workspace poll.
@@ -205,7 +218,7 @@ export function ProposalDialog({
     return () => {
       live = false;
     };
-  }, [proposalFeed, proposal.id, proposal.status, proposal.expiresAt, decided, request]);
+  }, [deciding, proposalFeed, proposal.id, proposal.status, proposal.expiresAt, decided, request]);
   useEffect(() => {
     if (!review?.expiresAt || !proposal.expiresAt || proposal.expiresAt !== review.expiresAt)
       return;
@@ -221,6 +234,8 @@ export function ProposalDialog({
   }, [proposal.expiresAt, review?.expiresAt]);
   const [filtered, setFiltered] = useState(false);
   const pending = proposal.status === 'pending';
+  const canCorrect =
+    pending && !proposal.demoSample && !decided && !expired && !applying && !apply.uncertain;
   const raceEffortCount =
     review?.raceEffortOutcomes?.reduce((total, outcome) => total + outcome.efforts.length, 0) ?? 0;
   const changeCount = proposal.changes.length + raceEffortCount + fileDeletes.length;
@@ -242,11 +257,12 @@ export function ProposalDialog({
     const controller = new AbortController();
     let active = true;
     setAcknowledged(false);
+    setConfirmed([]);
     setReview(null);
     setFilesConfirmed(false);
     setFileDeletes([]);
     setReviewError(null);
-    if (!pending) return;
+    if (!pending || apply.uncertain) return;
     void (async () => {
       try {
         const response = await fetch('/api/plugins/agent-bridge/review', {
@@ -274,6 +290,7 @@ export function ProposalDialog({
     proposal.id,
     proposal.digest,
     pending,
+    apply.uncertain,
     reviewVersion,
     data.profile?.ftpWatts,
     zwoEnabled,
@@ -414,6 +431,7 @@ export function ProposalDialog({
           <RaceEffortOutcomes outcomes={review.raceEffortOutcomes} />
         )}
         {pending &&
+          !deciding &&
           deletions.map((i) => (
             <section className="callout" key={i.id}>
               <h3>Delete injury?</h3>
@@ -455,6 +473,40 @@ export function ProposalDialog({
                 · {sessionLabel(s, data.profile?.units === 'imperial')} · Revision {s.revision}
               </p>
             ))}
+          </section>
+        )}
+        {comparison && (
+          <section className="proposal-recordings" aria-label="Comparison evidence">
+            <article>
+              <h3>
+                {pacingPlan ? 'Pacing' : 'Lesson'} for {raceLabel(comparison.targetRaceId)}
+              </h3>
+              <p>
+                Race comparison v{comparison.version} · {comparison.query.metric}
+              </p>
+              <ul>
+                {comparison.query.raceIds.map((id) => (
+                  <li key={id}>
+                    {raceLabel(id)}
+                    {id === comparison.query.baselineId ? ' · baseline' : ''}
+                  </li>
+                ))}
+              </ul>
+              {canApply && envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled) && (
+                <a target="_blank" rel="noreferrer" href={raceComparisonPath(comparison.query)}>
+                  Inspect current comparison
+                </a>
+              )}
+              {pacingPlan && (
+                <>
+                  <Instructions title="Before" steps={pacingPlan.before?.pacing ?? []} />
+                  <Instructions title="Proposed" steps={pacingPlan.after?.pacing ?? []} />
+                  {!pacingPlan.before && pacingPlan.after?.briefing && (
+                    <p>{pacingPlan.after.briefing}</p>
+                  )}
+                </>
+              )}
+            </article>
           </section>
         )}
         {evidence && (
@@ -517,7 +569,7 @@ export function ProposalDialog({
               {!raceAnalysisEnabled && (pending || proposal.status === 'rejected') && (
                 <p>Enable Race analysis to correct this entry.</p>
               )}
-              {raceAnalysisEnabled && pending && !proposal.demoSample && !decided && !expired && (
+              {raceAnalysisEnabled && canCorrect && (
                 <details>
                   <summary>Correct a field</summary>
                   <p>
@@ -527,21 +579,24 @@ export function ProposalDialog({
                   <Button
                     variant="outline"
                     disabled={action.busy}
-                    onClick={() =>
-                      action.run(
-                        () =>
-                          request('agent-bridge', 'reject-proposals', {
-                            ids: [proposal.id],
-                            idempotencyKey: requestId(),
-                          }),
-                        () => {
-                          onClose();
-                          navigate('/races?history=1&correctPastRace=' + proposal.id);
-                        },
-                      )
-                    }
+                    onClick={() => {
+                      setCorrecting(true);
+                      return action
+                        .run(
+                          () =>
+                            request('agent-bridge', 'reject-proposals', {
+                              ids: [proposal.id],
+                              idempotencyKey: requestId(),
+                            }),
+                          () => {
+                            onClose();
+                            navigate('/races?history=1&correctPastRace=' + proposal.id);
+                          },
+                        )
+                        .finally(() => setCorrecting(false));
+                    }}
                   >
-                    Reject and correct
+                    {correcting ? 'Rejecting…' : 'Reject and correct'}
                   </Button>
                 </details>
               )}
@@ -610,16 +665,18 @@ export function ProposalDialog({
                   {row.title} · {row.date} · {row.reason} · No change
                 </p>
               ))}
-              <p>
-                Reject the proposal to request a different selection.
-                {proposal.changes.some(
-                  (c) =>
-                    c.entity === 'raceLink' &&
-                    c.after?.route &&
-                    c.after.route.assetId !== c.before?.route?.assetId,
-                ) &&
-                  ' Import keeps available GPS, timing, elevation, distance, heart rate and cadence data on your server. If a track import fails, request a link-only proposal.'}
-              </p>
+              {pending && !deciding && (
+                <p>
+                  Reject the proposal to request a different selection.
+                  {proposal.changes.some(
+                    (c) =>
+                      c.entity === 'raceLink' &&
+                      c.after?.route &&
+                      c.after.route.assetId !== c.before?.route?.assetId,
+                  ) &&
+                    ' Import keeps available GPS, timing, elevation, distance, heart rate and cadence data on your server. If a track import fails, request a link-only proposal.'}
+                </p>
+              )}
             </section>
           ) : (
             <ProposalBrowser
@@ -631,7 +688,14 @@ export function ProposalDialog({
           )}
         </section>
       </div>
-      <div className="proposal-review-footer">
+      <ProposalFooter
+        proposal={proposal}
+        onDecision={onDecision}
+        uncertain={apply.uncertain}
+        onReview={apply.reviewAgain}
+        applying={applying}
+        downloads={!!review?.garminRetrievals?.some((g) => g.action !== 'cached')}
+      >
         {expired && (
           <p role="status">This proposal expired after seven days. Request a replacement.</p>
         )}
@@ -695,30 +759,36 @@ export function ProposalDialog({
             linked earlier revision{proposal.predecessors.length === 1 ? '' : 's'} as Superseded.
           </p>
         )}
-        {canApply && (
+        {canApply && !action.busy && (
           <label className="checkbox-row">
             <Checkbox
               checked={acknowledged}
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            {evidence
-              ? 'I have reviewed the recorded splits and approve ' +
-                (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
-                raceLabel(evidence.targetRaceId) +
+            {comparison
+              ? 'I reviewed the comparison and approve the ' +
+                (pacingPlan ? 'pacing proposal' : 'lesson suggestion') +
+                ' for ' +
+                raceLabel(comparison.targetRaceId) +
                 '.'
-              : past
-                ? 'I confirm this new past race and its source details.'
-                : lessonLabel
-                  ? `I approve adding the suggested ${lessonLabel} to my race review.`
-                  : resultDiff
-                    ? resultDiff.confirmation
-                    : review?.fileDeletes?.length
-                      ? 'I have reviewed the changes and any files selected for deletion.'
-                      : review?.applicability === 'review-required'
-                        ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                        : proposal.changes[0]?.entity === 'raceLink'
-                          ? 'I have reviewed the recording and route changes and want to apply them.'
-                          : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+              : evidence
+                ? 'I have reviewed the recorded splits and approve ' +
+                  (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
+                  raceLabel(evidence.targetRaceId) +
+                  '.'
+                : past
+                  ? 'I confirm this new past race and its source details.'
+                  : lessonLabel
+                    ? `I approve adding the suggested ${lessonLabel} to my race review.`
+                    : resultDiff
+                      ? resultDiff.confirmation
+                      : review?.fileDeletes?.length
+                        ? 'I have reviewed the changes and any files selected for deletion.'
+                        : review?.applicability === 'review-required'
+                          ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                          : proposal.changes[0]?.entity === 'raceLink'
+                            ? 'I have reviewed the recording and route changes and want to apply them.'
+                            : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -756,10 +826,13 @@ export function ProposalDialog({
                   if (proposal.demoSample) return;
                   return action.run(async () => {
                     try {
-                      const result = await request('agent-bridge', 'apply', {
+                      const result = await apply.submit({
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
+                        ...(comparison && acknowledged
+                          ? { confirmedComparison: true as const }
+                          : {}),
                         ...(evidence && acknowledged
                           ? { confirmedSplitEvidence: true as const }
                           : {}),
@@ -776,6 +849,7 @@ export function ProposalDialog({
                           ? { reviewedContextDigest: review.currentContextDigest }
                           : {}),
                       });
+                      if (!result) return;
                       onApplied({
                         id: result.id,
                         summary:
@@ -789,18 +863,18 @@ export function ProposalDialog({
                         undoable: raceEffortCount === 0 && !fileDeletes.length,
                         deletedFiles: fileDeletes.length,
                       });
-                      return result;
+                      onClose();
                     } catch (error) {
                       setAcknowledged(false);
                       setReview(null);
                       setReviewVersion((value) => value + 1);
                       throw error;
                     }
-                  }, onClose);
+                  });
                 }}
               >
                 <CheckCircle2 size={16} />
-                {action.busy
+                {applying
                   ? 'Applying…'
                   : lessonLabel
                     ? `Apply ${lessonLabel}`
@@ -819,7 +893,7 @@ export function ProposalDialog({
             </Button>
           )}
         </div>
-      </div>
+      </ProposalFooter>
     </>
   );
 }

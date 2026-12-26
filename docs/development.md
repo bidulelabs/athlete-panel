@@ -279,7 +279,7 @@ With training history and performed sets enabled, save a `strengthHistoryQuery` 
 pnpm agent strength-history --file /secure/query.json --out /secure/sets.json
 ```
 
-Pass a non-null `next` as `after` with the same filters. See [comparisons and proposals](features/strength-history.md#agent-workspace). Upgrade Contracts 2.75, Training 2.53 and Agent Bridge 2.56 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), including backup, build, `pnpm db:migrate` to refresh composition, and restart of web and worker. Refresh browser tabs and the standalone agent bundle. No new SQL or backfill is required. Existing grants gain no rights. A logging grant alone no longer returns previous weights. Request performed exercises in training history for a comparison. Refresh pending corrections with athlete-reported facts and strength logging permission. Restore the matching backup and artifact to roll back after new set records or proposals are saved.
+Pass a non-null `next` as `after` with the same filters. See [comparisons and proposals](features/strength-history.md#agent-workspace). Upgrade Contracts 2.76, Training 2.53, Activity Records 2.21, Race analysis 1.47 and Agent Bridge 2.57 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), including backup, build, `pnpm db:migrate` to refresh composition, and restart of web and worker. Refresh browser tabs and the standalone agent bundle. No new SQL or backfill is required. Existing grants gain no rights. A logging grant alone no longer returns previous weights. Request performed exercises in training history for a comparison. Refresh pending corrections with athlete-reported facts and strength logging permission. Restore the matching backup and artifact to roll back after new set records or proposals are saved.
 
 #### Recorded strength loads upgrade
 
@@ -354,6 +354,17 @@ The profile gains the optional `thresholdSources`, the source (`tested`, `device
 #### Agent Garmin routes upgrade
 
 Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities synced before that release, use **Refresh date range** with **Activities** for the relevant dates to update the availability flag. This refresh leaves recorded tracks alone. Follow the [race recording upgrade](#race-recording-upgrade) for the current route import and past effort behavior.
+
+#### Race comparison upgrade
+
+For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.76, Training 2.53, Activity Records 2.21, Race analysis 1.47 and Agent Bridge 2.57 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.
+
+Read the [query and proposal example](ai-agents.md#compare-race-editions). Use these commands in a checkout or substitute the standalone CLI on the approved origin.
+
+```sh
+pnpm agent race-comparison-options --file options.json
+pnpm agent race-comparison --file comparison.json --out /secure/comparison.json
+```
 
 #### Race recording upgrade
 

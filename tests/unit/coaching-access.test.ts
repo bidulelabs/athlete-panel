@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   assistantAccess,
+  describeRaceHistory,
   intersectPastRaceRange,
   recommendedPermissions,
   effectiveProfile,
@@ -764,4 +765,31 @@ it('separates performed history and log corrections on full selection, opt-out a
   delete prior.planning!.allowStrengthLogs;
   delete prior.history!.includePerformedExercises;
   expect(agentAccessSchema.parse(prior)).toEqual(prior);
+});
+
+it('reports comparison scope without widening opt-outs or old result-only approvals', () => {
+  const preset = assistantAccess(options('Full coaching')).history!.raceHistory!;
+  expect(describeRaceHistory(preset, ['activities'], {})).toContain(
+    'Compare selected races using only shared fields',
+  );
+  expect(describeRaceHistory(preset, ['activities'], {})).toContain(
+    'Split heart rate and cadence averages included',
+  );
+  const saved = {
+    ...preset,
+    raceLessons: undefined,
+    raceSensors: undefined,
+    raceAnalysis: undefined,
+    raceResults: { read: true as const },
+  };
+  const narrower = agentAccessSchema.parse(
+    assistantAccess({ ...options('Full coaching'), raceHistory: saved }),
+  );
+  expect(narrower.history?.raceHistory?.raceSensors).toBeUndefined();
+  expect(describeRaceHistory(narrower.history!.raceHistory!, [], {})).toContain(
+    'Recording analysis excluded',
+  );
+  expect(assistantAccess(options('Full coaching')).history?.raceHistory?.raceSensors?.splits).toBe(
+    true,
+  );
 });

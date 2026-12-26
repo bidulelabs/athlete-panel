@@ -75,3 +75,32 @@ export function recordedFit(
   timer(210, 'stop');
   return { name: 'personal-watch.fit', bytes: encoder.close() };
 }
+
+// Two 1 km ascents with complete timing. The later edition has a faster
+// second half and a slower second ascent, both within and across editions.
+export function editionFit(date: string, later: boolean) {
+  const { encoder, time, timer } = startFit(date);
+  const times = later
+    ? [230, 600, 230, 220, 200, 200, 660, 180, 180, 160]
+    : [230, 610, 230, 220, 200, 220, 620, 230, 225, 230];
+  const heights = [950, 910, 1060, 995, 950, 905, 895, 1045, 920, 810, 690];
+  let cumulative = 0;
+  for (let i = 0; i <= 200; i++) {
+    const k = Math.min(9, Math.floor(i / 20)),
+      fraction = (i - k * 20) / 20;
+    const seconds = cumulative + Math.round(times[k]! * fraction);
+    const record: RecordMesg = {
+      timestamp: time(seconds),
+      distance: i * 50,
+      altitude: heights[k]! + (heights[k + 1]! - heights[k]!) * fraction,
+      positionLat: Math.round(((45 + (i * 50) / 111195) * 2 ** 31) / 180),
+      positionLong: Math.round((6 * 2 ** 31) / 180),
+      heartRate: 145 + (i % 8),
+      cadence: 80,
+    };
+    encoder.onMesg(Profile.MesgNum.RECORD, record);
+    if (i % 20 === 19 && i < 199) cumulative += times[k]!;
+    if (i === 200) timer(seconds, 'stop');
+  }
+  return encoder.close();
+}

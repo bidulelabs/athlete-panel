@@ -18,6 +18,7 @@ import {
   createGrant,
   contextForToken,
   revokeGrant,
+  preflightProposal,
   submitProposal,
   applyProposal,
   proposalDetails,
@@ -186,6 +187,49 @@ it('requires performed and training, with no planning fallback, and stops on rev
 function historyRange() {
   return { from: history.from, to: history.to };
 }
+it('keeps strength citations and reports separate from race evidence before replay', async () => {
+  const { token } = await connect();
+  const { strengthEvidence } = await strengthHistoryForToken(token, query);
+  const { contextDigest } = await contextForToken(token);
+  const comparisonEvidence = {
+    version: 1,
+    query: { raceIds: [id, targetId], baselineId: id, metric: 'official' },
+    targetRaceId: id,
+    digest: '0'.repeat(64),
+  };
+  for (const payload of [
+    { commands: [progress], strengthEvidence },
+    { commands: [logged(1)], athleteReported: true },
+  ]) {
+    const mixed = {
+      ...payload,
+      comparisonEvidence,
+      summary: 'Mixed citations',
+      contextDigest,
+      idempotencyKey: randomUUID(),
+    };
+    for (const send of [preflightProposal, submitProposal])
+      await expect(send(token, mixed)).rejects.toMatchObject({ code: 'invalid_strength_target' });
+  }
+});
+it('preserves nullable set facts when verifying and replacing a strength proposal', async () => {
+  const { token } = await connect();
+  const strengthEvidence = (await strengthHistoryForToken(token, query)).strengthEvidence!;
+  const previous = await propose(token, strengthEvidence);
+  const replacement = await submitProposal(token, {
+    contextDigest: (await contextForToken(token)).contextDigest,
+    commands: [progress],
+    strengthEvidence,
+    replaces: [previous.id],
+    summary: 'Repeat the two recorded sets before adding a rep',
+    idempotencyKey: randomUUID(),
+  });
+  const { id, digest } = replacement;
+  expect((await proposalDetails({ id })).strengthEvidence).toEqual(strengthEvidence);
+  expect((await reviewProposal({ id, digest })).applicability).toBe('ready');
+  await applyProposal({ id, digest, idempotencyKey: randomUUID() });
+  expect((await proposalDetails({ id: previous.id })).status).toBe('superseded');
+});
 it('invalidates an otherwise unchanged future prescription when past evidence changes', async () => {
   const { token } = await connect();
   const evidence = (await strengthHistoryForToken(token, query)).strengthEvidence!;

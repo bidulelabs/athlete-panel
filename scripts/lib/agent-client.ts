@@ -313,7 +313,7 @@ async function connect(
         );
       if (historicalScope(status.grant)?.raceHistory)
         console.log(
-          'Use race-history with a raceHistoryQuery JSON file for filtered results, totals.recorded, coverage and missingPaths for the owner.',
+          'Use race-history with a raceHistoryQuery JSON file for filtered results, totals.recorded, coverage and missingPaths for the owner. Compare only shared fields with race-comparison --file <query.json>. Set raceIds, baselineId and metric.',
         );
       if (requestedLog) {
         const scope = planningScope(status.grant);
@@ -398,6 +398,8 @@ function printHelp() {
       `${command} context --out <file>`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
+      `${command} race-comparison-options --file <query.json> [--out <file>] (raceId, optional search and page)`,
+      `${command} race-comparison --file <query.json> [--out <file>] (raceIds, baselineId, metric, optional detail and includeSensors)`,
       `${command} race-splits --file <splits.json> [--out <file>] (raceSplitsQuery, preset km, 5km, mile, halves or terrain, use splitAccess.stamp from race-recording)`,
       `${command} race-intervals --file <intervals.json> [--out <file>] (raceIntervalsQuery, up to 4 sections in seconds or meters, use intervalAccess.stamp from race-recording)`,
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
@@ -537,6 +539,8 @@ export async function runAgentCli(args: string[]) {
       'race-recording',
       'race-intervals',
       'race-splits',
+      'race-comparison',
+      'race-comparison-options',
       'race-matches',
       'propose',
       'history',
@@ -627,8 +631,8 @@ export async function runAgentCli(args: string[]) {
     );
     return;
   }
-  if (action === 'strength-history' && !values.file)
-    throw new Error(`Use ${command} strength-history --file <query.json>.`);
+  if ((action === 'strength-history' || action.startsWith('race-comparison')) && !values.file)
+    throw new Error(`Use ${command} ${action} --file <query.json>.`);
   if (action === 'race-splits' && !values.file)
     throw new Error(`Use ${command} race-splits --file <splits.json>.`);
   if (action.startsWith('race-import') && !values.file)
@@ -648,6 +652,7 @@ export async function runAgentCli(args: string[]) {
           action === 'strength-history' ||
           action === 'race-history' ||
           action === 'race-intervals' ||
+          action.startsWith('race-comparison') ||
           action === 'race-splits' ||
           action === 'file-library'
         ? values.file

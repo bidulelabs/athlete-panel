@@ -166,6 +166,7 @@ type ProposalFeed = Pick<
   'proposals' | 'pendingProposalsPage' | 'agentArchives' | 'proposalInbox'
 >;
 interface WorkspaceContextValue extends PluginPageProps {
+  requestWithTimeout: (timeoutMs: number) => PluginRequest;
   proposalFeed?: ProposalFeed;
   proposalRefreshFailed?: boolean;
   checkProposals?: () => Promise<void>;
@@ -510,8 +511,8 @@ export function WorkspaceApp({
       clearTimeout(expiry);
     };
   }, [watchesProposals, checkProposals, deadline]);
-  const request = useCallback(
-    createPluginRequester(async (pluginId: string, operation: string, body: unknown) => {
+  const transport = useCallback(
+    async (pluginId: string, operation: string, body: unknown, timeoutMs = 15000) => {
       const readOnly = operationContract(pluginId, operation)?.readOnly;
       const serverDidNotAnswerMessage =
         'The server did not answer, so the change may have been saved. Use Reload saved data to check before trying again.';
@@ -526,7 +527,7 @@ export function WorkspaceApp({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.timeout(timeoutMs),
         },
       ).catch(() => {
         throw noAnswerError();
@@ -535,6 +536,18 @@ export function WorkspaceApp({
       if (!response.ok) {
         if (result === null) throw noAnswerError();
         const code = responseErrorCode(result);
+        // A gateway can replace a committed write's reply with JSON, even
+        // with its own error code. Keep explicit provider rejections intact.
+        if (
+          !readOnly &&
+          [502, 503, 504].includes(response.status) &&
+          !(response.headers.get('X-Athlete-Panel-Error') === '1' && typeof code === 'string')
+        ) {
+          const detail = responseError(result, '');
+          throw reloadError(
+            detail ? `${detail} ${serverDidNotAnswerMessage}` : serverDidNotAnswerMessage,
+          );
+        }
         if (response.status === 401 && code === 'unauthorized') await endSession();
         if (
           code === 'STALE_REVISION' ||
@@ -563,8 +576,16 @@ export function WorkspaceApp({
       setAwaitingSavedData(true);
       await latestRefresh.current();
       return result;
-    }),
+    },
     [reloadSavedData, endSession],
+  );
+  const request = useMemo(() => createPluginRequester(transport), [transport]);
+  const requestWithTimeout = useCallback(
+    (timeoutMs: number) =>
+      createPluginRequester((plugin, operation, body) =>
+        transport(plugin, operation, body, timeoutMs),
+      ),
+    [transport],
   );
   const navigate = useWorkspaceNavigation();
   const hasSettings = visiblePages.some((page) => page.path === '/settings');
@@ -595,6 +616,7 @@ export function WorkspaceApp({
           publicDemo,
           refresh,
           request,
+          requestWithTimeout,
           backgroundSave: {
             ...backgroundSave,
             busy: backgroundSave.busy || awaitingSavedData,

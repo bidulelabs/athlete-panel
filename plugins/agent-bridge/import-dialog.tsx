@@ -18,6 +18,7 @@ import {
   type Choice,
 } from './import-row';
 import { RejectSelection } from './rejection';
+import { ProposalFooter, useProposalApply } from './proposal-apply';
 import type { ProposalReceipt } from './proposal-dialog';
 
 const groups = {
@@ -85,11 +86,13 @@ function selections(rows: ImportView[], choices: Choices) {
 
 export function ImportDialog({
   proposal,
+  onDecision,
   onClose,
   onApplied,
   onReject,
 }: {
   proposal: ProposalDetails;
+  onDecision: (saved: ProposalDetails) => void;
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
   onReject?: () => void;
@@ -97,6 +100,7 @@ export function ImportDialog({
   const { request, envelope } = useWorkspace();
   const raceAnalysisEnabled = envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled);
   const action = useAction();
+  const apply = useProposalApply();
   const pending = proposal.status === 'pending';
   const { id, digest } = proposal;
   const [current, setCurrent] = useState<ImportProjection | undefined>(
@@ -199,11 +203,12 @@ export function ImportDialog({
           setPreview(validated);
           move(0, sorted(validated.rows).find((r) => r.chosen)?.request.ref);
         } else {
-          const saved = await request('agent-bridge', 'import-apply', {
+          const saved = await apply.submitImport({
             ...input,
             version: preview.version,
             idempotencyKey: versionKey.current,
           });
+          if (!saved) return;
           onApplied({
             id: saved.id,
             summary: number(saved.receipt.counts.selected, 'race'),
@@ -310,7 +315,7 @@ export function ImportDialog({
           <strong>{number(counts.downloads, 'download')}</strong>
           <strong>{number(counts.results, 'result')}</strong>
         </div>
-        {!!counts.downloads && (
+        {pending && !!counts.downloads && (
           <p>
             After approval, Garmin will send the selected originals. GPS and available measurements
             stay on your server.
@@ -408,7 +413,17 @@ export function ImportDialog({
           </p>
         )}
       </div>
-      <div className="proposal-review-footer import-footer">
+      <ProposalFooter
+        proposal={proposal}
+        onDecision={onDecision}
+        uncertain={apply.uncertain}
+        onReview={() => {
+          apply.reviewAgain();
+          refresh();
+        }}
+        applying={!!preview && action.busy}
+        downloads={counts.downloads > 0}
+      >
         {pending && !preview && !!choice.missing.length && (
           <Button
             disabled={busy}
@@ -452,7 +467,9 @@ export function ImportDialog({
                 onClick={submit}
               >
                 {busy
-                  ? 'Checking races…'
+                  ? preview
+                    ? 'Applying…'
+                    : 'Checking races…'
                   : preview
                     ? 'Approve selected changes'
                     : 'Preview selected changes'}
@@ -462,7 +479,7 @@ export function ImportDialog({
             <Button onClick={onClose}>Close</Button>
           )}
         </div>
-      </div>
+      </ProposalFooter>
     </>
   );
 }

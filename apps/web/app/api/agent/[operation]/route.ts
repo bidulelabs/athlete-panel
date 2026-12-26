@@ -16,6 +16,8 @@ import {
   raceRecordingForToken,
   raceIntervalsForToken,
   raceSplitsForToken,
+  raceComparisonForToken,
+  comparisonOptionsForToken,
   contextForToken,
   grantForToken,
   preflightProposal,
@@ -94,6 +96,8 @@ async function dispatch(request: Request, operation: string) {
           'race-recording',
           'race-intervals',
           'race-splits',
+          'race-comparison',
+          'race-comparison-options',
           'race-proposals',
           'race-import-check',
           'race-import',
@@ -123,6 +127,10 @@ async function dispatch(request: Request, operation: string) {
         },
       });
     }
+    if (operation === 'race-comparison' && request.method === 'POST')
+      return json(await raceComparisonForToken(token, await readJson(request)));
+    if (operation === 'race-comparison-options' && request.method === 'POST')
+      return json(await comparisonOptionsForToken(token, await readJson(request)));
     if (operation === 'race-splits' && request.method === 'POST')
       return json(await raceSplitsForToken(token, await readJson(request)));
     if (operation === 'race-intervals' && request.method === 'POST')

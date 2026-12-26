@@ -6,7 +6,7 @@ import {
   type BenchmarkDefinition,
   type BenchmarkProtocol,
 } from '@athlete-panel/contracts';
-import { comparisonChange } from './comparison-change';
+import { comparisonChange, comparisonImproved } from './comparison-change';
 
 function durationLabel(seconds: number) {
   return seconds % 60 === 0
@@ -61,23 +61,25 @@ export function benchmarkResults(b: BenchmarkDefinition, observations: Benchmark
       return a;
     });
   const [latest, previous] = attempts.filter((a) => a.eligible);
+  const change =
+    latest && previous
+      ? comparisonChange(
+          p.metric,
+          latest.source,
+          p.unit,
+          p.timing,
+          previous.value,
+          latest.value,
+          null,
+          p.direction === 'lower',
+        )
+      : null;
   return benchmarkResultsSchema.parse({
     attempts,
     latestId: latest?.ref.attemptId ?? null,
     previousId: previous?.ref.attemptId ?? null,
-    change:
-      latest && previous
-        ? comparisonChange(
-            p.metric,
-            latest.source,
-            p.unit,
-            p.timing,
-            previous.value,
-            latest.value,
-            null,
-            p.direction === 'lower',
-          )
-        : null,
+    change,
+    improved: comparisonImproved(change),
   });
 }
 

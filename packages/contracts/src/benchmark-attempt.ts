@@ -56,6 +56,7 @@ export const benchmarkResultsSchema = z
     latestId: z.uuid().nullable(),
     previousId: z.uuid().nullable(),
     change: comparisonRowSchema.nullable(),
+    improved: z.boolean().nullable(),
   })
   .strict();
 export type BenchmarkResults = z.infer<typeof benchmarkResultsSchema>;

@@ -1,6 +1,9 @@
 import { z } from 'zod';
+import { equipmentLoadMatches } from './equipment';
 import { strengthTargetSchema } from './strength-target';
 import { validSportSelection } from './sports';
+
+export const benchmarkLimits = { versions: 100, links: 1000, tests: 12 } as const;
 
 const sport = z
   .string()
@@ -47,9 +50,15 @@ export const benchmarkProtocolSchema = z
       p.metric !== 'firstSet' ||
       (p.unit === (p.target.measure === 'hold' ? 's' : 'reps') &&
         (p.target.loadKind === 'bodyweight'
-          ? p.loadKg === 0
-          : p.target.loadKind === 'external' && p.loadKg > 0)),
+          ? p.loadKg === 0 && !p.target.equipment.some((row) => row.unitWeightKg != null)
+          : p.target.loadKind === 'external' &&
+            p.loadKg > 0 &&
+            !p.target.equipment.some((row) => row.equipmentId === 'bodyweight'))),
     'Use the performed measure and a known external or bodyweight load.',
+  )
+  .refine(
+    (p) => p.metric !== 'firstSet' || equipmentLoadMatches(p.target.equipment, p.loadKg),
+    'The benchmark load must match the equipment weights.',
   );
 export type BenchmarkProtocol = z.infer<typeof benchmarkProtocolSchema>;
 export const benchmarkDefinitionSchema = z
@@ -58,7 +67,7 @@ export const benchmarkDefinitionSchema = z
     revision: version,
     name: z.string().trim().min(1).max(100),
     sport,
-    protocols: z.array(benchmarkProtocolSchema).min(1).max(100),
+    protocols: z.array(benchmarkProtocolSchema).min(1).max(benchmarkLimits.versions),
   })
   .strict();
 export type BenchmarkDefinition = z.infer<typeof benchmarkDefinitionSchema>;
@@ -75,10 +84,15 @@ const selection = z
   .strict()
   .refine(
     (s) =>
-      !!(s.workoutId || s.activityId) && (!s.exerciseId || s.workoutId) && (!s.lap || s.activityId),
+      !!(s.workoutId || s.activityId) &&
+      (!s.exerciseId || s.workoutId) &&
+      (!s.lap || s.activityId) &&
+      (!s.confirmedClimb || (s.activityId && !s.exerciseId)),
   );
 const link = z.object({ attemptId: uuid, protocolVersion: version, source: selection }).strict();
-export const benchmarkSchema = benchmarkDefinitionSchema.extend({ links: z.array(link).max(1000) });
+export const benchmarkSchema = benchmarkDefinitionSchema.extend({
+  links: z.array(link).max(benchmarkLimits.links),
+});
 export type Benchmark = z.infer<typeof benchmarkSchema>;
 export type BenchmarkLink = z.infer<typeof link>;
 export const benchmarkQuerySchema = z
@@ -120,7 +134,7 @@ export const benchmarkCommandSchema = z.discriminatedUnion('action', [
       tests: z
         .array(z.object({ date: z.iso.date(), workoutId: uuid, attemptId: uuid }).strict())
         .min(1)
-        .max(12),
+        .max(benchmarkLimits.tests),
     })
     .strict(),
 ]);

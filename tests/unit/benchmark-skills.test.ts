@@ -15,6 +15,8 @@ it('keeps the monthly climb workflow grounded in cited attempts, confirmed match
       'pnpm agent benchmarks',
       'protocolVersion',
       'ownerPath',
+      'improved',
+      'timer time for elapsed time',
       'sourceRevision',
       'contextDigest',
       'confirmedClimb',

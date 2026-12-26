@@ -89,7 +89,7 @@ function History({ benchmark: b, workoutId, activityId }: Props) {
   );
   const history = results?.attempts.filter((a) => a !== latest);
   const change = results?.change;
-  const improved = change?.delta && (change.lowerIsBetter ? change.delta < 0 : change.delta > 0);
+  const improved = results?.improved;
   return (
     <section className="benchmark-history" aria-label={'Benchmark · ' + b.name}>
       <div className="benchmark-heading">

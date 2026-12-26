@@ -24,3 +24,9 @@ export function comparisonChange(
     exclusion: reason ?? (delta === null ? 'Missing measurement' : null),
   };
 }
+
+/** Missing comparisons have no direction. Equal values are never improvements. */
+export function comparisonImproved(change: ComparisonRow | null) {
+  if (change?.delta == null) return null;
+  return change.lowerIsBetter ? change.delta < 0 : change.delta > 0;
+}

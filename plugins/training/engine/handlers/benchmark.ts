@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
+  benchmarkLimits,
   strengthExerciseId,
   type BenchmarkCommand,
   type BenchmarkLink,
@@ -38,6 +39,8 @@ export function handleBenchmark(context: CommandContext, c: BenchmarkCommand) {
     checkProtocol(c.protocol, b.sport);
     if (c.protocol.metric !== p.metric)
       fail('INVALID_PROTOCOL', 'Use another benchmark for a different measure.');
+    if (b.protocols.length >= benchmarkLimits.versions)
+      fail('BENCHMARK_LIMIT', 'This benchmark has reached its protocol version limit.');
     b.protocols.push(c.protocol);
     return;
   }
@@ -47,6 +50,11 @@ export function handleBenchmark(context: CommandContext, c: BenchmarkCommand) {
     b.links.splice(index, 1);
     return;
   }
+  if (c.action === 'benchmark.schedule' && c.tests.length > benchmarkLimits.tests)
+    fail('BENCHMARK_LIMIT', 'Choose fewer repeat dates.');
+  const newLinks = c.action === 'benchmark.schedule' ? c.tests.length : 1;
+  if (b.links.length + newLinks > benchmarkLimits.links)
+    fail('BENCHMARK_LIMIT', 'This benchmark would exceed its attempt limit.');
   function attach(attemptId: string, source: BenchmarkLink['source']) {
     const w = state.workouts.find((x) => x.id === source.workoutId);
     const a = state.activities.find((x) => x.id === source.activityId);
@@ -61,6 +69,7 @@ export function handleBenchmark(context: CommandContext, c: BenchmarkCommand) {
       if (
         !exercise ||
         !matchesStrengthTarget(exercise, p.target) ||
+        source.confirmedClimb ||
         source.lap ||
         source.activityId
       )

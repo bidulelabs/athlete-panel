@@ -262,6 +262,7 @@ it('confirms the climb, keeps the same distance and measures elapsed time instea
     length: 10000,
     sensors: [],
   });
+  expect(page.results?.improved).toBe(true);
   expect(page.results?.attempts[0]?.exclusion).toContain('distance');
   expect(page.results?.attempts[1]?.exclusion).toContain('Confirm');
   expect(page.results?.change).toMatchObject({
@@ -357,6 +358,7 @@ it.each(['hold', 'reps'] as const)(
       return page.results!;
     };
     const old = await read();
+    expect(old.improved).toBe(true);
     expect(old.change?.delta).toBe(1);
     expect(old.attempts[0]?.exclusion).toContain('Partial');
     const saved = await owner([log(ids[1]!, 1, '2025-05-02', 13)]);
@@ -646,6 +648,7 @@ it('compares a paused 600 timer / 660 elapsed COROS climb with 630 elapsed and e
     ]);
   }
   const { results } = await ownerBenchmarks(query);
+  expect(results!.improved).toBe(false);
   expect(results!.change).toMatchObject({
     baseline: 630,
     value: 660,
@@ -715,4 +718,86 @@ it('does not turn a dropout or a lap boundary inside a thinned bucket into a mea
   expect((await read()).source?.efforts).toMatchObject([
     { lap: null, durationSeconds: null, averagePowerWatts: null },
   ]);
+});
+
+it('validates first-set loads and source kinds before scheduling a reviewed weighted retest and undoing it', async () => {
+  const bid = randomUUID();
+  const equipment = [{ equipmentId: 'dumbbells', quantity: 2, unitWeightKg: 6 }];
+  const target = {
+    name: 'Lunge',
+    measure: 'reps' as const,
+    loadKind: 'external' as const,
+    perSide: false,
+    equipment,
+  };
+  const protocol = {
+    metric: 'firstSet' as const,
+    timing: 'performed' as const,
+    unit: 'reps' as const,
+    direction: 'higher' as const,
+    target,
+    loadKg: 12,
+  };
+  const define = {
+    action: 'benchmark.define' as const,
+    id: bid,
+    sport: 'fitness_equipment',
+    name: 'Weighted lunge',
+    protocol,
+  };
+  const { token } = await connect();
+  const invalid = { ...protocol, loadKg: 6 };
+  const bad = { ...define, protocol: invalid };
+  await expect(owner([bad])).rejects.toThrow(/equipment weights/);
+  await expect(
+    submitProposal(token, proposal((await benchmarksForToken(token, {})).contextDigest, bad)),
+  ).rejects.toThrow();
+  await owner([define]);
+  const existing = { id: bid, expectedRevision: 1 };
+  const query = { benchmarkId: bid };
+  const page = await benchmarksForToken(token, query);
+  const revise = { action: 'benchmark.revise' as const, ...existing, protocol: invalid };
+  await expect(owner([revise])).rejects.toThrow(/equipment weights/);
+  await expect(submitProposal(token, proposal(page.contextDigest, revise))).rejects.toThrow();
+  const wid = randomUUID();
+  await owner([
+    {
+      action: 'workout.create',
+      values: {
+        id: wid,
+        sport: define.sport,
+        title: define.name,
+        schedule: { kind: 'independent', date: '2025-03-16' },
+        exercises: [{ ...target, weightKg: 12, sets: 1 }],
+      },
+    },
+  ]);
+  const attach = {
+    action: 'benchmark.attach' as const,
+    ...existing,
+    attemptId: randomUUID(),
+    source: { workoutId: wid, exerciseId: 'slot-1', confirmedClimb: true as const },
+  };
+  await expect(owner([attach])).rejects.toThrow();
+  await expect(submitProposal(token, proposal(page.contextDigest, attach))).rejects.toThrow();
+  const workoutId = randomUUID();
+  const schedule = {
+    action: 'benchmark.schedule',
+    ...existing,
+    tests: [{ date: '2098-01-21', workoutId, attemptId: randomUUID() }],
+  };
+  const pending = ref(await submitProposal(token, proposal(page.contextDigest, schedule)));
+  const review = await reviewProposal(pending);
+  expect(review.applicability).toBe('ready');
+  const audit = await applyProposal({
+    ...pending,
+    reviewedContextDigest: review.currentContextDigest,
+    idempotencyKey: randomUUID(),
+  });
+  expect(audit.changes.find((x) => x.entity === 'workout')?.after).toMatchObject({
+    id: workoutId,
+    exercises: [{ ...target, weightKg: 12, sets: 1 }],
+  });
+  await undoChange({ id: audit.id, idempotencyKey: randomUUID() });
+  expect((await ownerBenchmarks(query)).results?.attempts).toEqual([]);
 });

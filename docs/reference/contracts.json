@@ -8468,13 +8468,20 @@
                       "type": "null"
                     }
                   ]
+                },
+                "improved": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 }
               },
               "required": [
                 "attempts",
                 "latestId",
                 "previousId",
-                "change"
+                "change",
+                "improved"
               ],
               "additionalProperties": false
             },
@@ -67121,13 +67128,20 @@
                       "type": "null"
                     }
                   ]
+                },
+                "improved": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 }
               },
               "required": [
                 "attempts",
                 "latestId",
                 "previousId",
-                "change"
+                "change",
+                "improved"
               ],
               "additionalProperties": false
             },
@@ -106141,13 +106155,20 @@
                 "type": "null"
               }
             ]
+          },
+          "improved": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "required": [
           "attempts",
           "latestId",
           "previousId",
-          "change"
+          "change",
+          "improved"
         ],
         "additionalProperties": false
       },

@@ -37,7 +37,7 @@ export { raceTypes, raceTypeLabels, raceTypeSchema, type RaceType } from './race
 import {
   equipmentPreferencesSchema,
   exerciseEquipmentListSchema,
-  totalEquipmentWeight,
+  equipmentLoadMatches,
 } from './equipment';
 import { validSportSelection, isRest } from './sports';
 
@@ -653,10 +653,10 @@ export const strengthExerciseSchema = z
     instructions: privateNotes(notes).optional(),
   })
   .strict()
-  .refine((e) => {
-    const total = totalEquipmentWeight(e.equipment);
-    return total == null || e.weightKg == null || Math.abs(total - e.weightKg) < 0.00001;
-  }, 'The total external load must match the equipment weights.');
+  .refine(
+    (e) => equipmentLoadMatches(e.equipment, e.weightKg),
+    'The total external load must match the equipment weights.',
+  );
 export type StrengthExercise = z.infer<typeof strengthExerciseSchema>;
 const workoutFieldsWithoutDefaults = {
   trainingLocationId: z

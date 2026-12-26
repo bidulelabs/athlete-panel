@@ -379,7 +379,7 @@ Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities 
 
 #### Effort conditions upgrade
 
-Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.83.0, Training 2.59.0, Activity Records 2.24.0, Race Analysis 1.50.0 and Agent Bridge 2.64.0 together. Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and refresh the standalone CLI and training skills. No new SQL or backfill is required. Existing grants retain their permissions. Reconnect for new access. Earlier imports may lack temperature. No weather provider or location configuration is needed. After saving observations or importing new sample data, restore a matched backup for rollback.
+Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.83.0, Training 2.59.0, Activity Records 2.24.0, Race Analysis 1.50.0 and Agent Bridge 2.64.0 together. Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and refresh the standalone CLI and training skills. No new SQL or backfill is required. Existing grants retain their permissions. Reconnect for new access. Refresh pending weekly adjustments made before the upgrade and request a replacement if still needed. Their evidence now follows the selected records and revisions. Earlier imports may lack temperature. No weather provider or location configuration is needed. After saving observations or importing new sample data, restore a matched backup for rollback.
 
 For [effort conditions](features/effort-conditions.md), put the shared parent kind and UUID in a private query file. Use the existing activity comparison command below for groups.
 

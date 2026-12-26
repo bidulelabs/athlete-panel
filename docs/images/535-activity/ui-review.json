@@ -22,9 +22,10 @@
     "path": "/activities?q=North%20ridge%20ride",
     "click": [
       "button[aria-label=\"View North ridge ride\"]",
-      "button:text-is(\"Compare\")"
+      "button:text-is(\"Compare\")",
+      "button:text-is(\"Change activity\")"
     ],
-    "ready": ".ac-headline"
+    "ready": ".ac-setup button:text-is(\"Compare sections\")"
   },
   "empty": {
     "path": "/activities?q=Oceanview",

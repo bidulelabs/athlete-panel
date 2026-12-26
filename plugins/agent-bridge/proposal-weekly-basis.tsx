@@ -1,0 +1,64 @@
+import type { WeeklyBasis } from '@athlete-panel/contracts';
+import { dateLabel, duration } from '@athlete-panel/ui';
+
+function time(volume: WeeklyBasis['actual']) {
+  const { value, missingCount } = volume.durationSeconds;
+  if (!volume.sessions) return 'no sessions';
+  if (value === null) return 'time unknown';
+  return (missingCount ? 'at least ' : '') + duration(value);
+}
+
+export function ProposalWeeklyBasis({ week }: { week: WeeklyBasis }) {
+  return (
+    <section className="proposal-context proposal-weekly" aria-label="Weekly evidence">
+      <h3>
+        Week reviewed · {dateLabel(week.from)} –{' '}
+        {dateLabel(week.to, { day: 'numeric', month: 'short', year: 'numeric' })}
+      </h3>
+      <p>
+        {week.actual.sessions ? (
+          <>
+            Recorded <strong>{time(week.actual)}</strong>
+          </>
+        ) : (
+          'No sessions recorded'
+        )}
+        {week.planned && (
+          <>
+            {' '}
+            · Planned <strong>{time(week.planned)}</strong>
+          </>
+        )}
+      </p>
+      {week.training && (
+        <p>
+          {week.actual.sessions} recorded
+          {!!week.partialSessions && <> · {week.partialSessions} partial</>}
+          {!!week.skipped && <> · {week.skipped} skipped</>}
+        </p>
+      )}
+      {(week.inProgress || week.partial) && (
+        <p>
+          {week.inProgress ? 'Week in progress. ' : ''}
+          {week.partial ? 'Only the dates shown were shared.' : ''}
+        </p>
+      )}
+      {!week.activities && <p>Only manual completions were shared.</p>}
+      {!week.training && <p>Only recordings were shared.</p>}
+      {!!week.daysWithoutRecords.length && <p>Days without records may include training.</p>}
+      {!!week.possibleDuplicateWorkoutIds.length && (
+        <p>Possible duplicate recordings are included.</p>
+      )}
+      <div className="proposal-weekly-links">
+        <a href={week.calendarPath} target="_blank" rel="noreferrer">
+          Calendar
+        </a>
+        {week.chartsPath && (
+          <a href={week.chartsPath} target="_blank" rel="noreferrer">
+            Charts
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}

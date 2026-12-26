@@ -27,6 +27,7 @@ export * from './import-recovery';
 export * from './proposal-review';
 export * from './sports';
 export * from './history';
+export * from './weekly-review';
 export * from './charts';
 export * from './race-analysis';
 export * from './workout-validator';

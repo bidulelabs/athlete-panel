@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
+  weeklyReviewQuerySchema,
   workoutFileLimit,
   workoutFileTypes,
   libraryRevisionSchema,
@@ -409,6 +410,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
+      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
@@ -543,6 +545,7 @@ export async function runAgentCli(args: string[]) {
       'connect',
       release ? 'disconnect' : 'configure',
       'context',
+      'weekly-review',
       'coaching-history',
       'file-library',
       'file-download',
@@ -644,6 +647,13 @@ export async function runAgentCli(args: string[]) {
     await writeFile(file, data, { flag: 'wx', mode: 0o600 });
     return;
   }
+  if (
+    action === 'weekly-review' &&
+    (!values.file || Object.keys(values).some((key) => !['url', 'out', 'file'].includes(key)))
+  )
+    throw new Error(
+      'Use weekly-review --file <week.json> with only week and optional planningWeek.',
+    );
   if (action === 'history') {
     await runHistoryCli(
       positionals[1],
@@ -695,7 +705,11 @@ export async function runAgentCli(args: string[]) {
           : {}
         : action === 'propose'
           ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
-          : undefined;
+          : action === 'weekly-review'
+            ? weeklyReviewQuerySchema.parse(
+                JSON.parse(await readFile(resolve(values.file!), 'utf8')),
+              )
+            : undefined;
   const path = values.batch
     ? `race-matches?batch=${values.batch}`
     : values.check

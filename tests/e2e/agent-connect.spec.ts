@@ -463,6 +463,15 @@ test('standalone agent submits, keeps its profile after a decline and disconnect
       await checkSetupDialog(page, baseURL!, `private-connect-${info.project.name}-${theme}`);
     }
 
+    await agent.success('history', 'discover', '--out', 'discovery.json');
+    await writeFile(
+      join(agent.home, 'week.json'),
+      JSON.stringify({ week: 'last', planningWeek: 'next' }),
+    );
+    const week = JSON.parse(await agent.success('weekly-review', '--file', 'week.json'));
+    expect(week.basis).toMatchObject({ training: true, activities: true, inProgress: false });
+    expect(week.planning.sessions).toBeInstanceOf(Array);
+    expect(week.weeklyEvidence.digest).toHaveLength(64);
     await agent.success('history', 'summary', '--period', 'week', '--out', 'history.json');
     expect(pairing.output()).toContain('benchmarks --file');
     await writeFile(join(agent.home, 'definitions.json'), '{}');

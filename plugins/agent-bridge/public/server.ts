@@ -4,3 +4,4 @@ export { strengthHistoryForToken } from '../strength-history';
 export { coachingHistoryForToken } from '../coaching-memory';
 export { benchmarksForToken } from '../benchmarks';
 export { benchmarkAttemptResolver } from '../benchmark-attempts';
+export { weeklyReviewForToken } from '../weekly-review';

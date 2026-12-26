@@ -428,6 +428,12 @@ Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 
 
 Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
 
+#### Weekly review upgrade
+
+Ship Training 2.57.0, Agent Bridge 2.62.0 and Contracts 2.81.0 with the matching skills. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required. Resolve pending weekly adjustments before restoring the previous matched release and composition. Older versions do not understand their evidence.
+
+For a [weekly review](features/agent-training.md#weekly-review-protocol) run `pnpm agent history discover` then `pnpm agent weekly-review --file week.json` with `{"week":"last"}`. Add `"planningWeek":"next"` only for an authorized planning window. Keep [planning context](#historical-review-and-annual-planning-commands) and proposal commands for requested changes.
+
 #### Performance assessment upgrade
 
 Ship Agent Bridge 2.61.0 and Contracts 2.80.0 with the matching training skills and the [activity comparison dependencies](#activity-comparison-upgrade). Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required for existing access. Rollback uses the prior matched release and composition.

@@ -1,3 +1,4 @@
+import { prepareWeeklyEdits, weeklyPreview } from './weekly-proposal';
 import { checkActivitySource } from './activity-comparison';
 import { checkBenchmark } from './benchmarks';
 import { checkStrengthSource, requiresLiveStrengthGrant } from './strength-history';
@@ -430,6 +431,9 @@ async function simulateProposal(
 ) {
   const { benchmarks, trainingCommands, raceEffortCommands, links, results, pastRaces } =
     splitRaceEffortCommands(input.commands);
+  const weekly = input.weeklyEvidence
+    ? await prepareWeeklyEdits(tx, access, grantId, input, input.weeklyEvidence)
+    : undefined;
   if (input.activityEvidence)
     assert(
       'version' in access &&
@@ -794,6 +798,7 @@ async function simulateProposal(
   );
   return {
     result,
+    weekly: weekly ? weeklyPreview(input, weekly, before, result) : undefined,
     prepared,
     snapshot,
     commands: [...commands, ...raceEffortCommandsToStore],
@@ -858,6 +863,7 @@ async function withProposal<T>(
       input.comparisonEvidence ||
       input.splitEvidence;
     if (
+      !!input.weeklyEvidence ||
       !!input.activityEvidence ||
       benchmarks.length ||
       needsRaceAnalysis ||
@@ -884,7 +890,8 @@ export async function preflightProposal(
 ) {
   return withProposal(token, body, uploads, async (tx, grant, _scope, input, simulate) => {
     const revision = await revisionFor(tx, grant.id, input);
-    const { result, commands, raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
+    const simulation = await simulate();
+    const { result, commands, raceScenarioOutcomes, raceEffortOutcomes } = simulation;
     await checkRaceDuplicates(
       tx,
       { id: grant.id, scope: grant.scope },
@@ -896,6 +903,7 @@ export async function preflightProposal(
     const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...('weekly' in simulation && simulation.weekly && { weekly: simulation.weekly }),
       ...('benchmarkPreview' in result && { benchmark: result.benchmarkPreview }),
       ...('feedbackPreview' in result && { raceFeedback: result.feedbackPreview }),
       ...('resultPreview' in result && { raceResult: result.resultPreview }),
@@ -931,6 +939,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           result.changes,
         );
         const requirements = {
+          ...(input.weeklyEvidence && { weeklyEvidence: input.weeklyEvidence }),
           ...(input.activityEvidence && { activityEvidence: input.activityEvidence }),
           ...(input.strengthEvidence ? { strengthEvidence: input.strengthEvidence } : {}),
           ...(input.athleteReported ? { athleteReported: true } : {}),
@@ -962,7 +971,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
-          ...((commands[0]?.action.startsWith('benchmark.') ||
+          ...((input.weeklyEvidence ||
+            commands[0]?.action.startsWith('benchmark.') ||
             commands[0]?.action === 'raceFeedback.patch' ||
             commands[0]?.action === 'raceResult.patch' ||
             (raceAction && sharesRaceStatus(grantScopeSchema.parse(grant.scope)))) && {
@@ -1018,6 +1028,14 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       );
       assert(result, 'proposal_unavailable', 'This proposal cannot be applied.', 409);
       assertCurrentReview(review, input.reviewedContextDigest);
+      if (review.weeklyBasis)
+        assert(
+          input.reviewedContextDigest &&
+            input.reviewedContextDigest === review.currentContextDigest,
+          'confirmation_required',
+          'Review this weekly adjustment before applying it.',
+          400,
+        );
       const comparison =
         (proposal.context as { comparisonEvidence?: unknown }).comparisonEvidence ||
         (proposal.context as { activityEvidence?: unknown }).activityEvidence;
@@ -1123,7 +1141,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
+        !!review.weeklyBasis ||
+          requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
           result.changes.some((c) => c.entity === 'benchmark') ||
           !!comparison ||
           !!splitEvidence ||

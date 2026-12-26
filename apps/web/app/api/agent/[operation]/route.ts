@@ -4,6 +4,7 @@ import {
   importStatusForToken,
 } from '../../../../../../plugins/agent-bridge/race-import';
 import {
+  weeklyReviewForToken,
   coachingHistoryForToken,
   activityComparisonForToken,
   activityOptionsForToken,
@@ -98,6 +99,7 @@ async function dispatch(request: Request, operation: string) {
       (history ||
         [
           'context',
+          'weekly-review',
           'coaching-history',
           'race-overview',
           'race-recording',
@@ -165,6 +167,8 @@ async function dispatch(request: Request, operation: string) {
       return json(await activityOptionsForToken(token, await readJson(request)));
     if (operation === 'benchmarks' && request.method === 'POST')
       return json(await benchmarksForToken(token, await readJson(request)));
+    if (operation === 'weekly-review' && request.method === 'POST')
+      return json(await weeklyReviewForToken(token, await readJson(request, 4096)));
     if (operation === 'strength-history' && request.method === 'POST')
       return json(await strengthHistoryForToken(token, await readJson(request)));
     if (operation === 'race-history' && request.method === 'POST')

@@ -199,15 +199,17 @@ function ProposedEditsByWeek({
   plannedLoad: ReviewedLoad;
 }) {
   const { weekStartsOn } = useWorkspace();
-  return groupChangesByWeek(changes, weekStartsOn, datesLeft).map((week) => (
-    <ProposalWeek
-      key={week.weekStart ?? 'undated'}
-      week={week}
-      namesById={namesById}
-      plannedLoad={plannedLoad}
-      collapsed={collapsed}
-    />
-  ));
+  return groupChangesByWeek(changes, plannedLoad?.weekStartsOn ?? weekStartsOn, datesLeft).map(
+    (week) => (
+      <ProposalWeek
+        key={week.weekStart ?? 'undated'}
+        week={week}
+        namesById={namesById}
+        plannedLoad={plannedLoad}
+        collapsed={collapsed}
+      />
+    ),
+  );
 }
 
 function ProposalWeek({

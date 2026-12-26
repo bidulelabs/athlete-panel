@@ -1,0 +1,30 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/540",
+  "before": {
+    "path": "/agent",
+    "click": [".proposal-row:has-text('Ease up before Saturday') [data-review]"],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load) .proposal-summary"
+  },
+  "after": {
+    "path": "/agent",
+    "click": [".proposal-row:has-text('Ease up before Saturday') [data-review]"],
+    "ready": ".proposal-review-dialog:has([aria-label='Weekly evidence']) .proposal-summary"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Ease up before Saturday') [data-review]",
+      "details.proposal-diff:has-text('Easy run') > summary.proposal-diff-summary"
+    ],
+    "ready": "details.proposal-diff[open] .review-fields"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [".proposal-row:has-text('Shorten Friday before the race') [data-review]"],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load) .proposal-summary"
+  }
+}

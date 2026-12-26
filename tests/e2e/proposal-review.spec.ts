@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { syntheticDay } from '../fixtures/historical';
@@ -996,5 +996,132 @@ test('the planned load includes workouts saved after the page loaded, before or 
           commands: [{ action: 'workout.delete', id, expectedRevision: saved.revision }],
         });
     }
+  }
+});
+
+async function checkWeeklyProposalDialog(page: Page) {
+  const dialog = page.getByRole('dialog');
+  const evidence = dialog.getByRole('region', { name: 'Weekly evidence' });
+  await expect(evidence.getByRole('link', { name: 'Calendar' })).toHaveAttribute(
+    'href',
+    '/calendar?date=2026-03-23',
+  );
+  await expect(evidence.getByRole('link', { name: 'Charts' })).toHaveAttribute('href', '/charts');
+  await expect(dialog.locator('details.proposal-diff')).toHaveCount(2);
+  const run = dialog.locator('details.proposal-diff').filter({ hasText: 'Easy run' });
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+      document.documentElement.classList.toggle('dark', value === 'dark');
+    }, theme);
+    await run.locator('summary.proposal-diff-summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(run).toHaveAttribute('open', '');
+    await expect(run).toContainText('Steady run');
+    await expect(dialog.getByRole('button', { name: 'Apply all 2 changes' })).toBeDisabled();
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(run).not.toHaveAttribute('open', '');
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+}
+
+test('weekly review links shared evidence and shows two keyboard-readable changes in both themes', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  await page.goto('/login');
+  await page.getByLabel('Password', { exact: true }).fill(password!);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+  const owner = (op: string, data: unknown) =>
+    page.request.post('/api/plugins/' + op, { headers: { Origin: baseURL! }, data });
+  const targets = [
+    {
+      id: randomUUID(),
+      sport: 'running',
+      title: 'Steady run',
+      date: '2031-04-03',
+      durationSeconds: 3000,
+    },
+    {
+      id: randomUUID(),
+      sport: 'cycling',
+      title: 'Ride',
+      date: '2031-04-04',
+      durationSeconds: 2700,
+    },
+  ];
+  const setup = await owner('training/mutate', {
+    idempotencyKey: randomUUID(),
+    commands: targets.map(({ date, ...values }) => ({
+      action: 'workout.create',
+      values: { ...values, schedule: { kind: 'independent', date } },
+    })),
+  });
+  expect(setup.ok(), await setup.text()).toBe(true);
+  const history = {
+    from: '2026-03-23',
+    to: '2026-03-29',
+    categories: ['training', 'activities'],
+    weekStartsOn: 1,
+  };
+  const planning = { from: '2031-03-31', to: '2031-04-06' };
+  const auth = await owner('agent-bridge/grant', {
+    label: 'Weekly reviewer',
+    version: 2,
+    history,
+    planning,
+  });
+  expect(auth.ok(), await auth.text()).toBe(true);
+  const { grant, token } = await auth.json();
+  const headers = { Authorization: 'Bearer ' + token };
+  let pending: string | undefined;
+  try {
+    const result = await request.post('/api/agent/weekly-review', {
+      headers,
+      data: { week: history.from, planningWeek: planning.from },
+    });
+    expect(result.ok(), await result.text()).toBe(true);
+    const { weeklyEvidence } = await result.json();
+    const { contextDigest } = await (await request.get('/api/agent/context', { headers })).json();
+    const data = {
+      contextDigest,
+      weeklyEvidence,
+      idempotencyKey: randomUUID(),
+      summary: 'Ease up before the weekend race. Check effort during the warm-up.',
+      commands: targets.map(({ id }, index) => ({
+        action: 'workout.update',
+        id,
+        expectedRevision: 1,
+        values: { durationSeconds: index ? 1200 : 1800, title: index ? 'Easy spin' : 'Easy run' },
+      })),
+    };
+    const check = await request.post('/api/agent/propose-check', { headers, data });
+    expect(check.ok(), await check.text()).toBe(true);
+    expect((await check.json()).weekly.changes).toHaveLength(2);
+    const proposed = await request.post('/api/agent/propose', { headers, data });
+    expect(proposed.ok(), await proposed.text()).toBe(true);
+    const { id, ownerPath } = await proposed.json();
+    pending = id;
+    await page.goto(ownerPath);
+    await checkWeeklyProposalDialog(page);
+  } finally {
+    if (pending) await owner('agent-bridge/reject', { id: pending });
+    await owner('agent-bridge/revoke', { id: grant.id });
+    expect(
+      (
+        await owner('training/mutate', {
+          idempotencyKey: randomUUID(),
+          commands: targets.map(({ id }) => ({
+            action: 'workout.delete',
+            id,
+            expectedRevision: 1,
+          })),
+        })
+      ).ok(),
+    ).toBe(true);
   }
 });

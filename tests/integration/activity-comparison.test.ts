@@ -6,9 +6,11 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { insertClimb } from '../support/activity-comparisons';
 import { climbQuery } from '../fixtures/activity-comparisons';
 import {
+  activityComparisonRevision,
   compareActivityAttempts,
   readActivityComparison,
 } from '../../plugins/activity-records/public/server';
+import { scopedGrantRead } from '../../plugins/agent-bridge/race-access';
 import * as recordings from '../../plugins/activity-records/power-repository';
 import {
   activityComparisonForToken,
@@ -100,12 +102,19 @@ it('uses owner arithmetic on three granted efforts, redacts tracks and notes and
   const view = await activityComparisonForToken(token, q);
   const owner = await readSnapshot((tx) => readActivityComparison(tx, q, null));
   expect(view.result).toEqual(owner.result);
-  const attempts = await readSnapshot((tx) =>
-    compareActivityAttempts(tx, null, q.sources, async () => ({
-      protocolRevision: 'synthetic-v1',
-      query: q,
-    })),
+  const refs = q.sources.map(({ id, from }) => ({ activityId: id, from }));
+  const attempts = await scopedGrantRead(token, (tx, access, grantId) =>
+    compareActivityAttempts(tx, { access, grantId }, refs, async (snapshot, scope, ordered) => {
+      const sources = [];
+      for (const { activityId: id, from } of ordered) {
+        const revision = await activityComparisonRevision(snapshot, scope, id);
+        sources.push({ id, revision, from });
+      }
+      return { protocolRevision: 'synthetic-v1', query: { ...q, sources } };
+    }),
   );
+  expect(attempts.comparison.evidence).toEqual(view.evidence);
+  expect(attempts.protocolRevision).toBe('synthetic-v1');
   expect(attempts.comparison.result).toEqual(owner.result);
   expect(view.result.trend.map((t) => t.value)).toEqual([600, 570, 590]);
   expect(JSON.stringify(view)).not.toMatch(
@@ -124,6 +133,9 @@ it('restricts discovery, denies explicit outsiders and never compares sensors op
   const choices = await activityOptionsForToken(token, {});
   expect(choices.options.map((s) => s.id)).toEqual(ids.slice(0, 2).reverse());
   await expect(activityComparisonForToken(token, q)).rejects.toMatchObject({ status: 403 });
+  await expect(
+    scopedGrantRead(token, (tx, access) => activityComparisonRevision(tx, access, ids[2]!)),
+  ).rejects.toMatchObject({ status: 403 });
   const pair = { ...q, sources: q.sources.slice(0, 2) };
   const view = await activityComparisonForToken(token, pair);
   expect(view.evidence.query.sensors).toEqual(['cadence']);
@@ -165,6 +177,9 @@ it('invalidates pending evidence on stream replacement alone and keeps rejection
   expect((await proposalDetails({ id })).activityEvidence).toEqual(evidence);
   expect((await reviewProposal({ id, digest })).applicability).toBe('ready');
   await connection()`update activity_records.power_streams set watts=jsonb_set(watts,'{10}','123') where activity_id=${ids[1]}`;
+  expect(await readSnapshot((tx) => activityComparisonRevision(tx, null, ids[1]!))).not.toBe(
+    evidence.query.sources[1]!.revision,
+  );
   expect((await reviewProposal({ id, digest })).applicability).toBe('conflict');
   await expect(
     applyProposal({ id, digest, confirmedComparison: true, idempotencyKey: randomUUID() }),

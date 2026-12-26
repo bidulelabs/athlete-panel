@@ -3,7 +3,11 @@ import { activeImportedActivitiesByField, importedActivitiesById } from '../impo
 
 export * from '../history';
 export { compareActivityAttempts } from '../activity-attempts';
-export { readActivityComparison, activityComparisonOptions } from '../activity-comparison';
+export {
+  readActivityComparison,
+  activityComparisonOptions,
+  activityComparisonRevision,
+} from '../activity-comparison';
 export { visibleRaceActivities, activitiesOnRaceDates } from '../imported-activities';
 export {
   savePowerStream,

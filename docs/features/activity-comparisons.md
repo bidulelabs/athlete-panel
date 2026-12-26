@@ -40,6 +40,8 @@ The [agent read](agent-training.md#activity-comparison-read) checks every side a
 
 [Benchmark attempts](https://github.com/bidulelabs/athlete-panel/issues/534) need their own authorized resolver. [compareActivityAttempts](../../plugins/activity-records/activity-attempts.ts) accepts ordered references and a resolver returning [ResolvedActivityAttempts](../../packages/contracts/src/activity-attempts.ts) with a common protocol revision and exact query. The resolver owns attempt eligibility, revision checks and the correspondence of references to sources. Activity Records separately checks recording access and measures the interval. Until the attempt owner supplies this integration, ordinary requests cannot assert protocol membership or target a benchmark draft. The synthetic resolver tests the boundary only.
 
+The [proposed #534 adapter](https://github.com/bidulelabs/athlete-panel/pull/549) accepts the public server reader `activityComparisonRevision(tx, accessOrNull, id)`. In one authenticated snapshot, compose `compareActivityAttempts(tx, agent, refs, benchmarkAttemptResolver(activityComparisonRevision))` after both contracts land. Use the first eligible selected reference as baseline and reject a partial resolution. The attempt owner binds the original references and protocol revision for any benchmark draft.
+
 ## Verification and release details
 
 Use the [shared synthetic climbs](../../tests/fixtures/activity-comparisons.ts), the [verification guide](../development.md#verification) and [coordinated upgrade](../development.md#activity-comparison-upgrade). See the [execution record](../plans/activity-comparisons.md) for run results and limits.

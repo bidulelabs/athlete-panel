@@ -36,9 +36,9 @@ type Metadata = ActivityComparisonOption & {
   route: string | null;
   streamStart: string | null;
 };
-async function scopeFor(tx: Transaction, agent: Agent) {
-  const history = agent ? historicalScope(agent.access) : null;
-  if (agent)
+async function scopeFor(tx: Transaction, access: GrantScope | null) {
+  const history = access ? historicalScope(access) : null;
+  if (access)
     authorized(
       !isPublicDemo() &&
         history?.categories.includes('activities') &&
@@ -147,15 +147,31 @@ async function available(tx: Transaction, s: Scope, filter: Filter) {
   return Object.assign(eligible, { more: rows.length === 50 });
 }
 
+async function selectedOption(tx: Transaction, scope: Scope, id: string) {
+  authorized(!scope.ids || scope.ids.includes(id));
+  const [recording] = await available(tx, scope, { ids: [id] });
+  authorized(recording);
+  return recording.option;
+}
+
+// Supply this reader to an attempt resolver inside the same authenticated
+// snapshot. Attempt revisions do not establish recording access or freshness.
+export async function activityComparisonRevision(
+  tx: Transaction,
+  access: GrantScope | null,
+  id: string,
+) {
+  const scope = await scopeFor(tx, access);
+  return (await selectedOption(tx, scope, id)).revision;
+}
+
 export async function activityComparisonOptions(tx: Transaction, body: unknown, agent: Agent) {
   const q = activityComparisonOptionsQuerySchema.parse(body);
-  const s = await scopeFor(tx, agent);
+  const s = await scopeFor(tx, agent?.access ?? null);
   authorized((!q.from || q.from >= s.from) && (!q.to || q.to <= s.to));
   s.from = q.from ?? s.from;
   s.to = q.to ?? s.to;
-  if (q.id && s.ids) authorized(s.ids.includes(q.id));
-  const selected = q.id ? (await available(tx, s, { ids: [q.id] }))[0]?.option : undefined;
-  if (q.id) authorized(selected);
+  const selected = q.id ? await selectedOption(tx, s, q.id) : undefined;
   const rows = [];
   // Apply the page boundary to authorized choices, including when a hidden
   // race or an overnight session falls inside a batch.
@@ -230,7 +246,7 @@ async function resolve(tx: Transaction, s: Scope, q: ActivityComparisonQuery) {
 
 export async function readActivityComparison(tx: Transaction, body: unknown, agent: Agent) {
   const request = activityComparisonQuerySchema.parse(body);
-  const scope = await scopeFor(tx, agent);
+  const scope = await scopeFor(tx, agent?.access ?? null);
   const { query, records } = await resolve(tx, scope, request);
   const output = compareRecordings(query, records, !agent);
   const { result, intervals } = output;

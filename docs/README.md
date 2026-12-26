@@ -35,6 +35,7 @@
 | [Training workspace](features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
 | [Workout files](features/workout-files.md) | Private library, exercise attachments, workout logs and offline PDF and image review |
 | [Offline calendar](features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
+| [Phase objectives](features/phase-objectives.md) | Set a measurable or qualitative check, preserve the baseline and review a proposed revision |
 | [Plan phases](features/plan-phases.md) | Phases inside training plans, with a focus and optional weekly hours, distance and climbing targets |
 | [Race overview](features/race-overview.md) | Check preparation, race-day actions, saved outcomes and proposals for one race |
 | [Race results](features/race-results.md) | Record official times, DNF distance, placings and lessons, and approve scoped result drafts |

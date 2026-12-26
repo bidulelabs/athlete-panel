@@ -47,7 +47,7 @@ export function recordDates(change: ReviewEntityChange): ReviewDates {
       before: change.before && 'date' in change.before ? change.before.date : null,
       after: change.after && 'date' in change.after ? change.after.date : null,
     };
-  if (change.entity === 'period')
+  if (change.entity === 'objective' || change.entity === 'period')
     return {
       before: change.before && 'startDate' in change.before ? change.before.startDate : null,
       after: change.after && 'startDate' in change.after ? change.after.startDate : null,
@@ -223,6 +223,9 @@ export function summarizeProposal(changes: readonly EntityChange[]) {
           ? [change.before, change.after].map((record) =>
               record && 'startDate' in record ? record.startDate : null,
             )
+          : []),
+        ...(change.entity === 'objective'
+          ? [change.before, change.after].map((r) => (r && 'reviewDate' in r ? r.reviewDate : null))
           : []),
         ...(change.entity === 'period'
           ? [change.before, change.after].map((record) =>

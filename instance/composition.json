@@ -9,7 +9,7 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.56.0"
+      "version": "2.57.0"
     },
     {
       "path": "plugins/activity-records",
@@ -54,7 +54,7 @@
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.61.0"
+      "version": "2.62.0"
     },
     {
       "path": "plugins/igpsport",

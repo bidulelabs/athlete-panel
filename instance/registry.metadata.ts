@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.56.0",
+    "version": "2.57.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.56.0",
+      "version": "2.57.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -544,15 +544,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.61.0",
+    "version": "2.62.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.61.0",
+      "version": "2.62.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.56.0",
+        "training": "^2.57.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.23.0"
       },
@@ -1020,4 +1020,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="ee5045b4ff30c1121648c31ed975f2c2de1c2c54cdb79ef2fc4fd4ab6fa089e7";
+export const schemaSignature="f23c951689272b661c7dbbf79f5206acbcfd46ef605e22dc404acd6b7521ec91";

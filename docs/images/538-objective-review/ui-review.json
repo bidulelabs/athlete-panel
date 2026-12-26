@@ -1,0 +1,36 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/538",
+  "before": {
+    "path": "/agent?connect=6c81d2cf-5e3a-40c8-8fe1-992b90000538",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Training and workout permissions\")"
+    ],
+    "ready": "label:has-text(\"Allow proposals to change plan phases\")"
+  },
+  "after": {
+    "path": "/agent?connect=6c81d2cf-5e3a-40c8-8fe1-992b90000538",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Training and workout permissions\")"
+    ],
+    "ready": "details:has(>summary:text-is(\"Training and workout permissions\")):has-text(\"Propose creating, revising and retiring objectives\") label:has-text(\"Allow proposals to change plan phases\")"
+  },
+  "interaction": {
+    "path": "/agent?proposal=e279895d-19b2-421d-9e75-0e2755cd1133",
+    "ready": ".proposal-objective .objective-proposal-title"
+  },
+  "empty": {
+    "path": "/agent?connect=6c81d2cf-5e3a-40c8-8fe1-992b90000538",
+    "click": [
+      ".access-profiles label:has(strong:text-is(\"Plan\"))",
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Training and workout permissions\")"
+    ],
+    "ready": "label:has-text(\"Allow proposals to change plan phases\")"
+  }
+}

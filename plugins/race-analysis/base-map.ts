@@ -3,6 +3,7 @@ export {
   baseMapHost,
   baseMapLayer,
   baseMapTiles,
+  closestTileZoom,
   maximumTilesPerSide,
   maximumTileZoom,
   reliefLayer,

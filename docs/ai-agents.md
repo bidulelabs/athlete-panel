@@ -77,6 +77,10 @@ For trail and mountain races, give the coach the heart rate at your aerobic and 
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
 
+### Set a phase objective
+
+Ask “Set an objective to repeat a hill at a more even effort and check it again in four weeks.” Share the plan and [phase objectives](features/phase-objectives.md) under **Training and workout permissions**. Share any supporting workout, feedback or benchmark result separately. Use the [objective read](development.md#phase-objectives) for the phase ID from planning context. A missing baseline stays unknown. Only enable objective proposals if you want to review a change. Scheduling a test takes a separate proposal.
+
 ### Repeat a benchmark
 
 Ask an assistant to compare eligible results or propose a monthly climb. Choose which [benchmark operations](features/workout-benchmarks.md#agent-workspace) to share. Check the source, protocol and recorded conditions before accepting an attempt. Review definition changes, attempt changes and dates separately. A measured power result leaves FTP unchanged.

@@ -33,7 +33,7 @@ export const trackSeriesSchema = z
   .strict();
 export type TrackSeries = z.infer<typeof trackSeriesSchema>;
 
-/** A stretch where one sensor said nothing, for the hatched band under the line. */
+/** A stretch where one sensor said nothing while the recording went on, for the hatched band. */
 export const trackDropoutSchema = z
   .object({
     key: trackSeriesKeySchema,
@@ -41,6 +41,22 @@ export const trackDropoutSchema = z
     toSeconds: z.number().int().nonnegative(),
   })
   .strict();
+
+/**
+ * A stretch the recording did not cover at all: the rider stopped and the device stopped with
+ * them. It is not a sensor fault, so it is told apart from a dropout and drawn as nothing more
+ * than the break it already makes in every line.
+ */
+export const trackPauseSchema = z
+  .object({
+    fromSeconds: z.number().int().nonnegative(),
+    toSeconds: z.number().int().nonnegative(),
+  })
+  .strict();
+export type TrackPause = z.infer<typeof trackPauseSchema>;
+
+/** How many points a lap's micro-profile carries: enough for its shape at a thumbnail's width. */
+export const lapProfilePoints = 24;
 
 export const trackLapSchema = z
   .object({
@@ -53,6 +69,16 @@ export const trackLapSchema = z
     maxHeartRateBpm: z.number().nullable(),
     averagePowerWatts: z.number().nullable(),
     elevationGainMeters: z.number().nullable(),
+    /** Where the lap ended against where it started: what tells a climb from a descent. */
+    elevationChangeMeters: z.number().nullable(),
+    /**
+     * The shape of the ground the lap went over, evenly sampled in metres.
+     *
+     * An average gradient says a lap climbed; it cannot say whether that was one steady drag
+     * or two walls with a valley between them. Every lap is sampled to the same number of
+     * points so the column can be drawn on one scale and read down.
+     */
+    elevationProfile: z.array(z.number()).max(lapProfilePoints).nullable(),
   })
   .strict();
 export type TrackLap = z.infer<typeof trackLapSchema>;
@@ -101,6 +127,13 @@ export const activityTrackSchema = z
     distanceMeters: z.array(z.number().nullable()).max(maxTrackPoints).nullable(),
     series: z.array(trackSeriesSchema),
     dropouts: z.array(trackDropoutSchema).max(200),
+    pauses: z.array(trackPauseSchema).max(200),
+    /**
+     * Seconds the recording measured movement, when it carried speed. The elapsed seconds
+     * beside it include the stops, so the two together explain a distance an average speed
+     * alone would contradict.
+     */
+    movingSeconds: z.number().int().nonnegative().nullable(),
     laps: z.array(trackLapSchema).max(1000),
     /** The stored route, thinned for drawing, with the distance each point sits at. */
     route: z

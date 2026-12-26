@@ -10,6 +10,7 @@ export {
   baseMapHost,
   baseMapLayer,
   baseMapTiles,
+  closestTileZoom,
   maximumTilesPerSide,
   maximumTileZoom,
   mercatorY,
@@ -19,8 +20,10 @@ export {
   routeViewSize,
   tilePixels,
   tileUrl,
+  wholeMap,
   type BaseMapTile,
   type MapPoint,
+  type MapWindow,
 } from '../base-map';
 export {
   heldPowerBetween,

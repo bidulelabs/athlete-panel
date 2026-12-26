@@ -28,11 +28,11 @@ import { protocolLabel } from './benchmark-results';
 import { objectiveNumber } from './objective-view';
 
 function SourcePicker({
-  phaseId,
+  page,
   source,
   onChange,
 }: {
-  phaseId: string;
+  page: ObjectivePage;
   source: ObjectiveSource | null;
   onChange: (s: ObjectiveSource | null) => void;
 }) {
@@ -62,7 +62,12 @@ function SourcePicker({
   }, [request, benchmark]);
   function select(candidate: ObjectiveQuery['candidate']) {
     void action.run(async () => {
-      const next = await request('training', 'objectives', { phaseId, candidate });
+      const next = await request('training', 'objectives', { phaseId: page.phaseId, candidate });
+      // Never rebase an open draft onto a newer phase or baseline without review.
+      if (next.contextDigest !== page.contextDigest)
+        throw new Error(
+          'The phase or evidence changed. Close and reopen the editor to review the latest values.',
+        );
       onChange(next.candidate!);
       choose('keep');
     });
@@ -355,7 +360,7 @@ export function ObjectiveEditor({
             placeholder="Hill repeat gap"
           />
         </Field>
-        <SourcePicker phaseId={phase.id} source={source} onChange={setSource} />
+        <SourcePicker page={page} source={source} onChange={setSource} />
         <MeasureFields original={o} source={source} />
         <Field label="Test protocol">
           <Textarea

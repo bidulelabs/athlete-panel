@@ -406,6 +406,57 @@ it('keeps a reported 12% baseline and 8% target when a linked recording changes 
     ]),
   ).rejects.toMatchObject({ code: 'stale_objective' });
 });
+it.each(['activity', 'power stream'])(
+  'rechecks a corrected %s even while the supporting workout remains partial',
+  async (correction) => {
+    const candidate = { workoutId: benchmarkWorkoutId, feedback: false };
+    const selected = await ownerObjectives({ ...q, candidate });
+    await owner([command(selected, { ...hillGap, source: selected.candidate! })]);
+    const activity = (await loadWorkspace()).activities.find((a) => a.id === benchmarkActivityId)!;
+    const partial = { ...activity, revision: activity.revision + 1, trainerPartial: true };
+    await transaction((tx) => recordsRepository.save('activity', partial, tx));
+    const { token } = await connect();
+    const page = await objectivesForToken(token, q);
+    expect(page.objectives[0]?.eligibility).toContain('Partial workout');
+    const retirement = {
+      action: 'objective.retire',
+      phaseId,
+      id: objectiveId,
+      expectedPhaseRevision: page.phaseRevision,
+      expectedRevision: 1,
+      contextDigest: page.contextDigest,
+    };
+    const pending = ref(await submitProposal(token, proposal(retirement)));
+    const reviewedContextDigest = (await reviewProposal(pending)).currentContextDigest;
+    await transaction(async (tx) => {
+      if (correction === 'activity') {
+        await recordsRepository.save(
+          'activity',
+          { ...partial, revision: partial.revision + 1, distanceMeters: 9500 },
+          tx,
+        );
+      } else {
+        await savePowerStream(tx, {
+          activityId: partial.id,
+          localDate: partial.localDate,
+          startedAt: partial.startedAt,
+          sampleSeconds: 1,
+          watts: Array(2400).fill(230),
+          lapIndex: null,
+          distanceMeters: null,
+        });
+      }
+    });
+    const next = await objectivesForToken(token, q);
+    expect(next.objectives).toEqual(page.objectives);
+    expect(next.contextDigest).not.toBe(page.contextDigest);
+    expect((await reviewProposal(pending)).applicability).toBe('conflict');
+    await expect(
+      applyProposal({ ...pending, reviewedContextDigest, idempotencyKey: randomUUID() }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await ownerObjectives(q)).objectives[0]?.objective.status).toBe('active');
+  },
+);
 it('requires feedback access, withholds private notes and never infers a baseline from skipped work', async () => {
   const workoutId = randomUUID(),
     date = '2025-12-01',

@@ -192,7 +192,16 @@ export function PhaseObjectives({ phase }: { phase: Period }) {
         </details>
       )}
       <ErrorMessage error={action.error} />
-      {editing && <ObjectiveEditor phase={phase} page={editing} onClose={() => edit(undefined)} />}
+      {editing && (
+        <ObjectiveEditor
+          phase={phase}
+          page={editing}
+          onClose={() => {
+            edit(undefined);
+            again((n) => n + 1);
+          }}
+        />
+      )}
     </>
   );
 }

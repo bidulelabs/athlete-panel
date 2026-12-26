@@ -120,6 +120,9 @@ async function resolve(
       (h && (!h.categories.includes('activities') || !includesAgentDate(h, a.localDate))))
   )
     return;
+  // Exclusion affects eligibility, not the revisions an owner has reviewed.
+  const stamp = a ? (await benchmarkEfforts(tx, a))?.stamp : undefined;
+  const sourceRevision = digest(canonical({ workout: w.revision, activity: a?.revision, stamp }));
   if (c.status !== 'completed' || a?.trainerPartial || (q.feedback && !c.feedback))
     return {
       excluded:
@@ -128,9 +131,8 @@ async function resolve(
           : q.feedback && !c.feedback
             ? 'Feedback removed'
             : 'Partial workout',
-      revision: String(w.revision),
+      revision: sourceRevision,
     };
-  const stamp = a ? (await benchmarkEfforts(tx, a))?.stamp : undefined;
   return objectiveSourceSchema.parse({
     kind: 'workout',
     workoutId: w.id,
@@ -139,7 +141,7 @@ async function resolve(
     date: c.performedDate,
     activityId: a?.id,
     feedback: q.feedback,
-    sourceRevision: digest(canonical({ workout: w.revision, activity: a?.revision, stamp })),
+    sourceRevision,
     ownerPath: '/calendar?date=' + c.performedDate + '&workout=' + w.id,
   });
 }

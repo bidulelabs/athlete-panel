@@ -41,4 +41,6 @@ For [outcome review #539](https://github.com/bidulelabs/athlete-panel/issues/539
 
 ## Verification and release details
 
-See the [development guide](../development.md#phase-objectives), [agent workflow](../ai-agents.md#set-a-phase-objective) and [skill scenarios](../../tests/unit/phase-objectives.test.ts). Execution results belong in the PR.
+Follow the [coordinated upgrade](../development.md#phase-objectives). Run `pnpm db:migrate` during maintenance to refresh the plugin composition before restarting the web and worker services together. Refresh agent downloads. Existing connections need fresh approval to share objectives.
+
+See the [agent workflow](../ai-agents.md#set-a-phase-objective) and [skill scenarios](../../tests/unit/phase-objectives.test.ts). Execution results belong in the PR.

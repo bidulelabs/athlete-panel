@@ -12,9 +12,12 @@ for (const theme of ['dark', 'light']) {
     await signIn(page, theme);
     const id = randomUUID(),
       eventId = randomUUID(),
+      otherEventId = randomUUID(),
       workoutId = randomUUID(),
       phaseId = randomUUID();
     const title = 'Summit build ' + id.slice(0, 6);
+    const raceHref = `/races?race=${eventId}&tab=overview`;
+    const planRace = page.locator(`.plan-race[href="${raceHref}"]`);
     const send = (command: Record<string, unknown>) => ownerCommand(page, baseURL!, command);
     const tab = (name: string) => page.getByRole('tab', { name, exact: true });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -47,6 +50,17 @@ for (const theme of ['dark', 'light']) {
           kind: 'race',
         },
       });
+      // Another race may already share the final plan week.
+      await send({
+        action: 'event.create',
+        values: {
+          id: otherEventId,
+          title: 'Spring 10 km',
+          date: '2021-10-11',
+          priority: 'B',
+          kind: 'race',
+        },
+      });
       // Sunday belongs to the final plan week even before any workouts are written.
       await page.goto(`/plans?focus=${id}&week=2`);
       await page
@@ -61,7 +75,7 @@ for (const theme of ['dark', 'light']) {
       await page.getByRole('link', { name: `Open plan · ${title} · Week 2 ↗` }).click();
       await expect(page.getByRole('heading', { name: 'Week 2 of 2' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'Week workouts' })).toBeVisible();
-      await expect(page.locator('.plan-race')).toContainText('Summit trail');
+      await expect(planRace).toContainText('Summit trail');
       await send({
         action: 'workout.create',
         values: {
@@ -76,7 +90,7 @@ for (const theme of ['dark', 'light']) {
       await page.getByRole('button', { name: /^Week 2 · Planned 50m/ }).click();
       await expect(
         page.locator('.plan-today').getByRole('link', { name: /Summit trail/ }),
-      ).toHaveAttribute('href', `/races?race=${eventId}&tab=overview`);
+      ).toHaveAttribute('href', raceHref);
       await expect(page.getByRole('link', { name: 'Open week in Calendar' })).toHaveAttribute(
         'href',
         '/calendar?date=2021-10-11',
@@ -224,7 +238,7 @@ for (const theme of ['dark', 'light']) {
         .getByRole('link', { name: /Week 2/ })
         .click();
       await expect(button('Week workouts')).toHaveAttribute('aria-expanded', 'true');
-      await expect(page.locator('.plan-race')).toContainText('Est. finish');
+      await expect(planRace).toContainText('Est. finish');
     } finally {
       const data = await state();
       const w = data.workouts.find((w) => w.id === workoutId);
@@ -236,6 +250,7 @@ for (const theme of ['dark', 'light']) {
         });
       for (const [kind, item] of [
         ['event', data.events.find((e) => e.id === eventId)],
+        ['event', data.events.find((e) => e.id === otherEventId)],
         ['period', data.periods.find((p) => p.id === phaseId)],
         ['plan', data.plans.find((p) => p.id === id)],
       ] as const) {

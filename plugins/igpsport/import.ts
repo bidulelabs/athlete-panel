@@ -120,7 +120,11 @@ export async function importRideFile(
   const stored = await importedActivitiesById(tx, 'igpsport', [id]);
   const previous = stored.get(id);
   const before = previous?.deleted === false ? previous.activity : null;
-  if (existing?.fit_digest === digest && existing.ride_id === rideKey && before)
+  if (
+    existing?.fit_digest === digest &&
+    existing.ride_id === rideKey &&
+    before?.igpsport?.exactSampleGrid !== undefined
+  )
     return {
       outcome: 'unchanged',
       activityId: id,

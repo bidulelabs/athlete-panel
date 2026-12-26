@@ -210,15 +210,15 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": false,
-    "version": "2.12.0",
+    "version": "2.13.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.12.0",
+      "version": "2.13.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.13.0",
+        "activity-records": "^2.22.0",
         "training": "^2.41.0"
       },
       "optionalDependencies": {},
@@ -286,15 +286,15 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": false,
-    "version": "1.5.0",
+    "version": "1.6.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.18.0",
+        "activity-records": "^2.22.0",
         "training": "^2.13.0"
       },
       "optionalDependencies": {},
@@ -342,15 +342,15 @@ export const registry = [
   {
     "path": "plugins/coros",
     "enabled": false,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "manifest": {
       "id": "coros",
       "name": "COROS import",
       "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP and the Training Hub",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.15.0",
+        "activity-records": "^2.22.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
@@ -588,15 +588,15 @@ export const registry = [
   {
     "path": "plugins/igpsport",
     "enabled": false,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "manifest": {
       "id": "igpsport",
       "name": "iGPSPORT import",
       "description": "Rides and original FIT files from an iGPSPORT bike computer",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.7.0",
+        "activity-records": "^2.22.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
@@ -1001,4 +1001,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="57e2e9935da7bcedddda63915d961c7c7485a201c553df2f0fd6311fe809a7b7";
+export const schemaSignature="5c980ede3df1c8ee284ad18dc7d69a7ee771f8ac2e343feff346d41e1d372b49";

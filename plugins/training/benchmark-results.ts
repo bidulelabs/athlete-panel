@@ -14,7 +14,7 @@ function durationLabel(seconds: number) {
     : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 export function powerExclusion(seconds: number | null, watts: number | null, required: number) {
-  if (seconds === null) return 'Missing duration';
+  if (seconds === null) return 'Missing elapsed time';
   if (seconds < required) {
     const gap = Math.ceil(required - seconds);
     return (

@@ -1555,10 +1555,16 @@ export const activitySchema = z
         deviceName: text.nullable(),
         fitSport: z.string().max(100).nullable(),
         fitSubSport: z.string().max(100).nullable(),
+        /** Uninterrupted one-second FIT records, before chart gap filling. */
+        exactSampleGrid: z.boolean().optional(),
         routeAvailable: z.boolean(),
       })
       .strict()
       .optional(),
+    /** Wall-clock seconds including pauses. durationSeconds can be timer time. */
+    elapsedSeconds: z.number().positive().optional(),
+    /** Only for an independently reported average on the full elapsed clock. */
+    averagePowerBasis: z.literal('elapsed').optional(),
     averagePowerWatts: nullableNumber.optional(),
     trainerPartial: z.boolean().optional(),
     garminRouteAvailable: z.boolean().optional(),

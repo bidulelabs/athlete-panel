@@ -99,7 +99,7 @@ async function observe(
   const e = await evidence(tx, r);
   const c = w?.completion;
   const effort = e.efforts.find((x) => x.lap === (s.lap ?? null));
-  let durationSeconds = effort?.durationSeconds ?? null;
+  let durationSeconds = p.metric === 'firstSet' ? null : (effort?.durationSeconds ?? null);
   let value: number | null = null,
     setId: string | undefined;
   let exclusion: string | null =

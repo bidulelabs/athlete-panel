@@ -29,6 +29,8 @@ export function ride(
     startedAt: date + 'T12:00:00.000Z',
     dateSource: 'provider',
     durationSeconds: seconds,
+    elapsedSeconds: seconds,
+    averagePowerBasis: 'elapsed',
     distanceMeters: 10000,
     elevationMeters: 100,
     averagePowerWatts: power,

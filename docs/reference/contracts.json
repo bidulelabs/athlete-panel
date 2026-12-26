@@ -1826,6 +1826,9 @@
                           }
                         ]
                       },
+                      "exactSampleGrid": {
+                        "type": "boolean"
+                      },
                       "routeAvailable": {
                         "type": "boolean"
                       }
@@ -1837,6 +1840,14 @@
                       "routeAvailable"
                     ],
                     "additionalProperties": false
+                  },
+                  "elapsedSeconds": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "averagePowerBasis": {
+                    "type": "string",
+                    "const": "elapsed"
                   },
                   "averagePowerWatts": {
                     "$ref": "#/$defs/__schema55"
@@ -21823,6 +21834,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -21834,6 +21848,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema58"
@@ -27791,6 +27813,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -27802,6 +27827,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema58"
@@ -33787,6 +33820,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -33798,6 +33834,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema58"
@@ -38177,6 +38221,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -38188,6 +38235,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema5"
@@ -46512,6 +46567,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -46523,6 +46581,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema194"
@@ -59921,6 +59987,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -59932,6 +60001,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema58"
@@ -66510,6 +66587,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -66521,6 +66601,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema54"
@@ -73109,6 +73197,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -73120,6 +73211,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema58"
@@ -90288,6 +90387,9 @@
                         }
                       ]
                     },
+                    "exactSampleGrid": {
+                      "type": "boolean"
+                    },
                     "routeAvailable": {
                       "type": "boolean"
                     }
@@ -90299,6 +90401,14 @@
                     "routeAvailable"
                   ],
                   "additionalProperties": false
+                },
+                "elapsedSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "averagePowerBasis": {
+                  "type": "string",
+                  "const": "elapsed"
                 },
                 "averagePowerWatts": {
                   "$ref": "#/$defs/__schema58"
@@ -122619,6 +122729,9 @@
                     }
                   ]
                 },
+                "exactSampleGrid": {
+                  "type": "boolean"
+                },
                 "routeAvailable": {
                   "type": "boolean"
                 }
@@ -122630,6 +122743,14 @@
                 "routeAvailable"
               ],
               "additionalProperties": false
+            },
+            "elapsedSeconds": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "averagePowerBasis": {
+              "type": "string",
+              "const": "elapsed"
             },
             "averagePowerWatts": {
               "$ref": "#/$defs/__schema55"

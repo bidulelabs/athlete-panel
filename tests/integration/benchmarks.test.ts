@@ -8,7 +8,9 @@ import { applyCommands } from '../../plugins/training/public/server';
 import { loadWorkspace } from '../../instance/services';
 import { ownerBenchmarks } from '../../plugins/training/benchmark-read';
 import { undoChange } from '../../plugins/training/service';
-import { grantScopeSchema } from '@athlete-panel/contracts';
+import { parseFitActivity } from '../../plugins/coros/fit';
+import { rideFit } from '../fixtures/igpsport';
+import { grantScopeSchema, maxPowerSamples } from '@athlete-panel/contracts';
 import {
   benchmarkAttemptResolver,
   benchmarksForToken,
@@ -590,4 +592,127 @@ it('resolves ordered citations with the correct offsets before any interval read
   });
   await expect(transaction((tx) => resolve(tx, restricted, refs))).rejects.toThrow();
   expect(calls).toEqual([]);
+});
+
+it('compares a paused 600 timer / 660 elapsed COROS climb with 630 elapsed and excludes timer-only records', async () => {
+  const bid = randomUUID();
+  await owner([
+    {
+      action: 'benchmark.define',
+      id: bid,
+      name: 'Ridge',
+      sport: 'cycling',
+      protocol: {
+        metric: 'climbTime',
+        timing: 'elapsed',
+        unit: 's',
+        direction: 'lower',
+        distanceMeters: 58400,
+        confirmation: 'same climb',
+      },
+    },
+  ]);
+  const { token } = await connect();
+  const query = { benchmarkId: bid };
+  for (const [i, elapsedSeconds] of [630, 660, null].entries()) {
+    const startTime = '2025-03-0' + (i + 1) + 'T10:00:00Z';
+    const a = {
+      ...parseFitActivity(
+        rideFit({
+          startTime,
+          elapsedSeconds,
+          timerSeconds: i === 0 ? 630 : 600,
+          localWallTime: null,
+        }),
+        'UTC',
+        'synthetic',
+      ),
+      id: randomUUID(),
+      revision: 1,
+    };
+    if (i === 1) expect(a).toMatchObject({ durationSeconds: 600, elapsedSeconds: 660 });
+    await transaction((tx) => recordsRepository.save('activity', a, tx));
+    const { source } = await ownerBenchmarks({ activityId: a.id });
+    expect(source!.efforts[0]?.averagePowerWatts).toBe(i === 0 ? 207 : null);
+    await owner([
+      {
+        action: 'benchmark.attach',
+        id: bid,
+        expectedRevision: i + 1,
+        sourceRevision: source!.revision,
+        source: { activityId: a.id, confirmedClimb: true },
+        attemptId: randomUUID(),
+      },
+    ]);
+  }
+  const { results } = await ownerBenchmarks(query);
+  expect(results!.change).toMatchObject({
+    baseline: 630,
+    value: 660,
+    delta: 30,
+    lowerIsBetter: true,
+  });
+  expect(results!.attempts[0]).toMatchObject({
+    value: null,
+    durationSeconds: null,
+    eligible: false,
+    exclusion: 'Missing elapsed time',
+  });
+  expect((await benchmarksForToken(token, query)).results).toEqual(results);
+});
+
+it('does not turn a dropout or a lap boundary inside a thinned bucket into a measured effort', async () => {
+  const seconds = maxPowerSamples + 2;
+  const a = ride('2025-12-27', 211, seconds);
+  delete a.averagePowerBasis;
+  const query = { ...q, activityId: a.id };
+  const { token } = await connect();
+  const read = () => benchmarksForToken(token, query);
+  await transaction(async (tx) => {
+    await recordsRepository.save('activity', a, tx);
+    const saved = await savePowerStream(tx, {
+      activityId: a.id,
+      startedAt: a.startedAt,
+      localDate: a.localDate,
+      sampleSeconds: 1,
+      watts: Array.from({ length: seconds }, (_, i) => (i === 1 ? null : 200)),
+      lapIndex: Array.from({ length: seconds }, (_, i) => (i < 1199 ? 0 : 1)),
+      distanceMeters: null,
+    });
+    expect(saved.sampleSeconds).toBe(2);
+  });
+  const page = await read();
+  expect(page.source?.efforts).toEqual([
+    {
+      lap: null,
+      fromSeconds: 0,
+      fromMeters: 0,
+      distanceMeters: 10000,
+      durationSeconds: seconds,
+      averagePowerWatts: null,
+    },
+  ]);
+  expect((await ownerBenchmarks(query)).source).toEqual(page.source);
+  await expect(
+    submitProposal(
+      token,
+      proposal(page.contextDigest, {
+        action: 'benchmark.attach',
+        id,
+        expectedRevision: 1,
+        attemptId: randomUUID(),
+        source: { activityId: a.id, lap: 1 },
+        sourceRevision: page.source!.revision,
+      }),
+    ),
+  ).rejects.toMatchObject({ status: 409 });
+  await transaction((tx) =>
+    recordsRepository.save('activity', { ...a, revision: 2, averagePowerBasis: 'elapsed' }, tx),
+  );
+  expect((await read()).source?.efforts).toMatchObject([{ lap: null, averagePowerWatts: 211 }]);
+  delete a.elapsedSeconds;
+  await transaction((tx) => recordsRepository.save('activity', { ...a, revision: 3 }, tx));
+  expect((await read()).source?.efforts).toMatchObject([
+    { lap: null, durationSeconds: null, averagePowerWatts: null },
+  ]);
 });

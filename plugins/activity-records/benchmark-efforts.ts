@@ -13,13 +13,23 @@ export async function benchmarkEfforts(tx: Transaction, a: Activity) {
       lap: null,
       fromSeconds: 0,
       fromMeters: 0,
-      durationSeconds: a.durationSeconds,
+      durationSeconds: a.elapsedSeconds ?? null,
       distanceMeters: a.distanceMeters,
-      averagePowerWatts: a.averagePowerWatts ?? null,
+      averagePowerWatts:
+        a.elapsedSeconds && a.averagePowerBasis === 'elapsed'
+          ? (a.averagePowerWatts ?? null)
+          : null,
     },
   ];
-  if (stream) {
-    const { watts, lapIndex, distanceMeters, sampleSeconds } = stream;
+  // Wider buckets lose both missing watts and the position of a lap boundary.
+  // A whole-session device average can still stand on its own, never for a lap.
+  if (
+    stream?.sampleSeconds === 1 &&
+    stream.watts.length === a.elapsedSeconds &&
+    Date.parse(stream.startedAt) === Date.parse(a.startedAt) &&
+    (a.provider !== 'igpsport' || a.igpsport?.exactSampleGrid)
+  ) {
+    const { watts, lapIndex, distanceMeters } = stream;
     const [meter] = await tx`select 1 from activity_records.power_curves where activity_id=${a.id}`;
     // A stored zero could be coasting or a normalized dropout. Prefer an
     // explicit device average in that case, never impute a missing lap reading.
@@ -28,9 +38,7 @@ export async function benchmarkEfforts(tx: Transaction, a: Activity) {
         ? Number((values.reduce((n, w) => n + w, 0) / values.length).toFixed(3))
         : null;
     const whole = efforts[0]!;
-    whole.durationSeconds ??= watts.length * sampleSeconds;
-    if (watts.length * sampleSeconds === whole.durationSeconds)
-      whole.averagePowerWatts = mean(watts) ?? whole.averagePowerWatts;
+    whole.averagePowerWatts = mean(watts) ?? whole.averagePowerWatts;
     recordingLaps(lapIndex)
       .slice(0, 1000)
       .forEach((group, index) => {
@@ -41,9 +49,9 @@ export async function benchmarkEfforts(tx: Transaction, a: Activity) {
         if (end - start + 1 !== group.length) return;
         efforts.push({
           lap: index + 1,
-          fromSeconds: start * sampleSeconds,
+          fromSeconds: start,
           fromMeters: d0 != null && (d0 > 0 || start === 0) ? d0 : null,
-          durationSeconds: group.length * sampleSeconds,
+          durationSeconds: group.length,
           distanceMeters:
             d0 != null && (d0 > 0 || start === 0) && d1 != null && d1 >= d0 ? d1 - d0 : null,
           averagePowerWatts: mean(watts.slice(start, end + 1)),

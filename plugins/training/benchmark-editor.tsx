@@ -173,7 +173,7 @@ export function useBenchmarkDraft(
           ? (totalEquipmentWeight(row.exercise.equipment) ?? row.exercise.weightKg ?? 0)
           : metric === 'climbTime'
             ? Math.round(activity?.distanceMeters ?? 1000)
-            : Math.min(86400, Math.max(1, Math.round(activity?.durationSeconds ?? 1200))));
+            : Math.min(86400, Math.max(1, Math.round(activity?.elapsedSeconds ?? 1200))));
     return { key, original, link, draft, choice, b, p, metric, amount };
   }
   function commands(rest = false) {

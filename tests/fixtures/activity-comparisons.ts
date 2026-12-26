@@ -34,8 +34,6 @@ export function climb(
       count: samples.length,
       sampleSeconds: 1,
       watts: samples.map(() => 190 + i * 5),
-      // This fixture's meter read every sample: no gaps to tell apart from zeroes.
-      recorded: samples.map(() => true),
       distanceMeters,
       heartRateBpm: samples.map((t) => (t < 5 ? null : 145)),
       cadenceRpm: samples.map(() => 80),

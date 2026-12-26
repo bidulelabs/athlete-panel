@@ -141,16 +141,28 @@ export async function countCyclingRides(tx: Transaction, range: { from: string; 
  * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
  */
 export async function readPowerStream(tx: Transaction, activityId: string) {
-  const row = await readComparisonGrid(tx, activityId, ['power', 'heartRate', 'cadence']);
+  const row = await readStoredGrid(tx, activityId, ['power', 'heartRate', 'cadence']);
   if (!row) return null;
-  const { count: _count, ...stream } = row;
-  return { ...stream, watts: row.watts!, recorded: row.recorded! };
+  const { count: _count, recorded, ...stream } = row;
+  return { ...stream, watts: row.watts!, recorded: recorded! };
 }
+
+/**
+ * The grid as the comparison contract expects it. Its schema is strict, so this returns the
+ * columns main defined and nothing else: which samples the meter read is for `readPowerStream`,
+ * whose callers compare a plan against a recording and must tell a gap from a nought.
+ */
 export async function readComparisonGrid(
   tx: Transaction,
   activityId: string,
   include: readonly string[],
 ) {
+  const row = await readStoredGrid(tx, activityId, include);
+  if (!row) return null;
+  const { recorded: _recorded, ...grid } = row;
+  return grid;
+}
+async function readStoredGrid(tx: Transaction, activityId: string, include: readonly string[]) {
   const [row] = await tx<
     {
       started_at: string;

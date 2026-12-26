@@ -221,6 +221,12 @@ it('requires race selection, intervals and race sensor rights on linked sides', 
   for (const c of [
     ordinary,
     await grant(r),
+    await grant({ ...r, raceAnalysis: { read: true } }),
+    await grant({
+      ...r,
+      raceAnalysis: { read: true, splits: true },
+      raceSensors: { read: true, splits: true },
+    }),
     await grant({ ...r, raceIds: [otherRace], raceAnalysis: { read: true, intervals: true } }),
   ]) {
     expect((await activityOptionsForToken(c.token, {})).options.map((a) => a.id)).not.toContain(
@@ -231,7 +237,24 @@ it('requires race selection, intervals and race sensor rights on linked sides', 
   const allowed = { ...r, raceAnalysis: { read: true, intervals: true } };
   const { token } = await grant(allowed);
   const fresh = await selection(token);
-  expect((await activityComparisonForToken(token, fresh)).evidence.query.sensors).toEqual([]);
+  for (const restricted of [{ token }, await grant({ ...allowed, raceSensors: { read: true } })]) {
+    const view = await activityComparisonForToken(restricted.token, fresh);
+    expect(view.evidence.query.sensors).toEqual([]);
+    expect(JSON.stringify(view)).not.toMatch(/heartRate|cadence|power|watts/i);
+    await expect(
+      activityComparisonForToken(restricted.token, {
+        ...fresh,
+        metric: 'heartRate',
+        direction: 'context',
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  }
+  const raceOnly = await connect({
+    history: { ...history, activityComparisons: undefined, raceHistory: allowed },
+  });
+  await expect(activityComparisonForToken(raceOnly.token, fresh)).rejects.toMatchObject({
+    status: 403,
+  });
   const shared = await grant({ ...allowed, raceSensors: { read: true, intervals: true } });
   expect((await activityComparisonForToken(shared.token, fresh)).evidence.query.sensors).toEqual(
     sensors,
@@ -271,4 +294,43 @@ it('rejects applying after grant loss and refuses undo across a later prescripti
   });
   await expect(undoChange({ id: result.id, idempotencyKey: randomUUID() })).rejects.toThrow();
   expect((await contextForToken(token)).context.workouts[0].durationSeconds).toBe(2400);
+});
+
+it('cannot propose from an equal-time distance conflict, while measured watts remain usable', async () => {
+  const { token } = await connect();
+  await connection()`update activity_records.records set data=jsonb_set(data,'{distanceMeters}','1200') where id=${ids[1]}`;
+  const q = await selection(token);
+  const timed = {
+    ...q,
+    method: 'equal time',
+    metric: 'distance',
+    direction: 'higher',
+    length: 120,
+  };
+  const pair = { ...timed, sources: q.sources.slice(0, 2) };
+  for (const query of [
+    pair,
+    { ...pair, baselineId: ids[1] },
+    timed,
+    { ...pair, metric: 'moving', direction: 'lower' },
+    { ...pair, metric: 'stops', direction: 'lower' },
+  ]) {
+    const result = await activityComparisonForToken(token, query);
+    expect(result.matches[0].status).toBe('insufficient coverage');
+    expect(result.evidence.observations.find((r) => r.id === ids[1])).toMatchObject({
+      value: null,
+      exclusion: expect.stringMatching(/conflicts with the summary/),
+    });
+    await expect(propose(token, result.evidence)).rejects.toMatchObject({ code: 'stale_context' });
+  }
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  const sensor = await activityComparisonForToken(token, { ...pair, metric: 'power' });
+  expect(sensor.matches[0].status).toBe('exact');
+  expect(sensor.evidence.observations.map((o) => o.value)).toEqual([190, 195]);
+  expect(sensor).not.toHaveProperty('plot');
+  const proposal = await propose(token, sensor.evidence);
+  expect((await reviewProposal({ id: proposal.id, digest: proposal.digest })).applicability).toBe(
+    'ready',
+  );
+  await rejectProposal({ id: proposal.id });
 });

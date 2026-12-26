@@ -304,12 +304,13 @@ async function connect(
         console.log(
           'Use race-recording <race-id> to check timing, gaps and available series. Hidden sensors are unknown.',
         );
-      if (
-        historicalScope(status.grant)?.includePerformedExercises &&
-        historicalScope(status.grant)?.categories.includes('training')
-      )
+      const history = historicalScope(status.grant);
+      if (history?.activityComparisons && history.categories.includes('activities'))
         console.log(
           'Use activity-comparison-options and activity-comparison --file <query.json> under shared activity comparisons. Cite activityEvidence only for a requested future workout.',
+        );
+      if (history?.includePerformedExercises && history.categories.includes('training'))
+        console.log(
           'Use strength-history --file <query.json> to compare performed sets. Cite strengthEvidence only for a requested future dose change.',
         );
       if (historicalScope(status.grant)?.raceHistory)

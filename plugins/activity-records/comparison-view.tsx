@@ -1,49 +1,21 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { ArrowLeftRight, ChartNoAxesCombined, ChevronRight, Ruler } from 'lucide-react';
-import {
-  Button,
-  Field,
-  Input,
-  Modal,
-  NativeSelect,
-  useWorkspace,
-  dateLabel,
-} from '@athlete-panel/ui';
+import { Button, Field, Modal, NativeSelect, useWorkspace } from '@athlete-panel/ui';
 import {
   activityComparisonFromLink,
   activityComparisonQuerySchema,
   activityProviderLabel,
-  comparisonSensorSchema,
   sensorNames,
   type ActivityComparison as Result,
   type ActivityComparisonQuery as Query,
-  type ActivityComparisonOption as Option,
   type ActivityInterval,
   type ComparisonRow,
 } from '@athlete-panel/contracts';
 import { DifferenceChart, label, rangeLabel, sign, timeText, type Range } from './comparison-chart';
 import './comparison.css';
 
-const day = (date: string) => dateLabel(date, { day: 'numeric', month: 'short' });
-const title = (r: Option) => (r.title || r.sport) + ' · ' + day(r.date);
-const source = (r: Option) => ({ id: r.id, revision: r.revision, from: 0 });
-function initial(a: Option, b: Option) {
-  const meters = Math.min(a.distanceMeters ?? 0, b.distanceMeters ?? 0);
-  const seconds = Math.min(a.durationSeconds ?? 0, b.durationSeconds ?? 0);
-  const time = meters < 100;
-  return activityComparisonQuerySchema.safeParse({
-    version: 1,
-    sport: a.sport,
-    baselineId: b.id,
-    sources: [source(a), source(b)],
-    method: time ? 'equal time' : 'equal distance',
-    length: time ? seconds : meters,
-    metric: time ? 'power' : 'elapsed',
-    direction: time ? 'higher' : 'lower',
-    sensors: comparisonSensorSchema.options,
-  }).data;
-}
+import { Setup, initial, title, day, chooseTime } from './comparison-setup';
 export function CompareAction({ id }: { id: string }) {
   const { request } = useWorkspace();
   const [start, setStart] = useState<Query>();
@@ -93,187 +65,6 @@ export function LinkedComparison({ value, onClose }: { value: string; onClose: (
   );
 }
 
-function chooseTime(q: Query) {
-  return q.method === 'equal time';
-}
-function Setup({
-  q,
-  options,
-  onApply,
-  onClose,
-}: {
-  q: Query;
-  options: Option[];
-  onApply: (v: Query) => void;
-  onClose: () => void;
-}) {
-  const { request } = useWorkspace();
-  const [choices, setChoices] = useState(options);
-  const [selected, setSelected] = useState(q);
-  const [page, setPage] = useState(1);
-  const [more, setMore] = useState(false);
-  const [error, setError] = useState('');
-  const time = chooseTime(selected);
-  const anchor = options.find((o) => o.id !== q.baselineId)!;
-  useEffect(() => {
-    let active = true;
-    void request('activity-records', 'activity-comparison-options', { id: anchor.id, page }).then(
-      (result) => {
-        if (!active) return;
-        setMore(result.more);
-        setChoices((current) => [
-          ...current,
-          ...result.options.filter((o) => o.recorded && !current.some((i) => i.id === o.id)),
-        ]);
-      },
-      () => {
-        if (active) setError('Could not load other recordings. Try again.');
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [request, anchor.id, page]);
-  return (
-    <form
-      className="ac-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const next = activityComparisonQuerySchema.safeParse({ ...selected, window: undefined });
-        if (!next.success) setError('Select a recording and at least 100 m or 30 seconds.');
-        else onApply(next.data);
-      }}
-    >
-      <Field label="Baseline recording">
-        <NativeSelect
-          value={selected.baselineId}
-          onChange={(e) => {
-            const option = choices.find((o) => o.id === e.target.value)!;
-            setSelected(
-              initial(anchor, option) ?? {
-                ...selected,
-                baselineId: option.id,
-                sources: [source(anchor), source(option)],
-              },
-            );
-          }}
-        >
-          {choices
-            .filter((o) => o.id !== anchor.id)
-            .map((o) => (
-              <option key={o.id} value={o.id}>
-                {title(o)} · {o.date.slice(0, 4)}
-              </option>
-            ))}
-        </NativeSelect>
-      </Field>
-      {more && (
-        <Button type="button" variant="outline" onClick={() => setPage(page + 1)}>
-          Load more
-        </Button>
-      )}
-      <Field label="Match by">
-        <NativeSelect
-          value={selected.method}
-          onChange={(e) => {
-            const method = e.target.value as Query['method'];
-            const duration = method === 'equal time';
-            setSelected({
-              ...selected,
-              method,
-              ...(duration !== time && {
-                metric: duration ? 'distance' : 'elapsed',
-                direction: duration ? 'higher' : 'lower',
-                length: duration ? 60 : 1000,
-                sources: selected.sources.map((s) => ({ ...s, from: 0 })),
-              }),
-            });
-          }}
-        >
-          {activityComparisonQuerySchema.shape.method.options.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </NativeSelect>
-      </Field>
-      <Field label="Primary measurement">
-        <NativeSelect
-          value={selected.metric}
-          onChange={(e) => {
-            const metric = e.target.value as Query['metric'];
-            const direction = ['power', 'distance'].includes(metric)
-              ? 'higher'
-              : ['cadence', 'heartRate'].includes(metric)
-                ? 'context'
-                : 'lower';
-            setSelected({ ...selected, metric, direction });
-          }}
-        >
-          {time ? (
-            <option value="distance">Distance</option>
-          ) : (
-            <option value="elapsed">Elapsed time</option>
-          )}
-          <option value="moving">Moving time</option>
-          <option value="stops">Stop time</option>
-          {!time && <option value="pace">Moving pace</option>}
-          {selected.sensors.map((k) => (
-            <option key={k} value={k}>
-              {sensorNames[k]}
-            </option>
-          ))}
-        </NativeSelect>
-      </Field>
-      <p>
-        {time
-          ? 'Compare the same duration on each recording.'
-          : 'Use measured offsets from each start. A confirmed section requires a unique forward route match.'}
-      </p>
-      {selected.sources.map((s, i) => (
-        <Field
-          key={s.id}
-          label={
-            title(choices.find((o) => o.id === s.id)!) + ' · start (' + (time ? 's' : 'm') + ')'
-          }
-        >
-          <Input
-            type="number"
-            step="any"
-            min={0}
-            required
-            value={s.from}
-            onChange={(e) =>
-              setSelected({
-                ...selected,
-                sources: selected.sources.map((o, j) =>
-                  i === j ? { ...o, from: Number(e.target.value) } : o,
-                ),
-              })
-            }
-          />
-        </Field>
-      ))}
-      <Field label={'Length (' + (time ? 's' : 'm') + ')'}>
-        <Input
-          type="number"
-          step="any"
-          min={time ? 30 : 100}
-          required
-          value={selected.length || ''}
-          onChange={(e) => setSelected({ ...selected, length: Number(e.target.value) })}
-        />
-      </Field>
-      {error && <p role="alert">{error}</p>}
-      <div className="dialog-actions">
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit">Compare sections</Button>
-      </div>
-    </form>
-  );
-}
 function amount(r: ComparisonRow, n: number | null, miles: boolean) {
   if (n === null) return '—';
   if (r.unit === 's') return timeText(n);
@@ -388,12 +179,8 @@ function Headline({
     </section>
   );
 }
-function Legend() {
-  return (
-    <span className="ac-legend">
-      Elapsed time <span>Moving time</span>
-    </span>
-  );
+function Legend({ motion }: { motion: boolean }) {
+  return <span className="ac-legend">Elapsed time {motion && <span>Moving time</span>}</span>;
 }
 
 function ActivityComparisonDialog({
@@ -487,7 +274,7 @@ function ActivityComparisonDialog({
     setError('');
   };
   const chart = result?.plot;
-  const canEdit = result?.intervals.length === 2 && !!chart?.length;
+  const canEdit = result?.intervals.length === 2 && !!chart?.points.length;
   return (
     <Modal
       open
@@ -513,16 +300,17 @@ function ActivityComparisonDialog({
           first &&
           second &&
           (view === 'setup' ? (
-            <Setup q={q} options={result.intervals} onApply={apply} onClose={back} />
+            <Setup miles={miles} q={q} options={result.intervals} onApply={apply} onClose={back} />
           ) : editing && draft && chart ? (
             <div className="ac-edit">
               <p>
                 Drag on the chart or set both ends with the cursor. The interval applies to both
                 activities.
               </p>
-              <Legend />
+              <Legend motion={chart.points[0]?.moving !== null} />
               <DifferenceChart
-                points={chart}
+                plot={chart}
+                baselineId={q.baselineId}
                 time={time}
                 miles={miles}
                 selection={draft}
@@ -638,7 +426,7 @@ function ActivityComparisonDialog({
                 {canEdit && chart && (
                   <>
                     <div className="ac-bar">
-                      <Legend />
+                      <Legend motion={chart.points[0]?.moving !== null} />
                       <Button
                         variant="link"
                         onClick={() => {
@@ -651,7 +439,8 @@ function ActivityComparisonDialog({
                       </Button>
                     </div>
                     <DifferenceChart
-                      points={chart}
+                      plot={chart}
+                      baselineId={q.baselineId}
                       time={time}
                       miles={miles}
                       selection={q.window}

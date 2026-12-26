@@ -237,6 +237,11 @@
   gap: 13px;
   grid-template-columns: minmax(0, 1fr);
 }
+.ac-setup details > div {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+}
 .ac-setup select {
   width: 100%;
   max-width: 100%;
@@ -313,9 +318,18 @@
 
 .ac-stop {
   position: absolute;
-  inset-block: 0;
+  bottom: 0;
+  height: 50%;
   border-left: 1px dashed var(--muted);
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
   pointer-events: none;
+}
+.ac-stop[data-baseline='false'] {
+  bottom: 50%;
+}
+.ac-stop[data-baseline='false'] span {
+  bottom: auto;
+  top: 5px;
 }
 .ac-stop span {
   position: absolute;

@@ -66,6 +66,11 @@ export async function checkActivitySource(
   const fresh = await readActivityComparison(tx, evidence.query, { access, grantId });
   assert(
     canonical(fresh.evidence) === canonical(evidence) &&
+      // Another valid pair cannot rehabilitate a conflicting cited source.
+      !fresh.intervals.some(
+        (interval, i) =>
+          interval.distanceExclusion && fresh.evidence.observations[i]?.value === null,
+      ) &&
       fresh.result.pairs.some((pair) =>
         pair.rows.some((row) => row.metric === evidence.query.metric && row.delta !== null),
       ),

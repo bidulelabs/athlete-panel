@@ -1,4 +1,5 @@
 import type {
+  ActivityComparison,
   ActivityComparisonOption,
   ActivityInterval,
   ComparisonSensor,
@@ -110,6 +111,7 @@ export function measureRecording(
   input: RecordingInput,
   bounds: RaceInterval,
   sensors: ComparisonSensor[],
+  plotBounds?: RaceInterval,
 ) {
   const { grid, option, fixes, start } = input;
   const route = timedRoute(fixes);
@@ -136,11 +138,48 @@ export function measureRecording(
     sensors: {},
     exclusions: errors,
   };
-  const read = intervalCalculator({ points, pauses: [] }, false, sensors.length > 0);
+  // Check total distance before detecting movement, clipping the selection or
+  // sampling the chart. The clock and sensor readings remain independent.
+  if (
+    last &&
+    option.distanceMeters !== null &&
+    points.some((p) => p.distanceKnown) &&
+    Math.abs(last.meters - option.distanceMeters) > Math.max(10, 0.05 * option.distanceMeters)
+  ) {
+    interval.distanceExclusion = 'Measured distance conflicts with the summary.';
+    if (bounds.axis === 'meters') errors.push(interval.distanceExclusion);
+    else for (const point of points) point.distanceKnown = false;
+  }
+  const stops: NonNullable<ActivityComparison['plot']>['stops'] = [];
+  let omittedStops = 0;
+  const read = intervalCalculator(
+    { points, pauses: [] },
+    false,
+    sensors.length > 0,
+    plotBounds &&
+      ((a, b) => {
+        const { axis, from, to } = plotBounds;
+        const clipped = fractions(a, b, plotBounds, last![axis]);
+        if (!clipped) return;
+        if (stops.length >= 100) {
+          omittedStops++;
+          return;
+        }
+        stops.push({
+          sourceId: option.id,
+          from: Math.max(a[axis], from) - from,
+          to: Math.min(b[axis], to) - from,
+          durationSeconds:
+            axis === 'seconds'
+              ? Math.min(b.seconds, to) - Math.max(a.seconds, from)
+              : b.seconds - a.seconds,
+        });
+      }),
+  );
   const routeStart = fixes[0]?.time;
   const offset = ((routeStart ?? start) - start) / 1000;
   const geometry = grid ? located(points, route, offset) : route;
-  const measured = { interval, read, geometry };
+  const measured = { interval, read, geometry, stops, omittedStops };
   if (!last || points.length < 2) {
     errors.push('No continuous stored recording. Summary only.');
     return measured;
@@ -157,12 +196,6 @@ export function measureRecording(
     errors.push('Unknown measured distance.');
   if (bounds.axis === 'meters' && points.some((p) => p.breakBefore && p.meters <= bounds.to))
     errors.push('A gap or distance reset prevents locating this interval.');
-  if (
-    bounds.axis === 'meters' &&
-    option.distanceMeters !== null &&
-    Math.abs(last.meters - option.distanceMeters) > Math.max(10, 0.05 * option.distanceMeters)
-  )
-    errors.push('Measured distance conflicts with the summary.');
   const stats = read(bounds);
   if (!stats || stats.elapsedSeconds < 30)
     errors.push('The recording does not cover these bounds for at least 30 seconds.');

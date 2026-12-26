@@ -5,6 +5,7 @@ import {
   sensorNames,
   type ActivityComparisonGrant,
   type ActivityComparisonOption,
+  type HistoryScope,
 } from '@athlete-panel/contracts';
 import { Button, Checkbox, useWorkspace } from '@athlete-panel/ui';
 
@@ -13,7 +14,9 @@ export function RecordingSelection({
   value,
   onChange,
   sensors,
-}: {
+  from,
+  to,
+}: Pick<HistoryScope, 'from' | 'to'> & {
   value: Items;
   onChange: (items: Items) => void;
   sensors: ActivityComparisonGrant['sensors'];
@@ -28,7 +31,13 @@ export function RecordingSelection({
     if (all) return;
     let active = true;
     setFailed(false);
-    void request('activity-records', 'activity-comparison-options', { page }).then(
+    setRows([]);
+    setMore(false);
+    void request('activity-records', 'activity-comparison-options', {
+      page,
+      ...(from && { from }),
+      to,
+    }).then(
       (r) => {
         if (active) {
           setRows(r.options);
@@ -42,7 +51,7 @@ export function RecordingSelection({
     return () => {
       active = false;
     };
-  }, [all, page, request]);
+  }, [all, page, request, from, to]);
   return (
     <>
       <label className="checkbox-row">

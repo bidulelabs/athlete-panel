@@ -89,6 +89,9 @@ function rows(q: Query, a: ActivityInterval, b: ActivityInterval, error: string 
   for (const r of rows) {
     const unavailable =
       error ??
+      (['distance', 'pace', 'moving', 'stops'].includes(r.metric)
+        ? (a.distanceExclusion ?? b.distanceExclusion)
+        : null) ??
       (q.method === 'equal time' && ['elapsed', 'pace'].includes(r.metric)
         ? 'Fixed time. Compare distance or sensor averages.'
         : ['ascent', 'descent'].includes(r.metric) &&
@@ -104,7 +107,9 @@ function rows(q: Query, a: ActivityInterval, b: ActivityInterval, error: string 
   return [...rows, ...q.sensors.map((k) => sensorChange(a, b, k, error))];
 }
 function plot(q: Query, a: Measured, b: Measured) {
-  const points: NonNullable<ActivityComparison['plot']> = [{ at: 0, elapsed: 0, moving: 0 }];
+  const points: NonNullable<ActivityComparison['plot']>['points'] = [
+    { at: 0, elapsed: 0, moving: 0 },
+  ];
   let elapsed = 0,
     moving = 0;
   const size = q.length;
@@ -119,7 +124,7 @@ function plot(q: Query, a: Measured, b: Measured) {
     };
     const x = slice(a),
       y = slice(b);
-    if (!x || !y || x.gaps || y.gaps) return [];
+    if (!x || !y || x.gaps || y.gaps) return undefined;
     elapsed += y.elapsedSeconds - x.elapsedSeconds;
     moving += (y.movingSeconds ?? 0) - (x.movingSeconds ?? 0);
     points.push({
@@ -128,7 +133,8 @@ function plot(q: Query, a: Measured, b: Measured) {
       moving: x.movingSeconds === null || y.movingSeconds === null ? null : moving,
     });
   }
-  return points;
+  if (points.some((p) => p.moving === null)) for (const p of points) p.moving = null;
+  return { points, stops: [...a.stops, ...b.stops], omittedStops: a.omittedStops + b.omittedStops };
 }
 function trend(q: Query, intervals: ActivityInterval[], pairs: PerformancePair[]) {
   const values = new Map<string, ComparisonRow>();
@@ -165,8 +171,14 @@ function duplicate(a: RecordingInput, b: RecordingInput) {
 
 // Inputs have already passed selection, revision and sensor gates. Keep their order.
 export function compareRecordings(q: Query, records: RecordingInput[], owner = false) {
+  const showPlot = owner && records.length === 2;
   const measured = records.map((r, i) =>
-    measureRecording(r, activityBounds(q, q.sources[i]!.from), q.sensors),
+    measureRecording(
+      r,
+      activityBounds(q, q.sources[i]!.from),
+      q.sensors,
+      showPlot ? activityBounds({ ...q, window: undefined }, q.sources[i]!.from) : undefined,
+    ),
   );
   const intervals = measured.map((m) => m.interval);
   const index = intervals.findIndex((r) => r.id === q.baselineId);
@@ -192,6 +204,7 @@ export function compareRecordings(q: Query, records: RecordingInput[], owner = f
     const deviceChange =
       reference.option.provider !== record.option.provider || reference.device !== record.device;
     const missing = changes.find((r) => r.metric === q.metric)?.exclusion;
+    const distanceWarning = a.distanceExclusion ?? b.distanceExclusion;
     const exclusions = [
       ...new Set([
         ...a.exclusions,
@@ -210,6 +223,7 @@ export function compareRecordings(q: Query, records: RecordingInput[], owner = f
           : 'broadly similar',
       reasons: [
         q.method,
+        ...(distanceWarning && !exclusions.includes(distanceWarning) ? [distanceWarning] : []),
         ...(deviceChange ? ['Device or provider changed. Compare readings cautiously.'] : []),
       ],
       rows: changes,
@@ -232,14 +246,14 @@ export function compareRecordings(q: Query, records: RecordingInput[], owner = f
             ],
       exclusions,
     });
-    if (owner && !reason && records.length === 2) chart = plot(q, base, other);
+    if (showPlot && !reason) chart = plot(q, base, other);
   }
   const result: PerformanceComparison = {
     version: comparisonVersion,
     baselineId: q.baselineId,
     metric: q.metric,
     pairs,
-    sources: intervals.map(({ id, date, revision, stats, exclusions }) => {
+    sources: intervals.map(({ id, date, revision, stats, exclusions, distanceExclusion }) => {
       const other = id === q.baselineId ? pairs[0]!.id : id;
       const pair = {
         ...q,
@@ -252,6 +266,7 @@ export function compareRecordings(q: Query, records: RecordingInput[], owner = f
         ownerPath: activityComparisonPath(pair),
         coverage:
           exclusions[0] ??
+          distanceExclusion ??
           stats?.elapsedSeconds + ' s measured · stationary stops detected at 10 s',
       };
     }),

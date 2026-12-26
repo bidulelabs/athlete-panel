@@ -4,7 +4,7 @@
 
 Status: proposed
 
-Recorded on 2026-12-26. [Issue 535](https://github.com/bidulelabs/athlete-panel/issues/535) requests reuse of the race comparison definitions. The ownership and invalidation strategy remain subject to review.
+Recorded on 2026-12-26. [Issue 535](https://github.com/bidulelabs/athlete-panel/issues/535) requests reuse of the race comparison definitions. The [approved feature scope](../features/activity-comparisons.md#intended-behavior) covers the athlete workflow and measured outcomes. The ownership and invalidation strategy proposed here still needs architectural review.
 
 ## Context
 

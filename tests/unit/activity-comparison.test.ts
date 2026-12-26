@@ -5,7 +5,13 @@ import {
   performanceComparisonSchema,
 } from '@athlete-panel/contracts';
 import { compareRecordings } from '../../plugins/activity-records/compare-recordings';
-import { label, rangeLabel } from '../../plugins/activity-records/comparison-chart';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  DifferenceChart,
+  label,
+  rangeLabel,
+} from '../../plugins/activity-records/comparison-chart';
 import { climb, climbQuery } from '../fixtures/activity-comparisons';
 import { intervalStats } from '../../plugins/race-analysis/interval-stats';
 import { intervalStats as sharedStats } from '../../plugins/activity-records/public/shared';
@@ -109,4 +115,104 @@ it('includes the last whole watt bucket on a timed trainer repeat without invent
     stoppedSeconds: null,
   });
   expect(view.result.pairs[0].rows.find((r) => r.metric === 'power')?.delta).toBe(5);
+});
+
+it('excludes conflicting distance and derived motion on both axes but keeps timed sensor evidence', () => {
+  const records = [climb(0), climb(1), climb(2)];
+  const q = climbQuery(records.map((r) => r.option));
+  records[1].option.distanceMeters = 1200;
+  const timed = {
+    ...q,
+    method: 'equal time' as const,
+    length: 120,
+    metric: 'distance' as const,
+    direction: 'higher' as const,
+  };
+  const v = compareRecordings(timed, records, true);
+  expect(v.matches.map((m) => m.status)).toEqual(['insufficient coverage', 'exact']);
+  expect(v.result.trend).toEqual([]);
+  expect(v.intervals[1]).toMatchObject({
+    gradePercent: null,
+    distanceMeters: 1200,
+    stats: {
+      distanceMeters: null,
+      movingSeconds: null,
+      stoppedSeconds: null,
+      detectedPauseSeconds: null,
+      paceSecondsPerKm: null,
+      elapsedSeconds: 120,
+    },
+  });
+  const rows = v.result.pairs[0].rows;
+  for (const metric of ['distance', 'pace', 'stops', 'moving'])
+    expect(rows.find((r) => r.metric === metric)).toMatchObject({
+      value: null,
+      delta: null,
+      percent: null,
+      exclusion: expect.stringMatching(/conflicts with the summary/),
+    });
+  expect(rows.find((r) => r.metric === 'power')?.delta).toBe(5);
+  for (const method of ['equal distance', 'confirmed section', 'similar gradient'] as const) {
+    const pair = compareRecordings({ ...q, method }, records).result.pairs[0];
+    expect(pair.rows.every((r) => r.delta === null)).toBe(true);
+    expect(pair.exclusions).toContain('Measured distance conflicts with the summary.');
+  }
+  const timedPower = compareRecordings(
+    { ...timed, metric: 'power', sources: q.sources.slice(0, 2) },
+    records.slice(0, 2),
+    true,
+  );
+  expect(timedPower.matches[0].status).toBe('exact');
+  expect(timedPower.result.pairs[0].exclusions).toEqual([]);
+  expect(timedPower.plot?.points.every((p) => p.moving === null)).toBe(true);
+  expect(timedPower.plot?.stops).toEqual([]);
+  records[1].option.distanceMeters = 2100;
+  expect(compareRecordings(timed, records).matches[0].status).toBe('exact');
+});
+
+it('locates whole and clipped stops by source even across many buckets and cancelling curves', () => {
+  const a = climb(0),
+    b = climb(1);
+  const records = [a, b];
+  const q = climbQuery(records.map((r) => r.option));
+  const stop = { sourceId: a.option.id, from: 1000, to: 1000, durationSeconds: 20 };
+  expect(compareRecordings(q, records, true).plot?.stops).toEqual([stop]);
+  expect(compareRecordings(q, records)).not.toHaveProperty('plot');
+  const timed = {
+    ...q,
+    method: 'equal time' as const,
+    metric: 'distance' as const,
+    direction: 'higher' as const,
+    length: 120,
+    sources: q.sources.map((s, i) => ({ ...s, from: i ? 240 : 250 })),
+  };
+  const first = { ...stop, from: 40, to: 60 };
+  expect(compareRecordings(timed, records, true).plot?.stops).toEqual([first]);
+  b.grid!.distanceMeters = b.grid!.distanceMeters!.map(
+    (_, t) => (2000 * (t - Math.min(20, Math.max(0, t - 280)))) / 550,
+  );
+  const both = compareRecordings(timed, records, true);
+  expect(both.plot?.points.every((p) => p.moving === 0)).toBe(true);
+  expect(both.plot?.stops).toEqual([first, { ...first, sourceId: b.option.id }]);
+  expect(both.intervals.map((r) => r.stats?.stoppedSeconds)).toEqual([20, 20]);
+  const html = renderToStaticMarkup(
+    createElement(DifferenceChart, {
+      plot: both.plot!,
+      baselineId: q.baselineId,
+      time: true,
+      miles: false,
+    }),
+  );
+  expect(html).toContain('Detected stop · Baseline · 0:40 · 0:20');
+  expect(html).toContain('Detected stop · Compared · 0:40 · 0:20');
+  const clipped = compareRecordings(
+    { ...timed, sources: timed.sources.map((s) => ({ ...s, from: s.from + 45 })), length: 60 },
+    records,
+    true,
+  );
+  expect(clipped.plot?.stops.map((s) => [s.from, s.to, s.durationSeconds])).toEqual([
+    [0, 15, 15],
+    [0, 15, 15],
+  ]);
+  expect(clipped.intervals.map((r) => r.stats?.stoppedSeconds)).toEqual([15, 15]);
 });

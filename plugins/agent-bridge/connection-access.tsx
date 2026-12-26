@@ -901,6 +901,9 @@ export function ConnectionAccess({
                         {option('compareHeartRate', 'Compare heart rate')}
                         {option('compareCadence', 'Compare cadence')}
                         <RecordingSelection
+                          key={(h.from ?? 'all') + '-' + h.to}
+                          from={h.from}
+                          to={h.to}
                           value={recordings}
                           sensors={h.activityComparisons.sensors}
                           onChange={setRecordings}

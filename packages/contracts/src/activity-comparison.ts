@@ -129,6 +129,8 @@ const interval = option.extend({
   bounds: intervalSchema,
   sampleSeconds: amount.nullable(),
   gradePercent: z.number().nullable(),
+  // The clock may still support an independent sensor average.
+  distanceExclusion: z.string().max(240).optional(),
   stats: intervalStatsSchema.omit({ sensors: true }).nullable(),
   sensors: z
     .object({
@@ -181,10 +183,31 @@ export const activityComparisonResultSchema = z
     evidence: activityComparisonEvidenceSchema,
     ownerPath: z.string().startsWith('/activities?').max(5000),
     limitations: z.array(z.string().max(240)).max(10),
-    // Only the owner receives the reduced difference plot.
+    // Only the owner receives the reduced difference plot. Stops are
+    // relative to the full section on the same axis as its points.
     plot: z
-      .array(z.object({ at: amount, elapsed: z.number(), moving: z.number().nullable() }).strict())
-      .max(101)
+      .object({
+        points: z
+          .array(
+            z.object({ at: amount, elapsed: z.number(), moving: z.number().nullable() }).strict(),
+          )
+          .min(2)
+          .max(101),
+        stops: z
+          .array(
+            z
+              .object({
+                sourceId: z.uuid(),
+                from: amount,
+                to: amount,
+                durationSeconds: z.number().positive(),
+              })
+              .strict(),
+          )
+          .max(200),
+        omittedStops: z.int().nonnegative(),
+      })
+      .strict()
       .optional(),
   })
   .strict();

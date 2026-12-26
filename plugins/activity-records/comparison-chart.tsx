@@ -20,18 +20,21 @@ export function rangeLabel({ from, to }: Range, time: boolean, miles: boolean) {
   );
 }
 export function DifferenceChart({
-  points,
+  plot,
+  baselineId,
   time,
   miles,
   selection,
   onChange,
 }: {
-  points: NonNullable<ActivityComparison['plot']>;
+  plot: NonNullable<ActivityComparison['plot']>;
+  baselineId: string;
   time: boolean;
   miles: boolean;
   selection?: Range;
   onChange?: (r: Range) => void;
 }) {
+  const { points, stops } = plot;
   const length = points.at(-1)!.at;
   const [cursor, setCursor] = useState(selection?.to ?? length);
   const start = useRef<number | null>(null);
@@ -61,15 +64,6 @@ export function DifferenceChart({
     { length: Math.round((top - bottom) / tick) + 1 },
     (_, i) => top - i * tick,
   );
-  const stop = points.find((p, i) => {
-    const previous = points[i - 1];
-    return (
-      previous &&
-      previous.moving !== null &&
-      p.moving !== null &&
-      Math.abs(p.elapsed - p.moving - (previous.elapsed - previous.moving)) >= 9.999
-    );
-  });
   const motion = points.every((p) => p.moving !== null);
   return (
     <>
@@ -146,13 +140,40 @@ export function DifferenceChart({
               />
             )}
           </svg>
-          {stop && (
-            <span className="ac-stop" style={{ left: (stop.at / length) * 100 + '%' }}>
-              <span style={stop.at > length * 0.45 ? { right: 6 } : { left: 6 }}>
-                Detected stop
+          {stops.map((stop, i) => {
+            const baseline = stop.sourceId === baselineId;
+            const source = baseline ? 'Baseline' : 'Compared';
+            const description =
+              'Detected stop · ' +
+              source +
+              ' · ' +
+              label(stop.from, time, miles) +
+              ' · ' +
+              timeText(stop.durationSeconds);
+            const first = i === 0 || stops[i - 1]?.sourceId !== stop.sourceId;
+            return (
+              <span
+                key={stop.sourceId + '-' + i}
+                className="ac-stop"
+                data-baseline={baseline}
+                role="img"
+                aria-label={description}
+                title={description}
+                style={{
+                  left: (stop.from / length) * 100 + '%',
+                  width: ((stop.to - stop.from) / length) * 100 + '%',
+                }}
+              >
+                {first && (
+                  <span
+                    style={stop.from > length * 0.45 ? { right: 'calc(100% + 5px)' } : { left: 5 }}
+                  >
+                    {source} stop
+                  </span>
+                )}
               </span>
-            </span>
-          )}
+            );
+          })}
           {shown && (
             <span
               className="ac-selection"
@@ -175,6 +196,7 @@ export function DifferenceChart({
           ))}
         </div>
       </div>
+      {plot.omittedStops > 0 && <p>{plot.omittedStops} more stops included in the totals.</p>}
       {onChange && shown && (
         <>
           <label className="ac-range">

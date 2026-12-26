@@ -36445,11 +36445,35 @@
               }
             },
             "plot": {
-              "maxItems": 101,
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/__schema41"
-              }
+              "type": "object",
+              "properties": {
+                "points": {
+                  "minItems": 2,
+                  "maxItems": 101,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema41"
+                  }
+                },
+                "stops": {
+                  "maxItems": 200,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema42"
+                  }
+                },
+                "omittedStops": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "points",
+                "stops",
+                "omittedStops"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -36813,6 +36837,10 @@
                     "number",
                     "null"
                   ]
+                },
+                "distanceExclusion": {
+                  "type": "string",
+                  "maxLength": 240
                 },
                 "stats": {
                   "anyOf": [
@@ -37263,6 +37291,33 @@
                 "at",
                 "elapsed",
                 "moving"
+              ],
+              "additionalProperties": false
+            },
+            "__schema42": {
+              "type": "object",
+              "properties": {
+                "sourceId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "from": {
+                  "$ref": "#/$defs/__schema18"
+                },
+                "to": {
+                  "$ref": "#/$defs/__schema18"
+                },
+                "durationSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "sourceId",
+                "from",
+                "to",
+                "durationSeconds"
               ],
               "additionalProperties": false
             }
@@ -96068,11 +96123,35 @@
         }
       },
       "plot": {
-        "maxItems": 101,
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema41"
-        }
+        "type": "object",
+        "properties": {
+          "points": {
+            "minItems": 2,
+            "maxItems": 101,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema41"
+            }
+          },
+          "stops": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema42"
+            }
+          },
+          "omittedStops": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "points",
+          "stops",
+          "omittedStops"
+        ],
+        "additionalProperties": false
       }
     },
     "required": [
@@ -96436,6 +96515,10 @@
               "number",
               "null"
             ]
+          },
+          "distanceExclusion": {
+            "type": "string",
+            "maxLength": 240
           },
           "stats": {
             "anyOf": [
@@ -96886,6 +96969,33 @@
           "at",
           "elapsed",
           "moving"
+        ],
+        "additionalProperties": false
+      },
+      "__schema42": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "from": {
+            "$ref": "#/$defs/__schema18"
+          },
+          "to": {
+            "$ref": "#/$defs/__schema18"
+          },
+          "durationSeconds": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "sourceId",
+          "from",
+          "to",
+          "durationSeconds"
         ],
         "additionalProperties": false
       }

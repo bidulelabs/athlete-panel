@@ -251,7 +251,7 @@ export async function readActivityComparison(tx: Transaction, body: unknown, age
   const output = compareRecordings(query, records, !agent);
   const { result, intervals } = output;
   const metric = result.pairs.map((p) => p.rows.find((r) => r.metric === query.metric)!);
-  const observations = intervals.map(({ id, date, bounds }) => {
+  const observations = intervals.map(({ id, date, bounds, distanceExclusion, exclusions }) => {
     const baseline = id === query.baselineId;
     const row = baseline ? metric[0]! : metric[result.pairs.findIndex((p) => p.id === id)]!;
     return {
@@ -259,7 +259,11 @@ export async function readActivityComparison(tx: Transaction, body: unknown, age
       date,
       bounds,
       value: baseline ? row.baseline : row.value,
-      exclusion: baseline ? null : row.exclusion,
+      exclusion: baseline
+        ? row.baseline === null
+          ? (distanceExclusion ?? exclusions[0] ?? row.exclusion)
+          : null
+        : row.exclusion,
     };
   });
   const evidence = {

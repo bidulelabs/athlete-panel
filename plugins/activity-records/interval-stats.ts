@@ -72,23 +72,38 @@ function pauseOverlap(pauses: Series['pauses'], start: number) {
 }
 
 // Detect whole stationary runs before clipping. Never infer a stop from missing distance.
-function stationary(points: TracePoint[]) {
+type OnStop = (start: TracePoint, end: TracePoint) => void;
+function stationary(points: TracePoint[], onStop?: OnStop) {
   const held = new Set<number>();
   let start = 0;
   for (let i = 1; i <= points.length; i++) {
     const p = points[i],
       previous = points[i - 1]!;
-    if (p && p.distanceKnown && !p.breakBefore && p.meters === previous.meters) continue;
-    if (previous.seconds - points[start]!.seconds >= 10)
+    if (
+      p &&
+      previous.distanceKnown &&
+      p.distanceKnown &&
+      !p.breakBefore &&
+      p.meters === previous.meters
+    )
+      continue;
+    if (previous.seconds - points[start]!.seconds >= 10) {
+      onStop?.(points[start]!, previous);
       for (let j = start + 1; j < i; j++) held.add(j);
+    }
     start = i;
   }
   return held;
 }
 
 // Batch split requests share stationary detection and seek straight to each boundary.
-export function intervalCalculator(trace: Series, timerKnown: boolean, includeSensors: boolean) {
-  const held = timerKnown ? null : stationary(trace.points);
+export function intervalCalculator(
+  trace: Series,
+  timerKnown: boolean,
+  includeSensors: boolean,
+  onStop?: OnStop,
+) {
+  const held = timerKnown ? null : stationary(trace.points, onStop);
   return (interval: RaceInterval) =>
     intervalStats(trace, interval, timerKnown, includeSensors, held);
 }

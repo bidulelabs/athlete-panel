@@ -141,12 +141,23 @@ export async function countCyclingRides(tx: Transaction, range: { from: string; 
  * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
  */
 export async function readPowerStream(tx: Transaction, activityId: string) {
+  const row = await readComparisonGrid(tx, activityId, ['power', 'heartRate', 'cadence']);
+  if (!row) return null;
+  const { count: _count, ...stream } = row;
+  return { ...stream, watts: row.watts!, recorded: row.recorded! };
+}
+export async function readComparisonGrid(
+  tx: Transaction,
+  activityId: string,
+  include: readonly string[],
+) {
   const [row] = await tx<
     {
       started_at: string;
       sample_seconds: number;
       watts: unknown;
       unrecorded: unknown;
+      count: number;
       distance_meters: unknown;
       heart_rate_bpm: unknown;
       cadence_rpm: unknown;
@@ -154,19 +165,26 @@ export async function readPowerStream(tx: Transaction, activityId: string) {
       lap_index: unknown;
       elevation_meters: unknown;
     }[]
-  >`select started_at,sample_seconds,watts,unrecorded,distance_meters,heart_rate_bpm,cadence_rpm,
-      speed_mps,lap_index,elevation_meters
+  >`select started_at,sample_seconds,
+    ${include.includes('power') ? tx`watts` : tx`null`} as watts,jsonb_array_length(watts) as count,
+    ${include.includes('power') ? tx`unrecorded` : tx`null`} as unrecorded,distance_meters,
+    ${include.includes('heartRate') ? tx`heart_rate_bpm` : tx`null`} as heart_rate_bpm,
+    ${include.includes('cadence') ? tx`cadence_rpm` : tx`null`} as cadence_rpm,speed_mps,
+      lap_index,elevation_meters
     from activity_records.power_streams where activity_id=${activityId}`;
   if (!row) return null;
   const series = (value: unknown) => (value as (number | null)[] | null) ?? null;
-  const watts = row.watts as number[];
+  const watts = row.watts as number[] | null;
   const gaps = new Set((row.unrecorded as number[] | null) ?? []);
   return {
     startedAt: row.started_at,
     sampleSeconds: storedSampleSeconds(row.sample_seconds),
+    count: row.count,
     watts,
-    recorded: watts.map((_, index) => !gaps.has(index)),
-    distanceMeters: (row.distance_meters as (number | null)[] | null) ?? null,
+    // Which samples the meter actually read. Null where power was not asked for: a caller
+    // that did not read the watts cannot be told which of them were recorded.
+    recorded: watts ? watts.map((_, index) => !gaps.has(index)) : null,
+    distanceMeters: (row.distance_meters as number[] | null) ?? null,
     heartRateBpm: series(row.heart_rate_bpm),
     cadenceRpm: series(row.cadence_rpm),
     speedMps: series(row.speed_mps),

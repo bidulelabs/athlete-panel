@@ -1,4 +1,4 @@
-# ADR 069: Read the race forecast in the browser, off by default
+# ADR 071: Read the race forecast in the browser, off by default
 
 ## Record
 

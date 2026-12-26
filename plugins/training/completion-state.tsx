@@ -10,6 +10,7 @@ import { dateLabel, duration, useWorkspace } from '@athlete-panel/ui';
 import { Circle, CircleCheck, CircleDashed, CircleMinus, Link2, Pause } from 'lucide-react';
 import type { ReviewStatus } from './workout-review';
 import './completion-state.css';
+import { describeLimiters } from './reported-feedback';
 
 export function FeedbackSummary({ feedback }: { feedback: WorkoutFeedback }) {
   const { data } = useWorkspace();
@@ -24,6 +25,8 @@ export function FeedbackSummary({ feedback }: { feedback: WorkoutFeedback }) {
     feedback.discomfort && 'Discomfort · ' + feedback.discomfort,
     feedback.area !== injury?.bodyPart && feedback.area,
     affected,
+    feedback.limiters && 'What limited you · ' + describeLimiters(feedback.limiters),
+    feedback.limiterNote && 'Private note · ' + feedback.limiterNote,
   ]
     .filter(Boolean)
     .join(' / ');

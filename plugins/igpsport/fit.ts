@@ -54,6 +54,9 @@ export type FitFacts = {
   /** Present when the device recorded its own UTC offset, so the calendar day is the rider's. */
   localDate: string | null;
   durationSeconds: number | null;
+  elapsedSeconds: number | null;
+  timerSeconds: number | null;
+  exactSampleGrid: boolean;
   distanceMeters: number | null;
   elevationMeters: number | null;
   elevationLossMeters: number | null;
@@ -529,11 +532,27 @@ export function readFitFacts(bytes: Uint8Array): FitFacts {
   if (!startedAt)
     throw new IgpsportError('invalid_payload', 'This iGPSPORT ride file has no usable start time.');
   const records = Array.isArray(messages.recordMesgs) ? messages.recordMesgs : [];
+  const elapsedSeconds = number(session.totalElapsedTime, 30 * 86_400);
+  const timerSeconds = number(session.totalTimerTime, 30 * 86_400);
+  const laps = Array.isArray(messages.lapMesgs) ? messages.lapMesgs : [];
+  const samples = sampleStream(records, startedAt, laps);
+  // A chart can hide a gap by carrying a reading forward or averaging duplicates.
+  // Keep the original timestamps as the authority for one-second effort boundaries.
+  const exactSampleGrid =
+    !!instant(session.startTime) &&
+    samples?.sampleSeconds === 1 &&
+    records.length === samples.watts.length &&
+    records.every(
+      (record, i) =>
+        instant(object(record).timestamp)?.getTime() === startedAt.getTime() + i * 1000,
+    );
   return {
     startedAt: startedAt.toISOString(),
     localDate: localDateFromActivity(startedAt, activity),
-    durationSeconds:
-      number(session.totalElapsedTime, 30 * 86_400) ?? number(session.totalTimerTime, 30 * 86_400),
+    durationSeconds: elapsedSeconds ?? timerSeconds,
+    elapsedSeconds,
+    timerSeconds,
+    exactSampleGrid,
     distanceMeters: number(session.totalDistance, 100_000_000),
     elevationMeters: number(session.totalAscent, 100_000),
     elevationLossMeters: number(session.totalDescent, 100_000),
@@ -548,10 +567,6 @@ export function readFitFacts(bytes: Uint8Array): FitFacts {
     deviceName: deviceLabel(fileId),
     fileIdentity: fileIdentity(fileId, startedAt),
     points: routePoints(records),
-    samples: sampleStream(
-      records,
-      startedAt,
-      Array.isArray(messages.lapMesgs) ? messages.lapMesgs : [],
-    ),
+    samples,
   };
 }

@@ -4,8 +4,10 @@ import {
   type Activity,
   type GrantScope,
   type RaceEffortCommand,
+  type BenchmarkCommand,
   type RaceLinkCommand,
   type RaceResultCommand,
+  type RaceFeedbackCommand,
   type PastRaceCommand,
 } from '../../packages/contracts/src';
 
@@ -16,24 +18,41 @@ export const isRaceEffortCommand = (command: { action: string }): command is Rac
 
 export function splitRaceEffortCommands<TrainingCommand extends { action: string }>(
   commands: readonly (
-    TrainingCommand | RaceEffortCommand | RaceLinkCommand | RaceResultCommand | PastRaceCommand
+    | TrainingCommand
+    | RaceEffortCommand
+    | BenchmarkCommand
+    | RaceLinkCommand
+    | RaceResultCommand
+    | RaceFeedbackCommand
+    | PastRaceCommand
   )[],
 ) {
   return {
     raceEffortCommands: commands.filter(isRaceEffortCommand),
     pastRaces: commands.filter((c): c is PastRaceCommand => c.action === 'pastRace.create'),
-    results: commands.filter((c): c is RaceResultCommand => c.action === 'raceResult.patch'),
+    results: commands.filter(
+      (c): c is RaceResultCommand | RaceFeedbackCommand =>
+        c.action === 'raceResult.patch' || c.action === 'raceFeedback.patch',
+    ),
+    benchmarks: commands.filter((c): c is BenchmarkCommand => c.action.startsWith('benchmark.')),
     links: commands.filter((c): c is RaceLinkCommand => c.action === 'raceLink.set'),
     trainingCommands: commands.filter(
       (
         command,
       ): command is Exclude<
         TrainingCommand,
-        RaceEffortCommand | RaceLinkCommand | RaceResultCommand | PastRaceCommand
+        | RaceEffortCommand
+        | BenchmarkCommand
+        | RaceLinkCommand
+        | RaceResultCommand
+        | RaceFeedbackCommand
+        | PastRaceCommand
       > =>
+        !command.action.startsWith('benchmark.') &&
         !isRaceEffortCommand(command) &&
         command.action !== 'raceLink.set' &&
         command.action !== 'pastRace.create' &&
+        command.action !== 'raceFeedback.patch' &&
         command.action !== 'raceResult.patch',
     ),
   };

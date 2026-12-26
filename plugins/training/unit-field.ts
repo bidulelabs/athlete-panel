@@ -1,3 +1,4 @@
+export const kilogramsPerPound = 0.45359237;
 export function unitFieldText(stored: number | null | undefined, storedPerUnit: number): string {
   return stored == null ? '' : String(Number((stored / storedPerUnit).toFixed(3)));
 }

@@ -57,7 +57,7 @@ const empty = (
  * The frozen plan is the record. Editing the setup, the objective, the course or the forecast
  * afterwards cannot change what this says was planned; `against: 'current'` asks the same
  * question of the plan saved now, which the screen labels a what-if and never the record.
- * [ADR 070](../../docs/decisions/070-frozen-pacing-review.md)
+ * [ADR 072](../../docs/decisions/072-frozen-pacing-review.md)
  */
 export async function powerReview(body: unknown) {
   const { raceId, against } = racePowerReviewRequestSchema.parse(body);

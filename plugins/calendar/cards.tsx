@@ -35,7 +35,12 @@ import {
   ExtensionSlot,
 } from '@athlete-panel/ui';
 import { ImportedActivityDetails } from '../activity-records/public/client';
-import { effectiveDate, reviewWorkout, type WorkoutReview } from '../training/public/shared';
+import {
+  effectiveDate,
+  reviewWorkout,
+  tracksWorkout,
+  type WorkoutReview,
+} from '../training/public/shared';
 import {
   eventDeleteQuestion,
   mutate,
@@ -68,6 +73,8 @@ export function WorkoutCard({
   linkTarget?: boolean;
 }) {
   const review = reviewWorkout(workout);
+  const { data } = useWorkspace();
+  const tracked = data.benchmarks.some((b) => tracksWorkout(b, workout));
   return (
     <ReviewCard
       workout={review}
@@ -81,10 +88,16 @@ export function WorkoutCard({
       units={units}
       onClick={onClick}
       badge={
-        !actual &&
-        review.status === 'planned' && (
-          <ExtensionSlot kind="workout-badge" selection={{ kind: 'workout', id: workout.id }} />
-        )
+        <>
+          {tracked && (
+            <span title="Benchmark">
+              <Target size={14} role="img" aria-label="Benchmark" />
+            </span>
+          )}
+          {!actual && review.status === 'planned' && (
+            <ExtensionSlot kind="workout-badge" selection={{ kind: 'workout', id: workout.id }} />
+          )}
+        </>
       }
     />
   );

@@ -174,6 +174,7 @@ function addResultActions(
       : { label: 'Record result', path: path + 'review&record=1' },
   );
   if (permissions?.results) view.proposals.push('raceResult');
+  if (permissions?.feedback) view.proposals.push('raceFeedback');
   if (permissions?.lessons) view.proposals.push('raceLessons');
 }
 

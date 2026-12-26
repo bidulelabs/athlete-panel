@@ -42,6 +42,7 @@ function canReadResult(access: GrantScope, target: RaceProposalTarget) {
     (races.raceIds !== 'all' && !races.raceIds.includes(target.raceId))
   )
     return false;
+  if (target.kind === 'raceFeedback') return !!races.raceFeedback?.propose;
   if (target.kind === 'pastRace') return !!races.managePastRaces;
   return (
     !!races.raceResults?.propose &&
@@ -84,6 +85,15 @@ function scopeFor(access: GrantScope, kind: RaceProposalTarget['kind']) {
 }
 
 async function canReadPacingSource(tx: Transaction, row: RaceRow, access: GrantScope) {
+  for (const id of row.comparisonIds ?? []) {
+    const grant = historicalScope(access)?.raceHistory;
+    if (
+      !grant?.read ||
+      (grant.raceIds !== 'all' && !grant.raceIds.includes(id)) ||
+      !inHistory(access, (await findRaceEvent(id, tx))?.date)
+    )
+      return false;
+  }
   if (!row.sourceRaceId) return true;
   const h = historicalScope(access);
   const races = h?.raceHistory;

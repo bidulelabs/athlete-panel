@@ -240,6 +240,7 @@ function initialPoint(points: TracePoint[]) {
 }
 
 function Explorer({
+  comparison,
   trace,
   units,
   trail,
@@ -247,6 +248,7 @@ function Explorer({
   trace: RecordingTraces;
   units: TraceUnits;
   trail: boolean;
+  comparison?: boolean;
 }) {
   const profile = useRef<HTMLDivElement>(null);
   const { points, recording } = trace;
@@ -268,9 +270,9 @@ function Explorer({
     () => metrics.filter((k) => points.some((p) => p[k] !== null)),
     [points],
   );
-  const [visible, show] = useState<Metric[]>(() => available.slice(0, 4));
+  const [visible, show] = useState<Metric[]>(() => available.slice(0, comparison ? 1 : 4));
   const p = points[index]!;
-  const hasMap = !!recording.coverage?.series.position;
+  const hasMap = !comparison && !!recording.coverage?.series.position;
   const select = (at: number) => {
     setPlaying(false);
     setIndex(at);
@@ -358,7 +360,7 @@ function Explorer({
         </div>
       </div>
       <IntervalPanel {...{ trace, units, axis, index, selection }} stop={() => setPlaying(false)} />
-      {recording.splitAccess && (
+      {!comparison && recording.splitAccess && (
         <SplitPanel
           {...{ trace, units, trail }}
           range={selection.range}
@@ -369,13 +371,21 @@ function Explorer({
           }}
         />
       )}
-      <TraceEvents {...{ events, hasMap, axis, index, jump }} />
-      <Readings {...{ points, units, visible, index, select }} />
+      {!comparison && <TraceEvents {...{ events, hasMap, axis, index, jump }} />}
+      {!comparison && <Readings {...{ points, units, visible, index, select }} />}
     </section>
   );
 }
 
-export function RecordingAnalysis({ raceId, onMatch }: { raceId: string; onMatch: () => void }) {
+export function RecordingAnalysis({
+  raceId,
+  onMatch,
+  comparison,
+}: {
+  raceId: string;
+  onMatch: () => void;
+  comparison?: boolean;
+}) {
   const { request, data } = useWorkspace();
   const [trace, setTrace] = useState<RecordingTraces>();
   const [failed, setFailed] = useState(false);
@@ -431,6 +441,7 @@ export function RecordingAnalysis({ raceId, onMatch }: { raceId: string; onMatch
   if (trace.points.length)
     return (
       <Explorer
+        comparison={comparison}
         key={trace.recording.splitAccess?.stamp.key ?? raceId}
         trace={trace}
         units={units}

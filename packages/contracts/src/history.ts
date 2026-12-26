@@ -1,3 +1,5 @@
+import { limitationCountsSchema, reportedSourceSchema } from './reported-feedback';
+import { movementFields } from './strength';
 import { z } from 'zod';
 import {
   dateSchema,
@@ -15,6 +17,9 @@ import {
 
 export const performedExerciseSchema = z
   .object({
+    ...movementFields,
+    measure: recordedSetsSchema.shape.measure,
+    details: recordedSetsSchema.shape.details,
     exerciseId: exerciseIdSchema,
     exerciseName: z.string().min(1).max(255),
     weightKg: strengthLoadSchema.shape.weightKg.nullable(),
@@ -122,6 +127,7 @@ const historyDataSchemas = {
     actualDistanceMeters: number.optional(),
     actualElevationGainMeters: number.optional(),
     rpe: number.optional(),
+    reportedSource: reportedSourceSchema.optional(),
     feedback: workoutFeedbackSchema.nullish(),
     notes: z.string().optional(),
     reason: z.string().optional(),
@@ -202,7 +208,8 @@ export const historyMeasureSchema = z.object({
   missingCount: z.number().int(),
 });
 export const historySummarySchema = z.object({
-  category: z.enum(['activities', 'planned', 'actual', 'health', 'coverage']),
+  limitations: limitationCountsSchema.optional(),
+  category: z.enum(['activities', 'planned', 'actual', 'health', 'coverage', 'feedback']),
   from: dateSchema,
   to: dateSchema,
   periodStart: dateSchema,

@@ -1,3 +1,16 @@
+import {
+  benchmarkSchema,
+  benchmarkCommandSchema,
+  benchmarkGrantSchema,
+  describeBenchmarks,
+  type Benchmark,
+} from './benchmark';
+import {
+  movementFields,
+  measureSchema,
+  loadKindSchema,
+  performedSetDetailSchema,
+} from './strength';
 import { intervalEvidenceSchema } from './race-intervals';
 import {
   raceLinkSchema,
@@ -17,13 +30,14 @@ import {
   legacyResultsUrl,
 } from './race-results';
 import { pastRaceSourceSchema, pastRaceCommandSchema } from './past-races';
+import { reportedFields, raceFeedbackFields, raceFeedbackCommandSchema } from './reported-feedback';
 import { raceEditionSchema, raceHistoryGrantSchema } from './race-history';
 import { raceTypeSchema, type RaceType } from './race-type';
 export { raceTypes, raceTypeLabels, raceTypeSchema, type RaceType } from './race-type';
 import {
   equipmentPreferencesSchema,
   exerciseEquipmentListSchema,
-  totalEquipmentWeight,
+  equipmentLoadMatches,
 } from './equipment';
 import { validSportSelection, isRest } from './sports';
 
@@ -454,8 +468,27 @@ export const recordedSetsSchema = z
       .max(100)
       .describe('One entry per performed set, in order. Null means the rep count is unknown.'),
     perSide: z.boolean().optional().describe('True when the athlete counted reps per side.'),
+    measure: measureSchema.optional(),
+    details: z
+      .array(performedSetDetailSchema)
+      .min(1)
+      .max(100)
+      .optional()
+      .describe(
+        'One detail per performed set in reps order. For holds use null reps and record durationSeconds.',
+      ),
   })
-  .strict();
+  .strict()
+  .refine(({ details, reps, measure }) => {
+    if (!details) return measure !== 'hold';
+    return (
+      details.length === reps.length &&
+      new Set(details.map((d) => d.id)).size === details.length &&
+      (measure === 'hold'
+        ? reps.every((r) => r === null)
+        : details.every((d) => d.durationSeconds === undefined))
+    );
+  }, 'Keep a distinct detail for each set. Holds use seconds and null reps.');
 export type RecordedSets = z.infer<typeof recordedSetsSchema>;
 const exerciseSetsEditSchema = z
   .object({
@@ -469,6 +502,7 @@ const exerciseSetsEditSchema = z
 export type ExerciseSetsEdit = z.infer<typeof exerciseSetsEditSchema>;
 export const workoutFeedbackSchema = z
   .object({
+    ...reportedFields,
     feeling: z.enum(['very easy', 'easy', 'as expected', 'hard', 'very hard']).optional(),
     discomfort: z.enum(['none', 'mild', 'limiting', 'stopped']).optional(),
     area: text.optional(),
@@ -530,7 +564,10 @@ const sharedCompletionSchema = completionFields
   .extend({
     strengthLoads: strengthLoadsSchema.optional(),
     strengthSets: z
-      .record(exerciseIdSchema, recordedSetsSchema.extend({ exerciseName: text }))
+      .record(
+        exerciseIdSchema,
+        recordedSetsSchema.safeExtend({ exerciseName: text, ...movementFields }),
+      )
       .optional(),
     source: z.enum(['manual', ...activityProviderSchema.options]),
     activityId: idSchema.nullable(),
@@ -595,6 +632,10 @@ export const strengthExerciseSchema = z
         'Stable row id within this prescription. Preserve it when editing an existing exercise.',
       ),
     name: text,
+    ...movementFields,
+    measure: measureSchema.optional(),
+    perSide: z.boolean().optional(),
+    loadKind: loadKindSchema.optional(),
     sets: z.number().int().positive().nullable().optional().describe('Number of sets.'),
     repetitions: z
       .string()
@@ -612,10 +653,10 @@ export const strengthExerciseSchema = z
     instructions: privateNotes(notes).optional(),
   })
   .strict()
-  .refine((e) => {
-    const total = totalEquipmentWeight(e.equipment);
-    return total == null || e.weightKg == null || Math.abs(total - e.weightKg) < 0.00001;
-  }, 'The total external load must match the equipment weights.');
+  .refine(
+    (e) => equipmentLoadMatches(e.equipment, e.weightKg),
+    'The total external load must match the equipment weights.',
+  );
 export type StrengthExercise = z.infer<typeof strengthExerciseSchema>;
 const workoutFieldsWithoutDefaults = {
   trainingLocationId: z
@@ -1231,8 +1272,7 @@ const raceReviewPlannedSchema = z
 
 const raceReviewFields = {
   ...z.object(resultFields).partial().shape,
-  perceivedEffort: z.number().int().min(0).max(10).nullable().optional(),
-  satisfaction: z.number().int().min(0).max(10).nullable().optional(),
+  ...raceFeedbackFields,
   activity: z
     .object({
       id: idSchema,
@@ -1515,10 +1555,16 @@ export const activitySchema = z
         deviceName: text.nullable(),
         fitSport: z.string().max(100).nullable(),
         fitSubSport: z.string().max(100).nullable(),
+        /** Uninterrupted one-second FIT records, before chart gap filling. */
+        exactSampleGrid: z.boolean().optional(),
         routeAvailable: z.boolean(),
       })
       .strict()
       .optional(),
+    /** Wall-clock seconds including pauses. durationSeconds can be timer time. */
+    elapsedSeconds: z.number().positive().optional(),
+    /** Only for an independently reported average on the full elapsed clock. */
+    averagePowerBasis: z.literal('elapsed').optional(),
     averagePowerWatts: nullableNumber.optional(),
     trainerPartial: z.boolean().optional(),
     garminRouteAvailable: z.boolean().optional(),
@@ -1585,6 +1631,7 @@ export const workspaceStateSchema = z
     racePlans: z.array(racePlanSchema).default([]),
     rehearsals: z.array(rehearsalSchema).default([]),
     raceScenarios: z.array(raceScenarioSchema).default([]),
+    benchmarks: z.array(benchmarkSchema).default([]),
     raceLinks: z.array(raceLinkSchema).default([]),
     raceReviews: z.array(raceReviewSchema).default([]),
     injuries: z.array(injurySchema),
@@ -1603,6 +1650,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
   racePlans: [],
   rehearsals: [],
   raceScenarios: [],
+  benchmarks: [],
   raceLinks: [],
   raceReviews: [],
   injuries: [],
@@ -2087,7 +2135,9 @@ export const submissionCommandList = z
     z.discriminatedUnion('action', [
       ...agentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      ...benchmarkCommandSchema.options,
       raceLinkCommandSchema,
+      raceFeedbackCommandSchema,
       raceResultCommandSchema,
       pastRaceCommandSchema,
     ]),
@@ -2102,7 +2152,9 @@ export const storedAgentProposalCommandsSchema = z
     z.discriminatedUnion('action', [
       ...storedAgentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      ...benchmarkCommandSchema.options,
       raceLinkCommandSchema,
+      raceFeedbackCommandSchema,
       storedRaceResultCommandSchema,
       pastRaceCommandSchema,
     ]),
@@ -2199,6 +2251,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   periodCreateCommand,
   periodUpdateCommand,
   periodDeleteCommand,
+  ...benchmarkCommandSchema.options,
   ownerRacePlanCreateCommand,
   ownerRacePlanUpdateCommand,
   z
@@ -2260,6 +2313,7 @@ export type EntityKind =
   | 'racePlan'
   | 'rehearsal'
   | 'raceScenario'
+  | 'benchmark'
   | 'raceLink'
   | 'raceReview'
   | 'injury'
@@ -2275,6 +2329,7 @@ export type Entity =
   | RacePlan
   | Rehearsal
   | RaceScenario
+  | Benchmark
   | RaceLink
   | RaceReview
   | Injury
@@ -2491,6 +2546,7 @@ export const planningScopeSchema = z
         message: 'Race scenarios can only be shared with a race connection.',
       });
   });
+import { activityComparisonGrantSchema, describeActivityComparison } from './activity-comparison';
 export const historyCategorySchema = z.enum(['activities', 'health', 'training', 'context']);
 export const historyScopeSchema = z
   .object({
@@ -2505,11 +2561,17 @@ export const historyScopeSchema = z
       .max(4)
       .refine((v) => new Set(v).size === v.length, 'Choose each category once.'),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+    activityComparisons: activityComparisonGrantSchema.optional(),
+    benchmarks: benchmarkGrantSchema.optional(),
     raceMatching: matchingGrantSchema.optional(),
     raceHistory: raceHistoryGrantSchema.optional(),
   })
   .strict()
   .superRefine(orderedDates)
+  .refine(
+    (h) => !h.activityComparisons || h.categories.includes('activities'),
+    'Activity comparisons require recorded activities.',
+  )
   .refine(
     (h) => !h.raceHistory?.raceAnalysis || h.categories.includes('activities'),
     'Recording analysis requires recorded activity history.',
@@ -2649,8 +2711,22 @@ export function describeRaceHistory(
   categories: HistoryScope['categories'],
   raceTitles: Readonly<Record<string, string>>,
 ) {
-  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. ${historyRead.managePastRaces ? 'Manage past races · ' + historyRead.managePastRaces.from + ' – ' + historyRead.managePastRaces.to + '. Propose missing race entries only. Each creation requires owner review. ' : 'Past race creation excluded. '}${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + (historyRead.raceAnalysis.splits ? ' Read recorded splits, terrain and pacing comparisons.' + (historyRead.raceSensors?.splits ? ' Split heart rate and cadence averages included.' : ' Split sensor averages excluded.') : ' Recorded splits excluded.') + ' No raw samples or GPS coordinates.' : 'Recording analysis excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.published ? 'Published classifications, statistics, source links and selected competitor references shared.' : 'Published evidence excluded.'} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'No changes through this read.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
+  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Compare selected races using only shared fields. ${historyRead.managePastRaces ? 'Manage past races · ' + historyRead.managePastRaces.from + ' – ' + historyRead.managePastRaces.to + '. Propose missing race entries only. Each creation requires owner review. ' : 'Past race creation excluded. '}${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + (historyRead.raceAnalysis.splits ? ' Read recorded splits, terrain and pacing comparisons.' + (historyRead.raceSensors?.splits ? ' Split heart rate and cadence averages included.' : ' Split sensor averages excluded.') : ' Recorded splits excluded.') + ' No raw samples or GPS coordinates.' : 'Recording analysis excluded.'} ${historyRead.raceFeedback ? 'Race feedback shared. ' + (historyRead.raceFeedback.propose ? 'Race feedback proposals allowed.' : 'Read-only feedback.') : 'Race feedback excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.published ? 'Published classifications, statistics, source links and selected competitor references shared.' : 'Published evidence excluded.'} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'Result proposals excluded.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
 }
+/** Proposal scopes that can be approved without any planning period. */
+export function historyProposalLabel(history: HistoryScope | null) {
+  return [
+    history?.benchmarks?.define && 'Benchmark protocols',
+    history?.benchmarks?.link && 'Benchmark attempt links',
+    history?.raceHistory?.managePastRaces && 'Past races',
+    history?.raceHistory?.raceResults?.propose && 'Race results',
+    history?.raceHistory?.raceFeedback?.propose && 'Race feedback',
+    history?.raceMatching?.propose && 'Race recording links',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function describeAgentAccess(
   scope: GrantScope,
   raceTitles: Readonly<Record<string, string>> = {},
@@ -2669,8 +2745,14 @@ export function describeAgentAccess(
           ...(history.raceHistory
             ? [describeRaceHistory(history.raceHistory, history.categories, raceTitles)]
             : []),
+          ...(history.activityComparisons
+            ? [describeActivityComparison(history.activityComparisons)]
+            : []),
+          ...(history.benchmarks ? [describeBenchmarks(history.benchmarks)] : []),
           ...(history.includePerformedExercises && history.categories.includes('training')
-            ? ['Share performed strength exercises, loads and repetitions.']
+            ? [
+                'Share performed strength exercises, loads and repetitions. Compare recorded sets, equipment and holds.',
+              ]
             : []),
           ...(history.includeFollowUp
             ? ['Share historical injury progress and workout feedback within selected categories.']
@@ -2721,6 +2803,9 @@ export function describeAgentAccess(
           `Create and change races and goals: ${planning.allowEventCreation === true ? 'permitted within the proposal dates' : 'not permitted'}.`,
           `Change goals and heart rate settings: ${planning.allowProfileChanges === true ? 'permitted, for the goals text, heart rate zones, resting and maximum heart rate' : 'not permitted'}.`,
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
+          ...(planning.allowStrengthLogs && planning.allowWorkoutLogs
+            ? ['Propose corrections to reported weights and sets.']
+            : []),
           planning.allowWorkoutLogs
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'
             : `Log strength loads: ${planning.allowStrengthLogs === true ? 'permitted for workouts performed within the proposal dates' : 'not permitted'}.`,
@@ -2742,11 +2827,15 @@ export function describeAgentAccess(
         ]
       : history?.raceHistory?.managePastRaces
         ? ['Past race drafts require your confirmation.']
-        : history?.raceHistory?.raceResults?.propose
-          ? ['Result drafts require your confirmation of the official facts before you apply them.']
-          : history?.raceMatching?.propose
-            ? ['Only race recording proposals are permitted.']
-            : ['Proposal submission is not permitted.']),
+        : history?.raceHistory?.raceFeedback?.propose
+          ? ['Race feedback drafts require your confirmation.']
+          : history?.raceHistory?.raceResults?.propose
+            ? [
+                'Result drafts require your confirmation of the official facts before you apply them.',
+              ]
+            : historyProposalLabel(history)
+              ? ['Proposals · ' + historyProposalLabel(history) + '. You approve every change.']
+              : ['Proposal submission is not permitted.']),
     'Applying training changes requires your review and explicit approval in Athlete Panel.',
   ];
 }

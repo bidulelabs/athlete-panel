@@ -1,0 +1,22 @@
+{
+  "synthetic": true,
+  "change": "new",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/455",
+  "after": {
+    "path": "/races?compare=45500000-0000-4000-8000-000000002025,45500000-0000-4000-8000-000000002026&baseline=45500000-0000-4000-8000-000000002025&metric=official&detail=splits&includeSensors=1",
+    "ready": ".rc:has(.trace-instrument) h1"
+  },
+  "interaction": {
+    "path": "/races?compare=45500000-0000-4000-8000-000000002025,45500000-0000-4000-8000-000000002026&baseline=45500000-0000-4000-8000-000000002025&metric=official&detail=splits&includeSensors=1",
+    "click": [
+      ".rc-group > summary:has-text(\"Matched climbs\")"
+    ],
+    "ready": ".rc-group[open] h3:has-text(\"Early vs late\")"
+  },
+  "empty": {
+    "path": "/races?compare=45500000-0000-4000-8000-000000002025,45500000-0000-4000-8000-000000002022&baseline=45500000-0000-4000-8000-000000002025&metric=official&detail=splits&includeSensors=1",
+    "ready": ".rc [role=alert]"
+  }
+}

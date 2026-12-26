@@ -254,7 +254,7 @@ export async function pendingRaces(body: unknown, context?: OperationContext) {
   );
   // Keep the existing primary action. The stable sort preserves newest first
   // within each action type and leaves every other review independently usable.
-  const priority = { raceResult: 0, raceLessons: 1, raceLink: 2, racePlan: 3 };
+  const priority = { raceFeedback: 0, raceResult: 0, raceLessons: 1, raceLink: 2, racePlan: 3 };
   return items.sort(
     (a, b) => a.raceId.localeCompare(b.raceId) || priority[a.kind] - priority[b.kind],
   );

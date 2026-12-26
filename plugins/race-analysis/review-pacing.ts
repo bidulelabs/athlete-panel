@@ -10,7 +10,7 @@ import { removeReviewPacing, writeReviewPacing } from './review-pacing-repositor
  * moment, and a race without one gets its row removed. The row therefore always belongs to
  * the review in force, and nothing edited afterwards — setup, objective, course or forecast
  * — can change what the review says was planned.
- * [ADR 070](../../docs/decisions/070-frozen-pacing-review.md)
+ * [ADR 072](../../docs/decisions/072-frozen-pacing-review.md)
  */
 export async function freezeReviewPacing(raceId: string, reviewId: string, tx: Transaction) {
   const race = await requireRace(raceId, tx);

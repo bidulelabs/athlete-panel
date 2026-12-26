@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
+import { AppError } from '../../packages/host/src/errors';
+import { failure } from '../../packages/host/src/http';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { switchTheme } from './theme';
 
@@ -9,6 +11,13 @@ const review = (page: Page) =>
   page.locator('.agent-pending-proposals').getByRole('button', { name: /^Review / });
 const archive = (page: Page, title: string) =>
   page.locator('.agent-archive').filter({ hasText: title });
+function decisionReads(page: Page) {
+  const reads: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/agent-bridge/details')) reads.push(request.postDataJSON());
+  });
+  return reads;
+}
 async function setup(page: Page) {
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(process.env.E2E_PASSWORD!);
@@ -473,6 +482,218 @@ test('preserves the reading position when a filtered second page refreshes', asy
     await page.clock.fastForward(31000);
     await expect(page.getByText('Showing 100 of 111')).toBeVisible();
     await expect.poll(async () => Math.abs((await y()) - before)).toBeLessThan(2);
+  } finally {
+    await f.dispose();
+  }
+});
+
+for (const deliveryMode of [
+  'delayed',
+  'lost',
+  'missing a valid receipt',
+  502,
+  503,
+  504,
+  'lost with failed status read',
+  'lost with pending status',
+] as const) {
+  test(
+    'the review reflects the saved decision when the apply response is ' +
+      (typeof deliveryMode === 'number' ? 'replaced by a JSON ' + deliveryMode : deliveryMode),
+    async ({ page }) => {
+      const f = await setup(page);
+      let release!: () => void;
+      const delivery = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let changeId: string | undefined;
+      let attempts = 0;
+      try {
+        const id = await f.submit('Weekend runs');
+        const pending = await f.owner('details', { id });
+        await page.clock.install();
+        await page.goto('/agent?proposal=' + id);
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('checkbox').check();
+        await page.route('**/agent-bridge/apply', async (route) => {
+          attempts++;
+          const response = await route.fetch();
+          expect(response.ok()).toBe(true);
+          changeId = (await response.json()).id;
+          await delivery;
+          if (deliveryMode === 'delayed') await route.fulfill({ response });
+          else if (deliveryMode === 'missing a valid receipt')
+            await route.fulfill({ status: 200, json: {} });
+          else if (typeof deliveryMode === 'number')
+            await route.fulfill({
+              status: deliveryMode,
+              json: { error: { code: 'gateway_failure', message: 'Upstream unavailable' } },
+            });
+          else await route.abort();
+        });
+        await dialog.getByRole('button', { name: /Apply all/ }).click();
+        await expect.poll(() => changeId).toBeTruthy();
+        // Let the live inbox see the decision before the response reaches the review.
+        await page.clock.fastForward(31000);
+        await expect(page.locator('[data-review="' + id + '"]')).toHaveCount(0);
+        await expect(dialog.getByRole('status')).toContainText('Applying changes');
+        await expect(dialog.getByRole('button', { name: 'Applying…' })).toBeDisabled();
+        await expect(dialog).not.toContainText('no longer pending');
+        if (deliveryMode === 'lost with failed status read')
+          await page.route('**/agent-bridge/details', (route) => route.abort(), { times: 1 });
+        if (deliveryMode === 'lost with pending status')
+          await page.route('**/agent-bridge/details', (route) => route.fulfill({ json: pending }), {
+            times: 1,
+          });
+        const reads = decisionReads(page);
+        release();
+        if (deliveryMode === 'delayed') {
+          const result = page.getByRole('region', { name: 'Proposal result' });
+          await expect(result).toContainText('Proposal applied');
+          await expect(result.getByRole('button', { name: 'Undo proposal' })).toBeVisible();
+          await expect(dialog).toHaveCount(0);
+          expect(attempts).toBe(1);
+          return;
+        }
+        if (deliveryMode === 'lost with pending status') {
+          await expect(dialog).toContainText('still pending');
+          await page.clock.fastForward(31000);
+        }
+        if (deliveryMode === 'lost with failed status read') {
+          await expect(dialog).toContainText('Could not confirm');
+          await dialog.getByRole('button', { name: 'Reload saved data' }).click();
+        }
+        await expect(dialog.getByText('applied', { exact: true })).toBeVisible();
+        expect(reads[0]).toEqual({ id });
+        await expect(page.getByRole('region', { name: 'Proposal result' })).toHaveCount(0);
+        await expect(dialog).not.toContainText(
+          /Blocked|no longer pending|may have been saved|Could not confirm/,
+        );
+        await expect(dialog.getByRole('button', { name: /Apply|Reload|Reject/ })).toHaveCount(0);
+        expect(attempts).toBe(1);
+      } finally {
+        release();
+        await page.unrouteAll({ behavior: 'wait' });
+        if (changeId) await f.owner('undo', { id: changeId, idempotencyKey: randomUUID() });
+        await f.dispose();
+      }
+    },
+  );
+}
+
+test('a receipt for another proposal cannot offer success or Undo', async ({ page }) => {
+  const f = await setup(page);
+  try {
+    const id = await f.submit('Pending runs');
+    await page.goto('/agent?proposal=' + id);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('checkbox').check();
+    let attempts = 0;
+    await page.route('**/agent-bridge/apply', (route) => {
+      attempts++;
+      return route.fulfill({
+        status: 200,
+        json: { id: randomUUID(), proposalId: randomUUID(), changes: [] },
+      });
+    });
+    const reads = decisionReads(page);
+    await dialog.getByRole('button', { name: /Apply all/ }).click();
+    await expect(dialog).toContainText('still pending');
+    expect(reads).toEqual([{ id }]);
+    await expect(dialog.getByRole('button', { name: 'Reload saved data' })).toBeEnabled();
+    await expect(page.getByRole('region', { name: 'Proposal result' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Undo proposal' })).toHaveCount(0);
+    expect(attempts).toBe(1);
+  } finally {
+    await f.dispose();
+  }
+});
+
+test('explicit application rejections keep their reason even with gateway status codes', async ({
+  page,
+}) => {
+  const f = await setup(page);
+  try {
+    const id = await f.submit('Pending after rejection');
+    await page.goto('/agent?proposal=' + id);
+    const dialog = page.getByRole('dialog');
+    const consent = dialog.getByRole('checkbox');
+    await expect(consent).toBeVisible();
+    const reads = decisionReads(page);
+    for (const rejection of [
+      new AppError('maintenance', 'The instance is in maintenance mode.', 503),
+      new AppError('garmin_unavailable', 'No readable original. Nothing changed.', 502),
+    ]) {
+      const response = failure(rejection);
+      await page.route(
+        '**/agent-bridge/apply',
+        async (route) =>
+          route.fulfill({
+            status: response.status,
+            headers: Object.fromEntries(response.headers),
+            body: await response.text(),
+          }),
+        { times: 1 },
+      );
+      await consent.check();
+      await dialog.getByRole('button', { name: /Apply all/ }).click();
+      await expect(dialog.getByRole('alert')).toContainText(rejection.message);
+      await expect(consent).toBeVisible();
+      await expect(consent).not.toBeChecked();
+      await expect(dialog.getByRole('button', { name: 'Reload saved data' })).toHaveCount(0);
+    }
+    expect(reads).toEqual([]);
+  } finally {
+    await f.dispose();
+  }
+});
+
+test('recovery requires the exact proposal and distinguishes pending from rejected', async ({
+  page,
+}) => {
+  const f = await setup(page);
+  try {
+    const id = await f.submit('Pending runs');
+    await page.goto('/agent?proposal=' + id);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('checkbox').check();
+    let attempts = 0;
+    await page.route('**/agent-bridge/apply', async (route) => {
+      attempts++;
+      await route.abort();
+    });
+    await page.route(
+      '**/agent-bridge/details',
+      async (route) => {
+        expect(route.request().postDataJSON()).toEqual({ id });
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), id: randomUUID(), status: 'applied' },
+        });
+      },
+      { times: 1 },
+    );
+    const apply = dialog.getByRole('button', { name: /Apply all/ });
+    await apply.click();
+    await expect(dialog).toContainText('Could not confirm');
+    await expect(dialog.getByText('applied', { exact: true })).toHaveCount(0);
+    const reload = dialog.getByRole('button', { name: 'Reload saved data' });
+    await reload.click();
+    await expect(dialog).toContainText('still pending');
+    await dialog.getByRole('button', { name: 'Review again' }).click();
+    await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+    await expect(apply).toBeDisabled();
+    expect(attempts).toBe(1);
+    await dialog.getByRole('checkbox').check();
+    await apply.click();
+    await expect(dialog).toContainText('still pending');
+    await f.owner('reject-proposals', { ids: [id], idempotencyKey: randomUUID() });
+    await reload.click();
+    await expect(dialog.getByText('rejected', { exact: true })).toBeVisible();
+    await expect(dialog).not.toContainText(/applied|Blocked|still pending/);
+    await expect(apply).toHaveCount(0);
+    expect(attempts).toBe(2);
   } finally {
     await f.dispose();
   }

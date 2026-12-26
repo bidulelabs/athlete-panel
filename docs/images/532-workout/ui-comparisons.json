@@ -1,0 +1,10 @@
+{
+  "interaction": "new",
+  "empty": {
+    "path": "/calendar?date=2026-12-09&workout=00000532-0053-4000-8000-000000000003",
+    "ready": "[role=dialog] input[name=rpe]",
+    "click": [
+      "button:text-is(\"Log workout\")"
+    ]
+  }
+}

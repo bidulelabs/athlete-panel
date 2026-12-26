@@ -3,7 +3,7 @@ import { timestampSchema } from './domain';
 
 /**
  * The forecast is read by the browser, never by the server, and only after the owner turns
- * it on for that browser. [ADR 069](../../../docs/decisions/069-race-weather-forecast.md)
+ * it on for that browser. [ADR 071](../../../docs/decisions/071-race-weather-forecast.md)
  */
 export const weatherProviders = ['open-meteo'] as const;
 export type WeatherProvider = (typeof weatherProviders)[number];

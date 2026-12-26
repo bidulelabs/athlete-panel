@@ -12,14 +12,16 @@ for (const theme of ['dark', 'light']) {
     await signIn(page, theme);
     const id = randomUUID(),
       eventId = randomUUID(),
+      otherEventId = randomUUID(),
       workoutId = randomUUID(),
       phaseId = randomUUID();
     const title = 'Summit build ' + id.slice(0, 6);
+    // Other suites schedule races of their own; read the card for this race alone.
+    const raceHref = `/races?race=${eventId}&tab=overview`;
+    const planRace = page.locator(`.plan-race[href="${raceHref}"]`);
     const send = (command: Record<string, unknown>) => ownerCommand(page, baseURL!, command);
     const tab = (name: string) => page.getByRole('tab', { name, exact: true });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    // Other suites schedule races of their own; read the card for this race alone.
-    const planRace = page.locator(`.plan-race[href="/races?race=${eventId}&tab=overview"]`);
     const state = async () =>
       (await (await page.request.get('/api/workspace?from=2021-10-04&to=2021-10-18')).json())
         .state as WorkspaceState;
@@ -46,6 +48,17 @@ for (const theme of ['dark', 'light']) {
           title: 'Summit trail',
           date: '2021-10-17',
           priority: 'A',
+          kind: 'race',
+        },
+      });
+      // Another race may already share the final plan week.
+      await send({
+        action: 'event.create',
+        values: {
+          id: otherEventId,
+          title: 'Spring 10 km',
+          date: '2021-10-11',
+          priority: 'B',
           kind: 'race',
         },
       });
@@ -78,7 +91,7 @@ for (const theme of ['dark', 'light']) {
       await page.getByRole('button', { name: /^Week 2 · Planned 50m/ }).click();
       await expect(
         page.locator('.plan-today').getByRole('link', { name: /Summit trail/ }),
-      ).toHaveAttribute('href', `/races?race=${eventId}&tab=overview`);
+      ).toHaveAttribute('href', raceHref);
       await expect(page.getByRole('link', { name: 'Open week in Calendar' })).toHaveAttribute(
         'href',
         '/calendar?date=2021-10-11',
@@ -238,6 +251,7 @@ for (const theme of ['dark', 'light']) {
         });
       for (const [kind, item] of [
         ['event', data.events.find((e) => e.id === eventId)],
+        ['event', data.events.find((e) => e.id === otherEventId)],
         ['period', data.periods.find((p) => p.id === phaseId)],
         ['plan', data.plans.find((p) => p.id === id)],
       ] as const) {

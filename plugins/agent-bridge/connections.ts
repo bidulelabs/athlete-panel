@@ -1,3 +1,4 @@
+import { assertBenchmarkAccess } from './benchmark-access';
 import { clearInactiveFiles, validateSelection } from './proposal-files';
 import { requiredRow } from '../../packages/host/src/rows';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -20,6 +21,7 @@ import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
+import { visibleRaceActivities } from '../activity-records/public/server';
 import { loadProfile } from '../../instance/services';
 import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { findRaceEvent } from '../training/public/server';
@@ -122,6 +124,30 @@ export async function inspectConnection(body: unknown, context?: OperationContex
 export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
+  if (h?.activityComparisons) {
+    const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+    assert(
+      !isPublicDemo() && !planningScope(scope)?.logOnly && h.to <= today,
+      'invalid_scope',
+      'Choose past activity history on a private connection.',
+      400,
+    );
+    const selection = h.activityComparisons.recordings;
+    if (selection !== 'all') {
+      const rows = await visibleRaceActivities(
+        tx,
+        selection.map((r) => r.id),
+      );
+      assert(
+        rows.length === selection.length &&
+          rows.every((a) => (!h.from || a.localDate >= h.from) && a.localDate <= h.to),
+        'invalid_scope',
+        'Choose recordings within shared dates.',
+        400,
+      );
+    }
+  }
+  if (h?.benchmarks) await assertBenchmarkAccess(tx, scope);
   if ('version' in scope && scope.raceProposalStatus) {
     const plan = planningScope(scope);
     assert(
@@ -129,6 +155,7 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
         isRaceAnalysisEnabled() &&
         !plan?.logOnly &&
         (rights?.propose ||
+          h?.raceHistory?.raceFeedback?.propose ||
           h?.raceHistory?.raceResults?.propose ||
           h?.raceHistory?.managePastRaces ||
           plan?.raceIds?.length),

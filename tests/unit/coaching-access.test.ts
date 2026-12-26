@@ -3,6 +3,9 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   assistantAccess,
+  describeRaceHistory,
+  describeAgentAccess,
+  historyProposalLabel,
   intersectPastRaceRange,
   recommendedPermissions,
   effectiveProfile,
@@ -128,6 +131,7 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
             ...history,
             read: true,
             raceIds: 'all',
+            raceFeedback: { read: true, propose: true },
             raceResults: { read: true, structured: true, published: true, propose: true },
             managePastRaces: { from: history.from, to: '2025-01-29' },
             raceLessons: { propose: true },
@@ -232,6 +236,8 @@ it('bounds result defaults by the approval year and preserves narrower or older 
     } as const,
     { ...recommended, raceSensors: { read: true } } as const,
     { ...recommended, raceSensors: undefined },
+    { ...recommended, raceFeedback: undefined },
+    { ...recommended, raceFeedback: { read: true as const } },
     { ...recommended, raceResults: { ...recommended.raceResults!, published: undefined } },
     { ...recommended, raceAnalysis: undefined, raceSensors: undefined },
     { ...recommended, managePastRaces: undefined },
@@ -741,4 +747,168 @@ it('offers proposal status only on new eligible private Full coaching grants and
   expect(assistantAccess({ ...full, logOnly: 'workout.complete' })).not.toHaveProperty(
     'raceProposalStatus',
   );
+});
+
+it('separates performed history and log corrections on full selection, opt-out and reset', () => {
+  const full = options('Full coaching');
+  const custom = assistantAccess({
+    ...full,
+    rights: { ...full.rights, loads: false, performed: false },
+  });
+  expect(custom.planning?.allowWorkoutLogs).toBe(true);
+  expect(custom.planning?.allowStrengthLogs).toBe(false);
+  expect(custom.history?.includePerformedExercises).toBe(false);
+  expect(effectiveProfile(custom)).toBe('Customized');
+  const reset = assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') });
+  expect(reset.planning?.allowStrengthLogs).toBe(true);
+  expect(reset.history?.includePerformedExercises).toBe(true);
+  expect(
+    assistantAccess({ ...full, categories: ['health'] }).history?.includePerformedExercises,
+  ).toBe(false);
+  expect(assistantAccess(options('Analyse')).planning).toBeNull();
+  const prior = structuredClone(reset);
+  delete prior.planning!.allowStrengthLogs;
+  delete prior.history!.includePerformedExercises;
+  expect(agentAccessSchema.parse(prior)).toEqual(prior);
+});
+
+it('reports comparison scope without widening opt-outs or old result-only approvals', () => {
+  const preset = assistantAccess(options('Full coaching')).history!.raceHistory!;
+  expect(describeRaceHistory(preset, ['activities'], {})).toContain(
+    'Compare selected races using only shared fields',
+  );
+  expect(describeRaceHistory(preset, ['activities'], {})).toContain(
+    'Split heart rate and cadence averages included',
+  );
+  const saved = {
+    ...preset,
+    raceLessons: undefined,
+    raceSensors: undefined,
+    raceAnalysis: undefined,
+    raceResults: { read: true as const },
+  };
+  const narrower = agentAccessSchema.parse(
+    assistantAccess({ ...options('Full coaching'), raceHistory: saved }),
+  );
+  expect(narrower.history?.raceHistory?.raceSensors).toBeUndefined();
+  expect(describeRaceHistory(narrower.history!.raceHistory!, [], {})).toContain(
+    'Recording analysis excluded',
+  );
+  expect(assistantAccess(options('Full coaching')).history?.raceHistory?.raceSensors?.splits).toBe(
+    true,
+  );
+});
+
+it('defaults to all activity comparisons and sensors only on private Full coaching, independently of race analysis', () => {
+  const full = options('Full coaching');
+  const scope = assistantAccess({
+    ...full,
+    rights: recommendedPermissions('Full coaching', false, false),
+  });
+  expect(scope.history?.activityComparisons).toEqual({
+    recordings: 'all',
+    sensors: ['power', 'heartRate', 'cadence'],
+  });
+  expect(effectiveProfile(scope, false, false)).toBe('Full coaching');
+  const narrow = assistantAccess({ ...full, rights: { ...full.rights, compareHeartRate: false } });
+  expect(narrow.history?.activityComparisons?.sensors).toEqual(['power', 'cadence']);
+  expect(effectiveProfile(narrow)).toBe('Customized');
+  for (const args of [
+    options('Analyse'),
+    options('Plan'),
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, rights: { ...full.rights, activityComparisons: false } },
+    { ...full, categories: [] },
+  ]) {
+    expect(assistantAccess(args).history?.activityComparisons).toBeUndefined();
+  }
+  expect(
+    agentAccessSchema.safeParse({
+      ...scope,
+      history: { ...scope.history, categories: ['training'] },
+    }).success,
+  ).toBe(false);
+  const legacy = { ...scope.history };
+  delete legacy.activityComparisons;
+  expect(
+    agentAccessSchema.parse({ ...scope, history: legacy }).history?.activityComparisons,
+  ).toBeUndefined();
+});
+
+it('limits benchmark permissions to eligible new approvals and preserves selections and opt-outs', () => {
+  const full = options('Full coaching');
+  const grant = assistantAccess(full);
+  expect(grant.history?.benchmarks).toEqual({
+    results: true,
+    define: true,
+    link: true,
+    schedule: true,
+  });
+  for (const profile of ['Analyse', 'Plan'] as const)
+    expect(assistantAccess(options(profile)).history?.benchmarks).toBeUndefined();
+  expect(
+    assistantAccess({ ...full, rights: recommendedPermissions('Full coaching', true) }).history
+      ?.benchmarks,
+  ).toBeUndefined();
+  expect(
+    assistantAccess({ ...full, categories: ['activities'] }).history?.benchmarks,
+  ).toBeUndefined();
+  expect(assistantAccess({ ...full, logOnly: 'workout.complete' }).history).toBeNull();
+  const id = randomUUID();
+  const limited = assistantAccess({
+    ...full,
+    benchmarkSport: 'cycling',
+    benchmarkActivity: id,
+    rights: { ...full.rights, benchmarkResults: false, benchmarkDefine: false },
+  });
+  expect(limited.history?.benchmarks).toEqual({
+    results: false,
+    link: false,
+    define: false,
+    schedule: true,
+    sports: ['cycling'],
+    activityIds: [id],
+  });
+  expect(effectiveProfile(limited)).toBe('Customized');
+  delete grant.history!.benchmarks;
+  expect(agentAccessSchema.parse(grant).history?.benchmarks).toBeUndefined();
+});
+
+it('describes benchmark-only proposals on customized Analyse approvals and preserves read-only choices', () => {
+  const analyse = options('Analyse');
+  for (const [define, link, expected] of [
+    [false, false, ''],
+    [true, false, 'Benchmark protocols'],
+    [false, true, 'Benchmark attempt links'],
+    [true, true, 'Benchmark protocols · Benchmark attempt links'],
+  ] as const) {
+    const grant = agentAccessSchema.parse(
+      assistantAccess({
+        ...analyse,
+        rights: {
+          ...analyse.rights,
+          benchmarks: true,
+          benchmarkResults: link,
+          benchmarkDefine: define,
+          benchmarkLink: link,
+        },
+      }),
+    );
+    expect(grant.planning).toBeNull();
+    expect(historyProposalLabel(grant.history)).toBe(expected);
+    const description = describeAgentAccess(grant).join(' ');
+    expect(description.includes('Proposal submission is not permitted.')).toBe(!expected);
+    if (expected) {
+      expect(description).toContain(expected);
+      const mixed = agentAccessSchema.parse({
+        ...grant,
+        history: {
+          ...grant.history,
+          raceMatching: { raceIds: 'all', propose: true, importRoutes: false },
+        },
+      });
+      expect(historyProposalLabel(mixed.history)).toBe(expected + ' · Race recording links');
+      expect(describeAgentAccess(mixed).join(' ')).not.toContain('Only race');
+    }
+  }
 });

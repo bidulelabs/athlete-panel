@@ -1,5 +1,9 @@
 'use client';
 
+import { useBenchmarkDraft } from './benchmark-editor';
+import { WorkoutBenchmarks } from './benchmark-history';
+import { LimitationFields } from './limitation-fields';
+import { linkedRaceReport } from './reported-feedback';
 import {
   canLinkSport,
   isRest,
@@ -10,6 +14,8 @@ import {
   type Schedule,
   type Workout,
   type WorkoutFeedback,
+  type ExerciseSetsEdit,
+  type RecordedSets,
   type WorkoutStep,
   type WorkoutIssue,
   type ImportProvider,
@@ -41,7 +47,18 @@ import {
   WorkspaceDraftForm,
   type PluginPageProps,
 } from '@athlete-panel/ui';
-import { ArrowDown, ArrowUp, Copy, Edit3, Link2, Plus, Repeat2, Trash2, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  Edit3,
+  Link2,
+  Plus,
+  Repeat2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addDays, effectiveDate, todayInTimeZone } from './dates';
 import { sortPlans } from './plan-order';
@@ -62,6 +79,8 @@ import {
   WorkoutActivityDialogContext,
 } from './linked-activity';
 import { TrainingLocationField } from './equipment-fields';
+import { SetEditor, type SetDraft } from './set-editor';
+import { draftSet } from './set-drafts';
 import { ExerciseEditor, ExerciseLoadFields } from './exercises';
 import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText } from './unit-field';
@@ -418,6 +437,14 @@ export function WorkoutEditor({
   const [imperial] = useState(data.profile?.units === 'imperial');
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
   const [createId] = useState(requestId);
+  const benchmark = useBenchmarkDraft(
+    sport,
+    workout?.id ?? createId,
+    exercises,
+    undefined,
+    undefined,
+    !!workout?.completion,
+  );
   const action = useAction();
   const files = useFileDraft(workout?.id ?? createId, workout?.revision, 'preparation');
   const { submit, review, close } = useEditReview(
@@ -462,7 +489,7 @@ export function WorkoutEditor({
     };
   }
   function hasUnsavedChanges() {
-    if (files.dirty) return true;
+    if (files.dirty || benchmark.dirty) return true;
     const element = form.current;
     if (!element) return false;
     return (
@@ -490,6 +517,7 @@ export function WorkoutEditor({
             values: withoutDefaultsStoredAsAbsent(payload, workout) as typeof payload,
           }
         : { action: 'workout.create', values: { ...payload, id: createId } },
+      ...benchmark.commands(rest),
     ];
   }
   return (
@@ -590,6 +618,7 @@ export function WorkoutEditor({
             </Field>
           </>
         )}
+        {!rest && benchmark.control()}
         <ScheduleFields schedule={schedule} onChange={setSchedule} plans={data.plans} />
         <div className="form-divider" />
         {!rest && (
@@ -631,6 +660,7 @@ export function WorkoutEditor({
               />
             )}
             <ExerciseEditor
+              benchmarkField={benchmark.control}
               fileField={(id, i) => (
                 <FileField draft={files} exerciseId={id} title={`Exercise ${i + 1} files`} />
               )}
@@ -673,24 +703,49 @@ export function WorkoutEditor({
 }
 
 export function CompletionEditor({
+  initialSet,
   workout: initialWorkout,
   onClose,
   onSaved,
 }: {
   workout: Workout;
   onClose: () => void;
+  initialSet?: string;
   onSaved?: (saved: Workout, auditId: string | null) => void;
 }) {
-  const { data, disconnected } = useWorkspace();
+  const { data, envelope, disconnected } = useWorkspace();
   const [workout] = useState(initialWorkout);
   const [imperial] = useState(data.profile?.units === 'imperial');
   const today = localDate(new Date(), data.profile?.timezone);
   const plannedDate = effectiveDate(workout, data.plans);
+  const [setEdits, editSets] = useState<ExerciseSetsEdit[]>([]);
+  const [setDraft, openSet] = useState<SetDraft | null>(() =>
+    initialSet ? draftSet(workout, initialSet, [], imperial) : null,
+  );
+  const [direct, setDirect] = useState(!!initialSet);
+  function stage(id: string, name: string, sets: RecordedSets | null) {
+    editSets((previous) => [
+      ...previous.filter((e) => e.exerciseId !== id),
+      { exerciseId: id, exerciseName: name, sets },
+    ]);
+    setDirect(false);
+    openSet(null);
+    requestAnimationFrame(() =>
+      form.current?.querySelector<HTMLButtonElement>('[data-add-set="' + id + '"]')?.focus(),
+    );
+  }
   const [status, setStatus] = useState<'completed' | 'partial' | 'skipped'>(
     workout.completion?.status ?? 'completed',
   );
   const [feedback, setFeedback] = useState<WorkoutFeedback>(workout.completion?.feedback ?? {});
-  const reported = Object.values(feedback).some(Boolean);
+  const [hardEffort, setHardEffort] = useState((workout.completion?.rpe ?? 0) >= 8);
+  const reference = envelope.plugins.some(
+    (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
+  )
+    ? linkedRaceReport(workout, data.raceReviews, data.raceLinks, data.events)
+    : undefined;
+  const report = { ...feedback, limiterNote: feedback.limiterNote?.trim() || undefined };
+  const reported = Object.values(report).some(Boolean);
   const feedbackChanged =
     JSON.stringify(feedback) !== JSON.stringify(workout.completion?.feedback ?? {});
   const linked = Boolean(workout.completion?.activityId);
@@ -723,7 +778,7 @@ export function CompletionEditor({
   // the submission here would lose incomplete numbers or reject unfinished reps.
   function hasUnsavedChanges() {
     if (!form.current) return false;
-    if (feedbackChanged || files.dirty) return true;
+    if (setEdits.length || feedbackChanged || files.dirty) return true;
     if (status !== (workout.completion?.status ?? 'completed')) return true;
     const fields = form.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
       'input, textarea',
@@ -737,7 +792,8 @@ export function CompletionEditor({
   function readCommands(element: HTMLFormElement): CommandInput[] {
     const fields = new FormData(element);
     const loads = status === 'skipped' ? [] : strengthLoadEdits(fields, workout, imperial);
-    const exerciseSets = status === 'skipped' ? [] : strengthSetEdits(fields, workout);
+    const exerciseSets =
+      status === 'skipped' ? [] : [...setEdits, ...strengthSetEdits(fields, workout)];
     const notes = String(fields.get('completionNotes') ?? '');
     return [
       {
@@ -749,7 +805,7 @@ export function CompletionEditor({
           status,
           // Skipping clears feedback even when this editor opened with no answers.
           ...(status === 'skipped' || feedbackChanged
-            ? { feedback: status !== 'skipped' && reported ? feedback : null }
+            ? { feedback: status !== 'skipped' && reported ? report : null }
             : {}),
           performedDate: linked ? workout.completion!.performedDate : String(fields.get('date')),
           durationSeconds: linked
@@ -799,12 +855,76 @@ export function CompletionEditor({
         : []),
     ];
   }
-  return (
+  const performedDate = (
+    <Field label="Performed date">
+      <Input
+        required
+        disabled={action.busy}
+        readOnly={linked}
+        type="date"
+        name="date"
+        max={linked || status === 'skipped' ? undefined : today}
+        defaultValue={
+          workout.completion?.performedDate ??
+          (plannedDate && plannedDate < today ? plannedDate : today)
+        }
+      />
+    </Field>
+  );
+  const measurements = (
+    <>
+      <div className="form-grid">
+        <Field label="Actual duration · minutes">
+          <Input
+            readOnly={linked}
+            name="duration"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="Unknown"
+            defaultValue={unitFieldText(workout.completion?.durationSeconds, 60)}
+          />
+        </Field>
+        <Field label={`Actual distance · ${factor === 1000 ? 'km' : 'mi'}`}>
+          <Input
+            readOnly={linked}
+            name="distance"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="Unknown"
+            defaultValue={unitFieldText(workout.completion?.distanceMeters, factor)}
+          />
+        </Field>
+      </div>
+      <Field label={`Actual elevation gain · ${imperial ? 'ft' : 'm'}`}>
+        <Input
+          readOnly={linked}
+          name="elevation"
+          type="number"
+          min="0"
+          step="any"
+          placeholder="Unknown"
+          defaultValue={unitFieldText(recordedElevationGainMeters, metersPerElevationUnit)}
+        />
+      </Field>
+      {linked && (
+        <p className="form-footnote">
+          Date, duration, distance, and elevation gain come from the linked activity.
+        </p>
+      )}
+    </>
+  );
+  const completionDialog = (
     <Modal
-      open
+      open={!direct}
       onClose={close}
+      className="feedback-dialog"
       title="Log completion"
-      description={workout.title}
+      description={
+        workout.title +
+        (workout.completion ? ' · ' + dateLabel(workout.completion.performedDate) : '')
+      }
       hasUnsavedChanges={hasUnsavedChanges}
       blockDismiss={action.busy}
     >
@@ -835,65 +955,30 @@ export function CompletionEditor({
               </ToggleGroupItem>
             ))}
         </ToggleGroup>
-        <Field label="Performed date">
-          <Input
-            required
-            disabled={action.busy}
-            readOnly={linked}
-            type="date"
-            name="date"
-            max={linked || status === 'skipped' ? undefined : today}
-            defaultValue={
-              workout.completion?.performedDate ??
-              (plannedDate && plannedDate < today ? plannedDate : today)
-            }
-          />
-        </Field>
+        {linked ? (
+          <details className="completion-measurements">
+            <summary>
+              <WorkoutSource workout={workout} />
+              <span>
+                {completionDuration(workout.completion?.durationSeconds)} ·{' '}
+                {distance(workout.completion?.distanceMeters, data.profile?.units)}
+                {recordedElevationGainMeters != null &&
+                  ' · ' + elevation(recordedElevationGainMeters, data.profile?.units) + ' gain'}
+              </span>
+              <ChevronDown size={16} aria-hidden />
+            </summary>
+            {performedDate}
+            {measurements}
+          </details>
+        ) : (
+          performedDate
+        )}
         <fieldset
           className="completion-actuals"
           hidden={status === 'skipped'}
           disabled={action.busy || status === 'skipped'}
         >
-          <div className="form-grid">
-            <Field label="Actual duration · minutes">
-              <Input
-                readOnly={linked}
-                name="duration"
-                type="number"
-                min="0"
-                step="any"
-                placeholder="Unknown"
-                defaultValue={unitFieldText(workout.completion?.durationSeconds, 60)}
-              />
-            </Field>
-            <Field label={`Actual distance · ${factor === 1000 ? 'km' : 'mi'}`}>
-              <Input
-                readOnly={linked}
-                name="distance"
-                type="number"
-                min="0"
-                step="any"
-                placeholder="Unknown"
-                defaultValue={unitFieldText(workout.completion?.distanceMeters, factor)}
-              />
-            </Field>
-          </div>
-          <Field label={`Actual elevation gain · ${imperial ? 'ft' : 'm'}`}>
-            <Input
-              readOnly={linked}
-              name="elevation"
-              type="number"
-              min="0"
-              step="any"
-              placeholder="Unknown"
-              defaultValue={unitFieldText(recordedElevationGainMeters, metersPerElevationUnit)}
-            />
-          </Field>
-          {linked && (
-            <p className="form-footnote">
-              Date, duration, distance, and elevation gain come from the linked activity.
-            </p>
-          )}
+          {!linked && measurements}
           {(['feeling', 'discomfort'] as const).map((key) => (
             <fieldset key={key} className="feedback-actions">
               <legend>{key === 'feeling' ? 'How did it feel?' : 'Discomfort'}</legend>
@@ -907,7 +992,10 @@ export function CompletionEditor({
                   key={value}
                   aria-pressed={feedback[key] === value}
                   onClick={() =>
-                    setFeedback({ ...feedback, [key]: feedback[key] === value ? undefined : value })
+                    setFeedback({
+                      ...feedback,
+                      [key]: feedback[key] === value ? undefined : value,
+                    })
                   }
                 >
                   {value.charAt(0).toUpperCase() + value.slice(1)}
@@ -959,6 +1047,7 @@ export function CompletionEditor({
           <Field label="Perceived effort · RPE 1–10">
             <Input
               name="rpe"
+              onChange={(event) => setHardEffort(Number(event.target.value) >= 8)}
               type="number"
               min="1"
               max="10"
@@ -967,7 +1056,33 @@ export function CompletionEditor({
               defaultValue={workout.completion?.rpe ?? ''}
             />
           </Field>
+          <LimitationFields
+            sport={workout.sport}
+            busy={action.busy}
+            value={feedback}
+            reveal={
+              status === 'partial' ||
+              hardEffort ||
+              feedback.feeling === 'hard' ||
+              feedback.feeling === 'very hard' ||
+              feedback.discomfort === 'limiting' ||
+              feedback.discomfort === 'stopped'
+            }
+            reference={reference}
+            onChange={(patch) => setFeedback({ ...feedback, ...patch })}
+          />
           <ExerciseLoadFields
+            date={workout.completion?.performedDate ?? plannedDate}
+            edits={setEdits}
+            stage={stage}
+            openSet={(id, index) => {
+              try {
+                openSet(draftSet(workout, id, setEdits, imperial, form.current, index));
+                action.setError(null);
+              } catch (e) {
+                action.setError(e instanceof Error ? e.message : 'Check the entered sets.');
+              }
+            }}
             fileField={(id, i) => (
               <FileField draft={files} exerciseId={id} title={`Exercise ${i + 1} log files`} />
             )}
@@ -1027,6 +1142,22 @@ export function CompletionEditor({
       </WorkspaceDraftForm>
     </Modal>
   );
+  return (
+    <>
+      {completionDialog}
+      {setDraft && (
+        <SetEditor
+          draft={setDraft}
+          workoutId={workout.id}
+          title={workout.title}
+          date={workout.completion?.performedDate ?? plannedDate}
+          imperial={imperial}
+          save={(sets) => stage(setDraft.id, setDraft.exercise.name, sets)}
+          close={() => (direct ? close() : openSet(null))}
+        />
+      )}
+    </>
+  );
 }
 
 // Inspectors can survive an out-of-scope refresh while their editor is open.
@@ -1068,10 +1199,12 @@ export function WorkoutInspector({
   const action = useAction();
   const logging = useInspectorCompletion(workout, action.busy);
   const [editor, setEditor] = useState<'workout' | 'completion' | null>(null);
+  const [initialSet, selectSet] = useState<string>();
   function showEditor(next: typeof editor) {
     // A refresh may move the selected workout out of its parent list while
     // this editor is open. Release the selection only when the editor closes.
     onDraftChange?.(next ? workout : null);
+    selectSet(undefined);
     setEditor(next);
   }
   const [linking, setLinking] = useState(false);
@@ -1126,6 +1259,15 @@ export function WorkoutInspector({
   return (
     <>
       <WorkoutReviewPanel
+        historyEnabled
+        logSet={
+          date && !draftLocked && completion?.status !== 'skipped'
+            ? (id) => {
+                showEditor('completion');
+                selectSet(id);
+              }
+            : undefined
+        }
         attachments={attached.links}
         workout={reviewWorkout(workout, data.profile?.equipmentPreferences)}
         date={date}
@@ -1138,6 +1280,7 @@ export function WorkoutInspector({
         plan={plan && { title: plan.title, href: `/plans?plan=${plan.id}` }}
         completionSection={
           <>
+            <WorkoutBenchmarks workout={workout} />
             {date && !isRest(workout) && !completion && !logging.command && (
               <p className="inspector-logging-hint">
                 Training early? Log the day you trained, or choose Skipped.
@@ -1393,6 +1536,7 @@ export function WorkoutInspector({
       {editor === 'workout' && <WorkoutEditor workout={workout} onClose={() => showEditor(null)} />}
       {editor === 'completion' && (
         <CompletionEditor
+          initialSet={initialSet}
           workout={workout}
           onClose={() => showEditor(null)}
           onSaved={logging.onSaved}

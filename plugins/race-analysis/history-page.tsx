@@ -637,6 +637,14 @@ function HistoryRow({
             {pending[0] ? 'Review proposal' : primary}
           </button>
         </div>
+        <button
+          type="button"
+          className="rh-compare"
+          id={'compare-' + r.id}
+          onClick={() => follow('/races?choose=' + r.id, 'compare-' + r.id)}
+        >
+          Compare
+        </button>
         {pending.slice(1).map((item, index) => {
           const target = 'proposal-' + r.id + '-' + item.id;
           return (

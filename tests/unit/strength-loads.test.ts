@@ -8,6 +8,7 @@ import {
 import { applyCommands } from '../../plugins/training/engine';
 import {
   strengthLoadEdits,
+  strengthLoadChanges,
   strengthLogRows,
   strengthSetEdits,
 } from '../../plugins/training/strength-loads';
@@ -281,4 +282,38 @@ describe('recorded strength loads', () => {
     expect(result.workouts[0]!.completion?.strengthLoads).toBeUndefined();
     expect(result.workouts[1]!.completion).toBeNull();
   });
+});
+
+it('shows precise item weight and set identity changes even when rounded labels coincide', () => {
+  const first = '05330000-0000-4000-8000-000000000001',
+    second = '05330000-0000-4000-8000-000000000002';
+  function session(setId: string, unitWeightKg: number) {
+    const workout = structuredClone(state.workouts[0]!);
+    workout.completion!.strengthSets = {
+      'slot-1': {
+        exerciseName: 'Carry',
+        reps: [8],
+        details: [
+          {
+            id: setId,
+            loadKind: 'external',
+            equipment: [{ equipmentId: 'dumbbells', unitWeightKg, quantity: 2 }],
+          },
+        ],
+      },
+    };
+    return workout;
+  }
+  const diff = (id: string, kg: number) =>
+    strengthLoadChanges(session(first, 6), session(id, kg), false, 'strengthSets');
+  expect(diff(first, 6)).toEqual([]);
+  expect(diff(first, 6.0001)).toMatchObject([
+    {
+      before: expect.stringContaining('2 × 6 kg'),
+      after: expect.stringContaining('2 × 6.0001 kg'),
+    },
+  ]);
+  expect(diff(second, 6)).toMatchObject([
+    { before: expect.stringContaining(first), after: expect.stringContaining(second) },
+  ]);
 });

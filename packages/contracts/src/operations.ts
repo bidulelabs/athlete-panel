@@ -1,3 +1,5 @@
+import { benchmarkQuerySchema } from './benchmark';
+import { benchmarkPageSchema } from './benchmark-read';
 import {
   raceImportInspectSchema,
   raceImportPreviewSchema,
@@ -20,6 +22,13 @@ import {
   sourceActivitySchema,
 } from './past-races';
 import { ownerPendingRaceSchema } from './race-proposals';
+import { strengthHistoryQuerySchema, strengthHistoryResultSchema } from './strength-history';
+import { raceComparisonQuerySchema } from './comparison-query';
+import {
+  raceComparisonResultSchema,
+  comparisonOptionsQuerySchema,
+  comparisonOptionsSchema,
+} from './race-comparison';
 import { raceHistoryQuerySchema, raceHistoryResultSchema } from './race-history';
 import {
   proposalApplyInputSchema,
@@ -44,6 +53,12 @@ import {
   trainerCandidatesSchema,
   trainerCardioSchema,
 } from './trainer';
+import {
+  activityComparisonOptionsQuerySchema,
+  activityComparisonOptionsSchema,
+  activityComparisonRequestSchema,
+  activityComparisonResultSchema,
+} from './activity-comparison';
 import { activityTrackSchema } from './activity-track';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
@@ -138,6 +153,11 @@ export const operationContracts = {
   },
   training: {
     ...fileOperations,
+    benchmarks: { ...operation(benchmarkQuerySchema, benchmarkPageSchema), readOnly: true },
+    'strength-history': {
+      ...operation(strengthHistoryQuerySchema, strengthHistoryResultSchema),
+      readOnly: true,
+    },
     mutate: operation(
       z
         .object({
@@ -326,6 +346,14 @@ export const operationContracts = {
     'change-ride-sources': operation(rideSourceDecision, ok),
     'resolve-ride': operation(trainerMatchSchema, ok),
     'ride-cardio': { ...operation(id.strict(), trainerCardioSchema), readOnly: true },
+    'activity-comparison-options': {
+      ...operation(activityComparisonOptionsQuerySchema, activityComparisonOptionsSchema),
+      readOnly: true,
+    },
+    'activity-comparison': {
+      ...operation(activityComparisonRequestSchema, activityComparisonResultSchema),
+      readOnly: true,
+    },
     'activity-track': { ...operation(id.strict(), activityTrackSchema.nullable()), readOnly: true },
     'set-sport': operation(
       id
@@ -422,6 +450,14 @@ export const operationContracts = {
       readOnly: true,
     },
     'create-past-race': operation(createPastRaceSchema, savedPastRaceSchema),
+    'race-comparison': {
+      ...operation(raceComparisonQuerySchema, raceComparisonResultSchema),
+      readOnly: true,
+    },
+    'race-comparison-options': {
+      ...operation(comparisonOptionsQuerySchema, comparisonOptionsSchema),
+      readOnly: true,
+    },
     'race-history': {
       ...operation(raceHistoryQuerySchema, raceHistoryResultSchema),
       readOnly: true,

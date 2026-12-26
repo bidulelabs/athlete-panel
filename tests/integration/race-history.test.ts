@@ -871,6 +871,80 @@ async function linkManualRace(distanceMeters?: number) {
   return { raceId, workoutId, date, manual, complete };
 }
 
+it('references only a shared linked workout, withholds its note and invalidates the race draft after correction', async () => {
+  const { raceId, workoutId, date, complete } = await linkManualRace(10000);
+  const report = async (revision: number, limiters: string[]) => {
+    const command = complete(revision, 3600);
+    await mutate({
+      ...key(),
+      commands: [
+        {
+          ...command,
+          values: { ...command.values, feedback: { limiters, limiterNote: 'Private lap' } },
+        },
+      ],
+    });
+  };
+  await report(1, ['legs', 'heat']);
+  const access = async (includeFollowUp: boolean) =>
+    createGrant({
+      version: 2,
+      label: 'Linked race',
+      planning: null,
+      history: {
+        from: start,
+        to: end,
+        weekStartsOn: 1,
+        includeNotes: true,
+        includeFollowUp,
+        categories: ['training', 'activities'],
+        raceHistory: {
+          from: start,
+          to: end,
+          raceIds: [raceId],
+          read: true,
+          raceFeedback: { read: true, propose: true },
+        },
+      },
+    });
+  const limited = await access(false);
+  const hidden = await raceHistoryForToken(limited.token, {});
+  const filtered = await raceHistoryForToken(limited.token, { hideActivities: true });
+  expect(hidden.rows[0]!.feedback?.contextDigest).toHaveLength(64);
+  expect(filtered.rows[0]!.feedback?.contextDigest).toBe(hidden.rows[0]!.feedback?.contextDigest);
+  expect(hidden.rows[0]!.feedback?.linkedWorkout).toBeUndefined();
+  expect(hidden.totals.limitations?.missing).toBe(1);
+  const { token } = await access(true);
+  const shared = await raceHistoryForToken(token, {});
+  expect(shared.rows[0]!.feedback).toMatchObject({
+    limiters: null,
+    linkedWorkout: {
+      id: workoutId,
+      date,
+      source: 'workout',
+      revision: 2,
+      limiters: ['legs', 'heat'],
+    },
+  });
+  expect(shared.totals.limitations?.factors).toEqual({ legs: 1, heat: 1 });
+  expect(JSON.stringify(shared)).not.toContain('Private lap');
+  for (const reduced of [{ hideManual: true }, { hideActivities: true }]) {
+    const page = await raceHistoryForToken(token, reduced);
+    expect(page.rows[0]!.feedback?.linkedWorkout).toBeUndefined();
+    expect(page.rows[0]!.feedback).not.toHaveProperty('contextDigest');
+    expect(page.proposals?.feedback).toBeUndefined();
+    expect(page.totals.limitations?.missing).toBe(1);
+  }
+  expect(shared.proposals?.feedback).toBe(true);
+  expect(shared.rows[0]!.feedback?.contextDigest).toHaveLength(64);
+  const { id, digest } = await submitProposal(
+    token,
+    await feedbackDraft(token, raceId, { satisfaction: 7 }),
+  );
+  await report(2, ['heat']);
+  expect((await reviewProposal({ id, digest })).conflicts[0]?.code).toBe('stale_context');
+});
+
 it('keeps a reported DNF distance separate from a manual recording without distance', async () => {
   const { raceId, date } = await linkManualRace();
   await mutate({
@@ -1534,4 +1608,191 @@ it('hides other connections, disabled or revoked rights and expired drafts witho
   expect((await raceOverviewForToken(other.token, { raceId })).actions[0]?.label).toBe(
     'Record result',
   );
+});
+
+function feedbackGrant(raceId: string, propose = true, includeNotes = false) {
+  return createGrant({
+    version: 2,
+    label: 'Reported answers',
+    planning: null,
+    ...(propose && { raceProposalStatus: true }),
+    history: {
+      from: start,
+      to: end,
+      weekStartsOn: 1,
+      includeNotes,
+      categories: [],
+      raceHistory: {
+        from: start,
+        to: end,
+        raceIds: [raceId],
+        read: true,
+        raceFeedback: { read: true, ...(propose && { propose: true }) },
+      },
+    },
+  });
+}
+async function feedbackDraft(token: string, raceId: string, values: unknown) {
+  const page = await raceHistoryForToken(token, { raceIds: [raceId] });
+  return {
+    ...key(),
+    summary: 'Athlete reported these answers.',
+    contextDigest: page.rows[0]!.feedback!.contextDigest,
+    commands: [{ action: 'raceFeedback.patch', raceId, values }],
+  };
+}
+it('reviews only reported fields on a no-watch race, keeps omitted answers and withholds feedback counts from results', async () => {
+  const raceId = ids[4]!;
+  const { token } = await feedbackGrant(raceId);
+  const first = await feedbackDraft(token, raceId, { limiters: ['legs', 'heat'], satisfaction: 0 });
+  for (const send of [preflightProposal, submitProposal]) {
+    await expect(
+      send(token, {
+        ...first,
+        comparisonEvidence: {
+          version: 1,
+          query: { raceIds: [raceId, ids[1]], baselineId: raceId, metric: 'official' },
+          targetRaceId: raceId,
+          digest: '0'.repeat(64),
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_comparison_target' });
+    await expect(send(token, { ...first, athleteReported: true })).rejects.toMatchObject({
+      code: 'invalid_strength_target',
+    });
+  }
+  expect(await preflightProposal(token, first)).toMatchObject({
+    raceFeedback: {
+      raceId,
+      date: '2024-02-05',
+      revision: null,
+      fields: [
+        { key: 'limiters', before: null, after: ['legs', 'heat'] },
+        { key: 'satisfaction', before: null, after: 0 },
+      ],
+    },
+  });
+  const pending = await submitProposal(token, first);
+  const { id, digest } = pending;
+  const reviewed = await reviewProposal({ id, digest });
+  expect(reviewed.applicability).toBe('ready');
+  expect((await raceProposalsForToken(token, { kind: 'raceFeedback' })).items).toHaveLength(1);
+  const approval = { id, digest, reviewedContextDigest: reviewed.currentContextDigest };
+  await expect(
+    applyProposal({ ...approval, ...key(), confirmedRaceResult: true }),
+  ).rejects.toMatchObject({ code: 'confirmation_required' });
+  await applyProposal({ ...approval, ...key(), confirmedRaceFeedback: true });
+  const read = async () => raceHistoryForToken(token, {});
+  expect((await read()).totals.limitations).toEqual({
+    eligible: 1,
+    missing: 0,
+    none: 0,
+    unknown: 0,
+    factors: { legs: 1, heat: 1 },
+  });
+  const denied = await resultGrant(raceId);
+  const limited = await raceHistoryForToken(denied.token, {});
+  expect(JSON.stringify(limited)).not.toMatch(
+    /limiters|limitations|feedback|satisfaction|legs|heat/i,
+  );
+  const reordered = await feedbackDraft(token, raceId, { limiters: ['heat', 'legs'] });
+  await expect(preflightProposal(token, reordered)).rejects.toMatchObject({
+    code: 'unchanged_feedback',
+  });
+  await expect(submitProposal(token, reordered)).rejects.toMatchObject({
+    code: 'unchanged_feedback',
+  });
+  const mixed = await feedbackDraft(token, raceId, { limiters: ['heat', 'legs'], satisfaction: 6 });
+  expect(await preflightProposal(token, mixed)).toMatchObject({
+    raceFeedback: { fields: [{ key: 'satisfaction', before: 0, after: 6 }] },
+  });
+  const correction = await feedbackDraft(token, raceId, { limiters: 'unknown' });
+  expect(await preflightProposal(token, correction)).toMatchObject({
+    raceFeedback: {
+      revision: 1,
+      fields: [{ key: 'limiters', before: ['legs', 'heat'], after: 'unknown' }],
+    },
+  });
+  for (const other of [denied, await feedbackGrant(raceId, false), await feedbackGrant(ids[1]!)])
+    await expect(submitProposal(other.token, correction)).rejects.toMatchObject({ status: 403 });
+  for (const values of [
+    { officialSeconds: 3 },
+    { lessons: [] },
+    { limiterNote: 'private' },
+    { limiters: ['none', 'legs'] },
+  ])
+    await expect(
+      submitProposal(token, await feedbackDraft(token, raceId, values)),
+    ).rejects.toThrow();
+  const next = await submitProposal(token, correction);
+  const review = await reviewProposal({ id: next.id, digest: next.digest });
+  const applied = await applyProposal({
+    id: next.id,
+    digest: next.digest,
+    ...key(),
+    reviewedContextDigest: review.currentContextDigest,
+    confirmedRaceFeedback: true,
+  });
+  expect((await read()).rows[0]!.feedback).toMatchObject({
+    satisfaction: 0,
+    limiters: 'unknown',
+    revision: 2,
+  });
+  await undoChange({ id: applied.id, ...key() });
+  expect((await read()).rows[0]!.feedback).toMatchObject({
+    satisfaction: 0,
+    limiters: ['legs', 'heat'],
+  });
+});
+it('rejects a stale, rejected or revoked race feedback patch without touching private text or results', async () => {
+  const raceId = ids[0]!;
+  const current = async () =>
+    (await services.loadWorkspace()).raceReviews.find((r) => r.eventId === raceId)!;
+  const original = await current();
+  const { token, grant: access } = await feedbackGrant(raceId);
+  const rejected = await submitProposal(
+    token,
+    await feedbackDraft(token, raceId, { limiters: 'none' }),
+  );
+  await rejectProposal({ id: rejected.id });
+  expect(await current()).toEqual(original);
+  const { id, digest } = await submitProposal(
+    token,
+    await feedbackDraft(token, raceId, { limiters: ['breathing'] }),
+  );
+  const review = await reviewProposal({ id, digest });
+  await mutate({
+    ...key(),
+    commands: [
+      {
+        action: 'raceReview.update',
+        id: original.id,
+        expectedRevision: original.revision,
+        values: { limiterNote: 'Private reason', limiters: 'unknown' },
+      },
+    ],
+  });
+  expect((await reviewProposal({ id, digest })).conflicts[0]?.code).toBe('stale_context');
+  await expect(
+    applyProposal({
+      id,
+      digest,
+      ...key(),
+      confirmedRaceFeedback: true,
+      reviewedContextDigest: review.currentContextDigest,
+    }),
+  ).rejects.toThrow();
+  expect(await current()).toMatchObject({
+    outcome: 'finished',
+    limiterNote: 'Private reason',
+    limiters: 'unknown',
+  });
+  expect(JSON.stringify(await raceHistoryForToken(token, {}))).not.toContain('Private reason');
+  const notes = await feedbackGrant(raceId, false, true);
+  expect((await raceHistoryForToken(notes.token, {})).rows[0]!.feedback?.limiterNote).toBe(
+    'Private reason',
+  );
+  await revokeGrant({ id: access.id });
+  await expect(raceHistoryForToken(token, {})).rejects.toMatchObject({ code: 'invalid_grant' });
+  expect((await reviewProposal({ id, digest })).applicability).toBe('revoked');
 });

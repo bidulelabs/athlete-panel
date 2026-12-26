@@ -10,6 +10,8 @@ The [Garmin sport planning specification](garmin-sport-planning.md) defines pres
 
 ## Intended behavior
 
+For [elapsed benchmarks](workout-benchmarks.md), retain the explicit `elapsedDuration` when available. Keep `duration` for activity history. A recorded `avgPower` can stand for whole-effort power only when the two clocks agree.
+
 In welcome setup or **Settings → Activity sources**, choose **Set up** beside Garmin, then **Continue** to enter a Personal API key. [Managed activation](plugins.md#managed-server-integrations) preserves existing keys, pause choices and import progress.
 
 Specification status: approved product scope; transport and normalization choices below describe this implementation.

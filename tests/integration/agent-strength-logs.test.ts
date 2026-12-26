@@ -54,11 +54,12 @@ const grant = (allowStrengthLogs?: boolean, day = performed) =>
       ...(allowStrengthLogs === undefined ? {} : { allowStrengthLogs }),
     },
   });
-async function submit(token: string, commands: CommandInput[]) {
+async function submit(token: string, commands: CommandInput[], reported = false) {
   const { contextDigest } = await contextForToken(token);
   return submitProposal(token, {
     contextDigest,
     commands,
+    ...(reported ? { athleteReported: true } : {}),
     summary: 'Log weights used',
     idempotencyKey: randomUUID(),
   });
@@ -197,7 +198,7 @@ it('reviews partial completion, sets and weights on the performed day, preserves
   });
   const oldContext = await contextForToken((await grant(true)).token);
   expect(oldContext.context.workouts[0]!.completion?.strengthSets).toBeUndefined();
-  expect(oldContext.context.workouts[0]!.completion?.strengthLoads).toBeDefined();
+  expect(oldContext.context.workouts[0]!.completion?.strengthLoads).toBeUndefined();
   const undo = await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
   expect(undo.changes[0]).toMatchObject({
     beforeEffectiveDate: performed,
@@ -455,7 +456,12 @@ it('rechecks a generic recording imported while a more specific unplanned workou
 });
 
 it('preserves equipment and recorded sets when the athlete corrects just the weight', async () => {
-  const { token } = await workoutGrant();
+  const { token } = await createGrant({
+    version: 2,
+    label: 'Reported correction',
+    history: null,
+    planning: { from: performed, to: performed, allowWorkoutLogs: true, allowStrengthLogs: true },
+  });
   await owner([
     log(1),
     {
@@ -468,7 +474,7 @@ it('preserves equipment and recorded sets when the athlete corrects just the wei
   ]);
   async function correct(load: StrengthLoadEdit['load']) {
     const [before] = (await loadWorkspace()).workouts;
-    const proposal = await submit(token, [log(before!.revision, [{ ...carry, load }])]);
+    const proposal = await submit(token, [log(before!.revision, [{ ...carry, load }])], true);
     await applyProposal({ id: proposal.id, digest: proposal.digest, idempotencyKey: randomUUID() });
     const [after] = (await loadWorkspace()).workouts;
     expect(after!.completion?.strengthSets).toEqual(before!.completion?.strengthSets);
@@ -519,7 +525,23 @@ it('reviews the performed day, applies every named load together and undoes the 
   });
   const shared = (await contextForToken(token)).context.workouts[0]!;
   expect(shared.exercises?.map((row) => row.id)).toEqual(['slot-1', 'slot-2', squatId]);
-  expect(shared.completion?.strengthLoads).toEqual(saved!.completion!.strengthLoads);
+  expect(shared.completion?.strengthLoads).toBeUndefined();
+  const authorized = await createGrant({
+    label: 'Shared performed weights',
+    version: 2,
+    history: {
+      from: performed,
+      to: performed,
+      categories: ['training'],
+      weekStartsOn: 1,
+      includePerformedExercises: true,
+    },
+    planning: { from: performed, to: performed, allowStrengthLogs: true },
+  });
+  const resultWithHistory = await contextForToken(authorized.token);
+  expect(resultWithHistory.context.workouts[0]?.completion?.strengthLoads).toEqual(
+    saved!.completion!.strengthLoads,
+  );
   expect(JSON.stringify(shared)).not.toContain('Private');
   for (const access of [await grant(), await grant(false), await grant(true, scheduled)]) {
     const visible = (await contextForToken(access.token)).context.workouts[0]!;

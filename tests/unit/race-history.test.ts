@@ -1,3 +1,4 @@
+import { ride } from '../fixtures/benchmark-recordings';
 import { randomUUID } from 'node:crypto';
 import { it, expect } from 'vitest';
 import {
@@ -11,6 +12,7 @@ import {
   type RaceReview,
   type RaceHistoryRow,
 } from '@athlete-panel/contracts';
+import { reviewActivity } from '../../plugins/race-analysis/race-review';
 import { raceOverview } from '../../plugins/race-analysis/overview-model';
 import { projectRaces, raceHistoryPage } from '../../plugins/race-analysis/race-history';
 import { asMeters, clockText } from '../../plugins/race-analysis/history-filters';
@@ -85,6 +87,20 @@ function fixture() {
   });
   return { events, reviews, links: [], workouts: [] };
 }
+it('uses the entire paused recording for watch time, pace and the official difference', () => {
+  const facts = fixture();
+  const e = facts.events[0]!,
+    review = facts.reviews[0]!;
+  review.officialSeconds = 630;
+  const recording = { ...ride(e.date, 200, 600, review.activity!.id), elapsedSeconds: 660 };
+  const row = projectRaces(facts, [recording], { ...access, structured: true }).find(
+    (r) => r.id === e.id,
+  )!;
+  expect(reviewActivity(recording).durationSeconds).toBe(660);
+  expect(row.recording).toMatchObject({ durationSeconds: 660 });
+  expect(row.result?.watch).toMatchObject({ durationSeconds: 660 });
+  expect(row.result?.watch?.differenceSeconds).toBe(30);
+});
 const rows = () => projectRaces(fixture(), [], access);
 it('moves from preparation to race day to past without inferring an outcome from a recording', () => {
   const facts = fixture();

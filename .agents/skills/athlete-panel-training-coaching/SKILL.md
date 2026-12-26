@@ -1,9 +1,11 @@
 ---
 name: athlete-panel-training-coaching
-description: Choose or adapt training in Athlete Panel using recent progress, current limitations and the athlete’s goals. Use for individual workouts, weekly adjustments and longer programs, alongside training-planning for scoped reads and proposals.
+description: Assess performance on request, choose or adapt training in Athlete Panel using recent progress, current limitations and the athlete’s goals. Use for progress reviews, event priorities, individual workouts, weekly adjustments and longer programs, alongside training-planning for scoped reads and proposals.
 ---
 
-Use this workflow when a request involves choosing or adapting training. If entered directly, read the [training-planning skill](../athlete-panel-training-planning/SKILL.md) for context access and proposal submission. If it is already loaded, continue here. For a precise mechanical edit such as moving an identified workout unchanged, skip this entire workflow and use planning directly.
+If entered directly, read the [training-planning skill](../athlete-panel-training-planning/SKILL.md) for scoped access. If it is already loaded, continue here. For a precise mechanical edit such as moving an identified workout unchanged, skip this entire workflow and use planning directly.
+
+For “What improved?”, “What should I keep?” or “What should I work on for my next event?”, follow the performance assessment below first. Stop at advice in the conversation unless the athlete explicitly asks for a change. Planning, preference and memory instructions below apply only to their respective tasks.
 
 Help the athlete progress toward their goal. Reassess both improvements and setbacks. Give every restriction a current reason and every repeated session a purpose. A previous plan reflects choices made at the time. It does not define the athlete’s capacity today.
 
@@ -13,6 +15,7 @@ Use the following references at the indicated decision. Combine applicable rows 
 
 | When | Read |
 | --- | --- |
+| Assess performance or prioritize what to work on | [Review evidence and choose up to three priorities](../../../.agents/skills/athlete-panel-training-coaching/references/performance-assessment.md) |
 | Before asking or choosing training | [Assess recent and usual training](../../../.agents/skills/athlete-panel-training-coaching/references/athlete-assessment.md) |
 | An injury, return to activity or past restriction could affect the request | [Reassess each relevant limitation](../../../.agents/skills/athlete-panel-training-coaching/references/injury-management.md) |
 | Before choosing the dose or direction of any session or program | [Weigh ambition, progression, maintenance and recovery](../../../.agents/skills/athlete-panel-training-coaching/references/progressive-overload.md) |
@@ -33,6 +36,26 @@ Read the permitted athlete context and the current conversation before drafting 
 Do not infer rest from missing activity records, readiness from absent health measurements, or a training-volume target from the maximum available time. Notes excluded by the grant remain private; do not request their contents or broader access merely to complete an intake checklist. Ask for a specific decision needed for the task, such as a scheduling preference, instead.
 
 Reconcile current statements with dated restrictions and what was actually performed. An open injury alone cannot justify continuing a return-to-training plan. Completed sessions alone cannot show recovery. Respect current clinician instructions. Ask about remaining limits only when the answer changes the training.
+
+Use the planning guide's [reported limitations](../athlete-panel-training-planning/SKILL.md#reported-limitations) when an athlete describes a difficult session. Cite the dated sources and revisions, count repeated reports with missing responses, and ask about conflicting reports before changing the next workout. Keep the athlete's explanation distinct from measurements. A missing answer leaves the cause open.
+
+## Comparing a repeat test
+
+Follow the [benchmark workflow](../athlete-panel-training-planning/SKILL.md#repeatable-benchmarks). Select a repeatable effort that answers the athlete’s question. Compare like versions and clocks using eligible results. Ask only about ambiguous conditions, such as a changed climb direction, equipment or counting convention. A short power test, skipped set or missing reading cannot establish improvement. Suggest a retest when comparable evidence is missing or conditions changed. Keep measured watts separate from an FTP estimate and from the saved profile. Explain uncertainty and let the athlete decide whether to schedule anything.
+
+## Before progressing a strength set
+
+For “what did I lift the last three times?” follow the [performed-set lookup](../athlete-panel-training-planning/SKILL.md#comparable-strength-history). Compare matching movement, variant, implements, sides and measure. Cite dates and actual sets. Two 6 kg dumbbells mean 12 kg external total. A partial 9 and 8 does not establish three sets of 10. Explain missing or incompatible sessions. Treat a hold as seconds and assistance as assistance. Never infer a personal record.
+
+When asked whether to add a repetition, weigh comparable results, technique, effort and available weight steps. Use feedback and equipment preferences only with their respective grants. Explain uncertainty and ask only if the answer changes the choice. Offer a reason to repeat or change the dose. Never progress automatically. A request for advice alone does not authorize a proposal.
+
+## Comparing performances on request
+
+For a recorded benchmark, use the planning skill’s same-protocol comparison only when both the benchmark and recording permissions cover every attempt and sensor. Compare the returned signed change and improved flag. A 600 s active timer with 660 s elapsed is 30 s slower than a 630 s elapsed climb. Leave movement and stops unknown when only the verified protocol value is available.
+
+For hill repeats, use the planning skill’s recorded activity comparison. Separate moving time from stops. Check sensor coverage and device changes before calling effort similar. Explain exclusions including gaps and ambiguous loops. Equal distance alone cannot establish equal terrain. If effort is unknown, describe the measured difference and leave the cause open. Ask only for missing context that would change the recommendation.
+
+Use the planning skill’s race comparison read for selected editions. Start with official time for the finish, measured elapsed and stops for shared ground, and moving pace for comparable slopes. Use a chronological trend only when returned. A quicker downhill second half and a slower late climb can both be true. Cite the section links, actual lengths, grade and timing coverage. Leave fatigue, technical difficulty and conditions open unless independent evidence supports them. Missing feedback establishes nothing about the day. Offer a specific training focus only if requested. Do not score the athlete or save anything from a read. Use the separate evidence-bound proposal workflow for requested lessons or pacing.
 
 ## Clarify only material gaps
 

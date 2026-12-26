@@ -30,6 +30,16 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 
 New private Full coaching connections include reading and proposing [phase objectives](phase-objectives.md#agent-workspace) within planning dates, including after profile selection and reset. The summary, receipt and Connected agents reflect both choices. Deselect proposal access for read only. Deselecting objective access removes both grants. Historical sources, phase changes and scheduling remain separate. Existing grants, the demo, Analyse, Plan defaults and logging-only requests gain no access.
 
+### On-demand weekly review
+
+[Issue #540 and approved examples](https://github.com/bidulelabs/athlete-panel/issues/540) ask whether upcoming training still fits. Follow the [weekly guide](../../.agents/skills/athlete-panel-training-coaching/references/weekly-review.md) in the external assistant on request. Lead with the decision and strongest evidence. Show the dated recorded and planned work by sport, important sessions, exceptions, comparable changes, reported limits, upcoming commitments and a cue for reassessment. Link permitted evidence near each claim. Offer calculations on request. Never assume a blank day was rest or prescribe catch-up solely for a miss.
+
+Use the [weekly protocol](agent-training.md#weekly-review-protocol), recent history and the [assessment workflow](#on-demand-performance-assessment) where applicable. Respect corrected reports, current constraints, phase focus, objectives and accepted decisions where available. Use a [phase objective](phase-objectives.md#agent-workspace) only when shared, active and relevant to the dates. State the intended change and review window. A target says nothing about whether it has been achieved. Distinguish facts, reports and interpretation. Ask only about a gap that changes the recommendation. Support training or activities alone, without benchmarks, health, coaching memory or a goal. There is no scheduled check-in, score, embedded chat or saved report.
+
+If the plan fits, say so and stop. Even with planning rights, advice alone creates no draft. For an explicit adjustment request check existing proposals and refresh evidence before simulating only the affected sessions. Show the reason, changed totals and when to reassess. A request to simulate ends there. For a requested draft show the owner the exact changes in the existing review dialog. Keep medical and private detail out of saved decisions. The owner applies or rejects the whole proposal.
+
+Verify the [synthetic weekly scenarios](../plans/weekly-coaching-review.md) including a linked 50-minute effort against 60 planned, partial weeks, two requested edits and changed evidence.
+
 ### On-demand performance assessment
 
 [Issue #536 and its approved examples](https://github.com/bidulelabs/athlete-panel/issues/536) ask what to maintain, what to prioritize and how to measure progress. Start with the question, sport, event demands, dates and recent work. Support a focused question or multisport preparation with any useful authorized subset. The response stays in the external conversation. There is no automatic score, background analysis, new app view or saved report.

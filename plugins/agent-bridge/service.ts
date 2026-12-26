@@ -1,3 +1,4 @@
+import { prepareWeeklyEdits, weeklyPreview } from './weekly-proposal';
 import { checkObjectiveProposal } from './objectives';
 import { checkActivitySource } from './activity-comparison';
 import { checkBenchmark } from './benchmarks';
@@ -427,6 +428,7 @@ async function simulateProposal(
   scope: ReturnType<typeof planningScope>,
   access: GrantScope,
   input: Submission,
+  predecessors: string[],
   uploads: UploadInspection['inspected'],
 ) {
   const {
@@ -438,6 +440,15 @@ async function simulateProposal(
     results,
     pastRaces,
   } = splitRaceEffortCommands(input.commands);
+  assert(
+    !objectives.length || !input.weeklyEvidence,
+    'mixed_objective',
+    'Review one objective separately from weekly workout changes.',
+    400,
+  );
+  const weekly = input.weeklyEvidence
+    ? await prepareWeeklyEdits(tx, access, grantId, input, input.weeklyEvidence, predecessors)
+    : undefined;
   if (input.activityEvidence)
     assert(
       'version' in access &&
@@ -834,6 +845,7 @@ async function simulateProposal(
   );
   return {
     result,
+    weekly: weekly ? weeklyPreview(input, weekly, before, result) : undefined,
     prepared,
     snapshot,
     commands: [...commands, ...raceEffortCommandsToStore],
@@ -850,7 +862,7 @@ async function withProposal<T>(
     grant: Awaited<ReturnType<typeof grantForToken>>,
     scope: ReturnType<typeof planningScope>,
     input: Submission,
-    simulate: () => ReturnType<typeof simulateProposal>,
+    simulate: (predecessors: string[]) => ReturnType<typeof simulateProposal>,
     fingerprints: UploadInspection['fingerprints'],
   ) => Promise<T>,
 ) {
@@ -888,7 +900,8 @@ async function withProposal<T>(
       grant,
       scope,
       input,
-      () => simulateProposal(tx, grant.id, scope, access, input, inspected),
+      (predecessors) =>
+        simulateProposal(tx, grant.id, scope, access, input, predecessors, inspected),
       fingerprints,
     );
     // A grant can expire while simulating a review or preparing the proposal.
@@ -897,6 +910,7 @@ async function withProposal<T>(
       input.comparisonEvidence ||
       input.splitEvidence;
     if (
+      !!input.weeklyEvidence ||
       !!input.activityEvidence ||
       objectives.length ||
       benchmarks.length ||
@@ -924,7 +938,8 @@ export async function preflightProposal(
 ) {
   return withProposal(token, body, uploads, async (tx, grant, _scope, input, simulate) => {
     const revision = await revisionFor(tx, grant.id, input);
-    const { result, commands, raceScenarioOutcomes, raceEffortOutcomes } = await simulate();
+    const simulation = await simulate(revision.predecessors);
+    const { result, commands, raceScenarioOutcomes, raceEffortOutcomes } = simulation;
     await checkRaceDuplicates(
       tx,
       { id: grant.id, scope: grant.scope },
@@ -936,6 +951,7 @@ export async function preflightProposal(
     const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...('weekly' in simulation && simulation.weekly && { weekly: simulation.weekly }),
       ...('objectivePreview' in result && { objective: result.objectivePreview }),
       ...('benchmarkPreview' in result && { benchmark: result.benchmarkPreview }),
       ...('feedbackPreview' in result && { raceFeedback: result.feedbackPreview }),
@@ -962,7 +978,9 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
       },
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
-        const { result, snapshot, commands, prepared, raceContext } = await simulate();
+        const { result, snapshot, commands, prepared, raceContext } = await simulate(
+          revision.predecessors,
+        );
         const raceAction = await checkRaceDuplicates(
           tx,
           { id: grant.id, scope: grant.scope },
@@ -972,6 +990,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           result.changes,
         );
         const requirements = {
+          ...(input.weeklyEvidence && { weeklyEvidence: input.weeklyEvidence }),
           ...(input.activityEvidence && { activityEvidence: input.activityEvidence }),
           ...(input.strengthEvidence ? { strengthEvidence: input.strengthEvidence } : {}),
           ...(input.athleteReported ? { athleteReported: true } : {}),
@@ -1003,7 +1022,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
-          ...((commands[0]?.action.startsWith('objective.') ||
+          ...((input.weeklyEvidence ||
+            commands[0]?.action.startsWith('objective.') ||
             commands[0]?.action.startsWith('benchmark.') ||
             commands[0]?.action === 'raceFeedback.patch' ||
             commands[0]?.action === 'raceResult.patch' ||
@@ -1061,6 +1081,14 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       );
       assert(result, 'proposal_unavailable', 'This proposal cannot be applied.', 409);
       assertCurrentReview(review, input.reviewedContextDigest);
+      if (review.weeklyBasis)
+        assert(
+          input.reviewedContextDigest &&
+            input.reviewedContextDigest === review.currentContextDigest,
+          'confirmation_required',
+          'Review this weekly adjustment before applying it.',
+          400,
+        );
       const comparison =
         (proposal.context as { comparisonEvidence?: unknown }).comparisonEvidence ||
         (proposal.context as { activityEvidence?: unknown }).activityEvidence;
@@ -1166,7 +1194,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
+        !!review.weeklyBasis ||
+          requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
           result.changes.some((c) => c.entity === 'objective' || c.entity === 'benchmark') ||
           !!comparison ||
           !!splitEvidence ||

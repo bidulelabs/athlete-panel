@@ -1,0 +1,8 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": { "path": "/plans", "ready": "h1:visible:has-text('Training plans')" },
+  "after": { "path": "/plans", "ready": "h1:visible:has-text('Training plans')" }
+}

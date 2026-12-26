@@ -5,6 +5,9 @@ import { build } from 'esbuild';
 import { z } from 'zod';
 import { registry } from '../instance/registry.metadata';
 import {
+  weeklyReviewQuerySchema,
+  weeklyReviewSchema,
+  weeklyPreviewSchema,
   agentCoachingHistorySchema,
   historyQuerySchema,
   historyResponseSchema,
@@ -134,6 +137,9 @@ async function generate() {
       request: z.toJSONSchema(historyQuerySchema, options),
       response: z.toJSONSchema(historyResponseSchema, options),
     },
+    weeklyReviewQuery: z.toJSONSchema(weeklyReviewQuerySchema, options),
+    weeklyReview: z.toJSONSchema(weeklyReviewSchema, options),
+    weeklyPreview: z.toJSONSchema(weeklyPreviewSchema, options),
     agentCoachingHistory: z.toJSONSchema(agentCoachingHistorySchema, options),
     agentLibraryQuery: z.toJSONSchema(agentLibraryQuerySchema),
     agentLibraryResult: z.toJSONSchema(agentLibraryResultSchema),

@@ -13,6 +13,7 @@ import {
   agentConnectionStartSchema,
   agentConnectionApprovalSchema,
   agentConnectionStatusSchema,
+  agentCoachingHistorySchema,
   historyQuerySchema,
   historyResponseSchema,
   agentRaceMatchesSchema,
@@ -38,6 +39,10 @@ import {
   raceIntervalsResultSchema,
   raceSplitsResultSchema,
   raceSelectionSchema,
+  benchmarkPageSchema,
+  benchmarkQuerySchema,
+  benchmarkAttemptRefSchema,
+  benchmarkCommandSchema,
   strengthHistoryQuerySchema,
   agentStrengthHistorySchema,
   raceHistoryQuerySchema,
@@ -51,7 +56,6 @@ import {
 } from '../packages/contracts/src';
 import { onboardingSchema, onboardingActionSchema } from '../packages/contracts/src/onboarding';
 import { manifestSchema } from '../packages/plugin-sdk/src';
-import { agentCoachingHistorySchema } from '../packages/contracts/src/agent-coaching';
 const toJsonSchema = (schema: z.ZodType, options: { unrepresentable?: 'any' } = {}) =>
   z.toJSONSchema(schema, { ...options, reused: 'ref' });
 const output =
@@ -120,6 +124,10 @@ const output =
       raceOverview: toJsonSchema(raceOverviewSchema),
       pastRaceQuery: toJsonSchema(pastRaceQuerySchema),
       pastRaceResponse: toJsonSchema(pastRaceResponseSchema),
+      benchmarkQuery: toJsonSchema(benchmarkQuerySchema),
+      benchmarkPage: toJsonSchema(benchmarkPageSchema),
+      benchmarkAttemptRef: toJsonSchema(benchmarkAttemptRefSchema),
+      benchmarkCommand: toJsonSchema(benchmarkCommandSchema),
       strengthHistoryQuery: toJsonSchema(strengthHistoryQuerySchema),
       strengthHistoryResult: toJsonSchema(agentStrengthHistorySchema),
       raceHistoryQuery: toJsonSchema(raceHistoryQuerySchema),

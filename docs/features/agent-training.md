@@ -339,7 +339,7 @@ After clarification the agent completes the requested duration and level of deta
 
 For [performance assessments](adaptive-coaching.md#on-demand-performance-assessment), `GET /api/agent/coaching-history` returns [agentCoachingHistory](../../packages/contracts/src/agent-coaching.ts), a list of at most ten applied, visible decisions across programs. The [bridge](../../plugins/agent-bridge/coaching-memory.ts) shares the same selection, order, integrity checks and projection as planning context. It requires the existing planning `includeCoachingHistory` grant. History categories and decision proposal permission cannot substitute. Revocation and expiry are checked before and after the read. The usual demo budget applies.
 
-There is no planning snapshot, context digest or proposal. Use a fresh permitted destination read for a separately requested edit. The [CLI](../development.md#performance-assessment-upgrade) and standalone schemas expose the read and the existing [historical review protocol](#historical-read-protocol).
+There is no planning snapshot, context digest or proposal. Use a fresh permitted destination read for a separately requested edit. The [CLI](../development.md#performance-assessment-upgrade) and standalone schemas expose the decision list and the [history request and response](#historical-read-protocol) as `agentCoachingHistory` and `history`. [Benchmark results](workout-benchmarks.md#agent-workspace) have their own permissions and source revisions.
 
 ### Adaptive training choices
 
@@ -360,6 +360,8 @@ Review the draft for unsupported restrictions, accidental repetition, progressio
 ### Selected past races
 
 [Race matching](race-matching.md#agent-workspace) is a separate history permission. New private Full coaching connections with Race analysis include all past races in shared activity history, recording proposals and route imports on owner application. The owner can restrict matching to selected races or turn it off. Analyse and Plan require opt-in. Existing grants are unchanged. Matching can work without future planning permission. Follow the [CLI workflow](../ai-agents.md#match-past-races) for the matching digest, provider consent and owner decision. Agent credentials cannot apply, reject or undo a batch. Check each Garmin candidate’s `garminGps` reason, permitted action and optional retry time. Propose `tryGarmin` only on an explicit request to check unknown GPS. Provider actions require an active import grant through Apply. Use the returned decision’s `ownerPath` for owner review.
+
+Use the [benchmark read and proposal rules](workout-benchmarks.md#agent-workspace) for versioned protocols, attempt links and scheduling. Each operation has its own scope and reviewed evidence.
 
 ## Acceptance scenarios
 

@@ -1,5 +1,7 @@
 import { RecordRepository } from '../../packages/host/src/records';
 import {
+  benchmarkSchema,
+  type Benchmark,
   planSchema,
   workoutSchema,
   noteSchema,
@@ -22,6 +24,7 @@ import {
   type RaceReview,
 } from '@athlete-panel/contracts';
 export const trainingRepository = new RecordRepository<
+  | Benchmark
   | Plan
   | Workout
   | Note
@@ -33,6 +36,7 @@ export const trainingRepository = new RecordRepository<
   | RaceReview
   | RaceLink
 >('training', {
+  benchmark: benchmarkSchema,
   plan: planSchema,
   workout: workoutSchema,
   note: noteSchema,

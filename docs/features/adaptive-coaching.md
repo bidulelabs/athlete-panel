@@ -32,7 +32,7 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 
 Use the [assessment guide](../../.agents/skills/athlete-panel-training-coaching/references/performance-assessment.md). Compare like periods and eligible protocols. Keep partial weeks, missing coverage, exclusions and duplicates visible. Separate observations, reports and possible explanations. For each of up to three priorities give dated evidence with links where supported, any conflicting evidence, uncertainty and one measurable next step. Ask only for a material gap.
 
-Reuse [authorized history](agent-training.md#historical-read-protocol), [reported limitations](reported-feedback.md), [performed sets](strength-history.md) and [race comparisons](race-comparisons.md) independently. Check the installed operations before relying on any optional source. Refresh changed evidence before answering. No permission is added. Only a separate request can start a supported, scoped proposal. Show exactly what would change and how to reassess. The owner reviews the evidence and applies or rejects the proposal under the [existing safeguards](agent-training.md#proposal-review-presentation).
+Reuse [authorized history](agent-training.md#historical-read-protocol), [reported limitations](reported-feedback.md), [performed sets](strength-history.md), [benchmarks](workout-benchmarks.md#agent-workspace) and [race comparisons](race-comparisons.md) independently. Check the installed operations before relying on any optional source. Refresh changed evidence before answering. No permission is added. Only a separate request can start a supported, scoped proposal. Show exactly what would change and how to reassess. The owner reviews the evidence and applies or rejects the proposal under the [existing safeguards](agent-training.md#proposal-review-presentation).
 
 ### Reported limitations
 
@@ -66,12 +66,15 @@ A programming proposal can carry a short `coachingDecision` with objective, deci
 
 Only applied decisions join Coaching history in Settings. Owners can open the original proposal and change visibility. An authorized assistant receives at most ten decisions ordered by application time and proposal ID, after excluding hidden and undone records. Rejected, expired, pending and superseded proposals are ineligible. Context reads never recover prior conversations. Current reports, permissions and actual performance take precedence over a past intention. When the shared history changes after review, the athlete must review the new context before applying. Undone decisions remain in the owner's history. Their visibility can no longer be changed. The public demo allows history reads and denies visibility changes. A decision that fails its integrity check is rejected on proposal inspection, application and history reads.
 
+Eligible new private Full coaching approvals include [benchmark definitions, results, protocol proposals, attempt proposals and repeat scheduling](workout-benchmarks.md#agent-workspace), including on profile selection and reset. Keep narrower profiles and existing grants unchanged.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
 | Faster second half and slower matched climb | Cite both efforts, extra descent and timing basis. Leave the cause open | [Runner](../../tests/e2e/race-comparisons.spec.ts) and [conversation scenarios](../plans/performance-assessment.md) |
 | Strength only, partial week, then a requested edit | Cite performed sets. No write on assessment. Recheck a correction and show one changed session | [Strength](../../tests/integration/strength-history.test.ts) |
+| Repeated power test | Compare eligible attempts on one protocol. Recheck source revisions and exclude missing clocks or power | [Benchmark assessment](../../tests/integration/benchmarks.test.ts) |
 | Mixed sports, no race or sensors | Keep a linked effort distinct from its plan, flag possible duplicates and limit advice to measured work | [History](../../tests/integration/agent-history.test.ts) |
 | Prior decisions unshared, hidden or revoked | Withhold them. A permitted read creates no planning baseline | [Memory](../../tests/integration/coaching.test.ts) |
 | Different planned and performed days, missing reps, or legacy approval | Return only actuals on approved performance dates with unknowns intact | [Database](../../tests/integration/coaching.test.ts) |

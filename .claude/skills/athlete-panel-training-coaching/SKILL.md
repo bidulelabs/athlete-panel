@@ -41,6 +41,10 @@ Reconcile current statements with dated restrictions and what was actually perfo
 
 Use the planning guide's [reported limitations](../athlete-panel-training-planning/SKILL.md#reported-limitations) when an athlete describes a difficult session. Cite the dated sources and revisions, count repeated reports with missing responses, and ask about conflicting reports before changing the next workout. Keep the athlete's explanation distinct from measurements. A missing answer leaves the cause open.
 
+## Comparing a repeat test
+
+Follow the [benchmark workflow](../athlete-panel-training-planning/SKILL.md#repeatable-benchmarks). Select a repeatable effort that answers the athlete’s question. Compare like versions and clocks using eligible results. Ask only about ambiguous conditions, such as a changed climb direction, equipment or counting convention. A short power test, skipped set or missing reading cannot establish improvement. Suggest a retest when comparable evidence is missing or conditions changed. Keep measured watts separate from an FTP estimate and from the saved profile. Explain uncertainty and let the athlete decide whether to schedule anything.
+
 ## Before progressing a strength set
 
 For “what did I lift the last three times?” follow the [performed-set lookup](../athlete-panel-training-planning/SKILL.md#comparable-strength-history). Compare matching movement, variant, implements, sides and measure. Cite dates and actual sets. Two 6 kg dumbbells mean 12 kg external total. A partial 9 and 8 does not establish three sets of 10. Explain missing or incompatible sessions. Treat a hold as seconds and assistance as assistance. Never infer a personal record.

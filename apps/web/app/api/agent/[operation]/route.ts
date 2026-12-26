@@ -5,6 +5,7 @@ import {
 } from '../../../../../../plugins/agent-bridge/race-import';
 import {
   coachingHistoryForToken,
+  benchmarksForToken,
   strengthHistoryForToken,
 } from '../../../../../../plugins/agent-bridge/public/server';
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
@@ -106,6 +107,7 @@ async function dispatch(request: Request, operation: string) {
           'race-import-check',
           'race-import',
           'race-import-status',
+          'benchmarks',
           'strength-history',
           'race-history',
           'past-races',
@@ -153,6 +155,8 @@ async function dispatch(request: Request, operation: string) {
       return json(await importStatusForToken(token, await readJson(request)));
     if (operation === 'race-proposals' && request.method === 'POST')
       return json(await raceProposalsForToken(token, await readJson(request)));
+    if (operation === 'benchmarks' && request.method === 'POST')
+      return json(await benchmarksForToken(token, await readJson(request)));
     if (operation === 'strength-history' && request.method === 'POST')
       return json(await strengthHistoryForToken(token, await readJson(request)));
     if (operation === 'race-history' && request.method === 'POST')

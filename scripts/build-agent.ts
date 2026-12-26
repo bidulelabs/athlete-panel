@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { z } from 'zod';
 import { registry } from '../instance/registry.metadata';
-import { agentCoachingHistorySchema } from '../packages/contracts/src/agent-coaching';
 import {
+  agentCoachingHistorySchema,
   historyQuerySchema,
   historyResponseSchema,
   agentRaceMatchesSchema,
@@ -31,6 +31,10 @@ import {
   raceIntervalsResultSchema,
   raceSplitsResultSchema,
   raceSelectionSchema,
+  benchmarkPageSchema,
+  benchmarkQuerySchema,
+  benchmarkAttemptRefSchema,
+  benchmarkCommandSchema,
   strengthHistoryQuerySchema,
   agentStrengthHistorySchema,
   raceHistoryQuerySchema,
@@ -146,6 +150,10 @@ async function generate() {
     raceOverview: z.toJSONSchema(raceOverviewSchema, options),
     pastRaceQuery: z.toJSONSchema(pastRaceQuerySchema, options),
     pastRaceResponse: z.toJSONSchema(pastRaceResponseSchema, options),
+    benchmarkQuery: z.toJSONSchema(benchmarkQuerySchema, options),
+    benchmarkPage: z.toJSONSchema(benchmarkPageSchema, options),
+    benchmarkAttemptRef: z.toJSONSchema(benchmarkAttemptRefSchema, options),
+    benchmarkCommand: z.toJSONSchema(benchmarkCommandSchema, options),
     strengthHistoryQuery: z.toJSONSchema(strengthHistoryQuerySchema, options),
     strengthHistoryResult: z.toJSONSchema(agentStrengthHistorySchema, options),
     raceHistoryQuery: z.toJSONSchema(raceHistoryQuerySchema, options),

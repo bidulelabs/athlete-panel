@@ -53,3 +53,4 @@ export {
   recordedMeasurements,
   garminRecordingKey,
 } from '../race-recordings';
+export { benchmarkEfforts } from '../benchmark-efforts';

@@ -1,0 +1,32 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/plans?plan=df5ed652-85d5-4cab-bd29-111122227777",
+    "click": [
+      "button[aria-label=\"Edit Core stability\"]"
+    ],
+    "ready": ".exercise-editor legend"
+  },
+  "after": {
+    "path": "/plans?plan=df5ed652-85d5-4cab-bd29-111122227777",
+    "click": [
+      "button[aria-label=\"Edit Core stability\"]"
+    ],
+    "ready": ".exercise-editor .benchmark-toggle"
+  },
+  "interaction": {
+    "path": "/plans?plan=df5ed652-85d5-4cab-bd29-111122227777",
+    "click": [
+      "button[aria-label=\"Edit Core stability\"]",
+      ".exercise-editor [aria-label^=\"Track as benchmark\"]"
+    ],
+    "ready": ".exercise-editor .benchmark-fields"
+  },
+  "empty": {
+    "path": "/plans?plan=df5ed652-85d5-4cab-bd29-111122227777",
+    "ready": "button[aria-label=\"Edit Core stability\"]"
+  }
+}

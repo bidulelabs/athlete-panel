@@ -41,6 +41,7 @@ it('uses available read operations before the separate draft and check sequence'
       'coaching-history',
       'race-overview',
       'strength-history',
+      'benchmarks',
       'race-history',
       'race-comparison',
     ];
@@ -49,6 +50,10 @@ it('uses available read operations before the separate draft and check sequence'
     expect(steps.findIndex(([verb]) => verb === 'race-history')).toBeLessThan(
       steps.findIndex(([verb]) => verb === 'race-comparison'),
     );
+    expect(steps.filter(([verb]) => verb === 'benchmarks')).toEqual([
+      ['benchmarks', '--file', 'definitions.json'],
+      ['benchmarks', '--file', 'results.json'],
+    ]);
     expect(commands(draft)).toEqual([
       ['context'],
       ['propose', '--check', '--file', 'proposal.json'],

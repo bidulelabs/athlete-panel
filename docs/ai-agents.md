@@ -33,7 +33,7 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 ## Assess progress on request
 
-Ask “What improved in the past eight weeks? What should I keep and which two things should I work on for Ridge Trail?” Or ask “How have my split squats changed?” **Analyse** with relevant history is enough. For lifts share training and performed sets. Race comparisons, feedback, private notes and sensors each depend on what you chose to share.
+Ask “What improved in the past eight weeks? What should I keep and which two things should I work on for Ridge Trail?” Or ask “How have my split squats changed?” **Analyse** with relevant history is enough. For lifts share training and performed sets. For [benchmarks](#repeat-a-benchmark) share results and the supporting recordings or sets. Race comparisons, feedback, private notes and sensors each depend on what you chose to share.
 
 The assistant can link to the sessions or sections behind up to three priorities and suggest how to check each one. A faster second half with more downhill can coexist with a slower climb. Ask for the two climbs to see how they were matched. Missing readings stay unknown.
 
@@ -76,6 +76,10 @@ For trail and mountain races, give the coach the heart rate at your aerobic and 
 > My legs fail on descents after two hours of running. I have a 50 km trail on 28 February. What should my next two weeks look like?
 
 If different approaches would change a new program, the coach can ask whether you want a cautious, balanced or ambitious approach. It uses answers already in the chat. Each training proposal comes with a short explanation of recent progress, what changes and what stays for a reason. Temporary answers stay in your conversation unless you request and approve a preference change. Moving a session unchanged skips this assessment.
+
+### Repeat a benchmark
+
+Ask an assistant to compare eligible results or propose a monthly climb. Choose which [benchmark operations](features/workout-benchmarks.md#agent-workspace) to share. Check the source, protocol and recorded conditions before accepting an attempt. Review definition changes, attempt changes and dates separately. A measured power result leaves FTP unchanged.
 
 ### Training equipment
 

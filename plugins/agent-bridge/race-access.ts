@@ -39,6 +39,7 @@ export async function scopedRaceRead<T>(
 export async function scopedGrantRead<T>(
   token: string,
   read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
+  beforeDelivery?: (tx: Transaction, access: GrantScope) => Promise<unknown>,
 ) {
   // Check credentials and maintenance outside the data snapshot so a concurrent
   // revocation takes effect before delivery. Never hold two pooled connections.
@@ -47,7 +48,11 @@ export async function scopedGrantRead<T>(
   const result = await readSnapshot((tx) =>
     read(tx, grantScopeSchema.parse(grant.scope), grant.id),
   );
-  const current = await liveGrant();
+  const current = await readTransaction(async (tx) => {
+    const current = await grantForToken(token, tx);
+    if (beforeDelivery) await beforeDelivery(tx, grantScopeSchema.parse(current.scope));
+    return current;
+  });
   assert(
     current.id === grant.id && canonical(current.scope) === canonical(grant.scope),
     'invalid_grant',

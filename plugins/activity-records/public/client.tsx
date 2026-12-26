@@ -18,6 +18,7 @@ import {
   useAction,
   useWorkspace,
 } from '@athlete-panel/ui';
+import { RecordedBenchmark } from '../../training/public/client';
 import { ActivityMetrics } from '../activity-metrics';
 import { ActivitySportControl } from '../sport-editor';
 import '../imported-activity-details.css';
@@ -133,6 +134,7 @@ export function ImportedActivityDetails({
             </a>
           </Button>
         )}
+        <RecordedBenchmark activity={activity} linked={linkedWorkout} />
         <AddPastRace activity={activity} />
         {hasStoredRoute(activity) && <DownloadActivityRoute id={activity.id} />}
         {activity.dateSource === 'inferred' && (

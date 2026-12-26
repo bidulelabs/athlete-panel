@@ -26,7 +26,7 @@ The CLI stores each instance's credential privately on this machine. Reuse an ex
 
 Read the [training planning skill](planning.md), its [coaching workflow](coaching.md) and the [proposal and command schemas](contracts.json) from this release. Use `agentProposal` for the whole file and `agentCommands` for the commands array. Custom validation also runs on the server.
 
-For progress or event priorities, use the [performance assessment](references/performance-assessment.md). Check `--help` and approved access, then start with `history discover` for shared history. With separate coaching history access, `coaching-history` reads visible decisions without saving a planning snapshot. Answer in chat and stop before the planning and proposal steps below unless a change was requested.
+For progress or event priorities, use the [performance assessment](references/performance-assessment.md). Check `--help` and approved access, then start with `history discover` for shared history. For [benchmarks](planning.md#repeatable-benchmarks) check the shared protocol, result and source rights. With separate coaching history access, `coaching-history` reads visible decisions without saving a planning snapshot. Answer in chat and stop before the planning and proposal steps below unless a change was requested.
 
 Use only commands needed for the athlete's request and allowed by the grant. Keep all exports private. Replace ORIGIN throughout.
 

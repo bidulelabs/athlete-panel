@@ -1,10 +1,10 @@
 import {
+  agentCoachingHistorySchema,
   coachingHistoryRowSchema,
   planningScope,
   decisionVisibilitySchema,
   type PlanningScope,
 } from '@athlete-panel/contracts';
-import { agentCoachingHistorySchema } from '../../packages/contracts/src/agent-coaching';
 import { scopedGrantRead } from './race-access';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';

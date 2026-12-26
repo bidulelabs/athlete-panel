@@ -97,12 +97,17 @@ export function profileGpx(
     noiseMeters = 1.5,
     gapAtKm = null,
     speedKmh = null,
+    startLatitude = 45,
+    startLongitude = 6,
   }: {
     bumps?: ProfileBump[];
     noiseMeters?: number;
     gapAtKm?: number | null;
     /** With a speed, each point carries a `<time>`, as a recorded ride does. */
     speedKmh?: number | null;
+    /** Where the course starts, for a test that needs the same shape somewhere else. */
+    startLatitude?: number;
+    startLongitude?: number;
   } = {},
 ) {
   const totalMeters = profile.at(-1)![0] * 1000;
@@ -138,7 +143,7 @@ export function profileGpx(
         : `<time>${new Date(
             Date.parse('2026-06-01T06:00:00Z') + (i * 20 * 3600) / speedKmh,
           ).toISOString()}</time>`;
-    return `${startsSecondSegment ? '</trkseg><trkseg>' : ''}<trkpt lat="${(45 + (i * 20) / 111195).toFixed(7)}" lon="6.0000000"><ele>${ele.toFixed(2)}</ele>${time}</trkpt>`;
+    return `${startsSecondSegment ? '</trkseg><trkseg>' : ''}<trkpt lat="${(startLatitude + (i * 20) / 111195).toFixed(7)}" lon="${startLongitude.toFixed(7)}"><ele>${ele.toFixed(2)}</ele>${time}</trkpt>`;
   }).join('');
   return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="synthetic" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>${points}</trkseg></trk></gpx>`;
 }

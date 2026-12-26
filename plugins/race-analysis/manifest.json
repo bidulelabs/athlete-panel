@@ -2,10 +2,10 @@
   "id": "race-analysis",
   "name": "Race analysis",
   "description": "GPX courses, elevation and estimates from your past efforts",
-  "version": "1.49.0",
+  "version": "1.50.0",
   "hostApi": "^1.10.0",
   "dependencies": {
-    "activity-records": "^2.23.0",
+    "activity-records": "^2.24.0",
     "athlete": "^1.6.0",
     "training": "^2.56.0"
   },
@@ -33,7 +33,9 @@
   "migrations": [
     "migrations/001-initial.sql",
     "migrations/002-section-ends.sql",
-    "migrations/003-cycling-pacing.sql"
+    "migrations/003-cycling-pacing.sql",
+    "migrations/004-race-weather.sql",
+    "migrations/005-review-pacing.sql"
   ],
   "services": [],
   "jobs": [],

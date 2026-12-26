@@ -15,6 +15,7 @@ import {
   predictPower,
   sustainableWatts,
 } from '../../plugins/activity-records/power-model';
+import { recordingSourceHint } from '../../plugins/activity-records/power-sources';
 import { activityIdFor } from '../fixtures/power';
 
 /** A ride whose table follows critical power plus a work capacity exactly. */
@@ -287,6 +288,38 @@ describe('the athlete-facing profile', () => {
         600,
       ),
     ).toBeNull();
+  });
+});
+
+describe('what an empty page tells the owner to do', () => {
+  const emptyRange = { curves: [], rideCount: 4, from: '2027-01-01', to: '2027-12-31' } as const;
+  const installed = (ids: string[]) =>
+    ['trainer-control', 'igpsport'].map((id) => ({ id, enabled: ids.includes(id) })) as never;
+
+  it('states what is missing without naming a source it cannot check', () => {
+    // Whether a plugin is on is the client's to read from its envelope, so this sentence
+    // names no source: the server has no business claiming one is there.
+    const [reason] = powerProfileFrom(emptyRange).reasons;
+    expect(reason).toBe('No ride in this range carries recorded power.');
+  });
+
+  it('names only the recording sources this instance actually has', () => {
+    expect(recordingSourceHint(installed(['trainer-control']))).toContain('trainer control');
+    expect(recordingSourceHint(installed(['trainer-control']))).not.toContain('iGPSPORT');
+    expect(recordingSourceHint(installed(['igpsport']))).toContain('iGPSPORT');
+    expect(recordingSourceHint(installed(['igpsport']))).not.toContain('trainer control');
+    const both = recordingSourceHint(installed(['trainer-control', 'igpsport']));
+    expect(both).toContain('trainer control');
+    expect(both).toContain('iGPSPORT');
+  });
+
+  it('says plainly that nothing records power where neither source is on', () => {
+    // Advice that names a source the owner does not have is worse than no advice: both
+    // writers of watts are optional plugins, so the page says so rather than sending them
+    // to look for an import that will never carry any.
+    const hint = recordingSourceHint(installed([]));
+    expect(hint).toContain('Nothing in this instance records power');
+    expect(hint).toContain('neither is on');
   });
 });
 

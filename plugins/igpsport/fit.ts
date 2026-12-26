@@ -38,7 +38,8 @@ export type FitTrackPoint = {
  * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
  */
 export type FitSampleStream = {
-  sampleSeconds: number;
+  /** One of `powerSampleSecondsSteps`: the only widths the power store's thinning steps through. */
+  sampleSeconds: (typeof powerSampleSecondsSteps)[number];
   watts: (number | null)[];
   distanceMeters: (number | null)[] | null;
   heartRateBpm: (number | null)[] | null;
@@ -286,7 +287,7 @@ type SeriesKey = (typeof seriesOrder)[number];
  * empty slot counts as nought watts in the mean-maximal table — a 3 s recording of a steady
  * 210 W would be read back as 140 W. The grid is therefore never finer than the recording.
  */
-function slotSeconds(cadence: number, span: number): number {
+function slotSeconds(cadence: number, span: number): (typeof powerSampleSecondsSteps)[number] {
   const widest = powerSampleSecondsSteps.at(-1)!;
   const fits = (step: number) => Math.floor(span / step) + 1 <= maxRecordedSamples;
   const matched = powerSampleSecondsSteps.find((step) => step >= cadence && fits(step));

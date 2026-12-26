@@ -272,10 +272,9 @@ export function powerProfileFrom({
   const seeded = fit.model === null && fit.refusal !== null && ftpWatts !== null;
   const model = fit.model ?? (seeded ? modelFromFtp(ftpWatts!, curves) : null);
   const reasons: string[] = [];
-  if (meteredRideCount === 0)
-    reasons.push(
-      'No ride in this range carries recorded power. Connect a bike computer or import FIT files, then this page fills itself in.',
-    );
+  // Which sources could record it is not said here: whether a plugin is on is read from the
+  // envelope by whoever draws this, so no reader names a source the owner does not have.
+  if (meteredRideCount === 0) reasons.push('No ride in this range carries recorded power.');
   else if (meteredRideCount < meteredRidesForCurve)
     reasons.push(
       `${meteredRidesForCurve - meteredRideCount} more ride${meteredRidesForCurve - meteredRideCount === 1 ? '' : 's'} with power will produce a curve. ${meteredRideCount} is not enough to say what you can hold.`,

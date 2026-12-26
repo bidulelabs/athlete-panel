@@ -14,7 +14,7 @@
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.23.0"
+      "version": "2.24.0"
     },
     {
       "path": "plugins/calendar",
@@ -44,12 +44,12 @@
     {
       "path": "plugins/race-analysis",
       "enabled": true,
-      "version": "1.49.0"
+      "version": "1.50.0"
     },
     {
       "path": "plugins/charts",
       "enabled": true,
-      "version": "2.9.0"
+      "version": "2.10.0"
     },
     {
       "path": "plugins/agent-bridge",

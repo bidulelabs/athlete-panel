@@ -36,6 +36,12 @@ export function steadyRideStream({
   surgeAtSecond = 0,
   withDistance = true,
   startedAt = '2027-03-14T07:00:00.000Z',
+  unrecordedFromSecond = null,
+  unrecordedSeconds = 0,
+  coastedFromSecond = null,
+  coastedSeconds = 0,
+  unplacedFromSecond = null,
+  unplacedSeconds = 0,
 }: {
   activityId: string;
   seconds: number;
@@ -45,10 +51,28 @@ export function steadyRideStream({
   surgeAtSecond?: number;
   withDistance?: boolean;
   startedAt?: string;
+  /** Seconds the power meter read nothing for: null watts, not zero. */
+  unrecordedFromSecond?: number | null;
+  unrecordedSeconds?: number;
+  /** Seconds genuinely ridden at zero watts, which is a reading and not a gap. */
+  coastedFromSecond?: number | null;
+  coastedSeconds?: number;
+  /**
+   * Seconds the recording carries no position for: null distance, not nought metres. The
+   * watts keep coming, so these samples are read but nowhere on the course.
+   */
+  unplacedFromSecond?: number | null;
+  unplacedSeconds?: number;
 }): PowerStreamSubmission {
-  const watts = Array.from({ length: seconds }, (_, second) =>
-    second >= surgeAtSecond && second < surgeAtSecond + surgeSeconds ? surgeWatts : baseWatts,
-  );
+  const within = (second: number, from: number | null, length: number) =>
+    from !== null && second >= from && second < from + length;
+  const watts = Array.from({ length: seconds }, (_, second) => {
+    if (within(second, unrecordedFromSecond, unrecordedSeconds)) return null;
+    if (within(second, coastedFromSecond, coastedSeconds)) return 0;
+    return second >= surgeAtSecond && second < surgeAtSecond + surgeSeconds
+      ? surgeWatts
+      : baseWatts;
+  });
   return {
     activityId,
     startedAt,
@@ -56,7 +80,11 @@ export function steadyRideStream({
     watts,
     // Ten metres a second, measured at the start of each sample, keeps the distances
     // in a test easy to reason about.
-    distanceMeters: withDistance ? watts.map((_, second) => second * 10) : null,
+    distanceMeters: withDistance
+      ? watts.map((_, second) =>
+          within(second, unplacedFromSecond, unplacedSeconds) ? null : second * 10,
+        )
+      : null,
   };
 }
 
@@ -139,8 +167,10 @@ export function pacingTrack(specs: readonly SectionSpec[], elevationCoverage = 1
       descent += spec.descentMeters ?? 0;
       return {
         distanceMeters: sections[index]!.toMeters,
-        latitude: 45.9 + index / 1000,
-        longitude: 6.87 + index / 1000,
+        // Each point sits a little further along than the last, so every section has a
+        // direction of travel of its own.
+        latitude: 45.9 + (index + 1) / 1000,
+        longitude: 6.87 + (index + 1) / 1000,
         elevationMeters: 600 + ascent - descent,
         slopePercent: null,
         segment: 0,
@@ -180,7 +210,9 @@ export function powerProfileFixture({
   longestMeasuredSeconds = 18000,
   model = true,
   reasons = [],
+  explanations = [],
   curve = null,
+  source = 'measured',
 }: {
   criticalPowerWatts?: number;
   workCapacityJoules?: number;
@@ -191,8 +223,11 @@ export function powerProfileFixture({
   longestMeasuredSeconds?: number;
   model?: boolean;
   reasons?: string[];
+  explanations?: string[];
   /** Mean-maximal points, newest-best, when a test needs a curve spanning a duration. */
   curve?: { durationSeconds: number; watts: number }[] | null;
+  /** `profile-ftp` for the model a refused fit leaves behind, standing on a typed FTP. */
+  source?: 'measured' | 'profile-ftp';
 } = {}): PowerProfile {
   return {
     from: '2026-07-11',
@@ -213,14 +248,14 @@ export function powerProfileFixture({
       ? {
           criticalPowerWatts,
           workCapacityJoules,
-          fittedDurationsSeconds: [120, 300, 720, 1200],
-          source: 'measured' as const,
+          fittedDurationsSeconds: source === 'profile-ftp' ? [] : [120, 300, 720, 1200],
+          source,
           fadePerHour,
           fadeSource,
         }
       : null,
     reasons,
-    explanations: [],
+    explanations,
   };
 }
 

@@ -109,6 +109,8 @@ import {
   raceCopyFromUndoSchema,
 } from './race-analysis';
 import { cyclingPacingSchema, cyclingPacingSettingsSchema } from './cycling-pacing';
+import { raceWeatherOverviewSchema, raceWeatherSaveSchema } from './race-weather';
+import { racePowerReviewRequestSchema, racePowerReviewSchema } from './race-power-review';
 import {
   mutationResponseSchema,
   savedCommandsResponseSchema,
@@ -496,6 +498,15 @@ export const operationContracts = {
     'copy-from-race-undo': operation(raceCopyFromUndoSchema, raceMutationResultSchema),
     pacing: { ...operation(raceSelectionSchema, cyclingPacingSchema), readOnly: true },
     'pacing-settings': operation(cyclingPacingSettingsSchema, raceMutationResultSchema),
+    'race-weather': operation(raceWeatherSaveSchema, raceMutationResultSchema),
+    'weather-overview': {
+      ...operation(raceSelectionSchema, raceWeatherOverviewSchema),
+      readOnly: true,
+    },
+    'power-review': {
+      ...operation(racePowerReviewRequestSchema, racePowerReviewSchema),
+      readOnly: true,
+    },
   },
 } as const;
 type Contracts = typeof operationContracts;

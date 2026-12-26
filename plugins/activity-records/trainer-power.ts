@@ -26,7 +26,7 @@ import { commonGap } from './recording-cadence';
 export function densePowerSeries(
   samples: TrainerRide['powerSamples'],
   durationSeconds: number,
-): { sampleSeconds: number; watts: (number | null)[] } | null {
+): { sampleSeconds: (typeof powerSampleSecondsSteps)[number]; watts: (number | null)[] } | null {
   const readings = samples.filter(([second]) => second >= 0 && second < durationSeconds);
   if (readings.length < 2) return null;
   const from = readings[0]![0];

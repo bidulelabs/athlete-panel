@@ -26,6 +26,12 @@ export {
   type MapWindow,
 } from '../base-map';
 export {
+  heldPowerBetween,
+  lastKnown,
+  normalizePowerStream,
+  powerCurveModelVersion,
+} from '../power-curve';
+export {
   assumedFadePerHour,
   bestEfforts,
   fadeFactor,

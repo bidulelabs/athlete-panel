@@ -4,9 +4,14 @@ import {
   activitySchema,
   cyclingPacingSchema,
   defaultBikeSetup,
+  emptyRaceReviewFields,
   profileSchema,
+  racePlanSchema,
+  racePowerReviewSchema,
+  raceReviewSchema,
 } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { seedProviders } from '../support/providers';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { setPluginActivation, readRuntimePluginEnabled } from '../../packages/host/src/plugins';
@@ -17,8 +22,19 @@ import { powerCurveModelVersion } from '../../plugins/activity-records/power-cur
 import { savePowerStream } from '../../plugins/activity-records/power-repository';
 import { saveRide } from '../../plugins/activity-records/trainer';
 import { analysis, settings, upload } from '../../plugins/race-analysis/service';
-import { pacing, savePacingSettings } from '../../plugins/race-analysis/pacing-service';
+import {
+  pacing,
+  saveRaceWeather,
+  savePacingSettings,
+  weatherOverview,
+} from '../../plugins/race-analysis/pacing-service';
+import { powerReview } from '../../plugins/race-analysis/power-review-service';
+import { importRideFile } from '../../plugins/igpsport/import';
+import { startReview } from '../../plugins/race-analysis/service';
+import { readReviewPacing } from '../../plugins/race-analysis/review-pacing-repository';
+import { raceReviewOf } from '../../plugins/training/public/server';
 import { courseRace, courseRaceId, profileGpx } from '../fixtures/race-analysis';
+import { rideFit } from '../fixtures/igpsport';
 import {
   activityIdFor,
   cyclingActivity,
@@ -33,6 +49,13 @@ vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
 }));
 
 const secondRaceId = '11400000-0000-4000-8000-000000000002';
+/**
+ * A cycling race already ridden. Starting a review needs a race on its day or after, and the
+ * engine reads the real clock for that, so the freeze cases use a race in the past rather
+ * than the fixture's 2027 one.
+ */
+const pastRaceId = '11400000-0000-4000-8000-000000000003';
+const pastRaceDate = '2026-11-28';
 /** A climb to 1200 m over ten kilometres and the same descent back, then flat ground. */
 const coursePoints = [
   [0, 600],
@@ -43,6 +66,7 @@ const coursePoints = [
 ] as const;
 
 let trainerEnabled = false;
+let igpsportEnabled = false;
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
@@ -50,15 +74,27 @@ beforeAll(async () => {
   await migrate();
   trainerEnabled = await readRuntimePluginEnabled('trainer-control');
   await setPluginActivation({ id: 'trainer-control', enabled: true });
+  // The iGPSPORT import is a managed plugin and off in this composition, so its schema is
+  // seeded here rather than inherited from whichever suite happened to run first against the
+  // shared database — which is why the end-to-end case below passed locally and not in CI.
+  igpsportEnabled = await readRuntimePluginEnabled('igpsport');
+  await seedProviders('igpsport');
 });
 beforeEach(async () => {
   const sql = connection();
-  await sql`truncate race_analysis.pacing,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,training.records,activity_records.records,activity_records.routes,activity_records.power_streams,activity_records.power_curves,activity_records.trainer_rides,host.idempotency cascade`;
-  for (const race of [cyclingRace(), { ...cyclingRace(), id: secondRaceId }, courseRace()])
+  await sql`truncate race_analysis.pacing,race_analysis.race_weather,race_analysis.review_pacing,race_analysis.reference_efforts,race_analysis.courses,race_analysis.assets,training.records,activity_records.records,activity_records.routes,activity_records.power_streams,activity_records.power_curves,activity_records.trainer_rides,athlete.records,igpsport.rides,host.idempotency cascade`;
+  for (const race of [
+    cyclingRace(),
+    { ...cyclingRace(), id: secondRaceId },
+    { ...cyclingRace(), id: pastRaceId, date: pastRaceDate },
+    courseRace(),
+  ])
     await sql`insert into training.records(kind,id,revision,data) values('event',${race.id},1,${sql.json(race)})`;
 });
 afterAll(async () => {
   await setPluginActivation({ id: 'trainer-control', enabled: trainerEnabled });
+  if (!igpsportEnabled)
+    await connection()`update host.plugin_activation set enabled=false,target=false where id='igpsport'`;
   await closeDatabase();
 });
 
@@ -348,6 +384,871 @@ describe('saving the setup', () => {
     const value = await pacing({ raceId: cyclingRaceId });
     expect(value.objective).toBe('arrive-by');
     expect(value.plan!.seconds).toBeLessThan(reference);
+  });
+});
+
+/** A forecast as a browser would bring it back: hour by hour, in UTC, for one point. */
+const forecastHours = (
+  from: string,
+  count: number,
+  overrides: { windFromDegrees?: number; windSpeedKmh?: number; temperatureCelsius?: number } = {},
+) =>
+  Array.from({ length: count }, (_, index) => ({
+    at: new Date(Date.parse(from) + index * 3600_000).toISOString(),
+    temperatureCelsius: overrides.temperatureCelsius ?? 22,
+    windSpeedKmh: overrides.windSpeedKmh ?? 25,
+    windFromDegrees: overrides.windFromDegrees ?? 45,
+    rainProbabilityPercent: 20,
+  }));
+
+const saveStartTime = async (startTime: string, raceId = cyclingRaceId) => {
+  const sql = connection();
+  const plan = racePlanSchema.parse({
+    id: randomUUID(),
+    revision: 1,
+    eventId: raceId,
+    target: 'finish',
+    briefing: 'Synthetic plan, written only to give the race a start time.',
+    pacing: [],
+    startTime,
+    writtenFor: { courseId: null, target: 'finish' },
+  });
+  await sql`insert into training.records(kind,id,revision,data)
+    values('racePlan',${plan.id},1,${sql.json(plan)})`;
+};
+
+const readForecast = async (
+  hours: ReturnType<typeof forecastHours>,
+  // The staleness of a reading is measured against the real clock, so a fresh reading is
+  // one read now, not one dated in the test's synthetic year.
+  readAt = new Date().toISOString(),
+) => {
+  const value = await pacing({ raceId: cyclingRaceId });
+  await saveRaceWeather({
+    raceId: cyclingRaceId,
+    expectedRevision: value.revision,
+    idempotencyKey: randomUUID(),
+    reading: {
+      provider: 'open-meteo',
+      readAt,
+      latitude: value.forecastPoint!.latitude,
+      longitude: value.forecastPoint!.longitude,
+      hours,
+    },
+  });
+  return pacing({ raceId: cyclingRaceId });
+};
+
+describe('the weather forecast of a pacing plan', () => {
+  it('leaves the course and the plan on one revision, so a reading hides nothing', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const before = (await analysis({ raceId: cyclingRaceId })).revision;
+    const value = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(value.weather).not.toBeNull();
+    expect(value.revision).toBeGreaterThan(before);
+    // The Pacing tab reads one revision off the course analysis and one off the plan, and
+    // calls the course replaced when they differ. Storing a forecast bumps the revision the
+    // two share, so a reading that reloaded only the plan made the tab hide the plan and the
+    // forecast it had just read, and refuse to save, until a manual reload.
+    const course = await analysis({ raceId: cyclingRaceId });
+    expect(course.revision).toBe(value.revision);
+  });
+
+  it('carries no forecast until a browser reads one', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.weather).toBeNull();
+    expect(value.forecastPoint).not.toBeNull();
+    expect(value.forecastPoint!.latitude).toBe(Number(value.forecastPoint!.latitude.toFixed(2)));
+  });
+
+  it('refuses a forecast for a race with no course', async () => {
+    await importRides(3);
+    await expect(
+      saveRaceWeather({
+        raceId: cyclingRaceId,
+        expectedRevision: await revisionOf(),
+        idempotencyKey: randomUUID(),
+        reading: {
+          provider: 'open-meteo',
+          readAt: '2026-12-01T06:00:00.000Z',
+          latitude: 45.2,
+          longitude: 6.1,
+          hours: forecastHours('2026-12-01T06:00:00.000Z', 6),
+        },
+      }),
+    ).rejects.toThrow(/Upload a course/);
+  });
+
+  it('says why a stored forecast is not applied when the race has no start time', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const value = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(value.weather).toBeNull();
+    // Stored and not applied is a state the owner must be able to act on: before this the
+    // read succeeded, the page reloaded, and nothing on it had changed or said why.
+    expect(value.forecastReasons.join(' ')).toContain('no start time');
+    expect(value.reasons.join(' ')).toContain('no start time');
+    const overview = await weatherOverview({ raceId: cyclingRaceId });
+    expect(overview.summary).toBeNull();
+    expect(overview.reasons.join(' ')).toContain('no start time');
+    // And it no longer tells them to read a forecast they have already read.
+    expect(overview.reasons.join(' ')).not.toContain('No forecast is applied to this course yet');
+  });
+
+  it('says why a stored forecast is not applied when it covers none of the race hours', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    // Twenty-four hours a full week before the race: a real reading, reaching nothing of it.
+    const value = await readForecast(forecastHours('2027-07-04T04:00:00.000Z', 24));
+    expect(value.weather).toBeNull();
+    expect(value.forecastReasons.join(' ')).toContain('covers none of the hours');
+    const overview = await weatherOverview({ raceId: cyclingRaceId });
+    expect(overview.reasons.join(' ')).toContain('covers none of the hours');
+  });
+
+  it('states each section’s hour, its wind and the finish with and without the forecast', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const value = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(cyclingPacingSchema.parse(value)).toEqual(value);
+    const weather = value.weather!;
+    expect(weather.reading.provider).toBe('open-meteo');
+    expect(weather.sections.length).toBeGreaterThan(0);
+    expect(weather.secondsWithoutWeather).toBeGreaterThan(0);
+    expect(weather.secondsWithWeather).not.toBe(0);
+    for (const section of weather.sections) {
+      expect(section.airDensityKgPerM3).toBeGreaterThan(0.9);
+      expect(Math.abs(section.headwindKmh)).toBeLessThanOrEqual(25.1);
+    }
+    expect(weather.explanations.join(' ')).toContain('Open-Meteo');
+    expect(weather.explanations.join(' ')).toContain('product assumption');
+    expect(weather.fluidMillilitresPerHour).toBeGreaterThan(500);
+  });
+
+  /**
+   * With a forecast the plan on screen is solved at the forecast temperature for each
+   * section's own altitude, so the plan must not go on saying weather is not applied.
+   */
+  it('says the plan used the forecast air density, not the course average', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const plain = (await pacing({ raceId: cyclingRaceId })).plan!;
+    expect(plain.explanations.join(' ')).toContain('Weather is not applied');
+    await readForecast(forecastHours('2027-07-11T05:00:00.000Z', 8));
+    const withForecast = (await pacing({ raceId: cyclingRaceId })).plan!;
+    const said = withForecast.explanations.join(' ');
+    expect(said).not.toContain('Weather is not applied');
+    expect(said).toContain("forecast temperature at each section's own altitude");
+    expect(said).toContain('kg/m³');
+  });
+
+  it('names the sections past the forecast rather than implying it covers them all', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    // The forecast starts hours after the gun, so the opening sections fall outside it and
+    // the later ones inside: real partial coverage, which is what a long race meets.
+    const value = await readForecast(forecastHours('2027-07-11T10:00:00.000Z', 6));
+    const weather = value.weather!;
+    expect(weather.sections.length).toBeLessThan(value.plan!.sections.length);
+    const density = value.plan!.explanations.find((line) => line.startsWith('Air density'))!;
+    expect(density).toContain(`${weather.sections.length} of ${value.plan!.sections.length}`);
+    expect(density).toContain('keep the');
+    expect(density).toContain('course average at 15 °C');
+  });
+
+  it('marks a forecast read more than half a day ago as stale', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const fresh = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(fresh.weather!.stale).toBe(false);
+    const stale = await readForecast(
+      forecastHours('2027-07-11T04:00:00.000Z', 24),
+      new Date(Date.now() - 20 * 3600_000).toISOString(),
+    );
+    expect(stale.weather!.stale).toBe(true);
+    expect(stale.weather!.explanations[0]).toContain('Read it again');
+  });
+
+  /**
+   * After the gun there is nothing to act on: a fresher forecast would replace the very
+   * reading these targets were solved with, so the plan stops asking for one. The case
+   * lives here rather than beside the other forecast cases because only this file carries
+   * a race already in the past.
+   */
+  it('stops asking for a fresher forecast once the race has been ridden', async () => {
+    await uploadCourse(pastRaceId);
+    await importRides(3);
+    await saveStartTime('07:00', pastRaceId);
+    await readForecastFor(
+      pastRaceId,
+      forecastHours(`${pastRaceDate}T06:00:00.000Z`, 10),
+      `${pastRaceDate}T04:00:00.000Z`,
+    );
+    const ridden = await pacingFor(pastRaceId);
+    expect(ridden.weather!.stale).toBe(true);
+    expect(ridden.weather!.prediction).toBe(true);
+    expect(ridden.weather!.explanations.join(' ')).not.toContain('Read it again');
+    expect(ridden.weather!.explanations.join(' ')).toContain('Open-Meteo');
+  });
+
+  it('counts only a forecast read before the start as a prediction of this race', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const before = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(before.weather!.prediction).toBe(true);
+    expect(before.weather!.explanations.join(' ')).not.toContain('already met');
+    // Read on the road, two hours after the gun: the same figures, but nothing was foreseen.
+    const after = await readForecast(
+      forecastHours('2027-07-11T04:00:00.000Z', 24),
+      '2027-07-11T07:30:00.000Z',
+    );
+    expect(after.weather!.prediction).toBe(false);
+    expect(after.weather!.explanations[0]).toContain('not a prediction');
+    expect(after.weather!.sections.length).toBeGreaterThan(0);
+  });
+
+  it('shows the Overview the very forecast the Pacing tab shows', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const paced = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    const overview = await weatherOverview({ raceId: cyclingRaceId });
+    const summary = overview.summary!;
+    expect(summary.readAt).toBe(paced.weather!.reading.readAt);
+    expect(summary.provider).toBe(paced.weather!.reading.provider);
+    expect(summary.stale).toBe(paced.weather!.stale);
+    expect(summary.prediction).toBe(paced.weather!.prediction);
+    expect(summary.sectionsCovered).toBe(paced.weather!.sections.length);
+    expect(summary.sectionCount).toBe(paced.plan!.sections.length);
+    expect(summary.secondsWithWeather).toBe(paced.weather!.secondsWithWeather);
+    expect(summary.secondsWithoutWeather).toBe(paced.weather!.secondsWithoutWeather);
+    // Nothing of where the course runs: the point stays beside the Pacing tab's own notice.
+    expect(JSON.stringify(summary)).not.toContain('latitude');
+    expect(JSON.stringify(summary)).not.toContain(String(paced.forecastPoint!.latitude));
+  });
+
+  it('tells a race with no forecast read where to read one', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const overview = await weatherOverview({ raceId: cyclingRaceId });
+    expect(overview.summary).toBeNull();
+    expect(overview.reasons.join(' ')).toContain('Pacing tab');
+    const trail = await weatherOverview({ raceId: courseRaceId });
+    expect(trail.summary).toBeNull();
+    expect(trail.reasons).toEqual([]);
+  });
+
+  it('keeps the warning when the course is replaced, where a plan still exists', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const read = await readForecast(forecastHours('2027-07-11T04:00:00.000Z', 24));
+    expect(read.weather).not.toBeNull();
+    // A different place entirely: the stored reading can no longer describe this course.
+    await upload(
+      {
+        name: 'elsewhere.gpx',
+        bytes: Buffer.from(
+          profileGpx(coursePoints, { startLatitude: 51.5, startLongitude: -0.12 }),
+        ),
+      },
+      {
+        raceId: cyclingRaceId,
+        expectedRevision: await revisionOf(),
+        idempotencyKey: randomUUID(),
+        purpose: 'course',
+      },
+    );
+    const value = await pacing({ raceId: cyclingRaceId });
+    expect(value.plan).not.toBeNull();
+    expect(value.weather).toBeNull();
+    // The plan exists, so the Pacing tab shows it rather than an empty state. The warning has
+    // to travel with it, or a still-air plan reads as the forecast one.
+    expect(value.forecastReasons.join(' ')).toContain('read for another place');
+  });
+
+  it('plans a stalled descent at the floor speed rather than reporting zero', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    // A gale straight into the descent: coasting, the wind takes more than gravity gives.
+    const value = await readForecast(
+      forecastHours('2027-07-11T04:00:00.000Z', 24, { windFromDegrees: 45, windSpeedKmh: 90 }),
+    );
+    // Whatever it does to the plan, every section is a speed the schema and a rider accept.
+    expect(cyclingPacingSchema.parse(value)).toEqual(value);
+    for (const section of value.plan!.sections) expect(section.speedKmh).toBeGreaterThan(0);
+    // And reading it back succeeds, which is what a zero used to break for good.
+    const again = await pacing({ raceId: cyclingRaceId });
+    expect(again.plan).not.toBeNull();
+  });
+
+  it('plans a headwind slower than the same course in still air', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const value = await readForecast(
+      // The course runs north-east, so a wind from the north-east is a headwind on the way out.
+      forecastHours('2027-07-11T04:00:00.000Z', 24, { windFromDegrees: 45, windSpeedKmh: 35 }),
+    );
+    const weather = value.weather!;
+    const headwinds = weather.sections.filter((section) => section.headwindKmh > 5);
+    expect(headwinds.length).toBeGreaterThan(0);
+    expect(weather.secondsWithWeather).toBeGreaterThan(weather.secondsWithoutWeather);
+    expect(value.plan!.seconds).toBe(weather.secondsWithWeather);
+  });
+});
+
+/** A race review attached to one recording, as starting a review writes it. */
+const saveReview = async (
+  activityId: string | null,
+  raceId = cyclingRaceId,
+  raceDate = '2027-07-11',
+) => {
+  const sql = connection();
+  const review = raceReviewSchema.parse({
+    ...emptyRaceReviewFields,
+    id: randomUUID(),
+    revision: 1,
+    eventId: raceId,
+    raceDate,
+    timezone: 'Europe/Paris',
+    planned: null,
+    activity: activityId && {
+      id: activityId,
+      startedAt: `${raceDate}T05:00:00.000Z`,
+      durationSeconds: 4000,
+      distanceMeters: 40000,
+      elevationGainMeters: 1200,
+      averageHeartRate: 150,
+    },
+  });
+  await sql`insert into training.records(kind,id,revision,data)
+    values('raceReview',${review.id},1,${sql.json(review)})`;
+  return review.id;
+};
+
+const pacingFor = (raceId: string) => pacing({ raceId });
+const frozenFor = (raceId: string, reviewId: string) =>
+  transaction((tx) => readReviewPacing(raceId, reviewId, tx));
+/** The review in force on a race, read the way the comparison reads it. */
+const reviewIdFor = async (raceId: string) =>
+  (await transaction((tx) => raceReviewOf(raceId, tx)))!.id;
+
+/**
+ * The race plan `saveStartTime` writes, frozen as the Review tab freezes it. A race with a
+ * saved plan must start its review from that plan, so a case that needs a start time needs
+ * this too.
+ */
+const frozenRacePlan = () => ({
+  frozenAt: new Date().toISOString(),
+  planRevision: 1,
+  courseId: null,
+  startTime: '07:00',
+  finishCutoff: null,
+  effortPercent: 0,
+  weatherPercent: 0,
+  estimate: null,
+  finish: null,
+  stations: [],
+  fueling: [],
+});
+
+/** Starting a review the way the Review tab does, which is what freezes the pacing plan. */
+const startReviewFor = async (
+  raceId: string,
+  activityId: string,
+  planned: ReturnType<typeof frozenRacePlan> | null = null,
+  /** Omitted the way a client may omit it: Training then generates the review's id. */
+  reviewId: string | undefined = randomUUID(),
+) =>
+  startReview({
+    expectedRevision: await revisionOf(raceId),
+    idempotencyKey: randomUUID(),
+    command: {
+      action: 'raceReview.create',
+      values: {
+        ...(reviewId === undefined ? {} : { id: reviewId }),
+        eventId: raceId,
+        raceDate: pastRaceDate,
+        planned,
+        activity: {
+          id: activityId,
+          startedAt: `${pastRaceDate}T05:00:00.000Z`,
+          durationSeconds: 4000,
+          distanceMeters: 40000,
+          elevationGainMeters: 1200,
+          averageHeartRate: 150,
+        },
+      },
+    },
+  });
+
+/** A forecast a browser brought back for any race, not only the fixture's own. */
+const readForecastFor = async (
+  raceId: string,
+  hours: ReturnType<typeof forecastHours>,
+  readAt = new Date().toISOString(),
+) => {
+  const value = await pacing({ raceId });
+  await saveRaceWeather({
+    raceId,
+    expectedRevision: value.revision,
+    idempotencyKey: randomUUID(),
+    reading: {
+      provider: 'open-meteo',
+      readAt,
+      latitude: value.forecastPoint!.latitude,
+      longitude: value.forecastPoint!.longitude,
+      hours,
+    },
+  });
+};
+
+/** One recording over the whole 40 km course at a steady power, with its distance. */
+async function importRaceRide(
+  index: number,
+  watts: number,
+  options: {
+    seconds?: number;
+    localDate?: string;
+    /** Seconds the power meter read nothing for, and seconds genuinely ridden at zero. */
+    unrecordedFromSecond?: number | null;
+    unrecordedSeconds?: number;
+    coastedFromSecond?: number | null;
+    coastedSeconds?: number;
+  } = {},
+) {
+  const seconds = options.seconds ?? 4000;
+  const localDate = options.localDate ?? '2027-07-11';
+  const id = activityIdFor(index);
+  const activity = activitySchema.parse(
+    cyclingActivity({
+      id,
+      localDate,
+      durationSeconds: seconds,
+      averagePowerWatts: watts,
+      normalizedPowerWatts: watts,
+    }),
+  );
+  await transaction(async (tx) => {
+    await recordsRepository.save('activity', activity, tx);
+    await savePowerStream(tx, {
+      ...steadyRideStream({
+        activityId: id,
+        seconds,
+        baseWatts: watts,
+        startedAt: `${localDate}T05:00:00.000Z`,
+        unrecordedFromSecond: options.unrecordedFromSecond ?? null,
+        unrecordedSeconds: options.unrecordedSeconds ?? 0,
+        coastedFromSecond: options.coastedFromSecond ?? null,
+        coastedSeconds: options.coastedSeconds ?? 0,
+      }),
+      localDate,
+    });
+  });
+  return id;
+}
+
+describe('the power axis of a race review', () => {
+  it('refuses a race that is not a cycling race', async () => {
+    await expect(powerReview({ raceId: courseRaceId })).rejects.toThrow(/cycling race/);
+  });
+
+  it('asks for a review with a linked ride before it compares anything', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    expect(racePowerReviewSchema.parse(value)).toEqual(value);
+    expect(value.activity).toBeNull();
+    expect(value.sectionsAligned).toBe(0);
+    expect(value.reasons.join(' ')).toContain('Start the race review');
+  });
+
+  it('says plainly when the linked ride carries no recorded power', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const sql = connection();
+    const bare = activityIdFor(50);
+    await transaction(async (tx) => {
+      await recordsRepository.save(
+        'activity',
+        activitySchema.parse(
+          cyclingActivity({ id: bare, localDate: '2027-07-11', durationSeconds: 4000 }),
+        ),
+        tx,
+      );
+    });
+    await saveReview(bare);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    expect(value.activity!.id).toBe(bare);
+    expect(value.reasons.join(' ')).toContain('no recorded power');
+    expect(sql).toBeTruthy();
+  });
+
+  it('reads the power held on each section against the plan', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const ridden = await importRaceRide(40, 240);
+    await saveReview(ridden);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    expect(racePowerReviewSchema.parse(value)).toEqual(value);
+    expect(value.reasons).toEqual([]);
+    expect(value.sectionsAligned).toBeGreaterThan(0);
+    expect(value.heldAverageWatts).toBeCloseTo(240, 0);
+    expect(value.plannedAverageWatts).toBeGreaterThan(0);
+    expect(value.model).not.toBeNull();
+    for (const section of value.sections)
+      if (section.heldWatts !== null) expect(section.heldWatts).toBeCloseTo(240, 0);
+    expect(value.explanations.join(' ')).toContain('by distance along the course');
+  });
+
+  it('marks a ride well above the plan as over-ridden and spends the reserve', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const ridden = await importRaceRide(41, 430);
+    await saveReview(ridden);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    const withTarget = value.sections.filter((section) => section.plannedWatts !== null);
+    expect(withTarget.some((section) => section.verdict === 'over')).toBe(true);
+    expect(value.heldLowestWorkCapacityJoules).toBeLessThan(value.plannedLowestWorkCapacityJoules!);
+    expect(value.heldLowestAtSectionId).not.toBeNull();
+  });
+
+  it('leaves the sections a recording never reached blank rather than at zero', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const ridden = await importRaceRide(42, 240, { seconds: 1200 });
+    await saveReview(ridden);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    expect(value.sectionsAligned).toBeGreaterThan(0);
+    expect(value.sectionsAligned).toBeLessThan(value.sections.length);
+    expect(value.sections.at(-1)!.heldWatts).toBeNull();
+    expect(value.explanations.join(' ')).toContain('stops at the first section');
+  });
+
+  it('tells a stretch the power meter missed from one genuinely ridden at zero', async () => {
+    await uploadCourse();
+    await importRides(3);
+    // One whole section of the course, taken from the plan itself. The recording runs at ten
+    // metres a second, so a metre of course is a tenth of a second of recording.
+    const second = (await pacingFor(cyclingRaceId)).plan!.sections[1]!;
+    const window = {
+      fromSecond: Math.round(second.fromMeters / 10),
+      seconds: Math.round((second.toMeters - second.fromMeters) / 10),
+    };
+    // The same ride twice over that stretch: once with no reading at all, once ridden at a
+    // measured zero. Stored, both carry zero watts — that is what the power curve wants —
+    // and only the recorded flag beside them tells the review which is which.
+    const missed = await importRaceRide(60, 240, {
+      unrecordedFromSecond: window.fromSecond,
+      unrecordedSeconds: window.seconds,
+    });
+    await saveReview(missed);
+    const withGap = await powerReview({ raceId: cyclingRaceId });
+    const coastedRide = await importRaceRide(61, 240, {
+      coastedFromSecond: window.fromSecond,
+      coastedSeconds: window.seconds,
+    });
+    await connection()`delete from training.records where kind='raceReview'`;
+    await saveReview(coastedRide);
+    const withZeros = await powerReview({ raceId: cyclingRaceId });
+    const sectionOf = (value: typeof withGap) =>
+      value.sections.find((section) => section.sectionId === second.id)!;
+    expect(sectionOf(withGap).heldWatts).toBeNull();
+    expect(sectionOf(withGap).verdict).toBe('unmeasured');
+    expect(sectionOf(withZeros).heldWatts).toBeCloseTo(0, 0);
+    expect(sectionOf(withZeros).verdict).not.toBe('unmeasured');
+    expect(withZeros.sectionsAligned).toBeGreaterThan(withGap.sectionsAligned);
+    // A gap recovers no reserve, because the replay refuses to ride through it at all.
+    expect(withGap.explanations.join(' ')).toContain('stops at the first section');
+    expect(withZeros.explanations.join(' ')).not.toContain('stops at the first section');
+  });
+
+  it('reports no held reserve when the first section carries no power at all', async () => {
+    await uploadCourse();
+    await importRides(3);
+    // Nothing recorded over the whole opening section, everything after it: the replay stops
+    // before its first sample, so there is no reserve to report. Saying it never went below
+    // full would be the most flattering answer possible, from no evidence whatever.
+    const opening = (await pacingFor(cyclingRaceId)).plan!.sections[0]!;
+    const ridden = await importRaceRide(62, 300, {
+      unrecordedFromSecond: 0,
+      unrecordedSeconds: Math.round(opening.toMeters / 10),
+    });
+    await saveReview(ridden);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    expect(racePowerReviewSchema.parse(value)).toEqual(value);
+    expect(value.sections[0]!.heldWatts).toBeNull();
+    expect(value.sections.some((section) => section.heldWatts !== null)).toBe(true);
+    expect(value.heldLowestWorkCapacityJoules).toBeNull();
+    expect(value.heldLowestAtSectionId).toBeNull();
+  });
+
+  it('compares against the very plan the Pacing tab shows, forecast included', async () => {
+    await uploadCourse();
+    await importRides(3);
+    await saveStartTime('07:00');
+    const ridden = await importRaceRide(44, 240);
+    await saveReview(ridden);
+    const plain = await powerReview({ raceId: cyclingRaceId });
+    const withForecast = await readForecast(
+      forecastHours('2027-07-11T04:00:00.000Z', 24, { windFromDegrees: 45, windSpeedKmh: 35 }),
+    );
+    expect(withForecast.weather).not.toBeNull();
+    const after = await powerReview({ raceId: cyclingRaceId });
+    expect(after.plannedSeconds).toBe(withForecast.plan!.seconds);
+    expect(after.plannedAverageWatts).toBe(withForecast.plan!.averageWatts);
+    expect(after.plannedSeconds).not.toBe(plain.plannedSeconds);
+    expect(after.explanations.join(' ')).toContain('carries the forecast read for this race');
+  });
+
+  it('keeps the comparison the review froze when the pacing plan is edited afterwards', async () => {
+    // The owner's reproduction: with the same ride, change the objective after starting the
+    // review and the verdicts moved, because the comparison read the plan saved now.
+    await uploadCourse(pastRaceId);
+    await importRides(3);
+    const ridden = await importRaceRide(45, 240, { localDate: pastRaceDate });
+    const planned = await pacingFor(pastRaceId);
+    const reviewId = randomUUID();
+    await startReviewFor(pastRaceId, ridden, null, reviewId);
+    expect(await frozenFor(pastRaceId, reviewId)).not.toBeNull();
+    const before = await powerReview({ raceId: pastRaceId });
+    expect(before.comparedAgainst).toBe('frozen');
+    expect(before.withoutSnapshot).toBe(false);
+    expect(before.planChangedSinceFreeze).toBe(false);
+    expect(before.plannedAverageWatts).toBe(planned.plan!.averageWatts);
+
+    await savePacingSettings({
+      raceId: pastRaceId,
+      expectedRevision: await revisionOf(pastRaceId),
+      idempotencyKey: randomUUID(),
+      setup: defaultBikeSetup,
+      objective: 'fastest',
+      arriveBySeconds: null,
+    });
+    const now = await pacingFor(pastRaceId);
+    expect(now.plan!.averageWatts).not.toBe(planned.plan!.averageWatts);
+
+    // The record does not move with the setting.
+    const after = await powerReview({ raceId: pastRaceId });
+    expect(after.plannedAverageWatts).toBe(before.plannedAverageWatts);
+    expect(after.plannedSeconds).toBe(before.plannedSeconds);
+    expect(after.sections.map((section) => section.verdict)).toEqual(
+      before.sections.map((section) => section.verdict),
+    );
+    expect(after.planChangedSinceFreeze).toBe(true);
+    expect(after.explanations.join(' ')).toContain('differs from the frozen one');
+
+    // The recalculation is offered beside it, named as a what-if.
+    const whatIf = await powerReview({ raceId: pastRaceId, against: 'current' });
+    expect(whatIf.comparedAgainst).toBe('current');
+    expect(whatIf.plannedAverageWatts).toBe(now.plan!.averageWatts);
+    expect(whatIf.explanations.join(' ')).toContain('what-if, not the record');
+  });
+
+  it('freezes the forecast those targets were solved with, and keeps it through a refresh', async () => {
+    await uploadCourse(pastRaceId);
+    await importRides(3);
+    await saveStartTime('07:00', pastRaceId);
+    const ridden = await importRaceRide(46, 240, { localDate: pastRaceDate });
+    await readForecastFor(
+      pastRaceId,
+      forecastHours(`${pastRaceDate}T04:00:00.000Z`, 24, {
+        windFromDegrees: 45,
+        windSpeedKmh: 35,
+      }),
+    );
+    const withForecast = await pacingFor(pastRaceId);
+    expect(withForecast.weather).not.toBeNull();
+    await startReviewFor(pastRaceId, ridden, frozenRacePlan());
+    const frozen = await powerReview({ raceId: pastRaceId });
+    expect(frozen.plannedSeconds).toBe(withForecast.plan!.seconds);
+    expect(frozen.explanations.join(' ')).toContain('frozen with the plan');
+
+    // Reading the forecast again, with a different wind, leaves the record alone.
+    await readForecastFor(
+      pastRaceId,
+      forecastHours(`${pastRaceDate}T04:00:00.000Z`, 24, {
+        windFromDegrees: 225,
+        windSpeedKmh: 35,
+      }),
+    );
+    const refreshed = await pacingFor(pastRaceId);
+    expect(refreshed.plan!.seconds).not.toBe(withForecast.plan!.seconds);
+    const after = await powerReview({ raceId: pastRaceId });
+    expect(after.plannedSeconds).toBe(frozen.plannedSeconds);
+    expect(after.planChangedSinceFreeze).toBe(true);
+  });
+
+  it('starts a review that names no id of its own, and freezes the plan under it', async () => {
+    await uploadCourse(pastRaceId);
+    await importRides(3);
+    const ridden = await importRaceRide(63, 240, { localDate: pastRaceDate });
+    // The contract lets the client omit the id and leaves Training to generate one. The
+    // freeze used to be handed that same absent id and wrote null into a column that refuses
+    // it, which rolled the whole start back — a race with a plan could not start a review.
+    await saveStartTime('07:00', pastRaceId);
+    await startReviewFor(pastRaceId, ridden, frozenRacePlan(), undefined);
+    const reviewId = await reviewIdFor(pastRaceId);
+    const frozen = await frozenFor(pastRaceId, reviewId);
+    expect(frozen).not.toBeNull();
+    expect(frozen!.reviewId).toBe(reviewId);
+    const value = await powerReview({ raceId: pastRaceId });
+    expect(value.comparedAgainst).toBe('frozen');
+    expect(value.withoutSnapshot).toBe(false);
+  });
+
+  it('never hands a replacement review the plan the one before it froze', async () => {
+    await uploadCourse(pastRaceId);
+    await importRides(3);
+    const ridden = await importRaceRide(64, 240, { localDate: pastRaceDate });
+    await saveStartTime('07:00', pastRaceId);
+    const firstId = randomUUID();
+    await startReviewFor(pastRaceId, ridden, frozenRacePlan(), firstId);
+    expect(await frozenFor(pastRaceId, firstId)).not.toBeNull();
+
+    // Deleted and created again through Training's own mutation, which never reaches this
+    // plugin: no freeze runs, so the row the first review left behind is still there. Read
+    // by race alone it would be handed to the replacement as its own frozen plan — the wrong
+    // targets, dated before the review that is supposed to own them.
+    const sql = connection();
+    await sql`delete from training.records where kind='raceReview' and data->>'eventId'=${pastRaceId}`;
+    const secondId = await saveReview(ridden, pastRaceId, pastRaceDate);
+    expect(secondId).not.toBe(firstId);
+    expect(await frozenFor(pastRaceId, secondId)).toBeNull();
+    const value = await powerReview({ raceId: pastRaceId });
+    expect(value.withoutSnapshot).toBe(true);
+    expect(value.comparedAgainst).toBe('current');
+    expect(value.frozenAt).toBeNull();
+    expect(value.explanations.join(' ')).toContain('froze no pacing plan');
+  });
+
+  it('stays usable for a review that froze no plan at all', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const ridden = await importRaceRide(47, 240);
+    // Written straight to the store, as a review started before plans were frozen was.
+    await saveReview(ridden);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    expect(value.withoutSnapshot).toBe(true);
+    expect(value.comparedAgainst).toBe('current');
+    expect(value.frozenAt).toBeNull();
+    expect(value.sectionsAligned).toBeGreaterThan(0);
+    expect(value.explanations.join(' ')).toContain('froze no pacing plan');
+  });
+
+  it('freezes nothing for a race that has no plan to freeze', async () => {
+    // A course but not enough recorded power for a plan: the review still starts, and there
+    // is simply nothing to freeze.
+    await uploadCourse(pastRaceId);
+    const ridden = await importRaceRide(48, 240, { localDate: pastRaceDate });
+    const reviewId = randomUUID();
+    await startReviewFor(pastRaceId, ridden, null, reviewId);
+    expect(await frozenFor(pastRaceId, reviewId)).toBeNull();
+    const value = await powerReview({ raceId: pastRaceId });
+    expect(value.withoutSnapshot).toBe(true);
+    expect(value.sectionsAligned).toBe(0);
+    expect(value.reasons.join(' ')).not.toBe('');
+  });
+
+  /**
+   * The whole way in, with nothing seeded into the power store: a FIT file off a head unit,
+   * read by the importer the application actually ships, linked to a review, and compared
+   * section by section. Every other case here writes the stream itself, so none of them says
+   * whether a recording can reach this comparison at all — and for as long as the only writer
+   * was the trainer, which records no distance, none could.
+   */
+  it('compares a ride imported from a head unit file, with nothing seeded into the store', async () => {
+    await uploadCourse();
+    await importRides(3);
+    // Eight metres a second over the whole forty kilometres of the course.
+    const bytes = rideFit({
+      points: 5000,
+      altitudeStep: 0.4,
+      startTime: '2027-07-11T05:00:00Z',
+      timeCreated: '2027-07-11T04:59:00Z',
+      localWallTime: '2027-07-11T07:00:00Z',
+    });
+    const imported = await transaction((tx) =>
+      importRideFile(tx, { ride: { rideId: '908070', title: 'Gran Fondo' }, bytes }),
+    );
+    expect(imported.outcome).toBe('imported');
+    await saveReview(imported.activityId);
+    const value = await powerReview({ raceId: cyclingRaceId });
+    expect(racePowerReviewSchema.parse(value)).toEqual(value);
+    expect(value.reasons).toEqual([]);
+    expect(value.activity!.id).toBe(imported.activityId);
+    // The fixture rides 205 W to 215 W, record by record.
+    expect(value.heldAverageWatts).toBeGreaterThanOrEqual(205);
+    expect(value.heldAverageWatts).toBeLessThanOrEqual(215);
+    expect(value.sectionsAligned).toBe(value.sections.length);
+    for (const section of value.sections) expect(section.heldWatts).not.toBeNull();
+    expect(value.heldLowestWorkCapacityJoules).not.toBeNull();
+  });
+
+  /**
+   * An importer stores whatever the head unit measured, so a ride recorded without a power
+   * meter now leaves a stream row behind: noughts for watts, every sample marked unread. The
+   * comparison reads that store directly, and the row's existence is not a power meter.
+   */
+  it('says a ride recorded without a power meter carries none, stream row or not', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const importPowerless = async (rideId: string, withDistance: boolean) =>
+      transaction((tx) =>
+        importRideFile(tx, {
+          ride: { rideId, title: 'Sortie sans capteur' },
+          bytes: rideFit({
+            points: 5000,
+            power: false,
+            distance: withDistance,
+            altitudeStep: 0.4,
+            startTime: '2027-07-11T05:00:00Z',
+            timeCreated: '2027-07-11T04:59:00Z',
+            localWallTime: '2027-07-11T07:00:00Z',
+          }),
+        }),
+      );
+
+    const placed = await importPowerless('908071', true);
+    await saveReview(placed.activityId);
+    const withGps = await powerReview({ raceId: cyclingRaceId });
+    expect(racePowerReviewSchema.parse(withGps)).toEqual(withGps);
+    expect(withGps.reasons.join(' ')).toContain('no recorded power');
+    expect(withGps.sectionsAligned).toBe(0);
+    expect(withGps.model).toBeNull();
+
+    // The same ride without a distance either: still no power, which is the first thing
+    // missing. Told it carries power and only wants a distance, the owner would go looking
+    // for a course where the power meter is what they never had.
+    const sql = connection();
+    await sql`truncate activity_records.power_streams,igpsport.rides cascade`;
+    const unplaced = await importPowerless('908072', false);
+    await saveReview(unplaced.activityId);
+    const withoutGps = await powerReview({ raceId: cyclingRaceId });
+    expect(withoutGps.reasons.join(' ')).toContain('no recorded power');
+    expect(withoutGps.reasons.join(' ')).not.toContain('no distance');
+  });
+
+  it('writes nothing: the comparison is read-only', async () => {
+    await uploadCourse();
+    await importRides(3);
+    const ridden = await importRaceRide(43, 240);
+    await saveReview(ridden);
+    const before = await revisionOf();
+    await powerReview({ raceId: cyclingRaceId });
+    expect(await revisionOf()).toBe(before);
   });
 });
 

@@ -4,6 +4,7 @@ import {
   descentGradePercent,
   descentSpeedCapKmh,
   gradeBinsPerPercent,
+  minPlannedSpeedKmh,
   rollingShare,
   meteredRidesForCurve,
   objectiveIntensity,
@@ -19,6 +20,7 @@ import {
   type GradeKind,
   type PacingSectionKind,
   type PowerProfile,
+  type SectionWeather,
 } from '@athlete-panel/contracts';
 import { assumedFadePerHour, fadeFactor, predictPower } from '../activity-records/public/shared';
 import { descentCeilingKmh } from './descent-speed';
@@ -37,6 +39,8 @@ const densityScaleHeightMeters = 8435;
 const kindIntensity: Record<GradeKind, number> = { climb: 1.06, flat: 0.96, descent: 0.96 };
 const intensityBounds: { low: number; high: number } = { low: 0.4, high: 1.1 };
 const maxSpeed = 40;
+/** The slowest speed a section is planned and reported at, in metres a second. */
+const minPlannedSpeed = minPlannedSpeedKmh / 3.6;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 type Physics = { massKg: number; cda: number; drivetrain: number; density: number };
@@ -81,7 +85,7 @@ export type GradeBin = { gradePercent: number; meters: number };
  * than half a percent, and it keeps the bin count — and so the cost of the intensity search —
  * within a small multiple of reading the fade once per section.
  */
-const fadeGridMeters = 5000;
+export const fadeGridMeters = 5000;
 
 /**
  * The metres of one stretch of course at each gradient, binned at a tenth of a point.
@@ -160,16 +164,22 @@ export function speedForPower(
   gradePercent: number,
   rollingResistance: number,
   riderWatts: number,
+  /** Wind along the direction of travel, m/s; positive is a headwind. */
+  headwind = 0,
 ) {
   const wheelWatts = riderWatts * (1 - physics.drivetrain);
   const linear = slopeAndRolling(physics, gradePercent, rollingResistance);
   const cubic = 0.5 * physics.density * physics.cda;
-  if (wheelWatts <= 0) return linear >= 0 ? 0 : Math.sqrt(-linear / cubic);
-  const at = (speed: number) => linear * speed + cubic * speed ** 3 - wheelWatts;
+  // Drag acts on the air speed, which is the ground speed plus the headwind, and it pushes
+  // rather than holds back when a tailwind is faster than the rider.
+  const drag = (speed: number) => cubic * (speed + headwind) * Math.abs(speed + headwind);
+  const at = (speed: number) => linear * speed + drag(speed) * speed - wheelWatts;
+  if (wheelWatts <= 0 && linear >= 0 && headwind >= 0) return 0;
   let low = 0;
   let high = 1;
   while (at(high) < 0 && high < maxSpeed) high *= 2;
   high = Math.min(high, maxSpeed);
+  if (at(high) < 0) return high;
   for (let step = 0; step < 60; step++) {
     const middle = (low + high) / 2;
     if (at(middle) < 0) low = middle;
@@ -197,6 +207,8 @@ type SectionShape = {
    */
   blocks: { lengthMeters: number; grades: GradeBin[] }[];
   lengthMeters: number;
+  /** The forecast this section meets, when one has been read for the race. */
+  weather: SectionWeather | null;
 };
 
 /** One section's metres cut at every multiple of `fadeGridMeters`, in course order. */
@@ -238,7 +250,9 @@ export function pacingSectionShapes(
   track: CourseTrack,
   terrain: number,
   sectionTerrain: Record<string, number>,
+  weather: readonly SectionWeather[] = [],
 ): SectionShape[] {
+  const weatherById = new Map(weather.map((entry) => [entry.sectionId, entry]));
   return track.sections.map((section, index) => {
     const lengthMeters = Math.max(1, section.toMeters - section.fromMeters);
     const rise = (section.ascentMeters ?? 0) - (section.descentMeters ?? 0);
@@ -261,6 +275,7 @@ export function pacingSectionShapes(
       grades,
       blocks: fadeBlocks(track, section, gradePercent),
       lengthMeters,
+      weather: weatherById.get(section.id) ?? null,
     };
   });
 }
@@ -286,13 +301,18 @@ export function sectionEffort(
   shape: { gradePercent: number; terrain: number; kind: GradeKind },
   pedalWatts: number,
   descentCeilingMetersPerSecond: number,
+  /** Wind along the direction of travel, m/s; positive is a headwind. */
+  headwind = 0,
 ): { watts: number; speed: number } {
   const rollingResistance = rollingResistanceByTerrain[shape.terrain - 1]!;
   const pedal = (watts: number, ceiling: number) =>
-    Math.min(speedForPower(physics, shape.gradePercent, rollingResistance, watts), ceiling);
+    Math.min(
+      speedForPower(physics, shape.gradePercent, rollingResistance, watts, headwind),
+      ceiling,
+    );
   if (shape.kind !== 'descent') return { watts: pedalWatts, speed: pedal(pedalWatts, maxSpeed) };
   const cap = descentCeilingMetersPerSecond;
-  const coasted = speedForPower(physics, shape.gradePercent, rollingResistance, 0);
+  const coasted = speedForPower(physics, shape.gradePercent, rollingResistance, 0, headwind);
   return coasted >= cap
     ? { watts: 0, speed: cap }
     : { watts: pedalWatts, speed: pedal(pedalWatts, cap) };
@@ -307,6 +327,8 @@ type Ride = {
   })[];
   seconds: number;
   lowestWorkCapacityJoules: number;
+  /** Sections carrying ground the solver stalled on, held to `minPlannedSpeedKmh` instead. */
+  stalledSections: number;
 };
 
 /**
@@ -320,11 +342,15 @@ export function rideSection(
   physics: Physics,
   wattsFor: (kind: GradeKind) => number,
   descent: DescentProfile,
+  /** Wind along the direction of travel, m/s; positive is a headwind. */
+  headwind = 0,
 ) {
   let seconds = 0;
   let joules = 0;
   let pedalledSeconds = 0;
   let pedalledJoules = 0;
+  /** Seconds spent on ground the solver could not carry, held to the floor instead. */
+  let flooredSeconds = 0;
   for (const bin of shape.grades) {
     const kind = sectionKind(bin.gradePercent);
     const effort = sectionEffort(
@@ -332,8 +358,15 @@ export function rideSection(
       { gradePercent: bin.gradePercent, terrain: shape.terrain, kind },
       wattsFor(kind),
       descentCeilingKmh(descent, bin.gradePercent) / 3.6,
+      headwind,
     );
-    const binSeconds = bin.meters / Math.max(0.5, effort.speed);
+    // One named floor, here and on the section below, so the time a section takes and the
+    // speed published for it can never disagree. A coasted descent into a headwind strong
+    // enough that drag beats gravity has no positive equilibrium speed, and the solver
+    // converges on standing still; reporting that as 0.00 km/h is a speed no rider rides
+    // and `pacingSectionSchema` refuses, which left the stored plan unreadable afterwards.
+    const binSeconds = bin.meters / Math.max(minPlannedSpeed, effort.speed);
+    if (effort.speed < minPlannedSpeed) flooredSeconds += binSeconds;
     seconds += binSeconds;
     joules += effort.watts * binSeconds;
     if (effort.watts > 0) {
@@ -344,12 +377,34 @@ export function rideSection(
   return {
     seconds,
     joules,
+    flooredSeconds,
     pedalledSeconds,
     pedalledJoules,
     watts: seconds > 0 ? joules / seconds : 0,
     pedalledWatts: pedalledSeconds > 0 ? pedalledJoules / pedalledSeconds : null,
-    speed: shape.lengthMeters / Math.max(0.5, seconds),
+    // Every bin was ridden at `minPlannedSpeed` or faster, so this is bounded below by it.
+    // The guard is only for ground with no length at all.
+    speed: seconds > 0 ? shape.lengthMeters / seconds : minPlannedSpeed,
   };
+}
+
+/**
+ * The work capacity left after riding `seconds` at `watts`: spent above critical power,
+ * and recovered below it towards full on the stated exponential. One rule, shared by the
+ * plan and by the replay of a ride actually done, so the two can never drift apart.
+ */
+export function workCapacityAfter(
+  model: CriticalPowerModel,
+  before: number,
+  watts: number,
+  criticalNow: number,
+  seconds: number,
+) {
+  if (watts > criticalNow) return before - (watts - criticalNow) * seconds;
+  return (
+    model.workCapacityJoules -
+    (model.workCapacityJoules - before) * Math.exp(-seconds / workCapacityRecoverySeconds)
+  );
 }
 
 /** One pass over the course at a given intensity, carrying time and work capacity forward. */
@@ -363,6 +418,7 @@ function rideCourse(
   let seconds = 0;
   let workCapacityLeft = model.workCapacityJoules;
   let lowestOverall = workCapacityLeft;
+  let stalledSections = 0;
   const sections = shapes.map((shape) => {
     // The fade is re-read once per grid block rather than once per section, so a section
     // that takes hours fades through itself instead of being ridden at the critical power
@@ -372,33 +428,47 @@ function rideCourse(
     let sectionJoules = 0;
     let pedalledSeconds = 0;
     let pedalledJoules = 0;
+    let flooredSeconds = 0;
     let lowest = workCapacityLeft;
+    // The forecast applies to the whole section: its own altitude's air density at the
+    // forecast temperature, and the wind projected onto its own bearing. A section the
+    // forecast does not reach keeps the course average at 15 °C and still air.
+    const air = shape.weather ? { ...physics, density: shape.weather.airDensityKgPerM3 } : physics;
+    const headwind = shape.weather ? shape.weather.headwindKmh / 3.6 : 0;
     for (const block of shape.blocks) {
       const criticalNow = model.criticalPowerWatts * fadeFactor(model, seconds);
       const ridden = rideSection(
         { grades: block.grades, terrain: shape.terrain, lengthMeters: block.lengthMeters },
-        physics,
+        air,
         (kind) => intensity * kindIntensity[kind] * criticalNow,
         descent,
+        headwind,
       );
       const before = workCapacityLeft;
-      if (ridden.watts > criticalNow)
-        workCapacityLeft = before - (ridden.watts - criticalNow) * ridden.seconds;
-      else
-        workCapacityLeft =
-          model.workCapacityJoules -
-          (model.workCapacityJoules - before) *
-            Math.exp(-ridden.seconds / workCapacityRecoverySeconds);
+      workCapacityLeft = workCapacityAfter(
+        model,
+        before,
+        ridden.watts,
+        criticalNow,
+        ridden.seconds,
+      );
       lowest = Math.min(lowest, before, workCapacityLeft);
       seconds += ridden.seconds;
       sectionSeconds += ridden.seconds;
       sectionJoules += ridden.joules;
       pedalledSeconds += ridden.pedalledSeconds;
       pedalledJoules += ridden.pedalledJoules;
+      flooredSeconds += ridden.flooredSeconds;
     }
     const watts = sectionSeconds > 0 ? sectionJoules / sectionSeconds : 0;
     const pedalledWatts = pedalledSeconds > 0 ? pedalledJoules / pedalledSeconds : null;
-    const speed = shape.lengthMeters / Math.max(0.5, sectionSeconds);
+    // Bounded below by `minPlannedSpeed` for the same reason: every block was ridden at it
+    // or faster, so the speed published here and the time above it come from one floor.
+    const speed = sectionSeconds > 0 ? shape.lengthMeters / sectionSeconds : minPlannedSpeed;
+    // Counted from the blocks the floor actually caught, not from the speed published for the
+    // section: a section whose gradients differ averages out just above the floor even where
+    // some of its ground was held to it, and the athlete still needs telling.
+    if (flooredSeconds > 0) stalledSections += 1;
     lowestOverall = Math.min(lowestOverall, lowest);
     return {
       id: shape.id,
@@ -419,7 +489,12 @@ function rideCourse(
       lowestWorkCapacityJoules: Math.round(lowest),
     };
   });
-  return { sections, seconds, lowestWorkCapacityJoules: Math.round(lowestOverall) };
+  return {
+    sections,
+    seconds,
+    lowestWorkCapacityJoules: Math.round(lowestOverall),
+    stalledSections,
+  };
 }
 
 const floorJoules = (model: CriticalPowerModel) =>
@@ -508,10 +583,41 @@ type Narrative = {
   evidence: PacingEvidence;
   setup: BikeSetup;
   density: number;
+  /** The per-section forecast the targets were solved with, when one applied. */
+  weather?: readonly SectionWeather[];
   objective: PacingObjective;
   arriveBySeconds: number | null;
   seconds: number;
+  /** Sections the headwind stalled, planned at the floor speed instead. */
+  stalledSections?: number;
+  /** How many sections the plan has, so partial forecast coverage can be named. */
+  sectionCount: number;
 };
+
+/**
+ * What air density the plan on screen actually used. With a forecast it is not the standard
+ * one: every section is solved at the forecast temperature for its own altitude, so saying
+ * weather is not applied would describe a plan the athlete is not looking at.
+ */
+function densityWords(density: number, weather: Narrative['weather'], sectionCount: number) {
+  if (!weather?.length)
+    return `Air density ${density.toFixed(3)} kg/m³ is derived from the average altitude of the course at 15 °C. Weather is not applied.`;
+  const values = weather.map((section) => section.airDensityKgPerM3);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const range =
+    low.toFixed(3) === high.toFixed(3)
+      ? `${low.toFixed(3)} kg/m³`
+      : `${low.toFixed(3)}–${high.toFixed(3)} kg/m³`;
+  // A forecast reaches a limited number of hours, so a long race can be covered in part. The
+  // sentence used to read as though every section carried the forecast density; the sections
+  // past the forecast are still planned on the course average, and that has to be said here.
+  const partial =
+    weather.length < sectionCount
+      ? ` That is ${weather.length} of ${sectionCount} sections: the rest are past the forecast and keep the ${density.toFixed(3)} kg/m³ course average at 15 °C.`
+      : '';
+  return `Air density ${range} comes from the forecast temperature at each section's own altitude, not from the course average at 15 °C.${partial} The hour each section meets is the hour the same plan in still air says you are on it. Without the forecast the plan would use ${density.toFixed(3)} kg/m³ throughout.`;
+}
 
 /** How far the planned finish reaches past the longest effort actually recorded. */
 /** Time-weighted mean power over the whole ride, coasting and its zero watts included. */
@@ -557,9 +663,12 @@ function planExplanations({
   evidence,
   setup,
   density,
+  weather,
   objective,
   arriveBySeconds,
   seconds,
+  stalledSections = 0,
+  sectionCount,
   durabilityCap,
 }: Narrative & { durabilityCap: number | null }) {
   const explanations = [
@@ -567,13 +676,17 @@ function planExplanations({
       ? `Targets come from the ${Math.round(model.criticalPowerWatts)} W FTP you typed into your profile, not from your rides: none of your recorded efforts between 2 and 20 minutes was ridden hard enough to fit a critical power, so this plan leans on a figure you entered and on an assumed ${(model.workCapacityJoules / 1000).toFixed(1)} kJ of work capacity above it. Both are stated assumptions. The range below is wider for it, and one hard 5 to 20 minute effort replaces both with your own numbers.`
       : `Targets come from your own recorded power: critical power ${Math.round(model.criticalPowerWatts)} W and a work capacity of ${(model.workCapacityJoules / 1000).toFixed(1)} kJ, fitted on ${evidence.profile.meteredRideCount} rides with a power meter. This is a planning range, not a calibrated confidence interval or a guaranteed finish.`,
     `Terrain level 1–5 is read as a rolling-resistance class (${rollingResistanceByTerrain.map((value) => value.toFixed(4)).join(', ')}). It is a product reinterpretation of an editable difficulty field, not a measured surface classification.`,
-    `Air density ${density.toFixed(3)} kg/m³ is derived from the average altitude of the course at 15 °C. Weather is not applied.`,
+    densityWords(density, weather, sectionCount),
     `A section is a descent below ${descentGradePercent}% and a climb above ${climbGradePercent}%. A descent is coasted — no power target, no cornering guidance — once gravity alone reaches the speed you descend at; a gentler one keeps a target like a rolling flat.`,
     descentExplanation(evidence.descent),
     `Climbs are planned at ${Math.round((kindIntensity.climb - 1) * 100)}% above the flat target and rolling flats ${Math.round((1 - kindIntensity.flat) * 100)}% below it. That split, the objective shares and the ${workCapacityRecoverySeconds}-second recovery of the work capacity are product assumptions.`,
     `The plan refuses an intensity that would spend more than ${Math.round((1 - workCapacityFloorShare) * 100)}% of the work capacity before the finish. The reserve is what keeps the early hours honest.`,
     `Total mass ${setup.totalMassKg} kg, CdA ${setup.cdaSquareMeters} m² and ${setup.drivetrainLossPercent}% drivetrain loss are your entries for this race, not measurements.`,
   ];
+  if (stalledSections > 0)
+    explanations.push(
+      `${stalledSections === 1 ? 'One section' : `${stalledSections} sections`} carry ground that would not move at all against the forecast headwind: the wind there takes more than these targets can give. The plan holds those stretches to ${minPlannedSpeedKmh} km/h, which is a floor and not a prediction — treat the time they imply as unknown rather than planned.`,
+    );
   if (model.fadeSource === 'assumed')
     explanations.push(
       'No ride of yours passes four hours, so the decline in sustainable power is assumed rather than measured. Expect the later sections to be the least reliable part of this plan.',
@@ -628,6 +741,7 @@ export function planCourse({
   objective,
   arriveBySeconds,
   evidence,
+  weather,
 }: {
   track: CourseTrack | null;
   terrain: number;
@@ -636,11 +750,13 @@ export function planCourse({
   objective: PacingObjective;
   arriveBySeconds: number | null;
   evidence: PacingEvidence;
+  /** Per-section forecast, when the owner has read one for this race. */
+  weather?: readonly SectionWeather[];
 }): { plan: CyclingPacingPlan | null; reasons: string[] } {
   const reasons = pacingReasons(track, evidence.profile);
   const model = evidence.profile.model;
   if (reasons.length || !track || !model) return { plan: null, reasons };
-  const shapes = pacingSectionShapes(track, terrain, sectionTerrain);
+  const shapes = pacingSectionShapes(track, terrain, sectionTerrain, weather);
   if (!shapes.length) return { plan: null, reasons: ['This course has no sections to plan.'] };
   const density = courseAirDensity(track.points);
   const physics = physicsFor(setup, density);
@@ -677,10 +793,13 @@ export function planCourse({
     evidence,
     setup,
     density,
+    weather,
     objective,
     arriveBySeconds,
     durabilityCap,
     seconds: ride.seconds,
+    stalledSections: ride.stalledSections,
+    sectionCount: ride.sections.length,
   });
   const margin = planMargin({ model, evidence, seconds: ride.seconds });
   const movingSeconds = ride.sections.reduce((sum, section) => sum + section.seconds, 0);

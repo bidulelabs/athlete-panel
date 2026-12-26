@@ -20,7 +20,6 @@ export {
   listCyclingRidesWithRoute,
   listCyclingRidesWithRouteAndPower,
 } from '../power-repository';
-export { heldPowerBetween, powerCurveModelVersion } from '../power-curve';
 export { powerProfileFrom, predictPower } from '../power-model';
 export { LATE_UPLOAD_DAYS, enqueueLateUploadCheckOncePerDay } from '../late-uploads';
 export { preserveSportCorrection } from '../sport-correction';

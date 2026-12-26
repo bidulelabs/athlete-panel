@@ -37,6 +37,8 @@ export {
   activityRaceReferences,
   raceIdsInPeriod,
   raceHistoryFacts,
+  raceReviewOf,
+  raceStartTime,
   raceImportIdentities,
 } from '../race-events';
 export { readStrengthHistory } from '../strength-history';

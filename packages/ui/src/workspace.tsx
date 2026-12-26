@@ -517,12 +517,10 @@ export function WorkspaceApp({
       const serverDidNotAnswerMessage =
         'The server did not answer, so the change may have been saved. Use Reload saved data to check before trying again.';
       const reloadError = (message: string) => new ReloadableRequestError(message, reloadSavedData);
-      const noAnswerError = () => {
-        if (readOnly) return new Error('The server did not answer. Try loading the data again.');
-        // A lost response can hide a committed change from the cached calendar.
-        lastCalendar.current = null;
-        return reloadError(serverDidNotAnswerMessage);
-      };
+      const noAnswerError = () =>
+        readOnly
+          ? new Error('The server did not answer. Try loading the data again.')
+          : reloadError(serverDidNotAnswerMessage);
       const response = await fetch(
         `/api/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(operation)}`,
         {

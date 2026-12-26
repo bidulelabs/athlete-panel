@@ -1,3 +1,4 @@
+export * from './phase-objective';
 export * from './race-matching';
 export * from './race-type';
 export * from './race-history';

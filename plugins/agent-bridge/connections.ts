@@ -1,3 +1,4 @@
+import { assertObjectiveAccess } from './objectives';
 import { assertBenchmarkAccess } from './benchmark-access';
 import { clearInactiveFiles, validateSelection } from './proposal-files';
 import { requiredRow } from '../../packages/host/src/rows';
@@ -147,6 +148,7 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
       );
     }
   }
+  if (planningScope(scope)?.objectives) await assertObjectiveAccess(tx, scope);
   if (h?.benchmarks) await assertBenchmarkAccess(tx, scope);
   if ('version' in scope && scope.raceProposalStatus) {
     const plan = planningScope(scope);

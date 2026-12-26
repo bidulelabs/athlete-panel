@@ -188,6 +188,15 @@ export function PermissionReceipt({
                 {planning?.allowStrengthLogs && planning.allowWorkoutLogs && (
                   <p>Corrections to reported weights and sets allowed.</p>
                 )}
+                {planning?.objectives && (
+                  <p>
+                    Phase objectives ·{' '}
+                    {planning.objectives.propose
+                      ? 'Read and propose creating, revising and retiring'
+                      : 'Read only'}{' '}
+                    within planning dates.
+                  </p>
+                )}
                 {planning ? periodLabel(planning) : historyProposals || 'Off'}
                 {history?.raceMatching && (
                   <span className="permission-receipt-caption">

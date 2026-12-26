@@ -7,6 +7,7 @@ import {
   coachingHistoryForToken,
   activityComparisonForToken,
   activityOptionsForToken,
+  objectivesForToken,
   benchmarksForToken,
   strengthHistoryForToken,
 } from '../../../../../../plugins/agent-bridge/public/server';
@@ -111,6 +112,7 @@ async function dispatch(request: Request, operation: string) {
           'race-import-status',
           'activity-comparison',
           'activity-comparison-options',
+          'objectives',
           'benchmarks',
           'strength-history',
           'race-history',
@@ -163,6 +165,8 @@ async function dispatch(request: Request, operation: string) {
       return json(await activityComparisonForToken(token, await readJson(request)));
     if (operation === 'activity-comparison-options' && request.method === 'POST')
       return json(await activityOptionsForToken(token, await readJson(request)));
+    if (operation === 'objectives' && request.method === 'POST')
+      return json(await objectivesForToken(token, await readJson(request)));
     if (operation === 'benchmarks' && request.method === 'POST')
       return json(await benchmarksForToken(token, await readJson(request)));
     if (operation === 'strength-history' && request.method === 'POST')

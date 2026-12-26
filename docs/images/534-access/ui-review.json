@@ -20,7 +20,7 @@
     "ready": "label:has-text(\"Propose repeat dates\")"
   },
   "interaction": {
-    "path": "/agent?proposal=95c52e24-112f-4346-8f8f-9800b3ebd1b6",
+    "path": "/agent?proposal=2fb24ed3-05dc-4069-aace-e88b12a1cb39",
     "ready": "[aria-label=\"Benchmark evidence\"]"
   },
   "empty": {

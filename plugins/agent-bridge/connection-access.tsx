@@ -11,6 +11,7 @@ import {
   assistantAccess,
   assistantProfiles,
   describeBenchmarks,
+  historyProposalLabel,
   sportGroups,
   sportTypeLabel,
   type Activity,
@@ -252,6 +253,7 @@ export function ConnectionAccess({
   }
   const p = scope.planning,
     h = scope.history;
+  const historyProposals = historyProposalLabel(h);
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
   const effective = effectiveProfile(scope, publicDemo, raceAnalysis);
   const customized = effective === 'Customized';
@@ -1109,17 +1111,8 @@ export function ConnectionAccess({
                     : 'Weight logging only.'
                   : 'You approve every change.'}
               </p>
-            ) : h?.raceHistory?.managePastRaces ? (
-              <p>Past race proposals. You approve every change.</p>
-            ) : h?.raceHistory?.raceResults?.propose ? (
-              <p>
-                Race result proposals{h.raceMatching?.propose ? ' and recording links' : ''}. You
-                approve every change.
-              </p>
-            ) : h?.raceHistory?.raceFeedback?.propose ? (
-              <p>Race feedback proposals. You approve every change.</p>
-            ) : h?.raceMatching?.propose ? (
-              <p>Race recording proposals only. You approve every change.</p>
+            ) : historyProposals ? (
+              <p>Proposals · {historyProposals}. You approve every change.</p>
             ) : (
               <p>Read only. No proposals.</p>
             )}

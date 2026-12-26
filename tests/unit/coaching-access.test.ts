@@ -4,6 +4,8 @@ import { z } from 'zod';
 import {
   assistantAccess,
   describeRaceHistory,
+  describeAgentAccess,
+  historyProposalLabel,
   intersectPastRaceRange,
   recommendedPermissions,
   effectiveProfile,
@@ -833,4 +835,43 @@ it('limits benchmark permissions to eligible new approvals and preserves selecti
   expect(effectiveProfile(limited)).toBe('Customized');
   delete grant.history!.benchmarks;
   expect(agentAccessSchema.parse(grant).history?.benchmarks).toBeUndefined();
+});
+
+it('describes benchmark-only proposals on customized Analyse approvals and preserves read-only choices', () => {
+  const analyse = options('Analyse');
+  for (const [define, link, expected] of [
+    [false, false, ''],
+    [true, false, 'Benchmark protocols'],
+    [false, true, 'Benchmark attempt links'],
+    [true, true, 'Benchmark protocols · Benchmark attempt links'],
+  ] as const) {
+    const grant = agentAccessSchema.parse(
+      assistantAccess({
+        ...analyse,
+        rights: {
+          ...analyse.rights,
+          benchmarks: true,
+          benchmarkResults: link,
+          benchmarkDefine: define,
+          benchmarkLink: link,
+        },
+      }),
+    );
+    expect(grant.planning).toBeNull();
+    expect(historyProposalLabel(grant.history)).toBe(expected);
+    const description = describeAgentAccess(grant).join(' ');
+    expect(description.includes('Proposal submission is not permitted.')).toBe(!expected);
+    if (expected) {
+      expect(description).toContain(expected);
+      const mixed = agentAccessSchema.parse({
+        ...grant,
+        history: {
+          ...grant.history,
+          raceMatching: { raceIds: 'all', propose: true, importRoutes: false },
+        },
+      });
+      expect(historyProposalLabel(mixed.history)).toBe(expected + ' · Race recording links');
+      expect(describeAgentAccess(mixed).join(' ')).not.toContain('Only race');
+    }
+  }
 });

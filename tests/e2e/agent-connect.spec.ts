@@ -1468,3 +1468,68 @@ test('cancelling from the terminal closes its pending request without saving a c
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('customized Analyse shows benchmark-only proposals in the summary and receipt', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const started = await request.post('/api/agent/connect', {
+    data: { label: 'Benchmark reviewer' },
+  });
+  expect(started.ok()).toBe(true);
+  const pending = await started.json();
+  let grantId: string | undefined;
+  try {
+    await page.goto('/agent?connect=' + pending.id);
+    await page.getByLabel('Password', { exact: true }).fill(password!);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('radio', { name: /^Analyse/ }).check();
+    await page.getByText('Customize permissions', { exact: true }).click();
+    await page.getByText('Shared data', { exact: true }).click();
+    const check = (name: string) => page.getByRole('checkbox', { name, exact: true }).check();
+    await check('Read benchmark definitions');
+    const summary = page.getByRole('region', { name: 'Access summary' });
+    await expect(summary).toContainText('Read only. No proposals.');
+    await check('Propose new or revised protocols');
+    await expect(summary).toContainText('Proposals · Benchmark protocols.');
+    await expect(summary).not.toContainText('No proposals');
+    await check('Compare eligible attempts and exclusions');
+    await check('Propose attaching or detaching attempts');
+    const operations = 'Benchmark protocols · Benchmark attempt links';
+    await expect(summary).toContainText(operations);
+    await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    const approval = page.waitForResponse((r) =>
+      r.url().endsWith('/agent-bridge/approve-connection'),
+    );
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    const { grant } = await (await approval).json();
+    grantId = grant.id;
+    expect(grant.planning).toBeNull();
+    expect(grant.history.benchmarks).toMatchObject({
+      define: true,
+      results: true,
+      link: true,
+      schedule: false,
+    });
+    const receipt = page.getByRole('region', { name: 'Approved permissions' });
+    await expect(receipt.locator('dt', { hasText: 'Propose changes' }).locator('+ dd')).toHaveText(
+      operations,
+    );
+    await expect(
+      page.getByText('Review proposals in Agent workspace. Only you can apply them.'),
+    ).toBeVisible();
+    await expect(page.getByText('This connection allows history analysis only.')).toHaveCount(0);
+  } finally {
+    if (grantId)
+      await page.request.post('/api/plugins/agent-bridge/revoke', {
+        headers: { Origin: baseURL! },
+        data: { id: grantId },
+      });
+    else
+      await request.post('/api/agent/connect-cancel', {
+        headers: { Authorization: `Bearer ${pending.token}` },
+        data: {},
+      });
+  }
+});

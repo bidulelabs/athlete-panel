@@ -999,12 +999,12 @@ test('the planned load includes workouts saved after the page loaded, before or 
   }
 });
 
-async function checkWeeklyProposalDialog(page: Page) {
+async function checkWeeklyProposalDialog(page: Page, ownerPath: string) {
   const dialog = page.getByRole('dialog');
   const evidence = dialog.getByRole('region', { name: 'Weekly evidence' });
   await expect(evidence.getByRole('link', { name: 'Calendar' })).toHaveAttribute(
     'href',
-    '/calendar?date=2026-03-23',
+    '/calendar?date=2001-03-19',
   );
   await expect(evidence.getByRole('link', { name: 'Charts' })).toHaveAttribute('href', '/charts');
   await expect(dialog.locator('details.proposal-diff')).toHaveCount(2);
@@ -1025,6 +1025,20 @@ async function checkWeeklyProposalDialog(page: Page) {
   }
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  // A workspace can lose Charts after the server generated its evidence links.
+  await page.route('**/api/workspace?*', async (route) => {
+    const response = await route.fetch();
+    const workspace = await response.json();
+    workspace.plugins = workspace.plugins.map((p: { id: string }) =>
+      p.id === 'charts' ? { ...p, enabled: false } : p,
+    );
+    await route.fulfill({ response, json: workspace });
+  });
+  await page.goto(ownerPath);
+  await expect(evidence.getByRole('link', { name: 'Calendar' })).toBeVisible();
+  await expect(evidence.getByRole('link', { name: 'Charts' })).toHaveCount(0);
+  await expect(evidence).toContainText('No sessions recorded');
+  await expect(evidence).not.toContainText('0 recorded');
 }
 
 test('weekly review links shared evidence and shows two keyboard-readable changes in both themes', async ({
@@ -1063,8 +1077,8 @@ test('weekly review links shared evidence and shows two keyboard-readable change
   });
   expect(setup.ok(), await setup.text()).toBe(true);
   const history = {
-    from: '2026-03-23',
-    to: '2026-03-29',
+    from: '2001-03-19',
+    to: '2001-03-25',
     categories: ['training', 'activities'],
     weekStartsOn: 1,
   };
@@ -1107,7 +1121,7 @@ test('weekly review links shared evidence and shows two keyboard-readable change
     const { id, ownerPath } = await proposed.json();
     pending = id;
     await page.goto(ownerPath);
-    await checkWeeklyProposalDialog(page);
+    await checkWeeklyProposalDialog(page, ownerPath);
   } finally {
     if (pending) await owner('agent-bridge/reject', { id: pending });
     await owner('agent-bridge/revoke', { id: grant.id });

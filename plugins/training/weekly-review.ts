@@ -73,9 +73,13 @@ export function reviewTrainingWeek(
   const training = scope.categories.includes('training');
   const activities = scope.categories.includes('activities');
   const planned = weeklyPrescriptions(workouts, range);
-  const restDates = workouts.flatMap(({ data: d }) =>
-    d.kind === 'rest' && within(range, d.scheduledDate) ? [d.scheduledDate] : [],
-  );
+  const restDates = [
+    ...new Set(
+      workouts.flatMap(({ data: d }) =>
+        d.kind === 'rest' && within(range, d.scheduledDate) ? [d.scheduledDate] : [],
+      ),
+    ),
+  ].sort();
   const performed = workouts.filter(
     ({ data: d }) =>
       d.kind !== 'rest' &&

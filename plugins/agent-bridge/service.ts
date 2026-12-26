@@ -427,12 +427,13 @@ async function simulateProposal(
   scope: ReturnType<typeof planningScope>,
   access: GrantScope,
   input: Submission,
+  predecessors: string[],
   uploads: UploadInspection['inspected'],
 ) {
   const { benchmarks, trainingCommands, raceEffortCommands, links, results, pastRaces } =
     splitRaceEffortCommands(input.commands);
   const weekly = input.weeklyEvidence
-    ? await prepareWeeklyEdits(tx, access, grantId, input, input.weeklyEvidence)
+    ? await prepareWeeklyEdits(tx, access, grantId, input, input.weeklyEvidence, predecessors)
     : undefined;
   if (input.activityEvidence)
     assert(
@@ -815,7 +816,7 @@ async function withProposal<T>(
     grant: Awaited<ReturnType<typeof grantForToken>>,
     scope: ReturnType<typeof planningScope>,
     input: Submission,
-    simulate: () => ReturnType<typeof simulateProposal>,
+    simulate: (predecessors: string[]) => ReturnType<typeof simulateProposal>,
     fingerprints: UploadInspection['fingerprints'],
   ) => Promise<T>,
 ) {
@@ -854,7 +855,8 @@ async function withProposal<T>(
       grant,
       scope,
       input,
-      () => simulateProposal(tx, grant.id, scope, access, input, inspected),
+      (predecessors) =>
+        simulateProposal(tx, grant.id, scope, access, input, predecessors, inspected),
       fingerprints,
     );
     // A grant can expire while simulating a review or preparing the proposal.
@@ -890,7 +892,7 @@ export async function preflightProposal(
 ) {
   return withProposal(token, body, uploads, async (tx, grant, _scope, input, simulate) => {
     const revision = await revisionFor(tx, grant.id, input);
-    const simulation = await simulate();
+    const simulation = await simulate(revision.predecessors);
     const { result, commands, raceScenarioOutcomes, raceEffortOutcomes } = simulation;
     await checkRaceDuplicates(
       tx,
@@ -929,7 +931,9 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
       },
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
-        const { result, snapshot, commands, prepared, raceContext } = await simulate();
+        const { result, snapshot, commands, prepared, raceContext } = await simulate(
+          revision.predecessors,
+        );
         const raceAction = await checkRaceDuplicates(
           tx,
           { id: grant.id, scope: grant.scope },

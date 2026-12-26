@@ -1,5 +1,5 @@
 import type { WeeklyBasis } from '@athlete-panel/contracts';
-import { dateLabel, duration } from '@athlete-panel/ui';
+import { dateLabel, duration, useWorkspace } from '@athlete-panel/ui';
 
 function time(volume: WeeklyBasis['actual']) {
   const { value, missingCount } = volume.durationSeconds;
@@ -9,6 +9,15 @@ function time(volume: WeeklyBasis['actual']) {
 }
 
 export function ProposalWeeklyBasis({ week }: { week: WeeklyBasis }) {
+  const { envelope } = useWorkspace();
+  const chartsEnabled = envelope.plugins.some((plugin) => plugin.id === 'charts' && plugin.enabled);
+  const counts = [
+    week.actual.sessions && week.actual.sessions + ' recorded',
+    week.partialSessions && week.partialSessions + ' partial',
+    week.skipped && week.skipped + ' skipped',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <section className="proposal-context proposal-weekly" aria-label="Weekly evidence">
       <h3>
@@ -30,13 +39,7 @@ export function ProposalWeeklyBasis({ week }: { week: WeeklyBasis }) {
           </>
         )}
       </p>
-      {week.training && (
-        <p>
-          {week.actual.sessions} recorded
-          {!!week.partialSessions && <> · {week.partialSessions} partial</>}
-          {!!week.skipped && <> · {week.skipped} skipped</>}
-        </p>
-      )}
+      {week.training && counts && <p>{counts}</p>}
       {(week.inProgress || week.partial) && (
         <p>
           {week.inProgress ? 'Week in progress. ' : ''}
@@ -53,7 +56,7 @@ export function ProposalWeeklyBasis({ week }: { week: WeeklyBasis }) {
         <a href={week.calendarPath} target="_blank" rel="noreferrer">
           Calendar
         </a>
-        {week.chartsPath && (
+        {week.chartsPath && chartsEnabled && (
           <a href={week.chartsPath} target="_blank" rel="noreferrer">
             Charts
           </a>

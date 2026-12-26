@@ -79,6 +79,7 @@ export async function prepareWeeklyEdits(
   id: string,
   input: Submission,
   evidence: WeeklyEvidence,
+  predecessors: string[],
 ) {
   const ids = requireWeeklyEdits(input);
   const { planning } = await checkWeeklySource(tx, access, id, evidence);
@@ -91,7 +92,7 @@ export async function prepareWeeklyEdits(
   );
   const overlaps = await overlappingWorkouts(tx, id, [...ids]);
   assert(
-    overlaps.every((o) => input.replaces?.includes(o.proposalId)),
+    overlaps.every((o) => predecessors.includes(o.proposalId)),
     'pending_weekly_edit',
     'A proposal already targets this workout. Review it before submitting a revision.',
     409,

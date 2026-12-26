@@ -416,6 +416,39 @@ it('requires a new review after a correction before submission and accepts only 
   ).rejects.toMatchObject({ code: 'stale_weekly_evidence' });
 });
 
+it('accepts a third revision through its verified parent and supersedes both prior drafts on apply', async () => {
+  const { token, body } = await prepare();
+  const first = await submitProposal(token, body);
+  const second = await submitProposal(token, {
+    ...body,
+    replaces: [first.id],
+    idempotencyKey: randomUUID(),
+    commands: [edit(run, 1500)],
+  });
+  const third = {
+    ...body,
+    replaces: [second.id],
+    idempotencyKey: randomUUID(),
+    commands: [edit(run, 1200)],
+  };
+  await expect(preflightProposal(token, { ...third, replaces: [first.id] })).rejects.toMatchObject({
+    code: 'pending_weekly_edit',
+  });
+  await expect(preflightProposal(token, third)).resolves.toMatchObject({ status: 'checked' });
+  const { id, digest } = await submitProposal(token, third);
+  const review = await reviewProposal({ id, digest });
+  await applyProposal({
+    id,
+    digest,
+    reviewedContextDigest: review.currentContextDigest,
+    idempotencyKey: randomUUID(),
+  });
+  const rows =
+    await connection()`select id from host.proposals where status='superseded' and superseded_by=${id}`;
+  expect(rows.map((row) => row.id).sort()).toEqual([first.id, second.id].sort());
+  expect((await loadWorkspace()).workouts.find((w) => w.id === run)?.durationSeconds).toBe(1200);
+});
+
 it('checks historical access before scanning and again before returning scoped links', async () => {
   const original = sources.historicalRecords;
   const rows = vi.spyOn(sources, 'historicalRecords');

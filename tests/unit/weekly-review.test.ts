@@ -34,6 +34,7 @@ it('keeps moved work, explicit rest, skips, missing measurements and uncertain d
         actualDurationSeconds: 900,
       }),
       workout('rest', { kind: 'rest', scheduledDate: '2026-03-24' }),
+      workout('another-rest', { kind: 'rest', scheduledDate: '2026-03-24' }),
       workout('moved', {
         scheduledDate: '2026-03-22',
         performedDate: '2026-03-26',

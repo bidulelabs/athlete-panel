@@ -315,18 +315,19 @@ it('pins the exact protocol version across replacement and rejects invented base
     owner([command(page, { ...values, source: { ...source, title: 'Wrong test' } })]),
   ).rejects.toMatchObject({ code: 'stale_objective' });
   await owner([command(page, values)]);
+  const replacement = {
+    metric: 'averagePower',
+    timing: 'elapsed',
+    direction: 'higher',
+    unit: 'W',
+    durationSeconds: 1800,
+  } as const;
   await owner([
     {
       action: 'benchmark.revise',
       id: b.id,
       expectedRevision: b.revision,
-      protocol: {
-        metric: 'averagePower',
-        timing: 'elapsed',
-        direction: 'higher',
-        unit: 'W',
-        durationSeconds: 1800,
-      },
+      protocol: replacement,
     },
   ]);
   const changed = await ownerObjectives(q);
@@ -337,12 +338,37 @@ it('pins the exact protocol version across replacement and rejects invented base
       measure: { baseline: 210, target: 215 },
     },
   });
-  expect((await objectivesForToken((await connect()).token, q)).objectives).toEqual(
-    changed.objectives,
-  );
+  const { token } = await connect();
+  const scoped = await objectivesForToken(token, q);
+  expect(scoped.objectives).toEqual(changed.objectives);
   await expect(
     owner([{ ...command(changed, values), action: 'objective.revise', expectedRevision: 1 }]),
   ).rejects.toMatchObject({ code: 'stale_objective' });
+
+  const retire = {
+    action: 'objective.retire',
+    id: objectiveId,
+    phaseId,
+    expectedRevision: 1,
+    expectedPhaseRevision: scoped.phaseRevision,
+    contextDigest: scoped.contextDigest,
+  };
+  const pending = ref(await submitProposal(token, proposal(retire)));
+  const reviewedContextDigest = (await reviewProposal(pending)).currentContextDigest;
+  await owner([
+    {
+      action: 'benchmark.revise',
+      id: b.id,
+      expectedRevision: b.revision + 1,
+      protocol: { ...replacement, durationSeconds: 2400 },
+    },
+  ]);
+  expect((await reviewProposal(pending)).applicability).toBe('conflict');
+  await expect(
+    applyProposal({ ...pending, reviewedContextDigest, idempotencyKey: randomUUID() }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(scoped.objectives[0]?.eligibility).toContain('Protocol changed from v2 to v3');
+  expect((await ownerObjectives(q)).objectives[0]?.eligibility).toContain('v2 to v4');
 });
 it('keeps a reported 12% baseline and 8% target when a linked recording changes under the same ID', async () => {
   const candidate = { workoutId: benchmarkWorkoutId, feedback: false };

@@ -79,8 +79,18 @@ async function resolve(
     );
     const a = page.results?.attempts.find((a) => a.ref.attemptId === q.attemptId);
     if (!a || a.date > today) return;
-    if (!a.eligible || a.value === null)
-      return { excluded: a.exclusion ?? 'Missing measurement', revision: a.ref.sourceRevision };
+    if (!a.eligible || a.value === null) {
+      // An old attempt stays excluded across later protocol replacements. Bind
+      // the review to the current definition as well as the original recording.
+      const version = b.protocols.length;
+      return {
+        excluded:
+          a.ref.protocolVersion !== version
+            ? `Protocol changed from v${a.ref.protocolVersion} to v${version}`
+            : (a.exclusion ?? 'Missing measurement'),
+        revision: digest(canonical({ attempt: a.ref, protocol: b.protocols.at(-1) })),
+      };
+    }
     return objectiveSourceSchema.parse({
       kind: 'benchmark',
       ref: a.ref,
@@ -163,7 +173,7 @@ async function inspect(
   const reasons = [
     sourceChanged &&
       (current && 'excluded' in current
-        ? 'Source excluded · ' + current.excluded
+        ? 'Source excluded · ' + current.excluded + '.'
         : 'The supporting measurement changed or is unavailable.'),
     raceChanged && 'The linked race changed or is unavailable.',
   ].filter(Boolean);

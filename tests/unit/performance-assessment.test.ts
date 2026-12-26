@@ -42,6 +42,8 @@ it('uses available read operations before the separate draft and check sequence'
       'race-overview',
       'strength-history',
       'benchmarks',
+      'activity-comparison-options',
+      'activity-comparison',
       'race-history',
       'race-comparison',
     ];
@@ -54,6 +56,15 @@ it('uses available read operations before the separate draft and check sequence'
       ['benchmarks', '--file', 'definitions.json'],
       ['benchmarks', '--file', 'results.json'],
     ]);
+    expect(steps.filter(([verb]) => verb.startsWith('activity-comparison'))).toEqual([
+      ['activity-comparison-options', '--file', 'options.json'],
+      ['activity-comparison', '--file', 'comparison.json'],
+      ['activity-comparison', '--file', 'attempts.json'],
+    ]);
+    expect(reads).toContain('matches[].improved');
+    expect(reads).toContain('result.pairs[].id');
+    expect(draft).toContain('activityEvidence');
+    expect(draft).toContain('evidence.protocol');
     expect(commands(draft)).toEqual([
       ['context'],
       ['propose', '--check', '--file', 'proposal.json'],

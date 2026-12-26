@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ActivityComparison, ActivityComparisonOption } from '@athlete-panel/contracts';
+import {
+  activityComparisonResultSchema,
+  activityEvidenceRequest,
+  benchmarkPageSchema,
+  type ActivityComparisonOption,
+} from '@athlete-panel/contracts';
 import { seedActivityComparisons } from '../support/activity-comparisons';
 import { climb, climbQuery } from '../fixtures/activity-comparisons';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
@@ -139,6 +144,8 @@ test('standalone agent reopens owner evidence and respects sensor opt-outs acros
     await expect(
       page.locator('.agent-connection-row').filter({ hasText: 'Compare recorded climbs' }).first(),
     ).toContainText('Heart rate, Cadence');
+    const discovery = JSON.parse(await agent.success('history', 'discover'));
+    expect(discovery.scope.activityComparisons.sensors).not.toContain('power');
     const file = join(agent.home, 'query.json');
     await writeFile(file, JSON.stringify({ sport: 'cycling' }));
     const options: ActivityComparisonOption[] = JSON.parse(
@@ -146,11 +153,21 @@ test('standalone agent reopens owner evidence and respects sensor opt-outs acros
     ).options;
     const query = climbQuery([0, 1].map((i) => options.find((v) => v.id === climb(i).option.id)!));
     await writeFile(file, JSON.stringify(query));
-    const view: ActivityComparison = JSON.parse(
-      await agent.success('activity-comparison', '--file', 'query.json'),
+    const view = activityComparisonResultSchema.parse(
+      JSON.parse(await agent.success('activity-comparison', '--file', 'query.json')),
     );
     expect(JSON.stringify(view)).not.toMatch(/externalId|latitude|longitude|power|watts/i);
-    expect(view.result.pairs[0].rows[0].delta).toBe(-30);
+    expect(view.matches[0]).toMatchObject({ status: 'exact', improved: true });
+    expect(view.result.pairs[0].rows.slice(0, 3)).toMatchObject([
+      { metric: 'elapsed', delta: -30, percent: -5 },
+      { metric: 'moving', delta: -10 },
+      { metric: 'stops', delta: -20 },
+    ]);
+    expect(view.evidence.protocol).toBeUndefined();
+    expect(view.evidence.query.sources).toEqual(query.sources);
+    expect(JSON.parse(await agent.success('history', 'discover')).reviewToken).toBe(
+      discovery.reviewToken,
+    );
     await page.goto(view.ownerPath);
     await expect(page.locator('.ac-dialog')).toContainText('30s faster');
   } finally {
@@ -192,6 +209,50 @@ test('strength history alone does not advertise activity comparisons in the stan
     await agent.dispose();
   }
 });
+async function assessRecordedBenchmark(
+  run: (cmd: string, body: unknown) => Promise<unknown>,
+  id: string,
+  grantId: string,
+) {
+  const catalogue = benchmarkPageSchema.parse(await run('benchmarks', {}));
+  expect(catalogue.definitions.some((d) => d.id === id)).toBe(true);
+  expect(catalogue.results).toBeUndefined();
+  const page = benchmarkPageSchema.parse(await run('benchmarks', { benchmarkId: id }));
+  const { attempts, previousId, latestId } = page.results!;
+  const refs = [previousId, latestId].map(
+    (attemptId) => attempts.find((a) => a.eligible && a.ref.attemptId === attemptId)!.ref,
+  );
+  const comparison = activityComparisonResultSchema.parse(
+    await run('activity-comparison', { attempts: refs }),
+  );
+  expect(comparison.matches[0]).toMatchObject({ status: 'exact', improved: true });
+  expect(comparison.evidence.protocol).toMatchObject({
+    attempts: refs,
+    protocolRevision: expect.stringMatching(/^[0-9a-f]{64}$/),
+    stamp: expect.any(String),
+  });
+  expect(comparison.result.pairs[0].rows.find((r) => r.metric === 'elapsed')).toMatchObject({
+    baseline: 600,
+    value: 570,
+    unit: 's',
+    delta: -30,
+    percent: -5,
+  });
+  for (const interval of comparison.intervals) {
+    expect(interval.bounds).toEqual({ axis: 'meters', from: 0, to: 2000 });
+    expect(interval.stats).toMatchObject({ movingSeconds: null, stoppedSeconds: null });
+  }
+  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
+  try {
+    expect(await sql`select 1 from host.proposals where grant_id=${grantId}`).toHaveLength(0);
+    expect(
+      await sql`select 1 from agent_bridge.planning_reads where grant_id=${grantId}`,
+    ).toHaveLength(0);
+  } finally {
+    await sql.end();
+  }
+  return { page, comparison };
+}
 for (const theme of ['light', 'dark']) {
   test(
     'compares a recorded benchmark and explicitly approves a cited repeat in ' + theme,
@@ -265,21 +326,24 @@ for (const theme of ['light', 'dark']) {
           expect(await op.done, op.output()).toBe(0);
           return JSON.parse(await readFile(out, 'utf8'));
         };
-        const { results, contextDigest, definitions } = await run('benchmarks', {
-          benchmarkId: id,
-        });
-        const attempts = results.attempts;
-        const comparison = await run('activity-comparison', {
-          attempts: [attempts[1].ref, attempts[0].ref],
-        });
-        expect(comparison.matches[0].improved).toBe(true);
+        const { page: benchmark, comparison } = await assessRecordedBenchmark(run, id, grant.id);
         await page.goto(comparison.ownerPath);
         await expect(page.locator('.ac-dialog')).toContainText('5% less elapsed time');
+
+        // Only a follow-up asks to schedule a retest. Refresh both evidence and destination.
+        const current = activityComparisonResultSchema.parse(
+          await run('activity-comparison', activityEvidenceRequest(comparison.evidence)),
+        );
+        expect(current.evidence).toEqual(comparison.evidence);
+        const { contextDigest, definitions } = benchmarkPageSchema.parse(
+          await run('benchmarks', { benchmarkId: id }),
+        );
+        expect(contextDigest).toBe(benchmark.contextDigest);
         const draft = {
           contextDigest,
           idempotencyKey: randomUUID(),
           summary: 'Repeat the climb in August.',
-          activityEvidence: comparison.evidence,
+          activityEvidence: current.evidence,
           commands: [
             {
               action: 'benchmark.schedule',

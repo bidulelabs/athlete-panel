@@ -42,6 +42,11 @@ async function checkAssessmentSchemas(schemas: Record<string, unknown>) {
     'benchmarkPage',
     'benchmarkAttemptRef',
     'benchmarkCommand',
+    'activityComparisonRequest',
+    'activityComparisonQuery',
+    'activityComparisonResult',
+    'activityComparisonOptionsQuery',
+    'activityComparisonOptions',
   ]) {
     expect(schemas[key], key).toBeDefined();
     expect(schemas[key], key).toEqual(reference[key]);

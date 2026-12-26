@@ -35,7 +35,7 @@ Agent access lasts up to one hour and ends sooner if you sign out or the demo re
 
 Ask “What improved in the past eight weeks? What should I keep and which two things should I work on for Ridge Trail?” Or ask “How have my split squats changed?” **Analyse** with relevant history is enough. For lifts share training and performed sets. For [benchmarks](#repeat-a-benchmark) share results and the supporting recordings or sets. Race comparisons, feedback, private notes and sensors each depend on what you chose to share.
 
-The assistant can link to the sessions or sections behind up to three priorities and suggest how to check each one. A faster second half with more downhill can coexist with a slower climb. Ask for the two climbs to see how they were matched. Missing readings stay unknown.
+The assistant can link to the sessions or sections behind up to three priorities and suggest how to check each one. A faster second half with more downhill can coexist with a slower climb. For [recorded intervals](#compare-recorded-activities), check how much of a time gain came from shorter stops. Ask for the two climbs to see how they were matched. Missing readings stay unknown.
 
 The [assessment](features/adaptive-coaching.md#on-demand-performance-assessment) stays in your conversation. To change something, ask separately, for example “Draft two sets of nine for the next split squat session and leave everything else alone.” The assistant needs permission for that change. Check the evidence and exact edits in **Agent workspace** before applying or rejecting them.
 

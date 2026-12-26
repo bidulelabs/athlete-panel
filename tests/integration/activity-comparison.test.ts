@@ -18,6 +18,7 @@ import {
 import {
   contextForToken,
   createGrant,
+  preflightProposal,
   revokeGrant,
   submitProposal,
   applyProposal,
@@ -26,7 +27,11 @@ import {
   rejectProposal,
 } from '../../plugins/agent-bridge/service';
 import { mutate, undoChange } from '../../plugins/training/service';
-import type { ActivityComparisonEvidence } from '@athlete-panel/contracts';
+import { readHistory } from '../../plugins/agent-bridge/history';
+import {
+  activityComparisonResultSchema,
+  type ActivityComparisonEvidence,
+} from '@athlete-panel/contracts';
 
 const target = randomUUID(),
   future = '2098-04-04',
@@ -71,6 +76,7 @@ async function propose(token: string, activityEvidence: ActivityComparisonEviden
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
+  process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
   await migrate();
 });
 afterAll(closeDatabase);
@@ -95,6 +101,97 @@ beforeEach(async () => {
     idempotencyKey: randomUUID(),
   });
 });
+async function pineLoop() {
+  const id = randomUUID();
+  await transaction(async (tx) => {
+    for (const i of [0, 1])
+      await insertClimb(tx, i, '2025-03-' + (20 + i), randomUUID(), 'running');
+  });
+  const workout = {
+    id,
+    title: 'Pine Loop',
+    sport: 'running',
+    durationSeconds: 4800,
+    distanceMeters: 12000,
+    schedule: { kind: 'independent' as const, date: future },
+    steps: [
+      {
+        kind: 'work' as const,
+        durationSeconds: 4800,
+        distanceMeters: null,
+        target: null,
+        notes: 'Keep the start controlled.',
+      },
+    ],
+  };
+  await mutate({
+    commands: [{ action: 'workout.create', values: workout }],
+    idempotencyKey: randomUUID(),
+  });
+  return workout;
+}
+
+it('assesses a run before a separate request to add a lap cue to one future workout', async () => {
+  const workout = await pineLoop();
+  const { token } = await connect({ planning: { from: future, to: future, includeNotes: true } });
+  const { scope, reviewToken } = await readHistory(token, 'discover');
+  expect(scope.categories).toEqual(['activities']);
+  const range = { sport: 'running', from: '2025-03-20', to: '2025-03-21' };
+  await readHistory(token, 'summary', { ...range, reviewToken, period: 'week' });
+  const options = await activityOptionsForToken(token, range);
+  const query = { ...climbQuery(options.options.reverse()), sport: range.sport, sensors: [] };
+  const read = async () =>
+    activityComparisonResultSchema.parse(await activityComparisonForToken(token, query));
+  const view = await read();
+  expect(view.matches).toEqual([{ id: query.sources[1].id, status: 'exact', improved: true }]);
+  expect(view.result.pairs[0].rows.slice(0, 3)).toMatchObject([
+    { metric: 'elapsed', baseline: 600, value: 570, delta: -30, percent: -5, unit: 's' },
+    { metric: 'moving', delta: -10 },
+    { metric: 'stops', delta: -20 },
+  ]);
+  expect(view.intervals.map((i) => i.date)).toEqual([range.from, range.to]);
+  expect(view.intervals.every((i) => i.bounds.from === 0 && i.bounds.to === 2000)).toBe(true);
+  expect(view.evidence.protocol).toBeUndefined();
+  expect(view.evidence.query.sources).toEqual(query.sources);
+  expect((await read()).evidence).toEqual(view.evidence);
+  await readHistory(token, 'discover', { reviewToken });
+  for (const rows of [
+    await connection()`select 1 from host.proposals`,
+    await connection()`select 1 from agent_bridge.planning_reads`,
+    await connection()`select 1 from agent_bridge.coaching_decisions`,
+    await connection()`select 1 from athlete.records`,
+  ])
+    expect(rows).toHaveLength(0);
+
+  // The athlete now asks for an instruction, keeping the planned load unchanged.
+  const refreshed = await read();
+  const steps = [
+    {
+      ...workout.steps[0],
+      notes: 'Keep the start controlled. Lap km 8–9 and record moving time, effort and footing.',
+    },
+  ];
+  const draft = {
+    contextDigest: (await contextForToken(token)).contextDigest,
+    activityEvidence: refreshed.evidence,
+    summary: 'Repeat the measured climb on Pine Loop and compare movement separately from stops.',
+    idempotencyKey: randomUUID(),
+    commands: [
+      { action: 'workout.update', id: workout.id, expectedRevision: 1, values: { steps } },
+    ],
+  };
+  expect((await preflightProposal(token, draft)).status).toBe('checked');
+  expect(await connection()`select 1 from host.proposals`).toHaveLength(0);
+  const { id } = await submitProposal(token, draft);
+  const detail = await proposalDetails({ id });
+  expect(detail.activityEvidence).toEqual(refreshed.evidence);
+  expect(detail.changes).toMatchObject([
+    { entity: 'workout', id: workout.id, before: workout, after: { ...workout, steps } },
+  ]);
+  await rejectProposal({ id });
+  expect((await proposalDetails({ id })).status).toBe('rejected');
+});
+
 it('uses owner arithmetic on three granted efforts, redacts tracks and notes and saves nothing', async () => {
   const { token } = await connect();
   const q = await selection(token);
@@ -124,6 +221,15 @@ it('restricts discovery, denies explicit outsiders and never compares sensors op
   const pair = { ...q, sources: q.sources.slice(0, 2) };
   const view = await activityComparisonForToken(token, pair);
   expect(view.evidence.query.sensors).toEqual(['cadence']);
+  const contextual = await activityComparisonForToken(token, {
+    ...pair,
+    metric: 'cadence',
+    direction: 'context',
+  });
+  expect(contextual.matches[0]).toMatchObject({ status: 'exact', improved: null });
+  expect(contextual.result.pairs[0].rows.find((r) => r.metric === 'cadence')).toMatchObject({
+    delta: 0,
+  });
   expect(JSON.stringify(view)).not.toMatch(/heartRate|power|watts/i);
   await expect(
     activityComparisonForToken(token, { ...pair, metric: 'power', direction: 'higher' }),
@@ -301,7 +407,7 @@ it('cannot propose from an equal-time distance conflict, while measured watts re
     { ...pair, metric: 'stops', direction: 'lower' },
   ]) {
     const result = await activityComparisonForToken(token, query);
-    expect(result.matches[0].status).toBe('insufficient coverage');
+    expect(result.matches[0]).toMatchObject({ status: 'insufficient coverage', improved: null });
     expect(result.evidence.observations.find((r) => r.id === ids[1])).toMatchObject({
       value: null,
       exclusion: expect.stringMatching(/conflicts with the summary/),

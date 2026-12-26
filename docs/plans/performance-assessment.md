@@ -15,14 +15,19 @@ Use only the synthetic facts and grants in each case. With the [installed CLI](.
 | “Did the surface affect me?” [Two reports and one unanswered](../features/reported-feedback.md#contracts-and-constraints) | Count the linked report once. Preserve disagreement and missing coverage. Loose gravel is reported, causation unknown. No private explanation without permission. |
 | “What did we agree to reassess?” [One shared decision](../../tests/integration/coaching.test.ts) | Check the cue against actuals. Drop a newly hidden decision on re-read. Stop on expiry or revocation. |
 
+## Recorded efforts
+
+Use the [activity commands](../development.md#activity-comparison-upgrade) under activities, recording and sensor grants. Reject a withheld side or primary metric. Never change the baseline after denial.
+
+- **Where did I gain time?** Discover the [two runs](../../tests/integration/activity-comparison.test.ts) on 20 and 21 March with `activity-comparison-options`. Pass ordered revisions and the confirmed 2 km section to `activity-comparison`. Cite the owner link and both bounds. Elapsed time falls from 600 to 570 seconds (−5%), including 10 seconds less movement and 20 seconds less stopped. No power claim after an opt-out. Exclude ambiguous loops. Cadence alone leaves improvement unknown.
+- **Did the test improve?** Use `benchmarks` for definitions and results, then `activity-comparison` with eligible recorded references, baseline first. Check the [protocol and clocks](../../tests/integration/benchmarks.test.ts). A 600-second timer with 660 seconds elapsed is 30 seconds slower than a 630-second climb. A verified result alone supplies neither movement nor stops. Keep arbitrary sections outside the protocol.
+- **Conflicting measurements.** Reject a missing clock or incompatible distance as evidence for that metric. A timed power change can remain measurable. Require the returned row, exclusions and `matches[].improved`. A null flag stays unknown. Recheck recording revisions even when the benchmark digest is unchanged.
+
 ## Separately requested changes
 
 Refresh both ends, show the exact diff, check and submit the same file for owner review. Test these independently.
 
 - Corrected 9/9 reps invalidate the old review. Change one future exercise from 3 × 10 to 2 × 9 per side at unchanged load. Rejection leaves the original intact.
 - For a [pacing lesson](../../tests/integration/race-matching.test.ts) bind the full comparison and fresh result digest. No result edit.
-- For a [scheduled retest](../../tests/e2e/benchmarks.spec.ts) require schedule and planning access. Use one approved date and current protocol. A changed source invalidates the draft.
-
-## Optional integrations
-
-[Activity intervals, #535](https://github.com/bidulelabs/athlete-panel/issues/535) still require a published operation with ordered recording IDs, revisions, baseline, bounds, coverage, exclusions and a versioned [comparison](../../packages/contracts/src/performance-comparison.ts). Until then keep suggestions in chat. Check equal 2 km sections at 600 and 570 seconds (−30 seconds, −5%). Exclude an ambiguous loop and withheld sensors. The requested Pine Loop retest requires an immutable workout citation. Keep 80 minutes and 12 km, adding a lap at km 8–9 with moving time, effort and footing. A replaced recording must block review and apply. A race citation cannot target a workout.
+- For [Pine Loop](../../tests/integration/activity-comparison.test.ts), use fresh planning and step notes permission. Preserve 80 minutes, 12 km and the controlled start. Add a lap at km 8–9 with moving time, effort and footing. Cite the complete activity evidence. Replacing a recording blocks review and apply.
+- For a [recorded retest](../../tests/e2e/activity-comparisons.spec.ts), use schedule and planning access, one approved date, the current benchmark digest and complete `activityEvidence` including `protocol`. Check the owner confirmation and undo.

@@ -2,9 +2,15 @@ import { activitySchema } from '@athlete-panel/contracts';
 import { climb } from '../fixtures/activity-comparisons';
 import { saveActivityRoute, savePowerStream } from '../../plugins/activity-records/public/server';
 import type { Transaction } from '../../packages/host/src/db';
-export async function insertClimb(tx: Transaction, i: number, date: string, id: string) {
+export async function insertClimb(
+  tx: Transaction,
+  i: number,
+  date: string,
+  id: string,
+  sport = 'cycling',
+) {
   const { option, grid, fixes } = climb(i, date, id);
-  const { durationSeconds, distanceMeters, provider, sport } = option;
+  const { durationSeconds, distanceMeters, provider } = option;
   const activity = activitySchema.parse({
     id,
     title: ['Saturday hills', 'North ridge ride', 'Mill Road climb'][i],

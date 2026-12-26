@@ -34,7 +34,7 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 
 Use the [assessment guide](../../.agents/skills/athlete-panel-training-coaching/references/performance-assessment.md). Compare like periods and eligible protocols. Keep partial weeks, missing coverage, exclusions and duplicates visible. Separate observations, reports and possible explanations. For each of up to three priorities give dated evidence with links where supported, any conflicting evidence, uncertainty and one measurable next step. Ask only for a material gap.
 
-Reuse [authorized history](agent-training.md#historical-read-protocol), [reported limitations](reported-feedback.md), [performed sets](strength-history.md), [benchmarks](workout-benchmarks.md#agent-workspace) and [race comparisons](race-comparisons.md) independently. Check the installed operations before relying on any optional source. Refresh changed evidence before answering. No permission is added. Only a separate request can start a supported, scoped proposal. Show exactly what would change and how to reassess. The owner reviews the evidence and applies or rejects the proposal under the [existing safeguards](agent-training.md#proposal-review-presentation).
+Reuse [authorized history](agent-training.md#historical-read-protocol), [reported limitations](reported-feedback.md), [performed sets](strength-history.md), [benchmarks](workout-benchmarks.md#agent-workspace), [activity intervals](activity-comparisons.md) and [race comparisons](race-comparisons.md) independently. Check the installed operations before relying on any optional source. Refresh changed evidence before answering. No permission is added. Only a separate request can start a supported, scoped proposal. Show exactly what would change and how to reassess. The owner reviews the evidence and applies or rejects the proposal under the [existing safeguards](agent-training.md#proposal-review-presentation).
 
 ### Reported limitations
 
@@ -76,6 +76,7 @@ Eligible new private Full coaching approvals include [benchmark definitions, res
 | --- | --- | --- |
 | Faster second half and slower matched climb | Cite both efforts, extra descent and timing basis. Leave the cause open | [Runner](../../tests/e2e/race-comparisons.spec.ts) and [conversation scenarios](../plans/performance-assessment.md) |
 | Strength only, partial week, then a requested edit | Cite performed sets. No write on assessment. Recheck a correction and show one changed session | [Strength](../../tests/integration/strength-history.test.ts) |
+| Faster 2 km with fewer stops | Distinguish moving and stopped time. Keep unavailable or contextual improvement unknown. Recheck a requested step change | [Intervals](../../tests/integration/activity-comparison.test.ts) and [recorded attempts](../../tests/e2e/activity-comparisons.spec.ts) |
 | Repeated power test | Compare eligible attempts on one protocol. Recheck source revisions and exclude missing clocks or power | [Benchmark assessment](../../tests/integration/benchmarks.test.ts) |
 | Mixed sports, no race or sensors | Keep a linked effort distinct from its plan, flag possible duplicates and limit advice to measured work | [History](../../tests/integration/agent-history.test.ts) |
 | Prior decisions unshared, hidden or revoked | Withhold them. A permitted read creates no planning baseline | [Memory](../../tests/integration/coaching.test.ts) |
@@ -95,7 +96,7 @@ Eligible new private Full coaching approvals include [benchmark definitions, res
 
 ## Observed implementation
 
-The [canonical entry point](../../.agents/skills/athlete-panel-training-coaching/SKILL.md) routes progress questions to the same reference in the checkout, generated adapters and [standalone setup](../../scripts/build-agent.ts). The [decision read](agent-training.md#read-only-coaching-history) uses the planning projection without starting a proposal. See the [scenarios, verification and optional integration boundaries](../plans/performance-assessment.md) and [upgrade steps](../development.md#performance-assessment-upgrade).
+The [canonical entry point](../../.agents/skills/athlete-panel-training-coaching/SKILL.md) routes progress questions to the same reference in the checkout, generated adapters and [standalone setup](../../scripts/build-agent.ts). The [decision read](agent-training.md#read-only-coaching-history) uses the planning projection without starting a proposal. See the [repeatable assessment scenarios](../plans/performance-assessment.md) and [upgrade steps](../development.md#performance-assessment-upgrade).
 
 The [approval form](../../plugins/agent-bridge/connection-access.tsx) expands the [profile](../../packages/contracts/src/coaching-access.ts) to explicit version 2 fields. Earlier Full coaching grants missing the new defaults can appear as **Customized**. [Verification record](../plans/full-coaching-defaults.md). Missing fields are disabled. The receipt and connected list derive labels from those fields. The bridge checks permissions on submission and replay. Existing audit and optimistic concurrency apply to all mutations.
 

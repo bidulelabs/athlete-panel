@@ -12,6 +12,7 @@ import type { Transaction } from '../../packages/host/src/db';
 import { canonical } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import {
+  assertConditionAccess,
   activityComparisonOptions,
   compareActivityAttempts,
   activityComparisonRevision,
@@ -44,7 +45,11 @@ export function activityComparisonForToken(token: string, body: unknown) {
   return scopedGrantRead(
     token,
     (tx, access, grantId) => compare(tx, access, grantId, body),
-    body && typeof body === 'object' && 'attempts' in body ? assertBenchmarkAccess : undefined,
+    body && typeof body === 'object' && 'attempts' in body
+      ? assertBenchmarkAccess
+      : body && typeof body === 'object' && 'conditions' in body
+        ? assertConditionAccess
+        : undefined,
   );
 }
 export async function checkActivitySource(
@@ -95,6 +100,7 @@ export async function checkActivityEvidence(
   const fresh = await compare(tx, access, grantId, activityEvidenceRequest(evidence));
   assert(
     canonical(fresh.evidence) === canonical(evidence) &&
+      (!fresh.evidence.conditions || fresh.evidence.conditions.groups.every((g) => g.count > 0)) &&
       // Another valid pair cannot rehabilitate a conflicting cited source.
       !fresh.intervals.some(
         (interval, i) =>

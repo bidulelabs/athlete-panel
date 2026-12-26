@@ -2,10 +2,10 @@
   "id": "activity-records",
   "name": "Activity history",
   "description": "Normalized activities and health history",
-  "version": "2.23.0",
+  "version": "2.24.0",
   "hostApi": "^1.5.0",
   "dependencies": {
-    "training": "^2.56.0"
+    "training": "^2.59.0"
   },
   "required": true,
   "routes": [
@@ -40,6 +40,11 @@
     "server": "public/server.ts"
   },
   "slots": [
+    {
+      "id": "effort-conditions",
+      "kind": "inspector",
+      "title": "Effort conditions"
+    },
     {
       "id": "trainer-sync",
       "kind": "workspace",

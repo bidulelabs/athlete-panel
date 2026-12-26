@@ -1,0 +1,29 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/calendar?date=2025-06-21&workout=00000000-0537-4000-8000-000000000003",
+    "ready": ".inspector:has-text(\"Road race rehearsal\")"
+  },
+  "after": {
+    "path": "/calendar?date=2025-06-21&workout=00000000-0537-4000-8000-000000000003",
+    "ready": ".effort-conditions:has-text(\"Limited by heat\")"
+  },
+  "interaction": {
+    "path": "/calendar?date=2025-06-21&workout=00000000-0537-4000-8000-000000000003",
+    "click": [
+      ".ec-head > button",
+      ".ec-title button:has-text(\"Add report\")"
+    ],
+    "ready": ".ec-editor"
+  },
+  "empty": {
+    "path": "/calendar?date=2025-06-21&workout=00000000-0537-4000-8000-000000000003",
+    "click": [
+      ".ec-head > button"
+    ],
+    "ready": ".effort-conditions:has-text(\"No device temperature\")"
+  }
+}

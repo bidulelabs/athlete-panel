@@ -34,6 +34,8 @@ export function recommendedPermissions(
   const full = profile === 'Full coaching';
   const shareRaces = full && !publicDemo && raceAnalysis;
   return {
+    conditions: full && !publicDemo,
+    proposeConditions: full && !publicDemo,
     activityComparisons: full && !publicDemo,
     comparePower: full && !publicDemo,
     compareHeartRate: full && !publicDemo,
@@ -240,6 +242,12 @@ export function assistantAccess({
       ? {
           ...history,
           ...(raceHistory ? { raceHistory } : {}),
+          ...(r.conditions &&
+            (categories.includes('activities') ||
+              categories.includes('training') ||
+              raceHistory?.read) && {
+              conditions: { read: true as const, propose: r.proposeConditions },
+            }),
           ...(activityComparisons ? { activityComparisons } : {}),
           ...(raceMatching ? { raceMatching } : {}),
           weekStartsOn,
@@ -325,7 +333,8 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   if (p?.logOnly) return 'Workout logging';
   if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
   if (!p)
-    return h.benchmarks ||
+    return h.conditions ||
+      h.benchmarks ||
       h.activityComparisons ||
       h.raceHistory ||
       h.raceMatching ||
@@ -336,6 +345,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
   if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
     return 'Customized';
   if (
+    !h.conditions &&
     !h.activityComparisons &&
     !h.benchmarks &&
     !h.raceHistory &&
@@ -384,9 +394,11 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.raceAnalysis.splits &&
         raceHistory.raceSensors.splits;
   const b = h.benchmarks;
-  return (publicDemo
-    ? !h.activityComparisons
-    : h.activityComparisons?.recordings === 'all' && h.activityComparisons.sensors.length === 3) &&
+  return (publicDemo ? !h.conditions : h.conditions?.propose) &&
+    (publicDemo
+      ? !h.activityComparisons
+      : h.activityComparisons?.recordings === 'all' &&
+        h.activityComparisons.sensors.length === 3) &&
     (publicDemo
       ? !b
       : b?.define && b.link && b.schedule && b.results && !b.activityIds && !b.sports) &&

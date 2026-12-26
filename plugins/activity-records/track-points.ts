@@ -27,7 +27,11 @@ const asObject = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-export type TimedFix = TrackPoint & { time: number | null; newSegment: boolean };
+export type TimedFix = TrackPoint & {
+  temperatureC?: number;
+  time: number | null;
+  newSegment: boolean;
+};
 export function readTrackPoints(gpx: string): TrackPoint[] {
   return parseTrack(gpx, false);
 }
@@ -62,7 +66,13 @@ function parseTrack(gpx: string, includeTime: boolean): TrackPoint[] {
           continue;
         }
         const time = includeTime && typeof point.time === 'string' ? Date.parse(point.time) : NaN;
+        const ext = asObject(asObject(point.extensions).TrackPointExtension);
+        const temperature =
+          includeTime && typeof ext.atemp === 'string' && ext.atemp.trim()
+            ? coordinate(ext.atemp, 100)
+            : null;
         points.push({
+          ...(temperature !== null && { temperatureC: temperature }),
           latitude,
           longitude,
           elevationMeters: coordinate(point.ele, 10_000),

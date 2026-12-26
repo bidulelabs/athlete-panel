@@ -10,7 +10,7 @@ import {
   type WeeklyReview,
   type WeeklyReviewQuery,
 } from '@athlete-panel/contracts';
-import { historicalRecords, historyVersions } from '../../instance/history-services';
+import { historicalRecords } from '../../instance/history-services';
 import { loadProfile } from '../../instance/services';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
@@ -19,6 +19,7 @@ import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { resolveWeekStartsOn, startOfWeek } from '../../packages/ui/src/calendar-dates';
 import { addDays, todayInTimeZone } from '../training/public/shared';
 import {
+  prescribedRest,
   readTrainingHistory,
   reviewTrainingWeek,
   reviewWindow,
@@ -86,16 +87,17 @@ async function upcoming(tx: Transaction, range: NonNullable<ReturnType<typeof re
   const events = await readTrainingHistory(tx, selection('events', range), scope);
   checkSize(workouts);
   checkSize(events);
+  const scheduled = workouts.filter((r) => r.category === 'workouts');
   return {
+    rest: prescribedRest(scheduled, range),
     ...range,
     phases: await weeklyPhases(tx, range),
-    sessions: weeklyPrescriptions(
-      workouts.filter((r) => r.category === 'workouts'),
-      range,
-    ).map(({ performedDate: _performedDate, status, ...w }) => ({
-      ...w,
-      status: status === 'pending' ? 'pending' : 'locked',
-    })),
+    sessions: weeklyPrescriptions(scheduled, range).map(
+      ({ performedDate: _performedDate, status, ...w }) => ({
+        ...w,
+        status: status === 'pending' ? 'pending' : 'locked',
+      }),
+    ),
     events: events.flatMap((r) =>
       r.category === 'events'
         ? [
@@ -198,8 +200,10 @@ export async function readWeeklyReview(
     facts.basis.chartsPath = '/charts';
   const review: WeeklyReview = { weekStartsOn, ...facts };
   if (plan && query.planningWeek) {
-    review.planning = { ...plan, overlaps: [] };
-    // Bind both windows and the same collection revisions as history discovery.
+    const { rest: _rest, ...shared } = plan;
+    review.planning = { ...shared, overlaps: [] };
+    // Bind only dated inputs with their revisions. Collection counters also change
+    // for private conditions and uncited objectives outside this review.
     // Pending proposals are checked separately so submitting cannot invalidate itself.
     review.weeklyEvidence = {
       query: { ...query, planningWeek: query.planningWeek },
@@ -213,7 +217,6 @@ export async function readWeeklyReview(
           timezone: profile?.timezone,
           range,
           decisions: planning?.includeCoachingHistory ? await sharedDecisionDigest(tx) : undefined,
-          versions: await historyVersions(tx, history),
           workouts,
           activities,
           plan,

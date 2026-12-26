@@ -1,3 +1,4 @@
+import { checkConditions } from './effort-conditions';
 import { prepareWeeklyEdits, weeklyPreview } from './weekly-proposal';
 import { checkObjectiveProposal } from './objectives';
 import { checkActivitySource } from './activity-comparison';
@@ -432,6 +433,7 @@ async function simulateProposal(
   uploads: UploadInspection['inspected'],
 ) {
   const {
+    conditions,
     objectives,
     benchmarks,
     trainingCommands,
@@ -440,6 +442,33 @@ async function simulateProposal(
     results,
     pastRaces,
   } = splitRaceEffortCommands(input.commands);
+  if (conditions.length) {
+    assert(
+      input.commands.length === 1 &&
+        !input.strengthEvidence &&
+        !input.athleteReported &&
+        !input.comparisonEvidence &&
+        !input.splitEvidence &&
+        !input.requirements &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds &&
+        !input.coachingDecision &&
+        !input.activityEvidence &&
+        !input.weeklyEvidence,
+      'mixed_conditions',
+      'Propose one athlete report separately.',
+      400,
+    );
+    const result = await checkConditions(tx, access, grantId, conditions[0]!, input.contextDigest);
+    return {
+      result,
+      commands: conditions,
+      raceContext: { kind: 'conditions' as const, digest: input.contextDigest },
+      raceScenarioOutcomes: [],
+      raceEffortOutcomes: [],
+    };
+  }
   assert(
     !objectives.length || !input.weeklyEvidence,
     'mixed_objective',
@@ -868,7 +897,7 @@ async function withProposal<T>(
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
-  const { objectives, benchmarks, links, results, pastRaces, trainingCommands } =
+  const { conditions, objectives, benchmarks, links, results, pastRaces, trainingCommands } =
     splitRaceEffortCommands(input.commands);
   if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
@@ -879,6 +908,7 @@ async function withProposal<T>(
       scope = planningScope(access);
     assert(
       scope ||
+        (conditions.length && historicalScope(access)?.conditions?.propose) ||
         (benchmarks.length && historicalScope(access)?.benchmarks) ||
         (pastRaces.length && historicalScope(access)?.raceHistory?.managePastRaces) ||
         (links.length && historicalScope(access)?.raceMatching?.propose) ||
@@ -910,6 +940,7 @@ async function withProposal<T>(
       input.comparisonEvidence ||
       input.splitEvidence;
     if (
+      conditions.length ||
       !!input.weeklyEvidence ||
       !!input.activityEvidence ||
       objectives.length ||
@@ -951,6 +982,10 @@ export async function preflightProposal(
     const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...('conditionPreview' in result && {
+        conditions: result.conditionPreview,
+        changes: result.previewChanges,
+      }),
       ...('weekly' in simulation && simulation.weekly && { weekly: simulation.weekly }),
       ...('objectivePreview' in result && { objective: result.objectivePreview }),
       ...('benchmarkPreview' in result && { benchmark: result.benchmarkPreview }),
@@ -1023,6 +1058,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           digest: proposalDigest,
           status: 'pending',
           ...((input.weeklyEvidence ||
+            commands[0]?.action === 'conditions.report' ||
             commands[0]?.action.startsWith('objective.') ||
             commands[0]?.action.startsWith('benchmark.') ||
             commands[0]?.action === 'raceFeedback.patch' ||
@@ -1081,6 +1117,13 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       );
       assert(result, 'proposal_unavailable', 'This proposal cannot be applied.', 409);
       assertCurrentReview(review, input.reviewedContextDigest);
+      if (review.conditions)
+        assert(
+          input.confirmedConditions && input.reviewedContextDigest === review.currentContextDigest,
+          'confirmation_required',
+          'Review and confirm this athlete report first.',
+          409,
+        );
       if (review.weeklyBasis)
         assert(
           input.reviewedContextDigest &&
@@ -1195,6 +1238,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         tx,
         output,
         !!review.weeklyBasis ||
+          !!review.conditions ||
           requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
           result.changes.some((c) => c.entity === 'objective' || c.entity === 'benchmark') ||
           !!comparison ||

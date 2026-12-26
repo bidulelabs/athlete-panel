@@ -224,6 +224,12 @@ Use `pnpm agent race-recording <race-id>` with an ID from shared history to chec
 
 Read the revision, units, timing and gap counts. If `sensorsShared` is false, sensor availability is unknown. A gap cannot confirm a stop. The read gives no raw samples, route coordinates or interval statistics and triggers no download. For a missing recording use the [separate matching workflow](#match-past-races). The owner can enrich a saved Garmin recording or supply a FIT or GPX.
 
+## Compare efforts by conditions
+
+For a shared activity, workout or race event, use the [conditions read](development.md#effort-conditions-upgrade) with `{"kind":"activity","id":"<shared UUID>"}`. Check `history.conditions.read` first. For warm and mild climbs, require comparison access too. Add `"conditions":{"source":"ambient","coverage":"start","threshold":{"unit":"C","value":20}}` to the ordinary recorded comparison below if the athlete chose that boundary. Cite the dates, coverage, group sizes, exclusions and evidence links. Explain other differences such as wind and pacing. Keep device values, reports and historical estimates distinct.
+
+Only on request and with `history.conditions.propose`, draft a single `conditions.report` using the target and complete reported values. Use the returned `contextDigest` on the envelope. [Review the evidence](features/effort-conditions.md#contracts-and-constraints) and refresh it on conflict. No weather lookup or location disclosure is available.
+
 ## Compare recorded activities
 
 For “Compare my last three hill repeats at similar effort”, check shared activities, comparison selection, dates and sensor scope. Follow the [comparison commands](development.md#activity-comparison-upgrade) with `{"sport":"cycling"}` in options.json. Page through available choices as needed. Resolve exact recording IDs and revisions. Use the athlete’s offsets for the climb and a named baseline. This example shows two rides starting on the climb. Replace the placeholders with returned values.

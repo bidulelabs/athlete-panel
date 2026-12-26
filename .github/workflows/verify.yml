@@ -124,6 +124,7 @@ jobs:
         if: github.run_attempt == '1' && (steps.rules.outputs.metadata == 'true' || steps.legacy.outputs.metadata == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
+          CONTAINERS: ${{ steps.containers.outputs.applies }}
         run: |
           # Isolated Python and read-only API calls. Never import or execute PR files.
           python3 -I - <<'PY'
@@ -144,8 +145,12 @@ jobs:
           base = pull['base']['sha']
           target = f'Full verification for PR {number} on {branch} at {base}'
           gates = {'verify', 'publication-security', 'container-installation'}
-          work = {'check', 'container-build', 'publication-scan'}
-          required = gates | work | {'route'}
+          work = {'check', 'publication-scan'}
+          # An ordinary pull request defers the container tier, so its runs carry
+          # no container-build evidence. Demand that evidence only when this event
+          # verifies the tier, and never accept a deferred run in its place.
+          containers = os.environ['CONTAINERS'] == 'true'
+          required = gates | work | {'route'} | ({'container-build'} if containers else set())
 
           def matches(pr):
               return (pr['number'], pr['head']['sha'], pr['base']['ref'], pr['base']['sha']) == (
@@ -195,6 +200,8 @@ jobs:
                       raise SystemExit(f'Run {rid} did not verify this revision.')
                   for name in required:
                       job = jobs.get(name, {})
+                      if name == 'container-build' and job.get('conclusion') == 'skipped':
+                          return None  # That run deferred the tier this event must verify.
                       if job.get('status') != 'completed' or job.get('conclusion') != 'success':
                           raise SystemExit(f'Run {rid} lacks a successful {name} job. Rerun full verification.')
                   latest = api(f'actions/runs/{rid}')
@@ -663,7 +670,7 @@ jobs:
             echo 'Add the `verify-containers` label and push again to run them on this pull request.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Report container critical path and runner time
-        if: always()
+        if: always() && needs.route.outputs.containers == 'true' && needs.route.outputs.metadata != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

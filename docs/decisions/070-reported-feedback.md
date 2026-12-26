@@ -1,4 +1,4 @@
-# ADR 069 — Keep reported limitations with the original session
+# ADR 070 — Keep reported limitations with the original session
 
 ## Record
 

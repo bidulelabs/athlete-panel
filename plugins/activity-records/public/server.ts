@@ -49,6 +49,7 @@ export {
   cachedGarminRecording,
   uncachedGarminTrackDigests,
   recordingMetadata,
+  recordingMetadataById,
   recordedMeasurements,
   garminRecordingKey,
 } from '../race-recordings';

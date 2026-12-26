@@ -11,6 +11,7 @@ import {
   type WorkoutStep,
   type Period,
   type RacePlan,
+  type HistoryScope,
   type PlanningScope,
   type RaceLesson,
   type Profile,
@@ -98,7 +99,7 @@ function sharedProfile(profile: Profile, scope: Scope): Profile {
       : {}),
   };
 }
-export function boundedContext(state: WorkspaceState, scope: Scope) {
+export function boundedContext(state: WorkspaceState, scope: Scope, history?: HistoryScope | null) {
   const within = (date: string | null) => includesAgentDate(scope, date);
   const workouts = state.workouts.filter(
     (w) =>
@@ -134,11 +135,16 @@ export function boundedContext(state: WorkspaceState, scope: Scope) {
         const { feedback: _original, ...visible } = completion;
         completion = Object.keys(feedback).length ? { ...visible, feedback } : visible;
       }
-      if (completion?.strengthLoads && !canLog) {
+      const shareStrength =
+        !!history?.includePerformedExercises &&
+        history.categories.includes('training') &&
+        !!completion &&
+        includesAgentDate(history, completion.performedDate);
+      if (completion?.strengthLoads && !(canLog && shareStrength)) {
         const { strengthLoads: _loads, ...visible } = completion;
         completion = visible;
       }
-      if (completion?.strengthSets && !(scope.allowWorkoutLogs && canLog)) {
+      if (completion?.strengthSets && !(scope.allowWorkoutLogs && canLog && shareStrength)) {
         const { strengthSets: _sets, ...visible } = completion;
         completion = visible;
       }
@@ -327,7 +333,20 @@ export function assertReadableSources(
   commands: readonly (Command | AgentCommand)[],
   state: WorkspaceState,
   scope: Scope,
+  athleteReported?: boolean,
 ) {
+  const corrections = commands.filter(
+    (c) =>
+      c.action === 'workout.logStrengthLoads' ||
+      (c.action === 'workout.complete' && (c.exerciseSets || c.values.status === 'skipped')),
+  );
+  if (athleteReported)
+    assert(
+      corrections.length === commands.length,
+      'invalid_strength_target',
+      'Submit reported sets and weights separately from programming.',
+      400,
+    );
   const context = boundedContext(state, scope);
   assertRaceScenarioDrafts(commands, state, scope);
   const created = new Set<string>();
@@ -476,6 +495,39 @@ export function assertReadableSources(
         'The workout must have been performed within the proposal dates.',
         403,
       );
+      const saved = state.workouts.find((w) => w.id === command.id)?.completion;
+      const correcting = weightsOnly
+        ? command.loads.some(
+            (l) =>
+              saved?.strengthLoads?.[l.exerciseId] || saved?.strengthSets?.[l.exerciseId]?.details,
+          )
+        : (command.values.status === 'skipped' && (saved?.strengthSets || saved?.strengthLoads)) ||
+          command.exerciseSets?.some(
+            (s) =>
+              saved?.strengthSets?.[s.exerciseId] ||
+              (s.sets?.details && saved?.strengthLoads?.[s.exerciseId]),
+          );
+      if (workout)
+        assert(
+          workout.revision === command.expectedRevision,
+          'STALE_REVISION',
+          'The workout changed. Read the log again.',
+          409,
+        );
+      if (correcting) {
+        assert(
+          scope.allowStrengthLogs,
+          'forbidden',
+          'Enable strength logging to correct recorded sets or weights.',
+          403,
+        );
+        assert(
+          athleteReported,
+          'report_required',
+          'Confirm the corrected facts with the athlete and set athleteReported.',
+          400,
+        );
+      }
       if (command.action === 'workout.complete') {
         const feedback = command.values.feedback;
         const savedFeedback = state.workouts.find((w) => w.id === command.id)?.completion?.feedback;

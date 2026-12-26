@@ -11,4 +11,10 @@ On 2026-12-26 the production builds used disposable synthetic storage on loopbac
 
 The [PR review](https://github.com/bidulelabs/athlete-panel/pull/544#pullrequestreview-6513958465) prompted three synthetic regressions. On `25381be8` a stored manual link surfaced a race report even after the browser received Race analysis as disabled. A reduced history query offered a digest for incomplete evidence and a reordered factor list passed preflight as a change. The new browser test uses the same saved workout, link and race on both sides of the activation check. Integration tests exercise reduced reads, preservation of a digest when the grant already excludes linked reports, stale references and reordered answers.
 
-The pull request records checks on the final revision, including live authorization rechecks, and the reviewed gallery.
+## Integration with race comparisons and performed sets
+
+After integrating main at `d33ceb2b`, `pnpm check` passed 2,917 unit tests. The 100 focused database cases included a shared workout and strength correction with separate permissions, a private explanation, Race analysis disabled and owner undo. Both split and comparison evidence were checked again at the final write. An initial test fixture tried to grant feedback changes without workout logging. The grant validator refused it, so the test uses a valid weights-only grant to exercise the log denial.
+
+Across 54 desktop and phone cases, 52 passed on the first run. A Node warning mixed with CLI output in the two new blank-weight checks. Both passed on rerun using the CLI’s JSON output file. The owner and CLI read the same two sets after a reps correction. The recorded total remained 15 kg, the blank weight remained unknown and the shared feedback included Legs and Heat without its private note. The other cases included independent race clocks and recovering a saved proposal decision after a lost response.
+
+The pull request records checks on the final revision and the reviewed gallery.

@@ -1,3 +1,4 @@
+import { checkStrengthSource, requiresLiveStrengthGrant } from './strength-history';
 import { grantForToken, scopedRaceRead, markApplied, activeRouteApproval } from './race-access';
 export { grantForToken } from './race-access';
 import { importCapabilities } from './import-instructions';
@@ -8,7 +9,8 @@ import {
   sharesRaceStatus,
 } from './race-proposals';
 import { checkRaceDuplicates } from './race-duplicates';
-import { checkPacingSource } from './split-evidence';
+import { checkComparison } from './comparison-evidence';
+import { checkPacingSource, checkPacingTarget } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { checkDemoAgentStorage, requireDemoOwnership, sampleFlag, visibleGrant } from './demo';
 import {
@@ -100,6 +102,8 @@ import {
   queryRaceRecording,
   queryRaceIntervals,
   queryRaceSplits,
+  queryRaceComparison,
+  queryComparisonOptions,
   writeRecordedRoutes,
   applyRaceEffortsOrRefuse,
   readRaceEffortOutcomesOrRefuse,
@@ -215,6 +219,16 @@ export function raceProposalsForToken(token: string, body: unknown) {
   return scopedRaceRead(token, (tx, access, id) => raceProposalPage(tx, access, id, body));
 }
 
+export function raceComparisonForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access, grantId) =>
+    queryRaceComparison(tx, body, { access, grantId }),
+  );
+}
+export function comparisonOptionsForToken(token: string, body: unknown) {
+  return scopedRaceRead(token, (tx, access, grantId) =>
+    queryComparisonOptions(tx, body, { access, grantId }),
+  );
+}
 export function raceSplitsForToken(token: string, body: unknown) {
   return scopedRaceRead(token, (tx, access) => queryRaceSplits(tx, body, access));
 }
@@ -309,7 +323,7 @@ export async function contextForToken(token: string) {
       401,
     );
     const state = await loadWorkspace(tx, planningSelection(scope));
-    const base = boundedContext(state, scope);
+    const base = boundedContext(state, scope, historicalScope(access));
     const { context, shared } = await withMemory(tx, scope, base);
     const raceCourses = scope.raceIds
       ? await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx)
@@ -411,6 +425,37 @@ async function simulateProposal(
 ) {
   const { trainingCommands, raceEffortCommands, links, results, pastRaces } =
     splitRaceEffortCommands(input.commands);
+  if (input.strengthEvidence || input.athleteReported)
+    assert(
+      'version' in access &&
+        !input.comparisonEvidence &&
+        !input.splitEvidence &&
+        !input.requirements &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds &&
+        input.commands.length === trainingCommands.length &&
+        !(input.strengthEvidence && input.athleteReported),
+      'invalid_strength_target',
+      'Submit strength evidence, log corrections and race evidence in separate proposals.',
+      400,
+    );
+  if (input.comparisonEvidence)
+    assert(
+      input.commands.length === 1 &&
+        !input.splitEvidence &&
+        !input.requirements &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds &&
+        !input.coachingDecision &&
+        (results[0]?.action === 'raceResult.patch' ||
+          trainingCommands[0]?.action === 'racePlan.create' ||
+          trainingCommands[0]?.action === 'racePlan.update'),
+      'invalid_comparison_target',
+      'Cite a comparison for one lesson proposal or one pacing change.',
+      400,
+    );
   if (input.splitEvidence)
     assert(
       input.commands.length === 1 &&
@@ -465,7 +510,10 @@ async function simulateProposal(
       400,
     );
     const result = await checkRaceResult(tx, grantId, access, results[0]!, input.contextDigest);
+    if (input.comparisonEvidence)
+      await checkComparison(tx, grantId, access, input.comparisonEvidence, results[0]!);
     const raceContext = raceResultContextSchema.parse({
+      ...(input.comparisonEvidence && { comparisonEvidence: input.comparisonEvidence }),
       kind: 'raceResult',
       scope: historicalScope(access)?.raceHistory,
       digest: input.contextDigest,
@@ -508,7 +556,11 @@ async function simulateProposal(
   }
   assert(scope, 'forbidden', 'This connection has no training proposal permission.', 403);
   const before = await loadWorkspace(tx, planningSelection(scope)),
-    { context } = await withMemory(tx, scope, boundedContext(before, scope));
+    { context } = await withMemory(
+      tx,
+      scope,
+      boundedContext(before, scope, historicalScope(access)),
+    );
   assert(
     raceEffortCommands.length === 0 ||
       (trainingCommands.length === 0 && !input.deleteUnusedFileIds),
@@ -545,10 +597,23 @@ async function simulateProposal(
       : context,
   );
   const submittedCommands = assignIds(trainingCommands);
-  assertReadableSources(submittedCommands, before, scope);
+  assertReadableSources(submittedCommands, before, scope, input.athleteReported);
+  if (input.strengthEvidence)
+    await checkStrengthSource(
+      tx,
+      access,
+      grantId,
+      input.strengthEvidence,
+      before,
+      submittedCommands,
+    );
   const commands = await withStoredRaceScenarios(submittedCommands, before, tx);
   if (input.splitEvidence)
     await checkPacingSource(tx, access, input.splitEvidence, before, commands);
+  if (input.comparisonEvidence) {
+    checkPacingTarget(access, input.comparisonEvidence, before, commands);
+    await checkComparison(tx, grantId, access, input.comparisonEvidence);
+  }
   assertKnownProducts(commands, before);
   const racePlanCommands = commands.filter(
     (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
@@ -717,15 +782,22 @@ async function withProposal<T>(
       fingerprints,
     );
     // A grant can expire while simulating a review or preparing the proposal.
-    const raceFeedback = results[0]?.action === 'raceFeedback.patch';
-    if (raceFeedback || editsWorkoutFeedback(trainingCommands)) {
+    const needsRaceAnalysis =
+      results[0]?.action === 'raceFeedback.patch' ||
+      input.comparisonEvidence ||
+      input.splitEvidence;
+    if (
+      needsRaceAnalysis ||
+      editsWorkoutFeedback(trainingCommands) ||
+      requiresLiveStrengthGrant(input, trainingCommands)
+    ) {
       const current = await grantForToken(token, tx);
       assert(
         current.id === grant.id &&
           canonical(current.scope) === canonical(grant.scope) &&
-          (!raceFeedback || isRaceAnalysisEnabled()),
+          (!needsRaceAnalysis || isRaceAnalysisEnabled()),
         'invalid_grant',
-        'This feedback grant changed. Refresh the authorized context.',
+        'This grant changed. Refresh the authorized context.',
         401,
       );
     }
@@ -785,6 +857,9 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           result.changes,
         );
         const requirements = {
+          ...(input.strengthEvidence ? { strengthEvidence: input.strengthEvidence } : {}),
+          ...(input.athleteReported ? { athleteReported: true } : {}),
+          ...(input.comparisonEvidence && { comparisonEvidence: input.comparisonEvidence }),
           ...(input.splitEvidence ? { splitEvidence: input.splitEvidence } : {}),
           ...(prepared ? { workoutFiles: prepared.files } : {}),
           ...(input.requirements ? { requirements: input.requirements } : {}),
@@ -866,7 +941,16 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       );
       assert(result, 'proposal_unavailable', 'This proposal cannot be applied.', 409);
       assertCurrentReview(review, input.reviewedContextDigest);
-      if ((proposal.context as { splitEvidence?: unknown }).splitEvidence)
+      const comparison = (proposal.context as { comparisonEvidence?: unknown }).comparisonEvidence;
+      if (comparison)
+        assert(
+          input.confirmedComparison && input.reviewedContextDigest === review.currentContextDigest,
+          'confirmation_required',
+          'Review and confirm the comparison and its destination.',
+          400,
+        );
+      const splitEvidence = (proposal.context as { splitEvidence?: unknown }).splitEvidence;
+      if (splitEvidence)
         assert(
           input.confirmedSplitEvidence &&
             input.reviewedContextDigest === review.currentContextDigest,
@@ -960,7 +1044,10 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        pastRaces.length > 0 ||
+        requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
+          !!comparison ||
+          !!splitEvidence ||
+          pastRaces.length > 0 ||
           results.length > 0 ||
           editsWorkoutFeedback(trainingCommands) ||
           links.some((c) => isRouteImport(c.route)) ||
@@ -1012,7 +1099,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const sql = connection();
   const rows =
-    await sql`select p.id,case when p.context->>'kind'='raceImport' then coalesce(p.result->'receipt',p.context->'projection') end as "raceImport",${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+    await sql`select p.id,case when p.context->>'kind'='raceImport' then coalesce(p.result->'receipt',p.context->'projection') end as "raceImport",${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'strengthEvidence' as "strengthEvidence",p.context->'athleteReported' as "athleteReported",p.context->'comparisonEvidence' as "comparisonEvidence",p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
       p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}
       ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}`;
@@ -1026,6 +1113,9 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
       409,
     );
   const details = proposalDetailsSchema.parse({
+    ...(row.strengthEvidence ? { strengthEvidence: row.strengthEvidence } : {}),
+    ...(row.athleteReported ? { athleteReported: true } : {}),
+    ...(row.comparisonEvidence ? { comparisonEvidence: row.comparisonEvidence } : {}),
     ...(row.splitEvidence ? { splitEvidence: row.splitEvidence } : {}),
     ...(row.decision ? { coachingDecision: row.decision } : {}),
     id: row.id,

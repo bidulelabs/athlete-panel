@@ -30,6 +30,7 @@
 | [Workspace navigation](features/sidebar-facts.md) | Destinations, phone bar, plugin facts, shortcuts and the account menu |
 | [Running application version](features/application-version.md) | Where to find the running web version and how to identify a release or custom build |
 | [Garmin sport planning](features/garmin-sport-planning.md) | Sport hierarchy, rest, elevation, strength, notes and recorded metrics |
+| [Comparable strength history](features/strength-history.md) | Review recorded sets, enter per-item loads and check a proposed dose against its evidence |
 | [Training workspace](features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
 | [Workout files](features/workout-files.md) | Private library, exercise attachments, workout logs and offline PDF and image review |
 | [Offline calendar](features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
@@ -37,6 +38,7 @@
 | [Race overview](features/race-overview.md) | Check preparation, race-day actions, saved outcomes and proposals for one race |
 | [Race results](features/race-results.md) | Record official times, DNF distance, placings and lessons, and approve scoped result drafts |
 | [Race history](features/race-history.md) | Search results, confirm comparable editions and share a scoped read with an assistant |
+| [Race comparisons](features/race-comparisons.md) | Compare official finishes, watch times and matched sections across editions |
 | [Recorded race splits](features/race-splits.md) | Compare measured kilometres, halves, terrain and linked coaching evidence |
 | [Recorded race measurements](features/race-recording-data.md) | Explore a recorded race, compare sections and review an assistant’s interval evidence |
 | [Race recordings](features/race-matching.md) | Match past races to recordings, compare suggestions and keep the recorded GPX separate from the course |

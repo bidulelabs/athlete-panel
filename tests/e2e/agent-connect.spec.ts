@@ -545,6 +545,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(expiry).toHaveValue('168');
     await expect(summary).toContainText('1 week after approval');
     await expect(summary).toContainText('Full coaching · 1 week');
+    await expect(summary).toContainText('Compares performed sets and holds');
+    await expect(summary).toContainText('Can propose corrections to reported weights and sets');
     await expect(summary).toContainText('Past race matching for all past races in shared history');
     await expect(summary).toContainText('Provider route imports only when you apply a proposal');
     await expect(summary).toContainText('Private notes included in history and planning.');
@@ -749,6 +751,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.getByLabel('Manage through')).toHaveValue(today);
     await separatePeriod.uncheck();
     await page.getByText('Training and workout permissions', { exact: true }).click();
+    const corrections = page.getByRole('checkbox', { name: 'Correct reported weights and sets' });
+    await expect(corrections).toBeChecked();
+    await corrections.uncheck();
+    await expect(summary).not.toContainText('Can propose corrections to reported weights and sets');
     const uploads = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
     await uploads.uncheck();
     await expect(summary).toContainText('Customized');
@@ -767,6 +773,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('training locations');
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
     await expect(updateEquipment).toBeChecked();
+    await expect(corrections).toBeChecked();
     await expect(separatePeriod).toBeChecked();
     await expect(uploads).toBeChecked();
     await expect(summary).toContainText('Full coaching · 1 week');
@@ -800,6 +807,12 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     );
     await expect(page.locator('.permission-receipt')).toContainText(
       'Race feedback proposals allowed.',
+    );
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'Recorded strength sets, equipment, loads and holds shared',
+    );
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'Corrections to reported weights and sets allowed',
     );
     await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
     await expect(page.locator('.permission-receipt')).toContainText(statusText);
@@ -842,6 +855,31 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       read: true,
       propose: true,
       importRoutes: true,
+    });
+    const strengthFile = join(directory, 'sets.json');
+    await writeFile(
+      strengthFile,
+      JSON.stringify({
+        target: {
+          name: 'Split squat',
+          equipment: [],
+          measure: 'reps',
+          perSide: true,
+          loadKind: 'unknown',
+        },
+      }),
+    );
+    const strength = await cli(baseURL!, config, [
+      'strength-history',
+      '--file',
+      strengthFile,
+      '--out',
+      join(directory, 'result.json'),
+    ]);
+    expect(await strength.done).toBe(0);
+    expect(JSON.parse(await readFile(join(directory, 'result.json'), 'utf8'))).toMatchObject({
+      sessions: [],
+      next: null,
     });
     const batch = await cli(baseURL!, config, [
       'race-matches',
@@ -914,6 +952,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(row).toContainText(`All history through ${today}`);
     await expect(row).toContainText(`From ${today} onward`);
     await row.getByRole('button', { name: 'Access details' }).click();
+    await expect(row).toContainText('Compare recorded sets, equipment and holds');
+    await expect(row).toContainText('Propose corrections to reported weights and sets');
     await expect(row).toContainText(
       'Create and change races and goals: permitted within the proposal dates',
     );

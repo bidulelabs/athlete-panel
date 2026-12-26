@@ -255,7 +255,6 @@ export function ConnectionAccess({
               ...rights,
               [key]: v === true,
               ...(key === 'equipment' && !v ? { editEquipment: false } : {}),
-              ...(key === 'logs' && v ? { loads: true } : {}),
             })
           }
         />
@@ -921,7 +920,12 @@ export function ConnectionAccess({
               {option('editProfile', 'Allow proposals to change goals and heart rate settings')}
               {option('phases', 'Allow proposals to change plan phases')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
-              {!rights.logs && option('loads', 'Log weights on recorded workouts')}
+              {option(
+                'loads',
+                rights.logs
+                  ? 'Correct reported weights and sets'
+                  : 'Log weights on recorded workouts',
+              )}
               {fileAccess}
             </details>
           )}
@@ -1012,7 +1016,8 @@ export function ConnectionAccess({
               Shares training, recorded loads and reps, health, injuries, progress, feedback,
               preferences and your last 10 visible coaching decisions. Includes training locations,
               equipment and proposed updates. Can propose changes to your goals and heart rate
-              settings.
+              settings. Compares performed sets and holds. Can propose corrections to reported
+              weights and sets.
             </p>
             <p>
               You approve all changes, including saved decisions and injury changes for the past
@@ -1052,7 +1057,15 @@ export function ConnectionAccess({
             ) : (
               <p>Read only. No proposals.</p>
             )}
-            {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
+            {h?.includePerformedExercises && (
+              <p>
+                Shares recorded strength loads and repetitions. Includes comparable sets, equipment
+                and holds.
+              </p>
+            )}
+            {p?.allowStrengthLogs && p.allowWorkoutLogs && (
+              <p>Can propose corrections to reported weights and sets.</p>
+            )}
             {p?.includeCoachingHistory && (
               <p>Shares your last 10 visible coaching decisions across programs.</p>
             )}

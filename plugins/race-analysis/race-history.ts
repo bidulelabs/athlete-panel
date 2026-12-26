@@ -46,11 +46,23 @@ export function projectRaces(
   access: Access,
   feedbackAccess?: { notes: boolean; workout: boolean },
 ): RaceHistoryRow[] {
+  return projectRaceClocks(facts, activities, access, feedbackAccess).rows;
+}
+
+// History displays the preferred clock. Keep each independently entered elapsed
+// time available to comparison without extending the serialized history rows.
+export function projectRaceClocks(
+  facts: Facts,
+  activities: Activity[],
+  access: Access,
+  feedbackAccess?: { notes: boolean; workout: boolean },
+) {
+  const ownerSeconds = new Map<string, number>();
   const links = new Map(facts.links.map((l) => [l.eventId, l]));
   const reviews = new Map(facts.reviews.map((r) => [r.eventId, r]));
   const recordings = new Map(activities.map((a) => [a.id, a]));
   const workouts = new Map(facts.workouts.map((w) => [w.id, w]));
-  return facts.events.map((event) => {
+  const rows = facts.events.map((event): RaceHistoryRow => {
     const { id, title, date } = event;
     const candidate = reviews.get(id);
     const review = candidate?.raceDate === date ? candidate : undefined;
@@ -90,6 +102,7 @@ export function projectRaces(
           : measured.elevationGainMeters) ?? null)
       : null;
     const elapsed = access.raceResults ? reviewedRaceSeconds(review) : null;
+    if (elapsed !== null) ownerSeconds.set(id, elapsed);
     const timeSeconds = result?.officialSeconds ?? elapsed ?? measured?.durationSeconds ?? null;
     const timeSource =
       timeSeconds === null
@@ -194,6 +207,7 @@ export function projectRaces(
       suggestions: [],
     };
   });
+  return { rows, ownerSeconds };
 }
 
 function compareEditions(rows: RaceHistoryRow[], access: Access) {
@@ -463,65 +477,20 @@ export async function readRaceHistory(
   grantId?: string,
 ) {
   const q = raceHistoryQuerySchema.parse(body);
-  const grant = history?.raceHistory;
-  assert(!history || grant?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
-  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
-  const from =
-    [history?.from, grant?.from, q.scopeFrom]
-      .filter((v): v is string => !!v)
-      .sort()
-      .at(-1) ?? null;
-  const to = [today, history?.to ?? today, grant?.to ?? today, q.scopeTo ?? today].sort()[0]!;
-  const allowed = grant?.raceIds;
-  const ids =
-    allowed && allowed !== 'all'
-      ? allowed.filter((id) => !q.raceIds || q.raceIds.includes(id))
-      : q.raceIds;
-  const activities = !q.hideActivities && (!history || history.categories.includes('activities'));
-  const access: Access = {
-    raceHistory: true,
-    ...(grant?.raceFeedback?.read && { feedback: true as const }),
-    ...(!q.hideResults &&
-      !q.hideStructured &&
-      (!history || grant?.raceResults?.structured) && { structured: true }),
-    ...(!q.hideResults &&
-      !q.hideStructured &&
-      !q.hidePublished &&
-      (!history || grant?.raceResults?.published) && { published: true }),
-    raceResults: !q.hideResults && (!history || !!grant?.raceResults),
-    activities,
-    manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
-  };
-  const linkedReportsGranted = !!(
-    access.feedback &&
-    history?.includeFollowUp &&
-    history.categories.includes('training') &&
-    history.categories.includes('activities')
-  );
-  const workout = linkedReportsGranted && access.manual;
-  // Simulation reads the full grant. A reduced query must not issue a digest for
-  // a different baseline, or reveal whether an omitted recording has a report.
-  const feedbackProposals = grant?.raceFeedback?.propose && (!linkedReportsGranted || workout);
-  const facts = await raceHistoryFacts(
-    tx,
+  const {
+    grant,
+    today,
     from,
     to,
     ids,
-    access.manual,
-    !!(grant?.raceResults?.propose || feedbackProposals),
+    activities,
+    access,
+    facts,
+    linked,
+    recorded,
     workout,
-  );
-  const linked = new Map(facts.links.map((l) => [l.eventId, l]));
-  const recorded = activities
-    ? await visibleRaceActivities(tx, [
-        ...facts.links.flatMap((l) =>
-          l.activityId && l.provider !== 'manual' ? [l.activityId] : [],
-        ),
-        ...facts.reviews.flatMap((r) =>
-          !linked.has(r.eventId) && r.activity ? [r.activity.id] : [],
-        ),
-      ])
-    : [];
+    feedbackProposals,
+  } = await historyProjection(tx, q, history, 'history');
   const year = q.year ?? (q.from || q.to || grant ? 'all' : Number(today.slice(0, 4)));
   const visible = new Set(facts.events.map((e) => e.id));
   const query = {
@@ -605,4 +574,88 @@ export async function readRaceHistory(
     }
   }
   return result;
+}
+
+export async function historyProjection(
+  tx: Transaction,
+  q: RaceHistoryQuery,
+  history?: HistoryScope,
+  surface: 'history' | 'comparison' = 'comparison',
+) {
+  const grant = history?.raceHistory;
+  assert(!history || grant?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
+  const zone = (await loadProfile(tx))?.timezone ?? 'UTC';
+  const today = todayInTimeZone(zone);
+  const from =
+    [history?.from, grant?.from, q.scopeFrom]
+      .filter((v): v is string => !!v)
+      .sort()
+      .at(-1) ?? null;
+  const to = [today, history?.to ?? today, grant?.to ?? today, q.scopeTo ?? today].sort()[0]!;
+  const allowed = grant?.raceIds;
+  const ids =
+    allowed && allowed !== 'all'
+      ? allowed.filter((id) => !q.raceIds || q.raceIds.includes(id))
+      : q.raceIds;
+  const activities = !q.hideActivities && (!history || history.categories.includes('activities'));
+  const access: Access = {
+    raceHistory: true,
+    ...(surface === 'history' && grant?.raceFeedback?.read && { feedback: true as const }),
+    ...(!q.hideResults &&
+      !q.hideStructured &&
+      (!history || grant?.raceResults?.structured) && { structured: true }),
+    ...(!q.hideResults &&
+      !q.hideStructured &&
+      !q.hidePublished &&
+      (!history || grant?.raceResults?.published) && { published: true }),
+    raceResults: !q.hideResults && (!history || !!grant?.raceResults),
+    activities,
+    manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
+  };
+  const linkedReportsGranted = !!(
+    access.feedback &&
+    history?.includeFollowUp &&
+    history.categories.includes('training') &&
+    history.categories.includes('activities')
+  );
+  const workout = linkedReportsGranted && access.manual;
+  // Simulation reads the full grant. A reduced query must not issue a digest for
+  // a different baseline, or reveal whether an omitted recording has a report.
+  const feedbackProposals =
+    access.feedback && grant?.raceFeedback?.propose && (!linkedReportsGranted || workout);
+  const facts = await raceHistoryFacts(
+    tx,
+    from,
+    to,
+    ids,
+    access.manual,
+    !!(grant?.raceResults?.propose || feedbackProposals),
+    workout,
+  );
+  const linked = new Map(facts.links.map((l) => [l.eventId, l]));
+  const recorded = activities
+    ? await visibleRaceActivities(tx, [
+        ...facts.links.flatMap((l) =>
+          l.activityId && l.provider !== 'manual' ? [l.activityId] : [],
+        ),
+        ...facts.reviews.flatMap((r) =>
+          !linked.has(r.eventId) && r.activity ? [r.activity.id] : [],
+        ),
+      ])
+    : [];
+  return {
+    grant,
+    today,
+    zone,
+    from,
+    to,
+    ids,
+    activities,
+    access,
+    facts,
+    linked,
+    recorded,
+    workout,
+    feedbackProposals,
+  };
 }

@@ -317,6 +317,8 @@ The workout inspector names the plan of a plan session ("Part of <plan title>"),
 
 ## Equipment prescriptions
 
+[Comparable strength history](strength-history.md) adds previous performed sets and a per-set editor in workout details and completion. The existing shared load and rep fields remain available for ordinary rep logs.
+
 New strength and fitness equipment workouts and workouts with structured exercises initially select the active default from [training equipment](adaptive-coaching.md#training-equipment). Store the selection on the workout. Unspecified and bodyweight only remain distinct. Changing the default leaves existing sessions alone. Archiving preserves names and references. Duplicating copies the prescription and location without a completion. Converting to rest clears the inherited location even when it is hidden from the assistant. An explicit location on a rest day remains invalid.
 
 Each exercise accepts up to twelve distinct equipment types, including combinations such as a bench and two dumbbells. Enter the weight of **one** item. An omitted prescription quantity counts as one. The calculated external total in kilograms requires weights for all loaded items. Unweighted catalogue entries such as a bench contribute no load. A missing weight on a weighted or unidentified custom item leaves the total editable. An explicit total must agree with a calculable total. Older free text and total loads remain valid and are never parsed into equipment.

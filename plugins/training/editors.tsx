@@ -12,6 +12,8 @@ import {
   type Schedule,
   type Workout,
   type WorkoutFeedback,
+  type ExerciseSetsEdit,
+  type RecordedSets,
   type WorkoutStep,
   type WorkoutIssue,
   type ImportProvider,
@@ -75,6 +77,8 @@ import {
   WorkoutActivityDialogContext,
 } from './linked-activity';
 import { TrainingLocationField } from './equipment-fields';
+import { SetEditor, type SetDraft } from './set-editor';
+import { draftSet } from './set-drafts';
 import { ExerciseEditor, ExerciseLoadFields } from './exercises';
 import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText } from './unit-field';
@@ -686,12 +690,14 @@ export function WorkoutEditor({
 }
 
 export function CompletionEditor({
+  initialSet,
   workout: initialWorkout,
   onClose,
   onSaved,
 }: {
   workout: Workout;
   onClose: () => void;
+  initialSet?: string;
   onSaved?: (saved: Workout, auditId: string | null) => void;
 }) {
   const { data, envelope, disconnected } = useWorkspace();
@@ -699,6 +705,22 @@ export function CompletionEditor({
   const [imperial] = useState(data.profile?.units === 'imperial');
   const today = localDate(new Date(), data.profile?.timezone);
   const plannedDate = effectiveDate(workout, data.plans);
+  const [setEdits, editSets] = useState<ExerciseSetsEdit[]>([]);
+  const [setDraft, openSet] = useState<SetDraft | null>(() =>
+    initialSet ? draftSet(workout, initialSet, [], imperial) : null,
+  );
+  const [direct, setDirect] = useState(!!initialSet);
+  function stage(id: string, name: string, sets: RecordedSets | null) {
+    editSets((previous) => [
+      ...previous.filter((e) => e.exerciseId !== id),
+      { exerciseId: id, exerciseName: name, sets },
+    ]);
+    setDirect(false);
+    openSet(null);
+    requestAnimationFrame(() =>
+      form.current?.querySelector<HTMLButtonElement>('[data-add-set="' + id + '"]')?.focus(),
+    );
+  }
   const [status, setStatus] = useState<'completed' | 'partial' | 'skipped'>(
     workout.completion?.status ?? 'completed',
   );
@@ -743,7 +765,7 @@ export function CompletionEditor({
   // the submission here would lose incomplete numbers or reject unfinished reps.
   function hasUnsavedChanges() {
     if (!form.current) return false;
-    if (feedbackChanged || files.dirty) return true;
+    if (setEdits.length || feedbackChanged || files.dirty) return true;
     if (status !== (workout.completion?.status ?? 'completed')) return true;
     const fields = form.current.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
       'input, textarea',
@@ -757,7 +779,8 @@ export function CompletionEditor({
   function readCommands(element: HTMLFormElement): CommandInput[] {
     const fields = new FormData(element);
     const loads = status === 'skipped' ? [] : strengthLoadEdits(fields, workout, imperial);
-    const exerciseSets = status === 'skipped' ? [] : strengthSetEdits(fields, workout);
+    const exerciseSets =
+      status === 'skipped' ? [] : [...setEdits, ...strengthSetEdits(fields, workout)];
     const notes = String(fields.get('completionNotes') ?? '');
     return [
       {
@@ -879,9 +902,9 @@ export function CompletionEditor({
       )}
     </>
   );
-  return (
+  const completionDialog = (
     <Modal
-      open
+      open={!direct}
       onClose={close}
       className="feedback-dialog"
       title="Log completion"
@@ -956,7 +979,10 @@ export function CompletionEditor({
                   key={value}
                   aria-pressed={feedback[key] === value}
                   onClick={() =>
-                    setFeedback({ ...feedback, [key]: feedback[key] === value ? undefined : value })
+                    setFeedback({
+                      ...feedback,
+                      [key]: feedback[key] === value ? undefined : value,
+                    })
                   }
                 >
                   {value.charAt(0).toUpperCase() + value.slice(1)}
@@ -1033,6 +1059,17 @@ export function CompletionEditor({
             onChange={(patch) => setFeedback({ ...feedback, ...patch })}
           />
           <ExerciseLoadFields
+            date={workout.completion?.performedDate ?? plannedDate}
+            edits={setEdits}
+            stage={stage}
+            openSet={(id, index) => {
+              try {
+                openSet(draftSet(workout, id, setEdits, imperial, form.current, index));
+                action.setError(null);
+              } catch (e) {
+                action.setError(e instanceof Error ? e.message : 'Check the entered sets.');
+              }
+            }}
             fileField={(id, i) => (
               <FileField draft={files} exerciseId={id} title={`Exercise ${i + 1} log files`} />
             )}
@@ -1092,6 +1129,22 @@ export function CompletionEditor({
       </WorkspaceDraftForm>
     </Modal>
   );
+  return (
+    <>
+      {completionDialog}
+      {setDraft && (
+        <SetEditor
+          draft={setDraft}
+          workoutId={workout.id}
+          title={workout.title}
+          date={workout.completion?.performedDate ?? plannedDate}
+          imperial={imperial}
+          save={(sets) => stage(setDraft.id, setDraft.exercise.name, sets)}
+          close={() => (direct ? close() : openSet(null))}
+        />
+      )}
+    </>
+  );
 }
 
 // Inspectors can survive an out-of-scope refresh while their editor is open.
@@ -1133,10 +1186,12 @@ export function WorkoutInspector({
   const action = useAction();
   const logging = useInspectorCompletion(workout, action.busy);
   const [editor, setEditor] = useState<'workout' | 'completion' | null>(null);
+  const [initialSet, selectSet] = useState<string>();
   function showEditor(next: typeof editor) {
     // A refresh may move the selected workout out of its parent list while
     // this editor is open. Release the selection only when the editor closes.
     onDraftChange?.(next ? workout : null);
+    selectSet(undefined);
     setEditor(next);
   }
   const [linking, setLinking] = useState(false);
@@ -1191,6 +1246,15 @@ export function WorkoutInspector({
   return (
     <>
       <WorkoutReviewPanel
+        historyEnabled
+        logSet={
+          date && !draftLocked && completion?.status !== 'skipped'
+            ? (id) => {
+                showEditor('completion');
+                selectSet(id);
+              }
+            : undefined
+        }
         attachments={attached.links}
         workout={reviewWorkout(workout, data.profile?.equipmentPreferences)}
         date={date}
@@ -1458,6 +1522,7 @@ export function WorkoutInspector({
       {editor === 'workout' && <WorkoutEditor workout={workout} onClose={() => showEditor(null)} />}
       {editor === 'completion' && (
         <CompletionEditor
+          initialSet={initialSet}
           workout={workout}
           onClose={() => showEditor(null)}
           onSaved={logging.onSaved}

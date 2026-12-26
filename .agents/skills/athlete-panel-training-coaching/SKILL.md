@@ -36,6 +36,16 @@ Reconcile current statements with dated restrictions and what was actually perfo
 
 Use the planning guide's [reported limitations](../athlete-panel-training-planning/SKILL.md#reported-limitations) when an athlete describes a difficult session. Cite the dated sources and revisions, count repeated reports with missing responses, and ask about conflicting reports before changing the next workout. Keep the athlete's explanation distinct from measurements. A missing answer leaves the cause open.
 
+## Before progressing a strength set
+
+For “what did I lift the last three times?” follow the [performed-set lookup](../athlete-panel-training-planning/SKILL.md#comparable-strength-history). Compare matching movement, variant, implements, sides and measure. Cite dates and actual sets. Two 6 kg dumbbells mean 12 kg external total. A partial 9 and 8 does not establish three sets of 10. Explain missing or incompatible sessions. Treat a hold as seconds and assistance as assistance. Never infer a personal record.
+
+When asked whether to add a repetition, weigh comparable results, technique, effort and available weight steps. Use feedback and equipment preferences only with their respective grants. Explain uncertainty and ask only if the answer changes the choice. Offer a reason to repeat or change the dose. Never progress automatically. A request for advice alone does not authorize a proposal.
+
+## Comparing performances on request
+
+Use the planning skill’s race comparison read for selected editions. Start with official time for the finish, measured elapsed and stops for shared ground, and moving pace for comparable slopes. Use a chronological trend only when returned. A quicker downhill second half and a slower late climb can both be true. Cite the section links, actual lengths, grade and timing coverage. Leave fatigue, technical difficulty and conditions open unless independent evidence supports them. Missing feedback establishes nothing about the day. Offer a specific training focus only if requested. Do not score the athlete or save anything from a read. Use the separate evidence-bound proposal workflow for requested lessons or pacing.
+
 ## Clarify only material gaps
 
 A question is useful when different plausible answers would change the goal, training dose, schedule, feasibility or relevant constraints. Ask only for information that is missing, ambiguous or materially conflicting. Do not repeat information already supplied or require a standard questionnaire for every request.

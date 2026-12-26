@@ -37,3 +37,4 @@ export {
   raceHistoryFacts,
   raceImportIdentities,
 } from '../race-events';
+export { readStrengthHistory } from '../strength-history';

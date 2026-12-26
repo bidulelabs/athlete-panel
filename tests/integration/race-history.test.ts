@@ -1645,6 +1645,22 @@ it('reviews only reported fields on a no-watch race, keeps omitted answers and w
   const raceId = ids[4]!;
   const { token } = await feedbackGrant(raceId);
   const first = await feedbackDraft(token, raceId, { limiters: ['legs', 'heat'], satisfaction: 0 });
+  for (const send of [preflightProposal, submitProposal]) {
+    await expect(
+      send(token, {
+        ...first,
+        comparisonEvidence: {
+          version: 1,
+          query: { raceIds: [raceId, ids[1]], baselineId: raceId, metric: 'official' },
+          targetRaceId: raceId,
+          digest: '0'.repeat(64),
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_comparison_target' });
+    await expect(send(token, { ...first, athleteReported: true })).rejects.toMatchObject({
+      code: 'invalid_strength_target',
+    });
+  }
   expect(await preflightProposal(token, first)).toMatchObject({
     raceFeedback: {
       raceId,

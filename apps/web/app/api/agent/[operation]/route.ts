@@ -3,6 +3,7 @@ import {
   submitImport,
   importStatusForToken,
 } from '../../../../../../plugins/agent-bridge/race-import';
+import { strengthHistoryForToken } from '../../../../../../plugins/agent-bridge/public/server';
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
 import {
   libraryForToken,
@@ -15,6 +16,8 @@ import {
   raceRecordingForToken,
   raceIntervalsForToken,
   raceSplitsForToken,
+  raceComparisonForToken,
+  comparisonOptionsForToken,
   contextForToken,
   grantForToken,
   preflightProposal,
@@ -93,10 +96,13 @@ async function dispatch(request: Request, operation: string) {
           'race-recording',
           'race-intervals',
           'race-splits',
+          'race-comparison',
+          'race-comparison-options',
           'race-proposals',
           'race-import-check',
           'race-import',
           'race-import-status',
+          'strength-history',
           'race-history',
           'past-races',
           'race-matches',
@@ -121,6 +127,10 @@ async function dispatch(request: Request, operation: string) {
         },
       });
     }
+    if (operation === 'race-comparison' && request.method === 'POST')
+      return json(await raceComparisonForToken(token, await readJson(request)));
+    if (operation === 'race-comparison-options' && request.method === 'POST')
+      return json(await comparisonOptionsForToken(token, await readJson(request)));
     if (operation === 'race-splits' && request.method === 'POST')
       return json(await raceSplitsForToken(token, await readJson(request)));
     if (operation === 'race-intervals' && request.method === 'POST')
@@ -139,6 +149,8 @@ async function dispatch(request: Request, operation: string) {
       return json(await importStatusForToken(token, await readJson(request)));
     if (operation === 'race-proposals' && request.method === 'POST')
       return json(await raceProposalsForToken(token, await readJson(request)));
+    if (operation === 'strength-history' && request.method === 'POST')
+      return json(await strengthHistoryForToken(token, await readJson(request)));
     if (operation === 'race-history' && request.method === 'POST')
       return json(await raceHistoryForToken(token, await readJson(request)));
     if (history)

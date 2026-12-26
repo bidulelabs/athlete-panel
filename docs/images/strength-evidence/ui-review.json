@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Split squat progression') button[aria-label^='Review']"
+    ],
+    "ready": ".proposal-expiration"
+  },
+  "after": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Split squat progression') button[aria-label^='Review']"
+    ],
+    "ready": ".proposal-expiration"
+  }
+}

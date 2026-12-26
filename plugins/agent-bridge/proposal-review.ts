@@ -1,4 +1,5 @@
-import { checkPacingSource } from './split-evidence';
+import { checkComparison } from './comparison-evidence';
+import { checkPacingSource, checkPacingTarget } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { visibleGrant } from './demo';
 import { markFileChanges } from '../training/public/server';
@@ -55,6 +56,7 @@ import {
   type BoundedContext,
 } from './proposal-validation';
 
+import { checkStrengthSource, requiresLiveStrengthGrant } from './strength-history';
 import { verifyContent, unexpired, type RevisionColumns } from './revisions';
 type ProposalRow = RevisionColumns & {
   grant_id: string;
@@ -295,6 +297,14 @@ export async function evaluateProposal(
         'The race review or plan changed. Request a new proposal.',
         409,
       );
+      if (context.comparisonEvidence)
+        await checkComparison(
+          tx,
+          proposal.grant_id,
+          access,
+          context.comparisonEvidence,
+          results[0]!,
+        );
       review.resultWatchSeconds = checked.watchSeconds;
       review.currentContextDigest = digest(
         canonical({ proposal: proposal.digest, changes, watch: checked.watchSeconds }),
@@ -369,6 +379,13 @@ export async function evaluateProposal(
     403,
   );
   verifyContent({ ...proposal, context });
+  if (proposal.grantExpired && requiresLiveStrengthGrant(context, commands))
+    return blocked(
+      'expired',
+      'invalid_grant',
+      'Strength access expired. Request a new proposal.',
+      403,
+    );
   const workoutFiles = 'workoutFiles' in context ? context.workoutFiles : undefined;
   if (workoutFiles?.libraryRevisions && proposal.grantExpired)
     return blocked(
@@ -381,7 +398,7 @@ export async function evaluateProposal(
   const { context: current } = await withMemory(
     tx,
     context.scope,
-    boundedContext(before, context.scope),
+    boundedContext(before, context.scope, historicalScope(grantScopeSchema.parse(proposal.scope))),
   );
   review.currentContextDigest = digest(canonical(current));
   let changed = review.currentContextDigest !== context.digest;
@@ -419,6 +436,17 @@ export async function evaluateProposal(
       changedLessonRaces.length > 0;
   }
   try {
+    if ('comparisonEvidence' in context && context.comparisonEvidence) {
+      assert(
+        !proposal.grantExpired,
+        'invalid_grant',
+        'Comparison access expired. Request a new review.',
+        403,
+      );
+      const access = grantScopeSchema.parse(proposal.scope);
+      checkPacingTarget(access, context.comparisonEvidence, before, commands);
+      await checkComparison(tx, proposal.grant_id, access, context.comparisonEvidence);
+    }
     if ('splitEvidence' in context && context.splitEvidence) {
       assert(
         !proposal.grantExpired,
@@ -434,7 +462,21 @@ export async function evaluateProposal(
         commands,
       );
     }
-    assertReadableSources(commands, before, context.scope);
+    if ('strengthEvidence' in context && context.strengthEvidence)
+      await checkStrengthSource(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        context.strengthEvidence,
+        before,
+        commands,
+      );
+    assertReadableSources(
+      commands,
+      before,
+      context.scope,
+      'athleteReported' in context && context.athleteReported,
+    );
     result = commands.length
       ? applyCommands(before, commands, {
           workoutCopies,

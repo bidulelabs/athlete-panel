@@ -35,6 +35,8 @@ node athlete-panel.mjs --url ORIGIN propose --check --file proposal.json
 node athlete-panel.mjs --url ORIGIN propose --file proposal.json
 ```
 
+To compare race editions, run `node athlete-panel.mjs --url ORIGIN race-comparison-options --file options.json` with an approved `raceId`. Then use `race-comparison --file comparison.json` with two to six distinct `raceIds`, one selected `baselineId` and a `metric` such as `official`. Use shared fields only. Cite version, revisions, coverage, section links and exclusions. For a requested lesson or pacing proposal, copy `evidence` to top-level `comparisonEvidence`, add `targetRaceId` there and read the authorized destination context separately. See the planning guide for proposal requirements.
+
 For measured race splits, use `node athlete-panel.mjs --url ORIGIN race-splits --file splits.json` with `raceId`, the current `splitAccess.stamp` as `stamp` and `preset` set to `km`, `5km`, `mile`, `halves` or `terrain`. Split averages have a separate sensor permission. Follow the [planning guide](planning.md#race-overview) to cite complete rows in an owner-reviewed lesson or pacing proposal.
 
 For [recorded race analysis](planning.md#race-overview), start with `node athlete-panel.mjs --url ORIGIN race-recording <race-id>`. If allowed, use `node athlete-panel.mjs --url ORIGIN race-intervals --file intervals.json` with that recording's stamp and up to four time or distance ranges. Sensor averages require separate access. Give the athlete the returned links. Saving a lesson requires a separate proposal and owner approval.

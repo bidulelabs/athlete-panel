@@ -94,3 +94,49 @@ it('never calculates across a distance reset, pause or gap even with a device co
   expect(points[2]).toMatchObject({ meters: 20, breakBefore: 'reset', pace: null });
   expect(points[3]).toMatchObject({ meters: 119, breakBefore: 'gap', pace: null, vertical: null });
 });
+
+it('leaves a pace gap at a near-stop without losing movement, timing or other series', () => {
+  const samples: RecordingSample[] = [0, 100, 180, 180.12, 180.12, 280.12, 360.12].map(
+    (meters, i) => [i * 30000, null, null, 100 + i, meters, 140, 80, null],
+  );
+  const original = structuredClone(samples);
+  const { points, partialDistance } = trace(...samples);
+  expect(samples).toEqual(original);
+  expect(partialDistance).toBe(false);
+  expect(points[3]).toMatchObject({
+    seconds: 90,
+    meters: 180.12,
+    distanceKnown: true,
+    breakBefore: null,
+    vertical: 120,
+    pace: null,
+  });
+  expect(points.map((p) => p.pace)).toEqual([null, 300, 375, null, null, 300, 375]);
+  for (const axis of ['meters', 'seconds'] as const) {
+    const plot = seriesPlot(points, axis, 'pace');
+    expect(plot.line.match(/M/g)).toHaveLength(2);
+    expect(plot.area.match(/Z/g)).toHaveLength(2);
+    expect(plot.high).toBe(300);
+    expect(plot.low).toBe(375);
+    expect(plot.y(375) - plot.y(300)).toBeCloseTo(82);
+    expect(seriesPlot(points, axis, 'heartRate').line.match(/M/g)).toHaveLength(1);
+  }
+});
+
+it('keeps very slow climbs and short windows, with visible running variation on a mixed trail', () => {
+  const { points } = trace(
+    [0, null, null, null, 0, null, null, null],
+    [1000, null, null, null, 0.25, null, null, null],
+    [31000, null, null, null, 100.25, null, null, null],
+    [61000, null, null, null, 175.25, null, null, null],
+    [91000, null, null, null, 180.25, null, null, null],
+    [92000, null, null, null, 180.26, null, null, null],
+  );
+  expect(points.map((p) => p.pace)).toEqual([null, 4000, 300, 400, 6000, null]);
+  const plot = seriesPlot(points, 'seconds', 'pace');
+  expect(plot.high).toBe(300);
+  expect(plot.low).toBe(6000);
+  expect(plot.y(400) - plot.y(300)).toBeGreaterThan(7);
+  expect(plot.y(6000)).toBeCloseTo(91);
+  expect(plot.y(4000)).toBeLessThan(plot.y(6000));
+});

@@ -23,3 +23,5 @@ export {
 export * from '../power-zones';
 
 export * from '../result-evidence';
+export { strengthTarget, matchesStrengthTarget, performedSets } from '../strength-comparison';
+export { sessionLabel } from '../strength-display';

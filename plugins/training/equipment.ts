@@ -6,8 +6,7 @@ import {
   type EquipmentPreferences,
   type EquipmentInventoryItem,
 } from '@athlete-panel/contracts';
-import { kilogramsPerPound } from './strength-loads';
-import { unitFieldText } from './unit-field';
+import { kilogramsPerPound, unitFieldText } from './unit-field';
 
 export const weightText = (kg: number, imperial: boolean) =>
   unitFieldText(kg, imperial ? kilogramsPerPound : 1) + (imperial ? ' lb' : ' kg');

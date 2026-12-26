@@ -1,5 +1,7 @@
 'use client';
 
+import { useBenchmarkDraft } from './benchmark-editor';
+import { WorkoutBenchmarks } from './benchmark-history';
 import { LimitationFields } from './limitation-fields';
 import { linkedRaceReport } from './reported-feedback';
 import {
@@ -435,6 +437,14 @@ export function WorkoutEditor({
   const [imperial] = useState(data.profile?.units === 'imperial');
   const [showStructure, setShowStructure] = useState(Boolean(workout?.steps.length));
   const [createId] = useState(requestId);
+  const benchmark = useBenchmarkDraft(
+    sport,
+    workout?.id ?? createId,
+    exercises,
+    undefined,
+    undefined,
+    !!workout?.completion,
+  );
   const action = useAction();
   const files = useFileDraft(workout?.id ?? createId, workout?.revision, 'preparation');
   const { submit, review, close } = useEditReview(
@@ -479,7 +489,7 @@ export function WorkoutEditor({
     };
   }
   function hasUnsavedChanges() {
-    if (files.dirty) return true;
+    if (files.dirty || benchmark.dirty) return true;
     const element = form.current;
     if (!element) return false;
     return (
@@ -507,6 +517,7 @@ export function WorkoutEditor({
             values: withoutDefaultsStoredAsAbsent(payload, workout) as typeof payload,
           }
         : { action: 'workout.create', values: { ...payload, id: createId } },
+      ...benchmark.commands(rest),
     ];
   }
   return (
@@ -607,6 +618,7 @@ export function WorkoutEditor({
             </Field>
           </>
         )}
+        {!rest && benchmark.control()}
         <ScheduleFields schedule={schedule} onChange={setSchedule} plans={data.plans} />
         <div className="form-divider" />
         {!rest && (
@@ -648,6 +660,7 @@ export function WorkoutEditor({
               />
             )}
             <ExerciseEditor
+              benchmarkField={benchmark.control}
               fileField={(id, i) => (
                 <FileField draft={files} exerciseId={id} title={`Exercise ${i + 1} files`} />
               )}
@@ -1267,6 +1280,7 @@ export function WorkoutInspector({
         plan={plan && { title: plan.title, href: `/plans?plan=${plan.id}` }}
         completionSection={
           <>
+            <WorkoutBenchmarks workout={workout} />
             {date && !isRest(workout) && !completion && !logging.command && (
               <p className="inspector-logging-hint">
                 Training early? Log the day you trained, or choose Skipped.

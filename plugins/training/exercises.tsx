@@ -38,6 +38,7 @@ import { unitFieldText } from './unit-field';
 
 type Exercise = NonNullable<Workout['exercises']>[number];
 export function ExerciseEditor({
+  benchmarkField,
   fileField,
   exercises,
   onChange,
@@ -46,6 +47,7 @@ export function ExerciseEditor({
   imperial,
 }: {
   exercises: Exercise[];
+  benchmarkField?: (i: number) => ReactNode;
   fileField?: FileFieldRenderer;
   settings?: EquipmentPreferences;
   locationId?: string;
@@ -224,6 +226,7 @@ export function ExerciseEditor({
               onChange={(event) => change(index, { instructions: event.target.value })}
             />
           </Field>
+          {benchmarkField?.(index)}
           {fileField?.(strengthExerciseId(exercise, index), index)}
           <div className="filter-row">
             <Button

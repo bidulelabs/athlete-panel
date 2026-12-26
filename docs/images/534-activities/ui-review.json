@@ -1,0 +1,32 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/activities",
+    "click": [
+      "button[aria-label=\"View West ridge test\"]"
+    ],
+    "ready": "button:text-is(\"Link a workout\")"
+  },
+  "after": {
+    "path": "/activities",
+    "click": [
+      "button[aria-label=\"View West ridge test\"]"
+    ],
+    "ready": "button:text-is(\"Track as benchmark\")"
+  },
+  "interaction": {
+    "path": "/activities",
+    "click": [
+      "button[aria-label=\"View West ridge test\"]",
+      "button:text-is(\"Track as benchmark\")"
+    ],
+    "ready": ".benchmark-fields"
+  },
+  "empty": {
+    "path": "/activities",
+    "ready": "button[aria-label=\"View West ridge test\"]"
+  }
+}

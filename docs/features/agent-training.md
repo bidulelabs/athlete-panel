@@ -355,6 +355,8 @@ Review the draft for unsupported restrictions, accidental repetition, progressio
 
 [Race matching](race-matching.md#agent-workspace) is a separate history permission. New private Full coaching connections with Race analysis include all past races in shared activity history, recording proposals and route imports on owner application. The owner can restrict matching to selected races or turn it off. Analyse and Plan require opt-in. Existing grants are unchanged. Matching can work without future planning permission. Follow the [CLI workflow](../ai-agents.md#match-past-races) for the matching digest, provider consent and owner decision. Agent credentials cannot apply, reject or undo a batch. Check each Garmin candidate’s `garminGps` reason, permitted action and optional retry time. Propose `tryGarmin` only on an explicit request to check unknown GPS. Provider actions require an active import grant through Apply. Use the returned decision’s `ownerPath` for owner review.
 
+Use the [benchmark read and proposal rules](workout-benchmarks.md#agent-workspace) for versioned protocols, attempt links and scheduling. Each operation has its own scope and reviewed evidence.
+
 ## Acceptance scenarios
 
 - An agent starting in an empty directory can fetch the matching files, pair, read permitted context, validate and submit a proposal, then disconnect. Both the [demo](../../tests/e2e/workspace.spec.ts) and [private](../../tests/e2e/agent-connect.spec.ts) browser tests run the downloaded file with an isolated home.

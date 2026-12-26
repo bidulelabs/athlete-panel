@@ -25,6 +25,7 @@ export const repositories = {
   racePlan: trainingRepository,
   rehearsal: trainingRepository,
   raceScenario: trainingRepository,
+  benchmark: trainingRepository,
   raceLink: trainingRepository,
   raceReview: trainingRepository,
   activity: recordsRepository,
@@ -39,6 +40,7 @@ export const collections = {
   racePlan: 'racePlans',
   rehearsal: 'rehearsals',
   raceScenario: 'raceScenarios',
+  benchmark: 'benchmarks',
   raceLink: 'raceLinks',
   raceReview: 'raceReviews',
   injury: 'injuries',
@@ -49,6 +51,7 @@ export type WorkspaceLoadOptions = {
   /** Full reads are for explicit exports/tests. Runtime mutations load linked facts plus named records. */
   records?: 'all' | 'linked';
   activityIds?: readonly string[];
+  benchmarkId?: string;
   activityDates?: readonly string[];
   activityExternalIds?: readonly string[];
   healthIds?: readonly string[];
@@ -83,6 +86,12 @@ export async function loadWorkspace(
                   w.completion?.activityId ? [w.completion.activityId] : [],
                 ),
                 ...(options.activityIds ?? []),
+                ...(options.benchmarkId
+                  ? (state.benchmarks
+                      .find((b) => b.id === options.benchmarkId)
+                      ?.links.flatMap((l) => (l.source.activityId ? [l.source.activityId] : [])) ??
+                    [])
+                  : []),
               ]
             : options.healthIds,
         externalIds: kind === 'activity' ? options.activityExternalIds : options.healthExternalIds,

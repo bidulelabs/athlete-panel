@@ -608,6 +608,11 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText(statusText);
     await expect(summary).toContainText('Customized');
     const raceHistory = page.getByRole('group', { name: 'Race history', exact: true });
+    const repeat = page.getByRole('checkbox', { name: 'Propose repeat dates' });
+    await expect(repeat).toBeChecked();
+    await expect(summary).toContainText('propose repeat dates');
+    await repeat.uncheck();
+    await expect(summary).not.toContainText('propose repeat dates');
     const readHistory = raceHistory.getByRole('checkbox', { name: 'Read race history' });
     const splits = raceHistory.getByRole('checkbox', { name: /Read recorded splits/ });
     const splitSensors = raceHistory.getByRole('checkbox', { name: /Share split heart/ });
@@ -727,7 +732,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(allPast).not.toBeChecked();
     await expect(summary).not.toContainText(statusText);
     await expect(readHistory).not.toBeChecked();
+    await expect(summary).not.toContainText('Benchmarks · definitions');
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
+    await expect(repeat).toBeChecked();
+    await repeat.uncheck();
     await expect(status).toBeChecked();
     await expect(writeFeedback).toBeChecked();
     await expect(lessons).toBeChecked();
@@ -742,6 +750,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Past race matching for');
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
     await expect(routes).toBeChecked();
+    await expect(repeat).toBeChecked();
     await routes.uncheck();
     await shared.click();
     await page.getByText('Injury management', { exact: true }).click();
@@ -814,6 +823,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.locator('.permission-receipt')).toContainText(
       'Corrections to reported weights and sets allowed',
     );
+    await expect(page.locator('.permission-receipt')).toContainText('propose repeat dates');
     await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
     await expect(page.locator('.permission-receipt')).toContainText(statusText);
     await page.locator('.permission-receipt-scope').screenshot({
@@ -1456,5 +1466,70 @@ test('cancelling from the terminal closes its pending request without saving a c
       await terminal.done;
     }
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('customized Analyse shows benchmark-only proposals in the summary and receipt', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const started = await request.post('/api/agent/connect', {
+    data: { label: 'Benchmark reviewer' },
+  });
+  expect(started.ok()).toBe(true);
+  const pending = await started.json();
+  let grantId: string | undefined;
+  try {
+    await page.goto('/agent?connect=' + pending.id);
+    await page.getByLabel('Password', { exact: true }).fill(password!);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('radio', { name: /^Analyse/ }).check();
+    await page.getByText('Customize permissions', { exact: true }).click();
+    await page.getByText('Shared data', { exact: true }).click();
+    const check = (name: string) => page.getByRole('checkbox', { name, exact: true }).check();
+    await check('Read benchmark definitions');
+    const summary = page.getByRole('region', { name: 'Access summary' });
+    await expect(summary).toContainText('Read only. No proposals.');
+    await check('Propose new or revised protocols');
+    await expect(summary).toContainText('Proposals · Benchmark protocols.');
+    await expect(summary).not.toContainText('No proposals');
+    await check('Compare eligible attempts and exclusions');
+    await check('Propose attaching or detaching attempts');
+    const operations = 'Benchmark protocols · Benchmark attempt links';
+    await expect(summary).toContainText(operations);
+    await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    const approval = page.waitForResponse((r) =>
+      r.url().endsWith('/agent-bridge/approve-connection'),
+    );
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    const { grant } = await (await approval).json();
+    grantId = grant.id;
+    expect(grant.planning).toBeNull();
+    expect(grant.history.benchmarks).toMatchObject({
+      define: true,
+      results: true,
+      link: true,
+      schedule: false,
+    });
+    const receipt = page.getByRole('region', { name: 'Approved permissions' });
+    await expect(receipt.locator('dt', { hasText: 'Propose changes' }).locator('+ dd')).toHaveText(
+      operations,
+    );
+    await expect(
+      page.getByText('Review proposals in Agent workspace. Only you can apply them.'),
+    ).toBeVisible();
+    await expect(page.getByText('This connection allows history analysis only.')).toHaveCount(0);
+  } finally {
+    if (grantId)
+      await page.request.post('/api/plugins/agent-bridge/revoke', {
+        headers: { Origin: baseURL! },
+        data: { id: grantId },
+      });
+    else
+      await request.post('/api/agent/connect-cancel', {
+        headers: { Authorization: `Bearer ${pending.token}` },
+        data: {},
+      });
   }
 });

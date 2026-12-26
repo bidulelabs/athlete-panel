@@ -271,6 +271,16 @@ pnpm agent connect --log-weights 2026-12-02
 
 The browser starts with the requested day. Open **Adjust workout dates** to include another day. After **Connected.**, the agent reads the approved context with `pnpm agent context --out context.json` and submits the reported changes with `pnpm agent propose --file proposal.json`. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
+#### Repeatable workout benchmarks
+
+Save a [benchmark query](features/workout-benchmarks.md#agent-workspace) in a private file. Start with `{}` for definitions and then select the shared benchmark and source IDs.
+
+```sh
+pnpm agent benchmarks --file /secure/query.json --out /secure/benchmarks.json
+```
+
+Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) for Contracts 2.78.0, Training 2.55.0, Calendar 2.13.0, Activity Records 2.22.0, Race Analysis 1.48.1, Agent Bridge 2.59.0, Garmin 2.13.0, Apple Health 1.6.0, COROS 1.1.0 and iGPSPORT 1.1.0. Back up, rebuild and refresh composition with `pnpm db:migrate` in maintenance. Restart web and worker together, reload browser tabs and refresh the agent bundle and skills. No new SQL or backfill is needed. Reimport older efforts to supply elapsed evidence where available. Existing connections gain no rights. For rollback after benchmark writes, restore the matching pre-upgrade backup and artifact together.
+
 #### Comparable strength history
 
 With training history and performed sets enabled, save a `strengthHistoryQuery` in a private file. For example, use `{"target":{"name":"Dumbbell split squat","measure":"reps","perSide":true,"loadKind":"external","equipment":[{"equipmentId":"dumbbells","quantity":2}]},"limit":3}`. Include any saved movement key and variant. Run:

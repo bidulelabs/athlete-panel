@@ -1,3 +1,4 @@
+import { benchmarkPreviewSchema } from './benchmark-read';
 import { strengthEvidenceSchema } from './strength-history';
 import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
@@ -317,6 +318,7 @@ export const proposalReviewSchema = z.object({
       }),
     )
     .optional(),
+  benchmark: benchmarkPreviewSchema.optional(),
   resultWatchSeconds: z.number().nullable().optional(),
   garminRetrievals: z
     .array(

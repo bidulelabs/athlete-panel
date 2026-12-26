@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import {
   agentDateLabel,
+  describeBenchmarks,
+  historyProposalLabel,
   describeAgentAccess,
   describeRaceMatching,
   describeRaceHistory,
@@ -94,6 +96,7 @@ export function PermissionReceipt({
   }, [focusHeading]);
   const history = historicalScope(grant);
   const planning = planningScope(grant);
+  const historyProposals = historyProposalLabel(history);
   return (
     <article className="permission-receipt" aria-labelledby="permission-receipt-title">
       <header className="permission-receipt-heading">
@@ -144,6 +147,9 @@ export function PermissionReceipt({
                 {history?.raceHistory && !history.categories.length
                   ? 'Race history only'
                   : periodLabel(history)}
+                {history?.benchmarks && (
+                  <p>{describeBenchmarks(history.benchmarks, data.activities)}</p>
+                )}
                 {history?.includePerformedExercises && history.categories.includes('training') && (
                   <p>Recorded strength sets, equipment, loads and holds shared.</p>
                 )}
@@ -178,15 +184,7 @@ export function PermissionReceipt({
                 {planning?.allowStrengthLogs && planning.allowWorkoutLogs && (
                   <p>Corrections to reported weights and sets allowed.</p>
                 )}
-                {!planning && history?.raceHistory?.managePastRaces
-                  ? 'Past race proposals'
-                  : !planning && history?.raceHistory?.raceResults?.propose
-                    ? 'Race results' + (history.raceMatching?.propose ? ' and recordings' : '')
-                    : !planning && history?.raceHistory?.raceFeedback?.propose
-                      ? 'Race feedback'
-                      : !planning && history?.raceMatching?.propose
-                        ? 'Race recording links only'
-                        : periodLabel(planning)}
+                {planning ? periodLabel(planning) : historyProposals || 'Off'}
                 {history?.raceMatching && (
                   <span className="permission-receipt-caption">
                     {describeRaceMatching(history.raceMatching, eventTitlesById(data.events))}
@@ -246,11 +244,7 @@ export function PermissionReceipt({
       <footer className="permission-receipt-footer">
         <p>
           <ShieldCheck size={16} aria-hidden="true" />
-          {planning ||
-          history?.raceHistory?.managePastRaces ||
-          history?.raceHistory?.raceFeedback?.propose ||
-          history?.raceHistory?.raceResults?.propose ||
-          history?.raceMatching?.propose
+          {planning || historyProposals
             ? 'Review proposals in Agent workspace. Only you can apply them.'
             : 'This connection allows history analysis only.'}
         </p>

@@ -1,3 +1,5 @@
+import { benchmarkQuerySchema } from './benchmark';
+import { benchmarkPageSchema } from './benchmark-read';
 import {
   raceImportInspectSchema,
   raceImportPreviewSchema,
@@ -143,6 +145,7 @@ export const operationContracts = {
   },
   training: {
     ...fileOperations,
+    benchmarks: { ...operation(benchmarkQuerySchema, benchmarkPageSchema), readOnly: true },
     'strength-history': {
       ...operation(strengthHistoryQuerySchema, strengthHistoryResultSchema),
       readOnly: true,

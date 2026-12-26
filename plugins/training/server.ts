@@ -1,3 +1,4 @@
+import { ownerBenchmarks } from './benchmark-read';
 import { strengthHistory } from './strength-history';
 import { libraryOperations, libraryUpload, downloadFile } from './file-library';
 import { mutate, undoChange } from './service';
@@ -8,6 +9,7 @@ export default {
   uploads: { file: libraryUpload },
   downloads: { file: downloadFile(false), thumbnail: downloadFile(true) },
   operations: {
+    benchmarks: ownerBenchmarks,
     ...libraryOperations,
     'strength-history': strengthHistory,
     mutate,

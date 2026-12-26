@@ -38,6 +38,8 @@ import {
   raceRecordingForToken,
   raceIntervalsForToken,
   raceSplitsForToken,
+  comparisonOptionsForToken,
+  raceComparisonForToken,
   proposalDetails,
   raceHistoryForToken,
   revokeGrant,
@@ -1038,6 +1040,7 @@ describe('race recording measurements', () => {
     lessons = false,
     splits = false,
     planning: { from: string; to: string; includeNotes: boolean; raceIds: string[] } | null = null,
+    selection = [first],
   ) =>
     createGrant({
       version: 2,
@@ -1054,7 +1057,7 @@ describe('race recording measurements', () => {
           from: date,
           to: date,
           read: true,
-          raceIds: [first],
+          raceIds: selection,
           ...(analysis && {
             raceAnalysis: {
               read: true,
@@ -1078,6 +1081,132 @@ describe('race recording measurements', () => {
     });
   const match = async () => (await ownerMatches({ raceIds: [first] }))[0]!;
   const request = { raceId: first };
+  const compareQuery = {
+    raceIds: races,
+    baselineId: first,
+    metric: 'official',
+    includeSensors: true,
+  };
+  it('scopes comparison discovery, rejects a hidden source and omits unapproved sensors before calculation', async () => {
+    provider.mockResolvedValue(recordedFit());
+    await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
+    const denied = await read(true, true, true, true, true);
+    const response = await api(denied.token, 'race-comparison', compareQuery);
+    expect(response.status).toBe(403);
+    expect(await response.text()).not.toMatch(
+      new RegExp(second + '|Synthetic race|recordingRevision'),
+    );
+    expect((await comparisonOptionsForToken(denied.token, request)).options).toEqual([]);
+    const limited = await read(false, true, false, false, true, null, races);
+    const full = await read(true, true, false, true, true, null, races);
+    const output = await raceComparisonForToken(limited.token, compareQuery);
+    expect(JSON.stringify(output)).not.toMatch(
+      /sensors|heartRate|cadence|latitude|longitude|sample|assetId|T07:|private-source/i,
+    );
+    const shared = await raceComparisonForToken(full.token, compareQuery);
+    expect(shared.races[0]?.effort?.totals.sensors?.heartRateBpm.mean).toBeGreaterThan(0);
+    expect(shared.races[0]?.effort?.sections[0]?.ownerPath).toContain('tab=analysis');
+    await expect(
+      raceComparisonForToken(limited.token, { ...compareQuery, detail: 'intervals' }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    const old = await read(false, false, false, false, false, null, races);
+    const legacy = await raceComparisonForToken(old.token, compareQuery);
+    expect(legacy.races[0]?.effort).toBeUndefined();
+    expect(legacy.races[0]?.available).toEqual([]);
+    await revokeGrant({ id: full.grant.id });
+    await expect(raceComparisonForToken(full.token, compareQuery)).rejects.toMatchObject({
+      code: 'invalid_grant',
+    });
+    expect(provider).toHaveBeenCalledOnce();
+  });
+  it('binds comparison lessons to both reviews, acknowledgement and scoped undo', async () => {
+    const full = await read(false, true, false, true, true, null, races);
+    const limited = await read(false, true, false, false, true, null, races);
+    const { token } = full;
+    const source = await raceComparisonForToken(token, compareQuery);
+    const proposal = {
+      ...key(),
+      contextDigest: (await raceHistoryForToken(token, { raceIds: [first] })).rows[0]!.result!
+        .contextDigest,
+      summary: 'Repeat the measured start',
+      commands: [
+        {
+          action: 'raceResult.patch',
+          raceId: first,
+          source: 'owner',
+          values: {},
+          suggestedLessons: [{ kind: 'repeat', text: 'Keep the opening kilometre controlled.' }],
+        },
+      ],
+      comparisonEvidence: { ...source.evidence, targetRaceId: first },
+    };
+    await expect(submitProposal(limited.token, proposal)).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    await expect(
+      submitProposal(token, {
+        ...proposal,
+        ...key(),
+        comparisonEvidence: { ...proposal.comparisonEvidence, targetRaceId: second },
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_comparison_target' });
+    const rejected = await submitProposal(token, proposal);
+    await rejectProposal({ id: rejected.id });
+    expect((await loadWorkspace()).raceReviews).toHaveLength(0);
+    const { id, digest } = await submitProposal(token, {
+      ...proposal,
+      ...key(),
+      retryRejected: rejected.id,
+    });
+    const review = await reviewProposal({ id, digest });
+    expect(review.conflicts).toEqual([]);
+    const apply = {
+      id,
+      digest,
+      confirmedRaceResult: true,
+      reviewedContextDigest: review.currentContextDigest,
+    };
+    await expect(applyProposal({ ...apply, ...key() })).rejects.toMatchObject({
+      code: 'confirmation_required',
+    });
+    const saved = await applyProposal({ ...apply, ...key(), confirmedComparison: true });
+    expect((await loadWorkspace()).raceReviews[0]?.lessons[0]?.text).toContain('controlled');
+    await undoChange({ id: saved.id, ...key() });
+    expect((await loadWorkspace()).raceReviews).toHaveLength(0);
+  });
+  it('rejects a stale second comparison source at review and apply', async () => {
+    const { token } = await read(false, true, false, true, true, null, races);
+    const { evidence } = await raceComparisonForToken(token, compareQuery);
+    const { id, digest } = await submitProposal(token, {
+      ...key(),
+      contextDigest: (await raceHistoryForToken(token, { raceIds: [first] })).rows[0]!.result!
+        .contextDigest,
+      summary: 'Learn from two editions',
+      commands: [
+        {
+          action: 'raceResult.patch',
+          raceId: first,
+          source: 'owner',
+          values: {},
+          suggestedLessons: [{ kind: 'change', text: 'Plan a short stop.' }],
+        },
+      ],
+      comparisonEvidence: { ...evidence, targetRaceId: first },
+    });
+    const review = await reviewProposal({ id, digest });
+    await addReview(second, null);
+    expect((await reviewProposal({ id, digest })).conflicts[0]?.code).toBe('stale_context');
+    await expect(
+      applyProposal({
+        id,
+        digest,
+        ...key(),
+        confirmedRaceResult: true,
+        confirmedComparison: true,
+        reviewedContextDigest: review.currentContextDigest,
+      }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+  });
   it('scopes interval calculations, separate sensor averages and revision links', async () => {
     provider.mockResolvedValue(recordedFit(true, date, { missingFix: 4 }));
     await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
@@ -1259,7 +1388,7 @@ describe('race recording measurements', () => {
     expect((await loadWorkspace()).raceReviews[0]?.lessons[0]?.evidence).toEqual(evidence);
     await undoChange({ id: result.id, ...key() });
   });
-  async function pacingFixture() {
+  async function pacingFixture(selection = [first]) {
     provider.mockResolvedValue(recordedFit());
     await saveMatches({ ...key(), commands: [choice(await match(), 'provider')] });
     const target = randomUUID(),
@@ -1275,12 +1404,20 @@ describe('race recording measurements', () => {
           },
         ],
       });
-    const { token, grant } = await read(false, true, false, false, true, {
-      from: day,
-      to: day,
-      includeNotes: false,
-      raceIds: [target],
-    });
+    const { token, grant } = await read(
+      false,
+      true,
+      false,
+      false,
+      true,
+      {
+        from: day,
+        to: day,
+        includeNotes: false,
+        raceIds: [target],
+      },
+      selection,
+    );
     const { stamp, ...section } = await citation(token);
     const proposal = async (targetRaceId: string) => ({
       ...key(),
@@ -1301,6 +1438,36 @@ describe('race recording measurements', () => {
     });
     return { token, proposal, target, other, grant };
   }
+
+  it('binds a comparison to a separately selected future pacing target', async () => {
+    const { token, proposal, target, other } = await pacingFixture(races);
+    const { evidence } = await raceComparisonForToken(token, compareQuery);
+    const draft = {
+      ...(await proposal(target)),
+      splitEvidence: undefined,
+      comparisonEvidence: { ...evidence, targetRaceId: target },
+    };
+    await expect(
+      preflightProposal(token, {
+        ...draft,
+        comparisonEvidence: { ...evidence, targetRaceId: other },
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await preflightProposal(token, draft);
+    const { id, digest } = await submitProposal(token, draft);
+    const review = await reviewProposal({ id, digest });
+    expect(review.conflicts).toEqual([]);
+    const apply = { id, digest, reviewedContextDigest: review.currentContextDigest };
+    await expect(applyProposal({ ...apply, ...key() })).rejects.toMatchObject({
+      code: 'confirmation_required',
+    });
+    const saved = await applyProposal({ ...apply, ...key(), confirmedComparison: true });
+    expect(
+      (await loadWorkspace()).racePlans.find((r) => r.eventId === target)?.pacing,
+    ).toHaveLength(1);
+    await undoChange({ id: saved.id, ...key() });
+    expect((await loadWorkspace()).racePlans.find((r) => r.eventId === target)).toBeUndefined();
+  });
 
   it('hides a pacing proposal after split access to the source race is removed', async () => {
     const { token, proposal, target, grant } = await pacingFixture();

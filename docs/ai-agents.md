@@ -200,6 +200,25 @@ Use `pnpm agent race-recording <race-id>` with an ID from shared history to chec
 
 Read the revision, units, timing and gap counts. If `sensorsShared` is false, sensor availability is unknown. A gap cannot confirm a stop. The read gives no raw samples, route coordinates or interval statistics and triggers no download. For a missing recording use the [separate matching workflow](#match-past-races). The owner can enrich a saved Garmin recording or supply a FIT or GPX.
 
+## Compare race editions
+
+Ask “Where did time change between these two editions, on shared climbs and at stops?” Use [the comparison commands](development.md#race-comparison-upgrade) on a private connection. Find the first ID in race history. For suggestions send `{"raceId":"<shared ID>"}` with optional `search` and `page`. For the actual comparison replace both example IDs below with approved events. Choose the baseline explicitly.
+
+```json
+{
+  "raceIds": ["45500000-0000-4000-8000-000000002025", "45500000-0000-4000-8000-000000002026"],
+  "baselineId": "45500000-0000-4000-8000-000000002025",
+  "metric": "official",
+  "detail": "splits"
+}
+```
+
+Choose two to six races. Use `results` for manual facts, `summary` for watch totals, `intervals` for full recording measurements or `splits` for terrain. Omitting detail uses the highest approved level. Request `includeSensors` only with sensor read and the matching detail permission. See the [permission rules](features/agent-training.md#race-comparison-read) and [available metrics](../packages/contracts/src/comparison-query.ts). The owner can change scope, dates or individual races before approval.
+
+Read `result.pairs` for signed differences and `races[].effort` for IDs, actual bounds, source, coverage and owner links. Resolve relative paths only on the approved origin. Cite revisions, version and exclusions. At 50:00 versus 47:30 the athlete used 5% less official time. A faster downhill second half and a late climb one minute per kilometre slower can coexist. Unknown time is never counted as a stop. A similar title cannot confirm a course.
+
+Only if asked, copy the returned `evidence` to top-level `comparisonEvidence` and add `targetRaceId` to that object. With result and lesson proposal permission, use the selected target’s fresh result context digest and one `raceResult.patch` with `source: "owner"`, `values: {}` and a specific repeat or change lesson. Alternatively use fresh planning context for one separately authorized future pacing change as described under recorded splits. Keep comparison evidence separate from `splitEvidence`. Show the exact proposal, then wait for owner review. If any source changes, refresh the comparison and destination before resubmitting.
+
 ## Compare recorded splits
 
 Ask “Was my second half faster?” or “How did my last comparable climb go?” The [recorded splits](features/race-splits.md) read needs access to activities, race history, recording analysis and `raceAnalysis.splits`. Check the selected race and expiry in **Connected agents**.

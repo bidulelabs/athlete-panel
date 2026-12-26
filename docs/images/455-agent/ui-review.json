@@ -1,0 +1,15 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/455",
+  "before": {
+    "path": "/agent?proposal=153fc652-0d10-49ed-a94c-bb0018444eeb",
+    "ready": "[role=\"dialog\"] [role=\"checkbox\"]"
+  },
+  "after": {
+    "path": "/agent?proposal=87db7e36-ca68-4b1c-be05-0a112e6556c6",
+    "ready": "[role=\"dialog\"] [role=\"checkbox\"]"
+  }
+}

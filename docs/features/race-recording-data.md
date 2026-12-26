@@ -28,6 +28,8 @@ Open **Analysis** for a past race, or use the recording link in its overview, li
 - Distance accumulates nonnegative device deltas, falling back to distances between adjacent valid fixes within a continuous run. A missing GPS fix breaks the map line. Independent device distance, elevation and sensor readings remain usable. Unsupported distance is omitted and the total is marked partial. Pace in seconds per kilometre, gradient in percent and vertical speed in metres per hour use changes over the preceding 30 seconds or less. Vertical speed only needs elapsed time and altitude. Gradient also requires 10 metres of continuous distance. Breaks and timer stops reset the calculation window. Heart rate, cadence and elevation are unsmoothed. Display units follow the profile.
 - Jump to a pause or gap to switch to elapsed time. Stripes indicate gaps and orange shading indicates recorded pauses. A timer stop and an overlapping sample gap share one pause shortcut. Neither is subtracted from elapsed time.
 
+Use **Compare** in Analysis to [compare with another race](race-comparisons.md). The interval control inside the chart still compares two selections on the current recording.
+
 ### Recorded splits
 
 Choose [Recorded splits](race-splits.md) to highlight a measured distance or terrain section. Version 2 of the chart projection rejects extreme GPS jumps and filters isolated elevation spikes. Previous links are stale and saved lesson text remains readable. Use the current stamp to request new intervals.

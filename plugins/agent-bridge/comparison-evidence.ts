@@ -1,0 +1,31 @@
+import type { ComparisonCitation, GrantScope, RaceResultCommand } from '@athlete-panel/contracts';
+import type { Transaction } from '../../packages/host/src/db';
+import { assert } from '../../packages/host/src/errors';
+import { queryRaceComparison } from '../../instance/race-context';
+
+export async function checkComparison(
+  tx: Transaction,
+  grantId: string,
+  access: GrantScope,
+  evidence: ComparisonCitation,
+  lesson?: RaceResultCommand,
+) {
+  if (lesson)
+    assert(
+      lesson.raceId === evidence.targetRaceId &&
+        evidence.query.raceIds.includes(lesson.raceId) &&
+        lesson.suggestedLessons?.length &&
+        lesson.source === 'owner' &&
+        Object.keys(lesson.values).length === 0,
+      'invalid_comparison_target',
+      'Suggest a lesson only, for one of the selected races.',
+      400,
+    );
+  const fresh = await queryRaceComparison(tx, evidence.query, { grantId, access });
+  assert(
+    fresh.evidence.digest === evidence.digest,
+    'stale_context',
+    'Comparison evidence changed. Run the comparison again and submit a fresh proposal.',
+    409,
+  );
+}

@@ -428,53 +428,8 @@ export async function readRaceHistory(
   grantId?: string,
 ) {
   const q = raceHistoryQuerySchema.parse(body);
-  const grant = history?.raceHistory;
-  assert(!history || grant?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
-  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
-  const from =
-    [history?.from, grant?.from, q.scopeFrom]
-      .filter((v): v is string => !!v)
-      .sort()
-      .at(-1) ?? null;
-  const to = [today, history?.to ?? today, grant?.to ?? today, q.scopeTo ?? today].sort()[0]!;
-  const allowed = grant?.raceIds;
-  const ids =
-    allowed && allowed !== 'all'
-      ? allowed.filter((id) => !q.raceIds || q.raceIds.includes(id))
-      : q.raceIds;
-  const activities = !q.hideActivities && (!history || history.categories.includes('activities'));
-  const access: Access = {
-    raceHistory: true,
-    ...(!q.hideResults &&
-      !q.hideStructured &&
-      (!history || grant?.raceResults?.structured) && { structured: true }),
-    ...(!q.hideResults &&
-      !q.hideStructured &&
-      !q.hidePublished &&
-      (!history || grant?.raceResults?.published) && { published: true }),
-    raceResults: !q.hideResults && (!history || !!grant?.raceResults),
-    activities,
-    manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
-  };
-  const facts = await raceHistoryFacts(
-    tx,
-    from,
-    to,
-    ids,
-    access.manual,
-    !!grant?.raceResults?.propose,
-  );
-  const linked = new Map(facts.links.map((l) => [l.eventId, l]));
-  const recorded = activities
-    ? await visibleRaceActivities(tx, [
-        ...facts.links.flatMap((l) =>
-          l.activityId && l.provider !== 'manual' ? [l.activityId] : [],
-        ),
-        ...facts.reviews.flatMap((r) =>
-          !linked.has(r.eventId) && r.activity ? [r.activity.id] : [],
-        ),
-      ])
-    : [];
+  const { grant, today, from, to, ids, activities, access, facts, linked, recorded } =
+    await historyProjection(tx, q, history);
   const year = q.year ?? (q.from || q.to || grant ? 'all' : Number(today.slice(0, 4)));
   const visible = new Set(facts.events.map((e) => e.id));
   const query = {
@@ -538,4 +493,59 @@ export async function readRaceHistory(
     }
   }
   return result;
+}
+
+export async function historyProjection(
+  tx: Transaction,
+  q: RaceHistoryQuery,
+  history?: HistoryScope,
+) {
+  const grant = history?.raceHistory;
+  assert(!history || grant?.read, 'forbidden', 'Approve Race history in Agent workspace.', 403);
+  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+  const from =
+    [history?.from, grant?.from, q.scopeFrom]
+      .filter((v): v is string => !!v)
+      .sort()
+      .at(-1) ?? null;
+  const to = [today, history?.to ?? today, grant?.to ?? today, q.scopeTo ?? today].sort()[0]!;
+  const allowed = grant?.raceIds;
+  const ids =
+    allowed && allowed !== 'all'
+      ? allowed.filter((id) => !q.raceIds || q.raceIds.includes(id))
+      : q.raceIds;
+  const activities = !q.hideActivities && (!history || history.categories.includes('activities'));
+  const access: Access = {
+    raceHistory: true,
+    ...(!q.hideResults &&
+      !q.hideStructured &&
+      (!history || grant?.raceResults?.structured) && { structured: true }),
+    ...(!q.hideResults &&
+      !q.hideStructured &&
+      !q.hidePublished &&
+      (!history || grant?.raceResults?.published) && { published: true }),
+    raceResults: !q.hideResults && (!history || !!grant?.raceResults),
+    activities,
+    manual: activities && !q.hideManual && (!history || history.categories.includes('training')),
+  };
+  const facts = await raceHistoryFacts(
+    tx,
+    from,
+    to,
+    ids,
+    access.manual,
+    !!grant?.raceResults?.propose,
+  );
+  const linked = new Map(facts.links.map((l) => [l.eventId, l]));
+  const recorded = activities
+    ? await visibleRaceActivities(tx, [
+        ...facts.links.flatMap((l) =>
+          l.activityId && l.provider !== 'manual' ? [l.activityId] : [],
+        ),
+        ...facts.reviews.flatMap((r) =>
+          !linked.has(r.eventId) && r.activity ? [r.activity.id] : [],
+        ),
+      ])
+    : [];
+  return { grant, today, from, to, ids, activities, access, facts, linked, recorded };
 }

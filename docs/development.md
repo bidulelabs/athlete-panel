@@ -345,6 +345,17 @@ The profile gains the optional `thresholdSources`, the source (`tested`, `device
 
 Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities synced before that release, use **Refresh date range** with **Activities** for the relevant dates to update the availability flag. This refresh leaves recorded tracks alone. Follow the [race recording upgrade](#race-recording-upgrade) for the current route import and past effort behavior.
 
+#### Race comparison upgrade
+
+For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.75, Race analysis 1.47 and Agent Bridge 2.56 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.
+
+Read the [query and proposal example](ai-agents.md#compare-race-editions). Use these commands in a checkout or substitute the standalone CLI on the approved origin.
+
+```sh
+pnpm agent race-comparison-options --file options.json
+pnpm agent race-comparison --file comparison.json --out /secure/comparison.json
+```
+
 #### Race recording upgrade
 
 For [season imports](features/agent-training.md#coordinated-race-import), upgrade contracts 2.74, Training 2.52, Race analysis 1.46 and Agent Bridge 2.55 together. Run `pnpm db:migrate` for composition refresh, rebuild and restart web, worker and plugin manager, refresh the standalone CLI, then reload browser tabs. There is no new SQL migration. Before reverting, finish or reject outstanding imports. Restore a consistent pre-upgrade backup and matching artifacts for full rollback. An older client cannot review coordinated receipts or safely undo their combined dependencies.

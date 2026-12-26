@@ -1,3 +1,4 @@
+import { comparisonCitationSchema } from './comparison-query';
 import { raceProposalHintSchema } from './race-proposals';
 import { resultSummarySchema } from './race-results';
 import { z } from 'zod';
@@ -91,6 +92,7 @@ export const raceHistoryGrantSchema = z
 export const raceResultContextSchema = z
   .object({
     kind: z.literal('raceResult'),
+    comparisonEvidence: comparisonCitationSchema.optional(),
     scope: raceHistoryGrantSchema,
     digest: z.string().length(64),
   })

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- [Compare race editions](features/race-comparisons.md) from History or Analysis. Swap the baseline, separate official and watch times, inspect matched climbs and review a suggested lesson against the original evidence. [Refresh the composition](development.md#race-comparison-upgrade), rebuild and restart the services, then reload tabs and update the standalone CLI. Existing permissions stay unchanged.
+
 ## v0.20.0 (2026-12-26)
 
 You can now review a season of races in one proposal, compare recorded efforts and plan cycling races with power targets. You can also set up COROS and iGPSPORT from Activity sources.

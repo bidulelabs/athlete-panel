@@ -35,7 +35,8 @@ import { ReviewChange } from './proposal-changes';
 import { ProposalBrowser } from './proposal-browser';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
-import { ProposalSplitEvidence } from './proposal-split-evidence';
+import { raceComparisonPath } from '@athlete-panel/contracts';
+import { ProposalSplitEvidence, Instructions } from './proposal-split-evidence';
 import { ProposalRaceResult, raceResultDiff } from './proposal-race-result';
 import { RaceEffortOutcomes } from './proposal-race-efforts';
 import { RaceScenarioOutcomes } from './proposal-race-scenarios';
@@ -141,6 +142,7 @@ export function ProposalDialog({
     useWorkspace();
   const zwoPlugin = envelope.plugins.find((plugin) => plugin.id === 'cycling-zwo-export');
   const zwoEnabled = Boolean(zwoPlugin?.enabled);
+  const comparison = proposal.comparisonEvidence;
   const evidence = proposal.splitEvidence;
   const pacingPlan = proposal.changes.find((c) => c.entity === 'racePlan');
   const newBriefing = pacingPlan && !pacingPlan.before && pacingPlan.after?.briefing;
@@ -442,6 +444,40 @@ export function ProposalDialog({
             decision still fits.
           </p>
         )}
+        {comparison && (
+          <section className="proposal-recordings" aria-label="Comparison evidence">
+            <article>
+              <h3>
+                {pacingPlan ? 'Pacing' : 'Lesson'} for {raceLabel(comparison.targetRaceId)}
+              </h3>
+              <p>
+                Race comparison v{comparison.version} · {comparison.query.metric}
+              </p>
+              <ul>
+                {comparison.query.raceIds.map((id) => (
+                  <li key={id}>
+                    {raceLabel(id)}
+                    {id === comparison.query.baselineId ? ' · baseline' : ''}
+                  </li>
+                ))}
+              </ul>
+              {envelope.plugins.some((p) => p.id === 'race-analysis' && p.enabled) && (
+                <a target="_blank" rel="noreferrer" href={raceComparisonPath(comparison.query)}>
+                  Inspect current comparison
+                </a>
+              )}
+              {pacingPlan && (
+                <>
+                  <Instructions title="Before" steps={pacingPlan.before?.pacing ?? []} />
+                  <Instructions title="Proposed" steps={pacingPlan.after?.pacing ?? []} />
+                  {!pacingPlan.before && pacingPlan.after?.briefing && (
+                    <p>{pacingPlan.after.briefing}</p>
+                  )}
+                </>
+              )}
+            </article>
+          </section>
+        )}
         {evidence && (
           <ProposalSplitEvidence evidence={evidence} plan={pacingPlan} raceLabel={raceLabel} />
         )}
@@ -686,24 +722,30 @@ export function ProposalDialog({
               checked={acknowledged}
               onCheckedChange={(value) => setAcknowledged(value === true)}
             />
-            {evidence
-              ? 'I have reviewed the recorded splits and approve ' +
-                (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
-                raceLabel(evidence.targetRaceId) +
+            {comparison
+              ? 'I reviewed the comparison and approve the ' +
+                (pacingPlan ? 'pacing proposal' : 'lesson suggestion') +
+                ' for ' +
+                raceLabel(comparison.targetRaceId) +
                 '.'
-              : past
-                ? 'I confirm this new past race and its source details.'
-                : lessonLabel
-                  ? `I approve adding the suggested ${lessonLabel} to my race review.`
-                  : resultDiff
-                    ? resultDiff.confirmation
-                    : review?.fileDeletes?.length
-                      ? 'I have reviewed the changes and any files selected for deletion.'
-                      : review?.applicability === 'review-required'
-                        ? 'I have reviewed the changed context and still want to apply these exact edits.'
-                        : proposal.changes[0]?.entity === 'raceLink'
-                          ? 'I have reviewed the recording and route changes and want to apply them.'
-                          : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
+              : evidence
+                ? 'I have reviewed the recorded splits and approve ' +
+                  (newBriefing ? 'the pacing and new briefing for ' : 'pacing changes for ') +
+                  raceLabel(evidence.targetRaceId) +
+                  '.'
+                : past
+                  ? 'I confirm this new past race and its source details.'
+                  : lessonLabel
+                    ? `I approve adding the suggested ${lessonLabel} to my race review.`
+                    : resultDiff
+                      ? resultDiff.confirmation
+                      : review?.fileDeletes?.length
+                        ? 'I have reviewed the changes and any files selected for deletion.'
+                        : review?.applicability === 'review-required'
+                          ? 'I have reviewed the changed context and still want to apply these exact edits.'
+                          : proposal.changes[0]?.entity === 'raceLink'
+                            ? 'I have reviewed the recording and route changes and want to apply them.'
+                            : `I have reviewed all ${changeCount} change${changeCount === 1 ? '' : 's'} and want to apply ${changeCount === 1 ? 'it' : 'them'}.`}
           </label>
         )}
         <ErrorMessage error={action.error} />
@@ -745,6 +787,9 @@ export function ProposalDialog({
                         id: proposal.id,
                         digest: proposal.digest,
                         idempotencyKey,
+                        ...(comparison && acknowledged
+                          ? { confirmedComparison: true as const }
+                          : {}),
                         ...(evidence && acknowledged
                           ? { confirmedSplitEvidence: true as const }
                           : {}),

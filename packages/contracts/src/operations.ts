@@ -20,6 +20,12 @@ import {
   sourceActivitySchema,
 } from './past-races';
 import { ownerPendingRaceSchema } from './race-proposals';
+import { raceComparisonQuerySchema } from './comparison-query';
+import {
+  raceComparisonResultSchema,
+  comparisonOptionsQuerySchema,
+  comparisonOptionsSchema,
+} from './race-comparison';
 import { raceHistoryQuerySchema, raceHistoryResultSchema } from './race-history';
 import {
   proposalApplyInputSchema,
@@ -420,6 +426,14 @@ export const operationContracts = {
       readOnly: true,
     },
     'create-past-race': operation(createPastRaceSchema, savedPastRaceSchema),
+    'race-comparison': {
+      ...operation(raceComparisonQuerySchema, raceComparisonResultSchema),
+      readOnly: true,
+    },
+    'race-comparison-options': {
+      ...operation(comparisonOptionsQuerySchema, comparisonOptionsSchema),
+      readOnly: true,
+    },
     'race-history': {
       ...operation(raceHistoryQuerySchema, raceHistoryResultSchema),
       readOnly: true,

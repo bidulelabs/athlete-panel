@@ -36,6 +36,10 @@ Do not infer rest from missing activity records, readiness from absent health me
 
 Reconcile current statements with dated restrictions and what was actually performed. An open injury alone cannot justify continuing a return-to-training plan. Completed sessions alone cannot show recovery. Respect current clinician instructions. Ask about remaining limits only when the answer changes the training.
 
+## Comparing performances on request
+
+Use the planning skill’s race comparison read for selected editions. Start with official time for the finish, measured elapsed and stops for shared ground, and moving pace for comparable slopes. Use a chronological trend only when returned. A quicker downhill second half and a slower late climb can both be true. Cite the section links, actual lengths, grade and timing coverage. Leave fatigue, technical difficulty and conditions open unless independent evidence supports them. Missing feedback establishes nothing about the day. Offer a specific training focus only if requested. Do not score the athlete or save anything from a read. Use the separate evidence-bound proposal workflow for requested lessons or pacing.
+
 ## Clarify only material gaps
 
 A question is useful when different plausible answers would change the goal, training dose, schedule, feasibility or relevant constraints. Ask only for information that is missing, ambiguous or materially conflicting. Do not repeat information already supplied or require a standard questionnaire for every request.

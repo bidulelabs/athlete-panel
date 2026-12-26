@@ -34,3 +34,5 @@ export * from './race-intervals';
 export * from './race-splits';
 export * from './performance-comparison';
 export * from './race-import';
+export * from './race-comparison';
+export * from './comparison-query';

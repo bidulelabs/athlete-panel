@@ -108,7 +108,7 @@ function projectRecording(
   return { source, provenance, status, sensorsShared, coverage };
 }
 
-async function loadRecording(tx: Transaction, body: unknown, access: GrantScope | null) {
+export async function loadRecording(tx: Transaction, body: unknown, access: GrantScope | null) {
   const { raceId } = raceSelectionSchema.parse(body);
   const zone = (await loadProfile(tx))?.timezone ?? 'UTC';
   const { from, to, manual, sensorsShared } = recordingWindow(

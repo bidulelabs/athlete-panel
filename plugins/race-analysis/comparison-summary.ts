@@ -93,7 +93,14 @@ export function summaryPair(a: RaceFacts, b: RaceFacts): PerformancePair {
   const duplicate = !!a.activityId && a.activityId === b.activityId;
   const course = match === 'same course' ? null : 'Course differs or is unconfirmed';
   const timing = !finish ? 'Two finishes required' : course;
-  const watch = duplicate ? 'Same recording' : timing;
+  const short = [a, b].some(
+    (r) =>
+      r.edition &&
+      r.recording?.distanceMeters != null &&
+      Math.abs(r.edition.distanceMeters - r.recording.distanceMeters) >
+        0.05 * r.edition.distanceMeters,
+  );
+  const watch = duplicate ? 'Same recording' : short ? 'Different recording coverage' : timing;
   const manual = (r: RaceFacts) =>
     r.timeSource === 'owner' && r.status === 'finished' ? r.timeSeconds : null;
   const rec = (r: RaceFacts, source: 'watch' | 'manual') =>
@@ -183,6 +190,11 @@ export function summaryPair(a: RaceFacts, b: RaceFacts): PerformancePair {
   const exclusions = [
     ...(course ? [course + '. Compare local changes only on reliable overlap.'] : []),
     ...(!finish ? ['Partial or unknown outcome. No finish comparison.'] : []),
+    ...(short
+      ? [
+          'Recorded distance differs from the course by more than 5%. Compare watch times as raw facts only.',
+        ]
+      : []),
     ...(duplicate ? ['Same recording. Do not count as separate efforts.'] : []),
   ];
   return {
@@ -218,6 +230,8 @@ export function comparisonResult(
     const row = pairs
       .find(
         (p) =>
+          baseline.status === 'finished' &&
+          p.match === 'same course' &&
           (r === baseline || p.id === r.id) &&
           p.rows.some((v) => v.metric === metric && v.delta !== null),
       )

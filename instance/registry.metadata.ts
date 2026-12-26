@@ -443,12 +443,12 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.46.0",
+    "version": "1.47.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.46.0",
+      "version": "1.47.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "activity-records": "^2.20.0",
@@ -540,12 +540,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.55.0",
+    "version": "2.56.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.55.0",
+      "version": "2.56.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.52.0",
@@ -1001,4 +1001,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="f4b872e9babe040f729722be064620989d27af48ba122d8a2c47f2a263157b6a";
+export const schemaSignature="eb60ff79ab07362bb33d97816e239137f3b28df21215015f4f277c00d48e17df";

@@ -1,0 +1,184 @@
+import { randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test, expect } from '@playwright/test';
+import type { RaceComparison } from '@athlete-panel/contracts';
+import { editions } from '../support/race-comparisons';
+import { signIn } from './race-helpers';
+import { standaloneAgent } from '../support/agent-cli';
+import { isolatedDatabaseUrl } from '../support/test-database';
+import postgres from 'postgres';
+
+for (const theme of ['light', 'dark']) {
+  test(
+    'compare editions, inspect an interval and reverse the baseline in ' + theme,
+    async ({ page, baseURL }, info) => {
+      if (info.project.name === 'mobile') await page.setViewportSize({ width: 390, height: 844 });
+      const ids = [randomUUID(), randomUUID()],
+        title = 'Summit Trail ' + randomUUID().slice(-6);
+      await signIn(page, theme);
+      await editions(page, baseURL!, title, ids);
+      await page.goto('/races?history=1&year=all&search=' + encodeURIComponent(title));
+      const row = page.getByRole('article', { name: title + ' 2025-06-14', exact: true });
+      const compare = row.getByRole('button', { name: 'Compare', exact: true });
+      if (theme === 'light') await compare.click();
+      else await compare.press('Enter');
+      await expect(
+        page
+          .getByText('Confirmed series · Confirmed variant and distance', { exact: false })
+          .first(),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Add ' + title }).click();
+      await page.route('**/api/plugins/race-analysis/race-comparison', (route) => route.abort(), {
+        times: 1,
+      });
+      await page.getByRole('button', { name: 'Compare races' }).click();
+      await page.getByRole('button', { name: 'Retry', exact: true }).click();
+      const table = page.getByRole('table', { name: 'Time sources' });
+      await expect(table).toContainText('−2:30 faster−5%');
+      await expect(table).toContainText('−2:35−5.1%');
+      const swap = page.getByRole('button', { name: 'Swap baseline' });
+      await swap.press('Enter');
+      await expect(table).toContainText('+2:30 slower+5.3%');
+      await expect(swap).toBeFocused();
+      await swap.press('Enter');
+      await expect(table).toContainText('−2:30 faster');
+      const link = page.url();
+      await page.reload();
+      await expect(table).toContainText('−2:30 faster');
+      await page
+        .getByText('Matched climbs', { exact: false })
+        .filter({ visible: true })
+        .first()
+        .press('Enter');
+      await expect(page.getByText(/The late climb was 1:00\/km slower/)).toBeVisible();
+      await expect(page.getByRole('table', { name: 'Matched climbs' })).toContainText('+0:40/km');
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      const path = await page.getByRole('link', { name: /Late climb/ }).getAttribute('href');
+      await page.getByRole('button', { name: 'Back to comparison' }).click();
+      await expect(page).toHaveURL(link);
+      await expect(page.getByRole('combobox', { name: 'Baseline', exact: true })).toHaveValue(
+        ids[0]!,
+      );
+      await page.goto(path!);
+      await expect(page.locator('.interval-row')).toContainText('6.00 km – 7.00 km');
+      await expect(page.getByRole('link', { name: 'Compare races' })).toBeVisible();
+      await page.goto(link.replace(ids[1]!, randomUUID()));
+      await expect(page.getByRole('link', { name: 'Revise selection' })).toBeVisible();
+      await expect(table).toHaveCount(0);
+    },
+  );
+}
+test('standalone comparison uses the owner calculation with approved races and no sensor access', async ({
+  page,
+  baseURL,
+}) => {
+  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
+  try {
+    await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
+  } finally {
+    await sql.end();
+  }
+  const ids = [randomUUID(), randomUUID()],
+    title = 'Falls ' + randomUUID().slice(-6);
+  await signIn(page, 'light');
+  await editions(page, baseURL!, title, ids);
+  const agent = await standaloneAgent(baseURL!);
+  const pairing = agent.invoke('connect', '--no-open', '--label', 'Compare performances');
+  let connected = false;
+  try {
+    await expect.poll(pairing.output).toContain('Approval code:');
+    await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]!);
+    await page.getByRole('radio', { name: /^Analyse/ }).check();
+    await page.getByText('Customize permissions', { exact: true }).click();
+    await page.getByText('Shared data', { exact: true }).click();
+    const history = page.getByRole('group', { name: 'Race history', exact: true });
+    await history.getByRole('checkbox', { name: 'Read race history' }).check();
+    await history.getByLabel('First race date').fill('2025-06-14');
+    await history.getByLabel('Last race date').fill('2026-06-13');
+    await history.getByRole('checkbox', { name: /All races in these dates/ }).uncheck();
+    for (const race of await history.getByRole('checkbox', { name: new RegExp(title) }).all())
+      await race.check();
+    for (const name of [
+      /Read recording coverage/,
+      /Read recorded splits/,
+      /Read result metrics/,
+      /Share official results/,
+      /Allow result proposals/,
+      /Allow suggested lessons/,
+    ])
+      await history.getByRole('checkbox', { name }).check();
+    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(title);
+    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+      'Compare selected races using only shared fields',
+    );
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    expect(await pairing.done).toBe(0);
+    connected = true;
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'Split sensor averages excluded',
+    );
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'Compare selected races using only shared fields',
+    );
+    await page.getByRole('button', { name: 'View connected agents' }).click();
+    const connection = page
+      .locator('.agent-connection-row')
+      .filter({ hasText: 'Compare performances' })
+      .first();
+    await connection.getByRole('button', { name: 'Access details' }).click();
+    await expect(connection).toContainText('Compare selected races using only shared fields');
+    await expect(connection).toContainText('Expires');
+    const query = { raceIds: ids, baselineId: ids[0], metric: 'official', detail: 'splits' };
+    await writeFile(
+      join(agent.home, 'comparison.json'),
+      JSON.stringify({ ...query, includeSensors: true }),
+    );
+    const output = await agent.success('race-comparison', '--file', 'comparison.json');
+    expect(output).not.toMatch(/sensors|heartRate|cadence|latitude|longitude|sample|assetId/i);
+    const view: RaceComparison = JSON.parse(output);
+    const owner = await page.request.post('/api/plugins/race-analysis/race-comparison', {
+      headers: { Origin: baseURL! },
+      data: query,
+    });
+    const actual: RaceComparison = await owner.json();
+    expect(view.result).toEqual(actual.result);
+    expect(view.races).toEqual(actual.races);
+    await page.goto(view.ownerPath);
+    await expect(page.getByRole('table', { name: 'Time sources' })).toContainText('−2:30 faster');
+    const historyRows = JSON.parse(await agent.success('race-history')).rows;
+    const draft = {
+      summary: 'Check pacing on the final climb',
+      contextDigest: historyRows.find((r: { id: string }) => r.id === ids[1]).result.contextDigest,
+      idempotencyKey: randomUUID(),
+      comparisonEvidence: { ...view.evidence, targetRaceId: ids[1] },
+      commands: [
+        {
+          action: 'raceResult.patch',
+          source: 'owner',
+          raceId: ids[1],
+          values: {},
+          suggestedLessons: [{ kind: 'change', text: 'Keep the opening climb controlled.' }],
+        },
+      ],
+    };
+    await writeFile(join(agent.home, 'lesson.json'), JSON.stringify(draft));
+    await agent.success('propose', '--check', '--file', 'lesson.json');
+    const { id } = JSON.parse(await agent.success('propose', '--file', 'lesson.json'));
+    await page.goto('/agent?proposal=' + id);
+    const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
+    await expect(dialog.getByRole('link', { name: 'Inspect current comparison' })).toHaveAttribute(
+      'href',
+      view.ownerPath,
+    );
+    await expect(dialog.getByRole('button', { name: 'Apply lesson', exact: true })).toBeDisabled();
+    await dialog.getByRole('checkbox', { name: /I reviewed the comparison/ }).check();
+    await expect(dialog.getByRole('button', { name: 'Apply lesson', exact: true })).toBeEnabled();
+  } finally {
+    if (connected) await agent.success('disconnect');
+    else pairing.child.kill();
+    await agent.dispose();
+  }
+});

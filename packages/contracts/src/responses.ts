@@ -1,3 +1,4 @@
+import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
 import { raceLinkSchema } from './race-matching';
 import { z } from 'zod';
@@ -160,6 +161,7 @@ export const proposalDetailsSchema = z.object({
     .strict()
     .optional(),
   splitEvidence: pacingEvidenceSchema.optional(),
+  comparisonEvidence: comparisonCitationSchema.optional(),
   coachingDecision: coachingDecisionSchema.optional(),
   ...proposalFields,
   changes: z.array(entityChangeSchema),

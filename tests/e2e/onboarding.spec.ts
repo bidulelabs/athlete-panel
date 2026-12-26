@@ -410,11 +410,10 @@ test('closing during an accepted save defers the saved step instead of losing it
   page,
 }) => {
   await login(page);
+  const welcome = dialog(page);
+  await expect(welcome.getByRole('heading', { name: /Step 1 of 3/ })).toBeFocused();
   let release!: () => void;
-  let accepted!: () => void;
-  const saved = new Promise<void>((resolve) => {
-    accepted = resolve;
-  });
+  let saveStatus: number | undefined;
   const hold = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -422,16 +421,17 @@ test('closing during an accepted save defers the saved step instead of losing it
     '**/api/plugins/athlete/onboarding',
     async (route) => {
       const response = await route.fetch();
-      accepted();
+      saveStatus = response.status();
       await hold;
       await route.fulfill({ response });
     },
     { times: 1 },
   );
-  const welcome = dialog(page);
   try {
     await welcome.getByRole('button', { name: 'Save and continue' }).click();
-    await saved;
+    // Closing must race a real, accepted save whose response the browser has not seen.
+    await expect(welcome.getByRole('button', { name: 'Saving preferences' })).toBeDisabled();
+    await expect.poll(() => saveStatus, { message: 'Preference save was accepted' }).toBe(200);
     await welcome.getByRole('button', { name: 'Finish setup later' }).click();
     await expect(welcome).not.toBeVisible();
   } finally {

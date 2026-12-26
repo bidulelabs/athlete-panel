@@ -694,16 +694,27 @@ it('refuses remote origins, redirects and ordinary loopback instances before log
     expect.objectContaining({ redirect: 'error' }),
   );
 });
-it('gates every pull request through the existing required verify job', () => {
-  const yaml = readFileSync('.github/workflows/verify.yml', 'utf8');
-  const step = yaml.split('  check:\n')[1].split('  local-setup-rehearsal:')[0];
-  expect(step).toContain('pnpm ui:check "$UI_BASE_SHA" "$UI_HEAD_SHA" --ci');
-  expect(yaml).toContain('types: [opened, synchronize, reopened, edited, ready_for_review]');
-  expect(step).toContain("if: github.event_name == 'pull_request'\n");
-  expect(step).toContain('pull-requests: read');
-  expect(step).toContain('application/vnd.github.full+json');
-  expect(step).toContain('UI_PULL_PATH: ${{ runner.temp }}/ui-pull.json');
-  expect(step.slice(step.indexOf('actions/checkout'))).not.toContain('GH_TOKEN');
-  expect(step).not.toMatch(/github.actor|continue-on-error/);
-  expect(yaml).toContain('needs: [check,');
+it('enforces live evidence independently and through verify until the required-check switch', () => {
+  const full = readFileSync('.github/workflows/verify.yml', 'utf8');
+  const review = readFileSync('.github/workflows/ui-evidence.yml', 'utf8');
+  const fallback = full.split('  check:\n')[1].split('  local-setup-rehearsal:')[0];
+  const gallery = review.split('  ui-evidence:\n')[0];
+  for (const step of [fallback, gallery]) {
+    expect(step).toContain('pnpm ui:check "$UI_BASE_SHA" "$UI_HEAD_SHA" --ci');
+    expect(step).toContain('pull-requests: read');
+    expect(step).toContain('application/vnd.github.full+json');
+    expect(step).toContain('UI_PULL_PATH: ${{ runner.temp }}/ui-pull.json');
+    expect(step.slice(step.indexOf('actions/checkout'))).not.toContain('GH_TOKEN');
+    expect(step).not.toMatch(/github.actor|continue-on-error|: write/);
+  }
+  for (const workflow of [full, review])
+    expect(workflow).toContain(
+      'types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]',
+    );
+  expect(review).toContain('group: ui-evidence-${{ github.event.number }}');
+  expect(review).toContain('cancel-in-progress: true');
+  expect(review).toContain('if: always()\n    needs: review-gallery');
+  expect(review).not.toMatch(/pull_request_target|: write/);
+  expect(fallback).toContain("needs.route.outputs.independent != 'true'");
+  expect(full).toContain('needs: [check,');
 });

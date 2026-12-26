@@ -286,3 +286,16 @@ export function calculateSplits(
     limitations,
   };
 }
+
+// Cross-recording analysis needs the same unpaged ordinal IDs, including late
+// climbs on long courses. Build the measured axis and stop detector only once.
+export function comparisonSplits(trace: RecordingTraces, sensors: boolean) {
+  const projection = splitProjection(trace, sensors);
+  const { cells, total, partialDistance } = projection;
+  return {
+    partialDistance,
+    terrain: sectionRows(projection, terrainSections(cells), 'terrain'),
+    halves: sectionRows(projection, fixed(total, 'halves'), 'halves'),
+    km: sectionRows(projection, fixed(total, 'km'), 'km'),
+  };
+}

@@ -37,6 +37,7 @@
 | [Race overview](features/race-overview.md) | Check preparation, race-day actions, saved outcomes and proposals for one race |
 | [Race results](features/race-results.md) | Record official times, DNF distance, placings and lessons, and approve scoped result drafts |
 | [Race history](features/race-history.md) | Search results, confirm comparable editions and share a scoped read with an assistant |
+| [Race comparisons](features/race-comparisons.md) | Compare official finishes, watch times and matched sections across editions |
 | [Recorded race splits](features/race-splits.md) | Compare measured kilometres, halves, terrain and linked coaching evidence |
 | [Recorded race measurements](features/race-recording-data.md) | Explore a recorded race, compare sections and review an assistant’s interval evidence |
 | [Race recordings](features/race-matching.md) | Match past races to recordings, compare suggestions and keep the recorded GPX separate from the course |

@@ -29,6 +29,8 @@ Open **Analysis** for a past race, or use the recording link in its overview, li
 - For chart pace only, a window averaging less than 0.1 m/s (3 m in 30 seconds) leaves a gap. This avoids extreme values from tiny movements and scales down for shorter windows. It does not mark a stop or remove distance. If the slowest pace exceeds four times the fastest, **Pace · log scale** gives equal space to equal ratios. The labels and selected point still show actual pace. Raw samples, time, intervals and splits are unchanged.
 - Jump to a pause or gap to switch to elapsed time. Stripes indicate gaps and orange shading indicates recorded pauses. A timer stop and an overlapping sample gap share one pause shortcut. Neither is subtracted from elapsed time.
 
+Use **Compare** in Analysis to [compare with another race](race-comparisons.md). The interval control inside the chart still compares two selections on the current recording.
+
 ### Recorded splits
 
 Choose [Recorded splits](race-splits.md) to highlight a measured distance or terrain section. Version 2 of the chart projection rejects extreme GPS jumps and filters isolated elevation spikes. Previous links are stale and saved lesson text remains readable. Use the current stamp to request new intervals.

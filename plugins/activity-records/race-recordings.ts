@@ -84,17 +84,33 @@ export async function recordedMeasurements(tx: Transaction, id: string) {
   return recordingDataSchema.parse(JSON.parse(raw.toString('utf8')));
 }
 
-export async function recordingMetadata(tx: Transaction, id: string) {
-  const [row] = await tx<
-    { coverage: unknown; first_ms: string | null; last_ms: string | null; original: boolean }[]
+export async function recordingMetadataById(tx: Transaction, ids: string[]) {
+  const values = new Map<
+    string,
+    { coverage: RecordingCoverage; original: boolean; first: number | null; last: number | null }
+  >();
+  if (!ids.length) return values;
+  const rows = await tx<
+    {
+      recording_id: string;
+      coverage: unknown;
+      first_ms: string | null;
+      last_ms: string | null;
+      original: boolean;
+    }[]
   >`
-    select coverage,first_ms,last_ms,garmin_key is not null as original from activity_records.race_recordings
-    join activity_records.recording_data using(digest) where recording_id=${id}`;
-  if (!row) return undefined;
-  return {
-    coverage: recordingCoverageSchema.parse(row.coverage),
-    original: row.original,
-    first: row.first_ms === null ? null : Number(row.first_ms),
-    last: row.last_ms === null ? null : Number(row.last_ms),
-  };
+    select recording_id,coverage,first_ms,last_ms,garmin_key is not null as original from activity_records.race_recordings
+    join activity_records.recording_data using(digest) where recording_id=any(${ids})`;
+  for (const row of rows)
+    values.set(row.recording_id, {
+      coverage: recordingCoverageSchema.parse(row.coverage),
+      original: row.original,
+      first: row.first_ms === null ? null : Number(row.first_ms),
+      last: row.last_ms === null ? null : Number(row.last_ms),
+    });
+  return values;
+}
+
+export async function recordingMetadata(tx: Transaction, id: string) {
+  return (await recordingMetadataById(tx, [id])).get(id);
 }

@@ -1,4 +1,5 @@
-import { checkPacingSource } from './split-evidence';
+import { checkComparison } from './comparison-evidence';
+import { checkPacingSource, checkPacingTarget } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { visibleGrant } from './demo';
 import { markFileChanges } from '../training/public/server';
@@ -287,6 +288,14 @@ export async function evaluateProposal(
         'The result or plan changed. Request a new proposal.',
         409,
       );
+      if (context.comparisonEvidence)
+        await checkComparison(
+          tx,
+          proposal.grant_id,
+          access,
+          context.comparisonEvidence,
+          results[0]!,
+        );
       review.resultWatchSeconds = checked.watchSeconds;
       review.currentContextDigest = digest(
         canonical({ proposal: proposal.digest, changes, watch: checked.watchSeconds }),
@@ -411,6 +420,17 @@ export async function evaluateProposal(
       changedLessonRaces.length > 0;
   }
   try {
+    if ('comparisonEvidence' in context && context.comparisonEvidence) {
+      assert(
+        !proposal.grantExpired,
+        'invalid_grant',
+        'Comparison access expired. Request a new review.',
+        403,
+      );
+      const access = grantScopeSchema.parse(proposal.scope);
+      checkPacingTarget(access, context.comparisonEvidence, before, commands);
+      await checkComparison(tx, proposal.grant_id, access, context.comparisonEvidence);
+    }
     if ('splitEvidence' in context && context.splitEvidence) {
       assert(
         !proposal.grantExpired,

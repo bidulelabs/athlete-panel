@@ -26,6 +26,7 @@ export * from '../historical-read';
 export { createPastRace } from '../past-races';
 export {
   calendarTrainingSelection,
+  fuelingTrainingSelection,
   hasSavedWorkouts,
   withRecordedCompletions,
 } from '../calendar-read';

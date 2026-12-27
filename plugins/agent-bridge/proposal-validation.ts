@@ -21,7 +21,7 @@ import {
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
 import { isDeployedPluginEnabled } from '../../packages/host/src/plugins';
-import { effectiveDate, sharedRehearsals } from '../training/public/shared';
+import { effectiveDate, sharedRehearsals, workoutInWindow } from '../training/public/shared';
 import { assertRaceScenarioChange, assertRaceScenarioDrafts } from './race-scenario-drafts';
 type Scope = PlanningScope;
 
@@ -55,6 +55,28 @@ export function planningActivity({
   if (activity.provider !== 'apple-health') return activity;
   const { appleHealth: _ownerMetadata, ...facts } = activity;
   return { ...facts, externalId: activity.id };
+}
+// Use local IDs in the required identifier fields. Device, route and provider
+// metadata are not needed to compare a workout with a normalized recording.
+export function planningRecords(
+  { activities, health }: Pick<WorkspaceState, 'activities' | 'health'>,
+  dated: boolean,
+) {
+  if (!dated) return { activities: activities.map(planningActivity), health };
+  return {
+    activities: activities.map(
+      ({
+        importedSport: _imported,
+        appleHealth: _owner,
+        provenance: _source,
+        garminActivityType: _classification,
+        garminRouteAvailable: _route,
+        igpsport: _device,
+        ...facts
+      }) => ({ ...facts, externalId: facts.id }),
+    ),
+    health: health.map(({ provenance: _source, ...facts }) => ({ ...facts, externalId: facts.id })),
+  };
 }
 export type RacePlanWithoutEffortAndWeather = Omit<
   RacePlan,
@@ -101,23 +123,47 @@ function sharedProfile(profile: Profile, scope: Scope): Profile {
       : {}),
   };
 }
+export function sharedWorkoutSources(
+  state: WorkspaceState,
+  scope: Scope,
+  history?: HistoryScope | null,
+) {
+  const within = (date: string | null) => includesAgentDate(scope, date);
+  const workoutWithin = (date: string | null) =>
+    includesAgentDate(scope.workoutDates ?? scope, date);
+  const sharedDay = (category: 'activities' | 'health' | 'training', date: string) =>
+    scope.workoutDates
+      ? workoutWithin(date) &&
+        history?.categories.includes(category) &&
+        includesAgentDate(history, date)
+      : within(date);
+  const activities = state.activities.filter((a) => sharedDay('activities', a.localDate));
+  const recordings = new Map(activities.map((a) => [a.id, a]));
+  const workouts = state.workouts.filter((w) => {
+    const c = w.completion;
+    if (!scope.workoutDates)
+      return within(effectiveDate(w, state.plans)) || (c && within(c.performedDate));
+    // Linked dependencies loaded for validation can be outside the requested
+    // window. A whole workout needs the actual recording on the recorded day.
+    return (
+      workoutInWindow(w, state.plans, scope.workoutDates) &&
+      (!c ||
+        c.status === 'skipped' ||
+        (sharedDay('training', c.performedDate) &&
+          (!c.activityId || recordings.get(c.activityId)?.localDate === c.performedDate)))
+    );
+  });
+  return {
+    workouts,
+    activities,
+    health: state.health.filter((h) => sharedDay('health', h.localDate)),
+  };
+}
 export function boundedContext(state: WorkspaceState, scope: Scope, history?: HistoryScope | null) {
   const within = (date: string | null) => includesAgentDate(scope, date);
   const workoutWithin = (date: string | null) =>
     includesAgentDate(scope.workoutDates ?? scope, date);
-  const workouts = state.workouts.filter((w) => {
-    const scheduled = effectiveDate(w, state.plans);
-    if (!scope.workoutDates)
-      return within(scheduled) || (w.completion && within(w.completion.performedDate));
-    if (
-      w.completion?.activityId &&
-      (!history?.categories.includes('activities') ||
-        !includesAgentDate(history, w.completion.performedDate))
-    )
-      return false;
-    // A planning record is a whole source. Never expose a hidden half of a cross-day session.
-    return workoutWithin(scheduled) && (!w.completion || workoutWithin(w.completion.performedDate));
-  });
+  const { workouts, activities, health } = sharedWorkoutSources(state, scope, history);
   const planIds = new Set(
     workouts.flatMap((w) => (w.schedule.kind === 'plan' ? [w.schedule.planId] : [])),
   );
@@ -139,12 +185,19 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
         completion?.status !== 'skipped';
       const canIdentifyExercises =
         canLog || (scope.allowWorkoutLogs === true && (!completion || performedInScope));
-      if (completion?.feedback && (!scope.includeFollowUp || !performedInScope)) {
+      const shareFeedback =
+        scope.includeFollowUp &&
+        performedInScope &&
+        (!scope.workoutDates || history?.includeFollowUp);
+      if (completion && !shareFeedback) {
         const { feedback: _feedback, ...visible } = completion;
-        completion = visible;
+        completion = scope.workoutDates ? { ...visible, rpe: null } : visible;
       }
-      if (completion?.feedback && !scope.includeNotes) {
-        const { limiterNote: _private, ...feedback } = completion.feedback;
+      if (completion?.feedback) {
+        const feedback = { ...completion.feedback };
+        if (!scope.includeNotes) delete feedback.limiterNote;
+        if (scope.workoutDates && !history?.categories.includes('context'))
+          delete feedback.injuryId;
         const { feedback: _original, ...visible } = completion;
         completion = Object.keys(feedback).length ? { ...visible, feedback } : visible;
       }
@@ -262,22 +315,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
           ...(visible?.length ? { progress: visible } : {}),
         };
       }),
-    activities: state.activities
-      .filter((a) =>
-        scope.workoutDates
-          ? workoutWithin(a.localDate) &&
-            history?.categories.includes('activities') &&
-            includesAgentDate(history, a.localDate)
-          : within(a.localDate),
-      )
-      .map(planningActivity),
-    health: state.health.filter((h) =>
-      scope.workoutDates
-        ? workoutWithin(h.localDate) &&
-          history?.categories.includes('health') &&
-          includesAgentDate(history, h.localDate)
-        : within(h.localDate),
-    ),
+    ...planningRecords({ activities, health }, !!scope.workoutDates),
   };
 }
 export type BoundedContext = ReturnType<typeof boundedContext> & {
@@ -570,9 +608,23 @@ export function assertReadableSources(
       if (command.action === 'workout.complete') {
         const feedback = command.values.feedback;
         const savedFeedback = state.workouts.find((w) => w.id === command.id)?.completion?.feedback;
+        if (scope.workoutDates && command.distinctFrom)
+          assert(
+            command.distinctFrom.every(
+              (id) =>
+                created.has(id) ||
+                context.workouts.some((w) => w.id === id) ||
+                context.activities.some((a) => a.id === id),
+            ),
+            'out_of_scope',
+            'Only identify matches in the shared workout read.',
+            403,
+          );
         if (feedback !== undefined || (savedFeedback && command.values.status === 'skipped')) {
           assert(
-            scope.includeFollowUp && scope.allowFeedback,
+            scope.includeFollowUp &&
+              scope.allowFeedback &&
+              (!scope.workoutDates || history?.includeFollowUp),
             'forbidden',
             'Workout feedback is disabled.',
             403,
@@ -885,9 +937,10 @@ export function assertBounded(
         for (const item of [...state.workouts, ...state.notes].filter(
           (w) => w.schedule.kind === 'plan' && w.schedule.planId === value.id,
         )) {
-          const date = effectiveDate(item, state.plans);
           assert(
-            includesAgentDate('completion' in item ? (scope.workoutDates ?? scope) : scope, date),
+            'completion' in item && scope.workoutDates
+              ? workoutInWindow(item, state.plans, scope.workoutDates)
+              : includesAgentDate(scope, effectiveDate(item, state.plans)),
             'out_of_scope',
             'This plan includes records outside the grant bounds.',
             403,
@@ -898,10 +951,13 @@ export function assertBounded(
         const date =
           value === change.before ? change.beforeEffectiveDate : change.afterEffectiveDate;
         assert(
-          includesAgentDate(
-            change.entity === 'workout' ? (scope.workoutDates ?? scope) : scope,
-            date,
-          ),
+          (change.entity !== 'workout' ||
+            !scope.workoutDates ||
+            ('completion' in value && workoutInWindow(value, state.plans, scope.workoutDates))) &&
+            includesAgentDate(
+              change.entity === 'workout' ? (scope.workoutDates ?? scope) : scope,
+              date,
+            ),
           'out_of_scope',
           'All affected records must remain within the grant dates.',
           403,

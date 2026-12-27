@@ -21,6 +21,7 @@ import { AppError, assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { loadWorkspace } from '../../instance/services';
+import { fuelingTrainingSelection } from '../training/public/server';
 import {
   visibleRaceActivities,
   recordingMetadataById,
@@ -33,8 +34,10 @@ import {
   addDays,
   formatDateInTimeZone,
   reviewedRaceSeconds,
+  rehearsalFields,
   sharedRehearsals,
   todayInTimeZone,
+  workoutInWindow,
 } from '../training/public/shared';
 import {
   compareFueling,
@@ -121,10 +124,9 @@ async function select(
       c = w?.completion;
     if (!w || !c || c.status === 'skipped' || c.performedDate > today) return;
     const date = c.performedDate;
-    const inPlan = p && includesAgentDate(p, date);
-    const training =
-      !agent || !!inPlan || !!(h?.categories.includes('training') && includesAgentDate(h, date));
-    const feedback = !agent || (training && (inPlan ? p?.includeFollowUp : h?.includeFollowUp));
+    const fields = p && rehearsalFields(p, h, date);
+    const training = !agent || fields?.training;
+    const feedback = !agent || fields?.feedback;
     const activity = c.activityId ? state.activities.find((a) => a.id === c.activityId) : undefined;
     const watch =
       !c.activityId ||
@@ -224,6 +226,7 @@ async function select(
             (w) =>
               w.id === id &&
               w.completion?.source === 'manual' &&
+              (!p?.workoutDates || workoutInWindow(w, state.plans, p.workoutDates)) &&
               w.completion.performedDate === race.date &&
               w.completion.status !== 'skipped',
           )
@@ -380,7 +383,18 @@ export async function readFueling(tx: Transaction, body: unknown, agent: Agent) 
   }
   const activities = await readRuntimePluginEnabled('activity-records', tx);
   const privateAnalysis = activities && !isPublicDemo();
+  const planning = agent && planningScope(agent.access);
   const state = await loadWorkspace(tx, undefined, {
+    trainingSelection:
+      agent && planning?.workoutDates
+        ? await fuelingTrainingSelection(
+            tx,
+            historicalScope(agent.access),
+            planning.includeRehearsals && planning.raceIds?.includes(query.raceId)
+              ? query.raceId
+              : undefined,
+          )
+        : undefined,
     records: 'linked',
     conditionIds: [],
     healthIds: [],

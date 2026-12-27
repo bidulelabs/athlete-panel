@@ -6,7 +6,14 @@ import { checkObjectiveProposal } from './objectives';
 import { checkActivitySource } from './activity-comparison';
 import { checkBenchmark } from './benchmarks';
 import { checkStrengthSource, requiresLiveStrengthGrant } from './strength-history';
-import { grantForToken, scopedRaceRead, markApplied, activeRouteApproval } from './race-access';
+import {
+  grantForToken,
+  assertCurrentGrant,
+  scopedGrantRead,
+  scopedRaceRead,
+  markApplied,
+  activeRouteApproval,
+} from './race-access';
 export { grantForToken } from './race-access';
 import { importCapabilities } from './import-instructions';
 import {
@@ -77,13 +84,7 @@ import {
   raceEffortProposalActor,
   fileCleanupActor,
 } from '../../packages/contracts/src';
-import {
-  connection,
-  readSnapshot,
-  readTransaction,
-  transaction,
-  type Transaction,
-} from '../../packages/host/src/db';
+import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadProfile } from '../../instance/services';
@@ -103,6 +104,7 @@ import {
   windowScope,
   affectedPlans,
 } from './workout-dates';
+import { assertWorkoutEvidence, linkedLogTargets } from './workout-evidence';
 import {
   isRaceAnalysisEnabled,
   raceCourseBaselines,
@@ -189,25 +191,21 @@ function matchCapabilities(access: GrantScope) {
 
 async function readLibrary<T>(
   token: string,
-  read: (tx: Transaction, scope: PlanningScope, manage: boolean) => Promise<T>,
+  read: (tx: Transaction, scope: PlanningScope, manage: boolean, access: GrantScope) => Promise<T>,
 ) {
-  const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
-  const grant = await liveGrant();
-  const scope = planningScope(grantScopeSchema.parse(grant.scope));
-  assert(
-    scope && requireFileAccess(scope).library && !scope.logOnly,
-    'forbidden',
-    'Approve full file library access on a private planning connection.',
-    403,
-  );
-  const result = await readSnapshot((tx) => read(tx, scope, scope.workoutFiles?.manage === true));
-  // Check revocation and expiry outside the potentially long-running snapshot.
-  const current = await liveGrant();
-  assert(current.id === grant.id, 'invalid_grant', 'This agent grant is expired or revoked.', 401);
-  return result;
+  return scopedGrantRead(token, (tx, access) => {
+    const scope = planningScope(access);
+    assert(
+      scope && requireFileAccess(scope).library && !scope.logOnly,
+      'forbidden',
+      'Approve full file library access on a private planning connection.',
+      403,
+    );
+    return read(tx, scope, scope.workoutFiles?.manage === true, access);
+  });
 }
 export async function libraryForToken(token: string, body: unknown) {
-  return readLibrary(token, async (tx, scope, manage) => {
+  return readLibrary(token, async (tx, scope, manage, access) => {
     const query = agentLibraryQuerySchema.parse(body);
     assert(
       !query.includeLinks || manage,
@@ -221,6 +219,7 @@ export async function libraryForToken(token: string, body: unknown) {
           tx,
           page.items.map((f) => f.id),
           scope,
+          { history: historicalScope(access) },
         )
       : undefined;
     return agentLibraryResultSchema.parse({ ...page, manage, ...(links ? { links } : {}) });
@@ -365,7 +364,7 @@ export async function contextForToken(token: string, requested?: PlanningWindow)
       },
       scope,
       ...(workoutWindow && { workoutWindow }),
-      ...(await sharedFileContext(tx, readScope, state)),
+      ...(await sharedFileContext(tx, readScope, workoutWindow ? base : state)),
       context: {
         ...base,
         ...shared,
@@ -375,6 +374,7 @@ export async function contextForToken(token: string, requested?: PlanningWindow)
               context,
               workoutWindow ?? planningSelection(scope),
               today,
+              workoutWindow ? state.health : undefined,
             )),
         ...(raceCourses ? { raceCourses } : {}),
         ...(raceCourses && isRaceAnalysisEnabled()
@@ -395,7 +395,7 @@ export async function contextForToken(token: string, requested?: PlanningWindow)
       ),
       expiresAt: grant.expires_at,
     };
-    if (workoutWindow) await grantForToken(token, tx);
+    if (workoutWindow) await assertCurrentGrant(tx, token, grant, access);
     return response;
   });
 }
@@ -806,6 +806,13 @@ async function simulateProposal(
       : context,
   );
   const submittedCommands = assignIds(trainingCommands);
+  await assertWorkoutEvidence(
+    tx,
+    access,
+    snapshot,
+    context,
+    linkedLogTargets(submittedCommands, snapshot),
+  );
   assertReadableSources(
     submittedCommands,
     before,
@@ -1042,11 +1049,9 @@ async function withProposal<T>(
       editsWorkoutFeedback(trainingCommands) ||
       requiresLiveStrengthGrant(input, trainingCommands)
     ) {
-      const current = await grantForToken(token, tx);
+      await assertCurrentGrant(tx, token, grant, access);
       assert(
-        current.id === grant.id &&
-          canonical(current.scope) === canonical(grant.scope) &&
-          (!needsRaceAnalysis || isRaceAnalysisEnabled()),
+        !needsRaceAnalysis || isRaceAnalysisEnabled(),
         'invalid_grant',
         'This grant changed. Refresh the authorized context.',
         401,

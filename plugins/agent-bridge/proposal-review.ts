@@ -53,11 +53,12 @@ import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert, AppError } from '../../packages/host/src/errors';
 import { effectiveGrant, planningWorkspace, windowScope, affectedPlans } from './workout-dates';
+import { assertWorkoutEvidence, linkedLogTargets } from './workout-evidence';
 import { applyCommands, DomainError } from '../training/public/server';
 import {
   boundedContext,
   editsWorkoutFeedback,
-  planningActivity,
+  planningRecords,
   assertReadableSources,
   assertBounded,
   withoutEffortAndWeather,
@@ -588,7 +589,7 @@ export async function evaluateProposal(
     review.contextChanges = contextChanges(
       {
         ...context.snapshot,
-        activities: context.snapshot.activities.map(planningActivity),
+        ...planningRecords(context.snapshot, !!workoutWindow),
         racePlans: context.snapshot.racePlans.map((racePlan) =>
           withoutEmptyGear(
             'allowRaceScenarios' in scope && scope.allowRaceScenarios
@@ -612,6 +613,14 @@ export async function evaluateProposal(
       changedLessonRaces.length > 0;
   }
   try {
+    if ('snapshot' in context)
+      await assertWorkoutEvidence(
+        tx,
+        effectiveAccess,
+        context.snapshot,
+        current,
+        linkedLogTargets(commands, context.snapshot),
+      );
     if ('fuelingEvidence' in context && context.fuelingEvidence) {
       assert(
         !proposal.grantExpired,

@@ -5,6 +5,8 @@ import type { Transaction } from '../../packages/host/src/db';
 import { historicalAvailability, historyVersions } from '../../instance/history-services';
 import {
   historicalScope,
+  planningScope,
+  type GrantScope,
   type HistoryQuery,
   type HistoryScope,
   type HistoryResponse,
@@ -61,6 +63,16 @@ export async function permittedAvailability(
   return rows;
 }
 
+// Keep old reviews on their original protocol. A dated review also binds the
+// approval (including future bounds) and the local identifier projection.
+function historyAccess(access: GrantScope, saved: unknown) {
+  const history = historicalScope(access);
+  const dated = !!planningScope(access)?.workoutDates;
+  const scopeHash = digest(
+    canonical(dated ? { saved, history, identifiers: 'panel-v1' } : history),
+  );
+  return { scopeHash, dated };
+}
 export async function openHistorySession(
   tx: Transaction,
   token: string,
@@ -70,7 +82,8 @@ export async function openHistorySession(
 ) {
   const grant = await grantForToken(token, tx);
   assert(grant.id === candidateId, 'invalid_grant', 'This connection is unavailable.', 401);
-  const scope = historicalScope(await effectiveGrant(tx, grant.scope));
+  const access = await effectiveGrant(tx, grant.scope);
+  const scope = historicalScope(access);
   assert(
     scope,
     'forbidden',
@@ -79,7 +92,7 @@ export async function openHistorySession(
   );
   const q = resolveHistoryQuery(input, scope, operation);
   const versions = await historyVersions(tx, scope),
-    scopeHash = digest(canonical(scope));
+    { scopeHash, dated } = historyAccess(access, grant.scope);
   let review: z.infer<typeof reviewSchema>;
   try {
     review = input.reviewToken
@@ -148,6 +161,7 @@ export async function openHistorySession(
     queryHash,
     cursor,
     grantId: String(grant.id),
+    dated,
     scopeHash,
   };
 }
@@ -164,9 +178,10 @@ export async function validateHistorySession(
     409,
   );
   const current = await grantForToken(token, tx);
-  const scope = historicalScope(await effectiveGrant(tx, current.scope));
+  const access = await effectiveGrant(tx, current.scope);
   assert(
-    current.id === session.grantId && scope && digest(canonical(scope)) === session.scopeHash,
+    current.id === session.grantId &&
+      historyAccess(access, current.scope).scopeHash === session.scopeHash,
     'invalid_grant',
     'History access changed. Restart with history discover.',
     401,

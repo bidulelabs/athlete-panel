@@ -240,6 +240,58 @@ it('checks overnight selections and keeps race intake, duration, weather, and sy
     code: 'forbidden',
   });
 });
+it('keeps scheduled and performed days within workout dates on both rehearsal reads', async () => {
+  const dated = { ...planning, includeFollowUp: true, workoutDates: { from: date, to: date } };
+  const { token } = await grant({ ...history, includeFollowUp: false }, dated);
+  const page = await fuelingForToken(token, { raceId });
+  expect(page.sessions).toHaveLength(1);
+  expect(page.sessions[0]).not.toHaveProperty('feedback');
+  expect(JSON.stringify(page)).not.toContain('private');
+  expect((await contextForToken(token)).context.rehearsals).toMatchObject([
+    { stomach: null, lesson: '' },
+  ]);
+  // The athlete trained a day earlier than planned. Only one side is shared.
+  await connection()`update training.records set data=jsonb_set(data,'{schedule,date}',to_jsonb(${addDays(date, 1)}::text)) where id=${workoutId}`;
+  expect((await contextForToken(token)).context.rehearsals).toEqual([]);
+  expect((await fuelingForToken(token, { raceId })).sessions).toEqual([]);
+  await expect(fuelingForToken(token, { raceId, focusId: logId })).rejects.toMatchObject({
+    status: 403,
+  });
+  const wider = await grant(history, { ...dated, workoutDates: { from: date, to: today } });
+  expect((await fuelingForToken(wider.token, { raceId })).sessions[0]?.feedback?.stomach).toBe(
+    'comfortable',
+  );
+  expect(
+    (await contextForToken(wider.token, { from: today, to: today })).context.rehearsals,
+  ).toEqual([]);
+});
+it('uses only shared manual race links for dated fueling duration, independently of rehearsal selection', async () => {
+  await linkRace(workoutId, 'manual');
+  const { token } = await grant(
+    {
+      ...history,
+      categories: ['training', 'activities'],
+      raceHistory: { ...races, raceIntake: { read: true } },
+    },
+    { ...planning, includeRehearsals: false, workoutDates: { from: date, to: today } },
+  );
+  const review = async () => (await fuelingForToken(token, { raceId: past })).sessions;
+  expect(await review()).toMatchObject([{ source: 'review', durationSeconds: 6000 }]);
+  await connection()`update training.records set data=jsonb_set(data,'{schedule,date}',to_jsonb(${addDays(date, -1)}::text)) where id=${workoutId}`;
+  expect(await review()).toMatchObject([{ source: 'review', durationSeconds: null }]);
+});
+it('keeps a trial within explicit workout dates even with the future race selected', async () => {
+  const { token } = await grant(
+    { ...history, includeNotes: true },
+    {
+      ...planning,
+      workoutDates: { from: date, to: today },
+    },
+  );
+  const body = await proposal(token);
+  await expect(preflightProposal(token, body)).rejects.toMatchObject({ status: 403 });
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+});
 async function proposal(token: string) {
   const page = await fuelingForToken(token, { raceId, trial });
   expect(page.trial?.intake.carbohydrate.perHour).toBe(37.5);

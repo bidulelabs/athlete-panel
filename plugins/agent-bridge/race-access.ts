@@ -36,6 +36,22 @@ export async function scopedRaceRead<T>(
   assert(isRaceAnalysisEnabled(), 'invalid_grant', 'Race analysis is disabled.', 401);
   return result;
 }
+export async function assertCurrentGrant(
+  tx: Transaction,
+  token: string,
+  grant: Awaited<ReturnType<typeof grantForToken>>,
+  access: GrantScope,
+) {
+  const current = await grantForToken(token, tx);
+  assert(
+    current.id === grant.id &&
+      canonical(current.scope) === canonical(grant.scope) &&
+      canonical(await effectiveGrant(tx, current.scope)) === canonical(access),
+    'invalid_grant',
+    'This agent grant expired or changed.',
+    401,
+  );
+}
 export async function scopedGrantRead<T>(
   token: string,
   read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
@@ -45,20 +61,14 @@ export async function scopedGrantRead<T>(
   // revocation takes effect before delivery. Never hold two pooled connections.
   const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
   const grant = await liveGrant();
-  const result = await readSnapshot(async (tx) =>
-    read(tx, await effectiveGrant(tx, grant.scope), grant.id),
-  );
-  const current = await readTransaction(async (tx) => {
-    const current = await grantForToken(token, tx);
-    if (beforeDelivery) await beforeDelivery(tx, await effectiveGrant(tx, current.scope));
-    return current;
+  const { result, access } = await readSnapshot(async (tx) => {
+    const access = await effectiveGrant(tx, grant.scope);
+    return { result: await read(tx, access, grant.id), access };
   });
-  assert(
-    current.id === grant.id && canonical(current.scope) === canonical(grant.scope),
-    'invalid_grant',
-    'This agent grant expired or changed.',
-    401,
-  );
+  await readTransaction(async (tx) => {
+    await assertCurrentGrant(tx, token, grant, access);
+    if (beforeDelivery) await beforeDelivery(tx, access);
+  });
   return result;
 }
 

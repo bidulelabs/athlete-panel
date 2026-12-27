@@ -3,7 +3,7 @@ import { planningWindowSchema, type WorkspaceState } from '../../packages/contra
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
-import { planningActivity, type BoundedContext } from './proposal-validation';
+import { planningRecords, type BoundedContext } from './proposal-validation';
 import { checkDemoAgentStorage } from './demo';
 
 export async function rememberPlanningRead(
@@ -41,12 +41,12 @@ export async function proposalBaseline(
   current: BoundedContext,
 ) {
   const [read] = await tx<
-    { snapshot: WorkspaceState }[]
+    { snapshot: WorkspaceState & Pick<BoundedContext, 'workoutWindow' | 'accessDigest'> }[]
   >`select snapshot from agent_bridge.planning_reads
     where grant_id=${grantId} and digest=${readDigest}`;
   const snapshot = read && {
     ...read.snapshot,
-    activities: read.snapshot.activities.map(planningActivity),
+    ...planningRecords(read.snapshot, !!current.workoutWindow),
   };
   // Validate the same privacy projection that will be saved with the proposal.
   assert(

@@ -1,4 +1,11 @@
-import { dateSchema, type Plan, type Schedule, type Workout } from '@athlete-panel/contracts';
+import {
+  dateSchema,
+  includesAgentDate,
+  type AgentDates,
+  type Plan,
+  type Schedule,
+  type Workout,
+} from '@athlete-panel/contracts';
 
 /** Floating dates are calculated in UTC; no viewer/server timezone participates. */
 export function addDays(date: string, days: number): string {
@@ -77,6 +84,18 @@ export function effectiveDate(
   plans: readonly Plan[],
 ): string | null {
   return scheduleDate('schedule' in item ? item.schedule : item, plans);
+}
+
+/** Sharing a whole workout requires both its prescription and its recorded day. */
+export function workoutInWindow(
+  workout: Pick<Workout, 'schedule' | 'completion'>,
+  plans: readonly Plan[],
+  dates: AgentDates,
+) {
+  return (
+    includesAgentDate(dates, effectiveDate(workout, plans)) &&
+    (!workout.completion || includesAgentDate(dates, workout.completion.performedDate))
+  );
 }
 
 export function activityLocalDate(startedAt: string, offsetSeconds: number): string {

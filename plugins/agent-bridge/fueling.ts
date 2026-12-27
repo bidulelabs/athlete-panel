@@ -1,5 +1,6 @@
 import {
   fuelingQuerySchema,
+  includesAgentDate,
   planningScope,
   type FuelingEvidence,
   type GrantScope,
@@ -69,7 +70,11 @@ export async function checkFuelingSource(
     );
     const date = effectiveDate(c.values, state.plans);
     assert(
-      date && date > today && date < race.date && date >= p.from && (!p.to || date <= p.to),
+      date &&
+        date > today &&
+        date < race.date &&
+        includesAgentDate(p, date) &&
+        (!p.workoutDates || includesAgentDate(p.workoutDates, date)),
       'forbidden',
       'Choose a shared future day before the race.',
       403,

@@ -4,6 +4,7 @@ import {
   type HistoryQuery,
   type HistoryRecord,
 } from '@athlete-panel/contracts';
+import { canonical, digest } from '../../packages/host/src/crypto';
 const permissions: Record<string, HistoryScope['categories'][number]> = {
   activities: 'activities',
   health: 'health',
@@ -27,7 +28,19 @@ function redactPrescription(value: unknown): unknown {
       .map(([key, child]) => [key, redactPrescription(child)]),
   );
 }
-export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): HistoryRecord {
+export function sanitizeHistoryRecord(
+  r: HistoryRecord,
+  scope: HistoryScope,
+  datedGrantId?: string,
+  recordingDates?: ReadonlyMap<string, string>,
+): HistoryRecord {
+  if (datedGrantId && (r.category === 'activities' || r.category === 'health')) {
+    // Keep distinct health series separable without disclosing provider account IDs.
+    const data = { ...r.data, externalId: r.id };
+    if (data.source && data.source !== 'unknown')
+      data.source = digest(canonical([datedGrantId, data.source]));
+    return { ...r, data };
+  }
   if (r.category === 'injuries') {
     const data = { ...r.data };
     if (!scope.includeNotes) delete data.notes;
@@ -52,6 +65,13 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
         return r;
     }
   }
+  return sanitizeWorkout(r, scope, recordingDates);
+}
+function sanitizeWorkout(
+  r: Extract<HistoryRecord, { category: 'workouts' }>,
+  scope: HistoryScope,
+  recordingDates?: ReadonlyMap<string, string>,
+): HistoryRecord {
   const data = { ...r.data };
   const within = (date: string | null | undefined) => includesAgentDate(scope, date);
   if (!scope.includeNotes) {
@@ -107,7 +127,9 @@ export function sanitizeHistoryRecord(r: HistoryRecord, scope: HistoryScope): Hi
   if (
     typeof data.completionSource === 'string' &&
     data.completionSource !== 'manual' &&
-    !scope.categories.includes('activities')
+    (!scope.categories.includes('activities') ||
+      (recordingDates &&
+        (!data.activityId || recordingDates.get(data.activityId) !== data.performedDate)))
   ) {
     delete data.activityId;
     delete data.actualDurationSeconds;

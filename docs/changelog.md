@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- [Full coaching workout dates](features/agent-training.md#workout-dates) now also protect rehearsal evidence and file links. A changed recording blocks a proposal that uses it. Refresh dated planning and history reads after updating. No new database migration is required.
 - The synthetic browser tests now include a [Garmin workout comparison](features/training-workspace.md#comparing-garmin-recordings-with-a-workout) for choosing or skipping a recording and checking weekly time. The app’s linking and approval flows are unchanged.
 - Use **Correct sport** in Calendar or Training plans to [fix a completed or partial workout](features/training-workspace.md#correct-a-recorded-workout-sport) while keeping your results, reason and compatible recording. Undo restores the previous sport. Rebuild and restart normally. No database migration is needed.
 - Use [one Full coaching connection](features/agent-training.md#workout-dates) to review a past workout and change the next one together. New private approvals include new history while connected. You can limit workout dates and must apply proposals before access ends. Saved grants keep their dates. [Refresh the app, composition and agent tools together](development.md#workout-date-upgrade).

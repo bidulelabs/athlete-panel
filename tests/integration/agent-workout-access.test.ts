@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { closeDatabase, connection, readSnapshot } from '../../packages/host/src/db';
+import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
+import { recordsRepository } from '../../plugins/activity-records/repository';
 import {
   accessForToken,
   approveConnection,
@@ -19,6 +20,7 @@ import {
   reviewProposal,
   revokeGrant,
   submitProposal,
+  undoChange,
 } from '../../plugins/agent-bridge/service';
 import {
   assertWorkoutEvidence,
@@ -87,7 +89,7 @@ beforeEach(async () => {
   });
   for (const w of [steady, recovery, easy])
     await sql`insert into training.records(kind,id,revision,data) values('workout',${w.id},${w.revision},${sql.json(w as never)})`;
-  for (const a of [river, town, canal, incoming])
+  for (const a of [river, town, canal])
     await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${a.id},${a.revision},${sql.json(a)})`;
 });
 afterEach(() => vi.useRealTimers());
@@ -189,6 +191,7 @@ const compare = (token: string, page: Page) =>
 it('keeps the original manual result and the selected Garmin run distinct across local midnight and renewal', async () => {
   const grant = await connect();
   const { token, id } = grant;
+  await transaction((tx) => recordsRepository.saveMany('activity', [incoming], tx));
   await changeWorkoutDates({ id, previous: open, dates: window });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(today + 'T18:29:59Z'));
@@ -249,6 +252,58 @@ it('keeps the original manual result and the selected Garmin run distinct across
   await expect(
     applyProposal({ ...ref, ...key(), reviewedContextDigest: review.currentContextDigest }),
   ).rejects.toMatchObject({ code: 'proposal_expired' });
+});
+
+it('applies one mixed review under the same race-limited connection after midnight and renewal', async () => {
+  const grant = await connect();
+  const { token } = grant;
+  await changeWorkoutDates({ id: grant.id, previous: open, dates: window });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(today + 'T18:29:59Z'));
+  expect((await read(token)).context.activities.map((a) => a.id)).not.toContain(incoming.id);
+  vi.setSystemTime(new Date(today + 'T18:30:00Z'));
+  await transaction((tx) => recordsRepository.saveMany('activity', [incoming], tx));
+  await renew(grant);
+  const page = await read(token);
+  expect(page.scope.raceIds).toEqual([race]);
+  expect(page.context.activities.map((a) => a.id)).toContain(incoming.id);
+  const { id, digest } = await submitProposal(token, { ...edits(page), workoutMatches });
+  const selected = { id, digest, workoutChoices };
+  const review = await reviewProposal(selected);
+  expect(review.conflicts).toEqual([]);
+  expect(review.workoutMatches?.ready).toBe(true);
+  expect(JSON.stringify(review)).not.toMatch(/Shortened for a meeting|Stayed on the flat/);
+  const approval = {
+    ...selected,
+    ...key(),
+    reviewedContextDigest: review.currentContextDigest,
+    workoutReviewProof: review.workoutMatches!.proof,
+  };
+  const saved = await applyProposal(approval);
+  expect((await applyProposal(approval)).id).toBe(saved.id);
+  expect(saved.reviewActions).toHaveLength(3);
+  const receipt = await proposalDetails({ id });
+  expect(receipt.changes).toHaveLength(2);
+  expect(JSON.stringify(receipt)).not.toMatch(/Shortened for a meeting|Stayed on the flat/);
+  const current = async () => {
+    const { workouts } = (await read(token)).context;
+    return {
+      run: workouts.find((w) => w.id === steady.id),
+      recovery: workouts.find((w) => w.id === recovery.id),
+    };
+  };
+  expect(await current()).toMatchObject({
+    run: { sportSubgroup: null, completion: { durationSeconds: 2520, activityId: river.id } },
+    recovery: { durationSeconds: 1800 },
+  });
+  await undoChange({ id: saved.id, ...key() });
+  expect(await current()).toMatchObject({
+    run: {
+      sportSubgroup: 'trail_running',
+      completion: { durationSeconds: 2400, activityId: null },
+    },
+    recovery: { durationSeconds: 2700 },
+  });
 });
 
 it.each([

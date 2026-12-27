@@ -23,7 +23,7 @@ Coordinate the [composition update](../development.md#workout-date-upgrade) befo
 
 The [permission suite](../../tests/unit/coaching-access.test.ts) covers presets and opt-outs. The [database cases](../../tests/integration/agent-workout-dates.test.ts) exercise the batch, expiry, stale revisions, a 1,600-row archive and local midnight through the Paris autumn clock change. The [CLI browser flow](../../tests/e2e/agent-connect.spec.ts) changes and resets date choices, approves the connection and reads a specific window.
 
-The [approval](../images/557-workout-dates/ui-review.json), [receipt](../images/557-receipt/ui-review.json) and [list](../images/557-connected-agent/ui-review.json) recipes use an isolated synthetic instance. Before capture, create two synthetic general connection requests named Training notebook. Leave one pending and approve the other for 30 days using that build's private Full coaching preset. In disposable browser storage only, assign their request IDs to the recipe fixtures ending in 001 and 002 respectively. Capture during the pairing window without a code or token in the URL. Keep images local.
+The [approval](../images/557-workout-dates/ui-review.json), [receipt](../images/557-receipt/ui-review.json) and [list](../images/557-connected-agent/ui-review.json) recipes use an isolated synthetic instance. Before capture, create two synthetic general connection requests named Training notebook. In disposable browser storage only, assign the request IDs ending in 001 and 002 before approval. Leave 001 pending and approve 002 for 30 days using that build's private Full coaching preset. Changing the ID after approval invalidates the association needed for renewal. Capture during the pairing window without a code or token in the URL. Keep images local.
 
 ### Results on 27 December 2026
 
@@ -57,7 +57,7 @@ The [access checks](../../plugins/agent-bridge/workout-evidence.ts) at `b299ca02
 
 The [fixture](../../tests/fixtures/workout-access.ts) provides `commands`, `workoutMatches` and owner-only `workoutChoices`. For integrated verification, seed the records as in the [lifecycle tests](../../tests/integration/agent-workout-access.test.ts), approve the race and both permissions, then read the fixture window. Submit the commands and match request together using that digest. Only the owner review supplies the selection. Check three actions on two workouts, then repeat after narrowing the end date to today, disabling Garmin, claiming the recording from another workout or revising either source. Each invalidated review must leave the entire batch unsaved.
 
-This branch checks shared evidence for the 40-minute partial Trail Running result, the proposed Running correction and the 42-minute choice alongside a separate 41-minute recording. The existing proposal APIs exercise the correction with a 45-to-30-minute recovery edit and a separate match review. The combined submission, one Apply and whole-batch Undo require the integrated Training and Agent Workspace changes.
+The [combined regression](../../tests/integration/agent-workout-access.test.ts) uses one race-limited connection across local midnight, imports the new recording and renews the same grant. The owner selects the 42-minute run, corrects the manual 40-minute result to Running and shortens the future recovery run from 45 to 30 minutes. A retry returns the saved batch. Undo restores both workouts. The [browser checks](../../tests/e2e/mixed-proposal.spec.ts) cover filtering, Reject and the saved receipt.
 
 ### Phase 3 verification on 27 December 2026
 

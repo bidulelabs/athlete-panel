@@ -22,7 +22,7 @@
   "empty": {
     "path": "/agent?connect=00000560-0000-4000-8000-000000000001",
     "click": [
-      ".access-profiles label:has-text('Analyse')"
+      ".access-profiles input[value=Analyse]"
     ],
     "ready": ".connection-receipt:has-text('Read only. No proposals.')"
   }

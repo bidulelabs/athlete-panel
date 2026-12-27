@@ -110,7 +110,7 @@ import {
   windowScope,
   affectedPlans,
 } from './workout-dates';
-import { assertWorkoutEvidence, linkedLogTargets } from './workout-evidence';
+import { assertWorkoutEvidence, workoutEvidenceTargets } from './workout-evidence';
 import {
   isRaceAnalysisEnabled,
   raceCourseBaselines,
@@ -147,6 +147,7 @@ import {
   assertKnownProducts,
   assertBounded,
 } from './proposal-validation';
+import { requireMatchAccess, matchPreview } from './workout-matches';
 import { evaluateProposal, reviewProposal, storedProposalCommands } from './proposal-review';
 import { assertMatchContext, matchContextDigest } from './race-match-context';
 import { readDraftedScenarioOutcomes, withStoredRaceScenarios } from './race-scenario-drafts';
@@ -762,6 +763,7 @@ async function simulateProposal(
     };
   }
   assert(approved, 'forbidden', 'This connection has no training proposal permission.', 403);
+  if (input.workoutMatches) requireMatchAccess(access);
   const workoutWindow = approved.workoutDates
     ? await savedWorkoutWindow(tx, grantId, input.contextDigest)
     : undefined;
@@ -811,13 +813,38 @@ async function simulateProposal(
         }
       : context,
   );
+  if (input.workoutMatches) {
+    assert(
+      workoutWindow && Array.isArray(uploads) && !uploads.length,
+      'invalid_scope',
+      'Choose shared workout dates without uploads.',
+      400,
+    );
+    const matches = await matchPreview(tx, {
+      access,
+      context,
+      today: todayInTimeZone(before.profile?.timezone),
+      snapshot,
+      window: workoutWindow,
+      requests: input.workoutMatches,
+      choices: [],
+    });
+    return {
+      snapshot,
+      matches,
+      result: { state: before, changes: [] },
+      commands: [],
+      raceScenarioOutcomes: [],
+      raceEffortOutcomes: [],
+    };
+  }
   const submittedCommands = assignIds(trainingCommands);
   await assertWorkoutEvidence(
     tx,
     access,
     snapshot,
     context,
-    linkedLogTargets(submittedCommands, snapshot),
+    workoutEvidenceTargets(submittedCommands, snapshot),
   );
   assertReadableSources(
     submittedCommands,
@@ -1088,6 +1115,7 @@ export async function preflightProposal(
     const [past] = splitRaceEffortCommands(input.commands).pastRaces;
     return {
       status: 'checked',
+      ...('matches' in simulation && simulation.matches && { workoutMatches: simulation.matches }),
       ...('conditionPreview' in result && {
         conditions: result.conditionPreview,
         changes: result.previewChanges,
@@ -1134,6 +1162,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
         const reviewActions = 'reviewActions' in simulation && simulation.reviewActions;
         const requirements = {
           ...(reviewActions && { reviewActions }),
+          ...(input.workoutMatches && { workoutMatches: input.workoutMatches }),
           ...(input.fuelingEvidence && { fuelingEvidence: input.fuelingEvidence }),
           ...(input.outcomeEvidence && { outcomeEvidence: input.outcomeEvidence }),
           ...(input.weeklyEvidence && { weeklyEvidence: input.weeklyEvidence }),
@@ -1169,6 +1198,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           digest: proposalDigest,
           status: 'pending',
           ...((reviewActions ||
+            input.workoutMatches ||
             input.fuelingEvidence ||
             input.outcomeEvidence ||
             input.weeklyEvidence ||
@@ -1186,7 +1216,14 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
                 ownerPath: '/agent?proposal=' + id,
                 affected: [{ entity: 'event' }],
               }
-            : { affected: result.changes.map((c) => ({ entity: c.entity, id: c.id })) }),
+            : input.workoutMatches
+              ? {
+                  affected: input.workoutMatches.map((m) => ({
+                    entity: 'workout',
+                    id: m.workoutId,
+                  })),
+                }
+              : { affected: result.changes.map((c) => ({ entity: c.entity, id: c.id })) }),
         };
       },
     ),
@@ -1239,6 +1276,16 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
             input.reviewedContextDigest === review.currentContextDigest,
           'stale_context',
           'Review the recorded workouts before applying these changes.',
+          409,
+        );
+      if (review.workoutMatches)
+        assert(
+          review.workoutMatches.ready &&
+            result.changes.length &&
+            input.reviewedContextDigest === review.currentContextDigest &&
+            input.workoutReviewProof,
+          'selection_required',
+          'Choose an available recording and review the complete selection before applying.',
           409,
         );
       if (review.conditions)
@@ -1430,7 +1477,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
   const { id } = z.object({ id: z.uuid() }).parse(body);
   const sql = connection();
   const rows =
-    await sql`select p.id,case when p.context->>'kind'='raceImport' then coalesce(p.result->'receipt',p.context->'projection') end as "raceImport",${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'activityEvidence' as "activityEvidence",p.context->'strengthEvidence' as "strengthEvidence",p.context->'athleteReported' as "athleteReported",p.context->'comparisonEvidence' as "comparisonEvidence",p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
+    await sql`select p.id,case when p.context->>'kind'='raceImport' then coalesce(p.result->'receipt',p.context->'projection') end as "raceImport",${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'activityEvidence' as "activityEvidence",p.context->'strengthEvidence' as "strengthEvidence",p.context->'athleteReported' as "athleteReported",p.context->'comparisonEvidence' as "comparisonEvidence",p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.context ? 'workoutMatches' as "workoutMatches",case when p.status='applied' and p.context ? 'workoutMatches' then p.result->'changes' else p.changes end as changes,
       case when p.context ? 'reviewActions' or p.commands @> '[{"action":"workout.correctSport"}]'::jsonb then p.context - 'snapshot' end as "actionContext",
     case when p.context ? 'reviewActions' or p.commands @> '[{"action":"workout.correctSport"}]'::jsonb then p.commands end as "actionCommands",
     p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
@@ -1463,6 +1510,7 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
     changes = projectSportCorrections(changes, reviewActions);
   }
   const details = proposalDetailsSchema.parse({
+    ...(row.workoutMatches && { workoutMatches: true }),
     ...(row.activityEvidence && { activityEvidence: row.activityEvidence }),
     ...(row.strengthEvidence ? { strengthEvidence: row.strengthEvidence } : {}),
     ...(row.athleteReported ? { athleteReported: true } : {}),

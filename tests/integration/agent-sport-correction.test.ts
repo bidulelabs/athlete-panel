@@ -219,7 +219,17 @@ it('requires the recording revision from the authorized read even if the latest 
     recordsRepository.saveMany('activity', [{ ...activity, revision: 2 }], tx),
   );
   const stale = draft([{ ...partialCorrection, expectedActivityRevision: 2 }]);
-  await expect(submitProposal(token, stale)).rejects.toMatchObject({ code: 'STALE_REVISION' });
+  // The shared evidence guard catches a changed source before the command validator.
+  const before = await loadWorkspace();
+  await expect(submitProposal(token, stale)).rejects.toMatchObject({
+    code: 'stale_context',
+    status: 409,
+  });
+  expect(await loadWorkspace()).toEqual(before);
+  const refreshed = await contextForToken(token, window);
+  await expect(
+    preflightProposal(token, { ...stale, contextDigest: refreshed.contextDigest }),
+  ).resolves.toBeDefined();
 });
 it('does not replace a result alongside a correction even with permission to log', async () => {
   const { token, draft } = await access({ allowWorkoutLogs: true });

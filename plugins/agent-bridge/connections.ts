@@ -32,6 +32,7 @@ import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
 import { visibleRaceActivities } from '../activity-records/public/server';
 import { loadProfile } from '../../instance/services';
+import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { findRaceEvent } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
@@ -188,6 +189,20 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
       'Sport corrections require shared training history on a private planning connection.',
       400,
     );
+  if (planning?.allowWorkoutActivityLinks) {
+    assert(
+      !isPublicDemo() &&
+        !planning.logOnly &&
+        planning.workoutDates &&
+        h?.categories.includes('training') &&
+        h.categories.includes('activities') &&
+        (await readRuntimePluginEnabled('garmin', tx)) &&
+        (await readRuntimePluginEnabled('activity-records', tx)),
+      'invalid_scope',
+      'Enable Garmin and share workout dates, training and recorded activities to propose links.',
+      400,
+    );
+  }
   if (planning?.workoutDates) {
     const dates = planning.workoutDates;
     const today = todayInTimeZone((await loadProfile(tx))?.timezone);

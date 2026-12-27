@@ -1,0 +1,34 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/559",
+  "before": { "path": "/agent", "ready": "h1:visible" },
+  "after": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Match my runs') [data-review] >> nth=0",
+      ".garmin-match label:has-text('Canal path')",
+      ".workout-match-rows[aria-busy=false] label:has-text('River path')"
+    ],
+    "ready": ".proposal-review-footer .primary:enabled"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Match my runs') [data-review] >> nth=0",
+      ".garmin-match:has-text('Steady run') button:text-is('Compare')"
+    ],
+    "ready": "[role=dialog]:has-text('Compare Garmin activities') table"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Match my runs') [data-review] >> nth=0",
+      ".garmin-match button:text-is('Skip match') >> nth=0",
+      ".workout-match-rows[aria-busy=false] button:text-is('Skip match') >> nth=0"
+    ],
+    "ready": ".proposal-review-state:has-text('No links selected')"
+  }
+}

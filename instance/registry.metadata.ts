@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.63.0",
+    "version": "2.64.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.63.0",
+      "version": "2.64.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -557,7 +557,7 @@ export const registry = [
       "version": "2.69.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.63.0",
+        "training": "^2.64.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.27.0"
       },
@@ -1025,4 +1025,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="1466987667440ea70f5423c57228f22523edd9d665f574992681f9b393734006";
+export const schemaSignature="94267f6f7abe165bd3f6faeb43cc5d4f8f3a98ba15bd8917ca072394838e2949";

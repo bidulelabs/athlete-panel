@@ -1,3 +1,6 @@
+import { todayInTimeZone } from '../training/public/shared';
+import { assertMatchReview, matchIdentity, matchPreview, sealMatchReview } from './workout-matches';
+import { previewOwnerWorkoutLinks } from '../training/public/server';
 import { checkFuelingSource } from './fueling';
 import { replayOutcome } from './outcomes';
 import { outcomeEvidenceSchema, outcomeSummarySchema } from '@athlete-panel/contracts';
@@ -43,6 +46,7 @@ import {
   proposalReviewRequestSchema,
   proposalReviewSchema,
   proposalExpiresAt,
+  type WorkoutMatchChoice,
   type EntityChange,
   type MutationResult,
   type RaceLesson,
@@ -53,7 +57,7 @@ import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert, AppError } from '../../packages/host/src/errors';
 import { effectiveGrant, planningWorkspace, windowScope, affectedPlans } from './workout-dates';
-import { assertWorkoutEvidence, linkedLogTargets } from './workout-evidence';
+import { assertWorkoutEvidence, workoutEvidenceTargets } from './workout-evidence';
 import { applyCommands, DomainError } from '../training/public/server';
 import {
   boundedContext,
@@ -135,10 +139,11 @@ function contextChanges(
 }
 
 /** Both owner review and application evaluate the same immutable proposal under the domain lock. */
-// Standalone lists remain nonempty. Only a validated cleanup proposal may omit edits.
+// Standalone lists remain nonempty. Only cleanup or an owner match request may omit edits.
 export function storedProposalCommands(proposal: { commands: unknown; context: unknown }) {
   if (Array.isArray(proposal.commands) && !proposal.commands.length) {
     const context = proposalContextSchema.parse(proposal.context);
+    if ('workoutMatches' in context && context.workoutMatches) return [];
     if ('workoutFiles' in context && context.workoutFiles?.deleteUnusedFileIds?.length) return [];
   }
   return storedAgentProposalCommandsSchema.parse(proposal.commands);
@@ -146,7 +151,12 @@ export function storedProposalCommands(proposal: { commands: unknown; context: u
 
 export async function evaluateProposal(
   tx: Transaction,
-  input: { id: string; digest: string },
+  input: {
+    id: string;
+    digest: string;
+    workoutChoices?: WorkoutMatchChoice[];
+    workoutReviewProof?: string;
+  },
   owner?: OperationContext,
   // Agent status and duplicate checks may use only the shared projection.
   agentReadOnly?: { grantId: string },
@@ -167,6 +177,13 @@ export async function evaluateProposal(
     'selection_required',
     'Review this race import and preview the selection first.',
     409,
+  );
+  assert(
+    (proposal.context as { workoutMatches?: unknown }).workoutMatches ||
+      (!input.workoutChoices && !input.workoutReviewProof),
+    'invalid_selection',
+    'This proposal has no Garmin matches.',
+    400,
   );
   const review: ProposalReview = {
     id: proposal.id,
@@ -587,6 +604,44 @@ export async function evaluateProposal(
     ...boundedContext(before, scope, historicalScope(effectiveAccess)),
     ...(workoutWindow && { workoutWindow, accessDigest }),
   });
+  if ('workoutMatches' in context && context.workoutMatches) {
+    try {
+      assert(
+        !agentReadOnly &&
+          workoutWindow &&
+          !proposal.grantExpired &&
+          !commands.length &&
+          !changes.length &&
+          digest(canonical((proposal.context as { snapshot: unknown }).snapshot)) ===
+            context.digest,
+        'invalid_selection',
+        'This match request is unavailable. Request a fresh proposal.',
+        409,
+      );
+      const preview = await matchPreview(tx, {
+        access: effectiveAccess,
+        context: current,
+        today: todayInTimeZone(before.profile?.timezone),
+        snapshot: context.snapshot,
+        window: workoutWindow,
+        requests: context.workoutMatches,
+        choices: input.workoutChoices ?? [],
+      });
+      const evaluated = previewOwnerWorkoutLinks(before, preview.actions);
+      const identity = matchIdentity(proposal, preview, before);
+      if (input.workoutReviewProof) assertMatchReview(identity, input.workoutReviewProof);
+      const proof = input.workoutReviewProof ?? sealMatchReview(identity);
+      const [live] =
+        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+      assert(live, 'invalid_grant', 'Workout access expired.', 403);
+      review.currentContextDigest = digest(canonical({ identity, proof }));
+      review.workoutMatches = { ...preview, ...(preview.ready && { proof }) };
+      return { proposal, result: evaluated, review, workoutCopies, workoutFiles: undefined };
+    } catch (error) {
+      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
   review.currentContextDigest = digest(canonical(current));
   let changed = review.currentContextDigest !== context.digest;
   if ('snapshot' in context) {
@@ -629,7 +684,7 @@ export async function evaluateProposal(
         effectiveAccess,
         context.snapshot,
         current,
-        linkedLogTargets(commands, context.snapshot),
+        workoutEvidenceTargets(commands, context.snapshot),
       );
     if ('fuelingEvidence' in context && context.fuelingEvidence) {
       assert(

@@ -206,6 +206,8 @@ describe('browser-approved agent connections', () => {
       planning: { ...input.planning, workoutDates: dates },
     });
     expect(renewed).not.toHaveProperty('planning.workoutFiles');
+    expect(renewed).not.toHaveProperty('planning.allowWorkoutActivityLinks');
+    expect(renewed).not.toHaveProperty('planning.allowWorkoutSportCorrections');
     expect(renewed).not.toHaveProperty('history.raceMatching');
   });
 

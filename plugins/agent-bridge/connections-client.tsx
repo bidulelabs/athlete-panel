@@ -1,5 +1,6 @@
 'use client';
 
+import { canMatchGarmin } from './access-summary';
 import { Alert, Button, Input } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
@@ -164,6 +165,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
               errors={fieldErrors}
               racesToPrepare={racesToPrepare}
               raceAnalysis={raceAnalysis}
+              garminMatching={canMatchGarmin(envelope.plugins)}
               pastRaces={
                 !publicDemo && raceAnalysis
                   ? data.events

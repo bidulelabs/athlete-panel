@@ -2537,6 +2537,12 @@ export const planningScopeSchema = z
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
     allowWorkoutSportCorrections: z.boolean().optional(),
+    allowWorkoutActivityLinks: z
+      .boolean()
+      .optional()
+      .describe(
+        'Request owner-reviewed links to shared imported Garmin recordings. No provider access.',
+      ),
     // Only an explicit library grant covers active originals outside the pinned selection.
     workoutFiles: z
       .object({
@@ -2612,6 +2618,7 @@ export const planningScopeSchema = z
     if (
       scope.logOnly &&
       (scope.allowWorkoutSportCorrections ||
+        scope.allowWorkoutActivityLinks ||
         scope.workoutDates ||
         scope.raceIds ||
         (scope.workoutFiles && scope.logOnly !== 'workout.complete') ||
@@ -3005,6 +3012,11 @@ export function describeAgentAccess(
             : []),
           ...(planning.allowStrengthLogs && planning.allowWorkoutLogs
             ? ['Propose corrections to reported weights and sets.']
+            : []),
+          ...(planning.allowWorkoutActivityLinks
+            ? [
+                'Propose Garmin links to workouts using shared recorded activities. You choose each match before applying.',
+              ]
             : []),
           planning.allowWorkoutLogs
             ? 'Log workouts: permitted for workouts performed within the proposal dates, including weights, sets and reps.'

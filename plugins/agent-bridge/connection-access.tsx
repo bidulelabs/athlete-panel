@@ -145,6 +145,7 @@ export function ConnectionAccess({
   errors,
   racesToPrepare,
   raceAnalysis,
+  garminMatching,
   pastRaces = [],
   requestedLog,
   publicDemo = false,
@@ -160,6 +161,7 @@ export function ConnectionAccess({
   errors: Record<string, string>;
   racesToPrepare: readonly TrainingEvent[];
   raceAnalysis: boolean;
+  garminMatching: boolean;
   pastRaces?: readonly TrainingEvent[];
   requestedLog?: RequestedWorkoutLog;
 }) {
@@ -175,7 +177,7 @@ export function ConnectionAccess({
   const { invalidRange, limited, range } = draft;
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [rights, setRights] = useState(() =>
-    recommendedPermissions(profile, publicDemo, raceAnalysis),
+    recommendedPermissions(profile, publicDemo, raceAnalysis, garminMatching),
   );
   const injuryPeriod = (preset: AssistantProfile) =>
     preset === 'Full coaching' ? { from: yearBeforeInclusive(today), to: today } : undefined;
@@ -216,7 +218,7 @@ export function ConnectionAccess({
     setPast([]);
     setRecordings('all');
     setHistoryRead(undefined);
-    setRights(recommendedPermissions(next, publicDemo, raceAnalysis));
+    setRights(recommendedPermissions(next, publicDemo, raceAnalysis, garminMatching));
     setFiles([]);
     setSelected(Object.keys(categories) as Category[]);
     setRaceIds(defaultRaces(next));
@@ -297,7 +299,7 @@ export function ConnectionAccess({
   const visibleHistory = historicalScope(effectiveAgentAccess(scope, today));
   const historyProposals = historyProposalLabel(visibleHistory);
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
-  const effective = effectiveProfile(scope, publicDemo, raceAnalysis);
+  const effective = effectiveProfile(scope, publicDemo, raceAnalysis, garminMatching);
   const customized = effective === 'Customized';
   function option(key: keyof typeof rights, label: string, disabled = false) {
     return (
@@ -414,6 +416,11 @@ export function ConnectionAccess({
             </p>
           )}
         </>
+      )}
+      {p?.allowWorkoutActivityLinks && (
+        <p>
+          Can propose links to shared Garmin activities. You choose the recordings before applying.
+        </p>
       )}
       {p?.workoutFiles && (
         <p>
@@ -1276,6 +1283,11 @@ export function ConnectionAccess({
                 history &&
                 selected.includes('training') &&
                 option('sportCorrections', 'Propose sport corrections for recorded workouts')}
+              {garminMatching &&
+                p?.workoutDates &&
+                selected.includes('activities') &&
+                !publicDemo &&
+                option('workoutActivityLinks', 'Propose links to imported Garmin activities')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {option(
                 'loads',

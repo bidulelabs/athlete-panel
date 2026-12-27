@@ -1103,3 +1103,49 @@ it('grants recorded sport corrections explicitly and preserves narrower or saved
   expect(effectiveProfile(optedOut)).toBe('Customized');
   expect(effectiveProfile(old)).toBe('Customized');
 });
+
+it('limits Garmin workout matching to new private Full coaching approvals with both evidence categories', () => {
+  const full = options('Full coaching');
+  const enabled = assistantAccess(full);
+  expect(enabled.planning?.allowWorkoutActivityLinks).toBe(true);
+  expect(describeAgentAccess(enabled).join(' ')).toContain('Propose Garmin links');
+  for (const config of [
+    options('Plan'),
+    options('Analyse'),
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, rights: { ...full.rights, workoutDates: false } },
+    { ...full, rights: { ...full.rights, workoutActivityLinks: false } },
+    { ...full, categories: ['training' as const] },
+    { ...full, categories: ['activities' as const] },
+    { ...full, history: null },
+    { ...full, logOnly: 'workout.complete' as const },
+  ]) {
+    const grant = assistantAccess(config);
+    expect(grant.planning?.allowWorkoutActivityLinks).toBeUndefined();
+    expect(describeAgentAccess(grant).join(' ')).not.toContain('Propose Garmin links');
+  }
+  const old = structuredClone(enabled);
+  delete old.planning!.allowWorkoutActivityLinks;
+  const parsed = agentAccessSchema.parse(old);
+  expect(parsed.planning).not.toHaveProperty('allowWorkoutActivityLinks');
+  expect(effectiveProfile(parsed)).toBe('Customized');
+});
+
+it('keeps the two recorded workout permissions independent when Garmin is unavailable or excluded', () => {
+  const full = options('Full coaching');
+  const disabled = assistantAccess({
+    ...full,
+    rights: recommendedPermissions('Full coaching', false, true, false),
+  });
+  expect(disabled.planning?.allowWorkoutSportCorrections).toBe(true);
+  expect(disabled.planning).not.toHaveProperty('allowWorkoutActivityLinks');
+  expect(effectiveProfile(disabled, false, true, false)).toBe('Full coaching');
+  expect(effectiveProfile(disabled)).toBe('Customized');
+  const linksOnly = assistantAccess({
+    ...full,
+    rights: { ...full.rights, sportCorrections: false },
+  });
+  expect(linksOnly.planning?.allowWorkoutActivityLinks).toBe(true);
+  expect(linksOnly.planning).not.toHaveProperty('allowWorkoutSportCorrections');
+  expect(effectiveProfile(linksOnly)).toBe('Customized');
+});

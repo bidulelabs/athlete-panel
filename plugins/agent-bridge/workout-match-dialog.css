@@ -1,0 +1,25 @@
+.workout-match-times {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.workout-match-times > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.workout-match-times span {
+  color: var(--muted);
+}
+.workout-match-times b {
+  color: var(--text);
+}
+.workout-match-rows .garmin-match {
+  border-top: 1px solid var(--line);
+  padding-block: 18px;
+}
+.workout-match-rows .garmin-match:last-child {
+  padding-bottom: 0;
+}

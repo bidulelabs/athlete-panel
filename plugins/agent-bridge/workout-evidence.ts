@@ -16,7 +16,7 @@ import { effectiveDate, matchingDate, workoutInWindow } from '../training/public
 import type { BoundedContext } from './proposal-validation';
 import { resolveWorkoutWindow } from './workout-dates';
 
-type Evidence = Pick<
+export type WorkoutEvidence = Pick<
   BoundedContext,
   'workouts' | 'plans' | 'activities' | 'workoutWindow' | 'accessDigest'
 >;
@@ -63,8 +63,8 @@ export async function requireWorkoutHistory(
 export async function assertWorkoutEvidence(
   tx: Transaction,
   access: GrantScope,
-  snapshot: Evidence,
-  current: Evidence,
+  snapshot: WorkoutEvidence,
+  current: WorkoutEvidence,
   targets: readonly Target[],
 ) {
   if (!targets.length) return;
@@ -107,7 +107,7 @@ export async function assertWorkoutEvidence(
   }
 }
 
-function indexEvidence(read: Evidence) {
+function indexEvidence(read: WorkoutEvidence) {
   return {
     plans: read.plans,
     workouts: new Map(read.workouts.map((w) => [w.id, w])),
@@ -177,18 +177,20 @@ function assertRecording(
   );
 }
 
-// Logging a linked result reads imported measurements even when its workout
-// revision is unchanged. Unrelated new recordings remain ordinary context changes.
-export function linkedLogTargets(
+// Check corrections and linked logs against the original evidence. Unrelated
+// new recordings remain ordinary context changes.
+export function workoutEvidenceTargets(
   commands: readonly (Command | AgentCommand)[],
-  snapshot: Evidence,
+  snapshot: WorkoutEvidence,
 ) {
   if (!snapshot.workoutWindow) return [];
   const linked = new Set(
     snapshot.workouts.filter((w) => w.completion?.activityId).map((w) => w.id),
   );
   return commands.flatMap((c) =>
-    (c.action === 'workout.complete' || c.action === 'workout.logStrengthLoads') && linked.has(c.id)
+    c.action === 'workout.correctSport' ||
+    ((c.action === 'workout.complete' || c.action === 'workout.logStrengthLoads') &&
+      linked.has(c.id))
       ? [{ workoutId: c.id, expectedRevision: c.expectedRevision }]
       : [],
   );

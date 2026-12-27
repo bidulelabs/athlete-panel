@@ -184,6 +184,7 @@ export const proposalReviewActionSchema = z.discriminatedUnion('kind', [
 export type ProposalReviewAction = z.infer<typeof proposalReviewActionSchema>;
 export const proposalDetailsSchema = z.object({
   reviewActions: z.array(proposalReviewActionSchema).optional(),
+  workoutMatches: z.literal(true).optional(),
   raceImport: raceImportProjectionSchema.optional(),
   withheldResultLinks: z
     .object({ before: z.literal(true).optional(), after: z.literal(true).optional() })

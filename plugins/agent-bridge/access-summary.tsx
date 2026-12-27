@@ -79,6 +79,7 @@ function draftSummary(planning: PlanningScope, history: HistoryScope | null) {
     'Training',
     planning.allowWorkoutLogs && 'workout logs',
     planning.allowWorkoutSportCorrections && 'sport corrections',
+    planning.allowWorkoutActivityLinks && 'Garmin links',
     planning.allowStrengthLogs && 'weights',
     planning.allowEventCreation && 'events',
     planning.allowProfileChanges && 'goals',
@@ -115,6 +116,12 @@ function ScopeLimits({
       <p>{notes ? `Private notes included in ${notes}.` : 'Private notes are excluded.'}</p>
       {planning?.workoutFiles?.library && !history && <p>Full file library shared.</p>}
     </div>
+  );
+}
+
+export function canMatchGarmin(plugins: readonly { id: string; enabled: boolean }[]) {
+  return ['activity-records', 'garmin'].every((id) =>
+    plugins.some((plugin) => plugin.id === id && plugin.enabled),
   );
 }
 

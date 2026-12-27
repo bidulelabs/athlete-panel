@@ -34,6 +34,7 @@ type StoredContent = RevisionColumns & {
   context: {
     digest: string;
     workoutFiles?: unknown;
+    workoutMatches?: unknown;
     requirements?: unknown;
     activityEvidence?: unknown;
     weeklyEvidence?: unknown;
@@ -77,6 +78,7 @@ export function verifyContent(row: StoredContent) {
         comparisonEvidence: context.comparisonEvidence,
         splitEvidence: context.splitEvidence,
         workoutFiles: context.workoutFiles,
+        workoutMatches: context.workoutMatches,
         coachingDecisionDigest: context.coachingDecisionDigest,
       }),
     ) === row.digest,
@@ -110,6 +112,7 @@ export async function revisionFor(
           case when context ? 'strengthEvidence' then jsonb_build_object('strengthEvidence',context->'strengthEvidence') else '{}'::jsonb end ||
           case when context ? 'reviewActions' then jsonb_build_object('reviewActions',context->'reviewActions') else '{}'::jsonb end ||
           case when context ? 'athleteReported' then jsonb_build_object('athleteReported',context->'athleteReported') else '{}'::jsonb end ||
+          case when context ? 'workoutMatches' then jsonb_build_object('workoutMatches',context->'workoutMatches') else '{}'::jsonb end ||
           case when context ? 'workoutFiles' then jsonb_build_object('workoutFiles',context->'workoutFiles') else '{}'::jsonb end as context
         from host.proposals where grant_id=${grantId} and id=${id}
           and status='pending' and ${unexpired(tx, true)} for update`;

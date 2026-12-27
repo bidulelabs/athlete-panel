@@ -49,3 +49,10 @@ export { resolveBenchmarkAttempts } from '../benchmark-attempts';
 export { conditionParent, requireConditionParent } from '../condition-parent';
 export * from '../weekly-review';
 export { multisportLoad, weekRecords } from '../multisport-read';
+
+export {
+  claimedWorkoutActivities,
+  previewOwnerWorkoutLinks,
+  workoutMatchTargets,
+} from '../workout-link-review';
+export { reviewGarminMatches, garminMatchTime } from '../garmin-matches';

@@ -17,7 +17,7 @@ import {
   planningScope,
   type AgentConnectionStatus,
 } from '@athlete-panel/contracts';
-import { AccessExpiry, AccessSummary } from './access-summary';
+import { AccessExpiry, AccessSummary, canMatchGarmin } from './access-summary';
 import { Button, localDate, useWorkspace } from '@athlete-panel/ui';
 import { eventTitlesById } from './connection-periods';
 import './permission-receipt.css';
@@ -78,6 +78,7 @@ export function PermissionReceipt({
               grant,
               publicDemo,
               envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
+              canMatchGarmin(envelope.plugins),
             )}
           </strong>
           <AccessSummary

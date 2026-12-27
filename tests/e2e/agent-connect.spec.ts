@@ -1060,6 +1060,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(process.output()).toContain(`All history through ${today}`);
     expect(process.output()).toContain(`From ${today} onward`);
     expect(exported.scope.workoutDates).toEqual({ from: null, to: null });
+    expect(exported.scope.allowWorkoutSportCorrections).toBe(true);
+    expect(exported.scope.allowWorkoutActivityLinks).toBe(true);
     const yesterday = addDays(today, -1);
     const windowExport = await cli(baseURL!, config, [
       'context',
@@ -1112,6 +1114,14 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await row.getByRole('button', { name: 'Renew for 30 days' }).click();
     await expect(row.getByRole('status')).toContainText('Permissions and exclusions are unchanged');
     await expect(currentExpiry).toHaveAttribute('datetime', nextExpiry);
+    await expect(row.locator('.workout-coverage')).toContainText('sport corrections');
+    await expect(row.locator('.workout-coverage')).toContainText('Garmin links');
+    const renewedAccess = await page.request.get('/api/agent/access', { headers });
+    expect(renewedAccess.ok()).toBe(true);
+    expect((await renewedAccess.json()).grant.planning).toMatchObject({
+      allowWorkoutSportCorrections: true,
+      allowWorkoutActivityLinks: true,
+    });
     await expect(row.getByRole('button', { name: /Renew/ })).toHaveCount(0);
     const reused = await cli(baseURL!, config, [
       'connect',

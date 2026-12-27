@@ -1,7 +1,7 @@
 'use client';
 import { describeConditions } from '@athlete-panel/contracts';
 import { WorkoutCoverage, useWorkoutDateDraft, WorkoutDateFields } from './workout-coverage';
-import { AccessExpiry, AccessSummary } from './access-summary';
+import { AccessExpiry, AccessSummary, canMatchGarmin } from './access-summary';
 import { ImportAccess } from './import-access';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound } from 'lucide-react';
@@ -184,6 +184,7 @@ function ConnectionRow({
     grant,
     publicDemo,
     envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
+    canMatchGarmin(envelope.plugins),
   );
   const revoke = async () => {
     if (grant.demoSample) return;

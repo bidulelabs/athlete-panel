@@ -29,12 +29,14 @@ export function recommendedPermissions(
   profile: AssistantProfile,
   publicDemo = false,
   raceAnalysis = true,
+  garminMatching = true,
 ) {
   const planning = profile !== 'Analyse';
   const full = profile === 'Full coaching';
   const shareRaces = full && !publicDemo && raceAnalysis;
   return {
     workoutDates: full && !publicDemo,
+    workoutActivityLinks: full && !publicDemo && garminMatching,
     conditions: full && !publicDemo,
     proposeConditions: full && !publicDemo,
     activityComparisons: full && !publicDemo,
@@ -286,7 +288,11 @@ export function assistantAccess({
             history?.to === today &&
             planning.from === today &&
             categories.includes('training')
-              ? { workoutDates: workoutDates ?? { from: history.from, to: planning.to } }
+              ? {
+                  workoutDates: workoutDates ?? { from: history.from, to: planning.to },
+                  ...(r.workoutActivityLinks &&
+                    categories.includes('activities') && { allowWorkoutActivityLinks: true }),
+                }
               : {}),
             includeCoachingHistory: r.memory,
             allowCoachingDecision: r.remember,
@@ -351,7 +357,12 @@ export function assistantAccess({
           },
   };
 }
-export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnalysis = true) {
+export function effectiveProfile(
+  scope: GrantScope,
+  publicDemo = false,
+  raceAnalysis = true,
+  garminMatching = true,
+) {
   const h = historicalScope(scope),
     p = planningScope(scope);
   if (p?.logOnly) return 'Workout logging';
@@ -431,6 +442,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
     (publicDemo ? !p.objectives : p.objectives?.propose && p.objectives.outcomes) &&
     (publicDemo ? !p.allowWorkoutSportCorrections : p.allowWorkoutSportCorrections) &&
     fullRaceAccess &&
+    (!p.workoutDates || !garminMatching || !!p.allowWorkoutActivityLinks) &&
     h.includeNotes &&
     p.includeNotes &&
     (publicDemo ? !p.workoutFiles : p.workoutFiles?.library && p.workoutFiles.manage) &&

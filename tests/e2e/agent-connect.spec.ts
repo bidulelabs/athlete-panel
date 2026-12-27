@@ -49,13 +49,17 @@ async function sharedSquatImage(request: APIRequestContext, origin: { Origin: st
   return shared.json();
 }
 
+// This fixture falls outside the default planning read. Use the same day for both reviews.
+const circuitDate = addDays(demoProfileDate(), 240);
 async function proposeCircuit(
   agent: Awaited<ReturnType<typeof standaloneAgent>>,
   image: { id: string },
   id: string,
   label: string,
 ): Promise<string> {
-  const context = JSON.parse(await agent.success('context'));
+  const context = JSON.parse(
+    await agent.success('context', '--from', circuitDate, '--to', circuitDate),
+  );
   expect(context.sharedWorkoutFiles).toEqual([image]);
   const pdf = await PDFDocument.create();
   pdf.addPage().drawText('Synthetic strength circuit');
@@ -74,7 +78,7 @@ async function proposeCircuit(
           title: 'Lower body strength',
           sport: 'fitness_equipment',
           sportSubgroup: 'strength_training',
-          schedule: { kind: 'independent', date: addDays(context.scope.from, 240) },
+          schedule: { kind: 'independent', date: circuitDate },
           exercises: [{ id: exerciseId, name: 'Squat' }],
         },
       },
@@ -100,7 +104,9 @@ async function replaceCircuit(
 ) {
   const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
   const region = dialog.getByRole('region', { name: 'Proposed workout files' });
-  const context = JSON.parse(await agent.success('context'));
+  const context = JSON.parse(
+    await agent.success('context', '--from', circuitDate, '--to', circuitDate),
+  );
   const [link] = context.sharedWorkoutFileLinks;
   expect(link).toMatchObject({ workoutId: id, fileId: image.id });
   const swap = {

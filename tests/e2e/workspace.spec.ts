@@ -168,8 +168,8 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Confirm rejection' }).click();
       await expect(page.getByRole('tab', { name: 'Proposals · 2' })).toBeVisible();
       await page.getByRole('button', { name: /Review .*Demo ride/ }).click();
-      await dialog.getByRole('checkbox').check();
-      await dialog.getByRole('button', { name: /Apply all/ }).click();
+      await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Apply 1 change' }).click();
       await expect(page.getByText('Proposal applied', { exact: true })).toBeVisible();
       await page.getByRole('tab', { name: 'Connected agents' }).click();
       await page.getByRole('button', { name: 'Disconnect', exact: true }).click();

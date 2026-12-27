@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Approve a whole [ordinary training proposal](features/agent-training.md#proposal-review-presentation) in Agent workspace with one **Apply**. The footer counts hidden edits, and **View changes** reopens the full proposal after saving. Deletions and changed context keep their safeguards. Rebuild and restart the web app, then reload open tabs.
 - Open **By sport** in Calendar or Charts to see how much of your endurance time was running and how much downhill practice you logged. Review [the impact of a proposed substitution](features/multisport-load.md) before approving it. Run `pnpm db:migrate` to refresh composition and [update the app, CLI and skills together](development.md#multisport-review-upgrade). Existing permissions stay unchanged.
 - Check [training outcomes](features/training-outcomes.md) beside a phase objective. Inspect eligible tests and exclusions, record a follow-up or give a qualitative assessment. New private Full coaching approvals include outcome access when eligible. Existing grants stay unchanged. Run `pnpm db:migrate` to refresh composition and [update the app and assistant together](development.md#training-outcomes-upgrade).
 - **Cause of failed background jobs.** The worker log now records the error type, and its code when there is one, for an unexpected job failure (`job_failed`) and for a Garmin import that fails outside the known Garmin errors (`garmin_import_failed`). Messages are not logged. Restart the worker to apply it.

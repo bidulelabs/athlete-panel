@@ -194,6 +194,28 @@
   font-variant-numeric: tabular-nums;
 }
 
+.proposal-field-preview {
+  display: block;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.proposal-field-preview > span {
+  color: var(--muted);
+}
+.proposal-filter-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.proposal-filter-scope strong {
+  color: var(--text);
+}
+.proposal-filter-scope button {
+  flex-shrink: 0;
+}
 .proposal-week > details > summary {
   cursor: pointer;
   min-height: 44px;
@@ -583,6 +605,9 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+  }
+  .proposal-review-footer button {
+    min-height: 44px;
   }
   .proposal-review-footer .dialog-actions .primary {
     grid-column: 1 / -1;

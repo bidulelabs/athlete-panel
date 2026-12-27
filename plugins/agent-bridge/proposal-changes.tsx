@@ -38,6 +38,7 @@ import {
   groupChangesByWeek,
   groupChangesByMonth,
 } from './proposal-weeks';
+import type { ProposalReviewItems } from './proposal-approval';
 import { ProposalWeekLoad } from './proposal-week-load-view';
 
 type ReviewedLoad = PlannedLoad | null;
@@ -69,13 +70,7 @@ export function ProposalType({ type, record }: { type: string; record?: Entity |
   );
 }
 
-function GroupSummary({
-  changes,
-  movedOut,
-}: {
-  changes: ProposalDetails['changes'];
-  movedOut: number;
-}) {
+function GroupSummary({ changes, movedOut }: { changes: ProposalReviewItems; movedOut: number }) {
   if (changes.length === 0)
     return (
       <span className="proposal-group-counts">
@@ -103,7 +98,7 @@ export function ProposedEdits({
   collapsed,
   filtered,
 }: {
-  changes: ProposalDetails['changes'];
+  changes: ProposalReviewItems;
   namesById: ProposalNames;
   plannedLoad: ReviewedLoad;
   collapsed: boolean;
@@ -155,7 +150,7 @@ function ProposalMonth({
   plannedLoad,
   collapsed,
 }: {
-  month: { month: string | null; changes: ProposalDetails['changes']; datesLeft: string[] };
+  month: { month: string | null; changes: ProposalReviewItems; datesLeft: string[] };
   namesById: ProposalNames;
   plannedLoad: ReviewedLoad;
   collapsed: boolean;
@@ -193,7 +188,7 @@ function ProposedEditsByWeek({
   collapsed,
 }: {
   collapsed: boolean;
-  changes: ProposalDetails['changes'];
+  changes: ProposalReviewItems;
   datesLeft: string[];
   namesById: ProposalNames;
   plannedLoad: ReviewedLoad;
@@ -218,7 +213,7 @@ function ProposalWeek({
   plannedLoad,
   collapsed,
 }: {
-  week: { weekStart: string | null; changes: ProposalDetails['changes']; datesLeft: string[] };
+  week: { weekStart: string | null; changes: ProposalReviewItems; datesLeft: string[] };
   namesById: ProposalNames;
   plannedLoad: ReviewedLoad;
   collapsed: boolean;
@@ -246,7 +241,7 @@ function ProposalWeek({
               change={change}
               namesById={namesById}
               caption="Proposed field changes"
-              key={`${change.entity}:${change.id}`}
+              key={change.reviewIndex}
             />
           ))}
       </details>
@@ -278,7 +273,7 @@ export function ReviewChange({
   caption,
   context = false,
 }: {
-  change: ReviewEntityChange<ProposalDetails['changes'][number]>;
+  change: ReviewEntityChange<ProposalDetails['changes'][number]> & { previewFields?: boolean };
   namesById: ProposalNames;
   caption: string;
   context?: boolean;
@@ -347,9 +342,17 @@ export function ReviewChange({
       record.distanceMeters != null &&
       distance(record.distanceMeters, units),
   ].filter(Boolean);
-  const rows = expanded
-    ? proposalRows(change, units, namesById, data.profile ? undefined : 'Unknown product')
-    : [];
+  const rows =
+    expanded || change.previewFields
+      ? proposalRows(change, units, namesById, data.profile ? undefined : 'Unknown product')
+      : [];
+  // Keep long descriptions in the full table, never truncate a comparison.
+  const preview =
+    !expanded &&
+    change.previewFields &&
+    rows[0] &&
+    rows[0].before.length + rows[0].after.length <= 100 &&
+    rows[0];
   const single = !context && action !== 'update';
   const beforeLabel = context ? 'When the agent read it' : 'Before';
   const afterLabel = context ? 'Now' : 'After';
@@ -368,6 +371,21 @@ export function ReviewChange({
             <span className="proposal-diff-title">{changeTitle(change)}</span>
           </span>
           <span className="proposal-diff-facts">{summaryFacts.join(' · ')}</span>
+          {preview && (
+            <span className="proposal-field-preview">
+              <span>{preview.field}</span> <span className="sr-only">Before </span>
+              {preview.before}
+              <span aria-hidden="true"> → </span>
+              <span className="sr-only"> After </span>
+              <strong>{preview.after}</strong>
+              {rows.length > 1 && (
+                <span>
+                  {' '}
+                  · {rows.length - 1} more {rows.length === 2 ? 'field' : 'fields'}
+                </span>
+              )}
+            </span>
+          )}
           {warnings.length > 0 && (
             <span className="proposal-diff-facts">
               <strong>Equipment availability</strong> · {warnings.join(' · ')}

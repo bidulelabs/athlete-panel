@@ -97,7 +97,7 @@ test('review, apply and undo a plan with a phase and its first workout in one pr
     await expect(periodRow).toContainText('Focus');
     await expect(periodRow).toContainText('Weekly hours · First week · Minimum');
     await expect(periodRow).toContainText('8 h');
-    await dialog.getByRole('checkbox').check();
+    await expect(dialog.getByRole('checkbox')).toHaveCount(0);
     const appliedResponse = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
     await dialog.getByRole('button', { name: /^Apply all \d+ changes?$/ }).click();
     const applied = await appliedResponse;

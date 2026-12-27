@@ -438,7 +438,7 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
   await dialog.locator('.proposal-week-heading').click();
   await expect(dialog.locator('.proposal-diff')).toHaveCount(0);
   const apply = dialog.getByRole('button', { name: 'Apply all 21 changes', exact: true });
-  await expect(apply).toBeDisabled();
+  await expect(apply).toBeEnabled();
   await dialog.getByRole('button', { name: 'Find changes' }).click();
   await dialog.getByLabel('Search changes').fill('Synthetic plan 1');
   await expect(dialog.locator('.proposal-diff')).toHaveCount(11);
@@ -454,9 +454,9 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
   await dialog.getByLabel('Search changes').fill('Synthetic plan 1');
   await expect(dialog.locator('.proposal-diff')).toHaveCount(11);
   await expect(dialog.locator('.proposal-apply-scope')).toContainText(
-    'including those hidden by filters',
+    '10 hidden by filters. Apply includes all 21 changes.',
   );
-  await dialog.getByRole('checkbox').check();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await expect(apply).toBeEnabled();
   for (const color of ['light', 'dark']) {
     await theme(page, color);

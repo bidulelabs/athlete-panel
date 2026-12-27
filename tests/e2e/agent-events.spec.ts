@@ -167,9 +167,10 @@ for (const theme of ['light', 'dark']) {
       await edits.getByRole('button', { name: 'Clear filters' }).click();
       await edits.getByLabel('Item type').selectOption('race');
       await expect(edits.locator('.proposal-diff')).toHaveCount(1);
-      await expect(edits.getByRole('status')).toContainText('Apply includes all');
-      await expect(dialog.getByRole('button', { name: /^Apply all \d+ changes?$/ })).toBeDisabled();
-      await dialog.getByRole('checkbox').check();
+      await expect(edits.getByRole('status')).toContainText('Showing 1 of');
+      await expect(dialog.locator('.proposal-filter-scope')).toContainText('Apply includes all');
+      await expect(dialog.getByRole('button', { name: /^Apply all \d+ changes?$/ })).toBeEnabled();
+      await expect(dialog.getByRole('checkbox')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

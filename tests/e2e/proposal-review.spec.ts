@@ -70,8 +70,8 @@ test('a plan-only proposal shows its date before owner approval in both themes',
       }, theme);
       await expect(dialog.locator('.proposal-overview-dates')).toHaveText('3 Nov 2026');
       await expect(
-        dialog.getByRole('button', { name: /^Apply all \d+ changes?$/, exact: true }),
-      ).toBeDisabled();
+        dialog.getByRole('button', { name: 'Apply 1 change', exact: true }),
+      ).toBeEnabled();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -81,9 +81,9 @@ test('a plan-only proposal shows its date before owner approval in both themes',
         animations: 'disabled',
       });
     }
-    await dialog.getByRole('checkbox').check();
+    await expect(dialog.getByRole('checkbox')).toHaveCount(0);
     const appliedResponse = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
-    await dialog.getByRole('button', { name: /^Apply all \d+ changes?$/ }).click();
+    await dialog.getByRole('button', { name: 'Apply 1 change' }).click();
     const applied = await appliedResponse;
     expect(applied.ok(), await applied.text()).toBe(true);
     appliedChangeId = (await applied.json()).id;

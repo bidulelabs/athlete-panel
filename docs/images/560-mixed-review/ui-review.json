@@ -1,0 +1,33 @@
+{
+  "synthetic": true,
+  "change": "new",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/560",
+  "after": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Adjust my running week') [data-review] >> nth=0",
+      ".garmin-match label:has-text('River path')"
+    ],
+    "ready": ".proposal-review-footer .primary:enabled:has-text('Apply all 3 changes')"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Adjust my running week') [data-review] >> nth=0",
+      ".garmin-match label:has-text('River path')",
+      "button:text-is('Find changes')"
+    ],
+    "ready": ".proposal-filter-result:has-text('Showing 1 of 3 changes')"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Adjust my running week') [data-review] >> nth=0",
+      ".garmin-match label:has-text('River path')",
+      "button:text-is('Find changes')"
+    ],
+    "ready": ".proposal-no-results"
+  }
+}

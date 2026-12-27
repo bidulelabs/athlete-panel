@@ -1,5 +1,6 @@
 import { connection, readTransaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
+import { visibleRaceActivities } from '../activity-records/public/server';
 import { historicalRecords, historicalProfile } from '../../instance/history-services';
 import { grantForToken } from './service';
 import {
@@ -24,11 +25,16 @@ import {
 import { boundedHistoryPage } from './history-paging';
 import { historySummaryCache } from './history-summary-cache';
 import { historyReadSelection } from './history-query';
-async function* scan(tx: Transaction, q: HistorySelection, scope: HistoryScope) {
+async function* scan(
+  tx: Transaction,
+  q: HistorySelection,
+  scope: HistoryScope,
+  datedGrantId?: string,
+) {
   let after = q.after;
   for (;;) {
     const rows = await historicalRecords(tx, { ...q, after }, scope);
-    for (const row of rows) yield sanitizeHistoryRecord(row, scope);
+    for (const row of rows) yield sanitizeHistoryRecord(row, scope, datedGrantId);
     const last = rows.at(-1);
     if (rows.length < q.take || !last) return;
     after = { date: last.date, id: last.id };
@@ -45,6 +51,7 @@ export async function readHistory(
   return readTransaction(async (tx) => {
     const session = await openHistorySession(tx, token, candidate.id, operation, input);
     const { scope, q, review, reviewToken, query, cursor } = session;
+    const datedGrantId = session.dated ? session.grantId : undefined;
     const permitted = historicalCategories(scope);
     assert(
       scope.categories.length > 0,
@@ -101,8 +108,19 @@ export async function readHistory(
         { ...selection, take: q.limit + 1, after: cursor?.after, facts: false },
         scope,
       );
+      let recordingDates: Map<string, string> | undefined;
+      if (datedGrantId && q.category === 'workouts' && scope.categories.includes('activities')) {
+        // Only resolve links on this page. A stored completion is not authority
+        // to disclose a reimported recording that has moved to another day.
+        const ids = rows.flatMap((r) =>
+          r.category === 'workouts' && r.data.activityId ? [r.data.activityId] : [],
+        );
+        recordingDates = new Map(
+          (await visibleRaceActivities(tx, ids)).map((a) => [a.id, a.localDate]),
+        );
+      }
       const page = boundedHistoryPage(
-        rows.map((row) => sanitizeHistoryRecord(row, scope)),
+        rows.map((row) => sanitizeHistoryRecord(row, scope, datedGrantId, recordingDates)),
         response,
         q.limit,
         (last) => historyCursor(session, { after: { date: last.date, id: last.id } }),
@@ -145,6 +163,7 @@ export async function readHistory(
               subgroup: ['activities', 'workouts'].includes(category) ? q.subgroup : undefined,
             },
             scope,
+            datedGrantId,
           ))
             aggregate.ingest(row);
 

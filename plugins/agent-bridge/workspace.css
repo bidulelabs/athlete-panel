@@ -136,6 +136,9 @@
   max-width: 70ch;
   overflow-wrap: anywhere;
 }
+.agent-access-details > button {
+  margin-top: 12px;
+}
 .agent-access-details p {
   font-size: 13px;
   margin-block: 12px;
@@ -237,7 +240,7 @@
   min-height: 44px;
   gap: 10px;
 }
-.agent-workspace .inbox-select [data-slot='checkbox'] {
+.agent-workspace :is(.inbox-select, .edit-workout-dates) [data-slot='checkbox'] {
   min-height: 18px;
   width: 18px;
   height: 18px;
@@ -402,4 +405,78 @@
   .inbox-controls {
     gap: 6px 12px;
   }
+}
+.workout-coverage {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.workout-coverage > div {
+  display: grid;
+  grid-template-columns: clamp(154px, 34%, 212px) 1fr;
+  gap: 2px 12px;
+}
+.workout-coverage dt {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--muted);
+}
+.workout-coverage svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.workout-coverage dd {
+  margin: 0;
+  font-weight: 500;
+}
+.workout-coverage small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+@media (max-width: 520px) {
+  .workout-coverage > div {
+    grid-template-columns: 1fr;
+  }
+  .workout-coverage dd {
+    padding-left: 22px;
+  }
+}
+
+.edit-workout-dates {
+  max-width: 580px;
+  margin-top: 12px;
+}
+.edit-workout-dates > * + * {
+  margin-top: 12px;
+}
+.renew-access {
+  display: flex;
+  gap: 10px 20px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-block: 14px 6px;
+  margin-top: 14px;
+}
+.renew-access button {
+  min-height: 44px;
+  white-space: normal;
+}
+.agent-connection-row .renewed {
+  color: var(--success);
+  margin-block: 14px;
+  font-size: 14px;
+}
+.workout-difference {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
 }

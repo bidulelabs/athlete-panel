@@ -3,10 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   planSchema,
+  proposalDetailsSchema,
+  proposalReviewSchema,
   workoutSchema,
   type PlannedLoad,
   type ProposalDetails,
 } from '@athlete-panel/contracts';
+import {
+  isOrdinaryProposal,
+  proposalReviewItems,
+} from '../../plugins/agent-bridge/proposal-approval';
 import { ProposedEdits } from '../../plugins/agent-bridge/proposal-changes';
 import { noProposalNames } from '../../plugins/agent-bridge/proposal-weeks';
 import { addDays } from '../../plugins/training/dates';
@@ -51,13 +57,64 @@ const render = (
 ) =>
   renderToStaticMarkup(
     createElement(ProposedEdits, {
-      changes: records,
+      changes: proposalReviewItems(records),
       namesById: noProposalNames,
       plannedLoad,
       filtered,
       collapsed: !filtered,
     }),
   );
+
+describe('whole proposal review', () => {
+  const id = 'a4e7a5a4-a36b-443e-8ec2-09f03d31ef96';
+  const proposal = proposalDetailsSchema.parse({
+    id,
+    digest: 'c'.repeat(64),
+    status: 'pending',
+    createdAt: '2026-10-12T10:00:00Z',
+    summary: 'Adjust recovery week',
+    warnings: [],
+    changes: changes(3),
+  });
+  const ready = proposalReviewSchema.parse({
+    id,
+    expiresAt: '2026-10-19T10:00:00Z',
+    applicability: 'ready',
+    contextChanges: [],
+    conflicts: [],
+    currentContextDigest: 'a'.repeat(64),
+  });
+
+  it('only ordinary, ready edits can skip the additional acknowledgement', () => {
+    expect(isOrdinaryProposal(proposal, ready)).toBe(true);
+    expect(isOrdinaryProposal(proposal, null)).toBe(false);
+    expect(isOrdinaryProposal(proposal, { ...ready, id: crypto.randomUUID() })).toBe(false);
+    const specializedReview = { ...ready, extraEvidence: { source: 'New evidence' } };
+    expect(isOrdinaryProposal(proposal, specializedReview)).toBe(false);
+    expect(isOrdinaryProposal(proposal, { ...ready, applicability: 'review-required' })).toBe(
+      false,
+    );
+    expect(isOrdinaryProposal(proposal, { ...ready, applicability: 'conflict' })).toBe(false);
+    expect(isOrdinaryProposal({ ...proposal, athleteReported: true }, ready)).toBe(false);
+    const last = proposal.changes[2]!;
+    if (last.entity !== 'workout') throw new Error('Expected workout');
+    const deletion = { ...last, before: last.after, after: null };
+    expect(
+      isOrdinaryProposal(
+        { ...proposal, changes: [...proposal.changes.slice(0, 2), deletion] },
+        ready,
+      ),
+    ).toBe(false);
+  });
+
+  it('preserves row identity before filtering without modifying the reviewed records', () => {
+    const [first, second] = proposal.changes;
+    const items = proposalReviewItems([first!, first!, second!]);
+    expect(items.map((row) => row.reviewIndex)).toEqual([0, 1, 2]);
+    expect(items.filter((row) => row.id === second!.id)[0]?.reviewIndex).toBe(2);
+    expect(first).not.toHaveProperty('reviewIndex');
+  });
+});
 
 describe('proposal review rendering budget', () => {
   it('opens up to 200 filtered matches across months', () => {

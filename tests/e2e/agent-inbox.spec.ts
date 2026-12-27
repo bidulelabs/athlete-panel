@@ -180,7 +180,7 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
     await page.getByRole('checkbox', { name: /Select .*Solo loop/ }).check();
     await page.locator('[data-review="' + v3 + '"]').click();
     await expect(dialog).toContainText('Superseded');
-    await dialog.getByRole('checkbox').check();
+    await expect(dialog.getByRole('checkbox')).toHaveCount(0);
     await dialog.getByRole('button', { name: /Apply all/ }).click();
     await expect(page.getByText('Proposal applied', { exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Proposals · 2' })).toBeVisible();
@@ -259,12 +259,10 @@ for (const discovery of ['search', 'filter']) {
       const apply = dialog.getByRole('button', { name: /Apply all/ });
       const reject = dialog.getByRole('button', { name: 'Reject proposal' });
       await expect(reject).toBeEnabled();
-      await expect(apply).toBeDisabled();
-      await dialog.getByRole('checkbox').check();
+      await expect(dialog.getByRole('checkbox')).toHaveCount(0);
       await expect(apply).toBeEnabled();
       await page.clock.fastForward(31000);
       await expect(page.locator('.inbox-notice')).toContainText('1 new proposal');
-      await expect(dialog.getByRole('checkbox')).toBeChecked();
       await expect(apply).toBeEnabled();
 
       await f.owner('reject-proposals', { ids: [id], idempotencyKey: randomUUID() });
@@ -291,12 +289,13 @@ test('live arrivals retain a selected row, search and open review, including ref
     await expect(page.getByText('1 matching proposals')).toBeVisible();
     await page.getByRole('checkbox', { name: /Select .*Keep this draft/ }).check();
     await review(page).first().click();
-    await page.getByRole('dialog').getByRole('checkbox').check();
+    const apply = page.getByRole('dialog').getByRole('button', { name: /Apply all/ });
+    await expect(apply).toBeEnabled();
     await f.submit('First arrival');
     const second = await f.submit('Second arrival');
     await page.clock.fastForward(31000);
     await expect(page.locator('.inbox-notice')).toContainText('2 new proposals');
-    await expect(page.getByRole('dialog').getByRole('checkbox')).toBeChecked();
+    await expect(apply).toBeEnabled();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('searchbox', { name: 'Search proposals' })).toHaveValue('Keep');
     await expect(page.getByText('1 selected')).toBeVisible();
@@ -332,7 +331,7 @@ test('expires the last waiting proposal in an open workspace and keeps it readab
     await f.sql`update host.proposals set created_at=now()-interval '168 hours'+interval '4 seconds' where id=${id}`;
     await visit(page);
     await review(page).first().click();
-    await expect(page.getByRole('dialog').getByRole('checkbox')).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('button', { name: /Apply all/ })).toBeEnabled();
     await expect(page.locator('.proposal-review-footer')).toContainText('expired after seven days');
     await page.keyboard.press('Escape');
     await expect(page.getByText('No proposals awaiting review')).toBeVisible();
@@ -437,16 +436,16 @@ test('keeps a boundary trigger, follows a new linked revision and blocks a concu
     await expect(trigger).toBeFocused();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('checkbox').check();
+    await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeEnabled();
     const linked = await f.submit('Updated boundary', first);
     await page.clock.fastForward(31000);
     const latest = page.locator('[data-review="' + linked + '"]');
     await expect(latest).toBeAttached();
-    await expect(dialog.getByRole('checkbox')).toBeChecked();
+    await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeEnabled();
     await page.keyboard.press('Escape');
     await expect(latest).toBeFocused();
     await page.keyboard.press('Enter');
-    await dialog.getByRole('checkbox').check();
+    await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeEnabled();
     await f.owner('reject-proposals', { ids: [linked], idempotencyKey: randomUUID() });
     await page.clock.fastForward(31000);
     await expect(dialog).toContainText('no longer pending');
@@ -514,7 +513,7 @@ for (const deliveryMode of [
         await page.clock.install();
         await page.goto('/agent?proposal=' + id);
         const dialog = page.getByRole('dialog');
-        await dialog.getByRole('checkbox').check();
+        await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeEnabled();
         await page.route('**/agent-bridge/apply', async (route) => {
           attempts++;
           const response = await route.fetch();
@@ -587,7 +586,7 @@ test('a receipt for another proposal cannot offer success or Undo', async ({ pag
     const id = await f.submit('Pending runs');
     await page.goto('/agent?proposal=' + id);
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('checkbox').check();
+    await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeEnabled();
     let attempts = 0;
     await page.route('**/agent-bridge/apply', (route) => {
       attempts++;
@@ -617,8 +616,8 @@ test('explicit application rejections keep their reason even with gateway status
     const id = await f.submit('Pending after rejection');
     await page.goto('/agent?proposal=' + id);
     const dialog = page.getByRole('dialog');
-    const consent = dialog.getByRole('checkbox');
-    await expect(consent).toBeVisible();
+    const apply = dialog.getByRole('button', { name: /Apply all/ });
+    await expect(apply).toBeEnabled();
     const reads = decisionReads(page);
     for (const rejection of [
       new AppError('maintenance', 'The instance is in maintenance mode.', 503),
@@ -635,11 +634,10 @@ test('explicit application rejections keep their reason even with gateway status
           }),
         { times: 1 },
       );
-      await consent.check();
-      await dialog.getByRole('button', { name: /Apply all/ }).click();
+      await apply.click();
       await expect(dialog.getByRole('alert')).toContainText(rejection.message);
-      await expect(consent).toBeVisible();
-      await expect(consent).not.toBeChecked();
+      await expect(apply).toBeEnabled();
+      await expect(dialog.getByRole('checkbox')).toHaveCount(0);
       await expect(dialog.getByRole('button', { name: 'Reload saved data' })).toHaveCount(0);
     }
     expect(reads).toEqual([]);
@@ -656,10 +654,10 @@ test('recovery requires the exact proposal and distinguishes pending from reject
     const id = await f.submit('Pending runs');
     await page.goto('/agent?proposal=' + id);
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('checkbox').check();
-    let attempts = 0;
+    await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeEnabled();
+    const attempts: unknown[] = [];
     await page.route('**/agent-bridge/apply', async (route) => {
-      attempts++;
+      attempts.push(route.request().postDataJSON());
       await route.abort();
     });
     await page.route(
@@ -681,11 +679,20 @@ test('recovery requires the exact proposal and distinguishes pending from reject
     const reload = dialog.getByRole('button', { name: 'Reload saved data' });
     await reload.click();
     await expect(dialog).toContainText('still pending');
+    await page.route(
+      '**/agent-bridge/review',
+      async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), id: randomUUID() } });
+      },
+      { times: 1 },
+    );
     await dialog.getByRole('button', { name: 'Review again' }).click();
-    await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+    await expect(dialog).toContainText('This review belongs to a different proposal');
     await expect(apply).toBeDisabled();
-    expect(attempts).toBe(1);
-    await dialog.getByRole('checkbox').check();
+    expect(attempts).toHaveLength(1);
+    await dialog.getByRole('button', { name: 'Retry review' }).click();
+    await expect(apply).toBeEnabled();
     await apply.click();
     await expect(dialog).toContainText('still pending');
     await f.owner('reject-proposals', { ids: [id], idempotencyKey: randomUUID() });
@@ -693,7 +700,8 @@ test('recovery requires the exact proposal and distinguishes pending from reject
     await expect(dialog.getByText('rejected', { exact: true })).toBeVisible();
     await expect(dialog).not.toContainText(/applied|Blocked|still pending/);
     await expect(apply).toHaveCount(0);
-    expect(attempts).toBe(2);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
   } finally {
     await f.dispose();
   }

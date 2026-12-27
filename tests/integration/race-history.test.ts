@@ -561,7 +561,8 @@ const fullCoachingGrant = () =>
     label: 'New Full coaching',
     ...assistantAccess({
       profile: 'Full coaching',
-      rights: recommendedPermissions('Full coaching'),
+      // Preserve this fixed historical approval and its evidence.
+      rights: { ...recommendedPermissions('Full coaching'), workoutDates: false },
       today: end,
       history: { from: null, to: end },
       planning: { from: end, to: null },

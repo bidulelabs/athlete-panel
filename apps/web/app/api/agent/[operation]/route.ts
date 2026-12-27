@@ -44,6 +44,7 @@ import { consumeRequestBudget } from '../../../../../../packages/host/src/reques
 import { PUBLIC_DEMO_MUTATION_BUDGET } from '../../../../../../instance/public-demo';
 import {
   startConnection,
+  accessForToken,
   pollConnection,
   cancelConnection,
 } from '../../../../../../plugins/agent-bridge/connections';
@@ -51,6 +52,7 @@ import {
   grantScopeSchema,
   isRaceMatchBatch,
   planningScope,
+  planningWindowSchema,
 } from '../../../../../../packages/contracts/src';
 import { readProposal } from '../../../../../../plugins/agent-bridge/proposal-upload';
 import { requireFileAccess } from '../../../../../../plugins/agent-bridge/proposal-files';
@@ -88,6 +90,8 @@ async function dispatch(request: Request, operation: string) {
       'A valid agent credential is required.',
       401,
     );
+    if (operation === 'access' && request.method === 'GET')
+      return json(await accessForToken(token));
     if (operation === 'connect' && request.method === 'GET')
       return json(await pollConnection(token));
     if (operation === 'connect-cancel' && request.method === 'POST')
@@ -204,8 +208,15 @@ async function dispatch(request: Request, operation: string) {
     }
     if (operation === 'coaching-history' && request.method === 'GET')
       return json(await coachingHistoryForToken(token));
-    if (operation === 'context' && request.method === 'GET')
-      return json(await contextForToken(token));
+    if (operation === 'context' && request.method === 'GET') {
+      const params = new URL(request.url).searchParams;
+      return json(
+        await contextForToken(
+          token,
+          params.size ? planningWindowSchema.parse(Object.fromEntries(params)) : undefined,
+        ),
+      );
+    }
     if ((operation === 'propose-check' || operation === 'propose') && request.method === 'POST') {
       const { body, uploads } = await readProposal(request, async () => {
         const grant = await grantForToken(token);

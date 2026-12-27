@@ -1,0 +1,39 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/558",
+  "before": {
+    "path": "/plans?plan=00000558-0000-4000-8000-000000000003",
+    "click": [
+      ".plans-week-toggle:text-is(\"Week 1\")",
+      "button[aria-label=\"Open Riverside easy run\"]"
+    ],
+    "ready": ".inspector .inspector-identity"
+  },
+  "after": {
+    "path": "/plans?plan=00000558-0000-4000-8000-000000000003",
+    "click": [
+      ".plans-week-toggle:text-is(\"Week 1\")",
+      "button[aria-label=\"Open Riverside easy run\"]"
+    ],
+    "ready": ".inspector .correct-workout-sport"
+  },
+  "interaction": {
+    "path": "/plans?plan=00000558-0000-4000-8000-000000000003",
+    "click": [
+      ".plans-week-toggle:text-is(\"Week 1\")",
+      "button[aria-label=\"Open Riverside easy run\"]",
+      ".inspector .correct-workout-sport"
+    ],
+    "ready": ".workout-sport-editor .sport-results"
+  },
+  "empty": {
+    "path": "/plans?plan=00000558-0000-4000-8000-000000000003",
+    "click": [
+      "button[aria-label=\"Open Recovery run\"]"
+    ],
+    "ready": ".inspector button:text-is(\"Log workout\")"
+  }
+}

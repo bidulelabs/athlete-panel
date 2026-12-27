@@ -214,7 +214,7 @@ export function ImportDialog({
             summary: number(saved.receipt.counts.selected, 'race'),
             undoable: true,
             count: counts.creations + counts.links + counts.results,
-            proposalId: id,
+            review: { id, label: 'View race decisions' },
           });
           onClose();
         }

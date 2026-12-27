@@ -78,6 +78,7 @@ async function approveRaceConnection(
   await page.getByRole('radio', { name: /^Plan/ }).check();
   await expect(nutritionBox(page)).toHaveCount(0);
   await expect(summary).toContainText('Change nutrition settings: not permitted');
+  await page.getByText('Customize permissions', { exact: true }).click();
   await page.getByText('Prepare a race', { exact: true }).click();
   await raceToPrepareBox(page, race.title).check();
   await page.getByText('Advanced race options', { exact: true }).click();

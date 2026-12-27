@@ -145,7 +145,7 @@ async function planningDates(
       : query.planningWeek === 'next'
         ? addDays(current, 7)
         : startOfWeek(query.planningWeek, weekStartsOn);
-  const window = reviewWindow(target, planning);
+  const window = reviewWindow(target, planning.workoutDates ?? planning);
   assert(
     window && window.to >= today,
     'out_of_scope',

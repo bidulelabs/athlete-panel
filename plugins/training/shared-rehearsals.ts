@@ -4,6 +4,29 @@ import {
   type PlanningScope,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
+import { workoutInWindow } from './dates';
+
+/** Sharing the serving log does not necessarily share the surrounding workout.
+ * The planning and fueling readers must apply the same field permissions. */
+export function rehearsalFields(
+  planning: PlanningScope,
+  history: HistoryScope | null | undefined,
+  day: string,
+) {
+  const historical = history && includesAgentDate(history, day);
+  if (planning.workoutDates) {
+    if (!historical || !history.categories.includes('training')) return null;
+    return {
+      training: true,
+      feedback: planning.includeFollowUp && history.includeFollowUp,
+      notes: planning.includeNotes && history.includeNotes,
+    };
+  }
+  const planned = includesAgentDate(planning, day);
+  if (!planned && !historical) return null;
+  const source = planned ? planning : history?.categories.includes('training') ? history : null;
+  return { training: !!source, feedback: source?.includeFollowUp, notes: source?.includeNotes };
+}
 
 // A race selection covers the serving log. The surrounding workout, feedback,
 // observation and notes are separate grants. Never export free-text weather as
@@ -27,23 +50,21 @@ export function sharedRehearsals(
   const workouts = new Map(state.workouts.map((w) => [w.id, w]));
   return state.rehearsals.flatMap((log) => {
     if (!races.has(log.eventId)) return [];
-    const c = workouts.get(log.workoutId)?.completion;
+    const workout = workouts.get(log.workoutId);
+    const c = workout?.completion;
     if (!c || c.status === 'skipped') return [];
-    const planned = includesAgentDate(planning, c.performedDate);
-    const historical = history && includesAgentDate(history, c.performedDate);
-    if (!planned && !historical) return [];
-    const feedback = planned
-      ? planning.includeFollowUp
-      : historical && history.categories.includes('training') && history.includeFollowUp;
-    const notes = planned
-      ? planning.includeNotes
-      : historical && history.categories.includes('training') && history.includeNotes;
+    const fields = rehearsalFields(planning, history, c.performedDate);
+    if (
+      !fields ||
+      (planning.workoutDates && !workoutInWindow(workout, state.plans, planning.workoutDates))
+    )
+      return [];
     return [
       {
         ...log,
         conditions: '',
-        lesson: notes ? log.lesson : '',
-        stomach: feedback ? log.stomach : null,
+        lesson: fields.notes ? log.lesson : '',
+        stomach: fields.feedback ? log.stomach : null,
       },
     ];
   });

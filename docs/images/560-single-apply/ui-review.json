@@ -1,0 +1,37 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/560",
+  "before": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Shorten three runs for recovery') [data-review]"
+    ],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load):has(.proposal-review-footer [role='checkbox']) .proposal-summary"
+  },
+  "after": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Shorten three runs for recovery') [data-review]"
+    ],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load):has(.proposal-review-footer .primary:enabled) .proposal-summary"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Shorten three runs for recovery') [data-review]",
+      "details.proposal-diff:has-text('Steady run') > summary.proposal-diff-summary"
+    ],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load) details.proposal-diff[open] .review-fields"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Shorten three runs for recovery') [data-review]",
+      ".proposal-edits-heading button"
+    ],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load) .proposal-filter-fields input[type='search']"
+  }
+}

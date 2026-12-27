@@ -12,12 +12,19 @@ import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
 import { z } from 'zod';
 import {
+  validMatchCommands,
+  workoutMatchesSchema,
+  workoutMatchPreviewSchema,
+  workoutChoicesSchema,
+} from './workout-matches';
+import {
   coachingDecisionSchema,
   submissionCommandList,
   agentScopeSchema,
   dateSchema,
   idSchema,
   planningScopeSchema,
+  planningWindowSchema,
   raceLessonSchema,
   sharedInjurySchema,
   terrainLevelSchema,
@@ -30,7 +37,7 @@ import {
   libraryFileSchema,
   libraryRevisionSchema,
 } from './workout-files';
-import { contextChangeSchema } from './responses';
+import { contextChangeSchema, proposalReviewActionSchema } from './responses';
 
 export const PROPOSAL_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 export const proposalExpiresAt = (createdAt: Date | string) =>
@@ -49,6 +56,8 @@ const courseIdAndEstimateBaselineSchema = z
   })
   .strict();
 const contextSnapshotSchema = workspaceStateSchema.extend({
+  workoutWindow: planningWindowSchema.optional(),
+  accessDigest: z.string().length(64).optional(),
   coachingHistoryDigest: z.string().length(64).optional(),
   injuries: z.array(sharedInjurySchema),
   workouts: z.array(sharedWorkoutSchema),
@@ -120,6 +129,7 @@ export const proposalSubmissionSchema = z
     retryRejected: z.uuid().optional(),
     coachingDecision: coachingDecisionSchema.optional(),
     commands: submissionCommandList,
+    workoutMatches: workoutMatchesSchema.optional(),
     libraryRevisions: libraryRevisions.optional(),
     deleteUnusedFileIds: cleanupIds.optional(),
     attachments: z.array(proposedAttachmentSchema).min(1).max(100).optional(),
@@ -150,13 +160,28 @@ export const proposalSubmissionSchema = z
   })
   .strict()
   .refine(
-    (b) => b.commands.length > 0 || !!b.deleteUnusedFileIds?.length,
-    'Supply workout commands or selected files to delete.',
+    (b) =>
+      b.workoutMatches
+        ? validMatchCommands(b.commands, b.workoutMatches) &&
+          Object.keys(b).every((key) =>
+            [
+              'commands',
+              'workoutMatches',
+              'summary',
+              'title',
+              'replaces',
+              'contextDigest',
+              'idempotencyKey',
+            ].includes(key),
+          )
+        : b.commands.length > 0 || !!b.deleteUnusedFileIds?.length,
+    'Supply commands or a file cleanup. Garmin matches can accompany sport corrections and separate planned workout updates only.',
   );
 const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().length(64) }).strict();
 export const proposalContextSchema = z.union([
   z
     .object({
+      reviewActions: z.array(proposalReviewActionSchema).optional(),
       coachingDecisionDigest: z.string().length(64).optional(),
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(4),
@@ -169,9 +194,11 @@ export const proposalContextSchema = z.union([
     .strict(),
   z
     .object({
+      reviewActions: z.array(proposalReviewActionSchema).optional(),
       coachingDecisionDigest: z.string().length(64).optional(),
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(3),
+      workoutMatches: workoutMatchesSchema.optional(),
       activityEvidence: activityComparisonEvidenceSchema.optional(),
       strengthEvidence: strengthEvidenceSchema.optional(),
       weeklyEvidence: weeklyEvidenceSchema.optional(),
@@ -189,7 +216,17 @@ export const proposalContextSchema = z.union([
       digest: z.string().length(64),
       snapshot: contextSnapshotSchema,
     })
-    .strict(),
+    .strict()
+    .refine(
+      (c) =>
+        !c.workoutMatches ||
+        Object.keys(c).every((key) =>
+          ['version', 'workoutMatches', 'reviewActions', 'scope', 'snapshot', 'digest'].includes(
+            key,
+          ),
+        ),
+      'Unexpected evidence on a workout match request.',
+    ),
   legacyContext.extend({ version: z.literal(2), snapshot: contextSnapshotSchema }).strict(),
   legacyContext,
 ]);
@@ -197,7 +234,10 @@ export const proposalReviewInputSchema = z
   .object({ id: z.uuid(), digest: z.string().length(64) })
   .strict();
 export const proposalReviewRequestSchema = proposalReviewInputSchema
-  .extend({ weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional() })
+  .extend({
+    workoutChoices: workoutChoicesSchema.optional(),
+    weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
+  })
   .strict();
 export const proposalApplyInputSchema = proposalReviewInputSchema
   .extend({
@@ -212,6 +252,8 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     confirmedRaceFeedback: z.literal(true).optional(),
     confirmedRaceResult: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
+    workoutChoices: workoutChoicesSchema.optional(),
+    workoutReviewProof: z.string().max(512).optional(),
     reviewedContextDigest: z.string().length(64).optional(),
   })
   .strict();
@@ -303,6 +345,7 @@ export const plannedLoadSchema = z.object({
 export type PlannedLoad = z.infer<typeof plannedLoadSchema>;
 import { sourceActivitySchema } from './past-races';
 export const proposalReviewSchema = z.object({
+  workoutMatches: workoutMatchPreviewSchema.optional(),
   pastRaceEvidence: z
     .object({ reasons: z.array(z.string()), recordings: z.array(sourceActivitySchema).nullable() })
     .strict()

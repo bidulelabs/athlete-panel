@@ -3,6 +3,9 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   assistantAccess,
+  describeAgentDates,
+  effectiveAgentAccess,
+  planningWindowSchema,
   describeRaceHistory,
   describeAgentAccess,
   historyProposalLabel,
@@ -1002,4 +1005,147 @@ it('separates phase, objective and scheduling grants on selection, opt-out and r
     assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') }).planning
       ?.objectives,
   ).toEqual(scope.planning?.objectives);
+});
+
+it('defaults new private Full coaching to all workout dates independently of selected races', () => {
+  const full = {
+    ...options('Full coaching'),
+    history: { from: null, to: today },
+    planning: { from: today, to: null },
+  };
+  for (const raceAnalysis of [true, false]) {
+    const grant = agentAccessSchema.parse(
+      assistantAccess({
+        ...full,
+        rights: recommendedPermissions('Full coaching', false, raceAnalysis),
+        races: raceAnalysis ? { raceIds: [randomUUID()] } : undefined,
+      }),
+    );
+    expect(grant.planning?.workoutDates).toEqual({ from: null, to: null });
+    const tomorrow = '2025-01-31';
+    expect(describeAgentDates(grant, tomorrow)).toEqual({
+      history: 'All history through ' + tomorrow,
+      proposals: 'All past and future workouts',
+      rolling: true,
+    });
+    expect(grant.history!.to).toBe(today);
+    expect(grant.planning!.injuryManagement?.to).toBe(today);
+    expect(grant.history?.raceHistory?.to).toBe(raceAnalysis ? today : undefined);
+  }
+  for (const config of [
+    options('Analyse'),
+    options('Plan'),
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, history: null },
+    { ...full, categories: ['activities' as const] },
+    { ...full, logOnly: 'workout.complete' as const },
+    { ...full, rights: { ...full.rights, workoutDates: false } },
+  ]) {
+    const grant = assistantAccess(config);
+    expect(grant.planning?.workoutDates).toBeUndefined();
+    expect(effectiveAgentAccess(grant, '2025-02-01')).toBe(grant);
+  }
+});
+it('clips rolling history and race permissions, and validates inclusive requests independently of expiry', () => {
+  const workoutDates = { from: '2025-01-27', to: '2025-02-02' };
+  const grant = agentAccessSchema.parse(
+    assistantAccess({ ...options('Full coaching'), workoutDates }),
+  );
+  const projected = effectiveAgentAccess(grant, '2025-03-01');
+  expect(projected).toMatchObject({
+    history: {
+      ...workoutDates,
+      raceHistory: {
+        from: workoutDates.from,
+        to: today,
+        managePastRaces: { from: workoutDates.from, to: '2025-01-29' },
+      },
+    },
+  });
+  expect(describeAgentDates(grant, '2025-03-01').rolling).toBe(false);
+  expect(effectiveAgentAccess(grant, '2025-01-25')).toMatchObject({ history: null });
+  expect(planningWindowSchema.safeParse({ from: today, to: '2026-02-01' }).success).toBe(false);
+  expect(planningWindowSchema.safeParse({ from: today, to: today }).success).toBe(true);
+  expect(
+    agentAccessSchema.safeParse({
+      ...grant,
+      planning: { ...grant.planning, workoutDates: { from: today, to: '2024-12-31' } },
+    }).success,
+  ).toBe(false);
+});
+
+it('grants recorded sport corrections explicitly and preserves narrower or saved access', () => {
+  const full = options('Full coaching');
+  const scope = assistantAccess(full);
+  expect(scope.planning?.allowWorkoutSportCorrections).toBe(true);
+  expect(describeAgentAccess(scope).join(' ')).toContain('sport and subgroup corrections');
+  const optedOut = assistantAccess({
+    ...full,
+    rights: { ...full.rights, sportCorrections: false },
+  });
+  const old = structuredClone(scope);
+  delete old.planning!.allowWorkoutSportCorrections;
+  for (const restricted of [
+    optedOut,
+    agentAccessSchema.parse(old),
+    assistantAccess(options('Plan')),
+    assistantAccess(options('Analyse')),
+    assistantAccess({ ...full, history: null }),
+    assistantAccess({ ...full, categories: ['activities'] }),
+    assistantAccess({ ...full, rights: recommendedPermissions('Full coaching', true) }),
+    assistantAccess({ ...full, logOnly: 'workout.complete' }),
+  ]) {
+    expect(restricted.planning?.allowWorkoutSportCorrections).toBeFalsy();
+    expect(describeAgentAccess(restricted).join(' ')).not.toContain(
+      'sport and subgroup corrections',
+    );
+  }
+  expect(effectiveProfile(optedOut)).toBe('Customized');
+  expect(effectiveProfile(old)).toBe('Customized');
+});
+
+it('limits Garmin workout matching to new private Full coaching approvals with both evidence categories', () => {
+  const full = options('Full coaching');
+  const enabled = assistantAccess(full);
+  expect(enabled.planning?.allowWorkoutActivityLinks).toBe(true);
+  expect(describeAgentAccess(enabled).join(' ')).toContain('Propose Garmin links');
+  for (const config of [
+    options('Plan'),
+    options('Analyse'),
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, rights: { ...full.rights, workoutDates: false } },
+    { ...full, rights: { ...full.rights, workoutActivityLinks: false } },
+    { ...full, categories: ['training' as const] },
+    { ...full, categories: ['activities' as const] },
+    { ...full, history: null },
+    { ...full, logOnly: 'workout.complete' as const },
+  ]) {
+    const grant = assistantAccess(config);
+    expect(grant.planning?.allowWorkoutActivityLinks).toBeUndefined();
+    expect(describeAgentAccess(grant).join(' ')).not.toContain('Propose Garmin links');
+  }
+  const old = structuredClone(enabled);
+  delete old.planning!.allowWorkoutActivityLinks;
+  const parsed = agentAccessSchema.parse(old);
+  expect(parsed.planning).not.toHaveProperty('allowWorkoutActivityLinks');
+  expect(effectiveProfile(parsed)).toBe('Customized');
+});
+
+it('keeps the two recorded workout permissions independent when Garmin is unavailable or excluded', () => {
+  const full = options('Full coaching');
+  const disabled = assistantAccess({
+    ...full,
+    rights: recommendedPermissions('Full coaching', false, true, false),
+  });
+  expect(disabled.planning?.allowWorkoutSportCorrections).toBe(true);
+  expect(disabled.planning).not.toHaveProperty('allowWorkoutActivityLinks');
+  expect(effectiveProfile(disabled, false, true, false)).toBe('Full coaching');
+  expect(effectiveProfile(disabled)).toBe('Customized');
+  const linksOnly = assistantAccess({
+    ...full,
+    rights: { ...full.rights, sportCorrections: false },
+  });
+  expect(linksOnly.planning?.allowWorkoutActivityLinks).toBe(true);
+  expect(linksOnly.planning).not.toHaveProperty('allowWorkoutSportCorrections');
+  expect(effectiveProfile(linksOnly)).toBe('Customized');
 });

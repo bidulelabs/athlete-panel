@@ -4,6 +4,7 @@ import {
   type GrantScope,
   type MutationResult,
   type WeeklyEvidence,
+  type PlanningWindow,
   type Workout,
   type WorkspaceState,
   type proposalSubmissionSchema,
@@ -13,6 +14,7 @@ import { canonical } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { effectiveDate, todayInTimeZone } from '../training/public/shared';
+import { loadComparisonStates } from './workout-dates';
 import { plannedWeekChange } from '../training/public/server';
 import { overlappingWorkouts, readWeeklyReview } from './weekly-review';
 
@@ -109,11 +111,13 @@ export async function prepareWeeklyEdits(
   return { planning, ids };
 }
 
-export function weeklyPreview(
+export async function weeklyPreview(
   input: Submission,
   prepared: Awaited<ReturnType<typeof prepareWeeklyEdits>>,
   before: WorkspaceState,
   result: MutationResult,
+  tx: Transaction,
+  window?: PlanningWindow,
 ) {
   const { planning, ids } = prepared;
   assert(
@@ -175,6 +179,13 @@ export function weeklyPreview(
     return { id: c.id, before: from, after: to };
   });
   const { weekStart, weekEnd, from, to, partial } = planning;
+  const [saved, revised] = await loadComparisonStates(
+    tx,
+    window,
+    { from, to },
+    before,
+    result.state,
+  );
   return weeklyPreviewSchema.parse({
     weekStart,
     weekEnd,
@@ -182,6 +193,6 @@ export function weeklyPreview(
     to,
     partial,
     changes,
-    ...plannedWeekChange(before, result.state, planning),
+    ...plannedWeekChange(saved, revised, planning),
   });
 }

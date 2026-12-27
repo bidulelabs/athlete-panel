@@ -238,7 +238,11 @@ export function plannedWeekChange(before: WorkspaceState, after: WorkspaceState,
     const { sport, sportSubgroup } = loadSport(w);
     groups.set(JSON.stringify([sport, sportSubgroup]), { sport, sportSubgroup });
   }
-  const sports = [...groups.values()].sort((a, b) => a.sport.localeCompare(b.sport));
+  const sports = [...groups.values()].sort(
+    (a, b) =>
+      a.sport.localeCompare(b.sport) ||
+      (a.sportSubgroup ?? '').localeCompare(b.sportSubgroup ?? ''),
+  );
   return {
     now: sportVolume(current, true),
     afterProposal: sportVolume(revised, true),

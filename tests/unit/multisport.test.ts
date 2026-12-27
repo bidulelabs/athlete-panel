@@ -1,8 +1,13 @@
 import { expect, it } from 'vitest';
-import { historicalRecord, type HistoryScope } from '@athlete-panel/contracts';
+import { emptyWorkspace, historicalRecord, type HistoryScope } from '@athlete-panel/contracts';
 import { loadPeriod, periodChange, profileRange } from '../../plugins/training/multisport';
-import { reviewTrainingWeek, reviewWindow } from '../../plugins/training/weekly-review';
+import {
+  plannedWeekChange,
+  reviewTrainingWeek,
+  reviewWindow,
+} from '../../plugins/training/weekly-review';
 import { sessionLoad } from '../../plugins/charts/training-load';
+import { plannedWorkout } from '../fixtures/charts';
 const scope: HistoryScope = {
   weekStartsOn: 1,
   from: '2026-02-16',
@@ -27,6 +32,43 @@ function period(
   const facts = reviewTrainingWeek(range, scope.to, scope, workouts, activities);
   return loadPeriod({ facts, workouts, activities }, scope, hr);
 }
+it('orders proposed substitutions by sport and subgroup regardless of workout order', () => {
+  const skiing = {
+    ...plannedWorkout(1, range.from, 3600),
+    sport: 'winter_sports',
+    sportSubgroup: 'cross_country_skiing_ws',
+  };
+  const winter = {
+    ...plannedWorkout(2, range.from, 1800),
+    sport: 'winter_sports',
+    sportSubgroup: null,
+  };
+  const run = plannedWorkout(3, range.from, 2700);
+  const touring = { ...run, sport: 'winter_sports', sportSubgroup: 'backcountry_skiing' };
+  const before = { ...emptyWorkspace(), workouts: [skiing, winter, run] };
+  const after = { ...before, workouts: [skiing, winter, touring] };
+  const change = plannedWeekChange(before, after, range);
+  expect(
+    change.sports.map(({ sport, sportSubgroup, now, afterProposal }) => [
+      sport,
+      sportSubgroup,
+      now.sessions,
+      afterProposal.sessions,
+    ]),
+  ).toEqual([
+    ['running', null, 1, 0],
+    ['winter_sports', null, 1, 1],
+    ['winter_sports', 'backcountry_skiing', 0, 1],
+    ['winter_sports', 'cross_country_skiing_ws', 1, 1],
+  ]);
+  expect(
+    plannedWeekChange(
+      { ...before, workouts: [...before.workouts].reverse() },
+      { ...after, workouts: [...after.workouts].reverse() },
+      range,
+    ),
+  ).toEqual(change);
+});
 it('keeps indoor cycling and runs in endurance time, with sport-specific distance and missing sensors', () => {
   const x = period([
     row('cycling', 7200, { subgroup: 'indoor_cycling', distanceMeters: null }),

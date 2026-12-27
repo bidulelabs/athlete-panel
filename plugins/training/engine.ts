@@ -27,7 +27,7 @@ import { handleRacePlan } from './engine/handlers/race-plan';
 import { handleRaceReview } from './engine/handlers/race-review';
 import { handleRaceScenario } from './engine/handlers/race-scenario';
 import { handleRehearsal } from './engine/handlers/rehearsal';
-import { handleWorkout } from './engine/handlers/workout';
+import { correctRecordedSports, handleWorkout } from './engine/handlers/workout';
 import { validateWorkspace } from './engine/state';
 export { effectiveDate } from './dates';
 export { DomainError } from './engine/errors';
@@ -62,8 +62,11 @@ export function applyCommands(
   ).parse(inputs);
   const state: WorkspaceState = structuredClone(initial);
   const context = createCommandContext(initial, state, options);
+  correctRecordedSports(context, commands);
   for (const command of commands) {
     switch (command.action) {
+      case 'workout.correctSport':
+        break;
       case 'objectiveReport.save':
         if (commands.length !== 1) fail('FORBIDDEN', 'Save one test at a time.');
         recordObjectiveReport(context, command);

@@ -7,10 +7,45 @@ import {
   type StrengthExercise,
 } from '@athlete-panel/contracts';
 import { effectiveDate } from '../../dates';
+import { recordedSportConflict } from '../../recorded-sport';
 import type { CommandContext } from '../context';
 import { fail } from '../errors';
 import { bucket, equal } from '../state';
 import { deleteRehearsalsWithoutRaceOrSession } from './rehearsal';
+
+// Corrections refer to the starting workout and its existing recording. Process them
+// before any new link so either command order checks the same final sport and revision.
+export function correctRecordedSports({ state, get }: CommandContext, commands: Command[]) {
+  const corrected = new Set<string>();
+  for (const command of commands) {
+    if (command.action !== 'workout.correctSport') continue;
+    const workout = get(state.workouts, command.id, command.expectedRevision);
+    if (corrected.has(workout.id))
+      fail('HISTORY_CONFLICT', 'Choose one final sport for each workout.');
+    const activityId = workout.completion?.activityId;
+    const recording = activityId ? state.activities.find((a) => a.id === activityId) : undefined;
+    if ((recording?.revision ?? null) !== command.expectedActivityRevision)
+      fail('STALE_REVISION', 'The recording changed. Reload before correcting the sport.');
+    const { sport, sportSubgroup } = command.values;
+    const conflict = recordedSportConflict(workout, command.values, recording);
+    if (conflict) fail(conflict.code, conflict.message);
+    if (workout.sport === sport && (workout.sportSubgroup ?? null) === sportSubgroup)
+      fail('INVALID_SPORT', 'Choose a different sport or subgroup.');
+    workout.sport = sport;
+    workout.sportSubgroup = sportSubgroup;
+    corrected.add(workout.id);
+  }
+  if (!corrected.size) return;
+  for (const command of commands) {
+    if (
+      (command.action === 'workout.clearCompletion' ||
+        command.action === 'workout.unlink' ||
+        (command.action === 'workout.complete' && command.values.status === 'skipped')) &&
+      corrected.has(command.id)
+    )
+      fail('HISTORY_CONFLICT', 'Keep the recorded result when correcting a workout sport.');
+  }
+}
 
 // Older API clients may still send exercises without IDs. Keep an unambiguous
 // existing row by name. Never give a new row the former occupant's recorded load.
@@ -98,7 +133,9 @@ export function handleWorkout(
       )
         fail(
           'HISTORY_CONFLICT',
-          'Clear completion or unlink the activity before changing its sport.',
+          workout.completion.status === 'skipped'
+            ? 'Clear the skipped completion before changing its sport.'
+            : 'Use Correct sport in workout details to change the sport of a recorded workout.',
         );
       const oldBucket = bucket(workout, state);
       const exercises = command.values.exercises;

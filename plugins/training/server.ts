@@ -5,7 +5,7 @@ import { ownerBenchmarks } from './benchmark-read';
 import { strengthHistory } from './strength-history';
 import { libraryOperations, libraryUpload, downloadFile } from './file-library';
 import { mutate, undoChange } from './service';
-import { changeDetails } from './history-read';
+import { changeDetails, olderChanges } from './history-read';
 import { linkCandidates } from './calendar-read';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 export default {
@@ -21,6 +21,7 @@ export default {
     mutate,
     undo: undoChange,
     'history-details': changeDetails,
+    'history-page': olderChanges,
     'link-candidates': linkCandidates,
   },
 } satisfies ServerPlugin;

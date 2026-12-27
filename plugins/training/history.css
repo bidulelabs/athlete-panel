@@ -11,6 +11,17 @@
   min-height: 44px;
   min-width: 44px;
 }
+.training-history-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
 .training-history-list {
   list-style: none;
   padding: 0;

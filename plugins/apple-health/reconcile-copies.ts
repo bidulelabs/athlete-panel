@@ -1,4 +1,5 @@
 import {
+  appleHealthCopyActor as copyActor,
   canLinkSport,
   type Activity,
   type EntityChange,
@@ -16,8 +17,6 @@ import {
   originalsForStravaCopies,
   startToleranceSeconds,
 } from './workout-copies';
-
-const copyActor = 'apple-health-copy';
 
 export function linkedWorkouts(
   workouts: readonly Workout[],

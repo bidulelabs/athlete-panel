@@ -30,7 +30,7 @@ export {
   hasSavedWorkouts,
   withRecordedCompletions,
 } from '../calendar-read';
-export { recentChanges } from '../history-read';
+export { historyPage, recentChanges } from '../history-read';
 export { autoLinkImportedActivities, eligibleImportedActivityIds } from '../automatic-linking';
 export {
   relinkRide,

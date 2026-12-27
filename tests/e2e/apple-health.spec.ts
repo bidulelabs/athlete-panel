@@ -464,6 +464,19 @@ for (const theme of ['light', 'dark'] as const) {
       expect(response.status(), await response.text()).toBe(204);
     };
     const runs = page.getByRole('button', { name: 'View Running', exact: true });
+    // Put the decision on the next page, outside the initial workspace response.
+    const laterBatch =
+      theme === 'dark'
+        ? Array.from({ length: 50 }, (_, index) => {
+            const time = (minutes: number) =>
+              new Date(Date.UTC(2019, 0, index + 1, 9, minutes)).toISOString();
+            const interval = { inizio: time(0), fine: time(45) };
+            return [
+              { ...run, ...interval, uuid: randomUUID() },
+              { ...copy, ...interval, uuid: randomUUID() },
+            ];
+          }).flat()
+        : [];
     const openRuns = async () => {
       await page.goto('/activities');
       await chooseHistoryDate(page, date);
@@ -475,6 +488,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(runs).toHaveCount(2);
       await runs.last().click();
       await expect(page.getByText(`Apple Health · ${source}`, { exact: true })).toBeVisible();
+      if (laterBatch.length) await upload({ allenamenti: laterBatch });
       await page.goto('/plans');
       await openPlanHistory(page);
       const entry = page
@@ -483,14 +497,25 @@ for (const theme of ['light', 'dark'] as const) {
           hasText: `Kept the recording from ${source} and hid the Strava copy of Running on ${date}`,
         })
         .first();
+      if (laterBatch.length) {
+        await expect(entry).toHaveCount(0);
+        await page.getByRole('button', { name: 'Older changes' }).click();
+        await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+      }
       await entry.getByRole('button', { name: 'Undo', exact: true }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
       await expect(entry).toContainText('Undone');
+      if (laterBatch.length) await page.getByRole('button', { name: 'Newer changes' }).click();
+      await expect(page.locator('.training-history-entry').first()).toContainText(
+        'Undo unavailable',
+      );
       await upload({ allenamenti: [copy, solo, run] });
       await openRuns();
       await expect(runs).toHaveCount(3);
     } finally {
-      await upload({ eliminati: [copy.uuid, solo.uuid, run.uuid] });
+      await upload({
+        eliminati: [copy.uuid, solo.uuid, run.uuid, ...laterBatch.map((a) => a.uuid)],
+      });
     }
   });
 }

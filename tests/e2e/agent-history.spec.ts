@@ -69,12 +69,17 @@ test('historical browser approval explains read-only access, shares all prior hi
     const saved = JSON.parse(await readFile(config, 'utf8'));
     expect(output).not.toContain(saved.token);
     const headers = { Authorization: `Bearer ${saved.token}` };
-    const deniedAudit = await fetch(`${baseURL}/api/plugins/training/history-details`, {
-      method: 'POST',
-      headers: { ...headers, Origin: baseURL!, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: randomUUID() }),
-    });
-    expect(deniedAudit.status).toBe(401);
+    for (const [operation, body] of [
+      ['history-details', { id: randomUUID() }],
+      ['history-page', { before: randomUUID() }],
+    ] as const) {
+      const deniedAudit = await fetch(`${baseURL}/api/plugins/training/${operation}`, {
+        method: 'POST',
+        headers: { ...headers, Origin: baseURL!, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      expect(deniedAudit.status).toBe(401);
+    }
     expect((await page.request.get('/api/agent/context', { headers })).status()).toBe(403);
     const history = await page.request.post('/api/agent/history-summary', {
       headers,

@@ -22,7 +22,7 @@ import {
   calendarTrainingSelection,
   hasSavedWorkouts,
   withRecordedCompletions,
-  recentChanges,
+  historyPage,
 } from '../plugins/training/public/server';
 import { activityIdsInRange } from '../plugins/activity-records/public/server';
 import { readActivitySources } from './activity-sources';
@@ -81,7 +81,7 @@ async function workspaceSnapshot(
     isDeployedPluginEnabled('agent-bridge')
       ? readAgentWorkspaceLists(sql, demoSessionHash)
       : Promise.resolve(noAgentWorkspaceLists),
-    recentChanges(sql),
+    historyPage(sql),
     sql<
       JobRow[]
     >`select id,status,kind,progress,error,next_run_at as "nextRunAt",attempts from host.jobs order by created_at desc limit 50`,
@@ -104,7 +104,8 @@ async function workspaceSnapshot(
     onboarding,
     activitySources,
     ...agentLists,
-    changes,
+    changes: changes.entries,
+    ...(changes.hasMore && { hasOlderChanges: true }),
     jobs: jobs.map((row) => ({
       ...row,
       nextRunAt: row.nextRunAt.toISOString(),

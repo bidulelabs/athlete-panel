@@ -2,18 +2,30 @@ import {
   operationContracts,
   auditSummarySchema,
   actorsWithoutUndo,
+  historyPageSize,
 } from '@athlete-panel/contracts';
 import { connection, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { auditTitle } from './history-title';
 
-/** Project metadata in SQL: never transfer the stored before/after arrays into a workspace read. */
-export async function recentChanges(
-  sql: Transaction | ReturnType<typeof connection> = connection(),
-) {
+type HistoryConnection = Transaction | ReturnType<typeof connection>;
+
+export async function recentChanges(sql: HistoryConnection = connection()) {
+  return (await historyPage(sql)).entries;
+}
+
+export async function olderChanges(body: unknown) {
+  const { before } = operationContracts.training['history-page'].input.parse(body);
+  return historyPage(connection(), before);
+}
+
+/** Project only metadata. Look up the cursor in SQL to preserve timestamp precision
+ * and use the ID as a tiebreaker for matches written by the same transaction. */
+export async function historyPage(sql: HistoryConnection, before?: string) {
   const rows = await sql`
     with recent as (select id,created_at,summary,undone_at,actor,changes from host.changes
-      order by created_at desc,id desc limit 50)
+      ${before ? sql`where (created_at,id) < (select created_at,id from host.changes where id=${before})` : sql``}
+      order by created_at desc,id desc limit ${historyPageSize + 1})
     select id,created_at as "createdAt",summary,undone_at as "undoneAt",actor,
       detail.count as "affectedCount",detail.subject,
       case when summary='workout.autoLink' then changes#>>'{0,after,completion,source}' end as provider
@@ -48,7 +60,7 @@ export async function recentChanges(
             when 'delete' then c->'after'='null'::jsonb else true end
         order by (before - 'order' is distinct from after - 'order') desc,ordinality limit 1) as subject
     ) detail order by created_at desc,id desc`;
-  return rows.map((row) =>
+  const entries = rows.slice(0, historyPageSize).map((row) =>
     auditSummarySchema.parse({
       id: row.id,
       createdAt: row.createdAt.toISOString(),
@@ -59,6 +71,7 @@ export async function recentChanges(
       affectedCount: row.affectedCount,
     }),
   );
+  return { entries, hasMore: rows.length > historyPageSize };
 }
 
 /** Owner operation only; the agent bridge exposes no audit-detail or application operation. */

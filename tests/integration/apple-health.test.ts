@@ -39,7 +39,12 @@ import { disconnect, issueToken, status } from '../../plugins/apple-health/repos
 import { mutate, undoChange } from '../../plugins/training/service';
 import { weeklySummary } from '../../plugins/training/summary';
 import { historyFields } from '../../plugins/training/history-summary';
-import { changeDetails, recentChanges } from '../../plugins/training/history-read';
+import {
+  changeDetails,
+  historyPage,
+  olderChanges,
+  recentChanges,
+} from '../../plugins/training/history-read';
 import { libraryOperations, libraryUpload } from '../../plugins/training/file-library';
 import { planningActivity } from '../../plugins/agent-bridge/proposal-validation';
 import charts from '../../plugins/charts/server';
@@ -1500,6 +1505,60 @@ describe('Apple Health workout imports', () => {
       await upload(token, { allenamenti: [original, copy] });
       expect((await loadWorkspace()).activities).toHaveLength(2);
     });
+
+    it('pages past 50 matches in one transaction and can undo the oldest after a newer write', async () => {
+      const { token } = await issueToken();
+      const allenamenti = Array.from({ length: 51 }, (_, index) => {
+        const time = (minutes: number) =>
+          new Date(Date.UTC(2025, 0, index + 1, 9, minutes)).toISOString();
+        const interval = { inizio: time(0), fine: time(45) };
+        return [
+          appleWorkout(100 + index, { ...interval, fonte: 'Apple Watch' }),
+          appleWorkout(200 + index, { ...interval, fonte: 'Strava' }),
+        ];
+      }).flat();
+      await upload(token, { allenamenti });
+      const first = await historyPage(connection());
+      expect(first.entries).toHaveLength(50);
+      expect(first.hasMore).toBe(true);
+      expect(new Set(first.entries.map((entry) => entry.createdAt)).size).toBe(1);
+      await plannedRun();
+      const last = await olderChanges({ before: first.entries.at(-1)!.id });
+      expect(last.hasMore).toBe(false);
+      expect(last.entries).toHaveLength(1);
+      const [oldest] = last.entries;
+      expect(oldest).not.toHaveProperty('changes');
+      expect(first.entries.some((entry) => entry.id === oldest!.id)).toBe(false);
+      const { changes } = await changeDetails({ id: oldest!.id });
+      await undoChange({ id: oldest!.id, idempotencyKey: randomUUID() });
+      await upload(token, { allenamenti });
+      const { activities } = await loadWorkspace();
+      expect(activities).toHaveLength(52);
+      expect(activities.filter((a) => a.appleHealth?.recordingSource === 'Strava')).toMatchObject([
+        { id: changes[0]!.id },
+      ]);
+    });
+
+    it.each(['deletion', 'exclusion'])(
+      'refuses a second Undo that would hide the only recording after original %s',
+      async (reason) => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [original, copy] });
+        const [match] = await recentChanges();
+        const { id } = await undoChange({ id: match!.id, idempotencyKey: randomUUID() });
+        expect((await recentChanges()).find((entry) => entry.id === id)?.undoable).toBe(false);
+        expect((await changeDetails({ id })).undoable).toBe(false);
+        if (reason === 'deletion') await upload(token, { eliminati: [original.uuid] });
+        else await source(original.fonte, true);
+        await expect(undoChange({ id, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+          code: 'undo_unavailable',
+        });
+        const expected = [{ externalId: `apple-health:${copy.uuid}` }];
+        expect((await loadWorkspace()).activities).toMatchObject(expected);
+        await upload(token, { allenamenti: [original, copy] });
+        expect((await loadWorkspace()).activities).toMatchObject(expected);
+      },
+    );
 
     it('keeps a Strava recording with its own athlete observations available for review', async () => {
       const { token } = await issueToken();

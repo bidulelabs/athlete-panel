@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { dateSchema, heartRateZoneBoundsSchema, timestampSchema } from './domain';
 
+export const appleHealthCopyActor = 'apple-health-copy';
+export const appleHealthRestoreActor = 'apple-health-restore';
+
 export const appleRecordingSourceSchema = z
   .string()
   .trim()

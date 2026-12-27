@@ -16,4 +16,4 @@ Keep the automatic link and the visibility change in one owner-reviewable histor
 
 ## Consequences
 
-Similarity cannot prove a common origin. A close match can be wrong and paused workouts may differ enough to remain separate. The owner can undo a recent match while its revisions are current. Reconsider the [limits](../../tests/unit/apple-workout-copies.test.ts) if the sender supplies a shared origin identifier or the source labels change. Existing history is checked on resend. No schema change or phone write is required.
+Similarity cannot prove a common origin. A close match can be wrong and paused workouts may differ enough to remain separate. The owner can page through [Recent changes](../features/training-workspace.md) to undo even an older match while its revisions are current. Training marks a copy restoration as final. Undoing that restoration could otherwise hide the last recording after the other app withdraws its copy. Reconsider the [limits](../../tests/unit/apple-workout-copies.test.ts) if the sender supplies a shared origin identifier or the source labels change. Existing history is checked on resend. No schema change or phone write is required.

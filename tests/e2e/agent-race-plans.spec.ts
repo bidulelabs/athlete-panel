@@ -610,12 +610,20 @@ test('connect an agent to several races, at most five, without shortening the pr
     await box(0).uncheck();
     await expect(box(5)).toBeEnabled();
     await box(0).check();
-    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+    const summary = page.getByRole('region', { name: 'Access summary' });
+    await expect(summary.locator('.selected-races')).toHaveText(
       `Race preparation · ${races
         .slice(0, 5)
         .map((race) => race.title)
-        .join(', ')} · Course`,
+        .join(', ')}`,
     );
+    const shared = summary.getByText(
+      'Shares the course, fueling rehearsals and nutrition profile for race plan proposals.',
+      { exact: false },
+    );
+    await expect(shared).toBeHidden();
+    await summary.getByText('Shared permissions', { exact: true }).click();
+    await expect(shared).toBeVisible();
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
     const approval = page.waitForResponse((r) =>
       r.url().endsWith('/agent-bridge/approve-connection'),

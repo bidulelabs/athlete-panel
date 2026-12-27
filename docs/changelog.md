@@ -4,11 +4,16 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- [Apple Health](features/apple-health-import.md#strava-copies) now prefers the recording from any other identified app when Strava writes a matching copy. Strava-only sessions still count. Leave both recording sources included. After upgrading, use **Resend the whole history** in Sync for Health to check earlier sessions. In **Training plans → Recent changes**, use **Older** to review earlier matches. **Undo** keeps that Strava workout separate on future uploads.
+## v0.21.1 (2026-12-27)
+
+When Strava and another app save the same workout to [Apple Health](https://github.com/bidulelabs/athlete-panel/blob/v0.21.1/docs/features/apple-health-import.md#strava-copies), Athlete Panel keeps the other app’s recording for a clear one-to-one match, even if Strava arrived first. Strava-only workouts still count. Uncertain matches and manually linked Strava workouts stay visible.
+
+Open **Training plans → Recent changes** to review matches. Use **Older** and **Newer** to find entries beyond the first 50. **Undo** restores a hidden Strava workout and keeps it separate on future uploads.
 
 ### Upgrade steps
 
-All installations need the Training 2.66 plugin composition refresh, even if Apple Health is disabled. Managed installations receive it during the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation). For [source installs](development.md#updating-a-local-checkout), rebuild, run `pnpm db:migrate` to refresh the stored composition and runtime permissions, then restart web, worker and any plugin manager together. Reload open tabs. There is no new SQL migration.
+1. All installations need the Training 2.66 plugin composition refresh, even if Apple Health is disabled. For managed installations, use the [v0.21.1 release bundle](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.21.1) and follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.21.1/docs/development.md#coordinated-upgrades-and-plugin-activation). For [source installs](https://github.com/bidulelabs/athlete-panel/blob/v0.21.1/docs/development.md#updating-a-local-checkout), rebuild, run `pnpm db:migrate` to refresh the stored composition and runtime permissions, then restart web, worker and any plugin manager together. Reload open tabs. There is no new SQL migration.
+2. To check older Apple Health imports, include both apps under **Recording sources**, then use **Resend the whole history** once in Sync for Health. You can leave Strava’s **Send to Health** enabled.
 
 ## v0.21.0 (2026-12-27)
 

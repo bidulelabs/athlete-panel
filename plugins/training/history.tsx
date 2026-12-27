@@ -27,12 +27,12 @@ import './history.css';
 
 function HistoryEntry({
   entry,
-  restored,
+  undone,
   busy,
   onUndo,
 }: {
   entry: AuditSummary;
-  restored: boolean;
+  undone: boolean;
   busy: boolean;
   onUndo: (entry: AuditSummary) => void;
 }) {
@@ -94,7 +94,7 @@ function HistoryEntry({
               </Button>
             </CollapsibleTrigger>
           )}
-          {entry.undoneAt || restored ? (
+          {undone ? (
             <Badge className="badge">Undone</Badge>
           ) : entry.undoable === false ? (
             <span className="muted-text">Undo unavailable</span>
@@ -223,7 +223,7 @@ function HistoryPages({
             <HistoryEntry
               key={entry.id}
               entry={entry}
-              restored={restored.has(entry.id)}
+              undone={Boolean(entry.undoneAt) || restored.has(entry.id)}
               busy={disabled}
               onUndo={(item) => onUndo(item, () => setRestored((ids) => new Set(ids).add(item.id)))}
             />

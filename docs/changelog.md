@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Create your password during welcome setup using the one-time code from the installer. Use **Settings → Change password** to change it later and sign out other devices. Existing passwords still work. Browsers without Web Locks keep their original 400-day cookie expiry. Apply host migration 007 and refresh runtime permissions with `pnpm db:migrate` during the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation).
+
 - New private connections start with **Full coaching** for 30 days. [Review past workouts and plan future sessions](features/agent-training.md#workout-dates) with one connection. Use **Customize permissions** for workout dates, race preparation and private notes. In **Connected agents**, [renew the same access](features/agent-training.md#renewing-a-connection) or open **Access details** to change workout dates. A request to log a workout opens directly on the requested day. Existing grants keep their dates and permissions.
 - Use **Correct sport** in Calendar or Training plans to [fix a completed or partial workout](features/training-workspace.md#correct-a-recorded-workout-sport) while keeping its results, reason and compatible recording. Undo restores the previous sport.
 - [Approve all edits once](features/agent-training.md#proposal-review-presentation), even when a filter hides some rows. Review the full week’s planned load even for a one-day edit, then reopen saved changes afterward. Deletions and changed context keep their safeguards.

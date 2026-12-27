@@ -1,14 +1,10 @@
 import { createInterface } from 'node:readline/promises';
+import { loginPasswordIssue } from '../../packages/contracts/src/owner-password';
 import { LocalError } from './local-config';
 
 export function validateLoginPassword(password: string) {
-  if (password.length < 12 || password.length > 256)
-    throw new LocalError('Use a login password between 12 and 256 characters.');
-  // eslint-disable-next-line no-control-regex -- Password validation deliberately rejects control characters.
-  if (password.trimEnd() !== password || /[\x00-\x1f\x7f]/.test(password))
-    throw new LocalError(
-      'Do not use control characters or trailing whitespace in your login password.',
-    );
+  const issue = loginPasswordIssue(password);
+  if (issue) throw new LocalError(issue);
 }
 
 async function visibleInput(prompt: string, signal: AbortSignal): Promise<string> {

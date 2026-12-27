@@ -801,6 +801,11 @@ export const migrationPlan = [
     "checksum": "664775c2df474ec48e8e4649c28e9eb1a0e8cae9f90f4034052f45c5e36654c8"
   },
   {
+    "id": "host",
+    "file": "packages/host/migrations/007-owner-password.sql",
+    "checksum": "0f164e0fc15625180299517e696c2af1d9d41b6e00db33f9cbb450c59978efa7"
+  },
+  {
     "id": "training",
     "file": "plugins/training/migrations/001-initial.sql",
     "checksum": "d050fb80f75708e4ba4876bb8682c0c3393e15f0105927f58fb0a9df0d3d6212"
@@ -1031,4 +1036,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="09e03a7dddf503015b36f68d5b211933fcd9ba35c98ceff057afc0efa4e6edda";
+export const schemaSignature="2109db4a69e23fd0cde0d645eb4437296f42d31566274c10c14ada1ecf1a0026";

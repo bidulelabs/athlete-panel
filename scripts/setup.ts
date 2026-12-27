@@ -23,6 +23,7 @@ import {
   localDatabase,
   verifyRuntime,
 } from './lib/local-database';
+import { randomToken } from '../packages/host/src/crypto';
 import { choosePassword } from './lib/local-password';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -36,11 +37,14 @@ try {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--help') {
     console.log(
-      'pnpm run setup [--password-stdin]\nCreate or resume a local installation. The login password is visible while typing and confirming.\n--password-stdin reads one password from a protected pipe/file for automation without echoing it.\nExisting credentials, owner accounts and data are preserved.',
+      'pnpm run setup [--password-prompt | --password-stdin]\nCreate or resume a local installation. Use the one-time setup code to choose a password in your browser.\n--password-prompt asks for a password and confirmation in the terminal (input visible).\n--password-stdin reads one password from a protected pipe/file for automation without echoing it.\nExisting credentials, owner accounts and data are preserved.',
     );
   } else {
-    if (args.some((arg) => arg !== '--password-stdin') || args.length > 1)
-      throw new LocalError('Usage: pnpm run setup [--password-stdin]');
+    if (
+      args.some((arg) => !['--password-stdin', '--password-prompt'].includes(arg)) ||
+      args.length > 1
+    )
+      throw new LocalError('Usage: pnpm run setup [--password-prompt | --password-stdin]');
     await prerequisites(root, controller.signal);
     unlock = await acquireLocalLock(root);
     console.log('✓ Requirements checked');
@@ -93,24 +97,41 @@ try {
             'Database initialization failed. Your configuration was retained; retry setup. If the problem persists, check migration compatibility in the development guide.',
         });
         console.log('✓ Database initialized');
-        let password = await choosePassword(args.includes('--password-stdin'), controller.signal);
+        const browserSetup = args.length === 0;
+        if (browserSetup && !process.stdout.isTTY)
+          throw new LocalError(
+            'Run setup in a private terminal to see your one-time code, or use --password-stdin for automation.',
+          );
+        let secret = browserSetup
+          ? randomToken()
+          : await choosePassword(args.includes('--password-stdin'), controller.signal);
         try {
           await runCommand(
             process.execPath,
-            ['--import', 'tsx', 'scripts/owner.ts', 'bootstrap', '--password-stdin'],
+            [
+              '--import',
+              'tsx',
+              'scripts/owner.ts',
+              ...(browserSetup ? ['setup', '--code-stdin'] : ['bootstrap', '--password-stdin']),
+            ],
             {
               root,
               signal: controller.signal,
               env: administrativeEnvironment(config),
-              input: password,
+              input: secret,
               message:
                 'Could not create the owner account. Retry setup; existing accounts are never overwritten.',
             },
           );
+          if (browserSetup) {
+            console.log(`One-time setup code: ${secret}`);
+            console.log(
+              'Keep this code private. Paste it in your browser within 24 hours to create your password.',
+            );
+          } else console.log('✓ Your account is ready');
         } finally {
-          password = '';
+          secret = '';
         }
-        console.log('✓ Your account is ready');
       }
     } catch (error) {
       if (error instanceof LocalError) throw error;

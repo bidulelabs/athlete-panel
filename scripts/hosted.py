@@ -880,6 +880,22 @@ class Hosted:
                               extra=['-v', str(archive.parent) + ':/selected:ro'])
         return json.loads(result)
 
+    def create_owner(self, candidate, password):
+        state = json.loads(self.console(candidate, 'web', 'scripts/hosted-console.ts', 'inspect'))
+        if state['owner']:
+            return
+        if password is not None or not state.get('browserSetup'):
+            # Preserve explicit rehearsal credentials and compatibility with older images.
+            chosen = password if password is not None else owner_password()
+            self.console(candidate, 'admin', 'scripts/owner.ts', 'bootstrap', '--password-stdin', data=chosen + '\n')
+            return
+        if not sys.stdout.isatty():
+            raise OperationError('Resume in a private terminal to receive the one-time setup code.')
+        code = secrets.token_urlsafe(32)
+        self.console(candidate, 'admin', 'scripts/owner.ts', 'setup', '--code-stdin', data=code + '\n')
+        print('One-time setup code: ' + code, flush=True)
+        print('Keep this code private. After installation, paste it in your browser within 24 hours to create your password.', flush=True)
+
     def install(self, source, domain, backup_directory, password=None, image=None, image_ref=None, local_image=None, backup_mode=None):
         if self.pending: raise OperationError('Use resume to continue the pending installation.')
         if self.record and self.record.get('active'): raise OperationError('This installation is already configured. Use upgrade; passwords and keys were preserved.')
@@ -985,12 +1001,7 @@ class Hosted:
             candidate = self.pending['candidate']
             self.step('start-database', lambda: self.compose(candidate, ['up', '-d', '--wait', 'db']))
             self.step('apply-migrations', lambda: self.console(candidate, 'admin', 'scripts/migrate.ts'))
-            def owner():
-                state = json.loads(self.console(candidate, 'web', 'scripts/hosted-console.ts', 'inspect'))
-                if not state['owner']:
-                    chosen = password if password is not None else owner_password()
-                    self.console(candidate, 'admin', 'scripts/owner.ts', 'bootstrap', '--password-stdin', data=chosen + '\n')
-            self.step('create-owner', owner)
+            self.step('create-owner', lambda: self.create_owner(candidate, password))
             self.step('enable-maintenance', lambda: self.maintenance(candidate, True))
         elif kind == 'upgrade':
             self.verify_storage()

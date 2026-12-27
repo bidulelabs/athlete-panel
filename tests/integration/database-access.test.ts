@@ -27,6 +27,7 @@ it('lets a non-superuser database owner refresh a restricted role after tables a
     await db`create table host.records(id text primary key)`;
     await db.unsafe(await readFile('packages/host/migrations/004-password-upgrade.sql', 'utf8'));
     await db.unsafe(await readFile('packages/host/migrations/006-plugin-activation.sql', 'utf8'));
+    await db.unsafe(await readFile('packages/host/migrations/007-owner-password.sql', 'utf8'));
     await provisionApplicationRole(db, password, role);
     target.username = role;
     target.password = password;
@@ -58,10 +59,25 @@ it('lets a non-superuser database owner refresh a restricted role after tables a
     await expect(app`select * from host.records`).rejects.toMatchObject({ code: '42501' });
     await db`create schema new_plugin`;
     await db`create table new_plugin.records(id text)`;
+    // A restore without ACLs recreates functions with default PUBLIC execution
+    // and drops the explicit runtime grants. The migration journal survives.
+    await db`revoke execute on function host.upgrade_password_hash(text,text),
+      host.replace_owner_password(text,text,text) from ${db(role)}`;
+    await db`grant execute on function host.upgrade_password_hash(text,text),
+      host.replace_owner_password(text,text,text) to public`;
     await app.end();
     target.password = randomBytes(32).toString('hex');
     await provisionApplicationRole(db, target.password, role);
     app = postgres(target.href, { max: 1, onnotice: () => {} });
+    for (const signature of [
+      'host.upgrade_password_hash(text,text)',
+      'host.replace_owner_password(text,text,text)',
+    ]) {
+      const [access] = await app`select
+        has_function_privilege('public', ${signature}::text, 'EXECUTE') as everyone,
+        has_function_privilege(current_user, ${signature}::text, 'EXECUTE') as runtime`;
+      expect(access, signature).toEqual({ everyone: false, runtime: true });
+    }
     await app`insert into host.records values ('restored')`;
     await expect(app`insert into new_plugin.records values ('new')`).resolves.toBeDefined();
     await expect(app`delete from host.migrations`).rejects.toMatchObject({ code: '42501' });

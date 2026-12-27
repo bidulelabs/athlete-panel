@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   workspaceEnvelopeSchema,
   ownerStatusSchema,
+  ownerPasswordInputSchema,
   onboardingStatusSchema,
   operationContracts,
   commandsSchema,
@@ -117,6 +118,7 @@ const output =
           file: 'One multipart file, maximum 10 MiB; GPX course or GPX/FIT reference effort.',
         },
       },
+      ownerPasswordInput: toJsonSchema(ownerPasswordInputSchema),
       onboarding: {
         state: toJsonSchema(onboardingSchema),
         action: toJsonSchema(onboardingActionSchema, { unrepresentable: 'any' }),

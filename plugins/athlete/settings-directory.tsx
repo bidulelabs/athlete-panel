@@ -9,8 +9,9 @@ import {
   useAction,
   useWorkspace,
 } from '@athlete-panel/ui';
-import { ChevronRight, Dumbbell, Plug, Server, UserRound, Watch } from 'lucide-react';
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { OwnerPasswordForm } from '@athlete-panel/ui/components/owner-password-form';
+import { ChevronRight, Dumbbell, KeyRound, Plug, Server, UserRound, Watch } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import './settings-directory.css';
 
 function FinishSetupPrompt() {
@@ -73,7 +74,8 @@ export function useSettingsFocus(tab: string) {
 }
 
 export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement | null> }) {
-  const { envelope, data } = useWorkspace();
+  const { envelope, data, publicDemo } = useWorkspace();
+  const [password, setPassword] = useState<'closed' | 'editing' | 'saved'>('closed');
   const version = envelope.applicationVersion?.version;
   const providers = [
     ['garmin', 'Garmin'],
@@ -140,6 +142,31 @@ export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement
           </SettingsLink>
         ))}
       </nav>
+      {!publicDemo && (
+        <>
+          <Button
+            variant="outline"
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setPassword('editing')}
+          >
+            <KeyRound size={15} aria-hidden="true" />
+            Change password
+          </Button>
+          {password === 'editing' && (
+            <OwnerPasswordForm
+              mode="change"
+              onCancel={() => setPassword('closed')}
+              onSaved={() => setPassword('saved')}
+            />
+          )}
+          {password === 'saved' && (
+            <p className="success-message" role="status">
+              Password changed. Other devices signed out.
+            </p>
+          )}
+        </>
+      )}
     </>
   );
 }

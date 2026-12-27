@@ -28,6 +28,9 @@
   },
   "empty": {
     "path": "/agent",
-    "ready": ".proposal-row:has-text('Try 2.5 servings')"
+    "click": [
+      ".proposal-row:has-text('First Coastal rehearsal') [data-review]"
+    ],
+    "ready": "[aria-label=\"Fueling evidence\"]:has-text(\"0 of 0 sessions\")"
   }
 }

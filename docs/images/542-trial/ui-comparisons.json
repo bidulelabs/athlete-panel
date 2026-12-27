@@ -1,4 +1,10 @@
 {
   "interaction": "new",
-  "empty": "unchanged"
+  "empty": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('First Coastal rehearsal') [data-review]"
+    ],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load) .proposal-summary"
+  }
 }

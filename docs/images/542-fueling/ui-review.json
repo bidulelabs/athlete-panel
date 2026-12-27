@@ -6,7 +6,7 @@
   "mockup": "https://github.com/bidulelabs/athlete-panel/issues/542",
   "before": {
     "path": "/races?race=00000000-0542-4000-8000-000000000001&tab=nutrition",
-    "ready": ".race-rehearsals"
+    "ready": ".race-rehearsals tbody tr:first-child"
   },
   "after": {
     "path": "/races?race=00000000-0542-4000-8000-000000000001&tab=nutrition",

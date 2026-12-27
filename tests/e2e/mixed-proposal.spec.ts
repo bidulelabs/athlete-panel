@@ -291,6 +291,7 @@ test('interrupted Apply reads the saved decision and never repeats the write', a
     const saved = await runs.current();
     expect(saved.steady.revision).toBe(before.steady.revision + 1);
     expect(saved.recovery.revision).toBe(before.recovery.revision + 1);
+    expect(saved.otherWorkouts).toEqual(before.otherWorkouts);
     expect(saved.recovery.durationSeconds).toBe(1800);
     expect(saved.steady.completion?.activityId).toBe(runs.river.id);
     await button('Close').click();
@@ -303,7 +304,10 @@ test('interrupted Apply reads the saved decision and never repeats the write', a
     await entry.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
     await expect(entry).toContainText('Undone');
-    expect((await runs.current()).steady.completion).toEqual(before.steady.completion);
+    const restored = await runs.current();
+    expect(restored.steady.completion).toEqual(before.steady.completion);
+    expect(restored.recovery.durationSeconds).toBe(2700);
+    expect(restored.otherWorkouts).toEqual(before.otherWorkouts);
   } finally {
     await runs.dispose();
   }

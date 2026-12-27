@@ -1,19 +1,30 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { workoutSchema, type Workout } from '@athlete-panel/contracts';
+import { workoutSchema, type Plan, type Workout } from '@athlete-panel/contracts';
 import { garminMatchFixture, running } from '../fixtures/garmin-matches';
 import { isolatedDatabaseUrl } from './test-database';
-import { addDays } from '../../plugins/training/dates';
+import { addDays, effectiveDate } from '../../plugins/training/dates';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 
 // Use fixed weekdays outside the seeded calendar for screenshots. Grant, context,
 // proposal, owner review, Apply and Undo all go through the running instance.
-function runningWeek(day: string) {
+async function runningWeek(sql: postgres.Sql, day: string) {
+  // Independent workouts share positions with plan sessions on their effective day.
+  // Append each fixture without displacing an existing workout during normalization.
+  const plans = await sql<{ data: Plan }[]>`select data from training.records where kind='plan'`;
+  const workouts = await sql<
+    { data: Workout }[]
+  >`select data from training.records where kind='workout'`;
+  const calendar = plans.map((p) => p.data);
+  const nextOrder = (date: string) =>
+    1 + workouts.filter(({ data }) => effectiveDate(data, calendar) === date).length;
+  const recoveryDay = addDays(day, 6);
   const fixture = garminMatchFixture();
   const steady = workoutSchema.parse({
     ...fixture.steady,
     id: randomUUID(),
+    order: nextOrder(day),
     schedule: { kind: 'independent', date: day },
     completion: { ...fixture.steady.completion, performedDate: day },
   });
@@ -22,7 +33,8 @@ function runningWeek(day: string) {
     id: randomUUID(),
     revision: 1,
     title: 'Recovery run',
-    schedule: { kind: 'independent', date: addDays(day, 6) },
+    schedule: { kind: 'independent', date: recoveryDay },
+    order: nextOrder(recoveryDay),
     durationSeconds: 45 * 60,
   });
   const copy = (recording: typeof fixture.river) => ({
@@ -61,7 +73,7 @@ function runningWeek(day: string) {
 
 export async function mixedProposal(page: Page, { includeNotes = true, day = '2020-10-08' } = {}) {
   const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
-  const { steady, recovery, river, town, proposal } = runningWeek(day);
+  const { steady, recovery, river, town, proposal } = await runningWeek(sql, day);
   const origin = new URL(page.url()).origin;
   async function owner(operation: string, data: unknown) {
     const response = await page.request.post('/api/plugins/' + operation, {
@@ -124,6 +136,10 @@ export async function mixedProposal(page: Page, { includeNotes = true, day = '20
       return {
         steady: rows.find((w) => w.id === steady.id)!.data,
         recovery: rows.find((w) => w.id === recovery.id)!.data,
+        otherWorkouts: [
+          ...(await sql`select id,revision,data->'order' as position from training.records
+            where kind='workout' and id<>all(${workouts}::text[]) order by id`),
+        ],
         recordings: [
           ...(await sql`select data,revision from activity_records.records where id=any(${recordings}::text[]) order by id`),
         ],

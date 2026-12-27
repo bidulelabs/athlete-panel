@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- [Apple Health](features/apple-health-import.md#strava-copies) now prefers the recording from any other identified app when Strava writes a matching copy. Strava-only sessions still count. Leave both recording sources included. After upgrading, use **Resend the whole history** in Sync for Health to check earlier sessions. You can undo an incorrect match in **Training plans → Recent changes**.
+
 ## v0.21.0 (2026-12-27)
 
 Compare your training with the goals you set, see how conditions affected a ride or race, and review a week of coaching changes in one place.

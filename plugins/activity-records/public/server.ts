@@ -34,6 +34,7 @@ export { pairImportedGarminRides } from '../automatic-ride-links';
 export { reconcileTrainerMatches } from '../trainer-reconciliation';
 export { activeImportedActivitiesByField, importedActivitiesById };
 export {
+  reviewedRecordingIds,
   listActivitiesWithRoute,
   savedActivityRouteIds,
   readActivityRoute,

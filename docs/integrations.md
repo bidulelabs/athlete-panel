@@ -26,6 +26,8 @@ Garmin imports are read-only. Regular sync reads activity summaries. To save a t
 
 ## Apple Health integration
 
+If the app you record with and Strava both write workouts to Apple Health, leave both sources included. Athlete Panel keeps the other app’s recording for a clear match and counts separate Strava workouts. [Review matches and check earlier imports](features/apple-health-import.md#strava-copies)
+
 Choose **Set up** beside Apple Health, then **Continue** to connect the free [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) iPhone app (requires **iOS 26+** and an **HTTPS** address the iPhone can reach). Apple Watch workouts appear in Calendar and Activities alongside Garmin rides. A new recording links automatically when there is one compatible workout and one compatible recording on that day. When a route is included, download its GPX from the activity details or pick it directly as a past effort in [Race analysis](features/race-analysis.md). [iPhone setup and import behavior](features/apple-health-import.md)
 
 ## iGPSPORT integration

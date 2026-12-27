@@ -1,0 +1,19 @@
+# 074. Count an Apple Health workout and its Strava copy once
+
+## Record
+
+Status: proposed. Recorded on 2026-12-27. The owner asked to prefer any identifiable Apple Health recording app over a matching Strava copy while keeping Strava-only sessions. The thresholds and recovery rules are implementation choices. [Feature specification](../features/apple-health-import.md#strava-copies) · [Task record](../plans/apple-health-workout-import.md#strava-copies)
+
+## Context
+
+The same session can arrive as two Apple Health UUIDs in separate batches. Excluding Strava removes independent recordings too. By the time the original arrives, Training may have [automatically linked](026-apple-health-automatic-linking.md) the first recording to a plan.
+
+## Decision and rationale
+
+Use the [Apple importer](../../plugins/apple-health/reconcile-copies.ts) to check one-to-one matches near the old and new start times under the domain lock. Treat the one matching named writer other than Strava as the original. The upload identifies the app that saved a workout but does not prove which app recorded it first. Multiple possible originals stay separate. A hidden copy retains its HealthKit identity, private workout window, readings and route. Only its shared Activity Records row becomes inactive. A genuine withdrawal removes the window. All existing readers see the same visible activities, including when the uploader is disabled.
+
+Keep the automatic link and the visibility change in one owner-reviewable history entry. An undone entry protects that Strava ID on replay. Leave conflicting owner decisions alone. This narrows the later-arrival rule in [ADR 026](026-apple-health-automatic-linking.md) to allow an automatic link to move to a unique match.
+
+## Consequences
+
+Similarity cannot prove a common origin. A close match can be wrong and paused workouts may differ enough to remain separate. The owner can undo a recent match while its revisions are current. Reconsider the [limits](../../tests/unit/apple-workout-copies.test.ts) if the sender supplies a shared origin identifier or the source labels change. Existing history is checked on resend. No schema change or phone write is required.

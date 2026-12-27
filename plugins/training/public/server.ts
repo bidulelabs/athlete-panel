@@ -32,7 +32,11 @@ export {
 } from '../calendar-read';
 export { recentChanges } from '../history-read';
 export { autoLinkImportedActivities, eligibleImportedActivityIds } from '../automatic-linking';
-export { relinkRide, reconcileImportedCompletion } from '../imported-completion';
+export {
+  relinkRide,
+  replaceAutomaticRecording,
+  reconcileImportedCompletion,
+} from '../imported-completion';
 export {
   findRaceEvent,
   racePreparationInPeriod,

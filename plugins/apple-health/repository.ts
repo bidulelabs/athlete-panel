@@ -149,10 +149,13 @@ export type WorkoutIdentity = {
 };
 
 export async function identities(tx: Transaction, uuids: string[]) {
-  if (!uuids.length) return new Map<string, WorkoutIdentity>();
-  const rows = await tx<WorkoutIdentity[]>`
-    select uuid,activity_id,sent_at,deleted,recording_source,issues
-    from apple_health.workouts where uuid=any(${uuids}::uuid[])`;
+  type StoredIdentity = WorkoutIdentity & { has_window: boolean };
+  if (!uuids.length) return new Map<string, StoredIdentity>();
+  const rows = await tx<StoredIdentity[]>`
+    select i.uuid,i.activity_id,i.sent_at,i.deleted,i.recording_source,i.issues,
+      w.workout_uuid is not null as has_window
+    from apple_health.workouts i left join apple_health.workout_windows w on i.uuid=w.workout_uuid
+    where i.uuid=any(${uuids}::uuid[])`;
   return new Map(rows.map((row) => [row.uuid, row]));
 }
 

@@ -427,3 +427,70 @@ test('shows an automatic Apple link, a rejected correction and prior annotations
     expectedRevision: restored.revision,
   });
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  const source = theme === 'light' ? 'WorkOutDoors' : 'Apple Watch';
+  test(`keeps ${source}, a separate Strava session and an undoable match in ${theme}`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await signIn(page, theme);
+    const issued = await page.request.post('/api/plugins/apple-health/issue-token', {
+      headers: { Origin: baseURL! },
+      data: {},
+    });
+    expect(issued.ok()).toBe(true);
+    const { token } = await issued.json();
+    const day = (info.project.name === 'mobile' ? 20 : 10) + (theme === 'light' ? 1 : 2);
+    const date = `2020-10-${day}`;
+    const run = appleWorkout(1, {
+      uuid: randomUUID(),
+      fonte: source,
+      inizio: date + 'T09:00:00Z',
+      fine: date + 'T09:45:00Z',
+    });
+    const copy = { ...run, uuid: randomUUID(), fonte: 'Strava' };
+    const solo = {
+      ...copy,
+      uuid: randomUUID(),
+      inizio: date + 'T17:00:00Z',
+      fine: date + 'T17:45:00Z',
+    };
+    const upload = async (data: Record<string, unknown>) => {
+      const response = await page.request.post('/api/apple-health/workouts', {
+        headers: { Authorization: `Bearer ${token}` },
+        data: appleBatch(data),
+      });
+      expect(response.status(), await response.text()).toBe(204);
+    };
+    const runs = page.getByRole('button', { name: 'View Running', exact: true });
+    const openRuns = async () => {
+      await page.goto('/activities');
+      await chooseHistoryDate(page, date);
+    };
+    try {
+      await upload({ allenamenti: [copy, solo] });
+      await upload({ allenamenti: [run] });
+      await openRuns();
+      await expect(runs).toHaveCount(2);
+      await runs.last().click();
+      await expect(page.getByText(`Apple Health · ${source}`, { exact: true })).toBeVisible();
+      await page.goto('/plans');
+      await openPlanHistory(page);
+      const entry = page
+        .locator('.training-history-entry')
+        .filter({
+          hasText: `Kept the recording from ${source} and hid the Strava copy of Running on ${date}`,
+        })
+        .first();
+      await entry.getByRole('button', { name: 'Undo', exact: true }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
+      await expect(entry).toContainText('Undone');
+      await upload({ allenamenti: [copy, solo, run] });
+      await openRuns();
+      await expect(runs).toHaveCount(3);
+    } finally {
+      await upload({ eliminati: [copy.uuid, solo.uuid, run.uuid] });
+    }
+  });
+}

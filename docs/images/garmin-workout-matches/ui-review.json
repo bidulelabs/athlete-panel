@@ -1,0 +1,21 @@
+{
+  "synthetic": true,
+  "change": "new",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/559",
+  "after": {
+    "path": "/__fixtures/garmin-matches",
+    "click": ["text=Change workout sport to Running", "label:has-text('River path')"],
+    "ready": ".garmin-replacement"
+  },
+  "interaction": {
+    "path": "/__fixtures/garmin-matches",
+    "click": ["text=Change workout sport to Running", "button:text-is('Compare')"],
+    "ready": ".garmin-compare table"
+  },
+  "empty": {
+    "path": "/__fixtures/garmin-matches?case=empty",
+    "ready": "text=No Garmin activities found"
+  }
+}

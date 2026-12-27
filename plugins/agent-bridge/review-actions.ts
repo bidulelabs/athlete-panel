@@ -60,6 +60,7 @@ export function logicalReviewActions(
   commands: readonly Action[],
   changes: EntityChange[],
   shared: SharedRecords,
+  matching = false,
 ): ProposalReviewAction[] | undefined {
   const corrections = new Map(
     commands.flatMap((c) =>
@@ -68,11 +69,16 @@ export function logicalReviewActions(
         : [],
     ),
   );
-  if (!corrections.size) return;
+  if (!corrections.size && !matching) return;
   const rows: ProposalReviewAction[] = [];
   for (const [changeIndex, change] of changes.entries()) {
     if (change.entity !== 'workout' || !corrections.has(change.id)) {
-      rows.push({ kind: 'change', changeIndex });
+      const linked =
+        matching &&
+        change.entity === 'workout' &&
+        !(change.before as Workout | null)?.completion?.activityId &&
+        !!(change.after as Workout | null)?.completion?.activityId;
+      rows.push({ kind: linked ? 'activityLink' : 'change', changeIndex });
       continue;
     }
     rows.push(...correctionActions(change, changeIndex, corrections.get(change.id), shared));
@@ -101,6 +107,7 @@ function reviewWorkout(w: Workout, reasonShared: boolean): Workout {
     sportSubgroup,
     durationSeconds,
     distanceMeters,
+    plannedElevationGainMeters,
     steps,
     completion,
   } = w;
@@ -115,6 +122,7 @@ function reviewWorkout(w: Workout, reasonShared: boolean): Workout {
     sportSubgroup,
     durationSeconds,
     distanceMeters,
+    plannedElevationGainMeters,
     notes: '',
     steps: withoutStepNotes(steps),
     completion: completion && {
@@ -123,6 +131,7 @@ function reviewWorkout(w: Workout, reasonShared: boolean): Workout {
       status: completion.status,
       durationSeconds: completion.durationSeconds,
       distanceMeters: completion.distanceMeters,
+      elevationGainMeters: completion.elevationGainMeters,
       performedDate: completion.performedDate,
       rpe: completion.rpe,
       reason: reasonShared ? completion.reason : '',
@@ -133,10 +142,11 @@ function reviewWorkout(w: Workout, reasonShared: boolean): Workout {
 export function projectSportCorrections(
   changes: ProposalDetails['changes'],
   actions: ProposalReviewAction[],
+  sharedReasons?: ReadonlySet<string>,
 ) {
   const projected = [...changes];
   for (const action of actions) {
-    if (action.kind !== 'sportCorrection') continue;
+    if (action.kind !== 'sportCorrection' && action.kind !== 'activityLink') continue;
     const change = changes[action.changeIndex];
     assert(
       change?.entity === 'workout' && change.before && change.after,
@@ -144,10 +154,13 @@ export function projectSportCorrections(
       'The recorded workout is unavailable.',
       409,
     );
+    if (action.kind === 'activityLink' && projected[action.changeIndex] !== change) continue;
+    const reasonShared =
+      action.kind === 'sportCorrection' ? action.reasonShared : !!sharedReasons?.has(change.id);
     projected[action.changeIndex] = {
       ...change,
-      before: reviewWorkout(change.before, action.reasonShared),
-      after: reviewWorkout(change.after, action.reasonShared),
+      before: reviewWorkout(change.before, reasonShared),
+      after: reviewWorkout(change.after, reasonShared),
     };
   }
   return projected;

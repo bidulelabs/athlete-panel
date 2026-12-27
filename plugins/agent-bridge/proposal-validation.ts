@@ -6,6 +6,7 @@ import {
   type Activity,
   type AgentCommand,
   type Command,
+  type StoredAgentCommand,
   type EntityChange,
   type WorkspaceState,
   type WorkoutStep,
@@ -403,6 +404,71 @@ function checkUnplannedMatches(
     'A session or recording could match this workout. Read the context and ask the athlete which session they mean. For a separate workout, identify the confirmed matches in distinctFrom.',
     409,
   );
+}
+
+export function assertEditableNotes(
+  commands: readonly (Command | StoredAgentCommand)[],
+  before: WorkspaceState,
+  scope: Scope,
+) {
+  if (!scope.includeNotes)
+    for (const command of commands) {
+      assert(
+        !(
+          'values' in command &&
+          'notes' in command.values &&
+          (command.action.endsWith('.update') || command.values.notes !== '')
+        ),
+        'forbidden',
+        'This grant does not allow reading or editing notes.',
+        403,
+      );
+      if (command.action === 'plan.update')
+        assert(
+          !('description' in command.values),
+          'forbidden',
+          'Editing plan notes requires notes access.',
+          403,
+        );
+      if (command.action === 'plan.create')
+        assert(
+          !command.values.description,
+          'forbidden',
+          'Creating plan notes requires notes access.',
+          403,
+        );
+      if (
+        (command.action === 'workout.create' || command.action === 'workout.update') &&
+        command.values.exercises
+      ) {
+        const source =
+          command.action === 'workout.update'
+            ? before.workouts.find((w) => w.id === command.id)
+            : undefined;
+        assert(
+          !hasExerciseInstructions(command.values.exercises) &&
+            !hasExerciseInstructions(source?.exercises),
+          'forbidden',
+          'Editing exercises with private instructions requires notes access.',
+          403,
+        );
+      }
+      if (
+        (command.action === 'workout.create' || command.action === 'workout.update') &&
+        command.values.steps
+      ) {
+        const source =
+          command.action === 'workout.update'
+            ? before.workouts.find((w) => w.id === command.id)
+            : undefined;
+        assert(
+          !hasStepNotes(command.values.steps) && (!source || !hasStepNotes(source.steps)),
+          'forbidden',
+          'Editing intervals with private notes requires notes access.',
+          403,
+        );
+      }
+    }
 }
 
 export function assertReadableSources(

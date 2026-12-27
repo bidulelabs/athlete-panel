@@ -12,6 +12,7 @@ import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
 import { z } from 'zod';
 import {
+  validMatchCommands,
   workoutMatchesSchema,
   workoutMatchPreviewSchema,
   workoutChoicesSchema,
@@ -161,7 +162,7 @@ export const proposalSubmissionSchema = z
   .refine(
     (b) =>
       b.workoutMatches
-        ? !b.commands.length &&
+        ? validMatchCommands(b.commands, b.workoutMatches) &&
           Object.keys(b).every((key) =>
             [
               'commands',
@@ -174,7 +175,7 @@ export const proposalSubmissionSchema = z
             ].includes(key),
           )
         : b.commands.length > 0 || !!b.deleteUnusedFileIds?.length,
-    'Supply commands, a file cleanup, or a separate Garmin match request with an empty command list.',
+    'Supply commands or a file cleanup. Garmin matches can accompany sport corrections and separate planned workout updates only.',
   );
 const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().length(64) }).strict();
 export const proposalContextSchema = z.union([

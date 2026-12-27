@@ -39,6 +39,7 @@ import {
   historicalScope,
   planningScope,
   storedAgentProposalCommandsSchema,
+  validMatchCommands,
   safeResultsUrl,
   entityChangeSchema,
   contextChangeSchema,
@@ -64,6 +65,7 @@ import {
   editsWorkoutFeedback,
   planningRecords,
   assertReadableSources,
+  assertEditableNotes,
   assertBounded,
   withoutEffortAndWeather,
   withoutEmptyGear,
@@ -146,7 +148,19 @@ export function storedProposalCommands(proposal: { commands: unknown; context: u
     if ('workoutMatches' in context && context.workoutMatches) return [];
     if ('workoutFiles' in context && context.workoutFiles?.deleteUnusedFileIds?.length) return [];
   }
-  return storedAgentProposalCommandsSchema.parse(proposal.commands);
+  const commands = storedAgentProposalCommandsSchema.parse(proposal.commands);
+  if ((proposal.context as { workoutMatches?: unknown }).workoutMatches) {
+    const context = proposalContextSchema.parse(proposal.context);
+    assert(
+      'workoutMatches' in context &&
+        context.workoutMatches &&
+        validMatchCommands(commands, context.workoutMatches),
+      'invalid_selection',
+      'This proposal contains unsupported workout edits.',
+      409,
+    );
+  }
+  return commands;
 }
 
 export async function evaluateProposal(
@@ -604,44 +618,6 @@ export async function evaluateProposal(
     ...boundedContext(before, scope, historicalScope(effectiveAccess)),
     ...(workoutWindow && { workoutWindow, accessDigest }),
   });
-  if ('workoutMatches' in context && context.workoutMatches) {
-    try {
-      assert(
-        !agentReadOnly &&
-          workoutWindow &&
-          !proposal.grantExpired &&
-          !commands.length &&
-          !changes.length &&
-          digest(canonical((proposal.context as { snapshot: unknown }).snapshot)) ===
-            context.digest,
-        'invalid_selection',
-        'This match request is unavailable. Request a fresh proposal.',
-        409,
-      );
-      const preview = await matchPreview(tx, {
-        access: effectiveAccess,
-        context: current,
-        today: todayInTimeZone(before.profile?.timezone),
-        snapshot: context.snapshot,
-        window: workoutWindow,
-        requests: context.workoutMatches,
-        choices: input.workoutChoices ?? [],
-      });
-      const evaluated = previewOwnerWorkoutLinks(before, preview.actions);
-      const identity = matchIdentity(proposal, preview, before);
-      if (input.workoutReviewProof) assertMatchReview(identity, input.workoutReviewProof);
-      const proof = input.workoutReviewProof ?? sealMatchReview(identity);
-      const [live] =
-        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
-      assert(live, 'invalid_grant', 'Workout access expired.', 403);
-      review.currentContextDigest = digest(canonical({ identity, proof }));
-      review.workoutMatches = { ...preview, ...(preview.ready && { proof }) };
-      return { proposal, result: evaluated, review, workoutCopies, workoutFiles: undefined };
-    } catch (error) {
-      if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
-      return blocked('conflict', error.code, error.message, error.status);
-    }
-  }
   review.currentContextDigest = digest(canonical(current));
   let changed = review.currentContextDigest !== context.digest;
   if ('snapshot' in context) {
@@ -776,6 +752,8 @@ export async function evaluateProposal(
       'athleteReported' in context && context.athleteReported,
       historicalScope(effectiveAccess),
     );
+    const matches = 'workoutMatches' in context && context.workoutMatches;
+    if (matches) assertEditableNotes(commands, before, scope);
     result = commands.length
       ? applyCommands(before, commands, {
           workoutCopies,
@@ -795,8 +773,8 @@ export async function evaluateProposal(
     }
     markFileChanges(before, result.changes, commands, fileEdits(workoutFiles));
     assertBounded(result.changes, before, result.state, scope, commands);
-    if (correctingSport) {
-      const expected = logicalReviewActions(commands, result.changes, current);
+    if (correctingSport || (matches && commands.length)) {
+      const expected = logicalReviewActions(commands, result.changes, current, !!matches);
       assert(
         'reviewActions' in context && canonical(expected) === canonical(context.reviewActions),
         'proposal_changed',
@@ -822,6 +800,60 @@ export async function evaluateProposal(
       'The resulting edits differ from the proposed changes.',
       409,
     );
+    if (matches) {
+      assert(
+        !agentReadOnly && workoutWindow && !proposal.grantExpired && 'snapshot' in context,
+        'invalid_selection',
+        'This match request is unavailable. Request a fresh proposal.',
+        409,
+      );
+      const preview = await matchPreview(tx, {
+        access: effectiveAccess,
+        context: current,
+        today: todayInTimeZone(before.profile?.timezone),
+        snapshot: context.snapshot,
+        window: workoutWindow,
+        requests: matches,
+        choices: input.workoutChoices ?? [],
+        commands,
+        hasEdits: changes.length > 0,
+      });
+      const evaluated = previewOwnerWorkoutLinks(before, preview.actions, commands);
+      const receiptActions = logicalReviewActions(commands, evaluated.changes, current, true)!;
+      assert(
+        receiptActions.length === changes.length + preview.actions.length,
+        'proposal_changed',
+        'The final workout selection has changed.',
+        409,
+      );
+      const identity = matchIdentity(
+        proposal,
+        preview,
+        before,
+        evaluated.changes,
+        review.currentContextDigest,
+      );
+      if (input.workoutReviewProof) assertMatchReview(identity, input.workoutReviewProof);
+      const proof = input.workoutReviewProof ?? sealMatchReview(identity);
+      const [live] =
+        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+      assert(live, 'invalid_grant', 'Workout access expired.', 403);
+      review.currentContextDigest = digest(canonical({ identity, proof }));
+      if (input.workoutReviewProof) {
+        const [latest] =
+          await tx`select 1 from agent_bridge.workout_reviews where proposal_id=${proposal.id} and review_digest=${review.currentContextDigest} and expires_at>clock_timestamp()`;
+        assert(latest, 'stale_match', 'Review the current selection before applying.', 409);
+      }
+      review.workoutMatches = { ...preview, ...(preview.ready && { proof }) };
+      return {
+        proposal,
+        result: evaluated,
+        review,
+        workoutCopies,
+        workoutFiles: undefined,
+        receiptActions,
+      };
+    }
   } catch (error) {
     if (!(error instanceof AppError) && !(error instanceof DomainError)) throw error;
     result = undefined;
@@ -918,8 +950,18 @@ export async function reviewProposal(
   context?: OperationContext,
 ): Promise<ProposalReview> {
   const { weekStartsOn, ...input } = proposalReviewRequestSchema.parse(body);
-  const evaluated = await transaction((tx) => evaluateProposal(tx, input, context));
-  if (weekStartsOn !== undefined && 'before' in evaluated) {
+  const evaluated = await transaction(async (tx) => {
+    const checked = await evaluateProposal(tx, input, context);
+    // Keep only the latest opaque owner review token. The proposal and all
+    // training records remain unchanged, including when a choice is cleared.
+    if ((checked.proposal.context as { workoutMatches?: unknown }).workoutMatches) {
+      await tx`delete from agent_bridge.workout_reviews where expires_at<=clock_timestamp() or proposal_id=${input.id}`;
+      if (checked.review.workoutMatches?.ready)
+        await tx`insert into agent_bridge.workout_reviews(proposal_id,review_digest,expires_at) values(${input.id},${checked.review.currentContextDigest},${checked.review.expiresAt})`;
+    }
+    return checked;
+  });
+  if (weekStartsOn !== undefined && 'before' in evaluated && evaluated.before && evaluated.result) {
     // A different browser locale must not move sessions out of the simulated week.
     const boundary = 'reviewedWeekStart' in evaluated ? evaluated.reviewedWeekStart : undefined;
     evaluated.review.plannedLoad = plannedLoadOfProposal(

@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { AppError, errorDiagnostics } from '../../packages/host/src/errors';
 import {
   dispatchJob,
   leaseRenewal,
@@ -9,6 +10,24 @@ import {
 import { operationalHealth } from '../../packages/ui/src/operational-status';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { leaseRenewalIntervalMs, type Job } from '../../packages/host/src/jobs';
+
+it('keeps bounded error identifiers without logging messages or arbitrary thrown data', () => {
+  const dbError = Object.assign(new Error('private query'), { code: '23505' });
+  expect(errorDiagnostics(dbError)).toEqual({ type: 'Error', code: '23505' });
+  expect(errorDiagnostics(new AppError('rate_limited', 'private message'))).toEqual({
+    type: 'Error',
+    code: 'rate_limited',
+  });
+  for (const code of ['', 'private@example.test', 'x'.repeat(65), 23505]) {
+    expect(errorDiagnostics(Object.assign(new TypeError(), { code }))).toEqual({
+      type: 'TypeError',
+    });
+  }
+  expect(errorDiagnostics(Object.assign(new Error(), { name: 'private value' }))).toEqual({
+    type: 'Error',
+  });
+  expect(errorDiagnostics({ name: 'Private', code: 'secret' })).toEqual({ type: 'Unknown' });
+});
 
 it('isolates schedulers, limits failed attempts and recovers degraded state', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -54,9 +73,24 @@ it('settles absent handlers and unexpected failures through the fenced fallback'
       },
     },
   };
-  const work = { ...job, kind: 'work' };
-  await dispatchJob(work, { plugin: throwing }, fail);
-  expect(fail).toHaveBeenLastCalledWith(work, 'handler_failed');
+  const work = { ...job, kind: 'work', id: 'job-id' };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await dispatchJob(work, { plugin: throwing }, fail);
+    expect(fail).toHaveBeenLastCalledWith(work, 'handler_failed');
+    expect(log.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual([
+      {
+        level: 'error',
+        event: 'job_failed',
+        plugin: 'plugin',
+        job: 'job-id',
+        kind: 'work',
+        type: 'Error',
+      },
+    ]);
+  } finally {
+    log.mockRestore();
+  }
 });
 
 it('beats every few seconds, far inside the window after which the worker is reported stale', () => {

@@ -9,17 +9,17 @@
     {
       "path": "plugins/training",
       "enabled": true,
-      "version": "2.60.0"
+      "version": "2.61.0"
     },
     {
       "path": "plugins/activity-records",
       "enabled": true,
-      "version": "2.26.0"
+      "version": "2.27.0"
     },
     {
       "path": "plugins/calendar",
       "enabled": true,
-      "version": "2.13.0"
+      "version": "2.14.0"
     },
     {
       "path": "plugins/garmin",
@@ -49,12 +49,12 @@
     {
       "path": "plugins/charts",
       "enabled": true,
-      "version": "2.10.0"
+      "version": "2.11.0"
     },
     {
       "path": "plugins/agent-bridge",
       "enabled": true,
-      "version": "2.65.0"
+      "version": "2.66.0"
     },
     {
       "path": "plugins/igpsport",

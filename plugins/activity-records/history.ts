@@ -38,8 +38,30 @@ export async function readRecordsHistory(tx: Transaction, q: HistorySelection) {
         : tx`jsonb_build_object(
       'metric',data->'metric','value',data->'value','measuredAt',data->'measuredAt',
       'restingHeartRateMayBeMinimum',data#>'{provenance,restingHeartRateMayBeMinimum}')`
+    } ${
+      q.multisport && kind === 'activity'
+        ? tx`|| jsonb_build_object(
+        'provider',data->'provider','elevationLossMeters',data->'elevationLossMeters',
+        'zoneSource',case when data->>'provider'='garmin' and jsonb_path_exists(data,'$.heartRateZoneSeconds[*] ? (@ != null)') then 'garmin' end,
+        'combinedWith',case when data->>'provider'='trainer' then (
+          select jsonb_agg(jsonb_build_object('provider',w.data->'provider',
+            'id',w.id,'revision',w.revision,'date',w.data->>'localDate') order by w.id)
+          from activity_records.trainer_matches m join activity_records.records w
+            on w.kind='activity' and w.id=m.watch_id and not w.deleted
+          where m.trainer_id=v.id and m.combined and w.data->>'localDate' between ${q.from} and ${q.to}
+        ) end)
+        -- The visible projection fills missing Trainer metrics from combined watches.
+        -- Retain only the ride's own metrics if a donor falls outside this window.
+        || coalesce((select t.metrics from activity_records.trainer_rides t
+          where t.activity_id=v.id and exists(
+            select 1 from activity_records.trainer_matches m join activity_records.records w
+              on w.kind='activity' and w.id=m.watch_id and not w.deleted
+            where m.trainer_id=v.id and m.combined
+              and w.data->>'localDate' not between ${q.from} and ${q.to}
+          )), '{}'::jsonb)`
+        : tx``
     } as data
-    from activity_records.visible_records where kind=${kind} and deleted=false
+    from activity_records.visible_records v where kind=${kind} and deleted=false
       and data->>'localDate'>=${q.from} and data->>'localDate'<=${q.to}
       ${q.after ? tx`and (data->>'localDate',id)>(${q.after.date},${q.after.id})` : tx``}
       ${q.sport ? tx`and data->>'sport'=${q.sport}` : tx``}

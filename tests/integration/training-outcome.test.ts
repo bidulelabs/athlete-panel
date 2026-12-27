@@ -87,8 +87,7 @@ beforeEach(async () => {
 async function start(custom = values) {
   await owner([create(await ownerObjectives({ phaseId }), custom)]);
 }
-async function proposal(token: string, weekly = false) {
-  const outcome = await outcomeForToken(token, query);
+async function weeklySelection(token: string) {
   const page = await objectivesForToken(token, { phaseId });
   const objective = {
     phaseId,
@@ -98,12 +97,14 @@ async function proposal(token: string, weekly = false) {
     sourceRevision: null,
     contextDigest: page.contextDigest,
   };
+  return { objective, week: '2025-11-28', planningWeek: planning.from };
+}
+async function proposal(token: string, weekly = false) {
+  const outcome = await outcomeForToken(token, query);
   const week = weekly
     ? await weeklyReviewForToken(token, {
-        objective,
+        ...(await weeklySelection(token)),
         outcomeEvidence: outcome.evidence,
-        week: '2025-11-28',
-        planningWeek: planning.from,
       })
     : null;
   if (week)
@@ -192,6 +193,61 @@ it.each([false, true])(
     expect((await loadWorkspace()).workouts.find((w) => w.id === next)?.durationSeconds).toBe(2700);
   },
 );
+it('keeps outcome consent independent when reviewing a multisport substitution', async () => {
+  await start();
+  const report = randomUUID();
+  await owner([answer(28, 9, report)]);
+  const { token } = await connect();
+  const combined = {
+    ...(await weeklySelection(token)),
+    outcomeEvidence: (await outcomeForToken(token, query)).evidence,
+    multisport: true,
+  };
+  const week = await weeklyReviewForToken(token, combined);
+  expect(week.basis.outcome?.followUp?.value).toBe(9);
+  expect(week.multisport?.current).toMatchObject({
+    from: week.basis.from,
+    to: week.basis.to,
+    sessions: 4,
+    runningSeconds: { value: 10800 },
+  });
+  const limited = await connect(
+    { from: '2025-11-26', includeNotes: false, includeFollowUp: false },
+    { objectives: { read: true, propose: false } },
+  );
+  await expect(weeklyReviewForToken(limited.token, combined)).rejects.toMatchObject({
+    status: 403,
+    code: 'forbidden',
+  });
+  const sports = await weeklyReviewForToken(limited.token, {
+    week: combined.week,
+    multisport: true,
+  });
+  expect(sports.basis).not.toHaveProperty('outcome');
+  expect(sports.multisport).toMatchObject({
+    previous: null,
+    current: { from: '2025-11-26', sessions: 3 },
+  });
+  expect(sports.multisport?.current).not.toHaveProperty('reports');
+
+  const substitution = {
+    contextDigest: (await contextForToken(token)).contextDigest,
+    idempotencyKey: randomUUID(),
+    weeklyEvidence: week.weeklyEvidence,
+    commands: [{ ...edit, values: { sport: 'cycling', sportSubgroup: 'indoor_cycling' } }],
+    summary: 'Replace the easy run with a ride before testing again.',
+  };
+  const preview = await preflightProposal(token, substitution);
+  const draft = ref(await submitProposal(token, substitution));
+  const review = await reviewProposal(draft);
+  expect(review.applicability).toBe('ready');
+  expect(review.weeklyBasis?.outcome).toEqual(week.basis.outcome);
+  expect(review.sportImpact?.evidence).toEqual(week.multisport);
+  expect(review.sportImpact?.sports).toEqual(preview.weekly?.sports);
+  await owner([answer(28, 12, report, 1)]);
+  expect((await reviewProposal(draft)).conflicts[0]?.code).toBe('stale_outcome');
+  await rejectProposal({ id: draft.id });
+});
 it('preserves accepted history and marks it for reassessment without rewriting a decision', async () => {
   await start();
   await owner([answer(28, 9)]);

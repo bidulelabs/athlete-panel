@@ -419,7 +419,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
-      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives)`,
+      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives with separately authorized outcomeEvidence, multisport true for sport load and the previous matching dates)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
@@ -669,7 +669,7 @@ export async function runAgentCli(args: string[]) {
     throw new Error(
       action === 'training-outcome'
         ? 'Use training-outcome --file <query.json> with an accepted objective revision.'
-        : 'Use weekly-review --file <week.json> with week and optional planningWeek and objective.',
+        : 'Use weekly-review --file <week.json> with week and optional planningWeek, objective, outcomeEvidence and multisport.',
     );
   if (action === 'history') {
     await runHistoryCli(

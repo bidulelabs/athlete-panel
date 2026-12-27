@@ -461,6 +461,12 @@ Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 
 
 Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
 
+#### Multisport review upgrade
+
+Ship Contracts 2.85.0, Training 2.61.0, Activity Records 2.27.0, Calendar 2.14.0, Charts 2.11.0 and Agent Bridge 2.66.0 together. These versions also include [training outcomes](#training-outcomes-upgrade) and the [Power tab](features/power-curve.md). Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Back up and rebuild, run `pnpm db:migrate` in maintenance to refresh composition, then restart web, worker and any manager. Reload open tabs and update the CLI and skills. The sport breakdown adds no SQL, backfill or new permission. Existing grants and opt-outs still apply. Approve a new connection only to add access such as outcomes. Resolve pending substitutions before rollback and restore the matching backup and release.
+
+For [weekly training by sport](features/multisport-load.md), run `pnpm agent history discover` then `pnpm agent weekly-review --file week.json` with `{"week":"last","multisport":true}`. Add a shared planning week only for a requested plan review. Use the [weekly protocol](features/agent-training.md#weekly-review-protocol) for requested edits.
+
 #### Weekly review upgrade
 
 Ship Training 2.58.0, Agent Bridge 2.63.0 and Contracts 2.82.0 with the matching skills. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required for basic reviews. Optional [phase objectives](#phase-objectives) require their existing separate access. Resolve pending weekly adjustments before restoring the previous matched release and composition. Older versions do not understand their evidence.

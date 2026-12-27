@@ -1,0 +1,39 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/541",
+  "before": {
+    "path": "/calendar?date=2026-02-16",
+    "click": [
+      "[data-week-start='2026-02-16'] .week-summary-toggle"
+    ],
+    "ready": "[data-week-start='2026-02-16'] .week-metric-band"
+  },
+  "after": {
+    "path": "/calendar?date=2026-02-16",
+    "click": [
+      "[data-week-start='2026-02-16'] .week-summary-toggle",
+      "[data-week-start='2026-02-16'] [role=tab]:text-is('By sport')"
+    ],
+    "ready": "[data-week-start='2026-02-16'] .sport-breakdown h3"
+  },
+  "interaction": {
+    "path": "/calendar?date=2026-02-16",
+    "click": [
+      "[data-week-start='2026-02-16'] .week-summary-toggle",
+      "[data-week-start='2026-02-16'] [role=tab]:text-is('By sport')",
+      "[data-week-start='2026-02-16'] button.sport-line[aria-label='Inspect Running']"
+    ],
+    "ready": ".sport-dialog .sport-facts >> nth=0"
+  },
+  "empty": {
+    "path": "/calendar?date=2024-02-12",
+    "click": [
+      "[data-week-start='2024-02-12'] .week-summary-toggle",
+      "[data-week-start='2024-02-12'] [role=tab]:text-is('By sport')"
+    ],
+    "ready": "[data-week-start='2024-02-12'] .sport-breakdown h3"
+  }
+}

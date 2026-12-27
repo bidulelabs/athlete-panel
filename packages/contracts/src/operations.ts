@@ -31,6 +31,7 @@ import {
   sourceActivitySchema,
 } from './past-races';
 import { ownerPendingRaceSchema } from './race-proposals';
+import { multisportLoadSchema, multisportQuerySchema } from './multisport';
 import { strengthHistoryQuerySchema, strengthHistoryResultSchema } from './strength-history';
 import { raceComparisonQuerySchema } from './comparison-query';
 import {
@@ -166,6 +167,10 @@ export const operationContracts = {
     'training-outcome': { ...operation(outcomeQuerySchema, trainingOutcomeSchema), readOnly: true },
     objectives: { ...operation(objectiveQuerySchema, objectivePageSchema), readOnly: true },
     benchmarks: { ...operation(benchmarkQuerySchema, benchmarkPageSchema), readOnly: true },
+    'multisport-load': {
+      ...operation(multisportQuerySchema, multisportLoadSchema),
+      readOnly: true,
+    },
     'strength-history': {
       ...operation(strengthHistoryQuerySchema, strengthHistoryResultSchema),
       readOnly: true,

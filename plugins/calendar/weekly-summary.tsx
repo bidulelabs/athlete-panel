@@ -1,6 +1,7 @@
 'use client';
 
 import { activityProviderLabel, sportSelectionLabel } from '@athlete-panel/contracts';
+import { SportReview } from '../training/public/client';
 import { readPhoneCalendarPosition } from './navigation';
 import { useLayoutEffect, useRef, useId, useState, type ReactNode } from 'react';
 import {
@@ -451,6 +452,51 @@ export function SavedWeekSummary({
   );
 }
 
+function WeekContent({
+  summary,
+  today,
+  onSession,
+  regionId,
+  buttonId,
+  children,
+}: {
+  summary: TrainingSummary;
+  today: string;
+  onSession: (session: RecordedSession) => void;
+  regionId: string;
+  buttonId: string;
+  children: ReactNode;
+}) {
+  return (
+    <CollapsibleContent
+      id={regionId}
+      role="region"
+      aria-labelledby={buttonId}
+      className="week-summary-body"
+    >
+      {summary.startDate > today ? (
+        children
+      ) : (
+        <SportReview
+          key={summary.startDate}
+          weekStart={summary.startDate}
+          open={(row) => {
+            const session = summary.recordedSessions.find(
+              (s) =>
+                s.id === row.id &&
+                (row.source === 'activity' ? s.kind === 'activity' : s.kind === 'workout'),
+            );
+            if (session) onSession(session);
+            else window.location.assign(row.ownerPath);
+          }}
+        >
+          {children}
+        </SportReview>
+      )}
+    </CollapsibleContent>
+  );
+}
+
 export function WeeklySummary({
   summary,
   sleep,
@@ -549,11 +595,12 @@ export function WeeklySummary({
           </strong>
         </HeaderMetric>
       </WeekHeader>
-      <CollapsibleContent
-        id={regionId}
-        role="region"
-        aria-labelledby={buttonId}
-        className="week-summary-body"
+      <WeekContent
+        summary={summary}
+        today={today}
+        onSession={onSession}
+        regionId={regionId}
+        buttonId={buttonId}
       >
         <div className="week-metric-band">
           <BandMetric
@@ -891,7 +938,7 @@ export function WeeklySummary({
             </p>
           </CollapsibleContent>
         </Collapsible>
-      </CollapsibleContent>
+      </WeekContent>
       {summary.possibleDuplicateWorkoutIds.length > 0 && (
         <div className="week-summary-warning">
           Some manual completions may match imported activities. Link them to reconcile this week’s

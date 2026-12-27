@@ -1,9 +1,5 @@
-import {
-  grantScopeSchema,
-  type EntityChange,
-  type PastRaceDraft,
-  type GrantScope,
-} from '@athlete-panel/contracts';
+import { effectiveGrant } from './workout-dates';
+import { type EntityChange, type PastRaceDraft, type GrantScope } from '@athlete-panel/contracts';
 import { matchingIdentity } from '../../instance/race-context';
 import { canonical } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
@@ -141,7 +137,7 @@ async function deliberateRevision(
   if (previous)
     return !(await currentImport(
       tx,
-      grantScopeSchema.parse(row.scope),
+      await effectiveGrant(tx, row.scope),
       grantId,
       previous,
       row.contextDigest,
@@ -229,7 +225,7 @@ export async function checkRaceDuplicates(
   commands: unknown[],
   changes: EntityChange[],
 ) {
-  const access = grantScopeSchema.parse(grant.scope);
+  const access = await effectiveGrant(tx, grant.scope);
   await validateParents(tx, grant.id, access, revision);
   const targets = affected(changes, commands);
   const sources = drafts(commands);

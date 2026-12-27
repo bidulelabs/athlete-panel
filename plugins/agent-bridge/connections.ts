@@ -6,6 +6,7 @@ import { requiredRow } from '../../packages/host/src/rows';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   agentConnectionApprovalSchema,
+  changeWorkoutDatesSchema,
   agentConnectionIdSchema,
   agentConnectionStartSchema,
   agentConnectionStatusSchema,
@@ -123,9 +124,68 @@ export async function inspectConnection(body: unknown, context?: OperationContex
   });
 }
 
+// Owner operation only. Compare the saved selection before changing this one field.
+// A stale tab must never restore a broader range or revive an expired credential.
+export async function changeWorkoutDates(body: unknown) {
+  const { id, previous, dates } = changeWorkoutDatesSchema.parse(body);
+  assert(!isPublicDemo(), 'forbidden', 'Workout dates cannot be changed in the demo.', 403);
+  return transaction(async (tx) => {
+    const [row] =
+      await tx`select scope from host.grants where id=${id} and not revoked and expires_at>clock_timestamp() for update`;
+    assert(row, 'invalid_grant', 'This connection is no longer active.', 403);
+    const scope = grantScopeSchema.parse(row.scope);
+    const planning = planningScope(scope),
+      history = historicalScope(scope);
+    assert(
+      planning?.workoutDates &&
+        !planning.logOnly &&
+        history &&
+        history.categories.includes('training'),
+      'forbidden',
+      'This approval keeps its original workout dates.',
+      403,
+    );
+    if (canonical(planning.workoutDates) === canonical(dates)) return { ok: true };
+    assert(
+      canonical(planning.workoutDates) === canonical(previous),
+      'stale_grant',
+      'Workout dates changed. Refresh the connection before editing.',
+      409,
+    );
+    assert(
+      (!history.from || (dates.from && dates.from >= history.from)) &&
+        (!planning.to || (dates.to && dates.to <= planning.to)),
+      'out_of_scope',
+      'Choose dates within the original history and planning limits.',
+      403,
+    );
+    const changed =
+      await tx`update host.grants set scope=jsonb_set(scope,'{planning,workoutDates}',${tx.json(dates)}) where id=${id} and not revoked and expires_at>clock_timestamp()`;
+    assert(changed.count === 1, 'invalid_grant', 'This connection is no longer active.', 403);
+    return { ok: true };
+  });
+}
+
 export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
+  const planning = planningScope(scope);
+  if (planning?.workoutDates) {
+    const dates = planning.workoutDates;
+    const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+    assert(
+      !isPublicDemo() &&
+        !planning.logOnly &&
+        h?.categories.includes('training') &&
+        planning.from === today &&
+        h.to === today &&
+        (!h.from || (dates.from && dates.from >= h.from)) &&
+        (!planning.to || (dates.to && dates.to <= planning.to)),
+      'invalid_scope',
+      'Choose shared workout history and current planning dates on a private connection.',
+      400,
+    );
+  }
   if (h?.conditions) {
     await assertConditionAccess(tx, scope);
     assert(
@@ -285,6 +345,12 @@ export async function approveConnection(body: unknown, context?: OperationContex
     );
     const scope = scopeFromGrant(input),
       id = randomUUID();
+    assert(
+      !row.requested_log || !planningScope(scope)?.workoutDates,
+      'invalid_scope',
+      'Start a general connection to share past and future workout dates.',
+      400,
+    );
     await validateMatchGrant(scope, tx);
     await assertInjuryPeriod(planningScope(scope), tx);
     await validateSelection(tx, planningScope(scope));

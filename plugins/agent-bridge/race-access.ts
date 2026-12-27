@@ -1,5 +1,4 @@
 import {
-  grantScopeSchema,
   type EntityChange,
   type GrantScope,
   type ImportProjection,
@@ -15,6 +14,7 @@ import { canonical, digest } from '../../packages/host/src/crypto';
 import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { demoGrantFilter } from './demo';
 import { unexpired } from './revisions';
+import { effectiveGrant } from './workout-dates';
 
 export async function grantForToken(
   token: string,
@@ -45,12 +45,12 @@ export async function scopedGrantRead<T>(
   // revocation takes effect before delivery. Never hold two pooled connections.
   const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
   const grant = await liveGrant();
-  const result = await readSnapshot((tx) =>
-    read(tx, grantScopeSchema.parse(grant.scope), grant.id),
+  const result = await readSnapshot(async (tx) =>
+    read(tx, await effectiveGrant(tx, grant.scope), grant.id),
   );
   const current = await readTransaction(async (tx) => {
     const current = await grantForToken(token, tx);
-    if (beforeDelivery) await beforeDelivery(tx, grantScopeSchema.parse(current.scope));
+    if (beforeDelivery) await beforeDelivery(tx, await effectiveGrant(tx, current.scope));
     return current;
   });
   assert(

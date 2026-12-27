@@ -54,6 +54,7 @@ import {
   agentLibraryResultSchema,
   libraryRevisionSchema,
   type PlanningScope,
+  type PlanningWindow,
   raceLinkContextSchema,
   raceResultContextSchema,
   pastRaceContextSchema,
@@ -61,6 +62,7 @@ import {
   rejectProposalsSchema,
   grantScopeSchema,
   readableActivityDates,
+  effectiveAgentAccess,
   type GrantScope,
   scopeFromGrant,
   planningScope,
@@ -84,7 +86,7 @@ import {
 } from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
-import { loadWorkspace } from '../../instance/services';
+import { loadProfile } from '../../instance/services';
 import { listActivitiesWithRoute } from '../activity-records/public/server';
 import { applyCommands, checkRetainedDemoWorkspace, DomainError } from '../training/public/server';
 import { idempotent, undoChange } from '../training/public/server';
@@ -92,7 +94,14 @@ import { todayInTimeZone } from '../training/public/shared';
 import { planningSelection } from './connection-periods';
 import { recentHealthAndWeeklyAverages } from './health-weeks';
 import { assertInjuryPeriod, assertUpcomingRaces, validateMatchGrant } from './connections';
-import { proposalBaseline, rememberPlanningRead } from './planning-reads';
+import { proposalBaseline, rememberPlanningRead, savedWorkoutWindow } from './planning-reads';
+import {
+  effectiveGrant,
+  resolveWorkoutWindow,
+  planningWorkspace,
+  windowScope,
+  affectedPlans,
+} from './workout-dates';
 import {
   isRaceAnalysisEnabled,
   raceCourseBaselines,
@@ -211,7 +220,6 @@ export async function libraryForToken(token: string, body: unknown) {
           tx,
           page.items.map((f) => f.id),
           scope,
-          await loadWorkspace(tx, planningSelection(scope)),
         )
       : undefined;
     return agentLibraryResultSchema.parse({ ...page, manage, ...(links ? { links } : {}) });
@@ -310,11 +318,12 @@ export async function raceMatchesForToken(token: string, batch = 1) {
   });
 }
 
-export async function contextForToken(token: string) {
+export async function contextForToken(token: string, requested?: PlanningWindow) {
   const candidate = await grantForToken(token, connection());
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
-      access = grantScopeSchema.parse(grant.scope),
+      today = todayInTimeZone((await loadProfile(tx))?.timezone),
+      access = effectiveAgentAccess(grantScopeSchema.parse(grant.scope), today),
       scope = planningScope(access);
     assert(
       scope,
@@ -328,13 +337,18 @@ export async function contextForToken(token: string) {
       'This agent grant is expired or revoked.',
       401,
     );
-    const state = await loadWorkspace(tx, planningSelection(scope));
-    const base = boundedContext(state, scope, historicalScope(access));
-    const { context, shared } = await withMemory(tx, scope, base);
+    const workoutWindow = resolveWorkoutWindow(scope, today, requested);
+    const state = await planningWorkspace(tx, scope, workoutWindow);
+    const readScope = windowScope(scope, workoutWindow, historicalScope(access));
+    const base = boundedContext(state, readScope, historicalScope(access));
+    const { context, shared } = await withMemory(tx, scope, {
+      ...base,
+      ...(workoutWindow && { workoutWindow, accessDigest: digest(canonical(grant.scope)) }),
+    });
     const raceCourses = scope.raceIds
       ? await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx)
       : undefined;
-    return {
+    const response = {
       version: 1,
       capabilities: {
         zwiftWorkouts: Boolean(await zwiftValidator(tx)),
@@ -349,15 +363,18 @@ export async function contextForToken(token: string) {
           : {}),
       },
       scope,
-      ...(await sharedFileContext(tx, scope, state)),
+      ...(workoutWindow && { workoutWindow }),
+      ...(await sharedFileContext(tx, readScope, state)),
       context: {
         ...base,
         ...shared,
-        ...recentHealthAndWeeklyAverages(
-          context,
-          planningSelection(scope),
-          todayInTimeZone(context.profile?.timezone),
-        ),
+        ...(workoutWindow && !historicalScope(access)?.categories.includes('health')
+          ? { health: [], healthWeeks: [] }
+          : recentHealthAndWeeklyAverages(
+              context,
+              workoutWindow ?? planningSelection(scope),
+              today,
+            )),
         ...(raceCourses ? { raceCourses } : {}),
         ...(raceCourses && isRaceAnalysisEnabled()
           ? {
@@ -377,6 +394,8 @@ export async function contextForToken(token: string) {
       ),
       expiresAt: grant.expires_at,
     };
+    if (workoutWindow) await grantForToken(token, tx);
+    return response;
   });
 }
 const rowsWithIds = <Row extends { id?: string }>(rows: Row[]) =>
@@ -427,7 +446,8 @@ function applyCommandsWithoutNamingOtherPhases(...args: Parameters<typeof applyC
 async function simulateProposal(
   tx: Transaction,
   grantId: string,
-  scope: ReturnType<typeof planningScope>,
+  accessDigest: string,
+  approved: ReturnType<typeof planningScope>,
   access: GrantScope,
   input: Submission,
   predecessors: string[],
@@ -701,13 +721,21 @@ async function simulateProposal(
       raceEffortOutcomes: [],
     };
   }
-  assert(scope, 'forbidden', 'This connection has no training proposal permission.', 403);
-  const before = await loadWorkspace(tx, planningSelection(scope)),
-    { context } = await withMemory(
+  assert(approved, 'forbidden', 'This connection has no training proposal permission.', 403);
+  const workoutWindow = approved.workoutDates
+    ? await savedWorkoutWindow(tx, grantId, input.contextDigest)
+    : undefined;
+  const scope = windowScope(approved, workoutWindow, historicalScope(access));
+  const before = await planningWorkspace(
       tx,
-      scope,
-      boundedContext(before, scope, historicalScope(access)),
-    );
+      approved,
+      workoutWindow,
+      affectedPlans(trainingCommands),
+    ),
+    { context } = await withMemory(tx, scope, {
+      ...boundedContext(before, scope, historicalScope(access)),
+      ...(workoutWindow && { workoutWindow, accessDigest: accessDigest }),
+    });
   assert(
     raceEffortCommands.length === 0 ||
       (trainingCommands.length === 0 && !input.deleteUnusedFileIds),
@@ -744,7 +772,13 @@ async function simulateProposal(
       : context,
   );
   const submittedCommands = assignIds(trainingCommands);
-  assertReadableSources(submittedCommands, before, scope, input.athleteReported);
+  assertReadableSources(
+    submittedCommands,
+    before,
+    scope,
+    input.athleteReported,
+    historicalScope(access),
+  );
   if (input.activityEvidence)
     await checkActivitySource(
       tx,
@@ -913,7 +947,7 @@ async function withProposal<T>(
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
-      access = grantScopeSchema.parse(grant.scope),
+      access = await effectiveGrant(tx, grant.scope),
       scope = planningScope(access);
     assert(
       scope ||
@@ -940,7 +974,16 @@ async function withProposal<T>(
       scope,
       input,
       (predecessors) =>
-        simulateProposal(tx, grant.id, scope, access, input, predecessors, inspected),
+        simulateProposal(
+          tx,
+          grant.id,
+          digest(canonical(grant.scope)),
+          scope,
+          access,
+          input,
+          predecessors,
+          inspected,
+        ),
       fingerprints,
     );
     // A grant can expire while simulating a review or preparing the proposal.
@@ -949,6 +992,7 @@ async function withProposal<T>(
       input.comparisonEvidence ||
       input.splitEvidence;
     if (
+      scope?.workoutDates ||
       conditions.length ||
       !!input.outcomeEvidence ||
       !!input.weeklyEvidence ||
@@ -1252,7 +1296,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        !!review.outcome ||
+        !!planningScope(grantScopeSchema.parse(proposal.scope))?.workoutDates ||
+          !!review.outcome ||
           !!review.weeklyBasis ||
           !!review.conditions ||
           requiresLiveStrengthGrant(proposal.context, trainingCommands) ||

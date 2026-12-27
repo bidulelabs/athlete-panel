@@ -26,6 +26,7 @@ import {
   inheritedFileUses,
   saveOriginal,
 } from '../training/public/server';
+import { loadWorkspace } from '../../instance/services';
 import { unexpired } from './revisions';
 
 export type ProposalUpload = { name: string; bytes: Buffer };
@@ -140,11 +141,18 @@ export async function permittedFileLinks(
   tx: Transaction,
   ids: string[],
   scope: PlanningScope,
-  state: WorkspaceState,
+  state?: WorkspaceState,
 ) {
   const links = await selectedFileLinks(tx, ids);
+  if (!links.length) return [];
+  const sources =
+    state ??
+    (await loadWorkspace(tx, undefined, {
+      records: 'linked',
+      trainingSelection: { workout: links.map((link) => link.workoutId), rehearsal: [] },
+    }));
   // The stored log label belongs to the owner review, not the agent's planning read.
-  return visibleLinks(links, scope, state).map(({ fileId, workoutId, exerciseId, usage }) => ({
+  return visibleLinks(links, scope, sources).map(({ fileId, workoutId, exerciseId, usage }) => ({
     fileId,
     workoutId,
     exerciseId,
@@ -161,9 +169,17 @@ function visibleLinks(
   return links.filter((link) => {
     const w = workouts.get(link.workoutId);
     if (!w) return false;
+    if (
+      scope.workoutDates &&
+      (!includesAgentDate(scope.workoutDates, effectiveDate(w, state.plans)) ||
+        (w.completion && !includesAgentDate(scope.workoutDates, w.completion.performedDate)))
+    )
+      return false;
     return link.usage === 'log'
-      ? scope.allowWorkoutLogs && includesAgentDate(scope, w.completion?.performedDate)
-      : !scope.logOnly && includesAgentDate(scope, effectiveDate(w, state.plans));
+      ? scope.allowWorkoutLogs &&
+          includesAgentDate(scope.workoutDates ?? scope, w.completion?.performedDate)
+      : !scope.logOnly &&
+          includesAgentDate(scope.workoutDates ?? scope, effectiveDate(w, state.plans));
   });
 }
 

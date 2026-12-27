@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { addDays } from '../../plugins/training/dates';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { annualId, seedAnnualReview } from '../fixtures/annual-review';
 const password = process.env.E2E_PASSWORD!;
@@ -341,8 +342,9 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await expect(receipt).toContainText('All available history through today');
-    await expect(receipt).toContainText('Today and all future dates');
+    await expect(receipt).toContainText('Includes new records while connected.');
+    await expect(receipt).toContainText('All past and future workouts');
+    await receipt.getByText('Shared permissions', { exact: true }).click();
     const shared = receipt.locator('p').filter({ hasText: 'Shares training' });
     await expect(shared).toBeVisible();
     await expect(shared).toContainText('health, injuries, progress');
@@ -368,7 +370,12 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     expect(submitted).toMatchObject({
       version: 2,
       history: { from: null, to: today, includeNotes: true },
-      planning: { from: today, to: null, includeNotes: false },
+      planning: {
+        from: today,
+        to: null,
+        workoutDates: { from: null, to: null },
+        includeNotes: false,
+      },
       expiresInHours: 4,
     });
     expect(submitted.history.categories).not.toContain('health');
@@ -384,9 +391,9 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
       `All history through ${today}; ${submitted.history.categories.join(', ')}; private notes included`,
     );
     await expect(
-      permissions.locator('details p').filter({ hasText: 'Training proposals:' }),
+      permissions.locator('details p').filter({ hasText: 'Other planning:' }),
     ).toContainText(
-      `From ${today} onward; profile, training, events, injuries, activities and health; private notes excluded`,
+      `From ${today} onward; profile, training, events, injuries; private notes excluded`,
     );
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -440,5 +447,77 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
       headers: { Authorization: `Bearer ${pending.token}` },
       data: {},
     });
+  }
+});
+
+test('limited workout dates survive race selection, approval and the receipt', async ({
+  page,
+  request,
+}) => {
+  const today = demoProfileDate();
+  const from = addDays(today, -4),
+    to = addDays(today, 3);
+  const label = 'Limited coaching ' + randomUUID().slice(0, 8);
+  const pending = await (await request.post('/api/agent/connect', { data: { label } })).json();
+  const headers = { Authorization: 'Bearer ' + pending.token };
+  try {
+    await page.goto('/agent?connect=' + pending.id);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    await page.locator('summary').filter({ hasText: 'Workout dates ·' }).click();
+    await page.getByRole('checkbox', { name: 'Limit workout dates' }).check();
+    await page.getByLabel('Workouts from').fill(from);
+    await page.getByLabel('Workouts through').fill(to);
+    await page.getByText('Prepare a race', { exact: true }).click();
+    const race = page
+      .getByRole('group', { name: 'Races to prepare' })
+      .getByRole('checkbox')
+      .first();
+    await race.uncheck();
+    await race.check();
+    const approval = page.locator('.connection-receipt .workout-coverage dd');
+    const range = await approval.nth(1).innerText();
+    expect(range).toContain('through');
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    await expect(page.locator('.permission-receipt dd').nth(1)).toContainText(range);
+    const context = await request.get('/api/agent/context', { headers });
+    expect(context.ok(), await context.text()).toBe(true);
+    expect(await context.json()).toMatchObject({
+      scope: { workoutDates: { from, to } },
+      workoutWindow: { from, to },
+    });
+    const denied = await request.get('/api/agent/context', {
+      headers,
+      params: { from: addDays(from, -1), to },
+    });
+    expect(denied.status()).toBe(403);
+    const discover = await request.post('/api/agent/history-discover', { headers, data: {} });
+    expect((await discover.json()).scope).toMatchObject({ from, to: today });
+    await page.getByRole('button', { name: 'View connected agents' }).click();
+    await expect(
+      page.locator('.agent-connection-row').filter({ hasText: label }).locator('dd').nth(1),
+    ).toHaveText(range);
+    const row = page.locator('.agent-connection-row').filter({ hasText: label });
+    await row.getByRole('button', { name: 'Edit workout dates' }).click();
+    await row.getByRole('checkbox', { name: 'Limit workout dates' }).uncheck();
+    await expect(row).toContainText('All past and future workouts');
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await expect(row.locator('dd').nth(1)).toHaveText(range);
+    await row.getByRole('button', { name: 'Edit workout dates' }).click();
+    await row.getByLabel('Workouts from').fill(addDays(from, -1));
+    await row.getByRole('button', { name: 'Save workout dates' }).click();
+    await expect(row.getByRole('button', { name: 'Edit workout dates' })).toBeFocused();
+    const included = await request.get('/api/agent/context', {
+      headers,
+      params: { from: addDays(from, -1), to },
+    });
+    expect(included.ok(), await included.text()).toBe(true);
+    expect((await included.json()).expiresAt).toBe((await context.json()).expiresAt);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  } finally {
+    await request.post('/api/agent/connect-cancel', { headers, data: {} });
   }
 });

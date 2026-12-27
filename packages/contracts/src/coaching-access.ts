@@ -34,6 +34,7 @@ export function recommendedPermissions(
   const full = profile === 'Full coaching';
   const shareRaces = full && !publicDemo && raceAnalysis;
   return {
+    workoutDates: full && !publicDemo,
     conditions: full && !publicDemo,
     proposeConditions: full && !publicDemo,
     activityComparisons: full && !publicDemo,
@@ -97,6 +98,7 @@ export type AccessOptions = {
   // Omitted uses the preset. An explicit null opts out, including on Full coaching.
   raceHistory?: HistoryScope['raceHistory'] | null;
   planning: Pick<PlanningScope, 'from' | 'to'>;
+  workoutDates?: Range;
   today: string;
   injuries?: Range;
   manageFiles?: boolean;
@@ -162,6 +164,7 @@ export function assistantAccess({
       }
     : null,
   planning,
+  workoutDates,
   injuries,
   sharedFiles,
   manageFiles = r.manageFiles,
@@ -276,6 +279,13 @@ export function assistantAccess({
         ? null
         : {
             ...planning,
+            ...(profile === 'Full coaching' &&
+            r.workoutDates &&
+            history?.to === today &&
+            planning.from === today &&
+            categories.includes('training')
+              ? { workoutDates: workoutDates ?? { from: history.from, to: planning.to } }
+              : {}),
             includeCoachingHistory: r.memory,
             allowCoachingDecision: r.remember,
             includeEquipmentPreferences: r.equipment,

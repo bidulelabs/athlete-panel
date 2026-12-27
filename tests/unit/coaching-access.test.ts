@@ -3,6 +3,9 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   assistantAccess,
+  describeAgentDates,
+  effectiveAgentAccess,
+  planningWindowSchema,
   describeRaceHistory,
   describeAgentAccess,
   historyProposalLabel,
@@ -981,4 +984,71 @@ it('separates phase, objective and scheduling grants on selection, opt-out and r
     assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') }).planning
       ?.objectives,
   ).toEqual(scope.planning?.objectives);
+});
+
+it('defaults new private Full coaching to all workout dates independently of selected races', () => {
+  const full = {
+    ...options('Full coaching'),
+    history: { from: null, to: today },
+    planning: { from: today, to: null },
+  };
+  for (const raceAnalysis of [true, false]) {
+    const grant = agentAccessSchema.parse(
+      assistantAccess({
+        ...full,
+        rights: recommendedPermissions('Full coaching', false, raceAnalysis),
+        races: raceAnalysis ? { raceIds: [randomUUID()] } : undefined,
+      }),
+    );
+    expect(grant.planning?.workoutDates).toEqual({ from: null, to: null });
+    const tomorrow = '2025-01-31';
+    expect(describeAgentDates(grant, tomorrow)).toEqual({
+      history: 'All history through ' + tomorrow,
+      proposals: 'All past and future workouts',
+      rolling: true,
+    });
+    expect(grant.history!.to).toBe(today);
+    expect(grant.planning!.injuryManagement?.to).toBe(today);
+    expect(grant.history?.raceHistory?.to).toBe(raceAnalysis ? today : undefined);
+  }
+  for (const config of [
+    options('Analyse'),
+    options('Plan'),
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, history: null },
+    { ...full, categories: ['activities' as const] },
+    { ...full, logOnly: 'workout.complete' as const },
+    { ...full, rights: { ...full.rights, workoutDates: false } },
+  ]) {
+    const grant = assistantAccess(config);
+    expect(grant.planning?.workoutDates).toBeUndefined();
+    expect(effectiveAgentAccess(grant, '2025-02-01')).toBe(grant);
+  }
+});
+it('clips rolling history and race permissions, and validates inclusive requests independently of expiry', () => {
+  const workoutDates = { from: '2025-01-27', to: '2025-02-02' };
+  const grant = agentAccessSchema.parse(
+    assistantAccess({ ...options('Full coaching'), workoutDates }),
+  );
+  const projected = effectiveAgentAccess(grant, '2025-03-01');
+  expect(projected).toMatchObject({
+    history: {
+      ...workoutDates,
+      raceHistory: {
+        from: workoutDates.from,
+        to: today,
+        managePastRaces: { from: workoutDates.from, to: '2025-01-29' },
+      },
+    },
+  });
+  expect(describeAgentDates(grant, '2025-03-01').rolling).toBe(false);
+  expect(effectiveAgentAccess(grant, '2025-01-25')).toMatchObject({ history: null });
+  expect(planningWindowSchema.safeParse({ from: today, to: '2026-02-01' }).success).toBe(false);
+  expect(planningWindowSchema.safeParse({ from: today, to: today }).success).toBe(true);
+  expect(
+    agentAccessSchema.safeParse({
+      ...grant,
+      planning: { ...grant.planning, workoutDates: { from: today, to: '2024-12-31' } },
+    }).success,
+  ).toBe(false);
 });

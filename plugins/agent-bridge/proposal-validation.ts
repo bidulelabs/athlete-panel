@@ -13,6 +13,7 @@ import {
   type RacePlan,
   type HistoryScope,
   type PlanningScope,
+  type PlanningWindow,
   type RaceLesson,
   type Profile,
   type RaceCourseBaseline,
@@ -101,10 +102,21 @@ function sharedProfile(profile: Profile, scope: Scope): Profile {
 }
 export function boundedContext(state: WorkspaceState, scope: Scope, history?: HistoryScope | null) {
   const within = (date: string | null) => includesAgentDate(scope, date);
-  const workouts = state.workouts.filter(
-    (w) =>
-      within(effectiveDate(w, state.plans)) || (w.completion && within(w.completion.performedDate)),
-  );
+  const workoutWithin = (date: string | null) =>
+    includesAgentDate(scope.workoutDates ?? scope, date);
+  const workouts = state.workouts.filter((w) => {
+    const scheduled = effectiveDate(w, state.plans);
+    if (!scope.workoutDates)
+      return within(scheduled) || (w.completion && within(w.completion.performedDate));
+    if (
+      w.completion?.activityId &&
+      (!history?.categories.includes('activities') ||
+        !includesAgentDate(history, w.completion.performedDate))
+    )
+      return false;
+    // A planning record is a whole source. Never expose a hidden half of a cross-day session.
+    return workoutWithin(scheduled) && (!w.completion || workoutWithin(w.completion.performedDate));
+  });
   const planIds = new Set(
     workouts.flatMap((w) => (w.schedule.kind === 'plan' ? [w.schedule.planId] : [])),
   );
@@ -119,7 +131,7 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
       .map((p) => (scope.includeNotes ? p : { ...p, description: '' })),
     workouts: workouts.map((w) => {
       let completion = w.completion;
-      const performedInScope = completion !== null && within(completion.performedDate);
+      const performedInScope = completion !== null && workoutWithin(completion.performedDate);
       const canLog =
         (scope.allowWorkoutLogs === true || scope.allowStrengthLogs === true) &&
         performedInScope &&
@@ -209,8 +221,10 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
       : {}),
     ...(scope.raceIds && scope.includeRehearsals
       ? {
-          rehearsals: state.rehearsals.filter((rehearsal) =>
-            scope.raceIds!.includes(rehearsal.eventId),
+          rehearsals: state.rehearsals.filter(
+            (rehearsal) =>
+              scope.raceIds!.includes(rehearsal.eventId) &&
+              (!scope.workoutDates || workouts.some((w) => w.id === rehearsal.workoutId)),
           ),
         }
       : {}),
@@ -247,11 +261,27 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
           ...(visible?.length ? { progress: visible } : {}),
         };
       }),
-    activities: state.activities.filter((a) => within(a.localDate)).map(planningActivity),
-    health: state.health.filter((h) => within(h.localDate)),
+    activities: state.activities
+      .filter((a) =>
+        scope.workoutDates
+          ? workoutWithin(a.localDate) &&
+            history?.categories.includes('activities') &&
+            includesAgentDate(history, a.localDate)
+          : within(a.localDate),
+      )
+      .map(planningActivity),
+    health: state.health.filter((h) =>
+      scope.workoutDates
+        ? workoutWithin(h.localDate) &&
+          history?.categories.includes('health') &&
+          includesAgentDate(history, h.localDate)
+        : within(h.localDate),
+    ),
   };
 }
 export type BoundedContext = ReturnType<typeof boundedContext> & {
+  workoutWindow?: PlanningWindow;
+  accessDigest?: string;
   coachingHistoryDigest?: string;
   raceCourseBaselines?: RaceCourseBaseline[];
 };
@@ -334,6 +364,7 @@ export function assertReadableSources(
   state: WorkspaceState,
   scope: Scope,
   athleteReported?: boolean,
+  history?: HistoryScope | null,
 ) {
   const corrections = commands.filter(
     (c) =>
@@ -347,12 +378,13 @@ export function assertReadableSources(
       'Submit reported sets and weights separately from programming.',
       400,
     );
-  const context = boundedContext(state, scope);
+  const context = boundedContext(state, scope, history);
   assertRaceScenarioDrafts(commands, state, scope);
   const created = new Set<string>();
   const createdInjuries = new Set<string>();
   const performed = new Map<string, string>();
-  const within = (date: string | null | undefined) => includesAgentDate(scope, date);
+  const within = (date: string | null | undefined) =>
+    includesAgentDate(scope.workoutDates ?? scope, date);
   for (const command of commands) {
     if (
       (command.action === 'workout.create' || command.action === 'workout.update') &&
@@ -847,7 +879,7 @@ export function assertBounded(
         )) {
           const date = effectiveDate(item, state.plans);
           assert(
-            includesAgentDate(scope, date),
+            includesAgentDate('completion' in item ? (scope.workoutDates ?? scope) : scope, date),
             'out_of_scope',
             'This plan includes records outside the grant bounds.',
             403,
@@ -858,7 +890,10 @@ export function assertBounded(
         const date =
           value === change.before ? change.beforeEffectiveDate : change.afterEffectiveDate;
         assert(
-          includesAgentDate(scope, date),
+          includesAgentDate(
+            change.entity === 'workout' ? (scope.workoutDates ?? scope) : scope,
+            date,
+          ),
           'out_of_scope',
           'All affected records must remain within the grant dates.',
           403,

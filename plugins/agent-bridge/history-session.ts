@@ -4,13 +4,13 @@ import { assert } from '../../packages/host/src/errors';
 import type { Transaction } from '../../packages/host/src/db';
 import { historicalAvailability, historyVersions } from '../../instance/history-services';
 import {
-  grantScopeSchema,
   historicalScope,
   type HistoryQuery,
   type HistoryScope,
   type HistoryResponse,
 } from '@athlete-panel/contracts';
 import { grantForToken } from './service';
+import { effectiveGrant } from './workout-dates';
 import { historicalCategories } from './history-policy';
 import {
   FIRST_HISTORY_DATE,
@@ -70,7 +70,7 @@ export async function openHistorySession(
 ) {
   const grant = await grantForToken(token, tx);
   assert(grant.id === candidateId, 'invalid_grant', 'This connection is unavailable.', 401);
-  const scope = historicalScope(grantScopeSchema.parse(grant.scope));
+  const scope = historicalScope(await effectiveGrant(tx, grant.scope));
   assert(
     scope,
     'forbidden',
@@ -96,13 +96,13 @@ export async function openHistorySession(
     assert(false, 'invalid_cursor', 'Invalid review token. Restart with history discover.', 400);
   }
   assert(
-    review.grantId === grant.id && review.scopeHash === scopeHash,
+    review.grantId === grant.id,
     'invalid_cursor',
     'This review belongs to different approved access.',
     403,
   );
   assert(
-    canonical(review.versions) === canonical(versions),
+    review.scopeHash === scopeHash && canonical(review.versions) === canonical(versions),
     'history_changed',
     'History changed. Discard this review and its pages, then restart with history discover.',
     409,
@@ -164,7 +164,7 @@ export async function validateHistorySession(
     409,
   );
   const current = await grantForToken(token, tx);
-  const scope = historicalScope(grantScopeSchema.parse(current.scope));
+  const scope = historicalScope(await effectiveGrant(tx, current.scope));
   assert(
     current.id === session.grantId && scope && digest(canonical(scope)) === session.scopeHash,
     'invalid_grant',

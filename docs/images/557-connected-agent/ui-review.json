@@ -1,16 +1,38 @@
 {
   "synthetic": true,
   "change": "existing",
-  "interactive": false,
-  "major": false,
+  "interactive": true,
+  "major": true,
   "before": {
     "path": "/agent",
-    "click": ["[role=tab]:has-text('Connected agents')"],
+    "click": [
+      "[role=tab]:has-text('Connected agents')"
+    ],
     "ready": ".agent-connection-row:has-text('Training notebook') .agent-capability"
   },
   "after": {
     "path": "/agent",
-    "click": ["[role=tab]:has-text('Connected agents')"],
+    "click": [
+      "[role=tab]:has-text('Connected agents')"
+    ],
     "ready": ".agent-connection-row:has-text('Training notebook') .workout-coverage"
+  },
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/557",
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      "[role=tab]:has-text('Connected agents')",
+      ".agent-connection-row:has-text('Training notebook') button:has-text('Edit workout dates')",
+      "label:has-text('Limit workout dates')"
+    ],
+    "ready": ".edit-workout-dates .form-grid"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [
+      "[role=tab]:has-text('Connected agents')",
+      ".agent-connection-row:has-text('Training notebook') button:has-text('Edit workout dates')"
+    ],
+    "ready": ".edit-workout-dates .workout-coverage"
   }
 }

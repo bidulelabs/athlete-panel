@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
+  planningWindowSchema,
   outcomeQuerySchema,
   weeklyReviewQuerySchema,
   workoutFileLimit,
@@ -418,7 +419,7 @@ function printHelp() {
   console.log(
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
-      `${command} context --out <file>`,
+      `${command} context [--from YYYY-MM-DD --to YYYY-MM-DD] --out <file>`,
       `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives with separately authorized outcomeEvidence, multisport true for sport load and the previous matching dates)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
@@ -732,11 +733,15 @@ export async function runAgentCli(args: string[]) {
                   JSON.parse(await readFile(resolve(values.file!), 'utf8')),
                 )
               : undefined;
-  const path = values.batch
-    ? `race-matches?batch=${values.batch}`
-    : values.check
-      ? 'propose-check'
-      : action;
+  const path =
+    action === 'context' && (values.from !== undefined || values.to !== undefined)
+      ? 'context?' +
+        new URLSearchParams(planningWindowSchema.parse({ from: values.from, to: values.to }))
+      : values.batch
+        ? `race-matches?batch=${values.batch}`
+        : values.check
+          ? 'propose-check'
+          : action;
   const result = await request(config.url, path, {
     token: config.token,
     body: attach ? await proposalForm(payload, attach) : payload,

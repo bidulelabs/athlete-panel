@@ -83,6 +83,7 @@ import {
   revisionSchema,
   sportSchema,
   agentGrantValuesSchema,
+  changeWorkoutDatesSchema,
   agentConnectionIdSchema,
   agentConnectionApprovalSchema,
   agentConnectionStatusSchema,
@@ -447,6 +448,7 @@ export const operationContracts = {
       z.object({ grant: grantSummarySchema, token: z.string() }),
     ),
     revoke: operation(id, ok),
+    'workout-dates': operation(changeWorkoutDatesSchema, ok),
     reject: operation(id, ok),
     'reject-proposals': operation(rejectProposalsSchema, ok),
     'pending-races': {

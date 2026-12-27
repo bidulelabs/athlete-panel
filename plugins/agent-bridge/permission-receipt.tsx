@@ -26,7 +26,8 @@ import {
   type AgentConnectionStatus,
   type HistoryScope,
 } from '@athlete-panel/contracts';
-import { Button, useWorkspace } from '@athlete-panel/ui';
+import { workoutCoverage } from './workout-coverage';
+import { Button, localDate, useWorkspace } from '@athlete-panel/ui';
 import { eventTitlesById } from './connection-periods';
 import './permission-receipt.css';
 
@@ -98,6 +99,8 @@ export function PermissionReceipt({
   }, [focusHeading]);
   const history = historicalScope(grant);
   const planning = planningScope(grant);
+  const coverage =
+    planning?.workoutDates && workoutCoverage(grant, localDate(new Date(), timeZone));
   const historyProposals = historyProposalLabel(history);
   return (
     <article className="permission-receipt" aria-labelledby="permission-receipt-title">
@@ -135,10 +138,6 @@ export function PermissionReceipt({
               envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
             )}
           </strong>
-          <ImportAccess history={history} />
-          {'version' in grant && grant.raceProposalStatus && (
-            <p>Race proposal status and review links shared for this connection only.</p>
-          )}
           <dl>
             <div>
               <dt>
@@ -148,30 +147,10 @@ export function PermissionReceipt({
               <dd>
                 {history?.raceHistory && !history.categories.length
                   ? 'Race history only'
-                  : periodLabel(history)}
-                {history?.conditions && <p>{describeConditions(history.conditions)}</p>}
-                {history?.activityComparisons && (
-                  <p>{describeActivityComparison(history.activityComparisons, data.activities)}</p>
-                )}
-                {history?.benchmarks && (
-                  <p>{describeBenchmarks(history.benchmarks, data.activities)}</p>
-                )}
-                {history?.includePerformedExercises && history.categories.includes('training') && (
-                  <p>Recorded strength sets, equipment, loads and holds shared.</p>
-                )}
-                {history?.raceHistory?.raceResults?.published && (
-                  <p>
-                    Agents may compare published results with the selected source. Only you confirm
-                    corrections.
-                  </p>
-                )}
-                {history?.raceHistory && (
+                  : (coverage?.history ?? periodLabel(history))}
+                {coverage?.rolling && (
                   <span className="permission-receipt-caption">
-                    {describeRaceHistory(
-                      history.raceHistory,
-                      history.categories,
-                      eventTitlesById(data.events),
-                    )}
+                    Includes new records while connected.
                   </span>
                 )}
                 {history && (
@@ -184,41 +163,14 @@ export function PermissionReceipt({
             <div>
               <dt>
                 <CalendarDays size={15} aria-hidden="true" />
-                Propose changes
+                {coverage ? 'Workout proposals' : 'Propose changes'}
               </dt>
               <dd>
-                {planning?.allowStrengthLogs && planning.allowWorkoutLogs && (
-                  <p>Corrections to reported weights and sets allowed.</p>
-                )}
-                {planning?.objectives && (
-                  <p>
-                    Phase objectives ·{' '}
-                    {planning.objectives.propose
-                      ? 'Read and propose creating, revising and retiring'
-                      : 'Read only'}{' '}
-                    within planning dates.
-                    {planning.objectives.outcomes &&
-                      ' Read phase objectives and outcomes in shared training history.'}
-                  </p>
-                )}
-                {planning ? periodLabel(planning) : historyProposals || 'Off'}
-                {history?.raceMatching && (
-                  <span className="permission-receipt-caption">
-                    {describeRaceMatching(history.raceMatching, eventTitlesById(data.events))}
-                  </span>
-                )}
-                {planning?.workoutFiles && (
-                  <span className="permission-receipt-caption">
-                    Workout file proposals ·{' '}
-                    {planning.workoutFiles.library
-                      ? 'Can search and download all active PDFs and images, including future additions'
-                      : `${planning.workoutFiles.shared.length} selected library ${planning.workoutFiles.shared.length === 1 ? 'file' : 'files'}`}
-                    {planning.workoutFiles.manage &&
-                      (planning.workoutFiles.library
-                        ? ' · Can propose replacements and removals. Each permanent deletion needs separate approval.'
-                        : ' · Can propose replacement, detaching and deletion of unused selected files')}
-                  </span>
-                )}
+                {coverage
+                  ? coverage.proposals
+                  : planning
+                    ? periodLabel(planning)
+                    : historyProposals || 'Off'}
                 {planning && (
                   <span className="permission-receipt-caption">
                     {planning.logOnly
@@ -239,6 +191,11 @@ export function PermissionReceipt({
               </dt>
               <dd>
                 <AccessExpiry value={grant.expiresAt} timeZone={timeZone} />
+                {coverage && (
+                  <span className="permission-receipt-caption">
+                    Apply changes before access ends.
+                  </span>
+                )}
                 {publicDemo && (
                   <span className="permission-receipt-caption">
                     Access ends sooner if you sign out or the demo resets.
@@ -252,7 +209,71 @@ export function PermissionReceipt({
               <ChevronRight size={15} aria-hidden="true" />
               Shared data details
             </summary>
-            {describeAgentAccess(grant, eventTitlesById(data.events)).map((description) => (
+            <ImportAccess history={history} />
+            {'version' in grant && grant.raceProposalStatus && (
+              <p>Race proposal status and review links shared for this connection only.</p>
+            )}
+            {history?.conditions && <p>{describeConditions(history.conditions)}</p>}
+            {history?.activityComparisons && (
+              <p>{describeActivityComparison(history.activityComparisons, data.activities)}</p>
+            )}
+            {history?.benchmarks && (
+              <p>{describeBenchmarks(history.benchmarks, data.activities)}</p>
+            )}
+            {history?.includePerformedExercises && history.categories.includes('training') && (
+              <p>Recorded strength sets, equipment, loads and holds shared.</p>
+            )}
+            {history?.raceHistory?.raceResults?.published && (
+              <p>
+                Agents may compare published results with the selected source. Only you confirm
+                corrections.
+              </p>
+            )}
+            {history?.raceHistory && (
+              <span className="permission-receipt-caption">
+                {describeRaceHistory(
+                  history.raceHistory,
+                  history.categories,
+                  eventTitlesById(data.events),
+                )}
+              </span>
+            )}
+            {planning?.allowStrengthLogs && planning.allowWorkoutLogs && (
+              <p>Corrections to reported weights and sets allowed.</p>
+            )}
+            {planning?.objectives && (
+              <p>
+                Phase objectives ·{' '}
+                {planning.objectives.propose
+                  ? 'Read and propose creating, revising and retiring'
+                  : 'Read only'}{' '}
+                within planning dates.
+                {planning.objectives.outcomes &&
+                  ' Read phase objectives and outcomes in shared training history.'}
+              </p>
+            )}
+            {history?.raceMatching && (
+              <span className="permission-receipt-caption">
+                {describeRaceMatching(history.raceMatching, eventTitlesById(data.events))}
+              </span>
+            )}
+            {planning?.workoutFiles && (
+              <span className="permission-receipt-caption">
+                Workout file proposals ·{' '}
+                {planning.workoutFiles.library
+                  ? 'Can search and download all active PDFs and images, including future additions'
+                  : `${planning.workoutFiles.shared.length} selected library ${planning.workoutFiles.shared.length === 1 ? 'file' : 'files'}`}
+                {planning.workoutFiles.manage &&
+                  (planning.workoutFiles.library
+                    ? ' · Can propose replacements and removals. Each permanent deletion needs separate approval.'
+                    : ' · Can propose replacement, detaching and deletion of unused selected files')}
+              </span>
+            )}
+            {describeAgentAccess(
+              grant,
+              eventTitlesById(data.events),
+              localDate(new Date(), timeZone),
+            ).map((description) => (
               <p key={description}>{description}</p>
             ))}
           </details>

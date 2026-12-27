@@ -41,6 +41,8 @@ node athlete-panel.mjs --url ORIGIN propose --check --file proposal.json
 node athlete-panel.mjs --url ORIGIN propose --file proposal.json
 ```
 
+Reuse an active connection for the workout dates it covers. With `scope.workoutDates`, use `context --from YYYY-MM-DD --to YYYY-MM-DD --out context.json` to cover all affected days in one read. Keep its `workoutWindow`, digest and revisions together. Page through history for earlier evidence. The owner must apply the proposal before access or the proposal expires.
+
 For temperature comparisons or a reported correction, check separate condition access and parent permissions. Use `node athlete-panel.mjs --url ORIGIN effort-conditions --file effort.json` and the [conditions guide](references/effort-conditions.md).
 
 To compare recordings, use `node athlete-panel.mjs --url ORIGIN activity-comparison-options --file options.json` with the shared sport, then `activity-comparison --file comparison.json` with ordered IDs, revisions and a baseline. For shared [benchmark attempts](planning.md#comparing-recorded-activities), send the ordered eligible references, baseline first, with the same comparison command. See `activityComparisonRequest` and `activityComparisonResult`. Use the owner link, measured rows, exclusions and coverage. Only on request, cite the complete evidence including any protocol as `activityEvidence` for one separately authorized future workout or compatible benchmark proposal.

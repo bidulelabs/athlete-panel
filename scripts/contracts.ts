@@ -18,6 +18,7 @@ import {
   weeklyPreviewSchema,
   agentCoachingHistorySchema,
   historyQuerySchema,
+  planningWindowSchema,
   historyResponseSchema,
   agentRaceMatchesSchema,
   agentLibraryQuerySchema,
@@ -177,6 +178,7 @@ const output =
       workspace: toJsonSchema(workspaceStateSchema, { unrepresentable: 'any' }),
       plugin: toJsonSchema(manifestSchema, { unrepresentable: 'any' }),
       agentGrant: toJsonSchema(agentGrantValuesSchema, { unrepresentable: 'any' }),
+      planningWindow: toJsonSchema(planningWindowSchema),
       history: {
         request: toJsonSchema(historyQuerySchema),
         response: toJsonSchema(historyResponseSchema, { unrepresentable: 'any' }),

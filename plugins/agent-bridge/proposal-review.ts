@@ -29,7 +29,6 @@ import { plannedLoadOfProposal } from './proposal-week-load';
 import {
   garminRetrieval,
   isRouteImport,
-  grantScopeSchema,
   raceLinkContextSchema,
   raceResultContextSchema,
   pastRaceContextSchema,
@@ -52,8 +51,7 @@ import {
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert, AppError } from '../../packages/host/src/errors';
-import { planningSelection } from './connection-periods';
-import { loadWorkspace } from '../../instance/services';
+import { effectiveGrant, planningWorkspace, windowScope, affectedPlans } from './workout-dates';
 import { applyCommands, DomainError } from '../training/public/server';
 import {
   boundedContext,
@@ -191,6 +189,14 @@ export async function evaluateProposal(
     return blocked('unavailable', 'proposal_unavailable', 'This proposal is no longer pending.');
   if (proposal.revoked)
     return blocked('revoked', 'invalid_grant', 'The proposal grant has been revoked.', 403);
+  const effectiveAccess = await effectiveGrant(tx, proposal.scope);
+  if (proposal.grantExpired && planningScope(effectiveAccess)?.workoutDates)
+    return blocked(
+      'expired',
+      'invalid_grant',
+      'Workout access expired. Request a new proposal.',
+      403,
+    );
   if (!proposal.active)
     return blocked(
       'expired',
@@ -222,7 +228,7 @@ export async function evaluateProposal(
     try {
       const { result: current } = await replayOutcome(
         tx,
-        grantScopeSchema.parse(proposal.scope),
+        effectiveAccess,
         proposal.grant_id,
         outcomeEvidenceSchema.parse(citation),
       );
@@ -249,7 +255,7 @@ export async function evaluateProposal(
       );
       const checked = await checkConditions(
         tx,
-        grantScopeSchema.parse(proposal.scope),
+        effectiveAccess,
         proposal.grant_id,
         conditions[0]!,
         context.digest,
@@ -285,7 +291,7 @@ export async function evaluateProposal(
       );
       const checked = await checkObjectiveProposal(
         tx,
-        grantScopeSchema.parse(proposal.scope),
+        effectiveAccess,
         proposal.grant_id,
         objectives[0]!,
         context.digest,
@@ -321,7 +327,7 @@ export async function evaluateProposal(
       );
       const checked = await checkBenchmark(
         tx,
-        grantScopeSchema.parse(proposal.scope),
+        effectiveAccess,
         proposal.grant_id,
         benchmarks[0]!,
         context.digest,
@@ -355,7 +361,7 @@ export async function evaluateProposal(
         403,
       );
     const context = pastRaceContextSchema.parse(proposal.context),
-      access = grantScopeSchema.parse(proposal.scope);
+      access = effectiveAccess;
     verifyContent({ ...proposal, context });
     assert(
       pastRaces.length === 1 &&
@@ -407,7 +413,7 @@ export async function evaluateProposal(
         403,
       );
     const context = raceResultContextSchema.parse(proposal.context);
-    const access = grantScopeSchema.parse(proposal.scope);
+    const access = effectiveAccess;
     verifyContent({ ...proposal, context });
     assert(
       results.length === 1 &&
@@ -468,7 +474,7 @@ export async function evaluateProposal(
         403,
       );
     const context = raceLinkContextSchema.parse(proposal.context);
-    const access = grantScopeSchema.parse(proposal.scope);
+    const access = effectiveAccess;
     verifyContent({ ...proposal, context });
     assert(
       !commands.length &&
@@ -516,8 +522,19 @@ export async function evaluateProposal(
     }
   }
   const context = proposalContextSchema.parse(proposal.context);
+  if (
+    'workoutDates' in context.scope &&
+    context.scope.workoutDates &&
+    canonical(context.scope) !== canonical(planningScope(effectiveAccess))
+  )
+    return blocked(
+      'conflict',
+      'out_of_scope',
+      'Workout dates changed. Request a new proposal.',
+      403,
+    );
   assert(
-    canonical(context.scope) === canonical(planningScope(grantScopeSchema.parse(proposal.scope))),
+    canonical(context.scope) === canonical(planningScope(effectiveAccess)),
     'out_of_scope',
     'The stored proposal scope no longer matches its grant.',
     403,
@@ -543,12 +560,21 @@ export async function evaluateProposal(
       'Library access expired. Request a new proposal.',
       403,
     );
-  const before = await loadWorkspace(tx, planningSelection(context.scope));
-  const { context: current } = await withMemory(
-    tx,
-    context.scope,
-    boundedContext(before, context.scope, historicalScope(grantScopeSchema.parse(proposal.scope))),
-  );
+  const workoutWindow = 'snapshot' in context ? context.snapshot.workoutWindow : undefined;
+  const accessDigest = digest(canonical(proposal.scope));
+  if ('snapshot' in context && workoutWindow && context.snapshot.accessDigest !== accessDigest)
+    return blocked(
+      'conflict',
+      'invalid_grant',
+      'The approved access changed. Request a new proposal.',
+      403,
+    );
+  const scope = windowScope(context.scope, workoutWindow, historicalScope(effectiveAccess));
+  const before = await planningWorkspace(tx, context.scope, workoutWindow, affectedPlans(commands));
+  const { context: current } = await withMemory(tx, scope, {
+    ...boundedContext(before, scope, historicalScope(effectiveAccess)),
+    ...(workoutWindow && { workoutWindow, accessDigest }),
+  });
   review.currentContextDigest = digest(canonical(current));
   let changed = review.currentContextDigest !== context.digest;
   if ('snapshot' in context) {
@@ -564,7 +590,7 @@ export async function evaluateProposal(
         activities: context.snapshot.activities.map(planningActivity),
         racePlans: context.snapshot.racePlans.map((racePlan) =>
           withoutEmptyGear(
-            'allowRaceScenarios' in context.scope && context.scope.allowRaceScenarios
+            'allowRaceScenarios' in scope && scope.allowRaceScenarios
               ? racePlan
               : withoutEffortAndWeather(racePlan),
           ),
@@ -593,12 +619,7 @@ export async function evaluateProposal(
         409,
       );
     if (weekly) {
-      const source = await checkWeeklySource(
-        tx,
-        grantScopeSchema.parse(proposal.scope),
-        proposal.grant_id,
-        weekly,
-      );
+      const source = await checkWeeklySource(tx, effectiveAccess, proposal.grant_id, weekly);
       assert(
         !review.coachingHistoryChanged,
         'stale_weekly_evidence',
@@ -619,7 +640,7 @@ export async function evaluateProposal(
         'Comparison access expired. Request a new review.',
         403,
       );
-      const access = grantScopeSchema.parse(proposal.scope);
+      const access = effectiveAccess;
       checkPacingTarget(access, context.comparisonEvidence, before, commands);
       await checkComparison(tx, proposal.grant_id, access, context.comparisonEvidence);
     }
@@ -630,13 +651,7 @@ export async function evaluateProposal(
         'Split access expired. Request a new review.',
         403,
       );
-      await checkPacingSource(
-        tx,
-        grantScopeSchema.parse(proposal.scope),
-        context.splitEvidence,
-        before,
-        commands,
-      );
+      await checkPacingSource(tx, effectiveAccess, context.splitEvidence, before, commands);
     }
     if ('activityEvidence' in context && context.activityEvidence) {
       assert(
@@ -647,7 +662,7 @@ export async function evaluateProposal(
       );
       await checkActivitySource(
         tx,
-        grantScopeSchema.parse(proposal.scope),
+        effectiveAccess,
         proposal.grant_id,
         context.activityEvidence,
         before,
@@ -657,7 +672,7 @@ export async function evaluateProposal(
     if ('strengthEvidence' in context && context.strengthEvidence)
       await checkStrengthSource(
         tx,
-        grantScopeSchema.parse(proposal.scope),
+        effectiveAccess,
         proposal.grant_id,
         context.strengthEvidence,
         before,
@@ -666,15 +681,16 @@ export async function evaluateProposal(
     assertReadableSources(
       commands,
       before,
-      context.scope,
+      scope,
       'athleteReported' in context && context.athleteReported,
+      historicalScope(effectiveAccess),
     );
     result = commands.length
       ? applyCommands(before, commands, {
           workoutCopies,
           actor: 'agent',
           preserveUnreportedEquipment:
-            'allowWorkoutLogs' in context.scope && context.scope.allowWorkoutLogs === true,
+            'allowWorkoutLogs' in scope && scope.allowWorkoutLogs === true,
         })
       : { state: before, changes: [] };
     if (weeklySource?.multisport) {
@@ -687,14 +703,14 @@ export async function evaluateProposal(
       };
     }
     markFileChanges(before, result.changes, commands, fileEdits(workoutFiles));
-    assertBounded(result.changes, before, result.state, context.scope, commands);
+    assertBounded(result.changes, before, result.state, scope, commands);
     if (workoutFiles)
       Object.assign(
         review,
         await reviewFiles(
           tx,
           proposal.id,
-          context.scope,
+          scope,
           workoutFiles,
           { changes: result.changes, workoutCopies },
           before,
@@ -745,7 +761,7 @@ export async function evaluateProposal(
   try {
     const { outcomes: raceEffortOutcomes, reviewedSources } = await readRaceEffortOutcomesOrRefuse(
       raceEffortCommands,
-      grantScopeSchema.parse(proposal.scope),
+      effectiveAccess,
       tx,
     );
     if (raceEffortOutcomes.length > 0) {

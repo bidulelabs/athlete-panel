@@ -4,7 +4,16 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-Apple Health can now recognize [Strava copies](features/apple-health-import.md#strava-copies) when apps count pauses differently, including long stops and runs where Strava omits some stopped time. It also checks repeated exports with small differences in start time or indoor classification. Athlete Panel keeps the original recording’s sport, duration and heart rate. Strava-only sessions and uncertain matches stay visible. After upgrading, keep both apps included under **Recording sources** and use **Resend the whole history** once in Sync for Health to recheck older sessions, even if you already resent them on v0.21.1.
+## v0.21.2 (2026-12-27)
+
+Apple Health now recognizes more [Strava copies](https://github.com/bidulelabs/athlete-panel/blob/v0.21.2/docs/features/apple-health-import.md#strava-copies) when apps count pauses differently, including long stops and runs where Strava omits some stopped time. It also checks repeated exports with small differences in start time or indoor classification.
+
+Athlete Panel keeps the original recording’s sport, duration and heart rate. Matched copies stay out of Activities, Calendar, weekly totals and new agent history reads. Strava-only sessions and uncertain matches stay visible. You can restore a hidden copy in **Training plans → Recent changes → Undo**.
+
+### Upgrade steps
+
+1. Follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.21.2/docs/development.md#coordinated-upgrades-and-plugin-activation) with the [v0.21.2 release bundle](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.21.2) or the [source upgrade instructions](https://github.com/bidulelabs/athlete-panel/blob/v0.21.2/docs/development.md#updating-a-local-checkout). This patch adds no SQL migration or plugin composition change.
+2. To recheck older Apple Health workouts, keep both apps included under **Recording sources** and use **Resend the whole history** once in Sync for Health after upgrading, even if you already resent them on v0.21.1. No iPhone permission change is needed.
 
 ## v0.21.1 (2026-12-27)
 

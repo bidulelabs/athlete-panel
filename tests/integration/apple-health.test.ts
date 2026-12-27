@@ -1336,17 +1336,129 @@ describe('Apple Health workout imports', () => {
       inizio: `${appleWorkoutDate}T11:12:00Z`,
       fine: `${appleWorkoutDate}T11:57:00Z`,
     });
-    const plannedRun = () =>
+    const plannedRun = (date = appleWorkoutDate, id = 90) =>
       save({
         action: 'workout.create',
         values: {
-          id: appleUuid(90),
+          id: appleUuid(id),
           title: 'Run',
           sport: 'running',
           durationSeconds: 2700,
-          schedule: { kind: 'independent', date: appleWorkoutDate },
+          schedule: { kind: 'independent', date },
         },
       });
+
+    it('keeps the original running classification across an indoor flag difference', async () => {
+      const { token } = await issueToken();
+      const run = { ...original, durata_s: 2676 };
+      const indoor = appleWorkout(2, {
+        fonte: 'Strava',
+        metadati: { HKIndoorWorkout: '1' },
+        inizio: `${appleWorkoutDate}T09:12:04Z`,
+        fine: `${appleWorkoutDate}T09:57:04Z`,
+        distanza_m: 7599.98,
+      });
+      await upload(token, { allenamenti: [indoor, solo] });
+      await upload(token, { allenamenti: [run] });
+      const state = await loadWorkspace();
+      expect(state.activities).toHaveLength(2);
+      expect(state.activities).toContainEqual(
+        expect.objectContaining({
+          externalId: `apple-health:${run.uuid}`,
+          sportSubgroup: null,
+          durationSeconds: 2676,
+        }),
+      );
+      expect(state.activities).toContainEqual(
+        expect.objectContaining({ externalId: `apple-health:${solo.uuid}` }),
+      );
+      await upload(token, { allenamenti: [run, indoor, solo] });
+      expect((await loadWorkspace()).activities).toEqual(state.activities);
+      await upload(token, { allenamenti: [{ ...indoor, distanza_m: 7595 }] });
+      expect((await loadWorkspace()).activities).toHaveLength(3);
+    });
+
+    const repeats = [2, 4, 5].map((id) => ({ ...copy, uuid: appleUuid(id) }));
+
+    it('keeps all Strava-only IDs, hides exact repeats only with an original and restores them on withdrawal', async () => {
+      const { token } = await issueToken();
+      await upload(token, { allenamenti: [...repeats, solo] });
+      const before = (await loadWorkspace()).activities;
+      expect(before).toHaveLength(4);
+      const run = { ...original, durata_s: 2520 };
+      await upload(token, { allenamenti: [run] });
+      const state = await loadWorkspace();
+      expect(weeklySummary(state, appleWorkoutDate).actual.sessions).toBe(2);
+      expect(state.activities.map((a) => a.externalId).sort()).toEqual(
+        [run, solo].map((a) => `apple-health:${a.uuid}`).sort(),
+      );
+      const decisions = await recentChanges();
+      expect(decisions).toHaveLength(3);
+      const history = { allenamenti: [run, solo, ...repeats] };
+      await upload(token, history);
+      expect((await loadWorkspace()).activities).toEqual(state.activities);
+      expect(await recentChanges()).toEqual(decisions);
+
+      const { changes } = await changeDetails({ id: decisions[0]!.id });
+      await undoChange({ id: decisions[0]!.id, idempotencyKey: randomUUID() });
+      await upload(token, history);
+      expect((await loadWorkspace()).activities.map((a) => a.id).sort()).toEqual(
+        [...state.activities.map((a) => a.id), changes[0]!.id].sort(),
+      );
+      await upload(token, { eliminati: [run.uuid] });
+      expect((await loadWorkspace()).activities.map((a) => a.id).sort()).toEqual(
+        before.map((a) => a.id).sort(),
+      );
+    });
+
+    it('links one new original, then restores all repeats when another original appears', async () => {
+      const { token } = await issueToken();
+      await plannedRun();
+      await upload(token, { allenamenti: [...repeats, original] });
+      const state = await loadWorkspace();
+      expect(state.activities).toHaveLength(1);
+      expect(state.workouts[0]?.completion?.activityId).toBe(state.activities[0]!.id);
+      await upload(token, { allenamenti: [appleWorkout(6, { fonte: 'Watchletic' })] });
+      expect((await loadWorkspace()).activities).toHaveLength(5);
+      await upload(token, { eliminati: [appleUuid(6)] });
+      expect((await loadWorkspace()).activities).toEqual(state.activities);
+    });
+
+    it('respects an explicit unlink even if more Strava IDs arrive alongside the original', async () => {
+      const { token } = await issueToken();
+      await plannedRun();
+      await upload(token, { allenamenti: [copy] });
+      await save({ action: 'workout.unlink', id: appleUuid(90), expectedRevision: 2 });
+      await upload(token, { allenamenti: [...repeats, original] });
+      const state = await loadWorkspace();
+      expect(state.activities).toHaveLength(1);
+      expect(state.workouts[0]?.completion).toBeNull();
+    });
+
+    it('does not move two automatic links to one original after a date correction', async () => {
+      const { token } = await issueToken();
+      const next = '2026-11-18';
+      await plannedRun();
+      await plannedRun(next, 91);
+      const other = { ...copy, uuid: appleUuid(4) };
+      await upload(token, {
+        allenamenti: [
+          copy,
+          {
+            ...other,
+            inizio: `${next}T09:12:00Z`,
+            fine: `${next}T09:57:00Z`,
+          },
+        ],
+      });
+      const before = (await loadWorkspace()).workouts.map((w) => w.completion?.activityId);
+      expect(new Set(before).size).toBe(2);
+      expect(before.every(Boolean)).toBe(true);
+      await upload(token, { allenamenti: [other, original] });
+      const state = await loadWorkspace();
+      expect(state.activities).toHaveLength(3);
+      expect(state.workouts.map((w) => w.completion?.activityId).sort()).toEqual(before.sort());
+    });
 
     it.each([
       ['Watchletic', 'together'],
@@ -1689,7 +1801,7 @@ describe('Apple Health workout imports', () => {
 
     it('restores a corrected Strava copy and resolves earlier ambiguity on removal', async () => {
       const { token } = await issueToken();
-      const competing = { ...copy, uuid: appleUuid(4) };
+      const competing = { ...copy, uuid: appleUuid(4), distanza_m: 7598 };
       await upload(token, { allenamenti: [original, copy, competing] });
       expect((await loadWorkspace()).activities).toHaveLength(3);
       await upload(token, { eliminati: [competing.uuid] });

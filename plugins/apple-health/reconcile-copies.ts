@@ -70,8 +70,23 @@ async function nearbyRecordings(tx: Transaction, starts: string[]) {
     group by i.activity_id, w.recording_source`;
 }
 
-async function protectedRecordings(tx: Transaction, ids: string[], state: WorkspaceState) {
+async function protectedRecordings(
+  tx: Transaction,
+  ids: string[],
+  state: WorkspaceState,
+  originals: ReadonlyMap<string, Activity>,
+  linked: ReadonlyMap<string, Workout>,
+) {
+  if (!originals.size) return new Set<string>();
   const protectedIds = await reviewedRecordingIds(tx, ids);
+  // A correction can bring separately linked copies together. Never choose a
+  // completion by row order or move two plans onto the same original.
+  const claimed = new Set<string>();
+  for (const [id, original] of originals) {
+    if (!linked.has(id)) continue;
+    if (claimed.has(original.id)) protectedIds.add(original.id);
+    claimed.add(original.id);
+  }
   // The first change is always the hidden activity. Undo is the owner's
   // decision to count that recording separately, including on history resends.
   const restored = await tx<{ id: string }[]>`
@@ -93,7 +108,7 @@ export async function reconcileAppleCopies(
   changes: EntityChange[] = [],
 ) {
   const starts = [...new Set(touched.filter(copySource).map((a) => a.startedAt))];
-  const pairedOriginals = new Map<string, string>();
+  const pairedOriginals = new Map<string, string[]>();
   if (!starts.length) return pairedOriginals;
   const rows = await nearbyRecordings(tx, starts);
   if (!rows.some((row) => row.affected && isStravaSource(row.recording_source)))
@@ -101,17 +116,17 @@ export async function reconcileAppleCopies(
   const ids = rows.map((row) => row.activity_id);
   const stored = await importedActivitiesById(tx, 'apple-health', ids);
   const originals = originalsForStravaCopies([...stored.values()].map((record) => record.activity));
-  const protectedIds = originals.size
-    ? await protectedRecordings(tx, ids, state)
-    : new Set<string>();
   const linked = linkedWorkouts(state.workouts, changes);
+  const protectedIds = await protectedRecordings(tx, ids, state, originals, linked);
   const restored: EntityChange[] = [];
   for (const { activity_id: id, affected } of rows) {
     const record = stored.get(id);
     if (!affected || !record || copySource(record.activity) !== 'strava') continue;
     const original = originals.get(id);
     if (original && canHideCopy(record.activity, original, linked, protectedIds)) {
-      pairedOriginals.set(original.id, id);
+      const copies = pairedOriginals.get(original.id) ?? [];
+      copies.push(id);
+      pairedOriginals.set(original.id, copies);
       if (record.deleted) continue;
       // Hide only the shared activity. Each pair can be undone independently
       // with its automatic link. Both private windows, routes and readings stay.

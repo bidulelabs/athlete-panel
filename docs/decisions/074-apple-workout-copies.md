@@ -10,11 +10,13 @@ The same session can arrive as two Apple Health UUIDs in separate batches. Exclu
 
 ## Decision and rationale
 
-Use the [Apple importer](../../plugins/apple-health/reconcile-copies.ts) to check one-to-one matches near the old and new start times under the domain lock. Treat the one matching named writer other than Strava as the original. The upload identifies the app that saved a workout but does not prove which app recorded it first. Multiple possible originals stay separate. A hidden copy retains its HealthKit identity, private workout window, readings and route. Only its shared Activity Records row becomes inactive. A genuine withdrawal removes the window. All existing readers see the same visible activities, including when the uploader is disabled.
+Use the [Apple importer](../../plugins/apple-health/reconcile-copies.ts) to check matches near the old and new start times under the domain lock. Treat the single matching recording from a named writer other than Strava as the original. The upload identifies the app that saved a workout but does not prove which app recorded it first. Multiple possible originals stay separate. A hidden copy retains its HealthKit identity, private workout window, readings and route. Only its shared Activity Records row becomes inactive. A genuine withdrawal removes the window. All existing readers see the same visible activities, including when the uploader is disabled.
 
 Keep the automatic link and the visibility change in one owner-reviewable history entry. An undone entry protects that Strava ID on replay. Leave conflicting owner decisions alone. This narrows the later-arrival rule in [ADR 026](026-apple-health-automatic-linking.md) to allow an automatic link to move to a unique match.
 
 The original timer limit missed copies even after a history resend when the writers counted pauses differently. Allow a bounded difference with stronger distance evidence and compatible elapsed or paused times. Apply the same uniqueness check across both rules so a close timer cannot win by hiding a competing candidate. The [feature specification](../features/apple-health-import.md#strava-copies) owns the thresholds.
+
+The owner also requested support for inconsistent indoor flags on runs and repeated Strava writes. Allow the indoor flag to differ only with stricter timing and distance evidence. Treat identical Strava summaries as a single candidate only in the presence of a unique original. Keep each copy independently reversible. A pair of competing plan links must never be reassigned to the same original, and a new repeat cannot make an earlier recording eligible for automatic linking again.
 
 ## Consequences
 

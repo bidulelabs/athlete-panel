@@ -60,7 +60,7 @@ describe('Strava copies in Apple Health', () => {
     { durata_s: null },
     { distanza_m: 0 },
     { attivita: 'cycling' },
-    { metadati: { HKIndoorWorkout: '1' } },
+    { metadati: { HKIndoorWorkout: '1' }, distanza_m: 7610 },
     { distanza_m: null, durata_s: 2697 },
   ])('leaves a conflicting or insufficient recording visible (%j)', (values) => {
     expect(originalsForStravaCopies([watch, recording(2, 'Strava', values)]).size).toBe(0);
@@ -93,7 +93,7 @@ describe('Strava copies in Apple Health', () => {
     ).toBe(0);
   });
 
-  it('rejects ties from either source and keeps independent pairs', () => {
+  it('rejects distinct candidates from either source and keeps independent pairs', () => {
     const later = { inizio: start('11:12:00'), fine: start('11:57:00') };
     const laterWatch = recording(4, 'Watchletic', later);
     const laterCopy = recording(5, 'Strava', later);
@@ -101,12 +101,110 @@ describe('Strava copies in Apple Health', () => {
       const pairs = originalsForStravaCopies([
         watch,
         copy,
-        recording(3, source),
+        recording(3, source, { distanza_m: 7601 }),
         laterCopy,
         laterWatch,
       ]);
       expect(pairs).toEqual(new Map([[laterCopy.id, laterWatch]]));
     }
+  });
+});
+
+describe('Running with different indoor flags', () => {
+  const indoor = {
+    metadati: { HKIndoorWorkout: '1' },
+    inizio: start('09:12:05'),
+    fine: start('09:57:05'),
+    distanza_m: 7601,
+  };
+
+  it.each(['Strava', 'Another recorder'])(
+    'keeps the original when %s labels the run indoor',
+    (name) => {
+      const treadmill = recording(3, name, indoor);
+      const original = name === 'Strava' ? watch : treadmill;
+      const strava = name === 'Strava' ? treadmill : copy;
+      expect(originalsForStravaCopies([strava, original])).toEqual(
+        new Map([[strava.id, original]]),
+      );
+    },
+  );
+
+  it.each([
+    { inizio: start('09:12:06'), fine: start('09:57:06') },
+    { fine: start('09:57:08') },
+    { fine: start('09:57:04') },
+    { distanza_m: 7601.1 },
+    { distanza_m: 0 },
+    { distanza_m: null },
+    { durata_s: 2400 },
+  ])('requires close clocks and a positive distance within a metre (%j)', (values) => {
+    const strava = recording(2, 'Strava', { ...indoor, ...values });
+    expect(originalsForStravaCopies([watch, strava]).size).toBe(0);
+  });
+
+  it('does not cross other subgroups or override a sport correction', () => {
+    const strava = recording(2, 'Strava', indoor);
+    const corrected = {
+      ...watch,
+      importedSport: {
+        sport: 'running',
+        sportSubgroup: 'indoor_running',
+        sportResolution: 'resolved' as const,
+      },
+    };
+    expect(originalsForStravaCopies([corrected, strava]).size).toBe(0);
+    expect(
+      originalsForStravaCopies([{ ...watch, sportSubgroup: 'trail_running' }, strava]).size,
+    ).toBe(0);
+    for (const attivita of ['cycling', 'rowing']) {
+      const original = recording(1, 'Watchletic', { attivita });
+      expect(
+        originalsForStravaCopies([original, recording(2, 'Strava', { ...indoor, attivita })]).size,
+      ).toBe(0);
+    }
+  });
+
+  it('counts a possible match across indoor flags when checking ambiguity', () => {
+    expect(
+      originalsForStravaCopies([watch, copy, recording(3, 'Another recorder', indoor)]).size,
+    ).toBe(0);
+  });
+});
+
+describe('Repeated Strava copies', () => {
+  const copies = [copy, recording(3, ' STRAVA '), recording(4, 'Strava')];
+  const original = recording(1, 'Watchletic', { durata_s: 2520, distanza_m: 7600.004 });
+
+  it('requires a single named original and accepts the same copies in either order', () => {
+    const expected = new Map(copies.map((item) => [item.id, original]));
+    expect(originalsForStravaCopies([original, ...copies])).toEqual(expected);
+    expect(originalsForStravaCopies([original, ...copies].reverse())).toEqual(expected);
+    expect(originalsForStravaCopies(copies)).toEqual(new Map());
+    expect(originalsForStravaCopies([...copies, recording(5, 'Unknown source')]).size).toBe(0);
+    expect(
+      originalsForStravaCopies([...copies, original, recording(5, 'Another recorder')]).size,
+    ).toBe(0);
+  });
+
+  it.each([
+    { inizio: start('09:12:01'), fine: start('09:57:01') },
+    { fine: start('09:57:01') },
+    { durata_s: 2699 },
+    { distanza_m: 7600.01 },
+    { metadati: { HKIndoorWorkout: '1' } },
+  ])('leaves even a slightly different competing copy visible (%j)', (values) => {
+    const competing = recording(5, 'Strava', values);
+    for (const batch of [
+      [watch, ...copies, competing],
+      [competing, watch, ...copies],
+    ])
+      expect(originalsForStravaCopies(batch).size).toBe(0);
+  });
+
+  it.each([null, 0])('keeps multiple copies without positive distances (%s)', (distanceMeters) => {
+    const batch = [watch, ...copies].map((a) => ({ ...a, distanceMeters }));
+    expect(originalsForStravaCopies(batch).size).toBe(0);
   });
 });
 

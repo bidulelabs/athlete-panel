@@ -14,13 +14,28 @@ export function copySource(activity: Activity) {
 
 export const startToleranceSeconds = 30;
 
-function sameSport(a: Activity, b: Activity) {
+function sameWorkoutType(a: Activity, b: Activity) {
   return (
     a.appleHealth?.workoutType === b.appleHealth?.workoutType &&
     a.sportResolution === 'resolved' &&
     b.sportResolution === 'resolved' &&
-    a.sport === b.sport &&
-    a.sportSubgroup === b.sportSubgroup
+    a.sport === b.sport
+  );
+}
+
+// Apple Health stores the indoor flag separately from the running workout type.
+// Only overlook that flag for unedited runs with nearly identical measurements.
+function sameRunAcrossIndoorFlags(a: Activity, b: Activity) {
+  if (a.sport !== 'running' || a.appleHealth?.workoutType !== 'running') return false;
+  if (a.importedSport || b.importedSport) return false;
+  const subgroups = [a.sportSubgroup, b.sportSubgroup];
+  return (
+    subgroups.includes(null) &&
+    subgroups.includes('indoor_running') &&
+    Math.abs(Date.parse(a.startedAt) - Date.parse(b.startedAt)) <= 5000 &&
+    a.elapsedSeconds != null &&
+    b.elapsedSeconds != null &&
+    Math.abs(a.elapsedSeconds - b.elapsedSeconds) <= 2
   );
 }
 
@@ -48,14 +63,34 @@ function compareTiming(a: Activity, b: Activity) {
 }
 
 function sameSession(a: Activity, b: Activity) {
-  if (!sameSport(a, b)) return false;
+  if (!sameWorkoutType(a, b)) return false;
   const timing = compareTiming(a, b);
   if (!timing) return false;
-  if (a.distanceMeters === null || b.distanceMeters === null) return timing === 'precise';
+  const sameSubgroup = a.sportSubgroup === b.sportSubgroup;
+  if (a.distanceMeters === null || b.distanceMeters === null)
+    return sameSubgroup && timing === 'precise';
   const distance = Math.min(a.distanceMeters, b.distanceMeters);
-  if (distance === 0) return a.distanceMeters === b.distanceMeters && timing === 'precise';
+  if (distance === 0)
+    return sameSubgroup && a.distanceMeters === b.distanceMeters && timing === 'precise';
+  const gap = Math.abs(a.distanceMeters - b.distanceMeters);
   const tolerance = timing === 'paused' ? 0.01 : 0.02;
-  return Math.abs(a.distanceMeters - b.distanceMeters) <= distance * tolerance;
+  if (gap > distance * tolerance) return false;
+  return sameSubgroup || (timing !== 'paused' && gap <= 1 && sameRunAcrossIndoorFlags(a, b));
+}
+
+// Both candidates already match the same original. Similarity with that original
+// alone cannot establish that two different Strava IDs are repeats.
+function repeatedStravaCopy(a: Activity, b: Activity) {
+  return (
+    a.sportSubgroup === b.sportSubgroup &&
+    a.startedAt === b.startedAt &&
+    a.durationSeconds === b.durationSeconds &&
+    a.elapsedSeconds != null &&
+    a.elapsedSeconds === b.elapsedSeconds &&
+    a.distanceMeters != null &&
+    a.distanceMeters > 0 &&
+    a.distanceMeters === b.distanceMeters
+  );
 }
 
 function originalsByDay(activities: Activity[]) {
@@ -69,22 +104,24 @@ function originalsByDay(activities: Activity[]) {
   return byDay;
 }
 
-/** A second candidate on either side invalidates the pair, irrespective of arrival order. */
+/** Each copy needs one original. Each original needs one distinct Strava recording. */
 export function originalsForStravaCopies(activities: Activity[]) {
-  const matches = new Map<string, Activity | null>();
+  const candidates = new Map<string, Activity | null>();
+  const copies = new Map<string, Activity | null>();
   const byDay = originalsByDay(activities);
   for (const copy of activities) {
     if (copySource(copy) !== 'strava') continue;
     for (const original of byDay.get(copy.localDate) ?? []) {
       if (!sameSession(original, copy)) continue;
-      matches.set(copy.id, matches.has(copy.id) ? null : original);
-      matches.set(original.id, matches.has(original.id) ? null : copy);
+      candidates.set(copy.id, candidates.has(copy.id) ? null : original);
+      const first = copies.get(original.id);
+      if (first === undefined) copies.set(original.id, copy);
+      else if (first && !repeatedStravaCopy(first, copy)) copies.set(original.id, null);
     }
   }
   const originals = new Map<string, Activity>();
-  for (const [id, original] of matches) {
-    if (original && copySource(original) === 'original' && matches.get(original.id)?.id === id)
-      originals.set(id, original);
+  for (const [id, original] of candidates) {
+    if (original && copies.get(original.id)) originals.set(id, original);
   }
   return originals;
 }

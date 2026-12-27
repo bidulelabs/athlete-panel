@@ -107,11 +107,11 @@ for (const theme of ['light', 'dark']) {
       await page.screenshot({
         path: `.runtime/sport-review/${info.project.name}-${theme}-weight-proposal.png`,
       });
-      await dialog.getByRole('checkbox').check();
+      await expect(dialog.getByRole('checkbox')).toHaveCount(0);
       const applying = page.waitForResponse((response) =>
         response.url().endsWith('/agent-bridge/apply'),
       );
-      await dialog.getByRole('button', { name: /^Apply all 1 change/ }).click();
+      await dialog.getByRole('button', { name: 'Apply 1 change' }).click();
       const applied = await applying;
       expect(applied.ok(), await applied.text()).toBe(true);
       const audit = await applied.json();

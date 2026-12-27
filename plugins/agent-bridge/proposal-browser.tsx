@@ -1,40 +1,65 @@
 'use client';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button, Field, Input, NativeSelect } from '@athlete-panel/ui';
-import type { PlannedLoad, ProposalDetails } from '@athlete-panel/contracts';
+import type { PlannedLoad } from '@athlete-panel/contracts';
 import { ProposedEdits } from './proposal-changes';
 import { matchesChange, typeCounts, typeLabels } from './proposal-presentation';
 import type { ProposalNames } from './proposal-weeks';
+import type { ProposalReviewItems } from './proposal-approval';
 
 const EXPANDED_CHANGE_LIMIT = 20;
 
-export function ProposalBrowser({
-  changes,
-  namesById,
-  plannedLoad,
-  onFilterChange,
-}: {
-  changes: ProposalDetails['changes'];
-  namesById: ProposalNames;
-  plannedLoad: PlannedLoad | null;
-  onFilterChange: (filtered: boolean) => void;
-}) {
+export function useProposalFilter(changes: ProposalReviewItems) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
   const [action, setAction] = useState('');
+  const filtered = Boolean(query.trim() || type || action);
+  const visible = useMemo(
+    () =>
+      filtered ? changes.filter((change) => matchesChange(change, query, type, action)) : changes,
+    [changes, filtered, query, type, action],
+  );
+  return {
+    changes,
+    visible,
+    filtered,
+    query,
+    setQuery,
+    type,
+    setType,
+    action,
+    setAction,
+    hidden: changes.length - visible.length,
+    heading,
+    clear: () => {
+      setQuery('');
+      setType('');
+      setAction('');
+      heading.current?.focus();
+    },
+  };
+}
+
+export function ProposalBrowser({
+  filter,
+  namesById,
+  plannedLoad,
+}: {
+  filter: ReturnType<typeof useProposalFilter>;
+  namesById: ProposalNames;
+  plannedLoad: PlannedLoad | null;
+}) {
+  const { changes, visible, filtered, query, setQuery, type, setType, action, setAction } = filter;
   const [expanded, setExpanded] = useState(false);
   const filterId = useId();
-  const filtered = Boolean(query.trim() || type || action);
-  useEffect(() => onFilterChange(filtered), [filtered, onFilterChange]);
-  const visible = useMemo(
-    () => changes.filter((change) => matchesChange(change, query, type, action)),
-    [changes, query, type, action],
-  );
   return (
     <>
       <div className="proposal-edits-heading">
-        <h3>Proposed edits</h3>
+        <h3 ref={filter.heading} tabIndex={-1}>
+          Proposed edits
+        </h3>
         <Button
           variant="ghost"
           aria-expanded={expanded}
@@ -76,17 +101,10 @@ export function ProposalBrowser({
       {filtered && (
         <div className="proposal-filter-result">
           <p role="status">
-            Showing {visible.length} of {changes.length} changes. Apply includes all{' '}
-            {changes.length} changes.
+            Showing {visible.length} of {changes.length}{' '}
+            {changes.length === 1 ? 'change' : 'changes'}.
           </p>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setQuery('');
-              setType('');
-              setAction('');
-            }}
-          >
+          <Button variant="ghost" onClick={filter.clear}>
             Clear filters
           </Button>
         </div>

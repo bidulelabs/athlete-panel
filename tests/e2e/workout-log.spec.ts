@@ -278,11 +278,17 @@ for (const theme of ['light', 'dark']) {
           await expect(region).toContainText('Workout log · Split squat (#1)');
           await expect(region.locator('img')).toBeVisible();
           await region.getByRole('checkbox').check();
-        }
-        await dialog.getByRole('checkbox', { name: /I have reviewed/ }).check();
+          await dialog.getByRole('checkbox', { name: /I have reviewed/ }).check();
+        } else await expect(dialog.getByRole('checkbox')).toHaveCount(0);
         const application = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
         await dialog
-          .getByRole('button', { name: planMoved ? /Apply all 2 changes/ : /Apply all 1 change/ })
+          .getByRole('button', {
+            name: planMoved
+              ? 'Apply all 2 changes'
+              : withFile
+                ? 'Apply all 1 change'
+                : 'Apply 1 change',
+          })
           .click();
         const applied = await application;
         expect(applied.ok(), await applied.text()).toBe(true);

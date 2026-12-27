@@ -42,6 +42,7 @@ const connect = (activities = true, dated = true) =>
       from: dated ? today : week.from,
       to: null,
       ...(dated && { workoutDates: open }),
+      ...(dated && activities && { allowWorkoutActivityLinks: true }),
       includeNotes: true,
       includeFollowUp: true,
       allowWorkoutLogs: true,

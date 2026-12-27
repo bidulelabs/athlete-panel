@@ -103,6 +103,9 @@
   align-items: center;
   padding-block: 12px;
 }
+.source-dialog .dialog-head [data-slot='dialog-description'] {
+  margin-top: 2px;
+}
 .source-dialog > .dialog-body {
   overflow: auto;
   overscroll-behavior: contain;
@@ -139,6 +142,15 @@
   margin: 0;
   padding: 15px 24px;
 }
+.source-dialog > .dialog-actions [data-slot='button'] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.source-dialog .source-open {
+  font-weight: 600;
+}
 .source-methods {
   border: 0;
   min-width: 0;
@@ -169,10 +181,15 @@
   margin-top: 3px;
   accent-color: var(--accent-ink);
 }
-.source-controls,
 .source-disable,
 .source-review {
   margin-top: 16px;
+}
+.source-dialog > .dialog-body:has(> .source-controls) {
+  padding-block: 6px;
+}
+.source-controls > .source-control:first-child {
+  border-top: 0;
 }
 .source-review {
   display: flex;
@@ -202,6 +219,11 @@
 .source-disable svg {
   margin-top: 2px;
 }
+.source-control .source-chevron {
+  margin-left: auto;
+  color: var(--muted);
+}
+.source-controls .source-disconnect,
 .source-disable > [data-slot='button'] {
   color: var(--danger);
 }
@@ -309,6 +331,6 @@
     padding: 14px 18px calc(14px + env(safe-area-inset-bottom));
   }
   .source-dialog > .dialog-actions [data-slot='button'] {
-    flex: 1;
+    flex: 1 1 auto;
   }
 }

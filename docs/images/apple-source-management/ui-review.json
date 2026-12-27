@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/settings?tab=activity-sources",
+    "click": ["button[aria-label='Manage Apple Health']"],
+    "ready": ".source-dialog button:has-text('Open Apple Health')"
+  },
+  "after": {
+    "path": "/settings?tab=activity-sources",
+    "click": ["button[aria-label='Manage Apple Health']"],
+    "ready": ".source-dialog button:has-text('Open Apple Health')"
+  }
+}

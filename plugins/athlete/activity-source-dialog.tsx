@@ -13,7 +13,7 @@ import {
 } from '@athlete-panel/ui';
 import {
   ArrowRight,
-  CircleCheck,
+  ChevronRight,
   FileUp,
   Power,
   ShieldCheck,
@@ -148,6 +148,7 @@ export function SourceDialog({
     </div>
   );
   const showProvider = step === 'manage' || step === 'configure';
+  const canOpenSource = showProvider && active && !setup;
   const closeIfIdle = () => {
     if (!locked) close();
   };
@@ -157,6 +158,7 @@ export function SourceDialog({
       className="source-dialog"
       focusHeading
       title={title}
+      description={step === 'manage' && active ? (row.status ?? undefined) : undefined}
       onClose={closeIfIdle}
       blockDismiss={locked}
       afterClose={restoreFocus}
@@ -211,9 +213,21 @@ export function SourceDialog({
         )}
       </div>
       <div className="dialog-actions">
-        {showProvider && active && !setup && (
+        <Button
+          variant={canOpenSource && step === 'configure' ? 'ghost' : 'outline'}
+          disabled={locked}
+          onClick={closeIfIdle}
+        >
+          {step === 'method'
+            ? 'Cancel'
+            : step === 'activating' || step === 'details'
+              ? 'Close'
+              : 'Done'}
+        </Button>
+        {canOpenSource && (
           <Button
-            variant="link"
+            className="source-open"
+            variant={step === 'manage' ? 'default' : 'outline'}
             disabled={locked}
             onClick={() => {
               close();
@@ -224,13 +238,6 @@ export function SourceDialog({
             <ArrowRight size={15} />
           </Button>
         )}
-        <Button variant="outline" disabled={locked} onClick={closeIfIdle}>
-          {step === 'method'
-            ? 'Cancel'
-            : step === 'activating' || step === 'details'
-              ? 'Close'
-              : 'Done'}
-        </Button>
         {step === 'method' && (
           <Button disabled={locked} onClick={proceed}>
             {locked ? 'Setting up…' : 'Continue'}
@@ -308,49 +315,45 @@ function ManageSource({
   const locked = controls.busy;
   const multiple = source.methods.length > 1;
   return (
-    <>
-      <span className="source-status" data-state={status}>
-        {status === 'Connected' && <CircleCheck size={14} />}
-        {status}
-      </span>
-      <div className="source-controls">
-        {action === 'Manage' && !files && (
-          <OnboardingConnectionSlot {...controls} pluginId={source.id} variant="manage" />
-        )}
-        {files && (
-          <Button
-            variant="ghost"
-            className="source-control"
-            disabled={locked}
-            onClick={() => edit('configure', 'fit')}
-          >
-            <FileUp />
-            <span>
-              <strong>Import FIT files</strong>
-              <small>Use files from your device.</small>
-            </span>
-          </Button>
-        )}
-
+    <div className="source-controls">
+      {files && (
         <Button
           variant="ghost"
           className="source-control"
           disabled={locked}
-          onClick={() => edit(multiple || action !== 'Manage' ? 'method' : 'configure', 'account')}
+          onClick={() => edit('configure', 'fit')}
         >
-          <SlidersHorizontal />
+          <FileUp />
           <span>
-            <strong>
-              {action !== 'Manage'
-                ? 'Continue setup'
-                : multiple
-                  ? 'Choose import method'
-                  : 'Connection settings'}
-            </strong>
+            <strong>Import FIT files</strong>
+            <small>Use files from your device.</small>
           </span>
+          <ChevronRight className="source-chevron" />
         </Button>
-        {children}
-      </div>
-    </>
+      )}
+
+      <Button
+        variant="ghost"
+        className="source-control"
+        disabled={locked}
+        onClick={() => edit(multiple || action !== 'Manage' ? 'method' : 'configure', 'account')}
+      >
+        <SlidersHorizontal />
+        <span>
+          <strong>
+            {action !== 'Manage'
+              ? 'Continue setup'
+              : multiple
+                ? 'Choose import method'
+                : 'Connection settings'}
+          </strong>
+        </span>
+        <ChevronRight className="source-chevron" />
+      </Button>
+      {action === 'Manage' && !files && (
+        <OnboardingConnectionSlot {...controls} pluginId={source.id} variant="manage" />
+      )}
+      {children}
+    </div>
   );
 }

@@ -33,6 +33,7 @@ export const pages = [
 ];
 export const slots = [
 {...{"id":"welcome","kind":"workspace","title":"Welcome setup"},kind:"workspace" as const,pluginId:"athlete",component:Contributions1["welcome"]},
+{...{"id":"effort-conditions","kind":"inspector","title":"Effort conditions"},kind:"inspector" as const,pluginId:"activity-records",component:Contributions2["effort-conditions"]},
 {...{"id":"trainer-sync","kind":"workspace","title":"Pending trainer rides"},kind:"workspace" as const,pluginId:"activity-records",component:Contributions2["trainer-sync"]},
 {...{"id":"ride-sources","kind":"workout-actions","title":"Ride recordings"},kind:"workout-actions" as const,pluginId:"activity-records",component:Contributions2["ride-sources"]},
 {...{"id":"ride-link-notice","kind":"workspace","title":"Automatic ride links"},kind:"workspace" as const,pluginId:"activity-records",component:Contributions2["ride-link-notice"]},

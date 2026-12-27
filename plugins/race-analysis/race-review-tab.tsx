@@ -1,4 +1,5 @@
 'use client';
+import { Conditions } from '../activity-records/public/client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Flag } from 'lucide-react';
@@ -388,6 +389,9 @@ export function RaceReviewTab({
         {header}
         {selection}
         {dialog}
+        {raceDate <= localDate(new Date(), data.profile?.timezone ?? 'UTC') && (
+          <Conditions kind="race" id={race.id} />
+        )}
         <StartPanel
           matchedId={link?.activityId}
           race={race}

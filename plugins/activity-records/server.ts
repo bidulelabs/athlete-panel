@@ -1,6 +1,7 @@
+import { ownerConditions, saveConditions } from './effort-conditions';
 import { operationContracts } from '@athlete-panel/contracts';
 import { ownerActivityComparison } from './activity-attempts';
-import { activityComparisonOptions } from './activity-comparison';
+import { conditionContrast, activityComparisonOptions } from './activity-comparison';
 import { readSnapshot, readTransaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
@@ -12,6 +13,12 @@ import { setActivitySport } from './set-sport';
 
 export default {
   operations: {
+    'condition-contrast': (body, ctx) => {
+      assert(ctx.actor === 'owner', 'forbidden', 'Owner only.', 403);
+      return readSnapshot((tx) => conditionContrast(tx, body));
+    },
+    'effort-conditions': ownerConditions,
+    'save-conditions': saveConditions,
     'ride-link-notices': rideLinkNotices,
     'dismiss-ride-link': dismissRideLink,
     'ride-sources': rideSources,

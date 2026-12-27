@@ -1,4 +1,11 @@
 import {
+  conditionCommandSchema,
+  conditionGrantSchema,
+  conditionRecordSchema,
+  describeConditions,
+  type ConditionRecord,
+} from './effort-conditions';
+import {
   phaseObjectiveSchema,
   objectiveCommandSchema,
   type PhaseObjective,
@@ -1636,6 +1643,7 @@ export const workspaceStateSchema = z
     racePlans: z.array(racePlanSchema).default([]),
     rehearsals: z.array(rehearsalSchema).default([]),
     raceScenarios: z.array(raceScenarioSchema).default([]),
+    conditions: z.array(conditionRecordSchema).default([]),
     objectives: z.array(phaseObjectiveSchema).default([]),
     benchmarks: z.array(benchmarkSchema).default([]),
     raceLinks: z.array(raceLinkSchema).default([]),
@@ -1656,6 +1664,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
   racePlans: [],
   rehearsals: [],
   raceScenarios: [],
+  conditions: [],
   objectives: [],
   benchmarks: [],
   raceLinks: [],
@@ -2142,6 +2151,7 @@ export const submissionCommandList = z
     z.discriminatedUnion('action', [
       ...agentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      conditionCommandSchema,
       ...objectiveCommandSchema.options,
       ...benchmarkCommandSchema.options,
       raceLinkCommandSchema,
@@ -2160,6 +2170,7 @@ export const storedAgentProposalCommandsSchema = z
     z.discriminatedUnion('action', [
       ...storedAgentCommandSchema.options,
       ...raceEffortCommandSchema.options,
+      conditionCommandSchema,
       ...objectiveCommandSchema.options,
       ...benchmarkCommandSchema.options,
       raceLinkCommandSchema,
@@ -2323,6 +2334,7 @@ export type EntityKind =
   | 'racePlan'
   | 'rehearsal'
   | 'raceScenario'
+  | 'condition'
   | 'objective'
   | 'benchmark'
   | 'raceLink'
@@ -2340,6 +2352,7 @@ export type Entity =
   | RacePlan
   | Rehearsal
   | RaceScenario
+  | ConditionRecord
   | PhaseObjective
   | Benchmark
   | RaceLink
@@ -2578,6 +2591,7 @@ export const historyScopeSchema = z
       .max(4)
       .refine((v) => new Set(v).size === v.length, 'Choose each category once.'),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+    conditions: conditionGrantSchema.optional(),
     activityComparisons: activityComparisonGrantSchema.optional(),
     benchmarks: benchmarkGrantSchema.optional(),
     raceMatching: matchingGrantSchema.optional(),
@@ -2585,6 +2599,14 @@ export const historyScopeSchema = z
   })
   .strict()
   .superRefine(orderedDates)
+  .refine(
+    (h) =>
+      !h.conditions ||
+      h.categories.includes('training') ||
+      h.categories.includes('activities') ||
+      !!h.raceHistory?.read,
+    'Conditions need shared efforts.',
+  )
   .refine(
     (h) => !h.activityComparisons || h.categories.includes('activities'),
     'Activity comparisons require recorded activities.',
@@ -2733,6 +2755,7 @@ export function describeRaceHistory(
 /** Proposal scopes that can be approved without any planning period. */
 export function historyProposalLabel(history: HistoryScope | null) {
   return [
+    history?.conditions?.propose && 'Effort reports',
     history?.benchmarks?.define && 'Benchmark protocols',
     history?.benchmarks?.link && 'Benchmark attempt links',
     history?.raceHistory?.managePastRaces && 'Past races',
@@ -2762,6 +2785,7 @@ export function describeAgentAccess(
           ...(history.raceHistory
             ? [describeRaceHistory(history.raceHistory, history.categories, raceTitles)]
             : []),
+          ...(history.conditions ? [describeConditions(history.conditions)] : []),
           ...(history.activityComparisons
             ? [describeActivityComparison(history.activityComparisons)]
             : []),

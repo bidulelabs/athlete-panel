@@ -118,14 +118,12 @@ export function weeklyPrescriptions(workouts: WorkoutRow[], range: Range) {
   });
 }
 
-function prescribedRestDates(workouts: WorkoutRow[], range: Range) {
-  return [
-    ...new Set(
-      workouts.flatMap(({ data: d }) =>
-        d.kind === 'rest' && within(range, d.scheduledDate) ? [d.scheduledDate] : [],
-      ),
-    ),
-  ].sort();
+export function prescribedRest(workouts: WorkoutRow[], range: Range) {
+  return workouts.flatMap(({ id, data: d }) =>
+    d.kind === 'rest' && within(range, d.scheduledDate)
+      ? [{ id, revision: d.revision, date: d.scheduledDate }]
+      : [],
+  );
 }
 
 /** Input rows have already passed historical date, category and field checks. */
@@ -139,7 +137,7 @@ export function reviewTrainingWeek(
   const training = scope.categories.includes('training');
   const activities = scope.categories.includes('activities');
   const planned = weeklyPrescriptions(workouts, range);
-  const restDates = prescribedRestDates(workouts, range);
+  const restDates = [...new Set(prescribedRest(workouts, range).map((r) => r.date))].sort();
   const performed = workouts.filter(
     ({ data: d }) =>
       d.kind !== 'rest' &&

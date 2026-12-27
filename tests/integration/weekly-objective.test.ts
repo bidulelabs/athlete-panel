@@ -5,7 +5,12 @@ import { loadWorkspace } from '../../instance/services';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
-import { objectivesForToken, weeklyReviewForToken } from '../../plugins/agent-bridge/public/server';
+import { ownerConditions, saveConditions } from '../../plugins/activity-records/effort-conditions';
+import {
+  conditionsForToken,
+  objectivesForToken,
+  weeklyReviewForToken,
+} from '../../plugins/agent-bridge/public/server';
 import {
   applyProposal,
   contextForToken,
@@ -342,3 +347,147 @@ it.each(['phase', 'objective', 'source', 'retirement'])(
     );
   },
 );
+
+const recording = { kind: 'activity', id: benchmarkActivityId } as const;
+const report = {
+  action: 'conditions.report',
+  target: recording,
+  values: { temperature: { value: 32.75, unit: 'C' }, coverage: { kind: 'point', fromSeconds: 0 } },
+};
+const shareReports = { conditions: { read: true, propose: true } };
+
+it('keeps uncited objectives and separate observations out of a basic weekly edit through apply', async () => {
+  const { token } = await connect({ objectives: undefined });
+  const basic = await weeklyReviewForToken(token, dates);
+  const { contextDigest } = await contextForToken(token);
+  const { id, digest } = await submitProposal(token, {
+    summary: 'Shorten the upcoming ride.',
+    commands: [edit],
+    weeklyEvidence: basic.weeklyEvidence,
+    contextDigest,
+    idempotencyKey: randomUUID(),
+  });
+  const first = await reviewProposal({ id, digest });
+  expect(first.weeklyBasis?.objective).toBeUndefined();
+  const pending = await weeklyReviewForToken(token, dates);
+  await setObjective(true);
+  expect(await weeklyReviewForToken(token, dates)).toEqual(pending);
+  const actor = { actor: 'owner' } as const;
+  const source = await ownerConditions(recording, actor);
+  await saveConditions(
+    {
+      target: recording,
+      source: 'report',
+      values: report.values,
+      contextDigest: source.contextDigest,
+      idempotencyKey: randomUUID(),
+    },
+    actor,
+  );
+  await expect(conditionsForToken(token, recording)).rejects.toMatchObject({ status: 403 });
+  expect(await weeklyReviewForToken(token, dates)).toEqual(pending);
+  const current = await reviewProposal({ id, digest });
+  expect(current.currentContextDigest).toBe(first.currentContextDigest);
+  expect(current.weeklyBasis).toEqual(first.weeklyBasis);
+  await applyProposal({
+    id,
+    digest,
+    reviewedContextDigest: first.currentContextDigest,
+    idempotencyKey: randomUUID(),
+  });
+  expect((await loadWorkspace()).workouts.find((w) => w.id === sessionId)?.durationSeconds).toBe(
+    1200,
+  );
+  expect((await ownerConditions(recording, actor)).observations[0]?.values).toEqual(report.values);
+});
+
+it('rejects mixed, wrong and cross-grant evidence even with all three proposal rights', async () => {
+  await setObjective(true);
+  const permit = { objectives: { read: true, propose: true } };
+  const { token, grant } = await connect(permit, shareReports);
+  const foreign = await connect(permit, shareReports);
+  const page = await objectivesForToken(token, phase);
+  const week = await request(token, page);
+  const { contextDigest } = await conditionsForToken(token, recording);
+  const body = {
+    summary: 'Record the reported temperature.',
+    contextDigest,
+    commands: [report],
+    idempotencyKey: randomUUID(),
+  };
+  const retire = {
+    action: 'objective.retire',
+    phaseId,
+    id: objectiveId,
+    expectedRevision: 1,
+    expectedPhaseRevision: page.phaseRevision,
+    contextDigest: page.contextDigest,
+  };
+  for (const submit of [preflightProposal, submitProposal]) {
+    for (const mixed of [
+      { weeklyEvidence: week.weeklyEvidence },
+      { commands: [report, retire] },
+      { commands: [edit, report] },
+    ]) {
+      await expect(submit(token, { ...body, ...mixed })).rejects.toMatchObject({
+        code: 'mixed_conditions',
+      });
+    }
+    for (const wrong of [page.contextDigest, week.contextDigest, week.weeklyEvidence!.digest]) {
+      await expect(submit(token, { ...body, contextDigest: wrong })).rejects.toMatchObject({
+        code: 'stale_context',
+      });
+    }
+    await expect(submit(foreign.token, body)).rejects.toMatchObject({ code: 'stale_context' });
+    await expect(
+      submit(token, { ...week, weeklyEvidence: { ...week.weeklyEvidence, digest: contextDigest } }),
+    ).rejects.toMatchObject({ code: 'stale_weekly_evidence' });
+  }
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  const preview = await preflightProposal(token, body);
+  expect(preview.conditions?.target).toEqual(recording);
+  expect(preview.weekly).toBeUndefined();
+  expect(preview.objective).toBeUndefined();
+  const { id, digest } = await submitProposal(token, body);
+  const first = await reviewProposal({ id, digest });
+  await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
+  const expired = await reviewProposal({ id, digest });
+  expect(expired.conflicts[0]?.code).toBe('invalid_grant');
+  expect(expired.conditions).toBeUndefined();
+  await expect(
+    applyProposal({
+      id,
+      digest,
+      confirmedConditions: true,
+      reviewedContextDigest: first.currentContextDigest,
+      idempotencyKey: randomUUID(),
+    }),
+  ).rejects.toMatchObject({ code: 'invalid_grant' });
+  expect((await conditionsForToken(foreign.token, recording)).observations).toEqual([]);
+});
+
+it('still invalidates a weekly proposal when prescribed rest changes in its planning window', async () => {
+  const { token } = await connect();
+  const { weeklyEvidence } = await weeklyReviewForToken(token, dates);
+  const { contextDigest } = await contextForToken(token);
+  const { id, digest } = await submitProposal(token, {
+    summary: 'Shorten the upcoming ride.',
+    commands: [edit],
+    weeklyEvidence,
+    contextDigest,
+    idempotencyKey: randomUUID(),
+  });
+  await owner([
+    {
+      action: 'workout.create',
+      values: {
+        id: randomUUID(),
+        title: 'Rest',
+        kind: 'rest',
+        sport: null,
+        schedule: { kind: 'independent', date: '2031-04-25' },
+      },
+    },
+  ]);
+  expect((await reviewProposal({ id, digest })).conflicts[0]?.code).toBe('stale_weekly_evidence');
+});

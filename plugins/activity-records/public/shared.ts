@@ -1,3 +1,4 @@
+export { observationText } from '../condition-measurements';
 import {
   healthProviderSchema,
   type HealthProvider,

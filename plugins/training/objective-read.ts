@@ -203,7 +203,7 @@ async function inspect(
     event,
   };
 }
-export async function readObjectives(
+async function resolveObjectivePage(
   tx: Transaction,
   state: WorkspaceState,
   q: ObjectiveQuery,
@@ -264,7 +264,7 @@ export async function readObjectives(
     today: todayInTimeZone(timezone),
     objectives: rows.map((r) => r.view),
   };
-  return objectivePageSchema.parse({
+  const result = objectivePageSchema.parse({
     ...page,
     candidate,
     contextDigest: digest(
@@ -278,6 +278,16 @@ export async function readObjectives(
       }),
     ),
   });
+  return { page: result, planned };
+}
+
+export async function readObjectives(
+  tx: Transaction,
+  state: WorkspaceState,
+  q: ObjectiveQuery,
+  access?: ObjectiveAccess,
+) {
+  return (await resolveObjectivePage(tx, state, q, access)).page;
 }
 
 export async function checkObjective(
@@ -286,7 +296,7 @@ export async function checkObjective(
   c: ObjectiveCommand,
   access?: ObjectiveAccess,
 ) {
-  const page = await readObjectives(tx, state, { phaseId: c.phaseId }, access);
+  const { page, planned } = await resolveObjectivePage(tx, state, { phaseId: c.phaseId }, access);
   const before = page.objectives.find((r) => r.objective.id === c.id) ?? null;
   assert(
     c.contextDigest === page.contextDigest,
@@ -300,6 +310,17 @@ export async function checkObjective(
     'Choose an objective with shared evidence.',
     403,
   );
+  // A historical plan or objective may be visible only to explain an outcome.
+  // Never move it into scope by revising its dates, or retire it through that read.
+  if (access)
+    assert(
+      planned &&
+        (c.action === 'objective.create' ||
+          (before && inWindow(access.planning, before.objective))),
+      'out_of_scope',
+      'Choose a shared scheduled plan and an objective within the planning period.',
+      403,
+    );
   if (c.action !== 'objective.retire') {
     const { source, race } = c.values;
     if (access)

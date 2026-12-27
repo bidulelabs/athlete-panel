@@ -462,3 +462,131 @@ it('follows continuous shared dates across a current block without filling a gap
   const gap = await connect(h, { from: '2025-11-27', to: '2025-11-30' });
   await expect(outcomeForToken(gap.token, query)).rejects.toMatchObject({ status: 403 });
 });
+
+const mixedPlanning = {
+  from: '2025-11-16',
+  to: '2025-11-29',
+  objectives: { read: true, propose: true, outcomes: true },
+};
+const early = { ...values, reviewFrom: '2025-11-10', reviewDate: '2025-11-15' };
+const current = { ...values, startDate: mixedPlanning.from };
+const objectiveDraft = (contextDigest: string, command: object) => ({
+  contextDigest,
+  summary: 'Review the next test.',
+  idempotencyKey: randomUUID(),
+  commands: [{ phaseId, expectedPhaseRevision: 1, contextDigest, ...command }],
+});
+
+it('keeps the retired historical objective in the digest through create, revise, review and apply', async () => {
+  await start(early);
+  await owner([
+    {
+      action: 'objective.retire',
+      phaseId,
+      id: query.objectiveId,
+      expectedRevision: 1,
+      expectedPhaseRevision: 1,
+      contextDigest: (await ownerObjectives({ phaseId })).contextDigest,
+    },
+  ]);
+  const { token } = await connect({ to: '2025-11-15' }, mixedPlanning);
+  const id = randomUUID();
+  const first = await objectivesForToken(token, { phaseId });
+  expect(first.objectives.map((r) => r.objective.status)).toEqual(['retired']);
+  for (const [command, title] of [
+    [{ action: 'objective.create', id }, 'Check hill repeats'],
+    [{ action: 'objective.revise', id, expectedRevision: 1 }, 'Review the gap'],
+  ] as const) {
+    const page = await objectivesForToken(token, { phaseId });
+    expect(page.objectives.some((r) => r.objective.id === query.objectiveId)).toBe(true);
+    const input = objectiveDraft(page.contextDigest, { ...command, values: { ...current, title } });
+    const preview = await preflightProposal(token, input);
+    const draft = ref(await submitProposal(token, input));
+    const review = await reviewProposal(draft);
+    expect(review.applicability).toBe('ready');
+    expect(review.objective).toEqual(preview.objective);
+    expect(review.objective?.after.objective.title).toBe(title);
+    await applyProposal({
+      ...draft,
+      reviewedContextDigest: review.currentContextDigest,
+      idempotencyKey: randomUUID(),
+    });
+    await expect(preflightProposal(token, input)).rejects.toMatchObject({
+      code: 'stale_objective',
+    });
+  }
+  const ordinary = await connect(
+    { to: '2025-11-15' },
+    { ...mixedPlanning, objectives: { read: true, propose: true } },
+  );
+  const page = await objectivesForToken(ordinary.token, { phaseId });
+  expect(page.objectives.map((r) => r.objective.id)).toEqual([id]);
+  const retire = { action: 'objective.retire', id, expectedRevision: 2 };
+  await preflightProposal(ordinary.token, objectiveDraft(page.contextDigest, retire));
+  const shared = await objectivesForToken(token, { phaseId });
+  expect(shared.objectives).toHaveLength(2);
+  await expect(
+    preflightProposal(
+      token,
+      objectiveDraft(shared.contextDigest, {
+        ...retire,
+        action: 'objective.revise',
+        values,
+      }),
+    ),
+  ).rejects.toMatchObject({ status: 403 });
+  const pending = ref(await submitProposal(token, objectiveDraft(shared.contextDigest, retire)));
+  const review = await reviewProposal(pending);
+  await owner([
+    {
+      ...retire,
+      action: 'objective.revise',
+      phaseId,
+      expectedPhaseRevision: 1,
+      contextDigest: (await ownerObjectives({ phaseId })).contextDigest,
+      values: current,
+    },
+  ]);
+  expect((await reviewProposal(pending)).applicability).toBe('conflict');
+  await expect(
+    applyProposal({
+      ...pending,
+      reviewedContextDigest: review.currentContextDigest,
+      idempotencyKey: randomUUID(),
+    }),
+  ).rejects.toMatchObject({ code: 'stale_objective' });
+});
+
+it.each([early, values])(
+  'keeps historical or overlapping read targets outside planning writes ($reviewDate)',
+  async (target) => {
+    await start(target);
+    const { token } = await connect({ to: '2025-11-15' }, mixedPlanning);
+    const page = await objectivesForToken(token, { phaseId });
+    expect(page.objectives[0]?.objective.id).toBe(query.objectiveId);
+    for (const action of ['objective.retire', 'objective.revise']) {
+      const input = objectiveDraft(page.contextDigest, {
+        action,
+        id: query.objectiveId,
+        expectedRevision: 1,
+        ...(action === 'objective.revise' && { values: current }),
+      });
+      await expect(preflightProposal(token, input)).rejects.toMatchObject({ status: 403 });
+      await expect(submitProposal(token, input)).rejects.toMatchObject({ status: 403 });
+    }
+    expect((await ownerObjectives({ phaseId })).objectives[0]?.objective.revision).toBe(1);
+  },
+);
+
+it('does not turn a history-only plan into a planning target', async () => {
+  // The plan starts on Nov 2 and has no workout scheduled on Nov 16.
+  const { token } = await connect({}, { ...mixedPlanning, to: mixedPlanning.from });
+  const page = await objectivesForToken(token, { phaseId });
+  const input = objectiveDraft(page.contextDigest, {
+    action: 'objective.create',
+    id: query.objectiveId,
+    values: { ...current, reviewDate: mixedPlanning.from },
+  });
+  await expect(preflightProposal(token, input)).rejects.toMatchObject({ status: 403 });
+  expect((await loadWorkspace()).objectives).toEqual([]);
+});

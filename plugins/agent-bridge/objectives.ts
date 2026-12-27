@@ -42,9 +42,9 @@ export async function objectiveContext(
   const history = historicalScope(access);
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const planIds = boundedContext(state, planning, history).plans.map((p) => p.id);
-  // The outcome opt-in includes historical intentions, never historical edits.
+  // Proposals cite the complete authorized read. Training checks write dates separately.
   const historicalPlans =
-    !write && planning.objectives?.outcomes && history?.categories.includes('training')
+    planning.objectives?.outcomes && history?.categories.includes('training')
       ? state.plans.filter((p) => includesAgentDate(history, p.startDate)).map((p) => p.id)
       : undefined;
   const authorizeRecordings = planning.objectives?.outcomes

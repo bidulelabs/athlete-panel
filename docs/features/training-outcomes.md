@@ -38,4 +38,6 @@ The [coaching reference](../../.agents/skills/athlete-panel-training-coaching/re
 
 ## Verification and release
 
-See the [development guide](../development.md), [architecture](../architecture.md), [design decision](../decisions/539-training-outcomes.md) and [issue](https://github.com/bidulelabs/athlete-panel/issues/539). Update the bundled plugins, contracts and CLI together. No SQL migration. Existing connections keep their permissions. To add outcomes, review a new connection.
+Follow the [training outcomes upgrade](../development.md#training-outcomes-upgrade). Update the bundled plugins, contracts and CLI together. Run `pnpm db:migrate` during maintenance to refresh plugin composition before restarting services. No SQL migration or backfill is required. Existing connections keep their permissions. To add outcomes, review a new connection.
+
+See [architecture](../architecture.md), the [design decision](../decisions/539-training-outcomes.md) and [issue #539](https://github.com/bidulelabs/athlete-panel/issues/539).

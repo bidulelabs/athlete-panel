@@ -16,6 +16,7 @@ export { SportFields } from '../sport-fields';
 export { WorkoutActivityDialogContext } from '../linked-activity';
 export { FileLibrary } from '../files-ui';
 export { FileReaderContext, downloadWorkoutFile, FileTile } from '../file-viewer';
+export { WorkoutPrescription } from '../prescription';
 export { WorkoutReviewPanel } from '../workout-review-panel';
 export { SeasonTimeline } from '../season-timeline';
 export { useMarkerLanes } from '../marker-lanes';

@@ -239,6 +239,7 @@ export function ConnectionAccess({
     rights: {
       ...rights,
       workoutDates: rights.workoutDates && !requestedLog,
+      sportCorrections: rights.sportCorrections && !requestedLog,
       allPastRaces: canMatch && rights.allPastRaces,
     },
     workoutDates: limited ? range : undefined,
@@ -411,6 +412,12 @@ export function ConnectionAccess({
       {h?.conditions && <p>{describeConditions(h.conditions)}</p>}
       {h?.activityComparisons && (
         <p>{describeActivityComparison(h.activityComparisons, activities)}</p>
+      )}
+      {p?.allowWorkoutSportCorrections && (
+        <p>
+          Can propose sport and subgroup corrections for completed and partial workouts. Recordings
+          stay linked and unchanged.
+        </p>
       )}
       {p?.objectives && (
         <p>
@@ -1222,6 +1229,11 @@ export function ConnectionAccess({
                     )}
                 </>
               )}
+              {!publicDemo &&
+                !requestedLog &&
+                history &&
+                selected.includes('training') &&
+                option('sportCorrections', 'Propose sport corrections for recorded workouts')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {option(
                 'loads',
@@ -1320,7 +1332,9 @@ export function ConnectionAccess({
         {p?.workoutDates && (
           <p>
             {h?.categories.map((key) => categories[key]).join(' · ')}.{' '}
-            {p.workoutFiles?.library && 'Includes the full file library. '}You review every change.
+            {p.workoutFiles?.library && 'Includes the full file library. '}
+            {p.allowWorkoutSportCorrections && 'Includes proposed sport corrections. '}You review
+            every change.
           </p>
         )}
         {p?.workoutDates && (

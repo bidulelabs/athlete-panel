@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- Review [sport corrections for recorded workouts](features/agent-training.md#correct-recorded-workout-sports) in one proposal while keeping results and recordings. New private Full coaching approvals include this permission. Existing connections need explicit approval. Run `pnpm db:migrate` to refresh composition and [update the app, CLI and planning skill together](development.md#coordinated-upgrades-and-plugin-activation).
 - The synthetic browser tests now include a [Garmin workout comparison](features/training-workspace.md#comparing-garmin-recordings-with-a-workout) for choosing or skipping a recording and checking weekly time. The app’s linking and approval flows are unchanged.
 - Use **Correct sport** in Calendar or Training plans to [fix a completed or partial workout](features/training-workspace.md#correct-a-recorded-workout-sport) while keeping your results, reason and compatible recording. Undo restores the previous sport. Rebuild and restart normally. No database migration is needed.
 - Use [one Full coaching connection](features/agent-training.md#workout-dates) to review a past workout and change the next one together. New private approvals include new history while connected. You can limit workout dates and must apply proposals before access ends. Saved grants keep their dates. [Refresh the app, composition and agent tools together](development.md#workout-date-upgrade).

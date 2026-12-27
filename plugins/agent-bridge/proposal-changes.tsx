@@ -39,6 +39,7 @@ import {
   groupChangesByMonth,
 } from './proposal-weeks';
 import type { ProposalReviewItems } from './proposal-approval';
+import { SportCorrectionRow, CorrectionTotals } from './proposal-sport-correction';
 import { ProposalWeekLoad } from './proposal-week-load-view';
 
 type ReviewedLoad = PlannedLoad | null;
@@ -236,14 +237,28 @@ function ProposalWeek({
           <ProposalWeekLoad load={weekLoad} units={data.profile?.units ?? 'metric'} />
         )}
         {expanded &&
-          week.changes.map((change) => (
-            <ReviewChange
-              change={change}
-              namesById={namesById}
-              caption="Proposed field changes"
-              key={change.reviewIndex}
-            />
-          ))}
+          week.changes.map((change) =>
+            change.reviewAction?.kind === 'sportCorrection' &&
+            change.entity === 'workout' &&
+            change.before &&
+            change.after ? (
+              <SportCorrectionRow
+                key={change.reviewIndex}
+                before={change.before}
+                after={change.after}
+                date={calendarDate(change)}
+                action={change.reviewAction}
+              />
+            ) : (
+              <ReviewChange
+                change={change}
+                namesById={namesById}
+                caption="Proposed field changes"
+                key={change.reviewIndex}
+              />
+            ),
+          )}
+        {expanded && <CorrectionTotals changes={week.changes} />}
       </details>
     </section>
   );

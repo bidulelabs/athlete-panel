@@ -1,0 +1,27 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/558",
+  "before": {
+    "path": "/agent?connect=00000558-0000-4000-8000-000000000021",
+    "click": ["summary:text-is('Customize permissions')", "summary:text-is('Training and workout permissions')"],
+    "ready": "label:has-text('Log workouts, including weights')"
+  },
+  "after": {
+    "path": "/agent?connect=00000558-0000-4000-8000-000000000021",
+    "click": ["summary:text-is('Customize permissions')", "summary:text-is('Training and workout permissions')"],
+    "ready": "label:has-text('Log workouts, including weights')"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [".proposal-row:has-text('Correct two recorded runs') [data-review]"],
+    "ready": ".proposal-review-dialog:has(button.primary:enabled) .correction-totals"
+  },
+  "empty": {
+    "path": "/agent?connect=00000558-0000-4000-8000-000000000021",
+    "click": ["label:has-text('Review my training and answer questions')"],
+    "ready": ".connection-receipt:has-text('Read only. No proposals.')"
+  }
+}

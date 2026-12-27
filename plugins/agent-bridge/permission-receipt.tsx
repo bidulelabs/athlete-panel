@@ -172,6 +172,11 @@ export function PermissionReceipt({
                   : planning
                     ? periodLabel(planning)
                     : historyProposals || 'Off'}
+                {planning?.allowWorkoutSportCorrections && (
+                  <span className="permission-receipt-caption">
+                    Includes proposed sport corrections.
+                  </span>
+                )}
                 {planning && (
                   <span className="permission-receipt-caption">
                     {planning.logOnly

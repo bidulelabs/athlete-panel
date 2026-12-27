@@ -90,7 +90,7 @@ it('moves a manual session between sport groups without changing its measured vo
   });
 });
 
-it('rejects private or structural input, invalid taxonomy, agent access and ordinary prescription changes', () => {
+it('rejects private or structural input, invalid taxonomy and ordinary prescription changes', () => {
   for (const extra of [
     { notes: '' },
     { reason: '' },
@@ -107,8 +107,10 @@ it('rejects private or structural input, invalid taxonomy, agent access and ordi
       }).success,
     ).toBe(false);
   for (const schema of [agentCommandSchema, storedAgentCommandSchema])
-    expect(schema.safeParse(completedCorrection).success).toBe(false);
-  expect(() => applyCommands(initial(), corrections, { actor: 'agent' })).toThrow(/not available/);
+    expect(schema.parse(completedCorrection)).toEqual(completedCorrection);
+  expect(applyCommands(initial(), corrections, { actor: 'agent' })).toEqual(
+    applyCommands(initial(), corrections, owner),
+  );
   expect(() =>
     applyCommands(
       initial(),

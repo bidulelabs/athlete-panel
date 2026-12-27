@@ -2110,6 +2110,7 @@ const agentCommandsWithoutScenarios = [
   periodUpdateCommand,
   periodDeleteCommand,
   nutritionUpdateCommand,
+  workoutSportCorrectionSchema,
 ] as const;
 export const terrainLevelSchema = z.number().int().min(1).max(5);
 export const RACE_EFFORT_CREATES_PER_PROPOSAL = 5;
@@ -2535,6 +2536,7 @@ export const planningScopeSchema = z
     allowRaceScenarios: z.boolean().optional(),
     allowStrengthLogs: z.boolean().optional(),
     allowWorkoutLogs: z.boolean().optional(),
+    allowWorkoutSportCorrections: z.boolean().optional(),
     // Only an explicit library grant covers active originals outside the pinned selection.
     workoutFiles: z
       .object({
@@ -2609,7 +2611,8 @@ export const planningScopeSchema = z
       });
     if (
       scope.logOnly &&
-      (scope.workoutDates ||
+      (scope.allowWorkoutSportCorrections ||
+        scope.workoutDates ||
         scope.raceIds ||
         (scope.workoutFiles && scope.logOnly !== 'workout.complete') ||
         scope.includeFollowUp ||
@@ -2984,6 +2987,11 @@ export function describeAgentAccess(
               ]
             : []),
           `Change plan phases: ${planning.allowPhaseChanges === true ? 'permitted for phases within the proposal dates' : 'not permitted'}.`,
+          ...(planning.allowWorkoutSportCorrections
+            ? [
+                'Propose sport and subgroup corrections for completed and partial workouts. Recordings stay linked and unchanged.',
+              ]
+            : []),
           ...(planning.allowStrengthLogs && planning.allowWorkoutLogs
             ? ['Propose corrections to reported weights and sets.']
             : []),

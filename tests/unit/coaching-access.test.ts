@@ -1073,3 +1073,33 @@ it('clips rolling history and race permissions, and validates inclusive requests
     }).success,
   ).toBe(false);
 });
+
+it('grants recorded sport corrections explicitly and preserves narrower or saved access', () => {
+  const full = options('Full coaching');
+  const scope = assistantAccess(full);
+  expect(scope.planning?.allowWorkoutSportCorrections).toBe(true);
+  expect(describeAgentAccess(scope).join(' ')).toContain('sport and subgroup corrections');
+  const optedOut = assistantAccess({
+    ...full,
+    rights: { ...full.rights, sportCorrections: false },
+  });
+  const old = structuredClone(scope);
+  delete old.planning!.allowWorkoutSportCorrections;
+  for (const restricted of [
+    optedOut,
+    agentAccessSchema.parse(old),
+    assistantAccess(options('Plan')),
+    assistantAccess(options('Analyse')),
+    assistantAccess({ ...full, history: null }),
+    assistantAccess({ ...full, categories: ['activities'] }),
+    assistantAccess({ ...full, rights: recommendedPermissions('Full coaching', true) }),
+    assistantAccess({ ...full, logOnly: 'workout.complete' }),
+  ]) {
+    expect(restricted.planning?.allowWorkoutSportCorrections).toBeFalsy();
+    expect(describeAgentAccess(restricted).join(' ')).not.toContain(
+      'sport and subgroup corrections',
+    );
+  }
+  expect(effectiveProfile(optedOut)).toBe('Customized');
+  expect(effectiveProfile(old)).toBe('Customized');
+});

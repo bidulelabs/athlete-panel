@@ -1490,20 +1490,36 @@ describe('Apple Health workout imports', () => {
       });
     });
 
-    it('checks existing history on an unchanged resend and remembers Undo for that copy', async () => {
+    it('rechecks different indoor timers on an unchanged history resend and remembers Undo', async () => {
       const { token } = await issueToken();
+      const metadati = { HKIndoorWorkout: '1' };
+      const indoor = { ...original, metadati, durata_s: 2520 };
+      const strava = { ...copy, metadati, durata_s: 2700, statistiche: {} };
       // Simulate older uploads from before the receiver retained workout windows.
-      await upload(token, { allenamenti: [original] });
+      await upload(token, { allenamenti: [indoor] });
       await connection()`delete from apple_health.workout_windows`;
-      await upload(token, { allenamenti: [copy] });
-      expect((await loadWorkspace()).activities).toHaveLength(2);
-      await upload(token, { allenamenti: [original, copy] });
-      expect((await loadWorkspace()).activities).toHaveLength(1);
+      await upload(token, { allenamenti: [strava, solo] });
+      const before = (await loadWorkspace()).activities;
+      expect(before).toHaveLength(3);
+      const history = { allenamenti: [indoor, strava, solo] };
+      await upload(token, history);
+      const state = await loadWorkspace();
+      expect(state.activities).toEqual(
+        before.filter((activity) => activity.externalId !== `apple-health:${strava.uuid}`),
+      );
+      expect(weeklySummary(state, appleWorkoutDate).actual.sessions).toBe(2);
+      expect(state.activities.find((a) => a.sportSubgroup === 'indoor_running')).toMatchObject({
+        durationSeconds: 2520,
+        averageHeartRateBpm: 148,
+        appleHealth: { recordingSource: 'WorkOutDoors' },
+      });
+      await upload(token, history);
+      expect((await loadWorkspace()).activities).toEqual(state.activities);
       const [entry] = await recentChanges();
       expect(entry?.title).toContain('Strava');
       await undoChange({ id: entry!.id, idempotencyKey: randomUUID() });
-      await upload(token, { allenamenti: [original, copy] });
-      expect((await loadWorkspace()).activities).toHaveLength(2);
+      await upload(token, history);
+      expect((await loadWorkspace()).activities).toHaveLength(3);
     });
 
     it('pages past 50 matches in one transaction and can undo the oldest after a newer write', async () => {

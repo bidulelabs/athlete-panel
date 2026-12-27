@@ -24,26 +24,38 @@ function sameSport(a: Activity, b: Activity) {
   );
 }
 
-function sameSession(a: Activity, b: Activity) {
-  if (!sameSport(a, b) || !a.durationSeconds || !b.durationSeconds) return false;
+function compareTiming(a: Activity, b: Activity) {
+  if (!a.durationSeconds || !b.durationSeconds) return;
 
   const startGap = Math.abs(Date.parse(a.startedAt) - Date.parse(b.startedAt)) / 1000;
-  const durationGap = Math.abs(a.durationSeconds - b.durationSeconds);
   const shorter = Math.min(a.durationSeconds, b.durationSeconds);
-  if (
-    startGap > Math.min(startToleranceSeconds, shorter * 0.05) ||
-    durationGap > Math.min(60, shorter * 0.02) ||
-    (a.elapsedSeconds != null &&
-      b.elapsedSeconds != null &&
-      Math.abs(a.elapsedSeconds - b.elapsedSeconds) > 60)
-  )
-    return false;
+  if (startGap > Math.min(startToleranceSeconds, shorter * 0.05)) return;
 
-  const preciseTiming = startGap <= 2 && durationGap <= 2;
-  if (a.distanceMeters === null || b.distanceMeters === null) return preciseTiming;
+  const durationGap = Math.abs(a.durationSeconds - b.durationSeconds);
+  const compatibleElapsed =
+    a.elapsedSeconds == null ||
+    b.elapsedSeconds == null ||
+    Math.abs(a.elapsedSeconds - b.elapsedSeconds) <= 60;
+  if (durationGap <= Math.min(60, shorter * 0.02) && compatibleElapsed)
+    return startGap <= 2 && durationGap <= 2 ? 'precise' : 'close';
+
+  // One writer can count pauses in the timer or omit them from the end time.
+  if (durationGap > Math.min(30 * 60, shorter / 2)) return;
+  if (a.elapsedSeconds == null || b.elapsedSeconds == null) return;
+  const pauseA = a.elapsedSeconds - a.durationSeconds;
+  const pauseB = b.elapsedSeconds - b.durationSeconds;
+  if (compatibleElapsed || Math.abs(pauseA - pauseB) <= 60) return 'paused';
+}
+
+function sameSession(a: Activity, b: Activity) {
+  if (!sameSport(a, b)) return false;
+  const timing = compareTiming(a, b);
+  if (!timing) return false;
+  if (a.distanceMeters === null || b.distanceMeters === null) return timing === 'precise';
   const distance = Math.min(a.distanceMeters, b.distanceMeters);
-  if (distance === 0) return a.distanceMeters === b.distanceMeters && preciseTiming;
-  return Math.abs(a.distanceMeters - b.distanceMeters) <= distance * 0.02;
+  if (distance === 0) return a.distanceMeters === b.distanceMeters && timing === 'precise';
+  const tolerance = timing === 'paused' ? 0.01 : 0.02;
+  return Math.abs(a.distanceMeters - b.distanceMeters) <= distance * tolerance;
 }
 
 function originalsByDay(activities: Activity[]) {

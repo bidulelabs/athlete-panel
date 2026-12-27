@@ -449,9 +449,16 @@ for (const theme of ['light', 'dark'] as const) {
       inizio: date + 'T09:00:00Z',
       fine: date + 'T09:45:00Z',
     });
-    const copy = { ...run, uuid: randomUUID(), fonte: 'Strava' };
+    const copy = {
+      ...run,
+      uuid: randomUUID(),
+      fonte: 'Strava',
+      fine: date + (theme === 'light' ? 'T09:49:00Z' : 'T09:45:00Z'),
+      durata_s: theme === 'light' ? 2940 : 2700,
+    };
     const solo = {
-      ...copy,
+      ...run,
+      fonte: 'Strava',
       uuid: randomUUID(),
       inizio: date + 'T17:00:00Z',
       fine: date + 'T17:45:00Z',

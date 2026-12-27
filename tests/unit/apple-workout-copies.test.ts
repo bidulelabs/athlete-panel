@@ -8,11 +8,11 @@ function recording(id: number, fonte: string, values: Record<string, unknown> = 
   return { id: uuid, revision: 1, ...facts };
 }
 
-describe('Strava copies in Apple Health', () => {
-  const watch = recording(1, 'Watchletic');
-  const copy = recording(2, 'Strava');
-  const start = (time: string) => `${appleWorkoutDate}T${time}Z`;
+const watch = recording(1, 'Watchletic');
+const copy = recording(2, 'Strava');
+const start = (time: string) => `${appleWorkoutDate}T${time}Z`;
 
+describe('Strava copies in Apple Health', () => {
   it.each(['Watchletic', 'Apple Watch', 'Garmin Connect', 'WorkOutDoors', 'A new recording app'])(
     'prefers %s to Strava without an app allowlist',
     (name) => {
@@ -107,5 +107,61 @@ describe('Strava copies in Apple Health', () => {
       ]);
       expect(pairs).toEqual(new Map([[laterCopy.id, laterWatch]]));
     }
+  });
+});
+
+describe('Strava copies with different timers', () => {
+  it.each([
+    ['Watchletic', 2520, 2700, 2700, 2700],
+    ['Apple Watch', 2700, 2700, 2520, 2520],
+    ['Another recorder', 2400, 2400, 3600, 3600],
+    ['WorkOutDoors', 3600, 5400, 5400, 5400],
+  ] as const)(
+    'keeps %s when pause handling changes the timer or the end time',
+    (source, originalTimer, originalSpan, copyTimer, copySpan) => {
+      const indoor = (id: number, name: string, timer: number, span: number) =>
+        recording(id, name, {
+          metadati: { HKIndoorWorkout: '1' },
+          durata_s: timer,
+          fine: new Date(Date.parse(start('09:12:00')) + span * 1000).toISOString(),
+          distanza_m: id === 1 ? 7600 : 7676,
+        });
+      const original = indoor(1, source, originalTimer, originalSpan);
+      const strava = indoor(2, 'Strava', copyTimer, copySpan);
+      for (const pair of [
+        [original, strava],
+        [strava, original],
+      ]) {
+        expect(originalsForStravaCopies(pair)).toEqual(new Map([[strava.id, original]]));
+      }
+    },
+  );
+
+  it.each([
+    { inizio: start('09:12:31') },
+    { distanza_m: 7677 },
+    { distanza_m: null },
+    { distanza_m: 0 },
+    { durata_s: 1799 },
+    { fine: start('10:05:00') },
+    { metadati: { HKIndoorWorkout: '1' } },
+    { attivita: 'cycling' },
+  ])('does not explain conflicting evidence as a pause (%j)', (values) => {
+    const strava = recording(2, 'Strava', { durata_s: 2400, ...values });
+    expect(originalsForStravaCopies([watch, strava]).size).toBe(0);
+  });
+
+  it('limits the pause allowance on long recordings', () => {
+    const fine = start('11:12:00');
+    const original = recording(1, 'Watchletic', { fine, durata_s: 7200 });
+    const strava = recording(2, 'Strava', { fine, durata_s: 5399 });
+    expect(originalsForStravaCopies([original, strava]).size).toBe(0);
+  });
+
+  it('keeps competing copies even when only one timer matches exactly', () => {
+    const paused = recording(3, 'Strava', { durata_s: 2400 });
+    expect(originalsForStravaCopies([watch, copy, paused]).size).toBe(0);
+    const other = recording(4, 'Another recorder', { durata_s: 2400 });
+    expect(originalsForStravaCopies([watch, copy, other]).size).toBe(0);
   });
 });

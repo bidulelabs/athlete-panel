@@ -14,6 +14,8 @@ Use the [Apple importer](../../plugins/apple-health/reconcile-copies.ts) to chec
 
 Keep the automatic link and the visibility change in one owner-reviewable history entry. An undone entry protects that Strava ID on replay. Leave conflicting owner decisions alone. This narrows the later-arrival rule in [ADR 026](026-apple-health-automatic-linking.md) to allow an automatic link to move to a unique match.
 
+The original timer limit missed copies even after a history resend when the writers counted pauses differently. Allow a bounded difference with stronger distance evidence and compatible elapsed or paused times. Apply the same uniqueness check across both rules so a close timer cannot win by hiding a competing candidate. The [feature specification](../features/apple-health-import.md#strava-copies) owns the thresholds.
+
 ## Consequences
 
 Similarity cannot prove a common origin. A close match can be wrong and paused workouts may differ enough to remain separate. The owner can page through [Recent changes](../features/training-workspace.md) to undo even an older match while its revisions are current. Training marks a copy restoration as final. Undoing that restoration could otherwise hide the last recording after the other app withdraws its copy. Reconsider the [limits](../../tests/unit/apple-workout-copies.test.ts) if the sender supplies a shared origin identifier or the source labels change. Existing history is checked on resend. No schema change or phone write is required.

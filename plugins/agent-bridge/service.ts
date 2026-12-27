@@ -936,7 +936,9 @@ async function simulateProposal(
     result,
     fueling,
     outcome,
-    weekly: weekly ? weeklyPreview(input, weekly, before, result) : undefined,
+    weekly: weekly
+      ? await weeklyPreview(input, weekly, before, result, tx, workoutWindow)
+      : undefined,
     matches,
     reviewActions: logicalReviewActions(
       commands,

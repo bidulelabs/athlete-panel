@@ -11,8 +11,10 @@ import {
   type GrantScope,
   type PlanningScope,
   type PlanningWindow,
+  type WorkspaceState,
+  workoutSchema,
 } from '@athlete-panel/contracts';
-import { loadProfile, loadWorkspace } from '../../instance/services';
+import { loadProfile, loadWorkspace, repositories } from '../../instance/services';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { addDays, todayInTimeZone } from '../training/public/shared';
@@ -77,6 +79,29 @@ export async function planningWorkspace(
     413,
   );
   return loadWorkspace(tx, window, { trainingSelection });
+}
+
+// Complete only the totals for the owner's calendar or an independently
+// authorized weekly review. Never add these rows to the read or simulation.
+export async function loadComparisonStates(
+  tx: Transaction,
+  window: PlanningWindow | undefined,
+  range: PlanningWindow,
+  before: WorkspaceState,
+  after: WorkspaceState,
+): Promise<[WorkspaceState, WorkspaceState]> {
+  if (!window || (window.from <= range.from && window.to >= range.to)) return [before, after];
+  const known = new Set(before.workouts.map((w) => w.id));
+  const selection = await calendarTrainingSelection(tx, range, [], false);
+  const ids = selection.workout.filter((id) => !known.has(id));
+  if (!ids.length) return [before, after];
+  const rows = await repositories.workout.select('workout', { ids }, tx);
+  const unchanged = rows.map((row) => workoutSchema.parse(row));
+  const complete = (state: WorkspaceState) => ({
+    ...state,
+    workouts: [...state.workouts, ...unchanged],
+  });
+  return [complete(before), complete(after)];
 }
 
 export function windowScope(

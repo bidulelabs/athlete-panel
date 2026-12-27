@@ -70,10 +70,11 @@ export function matchesReview(id: string, review: ProposalReview, choices: Worko
     review.id !== id ||
     review.applicability !== 'ready' ||
     review.conflicts.length ||
-    review.contextChanges.length ||
     !preview?.rows.length
   )
     return false;
+  // An unrelated sync may change the window. The server rechecks targets and
+  // binds the new proof to the live context and these exact choices.
   if (
     preview.ready &&
     (!preview.proof ||

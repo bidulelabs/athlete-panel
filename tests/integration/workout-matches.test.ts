@@ -1,3 +1,4 @@
+import { matchesReview } from '../../plugins/agent-bridge/workout-match-review';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, expect, it } from 'vitest';
 import {
@@ -757,4 +758,29 @@ it('keeps the normal planned edit when a separate standalone recording is chosen
   });
   expect(result.reviewActions?.map((a) => a.kind).sort()).toEqual(['activityLink', 'change']);
   expect(result.changes).toHaveLength(2);
+});
+
+it('allows a fresh match preview after an unrelated workout changes in the window', async () => {
+  const { id, review, ready } = await draft();
+  const first = await ready();
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [
+      {
+        action: 'workout.create',
+        values: {
+          id: randomUUID(),
+          title: 'Extra ride',
+          sport: 'cycling',
+          durationSeconds: 2400,
+          schedule: { kind: 'independent', date: window.to },
+        },
+      },
+    ],
+  });
+  await expect(applyProposal(first)).rejects.toMatchObject({ status: 409 });
+  const refreshed = await review(both);
+  expect(refreshed.conflicts).toEqual([]);
+  expect(matchesReview(id, refreshed, both)).toBe(true);
+  await expect(applyProposal(await ready())).resolves.toHaveProperty('id');
 });

@@ -6,7 +6,7 @@ import { groupChangesByWeek, withPlanScheduleDates } from './proposal-weeks';
 const lastSupportedDate = '9999-12-31';
 const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
-const lastDateOfWeek = (weekStart: string) =>
+export const lastDateOfWeek = (weekStart: string) =>
   addDays(weekStart, Math.min(6, daysBetween(weekStart, lastSupportedDate)));
 
 function plannedLoadByWeek(state: WorkspaceState, weekStarts: string[]) {

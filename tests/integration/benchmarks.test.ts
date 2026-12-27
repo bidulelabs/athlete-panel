@@ -1,3 +1,4 @@
+import { todayInTimeZone } from '../../plugins/training/dates';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -1156,4 +1157,27 @@ it('revalidates the protocol for a workout citation and accepts a separately req
   });
   expect((await reviewProposal(pending)).applicability).toBe('conflict');
   await rejectProposal({ id: pending.id });
+});
+
+it('respects the workout date limit when scheduling a benchmark', async () => {
+  const today = todayInTimeZone();
+  const { token } = await createGrant({
+    label: 'Limited repeats',
+    version: 2,
+    history: { ...history, to: today },
+    planning: { from: today, to: null, workoutDates: { from: today, to: '2098-01-02' } },
+  });
+  const { contextDigest } = await benchmarksForToken(token, q);
+  const draft = (date: string) =>
+    proposal(contextDigest, {
+      action: 'benchmark.schedule',
+      id,
+      expectedRevision: 1,
+      tests: [{ date, attemptId: randomUUID(), workoutId: randomUUID() }],
+    });
+  await expect(submitProposal(token, draft('2098-01-03'))).rejects.toMatchObject({
+    status: 403,
+    code: 'out_of_scope',
+  });
+  await expect(submitProposal(token, draft('2098-01-02'))).resolves.toHaveProperty('id');
 });

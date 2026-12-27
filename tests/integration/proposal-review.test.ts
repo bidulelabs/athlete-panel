@@ -1,3 +1,4 @@
+import { todayInTimeZone } from '../../plugins/training/dates';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -770,4 +771,46 @@ it('rechecks saved FTP and live or installed capability between review and apply
   await expect(applyProposal(apply)).rejects.toMatchObject({ code: 'stale_context' });
   await applyProposal({ ...apply, reviewedContextDigest: revised.currentContextDigest });
   expect((await loadWorkspace()).workouts[0]?.revision).toBe(2);
+});
+
+it('counts unchanged days in the owner week for a one-day proposal without expanding the agent read', async () => {
+  const today = todayInTimeZone();
+  const day = '2026-10-21';
+  const date = { from: day, to: day };
+  await saveRun(randomUUID(), '2026-10-19', 1200);
+  await saveRun(workoutId, day, 1800);
+  await saveRun(randomUUID(), '2026-10-23', 2400);
+  const { token } = await createGrant({
+    version: 2,
+    label: 'One day',
+    history: { from: null, to: today, categories: ['training'], weekStartsOn: 1 },
+    planning: { from: today, to: null, workoutDates: date },
+  });
+  const read = await contextForToken(token, date);
+  expect(read.context.workouts.map((w) => w.id)).toEqual([workoutId]);
+  const { id, digest } = await submitProposal(token, {
+    contextDigest: read.contextDigest,
+    idempotencyKey: randomUUID(),
+    summary: 'Shorten Wednesday',
+    commands: [
+      {
+        action: 'workout.update',
+        id: workoutId,
+        expectedRevision: 1,
+        values: { durationSeconds: 900 },
+      },
+    ],
+  });
+  const review = await reviewProposal({ id, digest, weekStartsOn: 1 });
+  expect(review.contextChanges).toEqual([]);
+  expect(review.plannedLoad?.weeks).toMatchObject([
+    {
+      weekStart: '2026-10-19',
+      now: { sessions: 3, durationSeconds: { value: 5400 } },
+      afterProposal: { sessions: 3, durationSeconds: { value: 4500 } },
+    },
+  ]);
+  expect((await contextForToken(token, date)).context.workouts.map((w) => w.id)).toEqual([
+    workoutId,
+  ]);
 });

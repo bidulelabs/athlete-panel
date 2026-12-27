@@ -29,7 +29,8 @@ import {
   readRaceEffortOutcomesOrRefuse,
 } from '../../instance/race-context';
 import { validateZwiftRequirements } from './zwift-requirements';
-import { plannedLoadOfProposal } from './proposal-week-load';
+import { startOfWeek } from '../../packages/ui/src/calendar-dates';
+import { lastDateOfWeek, plannedLoadOfProposal } from './proposal-week-load';
 import {
   garminRetrieval,
   isRouteImport,
@@ -57,7 +58,13 @@ import {
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert, AppError } from '../../packages/host/src/errors';
-import { effectiveGrant, planningWorkspace, windowScope, affectedPlans } from './workout-dates';
+import {
+  effectiveGrant,
+  loadComparisonStates,
+  planningWorkspace,
+  windowScope,
+  affectedPlans,
+} from './workout-dates';
 import { assertWorkoutEvidence, workoutEvidenceTargets } from './workout-evidence';
 import { applyCommands, DomainError } from '../training/public/server';
 import {
@@ -764,11 +771,18 @@ export async function evaluateProposal(
       : { state: before, changes: [] };
     if (weeklySource?.multisport) {
       const { from, to } = weeklySource.planning;
+      const [saved, revised] = await loadComparisonStates(
+        tx,
+        workoutWindow,
+        { from, to },
+        before,
+        result.state,
+      );
       review.sportImpact = {
         from,
         to,
         evidence: weeklySource.multisport,
-        sports: plannedWeekChange(before, result.state, weeklySource.planning).sports,
+        sports: plannedWeekChange(saved, revised, weeklySource.planning).sports,
       };
     }
     markFileChanges(before, result.changes, commands, fileEdits(workoutFiles));
@@ -941,6 +955,7 @@ export async function evaluateProposal(
     changes,
     workoutCopies,
     workoutFiles,
+    workoutWindow,
     reviewedWeekStart,
   };
 }
@@ -950,7 +965,7 @@ export async function reviewProposal(
   context?: OperationContext,
 ): Promise<ProposalReview> {
   const { weekStartsOn, ...input } = proposalReviewRequestSchema.parse(body);
-  const evaluated = await transaction(async (tx) => {
+  return transaction(async (tx) => {
     const checked = await evaluateProposal(tx, input, context);
     // Keep only the latest opaque owner review token. The proposal and all
     // training records remain unchanged, including when a choice is cleared.
@@ -959,18 +974,26 @@ export async function reviewProposal(
       if (checked.review.workoutMatches?.ready)
         await tx`insert into agent_bridge.workout_reviews(proposal_id,review_digest,expires_at) values(${input.id},${checked.review.currentContextDigest},${checked.review.expiresAt})`;
     }
-    return checked;
+    if (weekStartsOn !== undefined && 'before' in checked && checked.before && checked.result) {
+      // A different browser locale must not move sessions out of the simulated week.
+      const boundary = 'reviewedWeekStart' in checked ? checked.reviewedWeekStart : undefined;
+      const startsOn = boundary ?? weekStartsOn;
+      const window = 'workoutWindow' in checked ? checked.workoutWindow : undefined;
+      const [saved, revised] = window
+        ? await loadComparisonStates(
+            tx,
+            window,
+            {
+              from: startOfWeek(window.from, startsOn),
+              to: lastDateOfWeek(startOfWeek(window.to, startsOn)),
+            },
+            checked.before,
+            checked.result.state,
+          )
+        : [checked.before, checked.result.state];
+      checked.review.plannedLoad = plannedLoadOfProposal(saved, revised, checked.changes, startsOn);
+      if (boundary !== undefined) checked.review.plannedLoad.weekStartsOn = boundary;
+    }
+    return proposalReviewSchema.parse(checked.review);
   });
-  if (weekStartsOn !== undefined && 'before' in evaluated && evaluated.before && evaluated.result) {
-    // A different browser locale must not move sessions out of the simulated week.
-    const boundary = 'reviewedWeekStart' in evaluated ? evaluated.reviewedWeekStart : undefined;
-    evaluated.review.plannedLoad = plannedLoadOfProposal(
-      evaluated.before,
-      evaluated.result.state,
-      evaluated.changes,
-      boundary ?? weekStartsOn,
-    );
-    if (boundary !== undefined) evaluated.review.plannedLoad.weekStartsOn = boundary;
-  }
-  return proposalReviewSchema.parse(evaluated.review);
 }

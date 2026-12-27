@@ -301,6 +301,8 @@ The [weekly summary component](../../plugins/calendar/weekly-summary.tsx) render
 
 ## Contracts and constraints
 
+Older history pages require Training 2.66 and contracts 2.91 together. The [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) refreshes the installed plugin composition even when Apple Health is disabled. For [source upgrades](../development.md#updating-a-local-checkout), rebuild, run `pnpm db:migrate` to refresh the composition and runtime permissions, then restart web, worker and any plugin manager together. Reload open tabs. No new SQL migration is required.
+
 The [runtime contracts](../../packages/contracts/src/index.ts) are authoritative. UI operations and the external agent call the same engine. See [architecture](../architecture.md) and [agent training](agent-training.md) for transaction and permission boundaries. Restore and upgrade procedures are centralized in [development](../development.md).
 
 Resting and maximum heart rate are optional profile fields: existing profiles stay unchanged until the owner saves the profile, and the same strict-validation rollback caveat as the week-start field applies once they are saved. The optional `thresholdSources` of the profile follows the same rule: a profile saved without sources has no such field, and an older parser refuses a profile that has it. The release follows the [threshold source upgrade](../development.md#threshold-source-upgrade): `pnpm db:migrate` records the new plugin versions in the stored composition, with no new SQL migration.

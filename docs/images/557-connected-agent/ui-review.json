@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "click": ["[role=tab]:has-text('Connected agents')"],
+    "ready": ".agent-connection-row:has-text('Training notebook') .agent-capability"
+  },
+  "after": {
+    "path": "/agent",
+    "click": ["[role=tab]:has-text('Connected agents')"],
+    "ready": ".agent-connection-row:has-text('Training notebook') .workout-coverage"
+  }
+}

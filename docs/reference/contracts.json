@@ -9802,6 +9802,10 @@
                   },
                   "reassess": {
                     "type": "boolean"
+                  },
+                  "differentCoverage": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -49228,6 +49232,10 @@
               },
               "reassess": {
                 "type": "boolean"
+              },
+              "differentCoverage": {
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -127268,6 +127276,10 @@
             },
             "reassess": {
               "type": "boolean"
+            },
+            "differentCoverage": {
+              "type": "boolean",
+              "const": true
             }
           },
           "required": [

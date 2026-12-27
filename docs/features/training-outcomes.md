@@ -24,6 +24,7 @@ For a numerical objective report the signed difference from baseline. Report cha
 | All 16 workouts completed and test skipped | Insufficient evidence, with separate attendance and feedback | [Keyboard and CLI](../../tests/e2e/training-outcome.spec.ts) |
 | Higher target, inclusive range, missing baseline, unconfirmed check | Apply the correct direction or band. Leave unknown results unknown | [Domain cases](../../tests/unit/training-outcome.test.ts) |
 | Changed baseline, superseded protocol, limited power access or replaced lap | Show exclusions or refuse access. Block a stale proposal at review and apply | [Integration](../../tests/integration/training-outcome.test.ts) |
+| The owner sees more recorded attempts or dates than the approved review covered | Flag different coverage. Reassess only if the original objective or evidence changes | [Restricted decision tests](../../tests/integration/training-outcome.test.ts) |
 | Correct a report after owner approval | Earlier decision stays intact with a reassessment indication. Rejecting a new proposal leaves the plan alone | [Integration](../../tests/integration/training-outcome.test.ts) |
 
 ## Contracts and constraints
@@ -34,7 +35,7 @@ The [coaching reference](../../.agents/skills/athlete-panel-training-coaching/re
 
 ## Observed implementation
 
-[Training](../../plugins/training/outcome-read.ts) resolves sources, [evaluates](../../plugins/training/outcome-evaluation.ts) the result and stores only explicit [owner reports](../../plugins/training/engine/handlers/objective-report.ts) in existing versioned records. [Agent Bridge](../../plugins/agent-bridge/outcomes.ts) scopes and replays the read. It checks up to ten recent visible decisions. Limited access can yield a different evidence set. Static inspection and synthetic cases do not establish training causality or real-device measurement accuracy.
+[Training](../../plugins/training/outcome-read.ts) resolves sources, [evaluates](../../plugins/training/outcome-evaluation.ts) the result and stores only explicit [owner reports](../../plugins/training/engine/handlers/objective-report.ts) in existing versioned records. [Agent Bridge](../../plugins/agent-bridge/outcomes.ts) scopes and replays the read. It checks up to ten recent visible decisions. For an owner review it compares the current evidence under the original decision’s filters, including after disconnection. The optional `priorDecisions[].differentCoverage` flag identifies a difference in coverage. A source change within that selection sets `reassess`. An agent with different history access sees the coverage flag and cannot use the original connection’s rights. Static inspection and synthetic cases do not establish training causality or real-device measurement accuracy.
 
 ## Verification and release
 

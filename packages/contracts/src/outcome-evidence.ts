@@ -11,7 +11,7 @@ export const outcomeQuerySchema = z
   .strict();
 export type OutcomeQuery = z.infer<typeof outcomeQuerySchema>;
 
-// The basis fingerprint is independent of the grant. The replay digest is not.
+// Only compare source fingerprints over the same coverage. Replay also binds the grant.
 export const outcomeEvidenceSchema = z
   .object({
     query: outcomeQuerySchema,

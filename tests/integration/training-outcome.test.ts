@@ -4,6 +4,7 @@ import { loadWorkspace } from '../../instance/services';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { ownerObjectives } from '../../plugins/training/objective-read';
+import { outcomeDecisions } from '../../plugins/agent-bridge/outcomes';
 import { ownerOutcome } from '../../plugins/training/outcome-read';
 import {
   objectivesForToken,
@@ -589,4 +590,85 @@ it('does not turn a history-only plan into a planning target', async () => {
   });
   await expect(preflightProposal(token, input)).rejects.toMatchObject({ status: 403 });
   expect((await loadWorkspace()).objectives).toEqual([]);
+});
+
+const memory = { allowCoachingDecision: true, includeCoachingHistory: true };
+async function acceptDecision(token: string, weekly = false) {
+  const draft = ref(
+    await submitProposal(token, {
+      ...(await proposal(token, weekly)),
+      coachingDecision: {
+        objective: values.title,
+        decision: 'Retest',
+        rationale: 'Still above target.',
+      },
+    }),
+  );
+  const review = await reviewProposal(draft);
+  await applyProposal({
+    ...draft,
+    idempotencyKey: randomUUID(),
+    reviewedContextDigest: review.currentContextDigest,
+  });
+  return draft.id;
+}
+async function ownerDecisions() {
+  return outcomeDecisions((await ownerOutcome(query)).evidence);
+}
+it('compares a decision with the recordings the owner originally shared, even after revocation', async () => {
+  const rides = await power();
+  const restricted = await connect(
+    {
+      ...powerAccess,
+      includeFollowUp: false,
+      includeNotes: false,
+      activityComparisons: {
+        sensors: ['power'],
+        recordings: rides.slice(1, 3).map((a) => ({ id: a.id, sensors: ['power'] })),
+      },
+    },
+    memory,
+  );
+  const proposalId = await acceptDecision(restricted.token);
+  const coverage = [{ proposalId, reassess: false, differentCoverage: true }];
+  expect(await ownerDecisions()).toEqual(coverage);
+  expect((await outcomeForToken(restricted.token, query)).priorDecisions).toEqual([
+    { proposalId, reassess: false },
+  ]);
+  const other = await connect(powerAccess, memory);
+  expect((await outcomeForToken(other.token, query)).priorDecisions).toEqual(coverage);
+  await revokeGrant({ id: restricted.grant.id });
+  await expect(outcomeForToken(restricted.token, query)).rejects.toThrow();
+  expect(await ownerDecisions()).toEqual(coverage);
+  await transaction((tx) =>
+    recordsRepository.save('activity', { ...rides[2]!, revision: 2, averagePowerWatts: 205 }, tx),
+  );
+  expect(await ownerDecisions()).toMatchObject([{ proposalId, reassess: true }]);
+  // A different connection never borrows the earlier recording selection.
+  expect((await outcomeForToken(other.token, query)).priorDecisions).toEqual(coverage);
+});
+it('keeps a weekly decision tied to its approved dates and checks corrections within them', async () => {
+  await start();
+  const id = randomUUID();
+  await owner([answer(21, 9, id)]);
+  const { token } = await connect(
+    { to: '2025-11-24', includeFollowUp: false, includeNotes: false },
+    { ...memory, from: '2025-11-25' },
+  );
+  const proposalId = await acceptDecision(token, true);
+  const coverage = [{ proposalId, reassess: false, differentCoverage: true }];
+  expect(await ownerDecisions()).toEqual(coverage);
+  await owner([answer(28, 8)]);
+  expect(await ownerDecisions()).toEqual(coverage);
+  const restricted = await outcomeForToken(token, query);
+  expect(restricted).toMatchObject({
+    eligible: 1,
+    experience: null,
+    priorDecisions: [{ proposalId, reassess: false }],
+  });
+  await owner([answer(21, 10, id, 1)]);
+  expect(await ownerDecisions()).toMatchObject([{ proposalId, reassess: true }]);
+  expect((await outcomeForToken(token, query)).priorDecisions).toEqual([
+    { proposalId, reassess: true },
+  ]);
 });

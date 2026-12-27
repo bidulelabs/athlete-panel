@@ -304,7 +304,11 @@ export function OutcomeReview({
       </div>
       {r.priorDecisions?.map((d) => (
         <a key={d.proposalId} href={'/agent?proposal=' + d.proposalId}>
-          {d.reassess ? 'Evidence changed · Reassess earlier decision' : 'View coaching decision'}{' '}
+          {d.reassess
+            ? 'Evidence changed · Reassess earlier decision'
+            : d.differentCoverage
+              ? 'Earlier decision used a different set of evidence'
+              : 'View coaching decision'}{' '}
           <ArrowUpRight size={14} />
         </a>
       ))}

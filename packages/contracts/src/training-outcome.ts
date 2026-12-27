@@ -104,7 +104,15 @@ export const trainingOutcomeSchema = outcomeSummarySchema.extend({
     .nullable(),
   evidence: outcomeEvidenceSchema,
   priorDecisions: z
-    .array(z.object({ proposalId: z.uuid(), reassess: z.boolean() }).strict())
+    .array(
+      z
+        .object({
+          proposalId: z.uuid(),
+          reassess: z.boolean(),
+          differentCoverage: z.literal(true).optional(),
+        })
+        .strict(),
+    )
     .optional(),
 });
 export type TrainingOutcome = z.infer<typeof trainingOutcomeSchema>;

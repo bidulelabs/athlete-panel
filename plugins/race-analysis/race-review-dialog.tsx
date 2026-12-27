@@ -229,6 +229,8 @@ export function ResultDialog({
             }
             setProblem(message);
           };
+          if (fields.has('fuelName') && !edited.extraFuel)
+            return invalid('fuelName', 'Enter a product name or remove the unplanned product.');
           for (const [name, schema] of Object.entries(resultFields)) {
             if (!schema.safeParse(edited[name as keyof typeof resultFields]).success)
               return invalid(

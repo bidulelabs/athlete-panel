@@ -13,3 +13,9 @@ The production build, repository checks (2,984 unit tests with lint warnings), d
 The first browser approval run caught an ordering change to an existing workout. Review now identifies the new trial even when Calendar reorders the day. Both device sizes passed the six nutrition permission, approval and undo cases after correction. The other 22 focused browser cases passed across desktop and phone, including both themes for rehearsal logging and quick results. The 320 px check also caught a clipped comfort badge and a narrow temperature selector. The comparison now wraps these controls.
 
 All 28 scenarios passed together on the final build. CI caught a Race Review test that expected inline labels after the move to table headers. The updated test passed on desktop and phone. It checks column order, servings and totals for a missing report, zero and 1.5 servings. At 320 px the saved plan stays unknown and the 37.5 g total fits without a rate when duration is unknown.
+
+## Review follow-up
+
+The regression tests reproduced the overnight intake disclosure and the duplicate manual effort. They also caught an official time shared without structured results and a lost recording duration for the public demo owner. After correction, 383 targeted unit tests and 266 integration tests passed with one worker and synthetic data. Both TypeScript checks, formatting, import boundaries and documentation checks passed. Targeted lint reported warnings only.
+
+At final integration, rerun the browser checks for a race marked **Did not start** with a saved plan and an unplanned product name containing only spaces. Refresh the matched gallery on the integrated head.

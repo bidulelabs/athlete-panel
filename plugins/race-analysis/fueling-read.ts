@@ -148,7 +148,7 @@ async function select(
         date,
         terrain: training && w.sportSubgroup === 'trail_running' ? 'trail' : null,
         durationSeconds: seconds,
-        timeSource: seconds === null ? null : 'completion',
+        timeSource: seconds === null ? null : c.activityId ? 'recording' : 'completion',
         ...rehearsalIntake(log, seconds),
         ...(feedback && {
           feedback: {
@@ -378,7 +378,8 @@ export async function readFueling(tx: Transaction, body: unknown, agent: Agent) 
         (r?.raceIntake?.read && (r.raceIds === 'all' || r.raceIds.includes(query.raceId))),
     );
   }
-  const activities = !isPublicDemo() && (await readRuntimePluginEnabled('activity-records', tx));
+  const activities = await readRuntimePluginEnabled('activity-records', tx);
+  const privateAnalysis = activities && !isPublicDemo();
   const state = await loadWorkspace(tx, undefined, {
     records: 'linked',
     conditionIds: [],
@@ -394,7 +395,7 @@ export async function readFueling(tx: Transaction, body: unknown, agent: Agent) 
   const selected = candidates.slice(0, 40);
   if (base && !selected.includes(base)) selected[39] = base;
 
-  if (activities && (!agent || h?.conditions?.read)) {
+  if (privateAnalysis && (!agent || h?.conditions?.read)) {
     for (const { session: s } of selected) {
       const target = conditionTargetSchema.parse({
         kind: s.source === 'review' ? 'race' : 'workout',
@@ -418,7 +419,7 @@ export async function readFueling(tx: Transaction, body: unknown, agent: Agent) 
     compared.sessions.some((row) => row.id === c.session.id && !row.excluded),
   );
   const measured =
-    activities && (!agent || h?.activityComparisons)
+    privateAnalysis && (!agent || h?.activityComparisons)
       ? await performance(tx, agent, eligible)
       : undefined;
   if (candidates.length > 40)

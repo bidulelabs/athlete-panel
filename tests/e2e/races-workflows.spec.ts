@@ -609,4 +609,10 @@ test('fueling rows distinguish unknown, zero and fractional servings at narrow w
   expect(await fueling.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await fueling.scrollIntoViewIfNeeded();
   await capture(page, 'fueling-320');
+  await button(page, 'Edit result').click();
+  await page.getByRole('radio', { name: 'Did not start' }).check();
+  await button(page, 'Save result').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(fueling).toHaveCount(0);
+  await expect(page.getByText('Could not load intake.')).toHaveCount(0);
 });

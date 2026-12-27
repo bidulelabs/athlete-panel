@@ -12,6 +12,16 @@ import { plannedItems } from './rehearsal';
 
 export type PlannedRace = NonNullable<RaceReview['planned']>;
 
+export function showReviewFueling(review: RaceReview) {
+  return (
+    review.outcome !== 'didNotStart' &&
+    (!!review.planned?.fueling.length ||
+      review.extraFluidMillilitres != null ||
+      !!review.extraFuel ||
+      !!review.stomach)
+  );
+}
+
 export const outcomeLabels = {
   finished: 'Finished',
   didNotFinish: 'Did not finish (DNF)',

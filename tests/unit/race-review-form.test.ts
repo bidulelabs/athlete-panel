@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { raceReviewSchema, type RaceReview } from '@athlete-panel/contracts';
-import { refreshedDraftPlan } from '../../plugins/race-analysis/race-review';
+import { refreshedDraftPlan, showReviewFueling } from '../../plugins/race-analysis/race-review';
 import {
   changedLessons,
   changedResult,
@@ -121,6 +121,30 @@ const blankForm = (changes: Array<[string, string]> = []) => {
 const noActivity = () => null;
 const typed = (opened: RaceReview, form: FormData) =>
   resultFromForm(form, opened.planned, noActivity);
+
+it('shows reported or planned fueling only for reviews eligible for intake comparison', () => {
+  expect(showReviewFueling(review())).toBe(true);
+  expect(showReviewFueling(review({ outcome: 'didNotStart' }))).toBe(false);
+  expect(showReviewFueling(review({ planned: null }))).toBe(false);
+  expect(showReviewFueling(review({ planned: null, extraFluidMillilitres: 0 }))).toBe(true);
+  expect(
+    showReviewFueling(review({ planned: null, stomach: 'poor', outcome: 'didNotStart' })),
+  ).toBe(false);
+});
+
+it('trims an optional unplanned product name before testing for a reported product', () => {
+  const entry = (name: string) =>
+    typed(
+      review(),
+      blankForm([
+        ['extraFluidMillilitres', '0'],
+        ['fuelName', name],
+        ['extraServings', '0'],
+      ]),
+    );
+  expect(entry('   ')).toMatchObject({ extraFuel: null, extraFluidMillilitres: 0 });
+  expect(entry('  Citrus  ').extraFuel).toMatchObject({ productName: 'Citrus', takenServings: 0 });
+});
 const stationLine = (
   stationId: string,
   time: string | null,

@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
-import { activitySchema, emptyRaceNutrition, type CommandInput } from '@athlete-panel/contracts';
+import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
+import {
+  activitySchema,
+  emptyRaceNutrition,
+  grantScopeSchema,
+  type CommandInput,
+} from '@athlete-panel/contracts';
 import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -399,7 +404,7 @@ it('requires a separate nutrition plan for the selected race', async () => {
   });
 });
 
-it('compares only shared recordings through the common equal time calculation without sensors', async () => {
+async function rehearsalRides() {
   const ids = [randomUUID(), randomUUID()];
   for (const [i, activityId] of ids.entries()) {
     const day = addDays(today, -i - 1),
@@ -430,10 +435,19 @@ it('compares only shared recordings through the common equal time calculation wi
       },
     );
   }
+}
+
+it('compares only shared recordings through the common equal time calculation without sensors', async () => {
+  await rehearsalRides();
   const h = { ...history, categories: ['training', 'activities'] };
   const read = async (rights: object) => fuelingForToken((await grant(rights)).token, { raceId });
-  expect((await read(history)).sessions[0].durationSeconds).toBeNull();
-  expect((await read(h)).performance).toBeUndefined();
+  expect((await read(history)).sessions[0]).toMatchObject({
+    durationSeconds: null,
+    timeSource: null,
+  });
+  const recorded = await read(h);
+  expect(recorded.performance).toBeUndefined();
+  expect(recorded.sessions[0].timeSource).toBe('recording');
   const shared = await read({ ...h, activityComparisons: { recordings: 'all', sensors: [] } });
   expect(shared.performance?.evidence.query).toMatchObject({
     method: 'equal time',
@@ -444,6 +458,33 @@ it('compares only shared recordings through the common equal time calculation wi
   expect(JSON.stringify(shared)).not.toMatch(
     /private-source|averagePowerWatts|averageHeartRateBpm/,
   );
+});
+
+it('keeps linked times for the demo owner while withholding private analysis and denying agent reads', async () => {
+  await rehearsalRides();
+  const { grant: g } = await grant();
+  const access = grantScopeSchema.parse({ version: 2, history, planning });
+  const own = () => readSnapshot((tx) => readFueling(tx, { raceId }, null));
+  const before = await own();
+  expect(before.performance).toBeDefined();
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+  try {
+    const demo = await own();
+    expect(demo.sessions[0].durationSeconds).toBeGreaterThan(0);
+    expect(demo.sessions[0].timeSource).toBe('recording');
+    expect(demo.sessions[0].reported).toEqual(before.sessions[0].reported);
+    expect(demo.sessions.find((s) => s.id === logId)?.timeSource).toBe('completion');
+    expect(demo.sessions.every((s) => !s.conditions)).toBe(true);
+    expect(demo.performance).toBeUndefined();
+    await expect(
+      readSnapshot((tx) => readFueling(tx, { raceId }, { access, grantId: g.id })),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(grant({ ...history, raceHistory: withIntake })).rejects.toMatchObject({
+      code: 'invalid_scope',
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it('blocks withdrawn approval and preserves a later owner edit on undo', async () => {

@@ -70,6 +70,7 @@ export function resultFromForm(
   const arrivalTimes = form.getAll('stationArrivalTime');
   const stopMinutes = form.getAll('stopMinutes');
   const taken = form.getAll('takenServings');
+  const fuelName = String(form.get('fuelName') ?? '').trim();
   const rawTime = String(form.get('officialSeconds') ?? '').trim();
   const parts = /^(\d+):([0-5]\d):([0-5]\d)$/.exec(rawTime);
   const number = (field: string) => typedNumber(form.get(field) ?? undefined);
@@ -88,9 +89,9 @@ export function resultFromForm(
     ...(form.has('extraFluidMillilitres') && {
       extraFluidMillilitres: number('extraFluidMillilitres'),
       stomach: (form.get('stomach') || null) as RaceReview['stomach'],
-      extraFuel: form.get('fuelName')
+      extraFuel: fuelName
         ? {
-            productName: String(form.get('fuelName')).trim(),
+            productName: fuelName,
             carbohydrateGrams: number('extraCarbs'),
             fluidMillilitres: number('extraFluid'),
             sodiumMilligrams: number('extraSodium'),

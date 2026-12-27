@@ -19,7 +19,7 @@ import { safeResultsUrl, type RaceReview } from '@athlete-panel/contracts';
 import { clockText } from './history-filters';
 import { watchDifferenceText } from './result-fields';
 import { clockTime, cutoffMarginText } from './presentation';
-import { outcomeLabels } from './race-review';
+import { outcomeLabels, showReviewFueling } from './race-review';
 import type { ReviewComparison } from './race-review-comparison';
 
 type Station = ReviewComparison['stations'][number];
@@ -647,10 +647,7 @@ export function ReviewComparisonView({
           <p className="race-hint">Your words: a possible reason, not a measured one.</p>
         </section>
       )}
-      {(!!review.planned?.fueling.length ||
-        review.extraFluidMillilitres != null ||
-        review.extraFuel ||
-        review.stomach) && (
+      {showReviewFueling(review) && (
         <section aria-labelledby="race-review-fueling">
           <h2 id="race-review-fueling">Fueling</h2>
           <FuelingPanel key={review.id} raceId={review.eventId} initialId={review.id} />

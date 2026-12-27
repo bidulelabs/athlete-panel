@@ -1411,7 +1411,12 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByLabel('Plain water (ml)').fill('250');
       await dialog.getByLabel('Stomach').selectOption('comfortable');
       await dialog.getByRole('button', { name: 'Add unplanned product' }).press('Enter');
-      await dialog.getByLabel('Unplanned product', { exact: true }).fill('Citrus');
+      const fuelName = dialog.getByLabel('Unplanned product', { exact: true });
+      await fuelName.fill('   ');
+      await save.click();
+      await expect(fuelName).toBeFocused();
+      await expect(dialog.getByRole('alert')).toContainText('Enter a product name');
+      await fuelName.fill('  Citrus  ');
       await dialog.getByLabel('Servings taken', { exact: true }).fill('2');
       await dialog.getByLabel('Carbohydrate per serving (g)').fill('25');
       await dialog.getByLabel('Fluid per serving (ml)').fill('250');

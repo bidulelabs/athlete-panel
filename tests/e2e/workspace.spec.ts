@@ -180,6 +180,7 @@ for (const theme of ['light', 'dark']) {
       await apply.click();
       await expect(page.getByText('Proposal applied', { exact: true })).toBeVisible();
       await page.getByRole('tab', { name: 'Connected agents' }).click();
+      await expect(page.getByRole('button', { name: /^Renew for/ })).toHaveCount(0);
       await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
       await page.getByRole('button', { name: 'Disconnect agent', exact: true }).click();
       await expect(page.getByText(/Inactive connections/)).toBeVisible();

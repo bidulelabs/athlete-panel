@@ -29,12 +29,12 @@ const instructions = {
   Paste: {
     title: 'Send it to your agent',
     description:
-      'Paste the message into your AI chat and send it. Your agent will reply with a link and a code.',
+      'Paste the message into your AI chat. Your agent will confirm existing access or give you a link and a code.',
   },
   Approve: {
     title: 'Approve access',
     description:
-      'Open the link and check that the code matches the one from your agent. Review what to share, the dates and when access expires before you approve.',
+      'For a new connection, open the link and check that the code matches. Review the permissions, dates and expiry. To keep the same access, use Renew in Connected agents.',
   },
   Terminal: {
     title: 'Use a terminal',
@@ -243,8 +243,8 @@ function TerminalSetup({
         </p>
       )}
       <p>
-        Open the link and check that the code matches your terminal. If you don’t have{' '}
-        <code>shasum</code>, see the{' '}
+        If already connected, check the permissions. Otherwise open the link and check that the code
+        matches your terminal. If you don’t have <code>shasum</code>, see the{' '}
         <a href={guide} target="_blank" rel="noreferrer">
           setup guide
         </a>

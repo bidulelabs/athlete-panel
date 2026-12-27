@@ -29,6 +29,7 @@ import {
   healthRecordSchema,
   dateSchema,
   agentConnectionStatusSchema,
+  timestampSchema,
 } from './domain';
 import { onboardingSchema } from './onboarding';
 import { applicationVersionSchema } from './application-version';
@@ -185,9 +186,16 @@ export const proposalDetailsSchema = z.object({
   changes: z.array(entityChangeSchema),
 });
 export type ProposalDetails = z.infer<typeof proposalDetailsSchema>;
-export const grantSummarySchema = agentConnectionStatusSchema.shape.grant
-  .unwrap()
-  .and(z.object({ revoked: z.boolean(), demoSample: z.literal(true).optional() }));
+export const grantSummarySchema = agentConnectionStatusSchema.shape.grant.unwrap().and(
+  z.object({
+    revoked: z.boolean(),
+    demoSample: z.literal(true).optional(),
+    renewal: z
+      .object({ review: z.string(), hours: z.number(), expiresAt: timestampSchema })
+      .nullable()
+      .optional(),
+  }),
+);
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
 export const pendingRaceQuerySchema = z
   .object({ raceIds: z.array(z.uuid()).min(1).max(50) })

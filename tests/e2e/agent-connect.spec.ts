@@ -49,13 +49,21 @@ async function sharedSquatImage(request: APIRequestContext, origin: { Origin: st
   return shared.json();
 }
 
+// Use a bounded read for the distant workout on both creation and replacement.
+async function circuitContext(agent: Awaited<ReturnType<typeof standaloneAgent>>) {
+  const date = addDays(demoProfileDate(), 240);
+  const context = JSON.parse(await agent.success('context', '--from', date, '--to', date));
+  expect(context.workoutWindow).toEqual({ from: date, to: date });
+  return context;
+}
+
 async function proposeCircuit(
   agent: Awaited<ReturnType<typeof standaloneAgent>>,
   image: { id: string },
   id: string,
   label: string,
 ): Promise<string> {
-  const context = JSON.parse(await agent.success('context'));
+  const context = await circuitContext(agent);
   expect(context.sharedWorkoutFiles).toEqual([image]);
   const pdf = await PDFDocument.create();
   pdf.addPage().drawText('Synthetic strength circuit');
@@ -74,7 +82,7 @@ async function proposeCircuit(
           title: 'Lower body strength',
           sport: 'fitness_equipment',
           sportSubgroup: 'strength_training',
-          schedule: { kind: 'independent', date: addDays(context.scope.from, 240) },
+          schedule: { kind: 'independent', date: context.workoutWindow.from },
           exercises: [{ id: exerciseId, name: 'Squat' }],
         },
       },
@@ -100,7 +108,7 @@ async function replaceCircuit(
 ) {
   const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
   const region = dialog.getByRole('region', { name: 'Proposed workout files' });
-  const context = JSON.parse(await agent.success('context'));
+  const context = await circuitContext(agent);
   const [link] = context.sharedWorkoutFileLinks;
   expect(link).toMatchObject({ workoutId: id, fileId: image.id });
   const swap = {
@@ -351,6 +359,7 @@ for (const theme of ['light', 'dark']) {
         await expect(manage).toBeChecked();
         await expect(summary).toContainText('1 library');
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+        await page.getByText('Shared data details', { exact: true }).click();
         await expect(
           page.getByText(
             /Workout file proposals · 1 selected library file · Can propose replacement/,
@@ -450,10 +459,11 @@ test('standalone agent submits, keeps its profile after a decline and disconnect
     await expect(page.getByLabel('Approval code', { exact: true })).toHaveValue(
       pairing.output().match(/Approval code: ([A-F0-9-]+)/)![1],
     );
-    await expect(page.getByLabel('Access duration')).toHaveValue('168');
+    await expect(page.getByLabel('Access duration')).toHaveValue('720');
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
     expect(pairing.output()).toContain(baseURL + '/agent-setup/planning.md');
+    expect(await agent.success('connect', '--no-open')).toContain('Already connected');
     await page.goto('/agent');
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {
@@ -564,8 +574,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       summary.getByText('Includes new records while connected.', { exact: false }),
     ).toBeVisible();
     await expect(summary.getByText('All past and future workouts', { exact: true })).toBeVisible();
-    await expect(expiry).toHaveValue('168');
-    await expect(summary).toContainText('1 week after approval');
+    await expect(expiry).toHaveValue('720');
+    await expect(summary).toContainText('30 days');
     await expect(summary).toContainText('Full coaching');
     await expect(summary).toContainText('Compares performed sets and holds');
     await expect(summary).toContainText('Can propose corrections to reported weights and sets');
@@ -580,7 +590,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       '4 hours',
       '24 hours',
       '1 week',
-      '1 month (30 days)',
+      '30 days',
     ]);
     await expect(
       page.getByLabel('Allow proposals to create and change races and goals'),
@@ -589,7 +599,26 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(
       page.getByRole('radio', { name: /Full coaching.*propose injury deletion/i }),
     ).toBeChecked();
-    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    const single = page.getByRole('checkbox', { name: 'Log a single workout' });
+    await single.check();
+    await expect(expiry).toHaveValue('168');
+    const workoutDay = page.getByLabel('Workout date', { exact: true });
+    await workoutDay.fill('');
+    await expect(summary).toContainText('Check workout dates');
+    await workoutDay.fill(today);
+    await expect(page.getByLabel('Workout date', { exact: true })).toHaveValue(today);
+    await expect(summary).toContainText('Workout logging only');
+    const singleScope = JSON.parse(await page.locator('input[name=scope]').inputValue());
+    expect(singleScope).toMatchObject({
+      history: null,
+      planning: { from: today, to: today, logOnly: 'workout.complete', includeNotes: false },
+    });
+    expect(singleScope.planning).not.toHaveProperty('workoutFiles');
+    await single.uncheck();
+    await expect(page.getByRole('radio', { name: /Full coaching/ })).toBeChecked();
+    await expiry.selectOption('168');
+    await expect(summary).toContainText('1 week');
+    await expiry.selectOption('720');
     const dates = page.locator('summary').filter({ hasText: 'Workout dates ·' });
     await dates.click();
     const limit = page.getByRole('checkbox', { name: 'Limit workout dates' });
@@ -611,6 +640,22 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).toContainText('Log workouts: permitted');
     await expect(summary).toContainText('Create and change races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
+    if (info.project.name === 'mobile') {
+      await expect(approve).toBeInViewport({ ratio: 1 });
+      await page.getByRole('button', { name: /Full coaching · 30 days.*Review access/ }).click();
+      await expect(summary).toBeFocused();
+      await expect(summary.getByRole('heading', { name: 'Access summary' })).toBeInViewport({
+        ratio: 1,
+      });
+      expect(
+        await approve.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          );
+        }),
+      ).toBe(true);
+    }
     const approvalFields = await page.locator('form').filter({ has: codeField }).boundingBox();
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {
@@ -619,8 +664,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       }, theme);
       await page.screenshot({
         path: `.runtime/browser/agent-connect-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        clip: approvalFields!,
+        // Capture the phone summary as seen above the fixed navigation after jumping to it.
+        ...(info.project.name === 'desktop' && { fullPage: true, clip: approvalFields! }),
         scale: 'css',
         animations: 'disabled',
       });
@@ -856,16 +901,17 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(separatePeriod).toBeChecked();
     await expect(uploads).toBeChecked();
     await expect(summary).toContainText('Full coaching');
-    await expect(summary).toContainText('1 week after approval');
+    await expect(summary).toContainText('30 days');
     await expect(summary).toContainText('Provider route imports only when you apply a proposal');
     await customize.click();
-    await expiry.selectOption({ label: '1 month (30 days)' });
-    await expect(summary).toContainText('1 month (30 days) after approval');
+    await expiry.selectOption({ label: '30 days' });
+    const preview = await summary.locator('time').getAttribute('datetime');
+    expect(preview).toBeTruthy();
     await codeField.fill(code === '0000-0000' ? '1111-1111' : '0000-0000');
     await approve.click();
     await expect(page.getByText('The connection code does not match.')).toBeVisible();
     await codeField.fill(` ${code.replace('-', ' ').toLowerCase()} `);
-    const approvalStartedAt = Date.now();
+    await expect(summary.locator('time')).toHaveAttribute('datetime', preview!);
     await approve.focus();
     await page.keyboard.press('Enter');
     await expect(
@@ -911,7 +957,12 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(process.output()).toContain('Connected. Your credential was saved privately.');
     const saved = JSON.parse(await readFile(config, 'utf8'));
     const monthMs = 30 * 24 * 60 * 60 * 1000;
-    expect(Date.parse(saved.expiresAt)).toBeGreaterThanOrEqual(approvalStartedAt + monthMs);
+    expect(saved.expiresAt).toBe(preview);
+    await expect(page.locator('.permission-receipt time')).toHaveAttribute(
+      'datetime',
+      saved.expiresAt,
+    );
+    expect(Date.parse(saved.expiresAt)).toBeGreaterThanOrEqual(Date.now() + monthMs - 600000);
     expect(Date.parse(saved.expiresAt)).toBeLessThanOrEqual(Date.now() + monthMs);
     expect((await stat(config)).mode & 0o777).toBe(0o600);
     expect(process.output()).not.toContain(saved.token);
@@ -1053,6 +1104,25 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       path: `.runtime/browser/race-proposal-connection-${info.project.name}.png`,
       scale: 'css',
     });
+    const currentExpiry = row.locator('.workout-coverage time');
+    await expect(currentExpiry).toHaveAttribute('datetime', saved.expiresAt);
+    const nextExpiry = new Date(Date.parse(saved.expiresAt) + monthMs).toISOString();
+    await expect(row.locator('.renew-access time')).toHaveAttribute('datetime', nextExpiry);
+    await row.getByRole('button', { name: 'Renew for 30 days' }).click();
+    await expect(row.getByRole('status')).toContainText('Permissions and exclusions are unchanged');
+    await expect(currentExpiry).toHaveAttribute('datetime', nextExpiry);
+    await expect(row.getByRole('button', { name: /Renew/ })).toHaveCount(0);
+    const reused = await cli(baseURL!, config, [
+      'connect',
+      '--no-open',
+      '--label',
+      'Another conversation',
+    ]);
+    expect(await reused.done).toBe(0);
+    expect(reused.output()).toContain('Already connected');
+    expect(reused.output()).not.toContain('Approval code:');
+    expect(reused.output()).not.toContain(saved.token);
+    expect(JSON.parse(await readFile(config, 'utf8'))).toEqual(saved);
     await row.getByRole('button', { name: 'Access details' }).click();
     await expect(row).toContainText('Race proposal status and links · this connection only');
     await expect(row).toContainText(`All history through ${today}`);
@@ -1417,7 +1487,7 @@ test('declining preserves an existing local credential and never issues agent ac
   const config = join(directory, 'agent.json');
   const existing = JSON.stringify({ url: baseURL, token: 'A'.repeat(43) });
   await writeFile(config, existing, { mode: 0o600 });
-  const process = await cli(baseURL!, config, ['connect', '--no-open']);
+  const process = await cli(baseURL!, config, ['connect', '--new', '--no-open']);
   try {
     await expect.poll(process.output).toContain('Open:');
     await page.goto(process.output().match(/Open: (http[^\s]+)/)![1]);

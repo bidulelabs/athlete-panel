@@ -3,17 +3,8 @@
 import { describeConditions } from '@athlete-panel/contracts';
 import { ImportAccess } from './import-access';
 import { useEffect, useRef } from 'react';
+import { ArrowRight, ChevronRight, CornerUpLeft, ShieldCheck } from 'lucide-react';
 import {
-  ArrowRight,
-  CalendarDays,
-  ChevronRight,
-  Clock,
-  CornerUpLeft,
-  History,
-  ShieldCheck,
-} from 'lucide-react';
-import {
-  agentDateLabel,
   describeActivityComparison,
   describeBenchmarks,
   historyProposalLabel,
@@ -25,60 +16,11 @@ import {
   historicalScope,
   planningScope,
   type AgentConnectionStatus,
-  type HistoryScope,
 } from '@athlete-panel/contracts';
-import { workoutCoverage } from './workout-coverage';
+import { AccessExpiry, AccessSummary } from './access-summary';
 import { Button, localDate, useWorkspace } from '@athlete-panel/ui';
 import { eventTitlesById } from './connection-periods';
 import './permission-receipt.css';
-
-const categoryNames: Record<HistoryScope['categories'][number], string> = {
-  activities: 'Activities',
-  health: 'Health',
-  training: 'Training',
-  context: 'Athlete context',
-};
-
-const calendarDates = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
-function periodLabel(period: { from: string | null; to: string | null } | null) {
-  if (!period) return 'Off';
-  if (period.from === null || period.to === null)
-    return agentDateLabel(period, (date) => calendarDates.format(new Date(`${date}T00:00:00Z`)));
-  return calendarDates.formatRange(
-    new Date(`${period.from}T00:00:00Z`),
-    new Date(`${period.to}T00:00:00Z`),
-  );
-}
-
-function AccessExpiry({ value, timeZone }: { value: string; timeZone: string }) {
-  const expiry = new Date(value);
-  const date = expiry.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone,
-  });
-  const time = expiry.toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZoneName: 'short',
-    timeZone,
-  });
-  const exact = expiry.toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'long', timeZone });
-  return (
-    <time dateTime={value} title={exact}>
-      <span>{date}</span>
-      {' · '}
-      <span>{time}</span>
-    </time>
-  );
-}
 
 export function PermissionReceipt({
   grant,
@@ -101,7 +43,6 @@ export function PermissionReceipt({
   const today = localDate(new Date(), timeZone);
   const history = historicalScope(effectiveAgentAccess(grant, today));
   const planning = planningScope(grant);
-  const coverage = planning?.workoutDates && workoutCoverage(grant, today);
   const historyProposals = historyProposalLabel(history);
   return (
     <article className="permission-receipt" aria-labelledby="permission-receipt-title">
@@ -139,72 +80,12 @@ export function PermissionReceipt({
               envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
             )}
           </strong>
-          <dl>
-            <div>
-              <dt>
-                <History size={15} aria-hidden="true" />
-                Read history
-              </dt>
-              <dd>
-                {history?.raceHistory && !history.categories.length
-                  ? 'Race history only'
-                  : (coverage?.history ?? periodLabel(history))}
-                {coverage?.rolling && (
-                  <span className="permission-receipt-caption">
-                    Includes new records while connected.
-                  </span>
-                )}
-                {history && (
-                  <span className="permission-receipt-caption">
-                    {history.categories.map((category) => categoryNames[category]).join(' · ')}
-                  </span>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>
-                <CalendarDays size={15} aria-hidden="true" />
-                {coverage ? 'Workout proposals' : 'Propose changes'}
-              </dt>
-              <dd>
-                {coverage
-                  ? coverage.proposals
-                  : planning
-                    ? periodLabel(planning)
-                    : historyProposals || 'Off'}
-                {planning && (
-                  <span className="permission-receipt-caption">
-                    {planning.logOnly
-                      ? planning.allowWorkoutLogs
-                        ? 'Workout logging only'
-                        : 'Weight logging only'
-                      : planning.allowWorkoutLogs
-                        ? 'Suggest training changes and log workouts performed in this period'
-                        : 'Read planning context and suggest changes'}
-                  </span>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>
-                <Clock size={15} aria-hidden="true" />
-                Access expires
-              </dt>
-              <dd>
-                <AccessExpiry value={grant.expiresAt} timeZone={timeZone} />
-                {coverage && (
-                  <span className="permission-receipt-caption">
-                    Apply changes before access ends.
-                  </span>
-                )}
-                {publicDemo && (
-                  <span className="permission-receipt-caption">
-                    Access ends sooner if you sign out or the demo resets.
-                  </span>
-                )}
-              </dd>
-            </div>
-          </dl>
+          <AccessSummary
+            grant={grant}
+            today={today}
+            expiry={<AccessExpiry value={grant.expiresAt} timeZone={timeZone} />}
+            publicDemo={publicDemo}
+          />
           <details className="permission-receipt-details">
             <summary>
               <ChevronRight size={15} aria-hidden="true" />

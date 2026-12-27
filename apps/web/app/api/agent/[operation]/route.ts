@@ -44,6 +44,7 @@ import { consumeRequestBudget } from '../../../../../../packages/host/src/reques
 import { PUBLIC_DEMO_MUTATION_BUDGET } from '../../../../../../instance/public-demo';
 import {
   startConnection,
+  accessForToken,
   pollConnection,
   cancelConnection,
 } from '../../../../../../plugins/agent-bridge/connections';
@@ -89,6 +90,8 @@ async function dispatch(request: Request, operation: string) {
       'A valid agent credential is required.',
       401,
     );
+    if (operation === 'access' && request.method === 'GET')
+      return json(await accessForToken(token));
     if (operation === 'connect' && request.method === 'GET')
       return json(await pollConnection(token));
     if (operation === 'connect-cancel' && request.method === 'POST')

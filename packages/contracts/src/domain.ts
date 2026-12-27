@@ -2816,10 +2816,16 @@ export const agentConnectionStartSchema = z
     requestedLog: requestedWorkoutLogSchema.optional(),
   })
   .strict();
+export const renewConnectionSchema = z
+  .object({
+    id: idSchema,
+    review: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
 export const agentConnectionIdSchema = z.object({ id: idSchema }).strict();
 const approvalFields = { id: idSchema, code: z.string().regex(/^[A-F0-9]{4}-[A-F0-9]{4}$/) };
 export const agentConnectionApprovalSchema = z.union([
-  modernGrant.safeExtend(approvalFields),
+  modernGrant.safeExtend({ ...approvalFields, reviewedAt: timestampSchema.optional() }),
   legacyGrant.safeExtend(approvalFields),
 ]);
 export const agentConnectionStartedSchema = z.object({
@@ -2830,6 +2836,7 @@ export const agentConnectionStartedSchema = z.object({
   pollIntervalSeconds: z.literal(2),
 });
 export const agentConnectionStatusSchema = z.object({
+  reviewedAt: timestampSchema.optional(),
   id: idSchema,
   label: z.string(),
   requestedLog: requestedWorkoutLogSchema.optional(),
@@ -2846,6 +2853,10 @@ export const agentConnectionStatusSchema = z.object({
       }),
     ])
     .nullable(),
+});
+export const agentAccessStatusSchema = z.object({
+  grant: agentConnectionStatusSchema.shape.grant.unwrap(),
+  today: dateSchema,
 });
 export type AgentConnectionStatus = z.infer<typeof agentConnectionStatusSchema>;
 

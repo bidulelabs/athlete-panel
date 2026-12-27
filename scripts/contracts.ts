@@ -13,6 +13,7 @@ import {
   agentConnectionStartSchema,
   agentConnectionApprovalSchema,
   agentConnectionStatusSchema,
+  agentAccessStatusSchema,
   weeklyReviewQuerySchema,
   fuelingQuerySchema,
   fuelingReviewSchema,
@@ -190,6 +191,7 @@ const output =
       agentConnection: {
         start: toJsonSchema(agentConnectionStartSchema),
         approve: toJsonSchema(agentConnectionApprovalSchema, { unrepresentable: 'any' }),
+        access: toJsonSchema(agentAccessStatusSchema, { unrepresentable: 'any' }),
         status: toJsonSchema(agentConnectionStatusSchema, { unrepresentable: 'any' }),
       },
     },

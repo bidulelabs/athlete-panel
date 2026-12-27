@@ -1,13 +1,15 @@
 'use client';
 
 import { describeConditions } from '@athlete-panel/contracts';
-import { WorkoutCoverage, useWorkoutDateDraft, WorkoutDateFields } from './workout-coverage';
+import { AccessExpiry, AccessSummary } from './access-summary';
+import type { ReactNode } from 'react';
+import { useWorkoutDateDraft, WorkoutDateFields } from './workout-coverage';
 import { RecordingSelection } from './activity-access';
 import type { ActivityComparisonGrant } from '@athlete-panel/contracts';
 import { ImportAccess } from './import-access';
 import { FileAccess } from './workout-files';
 import type { LibraryFile } from '@athlete-panel/contracts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
   AGENT_GRANT_EXPIRY_HOURS,
@@ -65,7 +67,7 @@ const expiryLabels: Record<number, string> = {
   4: '4 hours',
   24: '24 hours',
   [AGENT_GRANT_EXPIRY_HOURS.week]: '1 week',
-  [AGENT_GRANT_EXPIRY_HOURS.month]: '1 month (30 days)',
+  [AGENT_GRANT_EXPIRY_HOURS.month]: '30 days',
 };
 type Category = keyof typeof categories;
 type Range = { from: string; to: string };
@@ -134,6 +136,10 @@ function WorkoutDates({
 
 export function ConnectionAccess({
   recordings: activities,
+  children,
+  footer,
+  timeZone,
+  reviewedAt,
   today,
   weekStartsOn,
   errors,
@@ -144,6 +150,10 @@ export function ConnectionAccess({
   publicDemo = false,
 }: {
   recordings: Activity[];
+  timeZone: string;
+  reviewedAt?: string;
+  children: ReactNode;
+  footer: ReactNode;
   publicDemo?: boolean;
   today: string;
   weekStartsOn: 0 | 1;
@@ -153,10 +163,13 @@ export function ConnectionAccess({
   pastRaces?: readonly TrainingEvent[];
   requestedLog?: RequestedWorkoutLog;
 }) {
+  const summary = useRef<HTMLElement>(null);
   const [benchmarkSport, setBenchmarkSport] = useState('');
   const [benchmarkActivity, setBenchmarkActivity] = useState('');
   const [shareHistory, setShareHistory] = useState(!requestedLog);
-  const [special, setSpecial] = useState(!!requestedLog);
+  const [requestedOnly, setSpecial] = useState(!!requestedLog);
+  const [singleDay, setSingleDay] = useState<string | null>(null);
+  const special = requestedOnly || singleDay !== null;
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
   const draft = useWorkoutDateDraft(today);
   const { invalidRange, limited, range } = draft;
@@ -181,13 +194,21 @@ export function ConnectionAccess({
   const [logRange, setLogRange] = useState(
     requestedLog ? { from: requestedLog.performedDate, to: requestedLog.performedDate } : null,
   );
-  const [expiryHours, setExpiryHours] = useState(publicDemo ? 1 : AGENT_GRANT_EXPIRY_HOURS.week);
+  const [duration, setDuration] = useState<number>();
+  const expiryHours = publicDemo
+    ? 1
+    : (duration ??
+      (requestedLog || special ? AGENT_GRANT_EXPIRY_HOURS.week : AGENT_GRANT_EXPIRY_HOURS.month));
+  const previewExpiry =
+    reviewedAt && new Date(Date.parse(reviewedAt) + expiryHours * 3600000).toISOString();
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
   const history = !special && (!planning || shareHistory);
   // Race preparation needs future dates. Keep the workout selection for when races are cleared.
-  const workoutDates = chosenRaces.length ? null : logRange;
+  const workoutDates =
+    singleDay !== null ? { from: singleDay, to: singleDay } : chosenRaces.length ? null : logRange;
   function choose(next: AssistantProfile) {
     setSpecial(false);
+    setSingleDay(null);
     setProfile(next);
     draft.reset();
     setBenchmarkSport('');
@@ -200,7 +221,7 @@ export function ConnectionAccess({
     setSelected(Object.keys(categories) as Category[]);
     setRaceIds(defaultRaces(next));
     setInjuries(injuryPeriod(next));
-    setShareHistory(!special);
+    setShareHistory(!requestedOnly);
   }
   const fileAccess = !publicDemo && (
     <FileAccess
@@ -238,6 +259,7 @@ export function ConnectionAccess({
     profile,
     rights: {
       ...rights,
+      workoutFiles: singleDay === null && rights.workoutFiles,
       workoutDates: rights.workoutDates && !requestedLog,
       allPastRaces: canMatch && rights.allPastRaces,
     },
@@ -252,7 +274,7 @@ export function ConnectionAccess({
     today,
     injuries,
     sharedFiles: files.map(({ id, revision }) => ({ id, revision })),
-    logOnly: special ? requestedLog?.action : undefined,
+    logOnly: special ? (requestedLog?.action ?? 'workout.complete') : undefined,
     races: { raceIds: chosenRaces.map((race) => race.id) },
   });
   const historyRead = scope.history?.raceHistory;
@@ -345,9 +367,7 @@ export function ConnectionAccess({
             </p>
           ) : historyProposals ? (
             <p>Proposals · {historyProposals}. You approve every change.</p>
-          ) : (
-            <p>Read only. No proposals.</p>
-          )}
+          ) : null}
           {h?.includePerformedExercises && (
             <p>
               Shares recorded strength loads and repetitions. Includes comparable sets, equipment
@@ -438,8 +458,8 @@ export function ConnectionAccess({
       {h?.raceMatching && <p>{describeRaceMatching(h.raceMatching, eventTitlesById(pastRaces))}</p>}
     </>
   );
-  return (
-    <div className="connection-access">
+  const options = (
+    <div className="approval-options">
       {requestedLog && (
         <p>
           Your assistant wants to{' '}
@@ -457,7 +477,7 @@ export function ConnectionAccess({
       )}
 
       <input name="scope" type="hidden" value={JSON.stringify(scope)} />
-      {special ? (
+      {requestedOnly ? (
         <Button variant="outline" type="button" onClick={() => choose('Plan')}>
           Choose broader access
         </Button>
@@ -470,19 +490,59 @@ export function ConnectionAccess({
                 type="radio"
                 name="profile"
                 value={name}
-                checked={profile === name}
+                checked={!special && profile === name}
                 onChange={() => choose(name)}
               />
               <span>
                 <strong>{name}</strong>
-                {customized && name === profile && <> · Customized</>}
+                {!special && customized && name === profile && <> · Customized</>}
                 <small>{assistantProfiles[name]}</small>
               </span>
             </label>
           ))}
         </fieldset>
       )}
-      {special && p?.logOnly === 'workout.complete' && fileAccess}
+      {!requestedLog && (
+        <label className="checkbox-row">
+          <Checkbox
+            checked={singleDay !== null}
+            onCheckedChange={(value) => setSingleDay(value === true ? today : null)}
+          />
+          Log a single workout
+        </label>
+      )}
+      {singleDay !== null && (
+        <Field
+          label="Workout date"
+          hint="Shares training and context on this date for workout and weight logs only."
+        >
+          <Input
+            required
+            type="date"
+            value={singleDay}
+            onChange={(event) => setSingleDay(event.target.value)}
+          />
+        </Field>
+      )}
+      {publicDemo ? (
+        <input type="hidden" name="expiresInHours" value={expiryHours} />
+      ) : (
+        <Field label="Access duration">
+          <NativeSelect
+            name="expiresInHours"
+            value={expiryHours}
+            onChange={(event) => setDuration(Number(event.target.value))}
+          >
+            {Object.entries(expiryLabels).map(([hours, label]) => (
+              <option key={hours} value={hours}>
+                {label}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
+
+      {requestedOnly && p?.logOnly === 'workout.complete' && fileAccess}
       {requestedLog && workoutDates && planning && (
         <details className="connection-customize">
           <summary>
@@ -507,24 +567,6 @@ export function ConnectionAccess({
           <WorkoutDateFields draft={draft} />
         </details>
       )}
-      {publicDemo ? (
-        <input type="hidden" name="expiresInHours" value={expiryHours} />
-      ) : (
-        <Field label="Access duration">
-          <NativeSelect
-            name="expiresInHours"
-            value={expiryHours}
-            onChange={(event) => setExpiryHours(Number(event.target.value))}
-          >
-            {Object.entries(expiryLabels).map(([hours, label]) => (
-              <option key={hours} value={hours}>
-                {label}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-      )}
-
       {!special && planning && racesToPrepare.length > 0 && (
         <details className="connection-customize">
           <summary>
@@ -1303,69 +1345,101 @@ export function ConnectionAccess({
         </details>
       )}
       <ErrorMessage error={errors.capabilities ?? null} />
-      <section className="connection-receipt" aria-label="Access summary" aria-live="polite">
-        <strong>
-          {effective}
-          {!p?.workoutDates && ' · ' + expiryLabels[expiryHours] + ' after approval'}
-          {publicDemo && ', or sooner if you sign out or the demo resets.'}
-        </strong>
-        {p?.workoutDates && (
-          <WorkoutCoverage
+    </div>
+  );
+  return (
+    <div className="connection-access">
+      {options}
+      <aside className="approval-decision">
+        <section
+          ref={summary}
+          tabIndex={-1}
+          className="connection-receipt"
+          aria-label="Access summary"
+          aria-live="polite"
+        >
+          <h2>Access summary</h2>
+          <strong>
+            {effective} · {expiryLabels[expiryHours]}
+          </strong>
+          <AccessSummary
             grant={scope}
             today={today}
-            invalid={invalidRange}
-            expiry={expiryLabels[expiryHours] + ' after approval'}
+            invalid={!!p?.workoutDates && invalidRange}
+            publicDemo={publicDemo}
+            expiry={
+              previewExpiry ? (
+                <AccessExpiry value={previewExpiry} timeZone={timeZone} />
+              ) : (
+                expiryLabels[expiryHours] + ' after approval'
+              )
+            }
           />
-        )}
-        {p?.workoutDates && (
+          {p?.raceIds && (
+            <p className="selected-races">
+              Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
+              rehearsals, nutrition profile and race plan proposals.
+            </p>
+          )}
           <p>
-            {h?.categories.map((key) => categories[key]).join(' · ')}.{' '}
-            {p.workoutFiles?.library && 'Includes the full file library. '}You review every change.
+            {p || historyProposals
+              ? 'Only you can apply changes. Proposals expire after seven days.'
+              : 'Read only. No proposals.'}
           </p>
-        )}
-        {p?.workoutDates && (
           <details>
             <summary>Shared permissions</summary>
             {permissions}
+            {!special &&
+              profile === 'Full coaching' &&
+              racesToPrepare.length > 0 &&
+              !p?.raceIds && <p>Race preparation is off.</p>}
+            {p?.raceIds && requestedLog && !includesAgentDate(p, requestedLog.performedDate) && (
+              <p>
+                Race preparation starts today and excludes the requested workout. Deselect all races
+                to restore the workout dates.
+              </p>
+            )}
+            {p?.raceIds && (
+              <p>
+                {p.includeRaceLessons && 'Past lessons shared. '}
+                {p.allowNutritionChanges && 'Nutrition changes can be proposed. '}
+                {p.allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
+              </p>
+            )}
           </details>
-        )}
-        {!p?.workoutDates && permissions}
-        {profile === 'Full coaching' && racesToPrepare.length > 0 && !p?.raceIds && (
-          <p>Race preparation is off.</p>
-        )}
-        {p?.raceIds && requestedLog && !includesAgentDate(p, requestedLog.performedDate) && (
-          <p>
-            Race preparation starts today and excludes the requested workout. Deselect all races to
-            restore the workout dates.
-          </p>
-        )}
-        {p?.raceIds && (
-          <p>
-            Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
-            rehearsals, nutrition profile and race plan proposals.{' '}
-            {p.includeRaceLessons && 'Past lessons shared. '}
-            {p.allowNutritionChanges && 'Nutrition changes can be proposed. '}
-            {p.allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
-          </p>
-        )}
-        <p>
-          {!p?.includeNotes && !h?.includeNotes
-            ? 'Private notes are excluded.'
-            : `Private notes included in ${[h?.includeNotes && 'history', p?.includeNotes && 'planning'].filter(Boolean).join(' and ')}.`}
-        </p>
-        <details>
-          <summary>Access details</summary>
-          {describeAgentAccess(scope, eventTitlesById([...racesToPrepare, ...pastRaces])).map(
-            (line) => (
+          <details>
+            <summary>Access details</summary>
+            {describeAgentAccess(
+              scope,
+              eventTitlesById([...racesToPrepare, ...pastRaces]),
+              today,
+            ).map((line) => (
               <p key={line}>{line}</p>
-            ),
-          )}
-        </details>
-      </section>
-      <p className="form-footnote">
-        Your external agent may send shared data to its model provider. Secrets, raw provider
-        payloads and GPS are always excluded.
-      </p>
+            ))}
+          </details>
+        </section>
+        <p className="form-footnote">
+          Your external agent may send shared data to its model provider. Secrets, raw provider
+          payloads and GPS are always excluded.
+        </p>
+        {footer}
+        <div className="dialog-actions approval-actions">
+          <button
+            type="button"
+            className="review-access"
+            onClick={() => {
+              summary.current?.focus({ preventScroll: true });
+              summary.current?.scrollIntoView({ block: 'start' });
+            }}
+          >
+            <strong>
+              {effective} · {expiryLabels[expiryHours]}
+            </strong>
+            <span>Review access</span>
+          </button>
+          {children}
+        </div>
+      </aside>
     </div>
   );
 }

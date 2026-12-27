@@ -30,7 +30,7 @@ import { owner, seedBenchmarks, benchmarkActivityId } from '../fixtures/benchmar
 import { block } from '../fixtures/training-outcome';
 import { indoorPower } from '../fixtures/benchmarks';
 
-const { setup, query, values, answer, create } = block();
+const { setup, query, values, answer, create, workouts } = block();
 const { phaseId } = query;
 const history = {
   from: '2025-01-01',
@@ -671,4 +671,20 @@ it('keeps a weekly decision tied to its approved dates and checks corrections wi
   expect((await outcomeForToken(token, query)).priorDecisions).toEqual([
     { proposalId, reassess: true },
   ]);
+});
+
+it('rejects a reported test on or before the linked workout and accepts a later completion', async () => {
+  const page = await ownerObjectives({
+    phaseId,
+    candidate: { workoutId: workouts.get(21), feedback: false },
+  });
+  await owner([create(page, { ...values, source: page.candidate! })]);
+  for (const day of [19, 21])
+    await expect(owner([answer(day, 9)])).rejects.toThrow('after the baseline');
+  await owner([answer(28, 9)]);
+  expect(await ownerOutcome(query)).toMatchObject({
+    status: 'progressing',
+    eligible: 1,
+    excluded: 0,
+  });
 });

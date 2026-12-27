@@ -1,4 +1,5 @@
 import { objectiveReportSchema, type ReportCommand } from '@athlete-panel/contracts';
+import { eligibleReportedCompletion } from '../../outcome-evaluation';
 import { todayInTimeZone } from '../../dates';
 import type { CommandContext } from '../context';
 import { fail } from '../errors';
@@ -8,20 +9,16 @@ export function recordObjectiveReport({ state, get, createId }: CommandContext, 
   get(state.periods, c.phaseId, o.phaseRevision);
   if (o.phaseId !== c.phaseId || o.status !== 'active' || o.source?.kind === 'benchmark')
     fail('STALE_REVISION', 'Choose a current objective with an athlete-reported test.');
-  if (
-    c.date < o.reviewFrom ||
-    c.date > o.reviewDate ||
-    c.date > todayInTimeZone(state.profile?.timezone)
-  )
+  const today = todayInTimeZone(state.profile?.timezone);
+  if (c.date < o.reviewFrom || c.date > o.reviewDate || c.date > today)
     fail('INVALID_DATE', 'Choose a day in the review window through today.');
   const v = c.observation;
   if (v.kind === 'measurement') {
     const w = get(state.workouts, v.workoutId, v.workoutRevision);
     if (
       o.measure.kind !== 'measurable' ||
-      w.completion?.status !== 'completed' ||
-      w.completion.performedDate !== c.date ||
-      (o.source && c.date <= o.source.date)
+      w.completion?.performedDate !== c.date ||
+      !eligibleReportedCompletion(o, w.completion, today)
     )
       fail(
         'INVALID_COMPLETION',

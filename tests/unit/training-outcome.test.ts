@@ -4,7 +4,10 @@ import {
   type PhaseObjective,
   proposalSubmissionSchema,
 } from '@athlete-panel/contracts';
-import { evaluateOutcome } from '../../plugins/training/outcome-evaluation';
+import {
+  eligibleReportedCompletion,
+  evaluateOutcome,
+} from '../../plugins/training/outcome-evaluation';
 import { objectiveView } from '../../plugins/training/objective-view';
 import { hillObjective } from '../fixtures/phase-objectives';
 import { block } from '../fixtures/training-outcome';
@@ -116,4 +119,35 @@ it('guides both assistants through the skipped test, percentage points and a req
           expect(skill).toContain(term);
     }
   }
+});
+
+it('offers only completed workouts after a linked baseline and within the inclusive window through today', () => {
+  const linked: PhaseObjective = {
+    ...hillObjective,
+    source: {
+      kind: 'workout',
+      date: '2027-01-27',
+      title: 'Hill test',
+      ownerPath: '/calendar',
+      workoutId: hillObjective.id,
+      revision: 1,
+      sourceRevision: 'a'.repeat(64),
+      feedback: false,
+    },
+  };
+  const check = (performedDate: string, today = '2027-02-01', objective = linked) =>
+    eligibleReportedCompletion(objective, { status: 'completed', performedDate }, today);
+  expect(check('2027-01-25')).toBe(false);
+  expect(check('2027-01-27')).toBe(false);
+  expect(check('2027-01-28', '2027-01-27')).toBe(false);
+  expect(check('2027-01-28', '2027-01-28')).toBe(true);
+  expect(check('2027-01-31')).toBe(true);
+  expect(check('2027-02-01')).toBe(false);
+  expect(check('2027-01-25', '2027-01-25', hillObjective)).toBe(true);
+  expect(check('2027-01-24', '2027-01-25', hillObjective)).toBe(false);
+  for (const status of ['partial', 'skipped'] as const)
+    expect(
+      eligibleReportedCompletion(linked, { status, performedDate: '2027-01-29' }, '2027-02-01'),
+    ).toBe(false);
+  expect(eligibleReportedCompletion(linked, null, '2027-02-01')).toBe(false);
 });

@@ -1,10 +1,26 @@
 import type {
   BenchmarkAttempt,
+  Completion,
+  PhaseObjective,
   OutcomeAttempt,
   OutcomeSummary,
   PhaseObjectiveView,
 } from '@athlete-panel/contracts';
 import { objectiveTarget, outcomeDelta } from './objective-view';
+
+export function eligibleReportedCompletion(
+  objective: PhaseObjective,
+  completion: Pick<Completion, 'status' | 'performedDate'> | null,
+  today: string,
+) {
+  return (
+    completion?.status === 'completed' &&
+    completion.performedDate >= objective.reviewFrom &&
+    completion.performedDate <= objective.reviewDate &&
+    completion.performedDate <= today &&
+    (!objective.source || completion.performedDate > objective.source.date)
+  );
+}
 
 export function benchmarkFollowUps(
   row: PhaseObjectiveView,

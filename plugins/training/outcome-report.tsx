@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { eligibleReportedCompletion } from './outcome-evaluation';
 import {
   reportCommandSchema,
   type ObjectiveReport,
@@ -39,12 +40,7 @@ export function OutcomeReport({
   const [key] = useState(requestId);
   const action = useAction();
   const workouts = data.workouts
-    .filter(
-      (w) =>
-        w.completion?.status === 'completed' &&
-        w.completion.performedDate >= reviewFrom &&
-        w.completion.performedDate <= end,
-    )
+    .filter((w) => eligibleReportedCompletion(outcome.row.objective, w.completion, outcome.today))
     .sort((a, b) => b.completion!.performedDate.localeCompare(a.completion!.performedDate));
   return (
     <Modal
@@ -107,7 +103,11 @@ export function OutcomeReport({
             <Field
               label="Completed workout"
               hint={
-                workouts.length ? undefined : 'Log a completed workout in the review window first.'
+                workouts.length
+                  ? undefined
+                  : outcome.row.objective.source
+                    ? 'Log a completed workout in the review window after the baseline day.'
+                    : 'Log a completed workout in the review window first.'
               }
             >
               <NativeSelect

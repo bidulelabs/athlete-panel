@@ -1,5 +1,6 @@
 'use client';
 import { describeConditions } from '@athlete-panel/contracts';
+import { WorkoutCoverage, useWorkoutDateDraft, WorkoutDateFields } from './workout-coverage';
 import { ImportAccess } from './import-access';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound } from 'lucide-react';
@@ -12,6 +13,7 @@ import {
   EmptyState,
   ErrorMessage,
   dateTimeLabel,
+  localDate,
   useAction,
   useConfirm,
   useWorkspace,
@@ -20,13 +22,69 @@ import {
   agentDateLabel,
   describeActivityComparison,
   describeAgentAccess,
+  effectiveAgentAccess,
   effectiveProfile,
   historicalScope,
   planningScope,
   type GrantSummary,
+  type AgentDates,
 } from '@athlete-panel/contracts';
 import { AgentList, useAgentList } from './agent-list';
 import { eventTitlesById } from './connection-periods';
+
+function EditWorkoutDates({
+  grant,
+  previous,
+  today,
+  expiry,
+  close,
+}: {
+  grant: GrantSummary;
+  previous: AgentDates;
+  today: string;
+  expiry: string;
+  close: () => void;
+}) {
+  const { request } = useWorkspace();
+  const action = useAction();
+  const draft = useWorkoutDateDraft(today, previous);
+  if (!('version' in grant) || !grant.planning?.workoutDates) return null;
+  const { dates, invalidRange } = draft;
+  const changed = dates.from !== previous.from || dates.to !== previous.to;
+  const preview = { ...grant, planning: { ...grant.planning, workoutDates: dates } };
+  return (
+    <form
+      className="connection-customize edit-workout-dates"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (invalidRange || !changed || action.busy) return;
+        void action.run(
+          () => request('agent-bridge', 'workout-dates', { id: grant.id, previous, dates }),
+          close,
+        );
+      }}
+    >
+      <WorkoutDateFields draft={draft} />
+      <div aria-live="polite">
+        <strong>Access preview</strong>
+        <WorkoutCoverage grant={preview} today={today} invalid={invalidRange} expiry={expiry} />
+      </div>
+      <p>
+        The connection keeps its expiry and other permissions. Ask for a fresh proposal after
+        changing workout dates.
+      </p>
+      <ErrorMessage error={action.error} />
+      <div className="agent-row-actions">
+        <Button type="submit" disabled={!changed || invalidRange || action.busy}>
+          Save workout dates
+        </Button>
+        <Button type="button" variant="outline" onClick={close} disabled={action.busy}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 function ConnectionRow({
   grant,
@@ -40,10 +98,29 @@ function ConnectionRow({
   const { request, data, publicDemo, envelope } = useWorkspace();
   const action = useAction();
   const confirm = useConfirm();
-  const history = historicalScope(grant);
+  const [editing, setEditing] = useState<AgentDates | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  const closeEditor = () => {
+    returnFocus.current = true;
+    setEditing(null);
+  };
+  useEffect(() => {
+    if (!editing && returnFocus.current) {
+      returnFocus.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
   const planning = planningScope(grant);
   const expired = Date.parse(grant.expiresAt) <= now;
   const active = !grant.revoked && !expired;
+  const today = localDate(
+    new Date(Math.min(now, Date.parse(grant.expiresAt))),
+    data.profile?.timezone ?? 'UTC',
+  );
+  const expiry = dateTimeLabel(grant.expiresAt, data.profile?.timezone ?? 'UTC');
+  const history = historicalScope(effectiveAgentAccess(grant, today));
+  const editable = active && !grant.demoSample && !publicDemo && !!planning?.workoutDates;
   const state = grant.revoked ? 'Disconnected' : expired ? 'Expired' : 'Active';
   const capability = effectiveProfile(
     grant,
@@ -63,6 +140,69 @@ function ConnectionRow({
         () => onRevoked(grant.id),
       );
   };
+  const metadata = (
+    <p className="agent-row-meta">
+      <ImportAccess history={history} />
+      {history?.conditions && <span>{describeConditions(history.conditions)}</span>}
+      {history?.activityComparisons && (
+        <span>{describeActivityComparison(history.activityComparisons, data.activities)}</span>
+      )}
+      {'version' in grant && grant.raceProposalStatus && (
+        <span>Race proposal status and links · this connection only</span>
+      )}
+      {!planning?.workoutDates && !!history?.categories.length && (
+        <span>
+          {history.from === null
+            ? agentDateLabel(history)
+            : `History · ${history.from} – ${history.to}`}
+        </span>
+      )}
+      {planning && !planning.workoutDates && (
+        <span>
+          Planning ·{' '}
+          {planning.to === null ? agentDateLabel(planning) : `${planning.from} – ${planning.to}`}
+        </span>
+      )}
+      {history?.raceHistory && (
+        <span>
+          Race history · {history.raceHistory.from} – {history.raceHistory.to} ·{' '}
+          {history.raceHistory.raceResults?.structured
+            ? 'Official results shared'
+            : history.raceHistory.raceResults
+              ? 'Result metrics shared'
+              : 'Result metrics off'}
+          {history.raceHistory.managePastRaces &&
+            ' · Manage past races · ' +
+              history.raceHistory.managePastRaces.from +
+              ' – ' +
+              history.raceHistory.managePastRaces.to}
+          {history.raceHistory.raceResults?.published
+            ? ' · Published details, evidence and runner IDs'
+            : ' · Published evidence excluded'}
+          {history.raceHistory.raceResults?.propose && ' · Result proposals'}
+          {history.raceHistory.raceFeedback &&
+            (history.raceHistory.raceFeedback.propose
+              ? ' · Race feedback and proposals'
+              : ' · Race feedback read only')}
+          {history.raceHistory.raceLessons?.propose && ' · Lesson suggestions'}
+          {history.raceHistory.raceAnalysis && ' · Recording analysis'}
+          {history.raceHistory.raceSensors && ' · Heart rate and cadence coverage'}
+          {history.raceHistory.raceAnalysis?.intervals && ' · Interval comparisons'}
+          {history.raceHistory.raceSensors?.intervals && ' · Sensor averages'}
+          {history.raceHistory.raceAnalysis?.splits && ' · Recorded splits, terrain and pacing'}
+          {history.raceHistory.raceSensors?.splits && ' · Split heart rate and cadence averages'}
+        </span>
+      )}
+      {!planning?.workoutDates && (
+        <span>
+          {expired ? 'Expired' : 'Expires'} {dateTimeLabel(grant.expiresAt)}
+        </span>
+      )}
+      {(history?.includeNotes || planning?.includeNotes) && (
+        <span className="agent-notes-shared">Private notes shared</span>
+      )}
+    </p>
+  );
   return (
     <Collapsible className="agent-connection-row">
       <div className="agent-connection-heading">
@@ -70,66 +210,29 @@ function ConnectionRow({
         <Badge className="badge">{grant.demoSample ? 'Sample' : state}</Badge>
       </div>
       <p className="agent-capability">{capability}</p>
-      <p className="agent-row-meta">
-        <ImportAccess history={history} />
-        {history?.conditions && <span>{describeConditions(history.conditions)}</span>}
-        {history?.activityComparisons && (
-          <span>{describeActivityComparison(history.activityComparisons, data.activities)}</span>
-        )}
-        {'version' in grant && grant.raceProposalStatus && (
-          <span>Race proposal status and links · this connection only</span>
-        )}
-        {!!history?.categories.length && (
-          <span>
-            {history.from === null
-              ? agentDateLabel(history)
-              : `History · ${history.from} – ${history.to}`}
-          </span>
-        )}
-        {planning && (
-          <span>
-            Planning ·{' '}
-            {planning.to === null ? agentDateLabel(planning) : `${planning.from} – ${planning.to}`}
-          </span>
-        )}
-        {history?.raceHistory && (
-          <span>
-            Race history · {history.raceHistory.from} – {history.raceHistory.to} ·{' '}
-            {history.raceHistory.raceResults?.structured
-              ? 'Official results shared'
-              : history.raceHistory.raceResults
-                ? 'Result metrics shared'
-                : 'Result metrics off'}
-            {history.raceHistory.managePastRaces &&
-              ' · Manage past races · ' +
-                history.raceHistory.managePastRaces.from +
-                ' – ' +
-                history.raceHistory.managePastRaces.to}
-            {history.raceHistory.raceResults?.published
-              ? ' · Published details, evidence and runner IDs'
-              : ' · Published evidence excluded'}
-            {history.raceHistory.raceResults?.propose && ' · Result proposals'}
-            {history.raceHistory.raceFeedback &&
-              (history.raceHistory.raceFeedback.propose
-                ? ' · Race feedback and proposals'
-                : ' · Race feedback read only')}
-            {history.raceHistory.raceLessons?.propose && ' · Lesson suggestions'}
-            {history.raceHistory.raceAnalysis && ' · Recording analysis'}
-            {history.raceHistory.raceSensors && ' · Heart rate and cadence coverage'}
-            {history.raceHistory.raceAnalysis?.intervals && ' · Interval comparisons'}
-            {history.raceHistory.raceSensors?.intervals && ' · Sensor averages'}
-            {history.raceHistory.raceAnalysis?.splits && ' · Recorded splits, terrain and pacing'}
-            {history.raceHistory.raceSensors?.splits && ' · Split heart rate and cadence averages'}
-          </span>
-        )}
-        <span>
-          {expired ? 'Expired' : 'Expires'} {dateTimeLabel(grant.expiresAt)}
-        </span>
-        {(history?.includeNotes || planning?.includeNotes) && (
-          <span className="agent-notes-shared">Private notes shared</span>
-        )}
-      </p>
+      {editing && editable ? (
+        <EditWorkoutDates
+          grant={grant}
+          previous={editing}
+          today={today}
+          expiry={expiry}
+          close={closeEditor}
+        />
+      ) : planning?.workoutDates ? (
+        <WorkoutCoverage grant={grant} active={active} today={today} expiry={expiry} />
+      ) : (
+        metadata
+      )}
       <div className="agent-row-actions">
+        {editable && !editing && (
+          <Button
+            variant="outline"
+            ref={editButton}
+            onClick={() => setEditing(planning!.workoutDates!)}
+          >
+            Edit workout dates
+          </Button>
+        )}
         <CollapsibleTrigger asChild>
           <Button variant="ghost" className="agent-access-trigger">
             Access details
@@ -144,11 +247,12 @@ function ConnectionRow({
       </div>
       <ErrorMessage error={action.error} />
       <CollapsibleContent className="agent-access-details">
-        {describeAgentAccess(grant, eventTitlesById(data.events)).map((line) => (
+        {planning?.workoutDates && metadata}
+        {describeAgentAccess(grant, eventTitlesById(data.events), today).map((line) => (
           <p key={line}>{line}</p>
         ))}
-        <p>Access expiry: {dateTimeLabel(grant.expiresAt)}</p>
-        {expired && !grant.revoked && !grant.demoSample && (
+        <p>Access expiry: {expiry}</p>
+        {expired && !planning?.workoutDates && !grant.revoked && !grant.demoSample && (
           <>
             <p>
               Expired access stops new reads and proposals. Revoking also prevents applying existing

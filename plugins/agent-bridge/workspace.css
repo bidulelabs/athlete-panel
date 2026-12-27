@@ -237,7 +237,7 @@
   min-height: 44px;
   gap: 10px;
 }
-.agent-workspace .inbox-select [data-slot='checkbox'] {
+.agent-workspace :is(.inbox-select, .edit-workout-dates) [data-slot='checkbox'] {
   min-height: 18px;
   width: 18px;
   height: 18px;
@@ -402,4 +402,53 @@
   .inbox-controls {
     gap: 6px 12px;
   }
+}
+.workout-coverage {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.workout-coverage > div {
+  display: grid;
+  grid-template-columns: clamp(154px, 34%, 212px) 1fr;
+  gap: 2px 12px;
+}
+.workout-coverage dt {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--muted);
+}
+.workout-coverage svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.workout-coverage dd {
+  margin: 0;
+  font-weight: 500;
+}
+.workout-coverage small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+@media (max-width: 520px) {
+  .workout-coverage > div {
+    grid-template-columns: 1fr;
+  }
+  .workout-coverage dd {
+    padding-left: 22px;
+  }
+}
+
+.edit-workout-dates {
+  max-width: 580px;
+  margin-top: 12px;
+}
+.edit-workout-dates > * + * {
+  margin-top: 12px;
 }

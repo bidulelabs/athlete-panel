@@ -555,13 +555,17 @@ The athlete profile gains an optional `nutrition` key (products, carry capacity,
 
 A completion gains the optional `elevationGainMeters`, entered in **Log completion** on a manual completion or proposed by an assistant in `workout.complete`, released in Training 2.27, Charts 2.6 and Agent Bridge 2.19 with contracts 2.35. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin version in the stored composition; no new SQL migration. A stored completion has no elevation gain and is read unchanged, so no total, planning context or digest changes until an elevation gain is saved, and proposals waiting before the upgrade stay valid. Grants keep their scopes: no new permission. Linking a workout to an imported activity drops the elevation gain of its manual completion, as it replaces the manual duration and distance, and a `workout.complete` on a linked workout that sets an elevation gain is refused with `HISTORY_CONFLICT`. Older parsers reject a completion, a submitted proposal or a change record holding `elevationGainMeters`, so roll back only with the matching pre-upgrade backup once an elevation gain was saved or proposed.
 
+#### Workout date upgrade
+
+Use the [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) for Agent Bridge 2.68, Training 2.63 and contracts 2.87 together. Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker, reload open tabs and replace the standalone CLI and skills. No new SQL migration or grant rewrite is needed. After saving a new permission or snapshot, older parsers need the matching pre-upgrade backup for rollback. [Decision](decisions/557-workout-dates.md)
+
 #### Open-ended agent dates
 
 Upgrade Agent Bridge 2.30 and contracts 2.47 together through the [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to record the composition, rebuild and restart the services, then reload browser tabs. Refresh the checkout CLI or download the instance CLI again before connecting. Older clients reject open dates. No SQL change or grant rewrite is required. After a new open-ended approval, rollback to older parsers requires the matching pre-upgrade backup. [Access decision](decisions/044-open-agent-dates.md)
 
 ### Historical review and annual planning commands
 
-Dates are inclusive. A null `history.from` covers all earlier records and a null `planning.to` leaves future dates open. The approval day anchors both periods. Existing grants retain their old dates and do not gain history access. Future scheduled records are permitted. The browser captures the current resolved week boundary for the review.
+Dates are inclusive. A null `history.from` covers all earlier records and a null `planning.to` leaves future dates open. The approval day anchors these periods unless the private grant includes `planning.workoutDates`. In that case history advances through each local day within the approved dates. Use `pnpm agent context --from 2026-10-05 --to 2026-10-15 --out /secure/context.json` for one current workout snapshot in that range. [Workout dates](features/agent-training.md#workout-dates) Existing grants retain their old dates and do not gain history access. Future scheduled records are permitted. The browser captures the current resolved week boundary for the review.
 
 ```sh
 pnpm agent connect --label "Training assistant"

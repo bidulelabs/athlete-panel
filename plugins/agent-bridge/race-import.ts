@@ -1,7 +1,7 @@
+import { effectiveGrant } from './workout-dates';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
-  grantScopeSchema,
   raceImportCheckSchema,
   raceImportSubmitSchema,
   raceImportStatusQuerySchema,
@@ -79,7 +79,7 @@ export function submitImport(token: string, body: unknown) {
   const input = raceImportSubmitSchema.parse(body);
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx);
-    const access = grantScopeSchema.parse(grant.scope);
+    const access = await effectiveGrant(tx, grant.scope);
     const grantId: string = grant.id;
     assert(importCapabilities(access), 'forbidden', 'Share Race history for this import.', 403);
     const receipt = await idempotent(
@@ -273,7 +273,7 @@ async function evaluate(
     'The saved race import evidence changed. Request a fresh proposal.',
     409,
   );
-  const access = grantScopeSchema.parse(p.scope);
+  const access = await effectiveGrant(tx, p.scope);
   assert(
     p.active && canonical(p.context.scope) === canonical(access),
     'invalid_grant',

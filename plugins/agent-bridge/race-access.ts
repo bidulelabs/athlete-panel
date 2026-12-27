@@ -1,5 +1,4 @@
 import {
-  grantScopeSchema,
   type EntityChange,
   type GrantScope,
   type ImportProjection,
@@ -15,6 +14,7 @@ import { canonical, digest } from '../../packages/host/src/crypto';
 import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { demoGrantFilter } from './demo';
 import { unexpired } from './revisions';
+import { effectiveGrant } from './workout-dates';
 
 export async function grantForToken(
   token: string,
@@ -45,12 +45,12 @@ export async function scopedGrantRead<T>(
   // revocation takes effect before delivery. Never hold two pooled connections.
   const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
   const grant = await liveGrant();
-  const result = await readSnapshot((tx) =>
-    read(tx, grantScopeSchema.parse(grant.scope), grant.id),
+  const result = await readSnapshot(async (tx) =>
+    read(tx, await effectiveGrant(tx, grant.scope), grant.id),
   );
   const current = await readTransaction(async (tx) => {
     const current = await grantForToken(token, tx);
-    if (beforeDelivery) await beforeDelivery(tx, grantScopeSchema.parse(current.scope));
+    if (beforeDelivery) await beforeDelivery(tx, await effectiveGrant(tx, current.scope));
     return current;
   });
   assert(
@@ -68,17 +68,21 @@ export async function activeRouteApproval(
 ) {
   // The full proposal and its scope were revalidated under the domain lock.
   // Check the grant clock once more after releasing that lock, at dispatch.
-  const sql = connection();
-  const [active] = await sql`select 1 from host.proposals p join host.grants g on g.id=p.grant_id
+  await readTransaction(async (tx) => {
+    const [active] = await tx`select g.scope,p.context->'scope' as submitted
+      from host.proposals p join host.grants g on g.id=p.grant_id
       where p.id=${input.id} and p.digest=${input.digest} and p.status='pending'
-        and ${unexpired(sql, true, true)} and not g.revoked and g.expires_at>clock_timestamp()
-        ${importOnly ? sql`and p.context->'scope'=g.scope` : sql``}`;
-  assert(
-    active,
-    'invalid_grant',
-    'Route import approval expired or was withdrawn. Request a new proposal.',
-    403,
-  );
+        and ${unexpired(tx, true, true)} and not g.revoked and g.expires_at>clock_timestamp()`;
+    // Import proposals store the effective grant, including any clipped race dates.
+    assert(
+      active &&
+        (!importOnly ||
+          canonical(active.submitted) === canonical(await effectiveGrant(tx, active.scope))),
+      'invalid_grant',
+      'Route import approval expired or was withdrawn. Request a new proposal.',
+      403,
+    );
+  });
 }
 export async function markApplied(
   tx: Transaction,

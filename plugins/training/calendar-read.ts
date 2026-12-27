@@ -15,6 +15,7 @@ export async function calendarTrainingSelection(
   range: { from: string; to: string },
   visibleActivityIds: string[],
   includePlans: boolean,
+  planning?: { planIds: string[]; raceIds?: string[] },
 ) {
   const rows = await tx<{ kind: 'workout' | 'rehearsal'; id: string }[]>`
     with visible_workouts as (
@@ -36,6 +37,13 @@ export async function calendarTrainingSelection(
       select id from training.records where kind='workout' and not deleted
         and data#>>'{completion,activityId}'=any(${visibleActivityIds}::text[])
       ${
+        planning
+          ? tx`union select id from training.records where kind='workout' and not deleted and (
+        data#>>'{completion,performedDate}' between ${range.from} and ${range.to}
+        or data#>>'{schedule,planId}'=any(${planning.planIds}::text[]))`
+          : tx``
+      }
+      ${
         includePlans
           ? tx`union select id from training.records where kind='workout'
         and not deleted and data#>>'{schedule,kind}'='plan'`
@@ -45,6 +53,7 @@ export async function calendarTrainingSelection(
       select r.id,r.data->>'workoutId' as workout_id from training.records r
       where r.kind='rehearsal' and not r.deleted and (
         r.data->>'workoutId' in (select id from visible_workouts) or
+        ${planning?.raceIds ? tx`r.data->>'eventId'=any(${planning.raceIds}::text[]) or` : tx``}
         r.data->>'eventId' in (select id from training.records where kind='event' and not deleted
           and data->>'kind'='race' and data->>'date' between ${range.from} and ${range.to}))
     )

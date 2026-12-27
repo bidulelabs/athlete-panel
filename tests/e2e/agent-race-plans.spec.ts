@@ -544,7 +544,8 @@ async function checkAndClearFullCoachingRaces(page: Page) {
   await expect(
     page.getByRole('checkbox', { name: /^Allow proposals to add or change nutrition/ }),
   ).toBeChecked();
-  await expect(summary).toContainText('Full coaching · 1 week');
+  await expect(summary).toContainText('All past and future workouts');
+  await expect(summary).toContainText('Full coaching');
   await lessons.uncheck();
   await expect(summary).toContainText('Customized');
   await expect(summary).not.toContainText('Past lessons shared.');
@@ -553,7 +554,8 @@ async function checkAndClearFullCoachingRaces(page: Page) {
   await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
   await expect(choices.first()).toBeChecked();
   await expect(lessons).toBeChecked();
-  await expect(summary).toContainText('Full coaching · 1 week');
+  await expect(summary).toContainText('All past and future workouts');
+  await expect(summary).toContainText('Full coaching');
   for (let i = 0; i < 5; i++) await choices.nth(i).uncheck();
   await expect(summary).not.toContainText('Race preparation ·');
   await expect(summary).toContainText('Race preparation is off.');

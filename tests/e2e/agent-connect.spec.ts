@@ -233,6 +233,7 @@ test('full library access discovers new originals and keeps deletion behind owne
     });
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done, pairing.output()).toBe(0);
+    await page.getByText('Shared data details', { exact: true }).click();
     await expect(page.getByText(/Workout file proposals · Can search and download/)).toBeVisible();
     const image = await sharedSquatImage(page.request, { Origin: baseURL! });
     await writeFile(
@@ -560,12 +561,12 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const summary = page.getByRole('region', { name: 'Access summary' });
     const today = demoProfileDate();
     await expect(
-      summary.getByText('All available history through today', { exact: false }),
+      summary.getByText('Includes new records while connected.', { exact: false }),
     ).toBeVisible();
-    await expect(summary.getByText('Today and all future dates', { exact: false })).toBeVisible();
+    await expect(summary.getByText('All past and future workouts', { exact: true })).toBeVisible();
     await expect(expiry).toHaveValue('168');
     await expect(summary).toContainText('1 week after approval');
-    await expect(summary).toContainText('Full coaching · 1 week');
+    await expect(summary).toContainText('Full coaching');
     await expect(summary).toContainText('Compares performed sets and holds');
     await expect(summary).toContainText('Can propose corrections to reported weights and sets');
     await expect(summary).toContainText('Past race matching for all past races in shared history');
@@ -589,6 +590,20 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       page.getByRole('radio', { name: /Full coaching.*propose injury deletion/i }),
     ).toBeChecked();
     await expect(page.getByRole('checkbox')).toHaveCount(0);
+    const dates = page.locator('summary').filter({ hasText: 'Workout dates ·' });
+    await dates.click();
+    const limit = page.getByRole('checkbox', { name: 'Limit workout dates' });
+    await limit.check();
+    await expect(page.getByLabel('Workouts from')).toHaveValue(today);
+    await page.getByLabel('Workouts through').fill(addDays(today, 2));
+    await expect(summary).not.toContainText('All past and future workouts');
+    await page.getByLabel('Workouts from').fill(addDays(today, 3));
+    await expect(summary).toContainText('Check workout dates');
+    await page.getByLabel('Workouts from').fill(addDays(today, -4));
+    await expect(summary).not.toContainText('Check workout dates');
+    await limit.uncheck();
+    await dates.click();
+    await expect(summary).toContainText('All past and future workouts');
     await expect(summary).toContainText('Each deletion requires confirmation');
     await expect(summary).toContainText(
       'Includes training locations, equipment and proposed updates',
@@ -840,7 +855,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(corrections).toBeChecked();
     await expect(separatePeriod).toBeChecked();
     await expect(uploads).toBeChecked();
-    await expect(summary).toContainText('Full coaching · 1 week');
+    await expect(summary).toContainText('Full coaching');
+    await expect(summary).toContainText('1 week after approval');
     await expect(summary).toContainText('Provider route imports only when you apply a proposal');
     await customize.click();
     await expiry.selectOption({ label: '1 month (30 days)' });
@@ -991,12 +1007,26 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.scope).toMatchObject({ from: today, to: null });
     expect(process.output()).toContain(`All history through ${today}`);
     expect(process.output()).toContain(`From ${today} onward`);
-    // Reading yesterday must not authorize a proposal for yesterday.
+    expect(exported.scope.workoutDates).toEqual({ from: null, to: null });
+    const yesterday = addDays(today, -1);
+    const windowExport = await cli(baseURL!, config, [
+      'context',
+      '--from',
+      yesterday,
+      '--to',
+      today,
+      '--out',
+      join(directory, 'window.json'),
+    ]);
+    expect(await windowExport.done).toBe(0);
+    const scoped = JSON.parse(await readFile(join(directory, 'window.json'), 'utf8'));
+    expect(scoped.workoutWindow).toEqual({ from: yesterday, to: today });
+    // A broad grant still requires a current read for the dates being edited.
     const outOfScope = await page.request.post('/api/agent/propose', {
       headers,
       data: {
-        summary: 'Synthetic history must not widen proposals',
-        contextDigest: exported.contextDigest,
+        summary: 'Synthetic grant must not widen the planning snapshot',
+        contextDigest: scoped.contextDigest,
         idempotencyKey: randomUUID(),
         commands: [
           {
@@ -1004,7 +1034,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
             values: {
               title: 'Outside proposal dates',
               sport: 'running',
-              schedule: { kind: 'independent', date: addDays(exported.scope.from, -1) },
+              schedule: { kind: 'independent', date: addDays(yesterday, -1) },
             },
           },
         ],
@@ -1017,14 +1047,16 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(connectedTab).toHaveAttribute('aria-selected', 'true');
     await expect(connectedTab).toBeFocused();
     const row = page.locator('.agent-connection-row').filter({ hasText: label });
-    await expect(row).toContainText('Race proposal status and links · this connection only');
+    await expect(row).toContainText('All past and future workouts');
+    await expect(row).toContainText('Includes new records while connected.');
     await row.screenshot({
       path: `.runtime/browser/race-proposal-connection-${info.project.name}.png`,
       scale: 'css',
     });
+    await row.getByRole('button', { name: 'Access details' }).click();
+    await expect(row).toContainText('Race proposal status and links · this connection only');
     await expect(row).toContainText(`All history through ${today}`);
     await expect(row).toContainText(`From ${today} onward`);
-    await row.getByRole('button', { name: 'Access details' }).click();
     await expect(row).toContainText('Compare recorded sets, equipment and holds');
     await expect(row).toContainText('Propose corrections to reported weights and sets');
     await expect(row).toContainText(

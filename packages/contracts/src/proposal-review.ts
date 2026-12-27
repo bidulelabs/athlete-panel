@@ -18,6 +18,7 @@ import {
   dateSchema,
   idSchema,
   planningScopeSchema,
+  planningWindowSchema,
   raceLessonSchema,
   sharedInjurySchema,
   terrainLevelSchema,
@@ -49,6 +50,8 @@ const courseIdAndEstimateBaselineSchema = z
   })
   .strict();
 const contextSnapshotSchema = workspaceStateSchema.extend({
+  workoutWindow: planningWindowSchema.optional(),
+  accessDigest: z.string().length(64).optional(),
   coachingHistoryDigest: z.string().length(64).optional(),
   injuries: z.array(sharedInjurySchema),
   workouts: z.array(sharedWorkoutSchema),

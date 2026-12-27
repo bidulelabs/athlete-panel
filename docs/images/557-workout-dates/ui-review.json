@@ -1,0 +1,25 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/557",
+  "before": {
+    "path": "/agent?connect=00000557-0000-4000-8000-000000000001",
+    "ready": ".connection-receipt strong"
+  },
+  "after": {
+    "path": "/agent?connect=00000557-0000-4000-8000-000000000001",
+    "ready": ".connection-receipt .workout-coverage"
+  },
+  "interaction": {
+    "path": "/agent?connect=00000557-0000-4000-8000-000000000001",
+    "click": ["summary:has-text('Workout dates')", "label:has-text('Limit workout dates')"],
+    "ready": ".connection-scope .form-grid"
+  },
+  "empty": {
+    "path": "/agent?connect=00000557-0000-4000-8000-000000000001",
+    "click": ["label:has-text('Review my training and answer questions')"],
+    "ready": ".connection-receipt:has-text('Read only. No proposals.')"
+  }
+}

@@ -25,3 +25,5 @@ Reconsider earlier pruning if measured storage growth warrants a shorter draft l
 ## Relationships
 
 - [ADR 044](044-open-agent-dates.md) supersedes the browser date defaults for new general approvals.
+
+[ADR 557](557-workout-dates.md) partially supersedes the fixed workout dates and independent Apply rule for new private Full coaching approvals. Earlier approvals retain these rules.

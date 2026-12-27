@@ -141,9 +141,12 @@ test('standalone agent reopens owner evidence and respects sensor opt-outs acros
     expect(pairing.output()).not.toContain('Use strength-history');
     await expect(page.locator('.permission-receipt')).toContainText('Heart rate, Cadence');
     await page.getByRole('button', { name: 'View connected agents' }).click();
-    await expect(
-      page.locator('.agent-connection-row').filter({ hasText: 'Compare recorded climbs' }).first(),
-    ).toContainText('Heart rate, Cadence');
+    const connectionRow = page
+      .locator('.agent-connection-row')
+      .filter({ hasText: 'Compare recorded climbs' })
+      .first();
+    await connectionRow.getByRole('button', { name: 'Access details' }).click();
+    await expect(connectionRow).toContainText('Heart rate, Cadence');
     const discovery = JSON.parse(await agent.success('history', 'discover'));
     expect(discovery.scope.activityComparisons.sensors).not.toContain('power');
     const file = join(agent.home, 'query.json');

@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import { type ProposalReview } from '@athlete-panel/contracts';
+import { addDays } from '../../plugins/training/dates';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { mixedProposal } from '../support/mixed-proposal';
 import { signIn } from '../support/browser-login';
 import {
@@ -255,7 +257,8 @@ for (const theme of themes) {
 
 test('interrupted Apply reads the saved decision and never repeats the write', async ({ page }) => {
   await signIn(page, 'light');
-  const runs = await mixedProposal(page);
+  // Exercise an actual future edit as well as a past correction on a lost response.
+  const runs = await mixedProposal(page, { day: addDays(demoProfileDate(), -4) });
   const { dialog, river, button, apply, checkCount } = controls(page);
   const sent: unknown[] = [];
   try {
@@ -288,6 +291,7 @@ test('interrupted Apply reads the saved decision and never repeats the write', a
     const saved = await runs.current();
     expect(saved.steady.revision).toBe(before.steady.revision + 1);
     expect(saved.recovery.revision).toBe(before.recovery.revision + 1);
+    expect(saved.recovery.durationSeconds).toBe(1800);
     expect(saved.steady.completion?.activityId).toBe(runs.river.id);
     await button('Close').click();
     await page.getByRole('button', { name: 'Change history', exact: true }).click();
@@ -369,7 +373,7 @@ test('a later owner edit blocks whole-proposal Undo and excluded text stays priv
   page,
 }) => {
   await signIn(page, 'dark');
-  const runs = await mixedProposal(page, false);
+  const runs = await mixedProposal(page, { includeNotes: false });
   const { dialog, river, checkCount, button, apply, receipt } = controls(page);
   try {
     await page.goto((await runs.propose()).ownerPath);

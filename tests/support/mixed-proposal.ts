@@ -4,13 +4,13 @@ import postgres from 'postgres';
 import { workoutSchema, type Workout } from '@athlete-panel/contracts';
 import { garminMatchFixture, running } from '../fixtures/garmin-matches';
 import { isolatedDatabaseUrl } from './test-database';
+import { addDays } from '../../plugins/training/dates';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 
-// Keep the same weekdays outside the seeded training calendar. Grant, context,
+// Use fixed weekdays outside the seeded calendar for screenshots. Grant, context,
 // proposal, owner review, Apply and Undo all go through the running instance.
-function runningWeek() {
+function runningWeek(day: string) {
   const fixture = garminMatchFixture();
-  const day = '2020-10-08';
   const steady = workoutSchema.parse({
     ...fixture.steady,
     id: randomUUID(),
@@ -22,7 +22,7 @@ function runningWeek() {
     id: randomUUID(),
     revision: 1,
     title: 'Recovery run',
-    schedule: { kind: 'independent', date: '2020-10-14' },
+    schedule: { kind: 'independent', date: addDays(day, 6) },
     durationSeconds: 45 * 60,
   });
   const copy = (recording: typeof fixture.river) => ({
@@ -30,7 +30,7 @@ function runningWeek() {
     id: randomUUID(),
     externalId: randomUUID(),
     localDate: day,
-    startedAt: recording.startedAt.replace('2026-', '2020-'),
+    startedAt: day + recording.startedAt.slice(10),
   });
   const river = copy(fixture.river);
   const town = copy(fixture.town);
@@ -59,9 +59,9 @@ function runningWeek() {
   return { steady, recovery, river, town, proposal };
 }
 
-export async function mixedProposal(page: Page, includeNotes = true) {
+export async function mixedProposal(page: Page, { includeNotes = true, day = '2020-10-08' } = {}) {
   const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
-  const { steady, recovery, river, town, proposal } = runningWeek();
+  const { steady, recovery, river, town, proposal } = runningWeek(day);
   const origin = new URL(page.url()).origin;
   async function owner(operation: string, data: unknown) {
     const response = await page.request.post('/api/plugins/' + operation, {
@@ -104,8 +104,9 @@ export async function mixedProposal(page: Page, includeNotes = true) {
     river,
     town,
     async propose() {
-      const read = await page.request.get('/api/agent/context?from=2020-10-05&to=2020-10-18', {
+      const read = await page.request.get('/api/agent/context', {
         headers,
+        params: { from: addDays(day, -3), to: addDays(day, 10) },
       });
       await expect(read).toBeOK();
       const { contextDigest } = await read.json();

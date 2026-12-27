@@ -4,6 +4,8 @@ import type { ChartsSummary } from '@athlete-panel/contracts';
 import { lazy, Suspense, useState } from 'react';
 import { ChartColumn } from 'lucide-react';
 import { dateLabel, EmptyState, useWorkspace } from '@athlete-panel/ui';
+import { SportReview } from '../training/public/client';
+import { useAddressValue } from '@athlete-panel/ui';
 import { ChartFigure, weekLabel, type LegendItem } from './chart-figure';
 import {
   elevationUnitLabel,
@@ -81,6 +83,7 @@ export function VolumeAndClimbingFigure({
   loading: boolean;
 }) {
   const { data } = useWorkspace();
+  const [linkedWeek] = useAddressValue('week', '');
   const units = data.profile?.units ?? 'metric';
   const [selectedStartDate, setSelectedStartDate] = useState<string | null>(null);
   if (!hasSessionsOrTargets(summary))
@@ -93,6 +96,7 @@ export function VolumeAndClimbingFigure({
   const phases = volumePhases(data.periods, weeks, summary.volume!.buckets);
   const selectedIndex = weeks.findIndex((week) => week.startDate === selectedStartDate);
   const shownIndex = selectedIndex >= 0 ? selectedIndex : latestFinishedWeekIndex(weeks, today);
+  const shown = weeks[shownIndex]!;
   const hasHoursTarget = weeks.some((week) => week.targetHours);
   const hasElevationTarget = weeks.some((week) => week.targetElevation);
   const legend: LegendItem[] = [
@@ -124,7 +128,17 @@ export function VolumeAndClimbingFigure({
               onSelect={(index) => setSelectedStartDate(weeks[index]!.startDate)}
             />
           </Suspense>
-          <SelectedWeek week={weeks[shownIndex]!} />
+          {shown.startDate > today ? (
+            <SelectedWeek week={shown} />
+          ) : (
+            <SportReview
+              key={shown.startDate}
+              weekStart={shown.startDate}
+              bySport={shown.startDate === linkedWeek}
+            >
+              <SelectedWeek week={shown} />
+            </SportReview>
+          )}
         </>
       }
       headers={[

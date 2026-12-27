@@ -53,16 +53,21 @@ export async function trainingHistoryAvailability(tx: Transaction, q: HistoryFil
 export async function readTrainingHistory(
   tx: Transaction,
   q: HistorySelection,
-  scope: Pick<HistoryScope, 'categories' | 'includeNotes' | 'includeFollowUp'>,
+  scope: Pick<
+    HistoryScope,
+    'categories' | 'includeNotes' | 'includeFollowUp' | 'includePerformedExercises'
+  >,
 ) {
   const followUp = scope.categories.includes('training') && scope.includeFollowUp;
   const answers = !followUp
     ? tx`null::jsonb`
-    : q.facts
-      ? tx`case when data#>>'{completion,feedback,limiters}' is not null then jsonb_build_object('limiters',data#>'{completion,feedback,limiters}') end`
-      : scope.includeNotes
-        ? tx`data#>'{completion,feedback}'`
-        : tx`nullif((data#>'{completion,feedback}') - 'limiterNote','{}'::jsonb)`;
+    : q.multisport
+      ? tx`nullif(jsonb_strip_nulls(jsonb_build_object('limiters',data#>'{completion,feedback,limiters}','feeling',data#>'{completion,feedback,feeling}')),'{}'::jsonb)`
+      : q.facts
+        ? tx`case when data#>>'{completion,feedback,limiters}' is not null then jsonb_build_object('limiters',data#>'{completion,feedback,limiters}') end`
+        : scope.includeNotes
+          ? tx`data#>'{completion,feedback}'`
+          : tx`nullif((data#>'{completion,feedback}') - 'limiterNote','{}'::jsonb)`;
   const fields =
     q.category === 'workouts'
       ? tx`jsonb_build_object('revision',revision,'title',data->'title','kind',data->'kind',
@@ -80,6 +85,14 @@ export async function readTrainingHistory(
         case when data ? 'steps' and jsonb_typeof(data->'steps')<>'array' then 'steps' end,
         case when data ? 'exercises' and jsonb_typeof(data->'exercises')<>'array' then 'exercises' end
       ],null)))
+      ${
+        q.multisport && scope.categories.includes('training') && scope.includePerformedExercises
+          ? tx`|| jsonb_build_object('performedSets',case when performed between ${q.from} and ${q.to}
+           and data#>>'{completion,status}' in ('completed','partial') then
+           (select sum(jsonb_array_length(item->'reps')) from jsonb_each(data#>'{completion,strengthSets}') as sets(id,item)
+           where jsonb_typeof(item->'reps')='array') end)`
+          : tx``
+      }
       ${q.facts || !scope.includeNotes ? tx`` : tx`|| jsonb_build_object('notes',data->'notes','reason',data#>'{completion,reason}','completionNotes',data#>'{completion,notes}')`}`
       : q.category === 'plans'
         ? tx`jsonb_build_object('revision',revision,'title',data->'title','startDate',scheduled,'scheduledDate',scheduled,'description',data->'description')`

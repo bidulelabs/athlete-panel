@@ -2,7 +2,7 @@
   "id": "activity-records",
   "name": "Activity history",
   "description": "Normalized activities and health history",
-  "version": "2.24.0",
+  "version": "2.25.0",
   "hostApi": "^1.5.0",
   "dependencies": {
     "training": "^2.59.0"

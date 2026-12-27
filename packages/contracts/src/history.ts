@@ -2,6 +2,7 @@ import { limitationCountsSchema, reportedSourceSchema } from './reported-feedbac
 import { movementFields } from './strength';
 import { z } from 'zod';
 import {
+  activityProviderSchema,
   dateSchema,
   exerciseIdSchema,
   strengthLoadSchema,
@@ -14,6 +15,13 @@ import {
   injuryProgressSchema,
   workoutFeedbackSchema,
 } from './domain';
+
+export const combinedWatchSchema = z.object({
+  provider: activityProviderSchema,
+  id: z.string(),
+  revision: z.int().nonnegative(),
+  date: dateSchema,
+});
 
 export const performedExerciseSchema = z
   .object({
@@ -69,6 +77,8 @@ export type HistorySelection = HistoryFilters & {
   after?: { date: string; id: string };
   take: number;
   facts: boolean;
+  /** Internal projection selected by a bounded weekly review only. */
+  multisport?: boolean;
 };
 export type HistorySummarySelection = HistoryFilters & { period: HistoryQuery['period'] };
 const number = z.number().finite().nonnegative().nullable();
@@ -100,6 +110,10 @@ const historyDataSchemas = {
     title: z.string().optional(),
     sportResolution: z.string().nullable().optional(),
     averageHeartRateBpm: number.optional(),
+    provider: activityProviderSchema.optional(),
+    combinedWith: z.array(combinedWatchSchema).optional(),
+    elevationLossMeters: number.optional(),
+    zoneSource: z.literal('garmin').optional(),
     startedAt: z.string().nullable().optional(),
     dateSource: z.string().nullable().optional(),
   }),
@@ -126,6 +140,7 @@ const historyDataSchemas = {
     actualDurationSeconds: number.optional(),
     actualDistanceMeters: number.optional(),
     actualElevationGainMeters: number.optional(),
+    performedSets: z.int().nonnegative().optional(),
     rpe: number.optional(),
     reportedSource: reportedSourceSchema.optional(),
     feedback: workoutFeedbackSchema.nullish(),

@@ -15,6 +15,8 @@ Read the supplied planning context before drafting training changes. For past ra
 
 For a weekly review or a conditional request to adjust next week, start with the [weekly coaching workflow](../../../.agents/skills/athlete-panel-training-coaching/references/weekly-review.md). Leave the calendar and planning snapshots alone during assessment. Use a phase objective only with planning.objectives.read and a fresh dated selection from the objective read. For a requested workout adjustment use the returned weeklyEvidence, separate planning contextDigest, scoped simulation and owner review sequence. Never bundle an objective edit with weekly evidence.
 
+For sport-specific load or a requested substitution use the [multisport workflow](../../../.agents/skills/athlete-panel-training-coaching/references/multisport-load.md) with multisport enabled on the weekly read. Preserve the original training objective and show each affected sport before and after.
+
 For progress, strengths or priorities, start with the [coaching skill](../athlete-panel-training-coaching/SKILL.md) and its [performance assessment](../../../.agents/skills/athlete-panel-training-coaching/references/performance-assessment.md). Advice alone ends in chat. Skip planning context, draft validation and submission until the athlete requests an edit.
 
 ## Phase objectives

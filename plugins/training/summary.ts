@@ -65,7 +65,7 @@ export function resolveCompletion(
   };
 }
 
-function total(values: Array<number | null>): MetricTotal {
+export function total(values: Array<number | null>): MetricTotal {
   const known = values.filter(
     (value): value is number => value !== null && Number.isFinite(value) && value >= 0,
   );

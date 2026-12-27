@@ -7,6 +7,7 @@ export {
   CompletionEditor,
   LinkActivityDialog,
 } from '../editors';
+export { SportReview } from '../sport-review';
 export { LimitationFields } from '../limitation-fields';
 export { eventDeleteQuestion } from '../delete-questions';
 export { WorkoutStatus, WorkoutStatusBadge, WorkoutSource } from '../completion-state';

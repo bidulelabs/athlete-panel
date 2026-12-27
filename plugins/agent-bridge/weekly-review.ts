@@ -5,12 +5,10 @@ import {
   weeklyReviewQuerySchema,
   weeklyReviewSchema,
   type GrantScope,
-  type HistoryRecordOf,
   type HistoryScope,
   type WeeklyReview,
   type WeeklyReviewQuery,
 } from '@athlete-panel/contracts';
-import { historicalRecords } from '../../instance/history-services';
 import { loadProfile } from '../../instance/services';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
@@ -19,6 +17,8 @@ import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { resolveWeekStartsOn, startOfWeek } from '../../packages/ui/src/calendar-dates';
 import { addDays, todayInTimeZone } from '../training/public/shared';
 import {
+  multisportLoad,
+  weekRecords,
   prescribedRest,
   readTrainingHistory,
   reviewTrainingWeek,
@@ -63,22 +63,6 @@ const selection = (
 function checkSize(rows: unknown[]) {
   assert(rows.length <= 1000, 'response_too_large', 'Use paged history for this week.', 413);
 }
-async function reviewedRows(tx: Transaction, h: HistoryScope, range: { from: string; to: string }) {
-  const workouts: HistoryRecordOf<'workouts'>[] = [];
-  const activities: HistoryRecordOf<'activities'>[] = [];
-  for (const category of ['workouts', 'activities'] as const) {
-    if (!h.categories.includes(category === 'workouts' ? 'training' : 'activities')) continue;
-    const rows = await historicalRecords(tx, selection(category, range), h);
-    checkSize(rows);
-    for (const raw of rows) {
-      const row = sanitizeHistoryRecord(raw, h);
-      if (row.category === 'workouts') workouts.push(row);
-      if (row.category === 'activities') activities.push(row);
-    }
-  }
-  return { workouts, activities };
-}
-
 async function upcoming(tx: Transaction, range: NonNullable<ReturnType<typeof reviewWindow>>) {
   // Planning grants include scheduled events and prescriptions. Never project completions,
   // injury reports, goals from the profile, race plans, or private text through this read.
@@ -189,7 +173,13 @@ export async function readWeeklyReview(
         plan ? [range, plan] : [range],
       )
     : undefined;
-  const { workouts, activities } = await reviewedRows(tx, h, range);
+  const { workouts, activities } = await weekRecords(
+    tx,
+    h,
+    range,
+    query.multisport,
+    sanitizeHistoryRecord,
+  );
   const facts = reviewTrainingWeek(range, today, h, workouts, activities);
   if (objective) facts.basis.objective = objective;
   if (
@@ -199,6 +189,18 @@ export async function readWeeklyReview(
   )
     facts.basis.chartsPath = '/charts';
   const review: WeeklyReview = { weekStartsOn, ...facts };
+  const detail = query.multisport
+    ? await multisportLoad(
+        tx,
+        { ...h, weekStartsOn },
+        today,
+        profile,
+        { facts, workouts, activities },
+        plan?.weekStart === range.weekStart ? plan.phases : [],
+        sanitizeHistoryRecord,
+      )
+    : undefined;
+  if (detail) review.multisport = detail.load;
   if (plan && query.planningWeek) {
     const { rest: _rest, ...shared } = plan;
     review.planning = { ...shared, overlaps: [] };
@@ -216,6 +218,7 @@ export async function readWeeklyReview(
           today,
           timezone: profile?.timezone,
           range,
+          ...(detail && { multisport: detail }),
           decisions: planning?.includeCoachingHistory ? await sharedDecisionDigest(tx) : undefined,
           workouts,
           activities,

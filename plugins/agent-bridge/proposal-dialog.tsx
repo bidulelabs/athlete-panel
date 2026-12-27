@@ -1,6 +1,7 @@
 'use client';
 import { ProposalConditions } from './proposal-conditions';
 import { GroupSummary } from '../activity-records/public/client';
+import { ProposalSportImpact } from './proposal-sport-impact';
 import { ProposalWeeklyBasis } from './proposal-weekly-basis';
 import { ProposalObjective } from './proposal-objective';
 import { ProposalBenchmark } from './proposal-benchmark';
@@ -384,6 +385,9 @@ export function ProposalDialog({
         </section>
         {reviewApplicable && review?.weeklyBasis && (
           <ProposalWeeklyBasis week={review.weeklyBasis} />
+        )}
+        {reviewApplicable && review?.sportImpact && (
+          <ProposalSportImpact impact={review.sportImpact} />
         )}
         {!pending && (
           <Badge className="badge">{proposal.undoneAt ? 'Undone' : proposal.status}</Badge>

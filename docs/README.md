@@ -52,6 +52,7 @@
 | [Compare recorded activities](features/activity-comparisons.md) | Check time gained, stops and sensor coverage over a common interval |
 | [Activity summary and details](features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
+| [Weekly training by sport](features/multisport-load.md) | Endurance time, running descent, effort coverage and reviewed substitutions |
 | [Charts](features/charts.md) | Volume and climbing against the plan, training load and recovery over one period, with exact values |
 | [Your year recap](features/year-recap.md) | A recap of the year on the Calendar in December and January: totals, sports, every day, highlights and races |
 | [Race course analysis](features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |

@@ -31,7 +31,11 @@ function requireWeeklyEdits(input: Submission) {
     assert(
       c.action === 'workout.update' &&
         !ids.has(c.id) &&
-        Object.keys(c.values).every((k) => fields.has(k)),
+        Object.keys(c.values).every(
+          (k) =>
+            fields.has(k) ||
+            (input.weeklyEvidence?.query.multisport && (k === 'sport' || k === 'sportSubgroup')),
+        ),
       'invalid_weekly_target',
       'Update each pending prescription once. Propose other actions separately.',
       400,
@@ -70,7 +74,12 @@ export async function checkWeeklySource(
     'The reviewed week or its sources changed. Refresh the weekly review.',
     409,
   );
-  return { weekStartsOn: review.weekStartsOn, basis: review.basis, planning: review.planning };
+  return {
+    multisport: review.multisport,
+    weekStartsOn: review.weekStartsOn,
+    basis: review.basis,
+    planning: review.planning,
+  };
 }
 
 export async function prepareWeeklyEdits(
@@ -133,6 +142,8 @@ export function weeklyPreview(
     return {
       date,
       title: w.title,
+      sport: w.sport,
+      sportSubgroup: w.sportSubgroup ?? null,
       schedule: w.schedule,
       durationSeconds: w.durationSeconds,
       distanceMeters: w.distanceMeters,

@@ -1,3 +1,4 @@
+import { loadSport } from './multisport';
 import type { Transaction } from '../../packages/host/src/db';
 import { weekTargets } from './phase-targets';
 import {
@@ -232,23 +233,25 @@ export function plannedWeekChange(before: WorkspaceState, after: WorkspaceState,
     state.workouts.filter((w) => !isRest(w) && within(range, effectiveDate(w, state.plans)));
   const current = selected(before),
     revised = selected(after);
-  const sports = [
-    ...new Set([...current, ...revised].map((w) => w.sport).filter((s) => s !== null)),
-  ].sort();
+  const groups = new Map<string, { sport: string; sportSubgroup: string | null }>();
+  for (const w of [...current, ...revised]) {
+    const { sport, sportSubgroup } = loadSport(w);
+    groups.set(JSON.stringify([sport, sportSubgroup]), { sport, sportSubgroup });
+  }
+  const sports = [...groups.values()].sort((a, b) => a.sport.localeCompare(b.sport));
   return {
     now: sportVolume(current, true),
     afterProposal: sportVolume(revised, true),
-    sports: sports.map((sport) => ({
-      sport,
-      now: sportVolume(
-        current.filter((w) => w.sport === sport),
-        true,
-      ),
-      afterProposal: sportVolume(
-        revised.filter((w) => w.sport === sport),
-        true,
-      ),
-    })),
+    sports: sports.map(({ sport, sportSubgroup }) => {
+      const match = (w: WorkspaceState['workouts'][number]) =>
+        w.sport === sport && loadSport(w).sportSubgroup === sportSubgroup;
+      return {
+        sport,
+        sportSubgroup,
+        now: sportVolume(current.filter(match), true),
+        afterProposal: sportVolume(revised.filter(match), true),
+      };
+    }),
   };
 }
 

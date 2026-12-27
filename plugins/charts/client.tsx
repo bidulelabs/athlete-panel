@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  multisportQuerySchema,
   chartsMaxWeeks,
   type ChartsSummary,
   type ChartsSummaryInput,
@@ -149,8 +150,13 @@ export default function ChartsPage({ data }: PluginPageProps) {
       ? chosenPeriod
       : '12'
   ) as Period;
-  const [customFrom, setCustomFrom] = useState(addDays(currentWeek, -7 * 11));
-  const [customTo, setCustomTo] = useState(today);
+  const [week, setWeek] = useAddressValue('week', '');
+  const selected =
+    period === 'custom' && multisportQuerySchema.safeParse({ weekStart: week }).success
+      ? week
+      : null;
+  const [customFrom, setCustomFrom] = useState(selected ?? addDays(currentWeek, -7 * 11));
+  const [customTo, setCustomTo] = useState(selected ? addDays(selected, 6) : today);
   const selection: Pick<ChartsSummaryInput, 'weekStart' | 'weeks'> | string = useMemo(() => {
     if (period === 'custom' && (!customFrom || !customTo || customTo < customFrom))
       return 'Choose an end date on or after the start date.';
@@ -177,7 +183,13 @@ export default function ChartsPage({ data }: PluginPageProps) {
           title="Charts"
           actions={
             <Field label="Period">
-              <NativeSelect value={period} onChange={(event) => setPeriod(event.target.value)}>
+              <NativeSelect
+                value={period}
+                onChange={(event) => {
+                  if (week) setWeek('');
+                  setPeriod(event.target.value);
+                }}
+              >
                 {Object.entries(periods)
                   .filter(([value]) => value !== 'phases' || phaseDates)
                   .map(([value, label]) => (
@@ -195,14 +207,20 @@ export default function ChartsPage({ data }: PluginPageProps) {
               <Input
                 type="date"
                 value={customFrom}
-                onChange={(event) => setCustomFrom(event.target.value)}
+                onChange={(event) => {
+                  if (week) setWeek('');
+                  setCustomFrom(event.target.value);
+                }}
               />
             </Field>
             <Field label="To">
               <Input
                 type="date"
                 value={customTo}
-                onChange={(event) => setCustomTo(event.target.value)}
+                onChange={(event) => {
+                  if (week) setWeek('');
+                  setCustomTo(event.target.value);
+                }}
               />
             </Field>
           </div>

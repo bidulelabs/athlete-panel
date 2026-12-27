@@ -37,6 +37,8 @@ Ask “How did last week go? Does the plan still fit my Saturday race?” Share 
 
 You’ll get the main finding first. An hour run moved to Tuesday with 50 minutes on your watch counts as 50 minutes recorded against 60 minutes planned. A blank day could be missing data. Ask for the details or open Calendar and Charts from the review when available. The [weekly review](features/adaptive-coaching.md#on-demand-weekly-review) stays in your conversation. Keeping your plan takes no action.
 
+Ask “My hours went up because I rode and skied. How much running and descending did I actually do?” The [sport breakdown](features/multisport-load.md) compares the same weekdays when shared. A ride can preserve easy aerobic time while leaving downhill running practice uncovered. Ask to preview the substitution before deciding.
+
 Try “Show me only the sessions you’d change before Saturday and what that does to the week.” A simulation leaves the calendar unchanged. Ask for a proposal to review the reason, evidence and individual edits together in **Agent workspace**. You decide whether to apply or reject them. If a workout or the evidence changes, ask for a fresh review.
 
 ## Assess progress on request

@@ -38,7 +38,9 @@ function distanceDelta(sample: RecordingSample, previous: RecordingSample, inter
 function rates(point: TracePoint, base: TracePoint, altitude: TracePoint, grade: TracePoint) {
   const elapsed = point.seconds - base.seconds;
   const distance = point.meters - base.meters;
-  if (distance > 0 && elapsed > 0) point.pace = (elapsed * 1000) / distance;
+  // Below 3 m in 30 s, drift at a stop can dominate the pace chart. Scale
+  // the threshold for shorter windows and keep the full distance for splits.
+  if (elapsed > 0 && distance >= elapsed * 0.1) point.pace = (elapsed * 1000) / distance;
   if (point.elevation === null) return;
   if (altitude.elevation !== null && point.seconds > altitude.seconds)
     point.vertical =

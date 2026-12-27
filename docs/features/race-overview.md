@@ -19,7 +19,15 @@ Open **Races**, select a race, or use **Open race** in Season planner or the tit
 
 **Opening effort** only shows guidance from a current pacing section beginning at zero metres. A plan for a later section still counts as saved pacing. After a DNF, **Partial distance** can come from the athlete. **Recorded distance** requires a distance on the recording itself.
 
+When published evidence is shared, `result.published` adds [standings, edition details and sources](race-results.md#published-results). Review carries the full owner history. Overview omits the selected lookup, watch payload and proposal digest. Use Race history for a fresh proposal baseline. A watch difference is signed in seconds and recorded pace still uses recorded duration and distance.
+
 Check a stale plan in Preparation. If the race and saved review dates disagree, check the review before editing. A finish comparison uses elapsed seconds including planned stops from the [frozen plan](race-results.md). A positive difference means a longer finish. After-start and uncertain snapshots have separate labels. A watch duration can differ from official time and cannot supply an elapsed forecast comparison. Open [Analysis](race-recording-data.md#analysis-tab) to see recorded charts and compare intervals.
+
+### Proposal status
+
+**Awaiting approval** marks an owner decision. **Review proposal** opens the exact immutable proposal with every affected race. An official time or link still counts as missing until applied. Recording, result, lesson and plan drafts can coexist. Each review stays reachable. Use **Back to race history** to return to the same filtered list and control or the race button to return to Overview. If a race disappears, the list falls back to its heading. If Race analysis is disabled the workspace can still display the decision without a race return link. Reload a review to see a decision made in another tab.
+
+A new private Full coaching connection preselects `raceProposalStatus` when an eligible race action is selected. An owner may turn it off independently. The [status read](../ai-agents.md#track-race-proposals) reports only that connection’s currently shared proposals. A withheld read never means there are no proposals. Rejection, expiry, supersession, undo and stale evidence have different recovery steps. A stale draft remains pending until decided or expired.
 
 ## Acceptance scenarios
 
@@ -31,6 +39,10 @@ Check a stale plan in Preparation. If the race and saved review dates disagree, 
 | Race outside the grant, unavailable plugin, revoked grant or restricted measurements | Deny the read or omit the unshared section and its missing-data prompts. | [Planning grants](../../tests/integration/agent-race-plans.test.ts), [history grants](../../tests/integration/race-history.test.ts) |
 | Only the final climb has pacing | Show saved pacing and leave the opening effort empty. | [Shared plan checks](../../tests/integration/agent-race-plans.test.ts) |
 | The athlete reports a partial distance and the manual recording has none | Count the reported distance once in history. Leave recorded distance and pace unknown. | [Result and recording checks](../../tests/integration/race-history.test.ts) |
+| The same requests arrive concurrently | One draft survives, changing the key alone cannot create a copy and a revision only supersedes earlier proposals on Apply | [Result and API tests](../../tests/integration/race-history.test.ts) |
+| Sixty unrelated decisions follow a pending item | The scoped query still returns it. A hidden race or guessed ID reveals no count, action or link | [Result and API tests](../../tests/integration/race-history.test.ts) |
+| A link proposal covers two races and the first also has an unapproved result | Keep both actions visible. Hide the whole link in a narrowed grant and preserve the owner's full review | [Recording tests](../../tests/integration/race-matching.test.ts) |
+| A proposed creation has no saved event yet | Show only its draft reference until applied. Undo removes the permanent ID from the status projection | [Past race tests](../../tests/integration/past-races.test.ts) |
 | A proposal awaits a decision | Open the exact proposal, reject or confirm and apply, then return to the same race. Hide the return link when Race analysis is disabled. Only successful application changes the result. | [Standalone agent and owner](../../tests/e2e/race-history.spec.ts) |
 
 ## Observed implementation
@@ -41,4 +53,4 @@ Check a stale plan in Preparation. If the race and saved review dates disagree, 
 
 `POST /api/agent/race-overview` takes `{"raceId":"<uuid>"}` and returns the [overview contract](../../packages/contracts/src/race-overview.ts). The response contains one state, permitted sections, owner paths and available proposal families. Omitted sections are unknown. `preparation.pacingWritten` reports whether any pacing is saved, even when `openingEffort` is null. A generic past state without a result section says nothing about a finish. If scenario access is off, the course estimate excludes the private effort and weather adjustments. Read the [agent guide](../ai-agents.md#read-a-race-overview) for proposal prerequisites.
 
-There is no new permission, persisted overview, proposal command or forecast engine. Follow the [upgrade procedure](../development.md#race-overview-upgrade). See the [verification record](../plans/race-overview.md).
+When authorized, Overview, History and matching rows add pending `proposalStatus` hints independently of permissions and totals. [Agent Bridge](../../plugins/agent-bridge/race-proposals.ts) validates every target before projecting a hint. It indexes candidate actions and races separately from the owner inbox. Matching hints never enter the evidence digest. Role changes, expired credentials, withdrawn permissions and unavailable races cannot be used to recover a hidden link. Agent Bridge migration 008 builds indexes that lock proposal writes while they build. Schedule a maintenance window, back up the database and run `pnpm db:migrate` for the migration and composition refresh. See the [public contract](../../packages/contracts/src/race-proposals.ts), [design decision](../decisions/068-race-proposal-status.md) and [upgrade procedure](../development.md#race-proposal-status-upgrade).

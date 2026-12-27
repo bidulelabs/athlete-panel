@@ -1,4 +1,5 @@
 /** Capture one side of a PR on the explicitly selected, isolated build. No upload or commit. */
+import { execFileSync } from 'node:child_process';
 import { chromium, expect, type Browser } from '@playwright/test';
 import { mkdir, mkdtemp, readFile, realpath, rename, writeFile, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -6,10 +7,13 @@ import { requireSyntheticServer } from '../tests/e2e/setup';
 import { signIn } from '../tests/support/browser-login';
 import {
   devices,
+  captureRoot,
   reviewPath,
   reviewSchema,
   screenshot,
-  states,
+  pairs,
+  comparisonsFile,
+  reviewPlan,
   themes,
   viewports,
   type Device,
@@ -74,20 +78,37 @@ if (!url || !reviewPath.test(path) || !['before', 'after'].includes(side) || ext
 await requireSyntheticServer(url);
 const origin = new URL(url).origin;
 const directory = dirname(path);
-if ((await realpath(path)) !== resolve(await realpath('.'), path))
-  throw new Error('Use a regular review file inside docs/images.');
-const review = reviewSchema.parse(JSON.parse(await readFile(path, 'utf8')));
-if (side === 'before' && !review.before)
+const head = execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { encoding: 'utf8' }).trim();
+const output = captureRoot(head) + '/' + directory;
+async function readConfig(file: string) {
+  if ((await realpath(file)) !== resolve(await realpath('.'), file))
+    throw new Error('Use a regular review file inside docs/images.');
+  const text = await readFile(file, 'utf8');
+  if (text !== execFileSync('git', ['show', head + ':' + file], { encoding: 'utf8' }))
+    throw new Error('Commit the capture recipe before capturing ' + file);
+  return JSON.parse(text);
+}
+const scenes = reviewSchema.parse(await readConfig(path));
+const review = reviewPlan(
+  scenes,
+  scenes.interaction || scenes.empty
+    ? await readConfig(directory + '/' + comparisonsFile)
+    : undefined,
+);
+const states = pairs.map(([before, after]) => (side === 'before' ? before : after));
+if (!states.some((state) => review[state]))
   throw new Error('Define a before scene to capture the base build.');
 const staged: string[] = [];
-await mkdir('.runtime', { recursive: true });
+await mkdir(output, { recursive: true });
+if ((await realpath(output)) !== resolve(await realpath('.'), output))
+  throw new Error('Use a regular capture directory.');
 const temp = await mkdtemp('.runtime/ui-review-');
 let browser: Browser | undefined;
 try {
   browser = await chromium.launch();
   for (const state of states) {
     const scene = review[state];
-    if (!scene || (side === 'before') !== (state === 'before')) continue;
+    if (!scene) continue;
     for (const device of devices)
       for (const theme of themes) {
         const file = screenshot(state, device, theme);
@@ -96,9 +117,9 @@ try {
         staged.push(file);
       }
   }
-  for (const file of staged) await rename(`${temp}/${file}`, `${directory}/${file}`);
+  for (const file of staged) await rename(`${temp}/${file}`, `${output}/${file}`);
   console.log(
-    `Captured ${staged.length} screenshots in ${directory}. Inspect every image before staging.`,
+    `Captured ${staged.length} screenshots in ${output}. Inspect the captures before publishing.`,
   );
 } finally {
   try {

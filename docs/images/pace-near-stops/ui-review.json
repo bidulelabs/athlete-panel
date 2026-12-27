@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/races?race=11300000-0000-4000-8000-000000000022&tab=analysis",
+    "click": ["button:text-is('Elapsed time')", "input[aria-label='Recording point']"],
+    "ready": ".trace-lane[data-series='pace'] strong:text-is('58:58:42')"
+  },
+  "after": {
+    "path": "/races?race=11300000-0000-4000-8000-000000000022&tab=analysis",
+    "click": ["button:text-is('Elapsed time')", "input[aria-label='Recording point']"],
+    "ready": ".trace-lane[data-series='pace'] strong:text-is('—')"
+  }
+}

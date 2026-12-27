@@ -1,0 +1,44 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "click": [
+      "button[aria-label^='Review '][aria-label*='Ridge trail']",
+      "[role=dialog] [role=checkbox]",
+      "button:text-is('Apply change')",
+      "button:text-is('Reload saved data')"
+    ],
+    "ready": ".proposal-review-footer:has-text('Saved data reloaded')"
+  },
+  "after": {
+    "path": "/agent",
+    "click": [
+      "button[aria-label^='Review '][aria-label*='Ridge trail']",
+      "[role=dialog] [role=checkbox]",
+      "button:text-is('Apply change')",
+      "button:text-is('Reload saved data')"
+    ],
+    "ready": ".proposal-review-dialog .badge:text-is('applied')"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      "button[aria-label^='Review '][aria-label*='Ridge trail']",
+      "[role=dialog] [role=checkbox]",
+      "button:text-is('Apply change')"
+    ],
+    "ready": "button:disabled:text-is('Applying…')"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [
+      "button[aria-label^='Review '][aria-label*='Ridge trail']",
+      "[role=dialog] [role=checkbox]",
+      "button:text-is('Apply change')"
+    ],
+    "ready": ".proposal-review-footer:has-text('Could not confirm')"
+  }
+}

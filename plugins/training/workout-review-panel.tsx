@@ -38,6 +38,8 @@ function plannedSummary(workout: WorkoutReview, units: 'metric' | 'imperial') {
 }
 
 export function WorkoutReviewPanel({
+  historyEnabled,
+  logSet,
   attachments = [],
   workout,
   date,
@@ -51,6 +53,8 @@ export function WorkoutReviewPanel({
   plan,
   children,
 }: {
+  historyEnabled?: boolean;
+  logSet?: (id: string) => void;
   attachments?: Attachment[];
   workout: WorkoutReview;
   date: string | null;
@@ -119,6 +123,12 @@ export function WorkoutReviewPanel({
         </section>
       )}
       <ExercisePrescription
+        history={
+          historyEnabled
+            ? { workoutId: workout.id, date: completion?.performedDate ?? date }
+            : undefined
+        }
+        logSet={logSet}
         attachments={attachments}
         exercises={workout.exercises}
         completion={completion}

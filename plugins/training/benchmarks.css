@@ -1,0 +1,158 @@
+.benchmark-editor,
+.benchmark-history {
+  border-block: 1px solid var(--line);
+  padding-block: 14px;
+  margin-block: 14px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.benchmark-editor {
+  margin-block: 0 12px;
+}
+.benchmark-toggle,
+.benchmark-heading,
+.benchmark-value,
+.benchmark-history summary,
+.benchmark-source,
+.benchmark-row small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.benchmark-toggle {
+  cursor: pointer;
+  min-height: 44px;
+}
+.benchmark-toggle > span,
+.benchmark-heading strong {
+  flex: 1;
+}
+.benchmark-toggle strong,
+.benchmark-heading strong {
+  font-size: 14px;
+}
+.benchmark-toggle > svg,
+.benchmark-heading > svg,
+.benchmark-source {
+  color: var(--accent-ink);
+}
+.benchmark-toggle small,
+.benchmark-caption,
+.benchmark-heading span,
+.benchmark-history p,
+.benchmark-history summary span,
+.benchmark-row span,
+.benchmark-row small,
+.benchmark-row svg {
+  color: var(--muted);
+  font-size: 13px;
+}
+.benchmark-toggle small {
+  display: block;
+}
+.benchmark-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-block: 14px 8px;
+}
+.benchmark-fields > * {
+  min-width: 0;
+}
+.benchmark-caption {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+.benchmark-caption strong,
+.benchmark-history p strong {
+  color: var(--text);
+}
+.benchmark-history p {
+  margin-block: 7px;
+}
+.benchmark-history .benchmark-note {
+  color: var(--accent-ink);
+}
+.benchmark-value {
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.benchmark-value strong {
+  font-size: 28px;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+}
+.benchmark-value .better {
+  color: var(--success);
+}
+.benchmark-history .benchmark-source {
+  min-height: 44px;
+  font-weight: 600;
+  gap: 6px;
+  color: var(--accent-ink);
+}
+.benchmark-history summary {
+  cursor: pointer;
+  min-height: 44px;
+  font-weight: 600;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.benchmark-history summary::-webkit-details-marker {
+  display: none;
+}
+.benchmark-history summary svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+.benchmark-history details[open] summary svg {
+  transform: rotate(180deg);
+}
+.benchmark-history .benchmark-row {
+  border-top: 1px solid var(--line);
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr auto 14px;
+  gap: 4px 8px;
+  min-height: 46px;
+  color: var(--text);
+  padding-block: 9px;
+}
+.benchmark-row small {
+  grid-column: 1/-1;
+  gap: 5px;
+  font-size: 12px;
+}
+.benchmark-row small svg {
+  flex: none;
+}
+.benchmark-history :is(summary, a):focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.benchmark-history .benchmark-repeat {
+  margin-top: 12px;
+  min-height: 44px;
+  width: 100%;
+}
+.benchmark-schedule {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+@media (max-width: 640px) {
+  .benchmark-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .benchmark-editor :is(input, select),
+  .benchmark-schedule :is(input, button) {
+    min-height: 44px;
+  }
+}

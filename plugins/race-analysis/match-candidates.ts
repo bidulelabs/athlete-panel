@@ -5,17 +5,19 @@ import {
   isRunningOrHiking,
   raceSelectionForMatches,
   type Activity,
+  type GarminGps,
   type HistoryScope,
   type MatchCandidate,
   type MatchRow,
   type TrackAnalysis,
+  type TrainingEvent,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
-import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { findRaceEvent } from '../training/public/server';
+import { raceDownloadAccess } from '../../instance/recorded-route';
 import { loadProfile, loadWorkspace } from '../../instance/services';
 import { todayInTimeZone } from '../training/public/shared';
 import {
@@ -118,6 +120,111 @@ async function nearby(tx: Transaction, activity: Activity, course: TrackAnalysis
   }
 }
 
+type DownloadAccess = Awaited<ReturnType<typeof raceDownloadAccess>>;
+
+export function garminGpsEvidence(
+  activity: Activity,
+  saved: boolean,
+  access: DownloadAccess,
+  canImport: boolean,
+  conflict: boolean,
+): GarminGps {
+  const indoor = [
+    activity.garminActivityType?.typeKey,
+    activity.sportSubgroup,
+    activity.sport,
+  ].some((key) => key === 'treadmill_running' || key === 'indoor_running' || key === 'virtual_run');
+  const evidence = saved
+    ? 'cached'
+    : indoor
+      ? 'indoor'
+      : activity.garminRouteAvailable === true
+        ? 'hint'
+        : activity.garminRouteAvailable === false
+          ? 'noPolyline'
+          : 'unknown';
+  if (!canImport)
+    return {
+      evidence,
+      availability: 'withheld',
+      action: null,
+      reason: 'Route imports were not shared.',
+    };
+  if (conflict)
+    return {
+      evidence,
+      availability: 'conflict',
+      action: null,
+      reason: 'Already linked elsewhere.',
+    };
+  if (saved)
+    return {
+      evidence,
+      availability: 'local',
+      action: 'provider',
+      reason: 'GPS track saved locally. No Garmin download.',
+    };
+  if (evidence === 'indoor')
+    return {
+      evidence,
+      availability: 'unsupported',
+      action: null,
+      reason: 'Indoor recording. Link without GPS or upload a file.',
+    };
+  if (evidence === 'noPolyline')
+    return {
+      evidence,
+      availability: 'unsupported',
+      action: null,
+      reason: 'Garmin reports no route. Link without GPS or upload a file.',
+    };
+  const availability = access?.status(activity.externalId) ?? 'disabled';
+  const summary = evidence === 'hint' ? 'Garmin reports a GPS track.' : 'GPS unknown.';
+  if (availability === 'disabled')
+    return {
+      evidence,
+      availability,
+      action: null,
+      reason: summary + ' Garmin is disabled. Enable it in Activity sources or upload a file.',
+    };
+  if (availability === 'paused')
+    return {
+      evidence,
+      availability,
+      action: null,
+      reason: summary + ' Garmin sync is paused. Resume it and search again.',
+    };
+  if (availability === 'unavailable')
+    return {
+      evidence,
+      availability,
+      action: null,
+      reason:
+        summary + ' Garmin unavailable for this recording. Check the connection or upload a file.',
+    };
+  if (availability === 'rateLimited')
+    return {
+      evidence,
+      availability,
+      action: null,
+      reason: summary + ' Garmin is limiting downloads. Search again after the wait.',
+      retryAt: access?.retryAt,
+    };
+  return evidence === 'hint'
+    ? {
+        evidence,
+        availability,
+        action: 'provider',
+        reason: summary,
+      }
+    : {
+        evidence,
+        availability,
+        action: 'tryGarmin',
+        reason: 'GPS unknown. The Garmin summary has no route information.',
+      };
+}
+
 async function candidatesForRace(
   tx: Transaction,
   state: WorkspaceState,
@@ -127,7 +234,8 @@ async function candidatesForRace(
   track: TrackAnalysis | null,
   start: string | null,
   shareTraining: boolean,
-  garminEnabled: boolean,
+  downloads: DownloadAccess,
+  canImport: boolean,
 ) {
   const zone = state.profile?.timezone ?? 'UTC';
   const candidates: MatchCandidate[] = [];
@@ -177,10 +285,11 @@ async function candidatesForRace(
       conflict,
       saved ? await nearby(tx, activity, track) : undefined,
     );
-    // A saved GPX stays usable after disable. A provider hint alone requires a live download.
-    if (activity.provider === 'garmin')
-      candidate.routeAvailable = saved || (garminEnabled && candidate.routeAvailable);
-    if (activity.provider === 'igpsport' && saved) candidate.routeAvailable = true;
+    if (activity.provider === 'garmin') {
+      candidate.garminGps = garminGpsEvidence(activity, saved, downloads, canImport, conflict);
+      // The legacy flag advertises only usable tracks. Unknown GPS requires an explicit attempt.
+      candidate.routeAvailable = saved || candidate.garminGps.action === 'provider';
+    } else if (activity.provider === 'igpsport' && saved) candidate.routeAvailable = true;
     candidates.push(candidate);
   }
   candidates.sort(
@@ -229,7 +338,12 @@ async function enrichmentOptions(
   return eligible;
 }
 
-export async function matchCandidates(tx: Transaction, body: unknown, history?: HistoryScope) {
+export async function matchCandidates(
+  tx: Transaction,
+  body: unknown,
+  history?: HistoryScope,
+  prospective?: TrainingEvent[],
+) {
   const { raceIds } = raceSelectionForMatches.parse(body);
   const permitted = history?.raceMatching;
   if (history)
@@ -244,7 +358,7 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
     today = todayInTimeZone(zone);
   const races = await Promise.all(
     raceIds.map(async (id) => {
-      const race = await findRaceEvent(id, tx);
+      const race = prospective?.find((event) => event.id === id) ?? (await findRaceEvent(id, tx));
       assert(
         race &&
           race.date <= today &&
@@ -268,9 +382,16 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       .filter((activity) => dates.has(activity.localDate) && isRunningOrHiking(activity))
       .map((activity) => activity.id),
   );
-  const garminEnabled = await readRuntimePluginEnabled('garmin', tx);
+  const canImport = !history || !!permitted?.importRoutes;
+  const downloads =
+    canImport &&
+    state.activities.some(
+      (a) => a.provider === 'garmin' && dates.has(a.localDate) && isRunningOrHiking(a),
+    )
+      ? await raceDownloadAccess(tx)
+      : null;
   const enrichable =
-    !history && garminEnabled ? await enrichmentOptions(tx, state.raceLinks, raceIds) : null;
+    !history && downloads ? await enrichmentOptions(tx, state.raceLinks, raceIds) : null;
   const rows: MatchRow[] = [];
   for (const race of races) {
     const link = state.raceLinks.find((l) => l.eventId === race.id);
@@ -288,7 +409,8 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       track,
       plan?.startTime ?? null,
       !history || history.categories.includes('training'),
-      garminEnabled,
+      downloads,
+      canImport,
     );
     const active = candidates.find((c) => c.id === current);
     // Never share an out-of-window or removed recording's stored ID or facts.
@@ -311,7 +433,10 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       ...(!history && link?.sampleId && { hasFitWithoutRoute: true as const }),
       ...(active?.provider === 'garmin' &&
         active.id === link?.activityId &&
-        enrichable?.has(race.id) && { canEnrich: true as const }),
+        enrichable?.has(race.id) &&
+        state.activities.some(
+          (a) => a.id === active.id && downloads?.status(a.externalId) === 'ready',
+        ) && { canEnrich: true as const }),
       hasCourse: !!course.assetId,
       hasReview: !!review,
       ambiguous: isAmbiguous(candidates),
@@ -321,7 +446,17 @@ export async function matchCandidates(tx: Transaction, body: unknown, history?: 
       ...row,
       matchDigest: digest(
         canonical({
-          row,
+          // A prospective event has no saved ID. Its draft reference is
+          // stable from read-only preflight through the owner's decision.
+          row:
+            prospective && 'pastRace' in race && race.pastRace
+              ? { ...row, raceId: race.pastRace.draftRef }
+              : row,
+          // Bind a remote action to the verified connection without exporting its identity.
+          garminRevision:
+            candidates.some((c) => c.garminGps?.availability === 'ready') || row.canEnrich
+              ? downloads?.revision
+              : undefined,
           courseRevision: course.revision,
           planRevision: plan?.revision,
           reviewRevision: review?.revision,

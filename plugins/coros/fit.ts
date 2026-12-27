@@ -1,3 +1,4 @@
+import { recordingTime } from '../activity-records/public/shared';
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { dateSchema, sportGroup, sportTypeLabel } from '@athlete-panel/contracts';
 import { assert } from '../../packages/host/src/errors';
@@ -12,6 +13,7 @@ type Session = {
   subSport?: unknown;
   totalTimerTime?: unknown;
   totalElapsedTime?: unknown;
+  avgPower?: unknown;
   totalDistance?: unknown;
   totalAscent?: unknown;
   totalDescent?: unknown;
@@ -140,6 +142,10 @@ export function parseFitActivity(
       ? null
       : values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   };
+  // Session totals cannot establish the time between multi-sport legs.
+  const timer = total('totalTimerTime', 1e7);
+  const elapsed = total('totalElapsedTime', 1e7);
+  const averagePowerWatts = sessions.length === 1 ? amount(session.avgPower, 4000) : null;
   return {
     provider: 'coros',
     externalId: activityExternalId(start),
@@ -148,7 +154,9 @@ export function parseFitActivity(
     startedAt,
     localDate,
     dateSource: offset === null ? 'inferred' : 'provider',
-    durationSeconds: total('totalTimerTime', 1e7) ?? total('totalElapsedTime', 1e7),
+    durationSeconds: timer ?? elapsed,
+    ...(sessions.length === 1 && recordingTime(elapsed, timer, averagePowerWatts)),
+    ...(averagePowerWatts !== null && { averagePowerWatts }),
     distanceMeters: total('totalDistance', 1e8),
     elevationMeters: total('totalAscent', 1e5),
     elevationLossMeters: total('totalDescent', 1e5),

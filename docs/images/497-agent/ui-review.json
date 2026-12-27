@@ -1,0 +1,35 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "click": [
+      "[role=\"tab\"]:has-text(\"Connected agents\")"
+    ],
+    "ready": ".agent-connection-row:has-text(\"Mountain running coach\") .agent-row-meta"
+  },
+  "after": {
+    "path": "/agent",
+    "click": [
+      "[role=\"tab\"]:has-text(\"Connected agents\")"
+    ],
+    "ready": ".agent-connection-row:has-text(\"Mountain running coach\") .agent-row-meta:has-text(\"Manage past races\")"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".agent-proposal-row:has([title*=\"Willow 10K\"]) button[data-review]",
+      "summary:has-text(\"Correct a field\")"
+    ],
+    "ready": "button:has-text(\"Reject and correct\")"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [
+      ".agent-proposal-row:has([title*=\"Willow 10K\"]) button[data-review]"
+    ],
+    "ready": "[aria-label=\"Past race evidence\"]:has-text(\"No matching race in the checked dates\")"
+  }
+}

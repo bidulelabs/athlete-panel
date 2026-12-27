@@ -163,7 +163,14 @@ export async function validateHistorySession(
     'History changed during this request. Discard the review and restart with history discover.',
     409,
   );
-  await grantForToken(token, tx);
+  const current = await grantForToken(token, tx);
+  const scope = historicalScope(grantScopeSchema.parse(current.scope));
+  assert(
+    current.id === session.grantId && scope && digest(canonical(scope)) === session.scopeHash,
+    'invalid_grant',
+    'History access changed. Restart with history discover.',
+    401,
+  );
 }
 export function historyCursor(
   session: HistorySession,

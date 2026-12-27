@@ -199,12 +199,13 @@ describe('activities a past effort can come from', () => {
       [
         garminRun({ id: '00000000-0000-4000-8000-0000000000a1' }),
         garminRun({ id: '00000000-0000-4000-8000-0000000000a2', garminRouteAvailable: undefined }),
+        garminRun({ id: '00000000-0000-4000-8000-0000000000a5', garminRouteAvailable: false }),
         garminRun({ id: '00000000-0000-4000-8000-0000000000a3', sport: 'cycling' }),
         activity({ id: '00000000-0000-4000-8000-0000000000a4' }),
       ],
       access({ from: '2026-11-01', to: null }),
     ).map(({ id }) => id.slice(-2));
-    expect(listed.sort()).toEqual(['a1', 'a2', 'a4']);
+    expect(listed.sort()).toEqual(['a1', 'a2', 'a4', 'a5']);
   });
 
   const access = (planning: { from: string; to: string | null }, history: unknown = null) =>

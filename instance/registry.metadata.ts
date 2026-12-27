@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.49.0",
+    "version": "2.59.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.49.0",
+      "version": "2.59.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -97,15 +97,15 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.19.0",
+    "version": "2.24.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.19.0",
+      "version": "2.24.0",
       "hostApi": "^1.5.0",
       "dependencies": {
-        "training": "^2.41.0"
+        "training": "^2.59.0"
       },
       "optionalDependencies": {},
       "required": true,
@@ -125,6 +125,11 @@ export const registry = [
         }
       ],
       "slots": [
+        {
+          "id": "effort-conditions",
+          "kind": "inspector",
+          "title": "Effort conditions"
+        },
         {
           "id": "trainer-sync",
           "kind": "workspace",
@@ -164,16 +169,16 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.12.0",
+    "version": "2.13.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.12.0",
+      "version": "2.13.0",
       "hostApi": "^1.10.0",
       "dependencies": {
         "athlete": "^1.10.0",
-        "training": "^2.35.0",
+        "training": "^2.55.0",
         "activity-records": "^2.15.0"
       },
       "optionalDependencies": {},
@@ -210,15 +215,15 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": false,
-    "version": "2.11.0",
+    "version": "2.13.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.11.0",
+      "version": "2.13.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.13.0",
+        "activity-records": "^2.22.0",
         "training": "^2.41.0"
       },
       "optionalDependencies": {},
@@ -286,15 +291,15 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": false,
-    "version": "1.5.0",
+    "version": "1.6.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.18.0",
+        "activity-records": "^2.22.0",
         "training": "^2.13.0"
       },
       "optionalDependencies": {},
@@ -342,15 +347,15 @@ export const registry = [
   {
     "path": "plugins/coros",
     "enabled": false,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "manifest": {
       "id": "coros",
       "name": "COROS import",
       "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP and the Training Hub",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.15.0",
+        "activity-records": "^2.22.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
@@ -443,17 +448,17 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.40.0",
+    "version": "1.50.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.40.0",
+      "version": "1.50.0",
       "hostApi": "^1.10.0",
       "dependencies": {
-        "activity-records": "^2.18.0",
+        "activity-records": "^2.24.0",
         "athlete": "^1.6.0",
-        "training": "^2.49.0"
+        "training": "^2.59.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -540,17 +545,17 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.49.0",
+    "version": "2.64.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.49.0",
+      "version": "2.64.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.49.0",
+        "training": "^2.59.0",
         "athlete": "^1.3.0",
-        "activity-records": "^2.17.0"
+        "activity-records": "^2.24.0"
       },
       "optionalDependencies": {},
       "required": false,
@@ -576,7 +581,8 @@ export const registry = [
         "migrations/004-race-ids.sql",
         "migrations/005-proposal-inbox.sql",
         "migrations/006-coaching-decisions.sql",
-        "migrations/007-proposal-files.sql"
+        "migrations/007-proposal-files.sql",
+        "migrations/008-race-proposals.sql"
       ],
       "services": [],
       "jobs": [],
@@ -587,15 +593,15 @@ export const registry = [
   {
     "path": "plugins/igpsport",
     "enabled": false,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "manifest": {
       "id": "igpsport",
       "name": "iGPSPORT import",
       "description": "Rides and original FIT files from an iGPSPORT bike computer",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "hostApi": "^1.12.0",
       "dependencies": {
-        "activity-records": "^2.7.0",
+        "activity-records": "^2.22.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
@@ -990,9 +996,14 @@ export const migrationPlan = [
     "checksum": "02c8f6c25f92e5a411a61f0b4b3756a99249134ba4f2d4361514ac22235a33dd"
   },
   {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/008-race-proposals.sql",
+    "checksum": "5e9c195fc771a34a9187fc09a3fcd2e74adbdc6cf9f12f7d5dcb7b8bc9607e83"
+  },
+  {
     "id": "igpsport",
     "file": "plugins/igpsport/migrations/001-initial.sql",
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="4b4766f6743e0047d42b054a59abbb78ca3dd56fbfc6e19bb56a7cc9ac88a608";
+export const schemaSignature="5ceef1e3294dfc903c725780cfc66d8c387e3d6a024e7e2108aa81a0c7e632c8";

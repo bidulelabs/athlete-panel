@@ -1,0 +1,21 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/plans?plan=05330000-0000-4000-8000-000000000020",
+    "click": [
+      "button[aria-label='Edit Split squat practice']"
+    ],
+    "ready": ".exercise-editor legend"
+  },
+  "after": {
+    "path": "/plans?plan=05330000-0000-4000-8000-000000000020",
+    "click": [
+      "button[aria-label='Edit Split squat practice']",
+      ".exercise-editor summary:text-is('Exercise matching and counting')"
+    ],
+    "ready": ".exercise-editor input[value='split-squat']"
+  }
+}

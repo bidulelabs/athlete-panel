@@ -1,0 +1,39 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/532",
+  "before": {
+    "path": "/races?race=00000532-0053-4000-8000-000000000004&tab=review",
+    "ready": "input[name=satisfaction]",
+    "click": [
+      "button:text-is(\"Edit result\")"
+    ]
+  },
+  "after": {
+    "path": "/races?race=00000532-0053-4000-8000-000000000004&tab=review",
+    "ready": ".limitation-fields:has(button[aria-pressed=\"true\"]:has-text(\"Fueling\"))",
+    "click": [
+      "button:text-is(\"Edit result\")",
+      ".limitation-options button:has-text(\"Legs\")",
+      ".limitation-options button:has-text(\"Fueling\")"
+    ]
+  },
+  "interaction": {
+    "path": "/races?race=00000532-0053-4000-8000-000000000004&tab=review",
+    "ready": ".limitation-fields textarea",
+    "click": [
+      "button:text-is(\"Edit result\")",
+      "summary:has-text(\"Add a private note\")"
+    ]
+  },
+  "empty": {
+    "path": "/races?race=00000532-0053-4000-8000-000000000005&tab=review",
+    "ready": "input[name=officialSeconds]",
+    "click": [
+      "button:text-is(\"Record result\")",
+      "input[name=outcome][value=finished]"
+    ]
+  }
+}

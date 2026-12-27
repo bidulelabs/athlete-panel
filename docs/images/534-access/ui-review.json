@@ -1,0 +1,35 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent?connect=df5ed652-85d5-4cab-bd29-111122225555",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")"
+    ],
+    "ready": "label:has-text(\"First race date\")"
+  },
+  "after": {
+    "path": "/agent?connect=df5ed652-85d5-4cab-bd29-111122225555",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")"
+    ],
+    "ready": "label:has-text(\"Propose repeat dates\")"
+  },
+  "interaction": {
+    "path": "/agent?proposal=2fb24ed3-05dc-4069-aace-e88b12a1cb39",
+    "ready": "[aria-label=\"Benchmark evidence\"]"
+  },
+  "empty": {
+    "path": "/agent?connect=df5ed652-85d5-4cab-bd29-111122225555",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")",
+      "label:has-text(\"Read race history\") [role=checkbox]"
+    ],
+    "ready": "label:has-text(\"Read race history\"):has([role=checkbox][aria-checked=false])"
+  }
+}

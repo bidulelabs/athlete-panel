@@ -1,0 +1,39 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/races?race=00000498-0049-4000-8000-000000000001&tab=review",
+    "ready": "[role=\"dialog\"] input[name=\"categoryRank\"]",
+    "click": [
+      "button:text-is(\"Edit result\")"
+    ]
+  },
+  "after": {
+    "path": "/races?race=00000498-0049-4000-8000-000000000001&tab=review",
+    "ready": "[role=\"dialog\"] input[name=\"genderRank\"]",
+    "click": [
+      "button:text-is(\"Edit result\")"
+    ]
+  },
+  "interaction": {
+    "path": "/races?race=00000498-0049-4000-8000-000000000001&tab=review",
+    "ready": ".race-changes input[name=\"choice-genderRank\"] >> nth=0",
+    "click": [
+      "button:text-is(\"Edit result\")",
+      "label:has-text(\"Use Riverside Timing for changed result fields\")",
+      "summary:text-is(\"Confirm existing values with this source\")",
+      "input[name=\"attribute\"][value=\"genderRank\"]",
+      "button:text-is(\"Save result\")"
+    ]
+  },
+  "empty": {
+    "path": "/races?race=00000498-0049-4000-8000-000000000003&tab=review",
+    "ready": "[role=\"dialog\"] input[name=\"officialSeconds\"]",
+    "click": [
+      "button:text-is(\"Record result\")",
+      "[role=\"dialog\"] label:has-text(\"Finished\")"
+    ]
+  }
+}

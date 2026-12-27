@@ -7,7 +7,7 @@ import {
   type RacePlan,
 } from '@athlete-panel/contracts';
 
-function Instructions({ title, steps }: { title: string; steps: RacePlan['pacing'] }) {
+export function Instructions({ title, steps }: { title: string; steps: RacePlan['pacing'] }) {
   const { data } = useWorkspace();
   const units = data.profile?.units ?? 'metric';
   const items = steps.map((s, i) => (

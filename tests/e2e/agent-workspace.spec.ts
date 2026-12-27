@@ -489,6 +489,64 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
   }
 });
 
+test('reviewing again after an uncertain Apply requires fresh injury deletion consent', async ({
+  page,
+}) => {
+  const injuryId = randomUUID();
+  const details = proposalDetailsSchema.parse({
+    id: randomUUID(),
+    digest: 'c'.repeat(64),
+    summary: 'Remove a duplicate injury record',
+    status: 'pending',
+    warnings: [],
+    createdAt: new Date().toISOString(),
+    expiresAt,
+    changes: [
+      {
+        entity: 'injury',
+        id: injuryId,
+        before: { id: injuryId, revision: 1, bodyPart: 'Ankle', startDate: dates.from },
+        after: null,
+      },
+    ],
+  });
+  await page.route('**/agent-bridge/details', (route) => route.fulfill({ json: details }));
+  await page.route('**/agent-bridge/review', (route) =>
+    route.fulfill({
+      json: {
+        id: details.id,
+        expiresAt,
+        applicability: 'ready',
+        currentContextDigest: null,
+        contextChanges: [],
+        conflicts: [],
+      },
+    }),
+  );
+  await page.route('**/agent-bridge/apply', (route) => route.abort());
+  await workspace(page, {
+    grants: [],
+    proposals: [{ ...details, affectedCount: 1, dateBounds: { from: dates.from, to: dates.from } }],
+  });
+  await page.getByRole('button', { name: /^Review .+ · / }).click();
+  const dialog = page.getByRole('dialog');
+  const consent = dialog.getByRole('checkbox', { name: 'Confirm this injury deletion' });
+  const acknowledge = dialog.getByRole('checkbox', { name: /I have reviewed all/ });
+  const apply = dialog.getByRole('button', { name: /Apply all/ });
+  await acknowledge.check();
+  await consent.check();
+  await apply.click();
+  await expect(dialog).toContainText('still pending');
+  await expect(consent).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Review again' }).click();
+  await expect(acknowledge).not.toBeChecked();
+  await expect(consent).not.toBeChecked();
+  await acknowledge.check();
+  await expect(apply).toBeDisabled();
+  await consent.check();
+  await expect(apply).toBeEnabled();
+});
+
 test('history keeps its Sheet open through undo confirmation, failure and success', async ({
   page,
 }) => {

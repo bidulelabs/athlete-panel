@@ -42,19 +42,24 @@ const longitudes: number[] = [];
 for (let index = 0; index < samples; index++) {
   const { grade, climbing, descending } = shape(index);
   const wobble = Math.sin(index / 190) * 0.7 + Math.sin(index / 61) * 0.3;
+  // A minute and a half at the top of the col, with the head unit stopped too: every series
+  // empty at once, which is a pause rather than a sensor failing.
+  const stopped = index >= 2520 && index < 2610;
   const speed = Math.max(2, (climbing ? 4.4 : descending ? 13.5 : 8.6) + wobble);
-  travelled += speed;
-  height = Math.max(380, height + speed * grade);
+  if (!stopped) travelled += speed;
+  if (!stopped) height = Math.max(380, height + speed * grade);
   const power = Math.round((climbing ? 268 : descending ? 95 : 198) + wobble * 22);
-  watts.push(Math.max(0, power));
-  speedMps.push(Number(speed.toFixed(2)));
-  cadenceRpm.push(descending && index % 11 < 4 ? 0 : Math.round(88 + wobble * 6));
-  elevationMeters.push(Number(height.toFixed(1)));
+  watts.push(stopped ? 0 : Math.max(0, power));
+  speedMps.push(stopped ? null : Number(speed.toFixed(2)));
+  // Coasting comes in stretches on a descent, not every eleventh second.
+  const coasting = descending && Math.sin(index / 110) > 0.2;
+  cadenceRpm.push(stopped ? null : coasting ? 0 : Math.round(88 + wobble * 6));
+  elevationMeters.push(stopped ? null : Number(height.toFixed(1)));
   distanceMeters.push(Math.round(travelled));
   // The strap loses contact for two and a half minutes on the climb.
   const dropped = index >= 1500 && index < 1650;
   heartRateBpm.push(
-    dropped ? null : Math.round((climbing ? 163 : descending ? 126 : 146) + wobble * 4),
+    dropped || stopped ? null : Math.round((climbing ? 163 : descending ? 126 : 146) + wobble * 4),
   );
   lapIndex.push(Math.min(3, Math.floor(index / 1050)));
   latitudes.push(45.08 + travelled / 420000);
@@ -92,6 +97,9 @@ const activity = activitySchema.parse({
   averageHeartRateBpm: 149,
   maxHeartRateBpm: 178,
   averagePowerWatts: 196,
+  normalizedPowerWatts: 214,
+  intensityFactor: 0.87,
+  trainingStressScore: 88,
   igpsport: {
     deviceName: 'iGS630',
     fitSport: 'cycling',
@@ -100,8 +108,36 @@ const activity = activitySchema.parse({
   },
 });
 
+/**
+ * The same ride as the provider's totals alone, with nothing stored behind it: what an activity
+ * imported before the recording existed still looks like, and the state the summary falls back to.
+ */
+const unrecorded = activitySchema.parse({
+  id: randomUUID(),
+  revision: 1,
+  provider: 'igpsport',
+  externalId: 'synthetic:activity:col-ride-totals-only',
+  sportResolution: 'resolved',
+  title: 'Synthetic ride without a recording',
+  sport: 'cycling',
+  sportSubgroup: 'road',
+  localDate: '2026-12-19',
+  startedAt: '2026-12-19T07:00:00.000Z',
+  dateSource: 'provider',
+  durationSeconds: 3600,
+  distanceMeters: 31200,
+  elevationMeters: 210,
+  averageHeartRateBpm: 138,
+  igpsport: {
+    deviceName: 'iGS630',
+    fitSport: 'cycling',
+    fitSubSport: 'road',
+    routeAvailable: false,
+  },
+});
+
 await transaction(async (tx) => {
-  await recordsRepository.saveMany('activity', [activity], tx);
+  await recordsRepository.saveMany('activity', [activity, unrecorded], tx);
   await saveActivityRoute(tx, id, gpx);
   await savePowerStream(tx, {
     activityId: id,
@@ -117,5 +153,5 @@ await transaction(async (tx) => {
     lapIndex,
   });
 });
-console.log(`Imported ${id} on ${localDate}`);
+console.log(`Imported ${id} on ${localDate}, and one ride with totals only.`);
 await closeDatabase();

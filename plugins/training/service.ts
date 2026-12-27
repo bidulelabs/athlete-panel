@@ -1,4 +1,8 @@
+import { checkObjective } from './objective-read';
+import { readBenchmarks } from './benchmark-read';
 import { z } from 'zod';
+import { assertRaceUndoAvailable } from '../../instance/race-context';
+import { pastRaceName, type TrainingEvent } from '@athlete-panel/contracts';
 import { markFileChanges, undoFileLinks } from './file-links';
 import { operationContracts, type FileEdit } from '@athlete-panel/contracts';
 import {
@@ -74,11 +78,51 @@ export async function applyOwnerCommands(
   fileEdits: FileEdit[] = [],
 ) {
   const activityIds = commands.flatMap((command) =>
-    command.action === 'workout.link' ? [command.activityId] : [],
+    command.action === 'benchmark.attach' && command.source.activityId
+      ? [command.source.activityId]
+      : command.action === 'workout.link'
+        ? [command.activityId]
+        : [],
   );
   const initial = await loadWorkspace(tx, undefined, { records: 'linked', activityIds });
+  for (const c of commands)
+    if (c.action === 'event.create' && c.values.kind === 'race')
+      assert(
+        !initial.events.some(
+          (e) =>
+            e.pastRace &&
+            e.date === c.values.date &&
+            (e.raceType ?? 'trail') === (c.values.raceType ?? 'trail') &&
+            pastRaceName(e.title) === pastRaceName(c.values.title),
+        ),
+        'duplicate_race',
+        'An imported race already matches. Reuse it or specify another distance in Add past race.',
+        409,
+      );
+  for (const c of commands)
+    if (c.action === 'benchmark.attach' && c.source.activityId) {
+      const page = await readBenchmarks(tx, initial, {
+        activityId: c.source.activityId,
+        workoutId: c.source.workoutId,
+      });
+      assert(
+        c.sourceRevision === page.source?.revision &&
+          (!c.source.lap || page.source?.efforts.some((x) => x.lap === c.source.lap)),
+        'stale_recording',
+        'Refresh the recording before attaching it.',
+        409,
+      );
+    }
   const workoutCopies = new Map<string, string>();
-  const result = applyCommands(initial, commands, { actor: 'owner', workoutCopies });
+  const first = commands[0];
+  const result =
+    commands.length === 1 &&
+    first &&
+    (first.action === 'objective.create' ||
+      first.action === 'objective.revise' ||
+      first.action === 'objective.retire')
+      ? await checkObjective(tx, initial, first)
+      : applyCommands(initial, commands, { actor: 'owner', workoutCopies });
   markFileChanges(initial, result.changes, commands, fileEdits);
   const id = result.changes.length
     ? await persistAndAudit(
@@ -211,7 +255,35 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
       change.entity === 'workout' && (change.before as Workout | null)?.completion?.activityId;
     return activityId ? [activityId] : [];
   });
-  const state = await loadWorkspace(tx, undefined, { records: 'linked', activityIds });
+  const state = await loadWorkspace(tx, undefined, {
+    records: 'linked',
+    activityIds,
+    conditionIds: original.filter((c) => c.entity === 'condition').map((c) => c.id),
+  });
+  for (const c of original)
+    if (c.entity === 'event' && !c.before && (c.after as TrainingEvent | null)?.pastRace) {
+      const independent =
+        (entity: 'raceReview' | 'raceLink') => (value: { id: string; eventId: string }) =>
+          value.eventId === c.id &&
+          !original.some(
+            (part) =>
+              !part.before &&
+              part.entity === entity &&
+              part.id === value.id &&
+              (part.after as { eventId: string })?.eventId === c.id,
+          );
+      assert(
+        !state.raceReviews.some(independent('raceReview')) &&
+          !state.raceLinks.some(independent('raceLink')) &&
+          ![...state.racePlans, ...state.raceScenarios, ...state.rehearsals].some(
+            (value) => value.eventId === c.id,
+          ),
+        'undo_conflict',
+        'A review, recording or race plan now depends on this entry. Resolve the later change in Overview before undoing.',
+        409,
+      );
+      await assertRaceUndoAvailable(tx, c.id);
+    }
   const revisions = new Map<string, number>();
   for (const kind of new Set(original.map((change) => change.entity))) {
     const ids = original.filter((change) => change.entity === kind).map((change) => change.id);

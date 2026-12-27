@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "ready": ".proposal-recordings article",
+    "click": [
+      ".agent-pending-proposals button[data-review]"
+    ]
+  },
+  "after": {
+    "path": "/agent",
+    "ready": ".proposal-recordings article",
+    "click": [
+      ".agent-pending-proposals button[data-review]"
+    ]
+  }
+}

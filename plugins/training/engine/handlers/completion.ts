@@ -33,9 +33,23 @@ function recordSets(workout: Workout, entries: ExerciseSetsEdit[]) {
   for (const entry of entries) {
     const exerciseName = recordedExerciseName(workout, entry.exerciseId, entry.exerciseName);
     if (entry.sets) {
-      const perSide = entry.sets.perSide ?? sets[entry.exerciseId]?.perSide;
+      const previous = sets[entry.exerciseId];
+      const exercise =
+        previous ??
+        workout.exercises?.find((row, i) => strengthExerciseId(row, i) === entry.exerciseId);
+      const perSide = entry.sets.perSide ?? previous?.perSide;
+      if (previous?.details && !entry.sets.details)
+        fail('INVALID_EXERCISE', 'Keep the logged details when editing individual sets.');
+      if (entry.sets.details && completion.strengthLoads) {
+        delete completion.strengthLoads[entry.exerciseId];
+        if (!Object.keys(completion.strengthLoads).length) delete completion.strengthLoads;
+      }
       sets[entry.exerciseId] = {
         reps: entry.sets.reps,
+        ...(entry.sets.measure ? { measure: entry.sets.measure } : {}),
+        ...(entry.sets.details ? { details: entry.sets.details } : {}),
+        ...(exercise?.movementId ? { movementId: exercise.movementId } : {}),
+        ...(exercise?.variant ? { variant: exercise.variant } : {}),
         ...(perSide ? { perSide } : {}),
         exerciseName,
       };
@@ -72,6 +86,8 @@ export function handleCompletion(
       const loads = { ...completion.strengthLoads };
       for (const { exerciseId, exerciseName, load } of command.loads) {
         const name = recordedExerciseName(workout, exerciseId, exerciseName);
+        if (completion.strengthSets?.[exerciseId]?.details)
+          fail('INVALID_EXERCISE', 'Edit the individual set weights for this exercise.');
         if (load === null) delete loads[exerciseId];
         else {
           const equipment =
@@ -94,10 +110,15 @@ export function handleCompletion(
     case 'workout.complete': {
       const workout = get(state.workouts, command.id, command.expectedRevision);
       if (isRest(workout)) fail('INVALID_COMPLETION', 'Rest days cannot have recorded completion.');
-      const feedback =
+      const feedbackInput =
         command.values.feedback === undefined
           ? workout.completion?.feedback
-          : command.values.feedback;
+          : context.options.actor === 'agent' && command.values.feedback
+            ? { ...workout.completion?.feedback, ...command.values.feedback }
+            : command.values.feedback;
+      const feedback = feedbackInput ? { ...feedbackInput } : undefined;
+      if (feedback && !feedback.limiters) delete feedback.limiters;
+      if (feedback && !feedback.limiterNote) delete feedback.limiterNote;
       if (
         feedback?.injuryId &&
         feedback.injuryId !== workout.completion?.feedback?.injuryId &&
@@ -116,7 +137,10 @@ export function handleCompletion(
         reason: workout.completion?.reason ?? '',
         ...(workout.completion?.notes !== undefined ? { notes: workout.completion.notes } : {}),
         ...command.values,
-        feedback: command.values.status === 'skipped' ? undefined : (feedback ?? undefined),
+        feedback:
+          command.values.status !== 'skipped' && feedback && Object.values(feedback).some(Boolean)
+            ? feedback
+            : undefined,
       });
       if (workout.completion?.activityId) {
         const activity = state.activities.find(

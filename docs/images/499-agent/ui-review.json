@@ -1,0 +1,36 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "ready": ".agent-connection-row:has-text(\"Race review demo\") .agent-row-meta",
+    "click": [
+      "[role=\"tab\"]:has-text(\"Connected agents\")"
+    ]
+  },
+  "after": {
+    "path": "/agent",
+    "ready": ".agent-connection-row:has-text(\"Race review demo\") .agent-row-meta:has-text(\"Race proposal status\")",
+    "click": [
+      "[role=\"tab\"]:has-text(\"Connected agents\")"
+    ]
+  },
+  "interaction": {
+    "path": "/agent",
+    "ready": ".agent-connection-row:has-text(\"Race review demo\") .agent-access-details",
+    "click": [
+      "[role=\"tab\"]:has-text(\"Connected agents\")",
+      ".agent-connection-row:has-text(\"Race review demo\") button:has-text(\"Access details\")"
+    ]
+  },
+  "empty": {
+    "path": "/agent",
+    "ready": ".agent-connection-row:has-text(\"River training only\") .agent-access-details",
+    "click": [
+      "[role=\"tab\"]:has-text(\"Connected agents\")",
+      ".agent-connection-row:has-text(\"River training only\") button:has-text(\"Access details\")"
+    ]
+  }
+}

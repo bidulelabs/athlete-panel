@@ -4,8 +4,13 @@ import {
   type Activity,
   type GrantScope,
   type RaceEffortCommand,
+  type ConditionCommand,
+  type ObjectiveCommand,
+  type BenchmarkCommand,
   type RaceLinkCommand,
   type RaceResultCommand,
+  type RaceFeedbackCommand,
+  type PastRaceCommand,
 } from '../../packages/contracts/src';
 
 const routeActivityLimit = 200;
@@ -14,21 +19,50 @@ export const isRaceEffortCommand = (command: { action: string }): command is Rac
   command.action.startsWith('raceEffort.');
 
 export function splitRaceEffortCommands<TrainingCommand extends { action: string }>(
-  commands: readonly (TrainingCommand | RaceEffortCommand | RaceLinkCommand | RaceResultCommand)[],
+  commands: readonly (
+    | TrainingCommand
+    | RaceEffortCommand
+    | ConditionCommand
+    | ObjectiveCommand
+    | BenchmarkCommand
+    | RaceLinkCommand
+    | RaceResultCommand
+    | RaceFeedbackCommand
+    | PastRaceCommand
+  )[],
 ) {
   return {
     raceEffortCommands: commands.filter(isRaceEffortCommand),
-    results: commands.filter((c): c is RaceResultCommand => c.action === 'raceResult.patch'),
+    pastRaces: commands.filter((c): c is PastRaceCommand => c.action === 'pastRace.create'),
+    results: commands.filter(
+      (c): c is RaceResultCommand | RaceFeedbackCommand =>
+        c.action === 'raceResult.patch' || c.action === 'raceFeedback.patch',
+    ),
+    conditions: commands.filter((c): c is ConditionCommand => c.action === 'conditions.report'),
+    objectives: commands.filter((c): c is ObjectiveCommand => c.action.startsWith('objective.')),
+    benchmarks: commands.filter((c): c is BenchmarkCommand => c.action.startsWith('benchmark.')),
     links: commands.filter((c): c is RaceLinkCommand => c.action === 'raceLink.set'),
     trainingCommands: commands.filter(
       (
         command,
       ): command is Exclude<
         TrainingCommand,
-        RaceEffortCommand | RaceLinkCommand | RaceResultCommand
+        | RaceEffortCommand
+        | ConditionCommand
+        | ObjectiveCommand
+        | BenchmarkCommand
+        | RaceLinkCommand
+        | RaceResultCommand
+        | RaceFeedbackCommand
+        | PastRaceCommand
       > =>
+        command.action !== 'conditions.report' &&
+        !command.action.startsWith('objective.') &&
+        !command.action.startsWith('benchmark.') &&
         !isRaceEffortCommand(command) &&
         command.action !== 'raceLink.set' &&
+        command.action !== 'pastRace.create' &&
+        command.action !== 'raceFeedback.patch' &&
         command.action !== 'raceResult.patch',
     ),
   };

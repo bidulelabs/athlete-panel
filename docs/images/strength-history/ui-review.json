@@ -1,0 +1,39 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/533",
+  "before": {
+    "path": "/calendar?date=2026-12-23&workout=05330000-0000-4000-8000-000000000001",
+    "ready": ".prescription:has-text('Dumbbell split squat') h3"
+  },
+  "after": {
+    "path": "/calendar?date=2026-12-23&workout=05330000-0000-4000-8000-000000000001",
+    "click": [
+      ".prescription-step:has-text('Dumbbell split squat') .strength-history > summary"
+    ],
+    "ready": ".strength-history[open] .strength-list > strong:text-is('Exercise history')"
+  },
+  "interaction": {
+    "path": "/calendar?date=2026-12-23&workout=05330000-0000-4000-8000-000000000001",
+    "click": [
+      "button[aria-label='Log set · Dumbbell split squat']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']",
+      ".set-editor button[aria-label='Increase']"
+    ],
+    "ready": ".set-editor .strength-history > summary"
+  },
+  "empty": {
+    "path": "/calendar?date=2026-12-21&workout=05330000-0000-4000-8000-000000000008",
+    "ready": ".prescription:has-text('Cable row') h3"
+  }
+}

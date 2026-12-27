@@ -1,10 +1,41 @@
 import {
+  conditionContrastSchema,
+  conditionTargetSchema,
+  conditionSaveSchema,
+  ownerConditionsSchema,
+} from './effort-conditions';
+import { objectiveQuerySchema, objectivePageSchema } from './phase-objective';
+import { benchmarkQuerySchema } from './benchmark';
+import { benchmarkPageSchema } from './benchmark-read';
+import {
+  raceImportInspectSchema,
+  raceImportPreviewSchema,
+  raceImportApplySchema,
+  raceImportProjectionSchema,
+  raceImportSavedSchema,
+} from './race-import';
+import {
   raceSelectionForMatches,
   raceMatchesSchema,
   saveMatchesSchema,
   matchesSavedSchema,
 } from './race-matching';
 import { raceRecordingSchema, recordingTracesSchema } from './race-recording';
+import {
+  pastRaceQuerySchema,
+  pastRaceResponseSchema,
+  createPastRaceSchema,
+  savedPastRaceSchema,
+  sourceActivitySchema,
+} from './past-races';
+import { ownerPendingRaceSchema } from './race-proposals';
+import { strengthHistoryQuerySchema, strengthHistoryResultSchema } from './strength-history';
+import { raceComparisonQuerySchema } from './comparison-query';
+import {
+  raceComparisonResultSchema,
+  comparisonOptionsQuerySchema,
+  comparisonOptionsSchema,
+} from './race-comparison';
 import { raceHistoryQuerySchema, raceHistoryResultSchema } from './race-history';
 import {
   proposalApplyInputSchema,
@@ -29,6 +60,13 @@ import {
   trainerCandidatesSchema,
   trainerCardioSchema,
 } from './trainer';
+import {
+  activityComparisonOptionsQuerySchema,
+  activityComparisonOptionsSchema,
+  activityComparisonQuerySchema,
+  activityComparisonRequestSchema,
+  activityComparisonResultSchema,
+} from './activity-comparison';
 import { activityTrackSchema } from './activity-track';
 import { importScopeSchema, importStreamSchema } from './import-recovery';
 import {
@@ -85,6 +123,7 @@ import {
   grantSummarySchema,
   proposalSummarySchema,
   inboxQuerySchema,
+  pendingRaceQuerySchema,
   rejectProposalsSchema,
   proposalDetailsSchema,
   agentArchiveInputSchema,
@@ -120,6 +159,12 @@ export const operationContracts = {
   },
   training: {
     ...fileOperations,
+    objectives: { ...operation(objectiveQuerySchema, objectivePageSchema), readOnly: true },
+    benchmarks: { ...operation(benchmarkQuerySchema, benchmarkPageSchema), readOnly: true },
+    'strength-history': {
+      ...operation(strengthHistoryQuerySchema, strengthHistoryResultSchema),
+      readOnly: true,
+    },
     mutate: operation(
       z
         .object({
@@ -308,6 +353,23 @@ export const operationContracts = {
     'change-ride-sources': operation(rideSourceDecision, ok),
     'resolve-ride': operation(trainerMatchSchema, ok),
     'ride-cardio': { ...operation(id.strict(), trainerCardioSchema), readOnly: true },
+    'condition-contrast': {
+      ...operation(activityComparisonQuerySchema, conditionContrastSchema.nullable()),
+      readOnly: true,
+    },
+    'effort-conditions': {
+      ...operation(conditionTargetSchema, ownerConditionsSchema),
+      readOnly: true,
+    },
+    'save-conditions': operation(conditionSaveSchema, z.object({ id: z.uuid() })),
+    'activity-comparison-options': {
+      ...operation(activityComparisonOptionsQuerySchema, activityComparisonOptionsSchema),
+      readOnly: true,
+    },
+    'activity-comparison': {
+      ...operation(activityComparisonRequestSchema, activityComparisonResultSchema),
+      readOnly: true,
+    },
     'activity-track': { ...operation(id.strict(), activityTrackSchema.nullable()), readOnly: true },
     'set-sport': operation(
       id
@@ -339,6 +401,15 @@ export const operationContracts = {
     },
     'decision-visibility': operation(decisionVisibilitySchema, ok),
     details: { ...operation(id, proposalDetailsSchema), readOnly: true },
+    'import-inspect': {
+      ...operation(raceImportInspectSchema, raceImportProjectionSchema),
+      readOnly: true,
+    },
+    'import-preview': {
+      ...operation(raceImportPreviewSchema, raceImportProjectionSchema),
+      readOnly: true,
+    },
+    'import-apply': operation(raceImportApplySchema, raceImportSavedSchema),
     'inactive-grants': {
       ...operation(
         agentArchiveInputSchema,
@@ -363,6 +434,10 @@ export const operationContracts = {
     revoke: operation(id, ok),
     reject: operation(id, ok),
     'reject-proposals': operation(rejectProposalsSchema, ok),
+    'pending-races': {
+      ...operation(pendingRaceQuerySchema, z.array(ownerPendingRaceSchema)),
+      readOnly: true,
+    },
     'proposal-inbox': { ...operation(inboxQuerySchema, proposalListPage), readOnly: true },
     undo: operation(undo, mutationResponseSchema),
     review: { ...operation(proposalReviewRequestSchema, proposalReviewSchema), readOnly: true },
@@ -385,6 +460,20 @@ export const operationContracts = {
     },
   },
   'race-analysis': {
+    'past-races': { ...operation(pastRaceQuerySchema, pastRaceResponseSchema), readOnly: true },
+    'past-race-activity': {
+      ...operation(z.object({ id: z.uuid() }).strict(), sourceActivitySchema),
+      readOnly: true,
+    },
+    'create-past-race': operation(createPastRaceSchema, savedPastRaceSchema),
+    'race-comparison': {
+      ...operation(raceComparisonQuerySchema, raceComparisonResultSchema),
+      readOnly: true,
+    },
+    'race-comparison-options': {
+      ...operation(comparisonOptionsQuerySchema, comparisonOptionsSchema),
+      readOnly: true,
+    },
     'race-history': {
       ...operation(raceHistoryQuerySchema, raceHistoryResultSchema),
       readOnly: true,

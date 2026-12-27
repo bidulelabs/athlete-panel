@@ -1,0 +1,22 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "click": [
+      "button[aria-label^=\"Compare with previous\"][aria-label*=\"Autumn corrections\"]",
+      ".revision-comparison summary >> nth=0"
+    ],
+    "ready": ".revision-comparison details[open] summary"
+  },
+  "after": {
+    "path": "/agent",
+    "click": [
+      "button[aria-label^=\"Compare with previous\"][aria-label*=\"Autumn corrections\"]",
+      ".revision-comparison summary >> nth=0"
+    ],
+    "ready": ".revision-comparison details[open] .revision-values:has-text(\"Official time\")"
+  }
+}

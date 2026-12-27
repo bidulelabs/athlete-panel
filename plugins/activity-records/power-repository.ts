@@ -130,11 +130,22 @@ export async function countCyclingRides(tx: Transaction, range: { from: string; 
  * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
  */
 export async function readPowerStream(tx: Transaction, activityId: string) {
+  const row = await readComparisonGrid(tx, activityId, ['power', 'heartRate', 'cadence']);
+  if (!row) return null;
+  const { count: _count, ...stream } = row;
+  return { ...stream, watts: row.watts! };
+}
+export async function readComparisonGrid(
+  tx: Transaction,
+  activityId: string,
+  include: readonly string[],
+) {
   const [row] = await tx<
     {
       started_at: string;
       sample_seconds: number;
       watts: unknown;
+      count: number;
       distance_meters: unknown;
       heart_rate_bpm: unknown;
       cadence_rpm: unknown;
@@ -142,7 +153,10 @@ export async function readPowerStream(tx: Transaction, activityId: string) {
       lap_index: unknown;
       elevation_meters: unknown;
     }[]
-  >`select started_at,sample_seconds,watts,distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,
+  >`select started_at,sample_seconds,
+    ${include.includes('power') ? tx`watts` : tx`null`} as watts,jsonb_array_length(watts) as count,distance_meters,
+    ${include.includes('heartRate') ? tx`heart_rate_bpm` : tx`null`} as heart_rate_bpm,
+    ${include.includes('cadence') ? tx`cadence_rpm` : tx`null`} as cadence_rpm,speed_mps,
       lap_index,elevation_meters
     from activity_records.power_streams where activity_id=${activityId}`;
   if (!row) return null;
@@ -150,7 +164,8 @@ export async function readPowerStream(tx: Transaction, activityId: string) {
   return {
     startedAt: row.started_at,
     sampleSeconds: row.sample_seconds,
-    watts: row.watts as number[],
+    count: row.count,
+    watts: row.watts as number[] | null,
     distanceMeters: (row.distance_meters as number[] | null) ?? null,
     heartRateBpm: series(row.heart_rate_bpm),
     cadenceRpm: series(row.cadence_rpm),

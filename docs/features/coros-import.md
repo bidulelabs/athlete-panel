@@ -6,6 +6,8 @@ Bring COROS watch activities, sleep and fitness metrics into the same calendar, 
 
 ## Intended behavior
 
+For [elapsed benchmarks](workout-benchmarks.md), preserve a single FIT session’s `totalElapsedTime` alongside the usual timer duration. Its recorded average power qualifies only if the timer and elapsed times agree. Training Hub summaries and multi-session totals do not establish an elapsed clock.
+
 ### Enable
 
 Choose **Set up** beside COROS in **Settings → Activity sources** or welcome setup. Select **Import FIT files**, **Sync activities** or **Sync sleep and daily health**, then **Continue**. The same activation is available in **Plugins**. Until enabled, the application blocks callbacks, imports and watch sync. Existing connections, permissions and sync checkpoints survive a disable. Re-enable can resume previously approved exports. See [managed integrations](../development.md#managed-integrations).

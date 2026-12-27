@@ -1,0 +1,30 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/538",
+  "before": {
+    "path": "/plans?focus=55faf250-abf3-4f17-a67c-76af17500001&week=2&tab=phases&phase=74ac24bf-71f4-4c72-87d7-aa250418a223",
+    "ready": ".plans-phase[aria-label=\"Hill endurance phase\"] h3:text-is(\"Weekly targets\")"
+  },
+  "after": {
+    "path": "/plans?focus=55faf250-abf3-4f17-a67c-76af17500001&week=2&tab=phases&phase=74ac24bf-71f4-4c72-87d7-aa250418a223",
+    "click": [
+      ".phase-objective > summary"
+    ],
+    "ready": ".phase-objective[open]"
+  },
+  "interaction": {
+    "path": "/plans?focus=55faf250-abf3-4f17-a67c-76af17500001&week=2&tab=phases&phase=74ac24bf-71f4-4c72-87d7-aa250418a223",
+    "click": [
+      ".phase-objective > summary",
+      "button:text-is(\"Revise\")"
+    ],
+    "ready": "[role=dialog] input[name=target]"
+  },
+  "empty": {
+    "path": "/plans?focus=55faf250-abf3-4f17-a67c-76af17500001&week=6&tab=phases&phase=71fb6864-818c-43da-a0a3-23cc64b8e3cc",
+    "ready": ".plans-phase[aria-label=\"Recovery phase\"]:has(button:text-is(\"Add objective\"))"
+  }
+}

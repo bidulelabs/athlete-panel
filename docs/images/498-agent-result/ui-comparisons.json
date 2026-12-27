@@ -1,0 +1,11 @@
+{
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".agent-proposal-row:has-text(\"Review Riverside standings\") button[data-review]",
+      "[role=dialog] label:has-text(\"I confirm the official facts\")"
+    ],
+    "ready": "button:has-text(\"Apply all 1 change\"):enabled"
+  },
+  "empty": "same"
+}

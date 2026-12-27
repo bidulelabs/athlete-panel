@@ -1,5 +1,9 @@
 'use client';
 
+import { describeConditions } from '@athlete-panel/contracts';
+import { RecordingSelection } from './activity-access';
+import type { ActivityComparisonGrant } from '@athlete-panel/contracts';
+import { ImportAccess } from './import-access';
 import { FileAccess } from './workout-files';
 import type { LibraryFile } from '@athlete-panel/contracts';
 import { useState } from 'react';
@@ -9,6 +13,12 @@ import {
   agentDateLabel,
   assistantAccess,
   assistantProfiles,
+  describeActivityComparison,
+  describeBenchmarks,
+  historyProposalLabel,
+  sportGroups,
+  sportTypeLabel,
+  type Activity,
   describeAgentAccess,
   describeRaceMatching,
   describeRaceHistory,
@@ -16,6 +26,8 @@ import {
   includesAgentDate,
   injuryActions,
   recommendedPermissions,
+  pastRaceRange,
+  intersectPastRaceRange,
   yearBeforeInclusive,
   type AssistantProfile,
   addCalendarYears,
@@ -118,6 +130,7 @@ function WorkoutDates({
 }
 
 export function ConnectionAccess({
+  recordings: activities,
   today,
   weekStartsOn,
   errors,
@@ -127,6 +140,7 @@ export function ConnectionAccess({
   requestedLog,
   publicDemo = false,
 }: {
+  recordings: Activity[];
   publicDemo?: boolean;
   today: string;
   weekStartsOn: 0 | 1;
@@ -136,6 +150,8 @@ export function ConnectionAccess({
   pastRaces?: readonly TrainingEvent[];
   requestedLog?: RequestedWorkoutLog;
 }) {
+  const [benchmarkSport, setBenchmarkSport] = useState('');
+  const [benchmarkActivity, setBenchmarkActivity] = useState('');
   const [shareHistory, setShareHistory] = useState(!requestedLog);
   const [special, setSpecial] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
@@ -152,6 +168,7 @@ export function ConnectionAccess({
       ? racesToPrepare.slice(0, MAX_RACES_PER_CONNECTION).map((race) => race.id)
       : [];
   const [customHistory, setHistoryRead] = useState<RaceHistoryGrant | null>();
+  const [recordings, setRecordings] = useState<ActivityComparisonGrant['recordings']>('all');
   const [past, setPast] = useState<string[]>([]);
   const canMatch = raceAnalysis && !publicDemo;
   const [raceIds, setRaceIds] = useState(() => defaultRaces(profile));
@@ -167,7 +184,10 @@ export function ConnectionAccess({
   function choose(next: AssistantProfile) {
     setSpecial(false);
     setProfile(next);
+    setBenchmarkSport('');
+    setBenchmarkActivity('');
     setPast([]);
+    setRecordings('all');
     setHistoryRead(undefined);
     setRights(recommendedPermissions(next, publicDemo, raceAnalysis));
     setFiles([]);
@@ -207,8 +227,11 @@ export function ConnectionAccess({
     />
   );
   const scope = assistantAccess({
+    benchmarkActivity,
+    benchmarkSport,
     profile,
     rights: canMatch ? rights : { ...rights, allPastRaces: false },
+    recordings,
     pastRaceIds: canMatch ? past : [],
     raceHistory: canMatch ? customHistory : null,
     history: history ? { from: null, to: today } : null,
@@ -222,8 +245,22 @@ export function ConnectionAccess({
     races: { raceIds: chosenRaces.map((race) => race.id) },
   });
   const historyRead = scope.history?.raceHistory;
+  const creationPeriod = historyRead && pastRaceRange(historyRead, today);
+  // Keep the draft editable when an empty or reversed interval has no grant.
+  const creationInput = customHistory?.managePastRaces ?? historyRead?.managePastRaces;
+  function adjustHistory(range: Pick<RaceHistoryGrant, 'from' | 'to'>) {
+    if (!historyRead) return;
+    const { managePastRaces, ...read } = historyRead;
+    setHistoryRead({
+      ...read,
+      ...range,
+      raceIds: read.raceIds === 'all' ? 'all' : [],
+      managePastRaces: intersectPastRaceRange(managePastRaces, range, today),
+    });
+  }
   const p = scope.planning,
     h = scope.history;
+  const historyProposals = historyProposalLabel(h);
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
   const effective = effectiveProfile(scope, publicDemo, raceAnalysis);
   const customized = effective === 'Customized';
@@ -239,7 +276,6 @@ export function ConnectionAccess({
               ...rights,
               [key]: v === true,
               ...(key === 'equipment' && !v ? { editEquipment: false } : {}),
-              ...(key === 'logs' && v ? { loads: true } : {}),
             })
           }
         />
@@ -403,6 +439,71 @@ export function ConnectionAccess({
           </summary>
           <details>
             <summary>Shared data</summary>
+            {!publicDemo &&
+              raceAnalysis &&
+              (h?.raceMatching?.propose ||
+                h?.raceHistory?.raceFeedback?.propose ||
+                h?.raceHistory?.raceResults?.propose ||
+                h?.raceHistory?.managePastRaces ||
+                !!p?.raceIds?.length) &&
+              option(
+                'raceProposalStatus',
+                'Share race proposal status and review links for this connection only',
+              )}
+            {history &&
+              !publicDemo &&
+              selected.includes('training') &&
+              (selected.includes('activities') || rights.performed) && (
+                <fieldset>
+                  <legend>Benchmarks</legend>
+                  {option('benchmarks', 'Read benchmark definitions')}
+                  {rights.benchmarks && (
+                    <>
+                      {option('benchmarkResults', 'Compare eligible attempts and exclusions')}
+                      {option('benchmarkDefine', 'Propose new or revised protocols')}
+                      {option(
+                        'benchmarkLink',
+                        'Propose attaching or detaching attempts',
+                        !rights.benchmarkResults,
+                      )}
+                      {planning && option('benchmarkSchedule', 'Propose repeat dates')}
+                      <Field label="Benchmark sport">
+                        <NativeSelect
+                          value={benchmarkSport}
+                          onChange={(e) => setBenchmarkSport(e.target.value)}
+                        >
+                          <option value="">All shared sports</option>
+                          {sportGroups.map((s) => (
+                            <option key={s.typeKey} value={s.typeKey}>
+                              {sportTypeLabel(s.typeKey)}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                      </Field>
+                      {selected.includes('activities') && (
+                        <Field
+                          label="Benchmark recordings"
+                          hint="Choose one recording from the current calendar period or share all recordings within history."
+                        >
+                          <NativeSelect
+                            value={benchmarkActivity}
+                            onChange={(e) => setBenchmarkActivity(e.target.value)}
+                          >
+                            <option value="">All shared recordings</option>
+                            {activities
+                              .filter((a) => a.localDate <= today)
+                              .map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.localDate} · {a.title}
+                                </option>
+                              ))}
+                          </NativeSelect>
+                        </Field>
+                      )}
+                    </>
+                  )}
+                </fieldset>
+              )}
             {history && canMatch && (
               <fieldset>
                 <legend>Race history</legend>
@@ -438,11 +539,7 @@ export function ConnectionAccess({
                         max={today}
                         value={historyRead.from}
                         onChange={(e) =>
-                          setHistoryRead({
-                            ...historyRead,
-                            from: e.target.value,
-                            raceIds: historyRead.raceIds === 'all' ? 'all' : [],
-                          })
+                          adjustHistory({ from: e.target.value, to: historyRead.to })
                         }
                       />
                     </label>
@@ -455,11 +552,7 @@ export function ConnectionAccess({
                         max={today}
                         value={historyRead.to}
                         onChange={(e) =>
-                          setHistoryRead({
-                            ...historyRead,
-                            to: e.target.value,
-                            raceIds: historyRead.raceIds === 'all' ? 'all' : [],
-                          })
+                          adjustHistory({ to: e.target.value, from: historyRead.from })
                         }
                       />
                     </label>
@@ -467,11 +560,86 @@ export function ConnectionAccess({
                       <Checkbox
                         checked={historyRead.raceIds === 'all'}
                         onCheckedChange={(v) =>
-                          setHistoryRead({ ...historyRead, raceIds: v === true ? 'all' : [] })
+                          setHistoryRead({
+                            ...historyRead,
+                            managePastRaces: undefined,
+                            raceIds: v === true ? 'all' : [],
+                          })
                         }
                       />
                       All races in these dates, including later additions
                     </label>
+                    {historyRead.raceIds === 'all' && creationPeriod ? (
+                      <>
+                        <label className="checkbox-row">
+                          <Checkbox
+                            name="managePastRaces"
+                            checked={!!creationInput}
+                            onCheckedChange={(v) =>
+                              setHistoryRead({
+                                ...historyRead,
+                                managePastRaces: v === true ? creationPeriod : undefined,
+                              })
+                            }
+                          />
+                          Manage past races
+                        </label>
+                        <p>
+                          Propose missing race entries only. Each needs your approval. No workouts,
+                          links, downloads or results.
+                        </p>
+                        {creationInput && (
+                          <>
+                            {!historyRead.managePastRaces && (
+                              <ErrorMessage error="Choose both dates, with the first on or before the last, inside the shared past dates." />
+                            )}
+                            <label>
+                              First date for new past races
+                              <Input
+                                type="date"
+                                min={creationPeriod.from}
+                                max={creationInput.to}
+                                required
+                                value={creationInput.from}
+                                onChange={(e) =>
+                                  setHistoryRead({
+                                    ...historyRead,
+                                    managePastRaces: {
+                                      ...creationInput,
+                                      from: e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </label>
+                            <label>
+                              Last date for new past races
+                              <Input
+                                type="date"
+                                min={creationInput.from}
+                                max={creationPeriod.to}
+                                required
+                                value={creationInput.to}
+                                onChange={(e) =>
+                                  setHistoryRead({
+                                    ...historyRead,
+                                    managePastRaces: {
+                                      ...creationInput,
+                                      to: e.target.value,
+                                    },
+                                  })
+                                }
+                              />
+                            </label>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <p>
+                        Manage past races requires all races in a date range with at least one day
+                        before today. Selected IDs cannot authorize creation.
+                      </p>
+                    )}
                     {historyRead.raceIds !== 'all' && (
                       <>
                         <p>Choose up to 100 races.</p>
@@ -588,6 +756,41 @@ export function ConnectionAccess({
                     )}
                     <label className="checkbox-row">
                       <Checkbox
+                        checked={!!historyRead.raceFeedback}
+                        onCheckedChange={(v) =>
+                          setHistoryRead({
+                            ...historyRead,
+                            raceFeedback: v === true ? { read: true } : undefined,
+                          })
+                        }
+                      />
+                      Read race feedback and reported limitations
+                    </label>
+                    {historyRead.raceFeedback && (
+                      <>
+                        <p>
+                          Shares effort, satisfaction and reported limitations.
+                          {h?.includeNotes
+                            ? ' Private feedback notes are included with history notes.'
+                            : ' Private feedback notes are excluded.'}
+                        </p>
+                        <label className="checkbox-row">
+                          <Checkbox
+                            checked={!!historyRead.raceFeedback.propose}
+                            onCheckedChange={(v) =>
+                              setHistoryRead({
+                                ...historyRead,
+                                raceFeedback:
+                                  v === true ? { read: true, propose: true } : { read: true },
+                              })
+                            }
+                          />
+                          Propose race feedback for my approval
+                        </label>
+                      </>
+                    )}
+                    <label className="checkbox-row">
+                      <Checkbox
                         checked={!!historyRead.raceResults}
                         onCheckedChange={(v) =>
                           setHistoryRead({
@@ -618,6 +821,24 @@ export function ConnectionAccess({
                     {historyRead.raceResults?.structured && (
                       <label className="checkbox-row">
                         <Checkbox
+                          checked={!!historyRead.raceResults.published}
+                          onCheckedChange={(v) =>
+                            setHistoryRead({
+                              ...historyRead,
+                              raceResults: {
+                                ...historyRead.raceResults!,
+                                published: v === true ? true : undefined,
+                              },
+                            })
+                          }
+                        />
+                        Share published classifications, statistics, source links and selected
+                        competitor references
+                      </label>
+                    )}
+                    {historyRead.raceResults?.structured && (
+                      <label className="checkbox-row">
+                        <Checkbox
                           checked={!!historyRead.raceResults.propose}
                           onCheckedChange={(v) =>
                             setHistoryRead({
@@ -625,6 +846,7 @@ export function ConnectionAccess({
                               raceResults: {
                                 read: true,
                                 structured: true,
+                                published: historyRead.raceResults?.published,
                                 propose: v === true ? true : undefined,
                               },
                               raceLessons: undefined,
@@ -649,8 +871,8 @@ export function ConnectionAccess({
                           Allow suggested lessons
                         </label>
                         <p>
-                          You confirm each result before applying. Effort, satisfaction and
-                          explanations stay private. Sharing past lessons is separate.
+                          You confirm each result before applying. Race feedback and past lessons
+                          have separate permissions.
                         </p>
                       </>
                     )}
@@ -663,8 +885,9 @@ export function ConnectionAccess({
                 <legend>Match past races</legend>
                 <p>
                   Share matching evidence for all past races or choose up to {RACE_MATCH_BATCH_SIZE}{' '}
-                  below. Each proposal covers up to {RACE_MATCH_BATCH_SIZE} races. Manual activities
-                  require training history. GPS coordinates and source files stay private.
+                  below. Each matching window covers up to {RACE_MATCH_BATCH_SIZE} races. Manual
+                  activities require training history. GPS coordinates and source files stay
+                  private.
                 </p>
                 <label className="checkbox-row">
                   <Checkbox
@@ -735,6 +958,40 @@ export function ConnectionAccess({
             {history ? (
               <fieldset>
                 <legend>History data</legend>
+                {!publicDemo &&
+                  (selected.includes('activities') ||
+                    selected.includes('training') ||
+                    h?.raceHistory?.read) && (
+                    <>
+                      {option('conditions', 'Read effort conditions')}
+                      {rights.conditions &&
+                        option(
+                          'proposeConditions',
+                          'Propose athlete condition reports and corrections',
+                        )}
+                    </>
+                  )}
+                {!publicDemo && selected.includes('activities') && (
+                  <>
+                    {option('activityComparisons', 'Compare recorded activities')}
+                    {h?.activityComparisons && (
+                      <details>
+                        <summary>Recordings and sensor averages</summary>
+                        {option('comparePower', 'Compare power')}
+                        {option('compareHeartRate', 'Compare heart rate')}
+                        {option('compareCadence', 'Compare cadence')}
+                        <RecordingSelection
+                          key={(h.from ?? 'all') + '-' + h.to}
+                          from={h.from}
+                          to={h.to}
+                          value={recordings}
+                          sensors={h.activityComparisons.sensors}
+                          onChange={setRecordings}
+                        />
+                      </details>
+                    )}
+                  </>
+                )}
                 {selected.includes('training') &&
                   option('performed', 'Share recorded strength loads and repetitions')}
                 {(Object.keys(categories) as Category[]).map((category) => (
@@ -771,8 +1028,23 @@ export function ConnectionAccess({
               {option('events', 'Allow proposals to create and change races and goals')}
               {option('editProfile', 'Allow proposals to change goals and heart rate settings')}
               {option('phases', 'Allow proposals to change plan phases')}
+              {!publicDemo && (
+                <>
+                  {option('objectives', 'Read phase objectives within planning dates')}
+                  {rights.objectives &&
+                    option(
+                      'proposeObjectives',
+                      'Propose creating, revising and retiring objectives',
+                    )}
+                </>
+              )}
               {option('logs', 'Log workouts, including weights, sets and reps')}
-              {!rights.logs && option('loads', 'Log weights on recorded workouts')}
+              {option(
+                'loads',
+                rights.logs
+                  ? 'Correct reported weights and sets'
+                  : 'Log weights on recorded workouts',
+              )}
               {fileAccess}
             </details>
           )}
@@ -863,7 +1135,8 @@ export function ConnectionAccess({
               Shares training, recorded loads and reps, health, injuries, progress, feedback,
               preferences and your last 10 visible coaching decisions. Includes training locations,
               equipment and proposed updates. Can propose changes to your goals and heart rate
-              settings.
+              settings. Compares performed sets and holds. Can propose corrections to reported
+              weights and sets.
             </p>
             <p>
               You approve all changes, including saved decisions and injury changes for the past
@@ -889,17 +1162,20 @@ export function ConnectionAccess({
                     : 'Weight logging only.'
                   : 'You approve every change.'}
               </p>
-            ) : h?.raceHistory?.raceResults?.propose ? (
-              <p>
-                Race result proposals{h.raceMatching?.propose ? ' and recording links' : ''}. You
-                approve every change.
-              </p>
-            ) : h?.raceMatching?.propose ? (
-              <p>Race recording proposals only. You approve every change.</p>
+            ) : historyProposals ? (
+              <p>Proposals · {historyProposals}. You approve every change.</p>
             ) : (
               <p>Read only. No proposals.</p>
             )}
-            {h?.includePerformedExercises && <p>Shares recorded strength loads and repetitions.</p>}
+            {h?.includePerformedExercises && (
+              <p>
+                Shares recorded strength loads and repetitions. Includes comparable sets, equipment
+                and holds.
+              </p>
+            )}
+            {p?.allowStrengthLogs && p.allowWorkoutLogs && (
+              <p>Can propose corrections to reported weights and sets.</p>
+            )}
             {p?.includeCoachingHistory && (
               <p>Shares your last 10 visible coaching decisions across programs.</p>
             )}
@@ -951,6 +1227,24 @@ export function ConnectionAccess({
                 ? ' Can propose replacements and removals. You approve changes and confirm each permanent deletion separately.'
                 : ' Can propose replacement, detaching and deletion of unused selected files.')}
           </p>
+        )}
+        {h?.conditions && <p>{describeConditions(h.conditions)}</p>}
+        {h?.activityComparisons && (
+          <p>{describeActivityComparison(h.activityComparisons, activities)}</p>
+        )}
+        {p?.objectives && (
+          <p>
+            Phase objectives ·{' '}
+            {p.objectives.propose
+              ? 'Read and propose creating, revising and retiring'
+              : 'Read only'}{' '}
+            within planning dates. Supporting evidence follows shared history.
+          </p>
+        )}
+        {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks, activities)}</p>}
+        <ImportAccess history={h} />
+        {scope.raceProposalStatus && (
+          <p>Race proposal status and review links shared for this connection only.</p>
         )}
         {h?.raceHistory && (
           <p>{describeRaceHistory(h.raceHistory, h.categories, eventTitlesById(pastRaces))}</p>

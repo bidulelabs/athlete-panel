@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "after": {
+    "path": "/activities",
+    "click": ["button[aria-label=\"View Synthetic col ride\"]"],
+    "ready": "section[aria-label=\"Recorded track\"]"
+  },
+  "before": {
+    "path": "/activities",
+    "click": ["button[aria-label=\"View Synthetic col ride\"]"],
+    "ready": "section[aria-label=\"Recorded track\"]"
+  },
+  "interaction": {
+    "path": "/activities",
+    "click": [
+      "button[aria-label=\"View Synthetic col ride\"]",
+      ".track-zoom button[aria-label=\"Zoom in\"]",
+      ".track-zoom button[aria-label=\"Zoom in\"]",
+      ".track-zoom button[aria-label=\"Zoom in\"]"
+    ],
+    "ready": ".track-overview-frame"
+  },
+  "empty": {
+    "path": "/activities",
+    "click": ["button[aria-label=\"View Synthetic ride without a recording\"]"],
+    "ready": "dl.activity-detail-metrics:not(.activity-detail-context)"
+  }
+}

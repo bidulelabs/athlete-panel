@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the real hosted controller with disposable projects, loopback TLS and synthetic storage."""
 import argparse
+import concurrent.futures
 import http.client
 import importlib.util
 import json
@@ -10,8 +11,10 @@ import secrets
 import shutil
 import socket
 import ssl
-import tempfile
+import subprocess
 import tarfile
+import tempfile
+import time
 import uuid
 from hosted import Hosted, OperationError, ROOT, write_json
 
@@ -71,6 +74,37 @@ def copy_candidate(destination):
             shutil.copyfile(source, destination/name)
 
 
+def upgrade_source(stage):
+    candidate=stage/'candidate';copy_candidate(candidate)
+    with (candidate/'Caddyfile').open('a') as ingress: ingress.write('\n# Synthetic candidate ingress revision\n')
+    manifest=candidate/'plugins/athlete/manifest.json';metadata=json.loads(manifest.read_text())
+    metadata['migrations'].append('migrations/990-hosted-rehearsal.sql');manifest.write_text(json.dumps(metadata,indent=2))
+    (candidate/'plugins/athlete/migrations/990-hosted-rehearsal.sql').write_text('create table athlete.hosted_rehearsal (id integer primary key); insert into athlete.hosted_rehearsal values(1);\n')
+    # A real owner extension travels with source/image, composition and recovery snapshots.
+    custom=candidate/'personal-plugins/owner-example';custom.mkdir()
+    fixture=candidate/'tests/fixtures/owner-plugin'
+    custom_manifest=json.loads((fixture/'manifest.json').read_text())
+    (custom/'manifest.json').write_text(json.dumps(custom_manifest));(custom/'client.tsx').write_text((fixture/'client.tsx').read_text())
+    composition=json.loads((candidate/'instance/composition.json').read_text());composition['plugins'].append({'path':'personal-plugins/owner-example','version':custom_manifest['version'],'enabled':True})
+    (candidate/'instance/composition.json').write_text(json.dumps(composition))
+    return candidate
+
+
+def warm_upgrade(candidate, platform):
+    # Local BuildKit only. No image, tag or remote cache is produced. Both
+    # paths still run their normal docker build on this exact source tree.
+    started = time.monotonic()
+    try:
+        subprocess.run(['docker', 'buildx', 'build', '--platform', platform, '--output=type=cacheonly', str(candidate)],
+                       env={k: os.environ[k] for k in ('PATH', 'HOME') if k in os.environ},
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       check=True, timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        print('Upgrade cache unavailable. Continuing with the required Docker build.', flush=True)
+    else:
+        print(f'Prepared synthetic upgrade layers in {time.monotonic() - started:.1f}s during setup.', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__);parser.add_argument('--image',help='Already built base image; retained after rehearsal')
     parser.add_argument('--registry',action='store_true',help='Exercise image pulls and the source-free bundle against a disposable loopback registry')
@@ -79,12 +113,18 @@ def main():
     if args.registry and not args.image: parser.error('--registry requires --image')
     stage = Path(tempfile.mkdtemp(prefix='athlete-panel-hosted-rehearsal-'));stage.chmod(0o700)
     backup = stage/'remote-fixture';backup.mkdir(mode=0o700)
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     instances=[]; images=set(); password='synthetic-'+secrets.token_hex(16); registry=None; tags=[]
     try:
         instance=Hosted(stage/'operator',test={'port':free_port()});instances.append(instance)
         if args.image:
             info=json.loads(instance.run(['docker','image','inspect',args.image]).stdout)[0]
             instance.test['platform']=info['Os']+'/'+info['Architecture']
+        setup_start = time.monotonic()
+        candidate = upgrade_source(stage)
+        warm = None
+        if args.image and os.environ.get('ATHLETE_PANEL_CI_WARM_UPGRADE') == 'true':
+            warm = executor.submit(warm_upgrade, candidate, instance.test['platform'])
         remote=None
         if args.registry:
             registry='athlete-panel-registry-test-'+secrets.token_hex(5); endpoint='localhost:'+str(free_port())
@@ -185,18 +225,9 @@ def main():
             if instance.backup_mode() == 'remote': held.rename(marker)
             else: backup.chmod(0o700)
 
-        candidate=stage/'candidate';copy_candidate(candidate)
-        with (candidate/'Caddyfile').open('a') as ingress: ingress.write('\n# Synthetic candidate ingress revision\n')
-        manifest=candidate/'plugins/athlete/manifest.json';metadata=json.loads(manifest.read_text())
-        metadata['migrations'].append('migrations/990-hosted-rehearsal.sql');manifest.write_text(json.dumps(metadata,indent=2))
-        (candidate/'plugins/athlete/migrations/990-hosted-rehearsal.sql').write_text('create table athlete.hosted_rehearsal (id integer primary key); insert into athlete.hosted_rehearsal values(1);\n')
-        # A real owner extension travels with source/image, composition and recovery snapshots.
-        custom=candidate/'personal-plugins/owner-example';custom.mkdir()
-        fixture=candidate/'tests/fixtures/owner-plugin'
-        custom_manifest=json.loads((fixture/'manifest.json').read_text())
-        (custom/'manifest.json').write_text(json.dumps(custom_manifest));(custom/'client.tsx').write_text((fixture/'client.tsx').read_text())
-        composition=json.loads((candidate/'instance/composition.json').read_text());composition['plugins'].append({'path':'personal-plugins/owner-example','version':custom_manifest['version'],'enabled':True})
-        (candidate/'instance/composition.json').write_text(json.dumps(composition))
+        print(f'Initial installation and fixture checks took {time.monotonic() - setup_start:.1f}s.', flush=True)
+        if warm:
+            warm.result()
         candidate_remote=None
         if remote:
             tag=instance.record['project']+':candidate';instance.run(['docker','build','--platform',instance.test['platform'],'-t',tag,str(candidate)],timeout=3600)
@@ -289,7 +320,6 @@ def main():
             def cold_run(arguments,**kwargs):
                 if arguments[:2]==['docker','build']:raise RuntimeError('Image recovery unexpectedly built source.')
                 if arguments[:3]==['docker','image','inspect'] and arguments[-1] in [base['image'],upgraded['image']] and arguments[-1] not in available:
-                    import subprocess
                     return subprocess.CompletedProcess(arguments,1,'','synthetic missing local image')
                 if arguments[:2]==['docker','pull']:
                     pulled.append(arguments[-1])
@@ -312,6 +342,7 @@ def main():
         print('PASS: empty replacement cluster, recovered keys/source, HTTPS login, encrypted fixture and a new backup.',flush=True)
         print('LIMIT: remote mount checks use explicit synthetic storage. Real off-host transport and public DNS/CA renewal still require operator rehearsal.',flush=True)
     finally:
+        executor.shutdown(wait=True)
         if args.report:
             operations=[]
             for instance in instances:

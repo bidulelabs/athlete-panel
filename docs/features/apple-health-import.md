@@ -6,6 +6,8 @@ Bring Apple Watch workouts into the same private calendar, activity history and 
 
 ## Intended behavior
 
+For [elapsed benchmarks](workout-benchmarks.md), use the interval between valid workout start and end instants, including pauses. Keep the separately reported workout duration for activity history.
+
 The owner approved implementation of the issue plan on 2026-11-27. The plan starts counting workouts on arrival, returns linked sessions to planned when Apple deletes their recordings, and accepts historical GPS uploads within the configured limits.
 
 ### Connect the iPhone

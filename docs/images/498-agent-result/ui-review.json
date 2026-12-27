@@ -1,0 +1,35 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "ready": "[aria-label=\"Race result changes\"]",
+    "click": [
+      ".agent-proposal-row:has-text(\"Review Riverside standings\") button[data-review]"
+    ]
+  },
+  "after": {
+    "path": "/agent",
+    "ready": "[aria-label=\"Race result changes\"]",
+    "click": [
+      ".agent-proposal-row:has-text(\"Review Riverside standings\") button[data-review]"
+    ]
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".agent-proposal-row:has-text(\"Review Riverside standings\") button[data-review]",
+      "[role=\"dialog\"] label:has-text(\"I confirm the selected source\")"
+    ],
+    "ready": "button:text-is(\"Apply result\"):enabled"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [
+      ".agent-proposal-row:has-text(\"Review Willow finish\") button[data-review]"
+    ],
+    "ready": "[aria-label=\"Race result changes\"]:has-text(\"Create a result without a plan\")"
+  }
+}

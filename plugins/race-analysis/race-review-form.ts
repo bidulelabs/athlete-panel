@@ -1,4 +1,5 @@
-import { resultFields, type RaceReview } from '@athlete-panel/contracts';
+import { publishedFields, resultFields, type RaceReview } from '@athlete-panel/contracts';
+import { sameReportedAnswer } from '../training/public/shared';
 import { cutoffFromForm } from './race-plan-form';
 import { reachableStations, type PlannedRace } from './race-review';
 
@@ -17,6 +18,8 @@ export type ResultValues = Pick<
   | 'stations'
   | 'fueling'
   | keyof typeof resultFields
+  | 'limiters'
+  | 'limiterNote'
   | 'perceivedEffort'
   | 'satisfaction'
   | 'explanation'
@@ -30,6 +33,7 @@ const scalarFields = [
   'outcomeStationId',
   'startedAt',
   'finishedAt',
+  ...(Object.keys(publishedFields) as (keyof typeof publishedFields)[]),
   'officialSeconds',
   'overallRank',
   'categoryRank',
@@ -37,6 +41,8 @@ const scalarFields = [
   'categoryFieldSize',
   'partialDistanceMeters',
   'resultsUrl',
+  'limiters',
+  'limiterNote',
   'perceivedEffort',
   'satisfaction',
   'explanation',
@@ -63,6 +69,16 @@ export function resultFromForm(
   const number = (field: string) => typedNumber(form.get(field) ?? undefined);
   const partial = number('partialDistanceMeters');
   return {
+    ...Object.fromEntries(
+      Object.keys(publishedFields)
+        .filter((k) => form.has(k))
+        .map((k) => [
+          k,
+          ['genderLabel', 'categoryLabel', 'scoreProvider', 'distanceClass'].includes(k)
+            ? String(form.get(k) ?? '').trim() || null
+            : number(k),
+        ]),
+    ),
     officialSeconds: !rawTime
       ? null
       : parts
@@ -127,6 +143,7 @@ export function changedResult(
 ): ResultChange {
   const values: RaceReviewValues = {};
   for (const field of scalarFields) {
+    if (edited[field] === undefined) continue;
     // Converting display units back to metres can introduce floating-point noise.
     if (
       field === 'partialDistanceMeters' &&
@@ -135,13 +152,12 @@ export function changedResult(
       Math.abs(edited[field] - opened[field]) < 1e-8
     )
       continue;
-    if (
-      sameValue(edited[field] ?? null, opened[field] ?? null) ||
-      sameValue(edited[field] ?? null, saved[field] ?? null)
-    )
-      continue;
-    if (!sameValue(saved[field], opened[field]))
-      return { conflict: 'The result changed in another tab.' };
+    const sameField = (left: ResultValues, right: ResultValues) =>
+      field === 'limiters'
+        ? sameReportedAnswer(left.limiters, right.limiters)
+        : sameValue(left[field] ?? null, right[field] ?? null);
+    if (sameField(edited, opened) || sameField(edited, saved)) continue;
+    if (!sameField(saved, opened)) return { conflict: 'The result changed in another tab.' };
     (values as Record<string, unknown>)[field] = edited[field];
   }
   const stationIds = (opened.planned?.stations ?? []).map((station) => station.id);

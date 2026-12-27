@@ -318,35 +318,41 @@ describe('matched encrypted backup and isolated database restore', () => {
     ).rejects.toThrow('administrative');
   });
 
-  it('refuses an active instance and extra target tables before any restore', async () => {
-    await target`update host.settings set value='false'::jsonb where key='maintenance'`;
+  // Each attempt authenticates the complete archive, including the review
+  // galleries. Keep independent refusal cases on separate test deadlines.
+  const expectRestoreRefusal = async (directory: string, reason: string) => {
     await expect(
       restoreBackup({
         file,
         keyFile,
         encryptionKey,
         databaseUrl: targetUrl,
-        sourceDirectory: join(temp, 'active'),
+        sourceDirectory: join(temp, directory),
         confirmReplace: true,
       }),
-    ).rejects.toThrow('maintenance');
-    await target`update host.settings set value='true'::jsonb where key='maintenance'`;
-    await target`create table host.unexpected (id integer)`;
-    await expect(
-      restoreBackup({
-        file,
-        keyFile,
-        encryptionKey,
-        databaseUrl: targetUrl,
-        sourceDirectory: join(temp, 'extra'),
-        confirmReplace: true,
-      }),
-    ).rejects.toThrow('not represented');
-    await target`drop table host.unexpected`;
+    ).rejects.toThrow(reason);
     expect(
       (await target`select value from host.settings where key='operations-fixture'`)[0].value
         .privateText,
     ).toBe('synthetic-private-operations-fixture');
+  };
+
+  it('refuses an active instance before any restore', async () => {
+    await target`update host.settings set value='false'::jsonb where key='maintenance'`;
+    try {
+      await expectRestoreRefusal('active', 'maintenance');
+    } finally {
+      await target`update host.settings set value='true'::jsonb where key='maintenance'`;
+    }
+  });
+
+  it('refuses extra target tables before any restore', async () => {
+    await target`create table host.unexpected (id integer)`;
+    try {
+      await expectRestoreRefusal('extra', 'not represented');
+    } finally {
+      await target`drop table if exists host.unexpected`;
+    }
   });
 
   it('fails closed for missing, wrong, exposed or tampered keys and archives', async () => {

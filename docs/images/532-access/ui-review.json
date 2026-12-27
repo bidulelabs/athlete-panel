@@ -1,0 +1,40 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent?connect=00000532-0053-4000-8000-000000000006",
+    "ready": "label:has-text(\"Read result metrics\")",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")"
+    ]
+  },
+  "after": {
+    "path": "/agent?connect=00000532-0053-4000-8000-000000000006",
+    "ready": "label:has-text(\"Propose race feedback\")",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")"
+    ]
+  },
+  "interaction": {
+    "path": "/agent?connect=00000532-0053-4000-8000-000000000006",
+    "ready": "label:has-text(\"Propose race feedback\"):has([role=checkbox][aria-checked=false])",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")",
+      "label:has-text(\"Propose race feedback\") [role=checkbox]"
+    ]
+  },
+  "empty": {
+    "path": "/agent?connect=00000532-0053-4000-8000-000000000006",
+    "ready": "label:has-text(\"Read race history\"):has([role=checkbox][aria-checked=false])",
+    "click": [
+      "summary:has-text(\"Customize permissions\")",
+      "summary:text-is(\"Shared data\")",
+      "label:has-text(\"Read race history\") [role=checkbox]"
+    ]
+  }
+}

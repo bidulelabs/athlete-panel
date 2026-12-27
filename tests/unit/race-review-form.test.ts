@@ -237,6 +237,15 @@ describe('changes to save', () => {
     expect(changedResult(saved, edited, saved)).toEqual({ values: { explanation: 'Hot.' } });
   });
 
+  it('keeps saved factors when the same choices are reordered in the draft', () => {
+    const opened = review({ limiters: ['legs', 'heat'] });
+    const edited = review({ limiters: ['heat', 'legs'], satisfaction: 6 });
+    expect(changedResult(opened, edited, opened)).toEqual({ values: { satisfaction: 6 } });
+    expect(changedResult(opened, edited, review({ limiters: 'unknown' }))).toEqual({
+      values: { satisfaction: 6 },
+    });
+  });
+
   it('sends only the touched fields', () => {
     const saved = review();
     const edited = { ...typed(saved, blankForm()), startedAt: '07:03', explanation: 'Hot.' };

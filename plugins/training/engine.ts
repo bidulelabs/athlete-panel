@@ -1,3 +1,5 @@
+import { handleObjective } from './engine/handlers/objective';
+import { handleBenchmark, guardTrackedWorkouts } from './engine/handlers/benchmark';
 import {
   storedAgentCommandSchema,
   AGENT_COMMAND_LIMIT,
@@ -61,6 +63,20 @@ export function applyCommands(
   const context = createCommandContext(initial, state, options);
   for (const command of commands) {
     switch (command.action) {
+      case 'objective.create':
+      case 'objective.revise':
+      case 'objective.retire':
+        if (commands.length !== 1)
+          fail('FORBIDDEN', 'Change one objective separately from other edits.');
+        handleObjective(context, command);
+        break;
+      case 'benchmark.define':
+      case 'benchmark.revise':
+      case 'benchmark.attach':
+      case 'benchmark.detach':
+      case 'benchmark.schedule':
+        handleBenchmark(context, command);
+        break;
       case 'equipmentPreferences.update':
       case 'coachingPreferences.update':
       case 'profile.set':
@@ -143,5 +159,7 @@ export function applyCommands(
       ? commands.flatMap((command) => (command.action === 'workout.complete' ? [command.id] : []))
       : [],
   );
-  return finalize(initial, state, workoutIdsCompletedByAgent);
+  const result = finalize(initial, state, workoutIdsCompletedByAgent);
+  if (options.actor === 'agent') guardTrackedWorkouts(initial, result.state, result.changes);
+  return result;
 }

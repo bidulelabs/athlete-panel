@@ -106,7 +106,7 @@ export function traceEvents({ points, pauses }: Pick<RecordingTraces, 'points' |
 // A path per continuous run. Screen-space thinning keeps endpoints of every break.
 export function seriesPlot(points: TracePoint[], axis: Axis, key: Metric) {
   const total = points.at(-1)![axis] || 1;
-  const { min, max, y } = axisScale(points, key);
+  const { min, max, y, logarithmic } = axisScale(points, key);
   let line = '',
     area = '',
     run = '',
@@ -140,7 +140,7 @@ export function seriesPlot(points: TracePoint[], axis: Axis, key: Metric) {
   }
   close();
   const [high, low] = key === 'pace' ? ([min, max] as const) : ([max, min] as const);
-  return { line, area, y, high, low };
+  return { line, area, y, high, low, logarithmic };
 }
 
 function axisScale(points: TracePoint[], key: Metric) {
@@ -167,8 +167,13 @@ function axisScale(points: TracePoint[], key: Metric) {
     min = key === 'pace' || key === 'heartRate' || key === 'cadence' ? Math.max(0, lower) : lower;
     max = min + minimum;
   }
-  const span = max - min;
+  // Keep the entire slow tail on mixed trails. Equal pace ratios get equal
+  // space when a linear axis would squeeze the running sections together.
+  const logarithmic = key === 'pace' && min > 0 && max > 4 * min;
+  const span = logarithmic ? Math.log(max / min) : max - min;
   const y = (v: number) =>
-    span === 0 ? 50 : 9 + (82 * (key === 'pace' ? v - min : max - v)) / span;
-  return { min, max, y };
+    span === 0
+      ? 50
+      : 9 + (82 * (logarithmic ? Math.log(v / min) : key === 'pace' ? v - min : max - v)) / span;
+  return { min, max, y, logarithmic };
 }

@@ -28,6 +28,12 @@ export const reliefLayer = {
 };
 
 export const maximumTileZoom = 13;
+/**
+ * The finest zoom a reader who has zoomed in may ask for. A whole route keeps to
+ * `maximumTileZoom`, which is all the detail a route drawn end to end can show; a window
+ * zoomed into one village wants more, and fifteen is the finest the relief layer publishes.
+ */
+export const closestTileZoom = 15;
 export const maximumTilesPerSide = 4;
 export const tilePixels = 256;
 
@@ -76,30 +82,61 @@ export function tileUrl(layer: { tileUrl: string }, tile: BaseMapTile) {
     .replace('{x}', String(tile.column))
     .replace('{y}', String(tile.row));
 }
-export function baseMapTiles<T extends MapPoint>(points: readonly T[]): BaseMapTile[] {
+/**
+ * The square of the drawing a reader is looking at, in the same coordinates the route is drawn
+ * in. The whole drawing when it is left out, which is every caller that cannot be panned.
+ */
+export type MapWindow = { x: number; y: number; size: number };
+
+export const wholeMap: MapWindow = { x: 0, y: 0, size: routeViewSize };
+
+/**
+ * The tiles behind the part of the route on show.
+ *
+ * Zooming in is not scaling the picture up: the tiles are asked for again at the level that
+ * matches the window, so a village stays as sharp at the fifth zoom step as the whole ride was
+ * at the first. The tiles keep their place in the drawing's own coordinates, so the SVG's view
+ * box does the panning.
+ */
+export function baseMapTiles<T extends MapPoint>(
+  points: readonly T[],
+  window: MapWindow = wholeMap,
+): BaseMapTile[] {
   const { centerX, centerY, scale } = projectRoute(points);
-  const halfView = routeViewSize / 2 / scale;
-  const indexesAt = (center: number, zoom: number) => {
+  const halfView = window.size / 2 / scale;
+  const shownX = centerX + (window.x + window.size / 2 - routeViewSize / 2) / scale;
+  const shownY = centerY + (window.y + window.size / 2 - routeViewSize / 2) / scale;
+  const boundsAt = (center: number, zoom: number) => {
     const tileDegrees = 360 / 2 ** zoom;
-    const first = Math.floor((center - halfView + 180) / tileDegrees);
-    const last = Math.floor((center + halfView + 180) / tileDegrees);
+    return {
+      first: Math.floor((center - halfView + 180) / tileDegrees),
+      last: Math.floor((center + halfView + 180) / tileDegrees),
+    };
+  };
+  // Count before building: a zoom too fine for the window spans thousands of tiles, and the
+  // loop only wants to know that it is too many.
+  const countAt = (center: number, zoom: number) => {
+    const { first, last } = boundsAt(center, zoom);
+    return last - first + 1;
+  };
+  const indexesAt = (center: number, zoom: number) => {
+    const { first, last } = boundsAt(center, zoom);
     return Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
   };
-  let zoom = maximumTileZoom;
+  let zoom = window.size < routeViewSize ? closestTileZoom : maximumTileZoom;
   while (
     zoom > 0 &&
-    (indexesAt(centerX, zoom).length > maximumTilesPerSide ||
-      indexesAt(centerY, zoom).length > maximumTilesPerSide)
+    (countAt(shownX, zoom) > maximumTilesPerSide || countAt(shownY, zoom) > maximumTilesPerSide)
   )
     zoom -= 1;
   const tileDegrees = 360 / 2 ** zoom;
   const viewPosition = (index: number, center: number) =>
     routeViewSize / 2 + (index * tileDegrees - 180 - center) * scale;
   const inGrid = (index: number) => index >= 0 && index < 2 ** zoom;
-  return indexesAt(centerY, zoom)
+  return indexesAt(shownY, zoom)
     .filter(inGrid)
     .flatMap((row) =>
-      indexesAt(centerX, zoom)
+      indexesAt(shownX, zoom)
         .filter(inGrid)
         .map((column) => ({
           zoom,

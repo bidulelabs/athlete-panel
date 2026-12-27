@@ -1,3 +1,4 @@
+import { inspectImport, previewImport, applyImport } from './race-import';
 import { stagedDownload } from './proposal-files';
 import { coachingHistory, setDecisionVisibility } from './coaching-memory';
 import {
@@ -15,6 +16,7 @@ import { inspectConnection, approveConnection, denyConnection } from './connecti
 import { forgetExpiredReads } from './planning-reads';
 import {
   inboxPage,
+  pendingRaces,
   inactiveGrantsPage,
   pastProposalsPage,
   pendingProposalsPage,
@@ -27,6 +29,9 @@ export default {
     'decision-visibility': setDecisionVisibility,
     grant: createGrant,
     details: proposalDetails,
+    'import-inspect': inspectImport,
+    'import-preview': previewImport,
+    'import-apply': applyImport,
     'inactive-grants': inactiveGrantsPage,
     'pending-proposals': pendingProposalsPage,
     'past-proposals': pastProposalsPage,
@@ -36,6 +41,7 @@ export default {
     reject: rejectProposal,
     'reject-proposals': rejectProposals,
     'proposal-inbox': inboxPage,
+    'pending-races': pendingRaces,
     undo: undoChange,
     connection: inspectConnection,
     'approve-connection': approveConnection,

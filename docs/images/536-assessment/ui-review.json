@@ -1,0 +1,23 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/536",
+  "before": {
+    "path": "/agent?connect=00000536-0053-4000-8000-000000000006",
+    "click": [
+      "summary:has-text('Customize permissions')",
+      "summary:text-is('Coaching preferences and memory')"
+    ],
+    "ready": "label:has-text('Share the last 10 visible coaching decisions'):has([role=checkbox][aria-checked=true])"
+  },
+  "after": {
+    "path": "/agent?connect=00000536-0053-4000-8000-000000000006",
+    "click": [
+      "summary:has-text('Customize permissions')",
+      "summary:text-is('Coaching preferences and memory')"
+    ],
+    "ready": "label:has-text('Share the last 10 visible coaching decisions'):has([role=checkbox][aria-checked=true])"
+  }
+}

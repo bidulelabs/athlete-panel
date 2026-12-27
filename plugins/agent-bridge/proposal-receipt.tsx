@@ -15,9 +15,11 @@ import type { ProposalReceipt } from './proposal-dialog';
 export function AppliedProposal({
   receipt,
   onDismiss,
+  onReview,
 }: {
   receipt: ProposalReceipt;
   onDismiss: () => void;
+  onReview: (id: string) => void;
 }) {
   const { request, navigate } = useWorkspace();
   const confirm = useConfirm();
@@ -46,6 +48,11 @@ export function AppliedProposal({
       </div>
       <ErrorMessage error={action.error} />
       <div className="proposal-receipt-actions">
+        {receipt.proposalId && (
+          <Button variant="outline" onClick={() => onReview(receipt.proposalId!)}>
+            View race decisions
+          </Button>
+        )}
         <Button
           variant="outline"
           onClick={() =>

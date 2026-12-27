@@ -1,3 +1,4 @@
+import { recordingTime } from '../activity-records/public/shared';
 import { classifyGarminSport, type Activity } from '@athlete-panel/contracts';
 import { formatDateInTimeZone } from '../training/public/shared';
 import type { FitFacts } from './fit';
@@ -108,11 +109,13 @@ export function normalizeRide(
       fitSport: facts.sport,
       fitSubSport: facts.subSport,
       routeAvailable: routeStored,
+      exactSampleGrid: facts.exactSampleGrid,
     },
     startedAt: facts.startedAt,
     localDate: facts.localDate ?? dateInTimezone(facts.startedAt, timeZone),
     dateSource: facts.localDate ? 'provider' : 'inferred',
     durationSeconds: facts.durationSeconds,
+    ...recordingTime(facts.elapsedSeconds, facts.timerSeconds, facts.averagePowerWatts),
     distanceMeters: facts.distanceMeters,
     elevationMeters: facts.elevationMeters,
     elevationLossMeters: facts.elevationLossMeters,

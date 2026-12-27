@@ -1,0 +1,32 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/534",
+  "before": {
+    "path": "/calendar?date=2025-12-16&workout=df5ed652-85d5-4cab-bd29-111122223333",
+    "ready": ".inspector h2:text-is(\"Indoor time trial\")"
+  },
+  "after": {
+    "path": "/calendar?date=2025-12-16&workout=df5ed652-85d5-4cab-bd29-111122223333",
+    "click": [
+      ".benchmark-history summary"
+    ],
+    "ready": ".benchmark-row:has-text(\"01:28 short\")"
+  },
+  "interaction": {
+    "path": "/calendar?date=2025-12-16&workout=df5ed652-85d5-4cab-bd29-111122223333",
+    "click": [
+      ".inspector-actions button:text-is(\"Edit\")"
+    ],
+    "ready": ".benchmark-caption:has-text(\"Last result\")"
+  },
+  "empty": {
+    "path": "/calendar?date=2025-12-15&workout=df5ed652-85d5-4cab-bd29-111122226666",
+    "click": [
+      ".inspector-actions button:text-is(\"Edit\")"
+    ],
+    "ready": "input[name=elevation]"
+  }
+}

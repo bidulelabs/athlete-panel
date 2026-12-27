@@ -1,4 +1,6 @@
 'use client';
+import { describeConditions } from '@athlete-panel/contracts';
+import { ImportAccess } from './import-access';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound } from 'lucide-react';
 import {
@@ -16,6 +18,7 @@ import {
 } from '@athlete-panel/ui';
 import {
   agentDateLabel,
+  describeActivityComparison,
   describeAgentAccess,
   effectiveProfile,
   historicalScope,
@@ -68,6 +71,14 @@ function ConnectionRow({
       </div>
       <p className="agent-capability">{capability}</p>
       <p className="agent-row-meta">
+        <ImportAccess history={history} />
+        {history?.conditions && <span>{describeConditions(history.conditions)}</span>}
+        {history?.activityComparisons && (
+          <span>{describeActivityComparison(history.activityComparisons, data.activities)}</span>
+        )}
+        {'version' in grant && grant.raceProposalStatus && (
+          <span>Race proposal status and links · this connection only</span>
+        )}
         {!!history?.categories.length && (
           <span>
             {history.from === null
@@ -89,7 +100,19 @@ function ConnectionRow({
               : history.raceHistory.raceResults
                 ? 'Result metrics shared'
                 : 'Result metrics off'}
+            {history.raceHistory.managePastRaces &&
+              ' · Manage past races · ' +
+                history.raceHistory.managePastRaces.from +
+                ' – ' +
+                history.raceHistory.managePastRaces.to}
+            {history.raceHistory.raceResults?.published
+              ? ' · Published details, evidence and runner IDs'
+              : ' · Published evidence excluded'}
             {history.raceHistory.raceResults?.propose && ' · Result proposals'}
+            {history.raceHistory.raceFeedback &&
+              (history.raceHistory.raceFeedback.propose
+                ? ' · Race feedback and proposals'
+                : ' · Race feedback read only')}
             {history.raceHistory.raceLessons?.propose && ' · Lesson suggestions'}
             {history.raceHistory.raceAnalysis && ' · Recording analysis'}
             {history.raceHistory.raceSensors && ' · Heart rate and cadence coverage'}

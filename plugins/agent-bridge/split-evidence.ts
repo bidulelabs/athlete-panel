@@ -12,10 +12,9 @@ import { assert } from '../../packages/host/src/errors';
 import { checkSplitEvidence } from '../../instance/race-context';
 import { todayInTimeZone } from '../training/public/shared';
 
-export async function checkPacingSource(
-  tx: Transaction,
+export function checkPacingTarget(
   access: GrantScope,
-  evidence: PacingEvidence,
+  evidence: Pick<PacingEvidence, 'targetRaceId'>,
   before: WorkspaceState,
   commands: readonly (Command | AgentCommand)[],
 ) {
@@ -62,5 +61,14 @@ export async function checkPacingSource(
     'Change only pacing for the selected race. Include a briefing only when creating a plan.',
     400,
   );
+}
+export async function checkPacingSource(
+  tx: Transaction,
+  access: GrantScope,
+  evidence: PacingEvidence,
+  before: WorkspaceState,
+  commands: readonly (Command | AgentCommand)[],
+) {
+  checkPacingTarget(access, evidence, before, commands);
   await checkSplitEvidence(tx, access, evidence);
 }

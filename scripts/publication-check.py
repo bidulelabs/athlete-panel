@@ -3,10 +3,14 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import git_snapshot
 
 
 PRIVATE_FILES = json.loads((Path(__file__).resolve().parent / 'lib/private-files.json').read_text())
@@ -108,6 +112,15 @@ def findings(path, body):
             yield text.count('\n', 0, match.start()) + 1, rule
 
 
+def working_files(paths):
+    for raw in sorted(paths):
+        path = raw.decode('utf-8')
+        try:
+            yield path, None, Path(path).read_bytes()
+        except OSError:
+            yield path, None, None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
@@ -116,28 +129,21 @@ def main():
     group.add_argument('--worktree', '--working-tree', action='store_true')
     parser.add_argument('--inventory', help='Write path/hash inventory to an ignored local file')
     args = parser.parse_args()
-    if args.ref:
-        revision = git('rev-parse', '--verify', args.ref + '^{commit}').decode().strip()
-        paths = git('ls-tree', '-r', '--name-only', '-z', revision).split(b'\0')
-        read = lambda p: git('show', revision + ':' + p)
-    elif args.staged:
-        revision = 'index'
-        paths = git('ls-files', '-z').split(b'\0')
-        read = lambda p: git('show', ':' + p)
-    else:
+    os.chdir(git('rev-parse', '--show-toplevel').decode().rstrip('\n'))
+    if args.worktree:
         revision = 'working candidates (not a release commit)'
         deleted = set(git('ls-files', '--deleted', '-z').split(b'\0'))
-        paths = [
+        paths = {
             p for p in git('ls-files', '--cached', '--others', '--exclude-standard', '-z').split(b'\0')
-            if p not in deleted
-        ]
-        read = lambda p: Path(p).read_bytes()
+            if p and p not in deleted
+        }
+        files = working_files(paths)
+    else:
+        revision = git('rev-parse', '--verify', args.ref + '^{commit}').decode().strip() if args.ref else 'index'
+        files = git_snapshot.blobs(git_snapshot.entries(revision if args.ref else None))
     inventory, errors, media = [], [], []
-    for raw in sorted(set(filter(None, paths))):
-        path = raw.decode('utf-8')
-        try:
-            body = read(path)
-        except (OSError, subprocess.CalledProcessError):
+    for path, _, body in files:
+        if body is None:
             errors.append((path, 0, 'unreadable-file'))
             continue
         inventory.append({'path': path, 'sha256': hashlib.sha256(body).hexdigest()})
@@ -160,4 +166,7 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        sys.exit('Publication failed: unreadable-file (value withheld). Check git status and git fsck.')

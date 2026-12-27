@@ -1,10 +1,6 @@
-import { gradeThresholds, type RecordedSplit, type TracePoint } from '@athlete-panel/contracts';
-
-export function gradeBand(grade: number | null) {
-  if (grade === null) return null;
-  const i = gradeThresholds.findIndex((threshold) => grade < threshold);
-  return i < 0 ? gradeThresholds.length : i;
-}
+import { type RecordedSplit, type TracePoint } from '@athlete-panel/contracts';
+import { gradeBand } from '../activity-records/public/shared';
+export { gradeBand };
 
 export type Section = { from: number; to: number; kind: RecordedSplit['kind']; partial: boolean };
 type Cell = Section & { rise: number; band: number | null; restart: boolean };

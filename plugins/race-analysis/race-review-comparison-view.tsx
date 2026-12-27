@@ -1,6 +1,8 @@
 'use client';
+import { Conditions } from '../activity-records/public/client';
 
 import type { ReactNode } from 'react';
+import { describeLimiters } from '../training/public/shared';
 import {
   Button,
   ErrorMessage,
@@ -10,7 +12,9 @@ import {
   elevation,
   useAction,
 } from '@athlete-panel/ui';
-import type { RaceReview } from '@athlete-panel/contracts';
+import { PublishedDetails, signedDifference } from './published-details';
+import { evidenceHistory, resultSummary } from '../training/public/shared';
+import { safeResultsUrl, type RaceReview } from '@athlete-panel/contracts';
 import { clockText } from './history-filters';
 import { watchDifferenceText } from './result-fields';
 import { clockTime, cutoffMarginText } from './presentation';
@@ -527,7 +531,8 @@ export function ReviewComparisonView({
         )}
         {comparison.officialDifference != null && (
           <Fact label="Watch vs official">
-            {watchDifferenceText(comparison.officialDifference)}
+            {watchDifferenceText(comparison.officialDifference)} ·{' '}
+            {signedDifference(comparison.officialDifference)}
           </Fact>
         )}
         {(review.overallRank != null || review.overallFieldSize != null) && (
@@ -535,21 +540,32 @@ export function ReviewComparisonView({
             {review.overallRank ?? '—'} of {review.overallFieldSize ?? '—'}
           </Fact>
         )}
-        {(review.categoryRank != null || review.categoryFieldSize != null) && (
-          <Fact label="Category">
+        {(review.genderLabel || review.genderRank != null || review.genderFieldSize != null) && (
+          <Fact label={review.genderLabel ?? 'Gender'}>
+            {review.genderRank ?? '—'} of {review.genderFieldSize ?? '—'}
+          </Fact>
+        )}
+        {(review.categoryLabel ||
+          review.categoryRank != null ||
+          review.categoryFieldSize != null) && (
+          <Fact label={review.categoryLabel ?? 'Category'}>
             {review.categoryRank ?? '—'} of {review.categoryFieldSize ?? '—'}
           </Fact>
         )}
         {review.partialDistanceMeters != null && (
           <Fact label="Partial distance">{distance(review.partialDistanceMeters, units)}</Fact>
         )}
-        {review.resultsUrl && (
+        {safeResultsUrl(review.resultsUrl) && (
           <Fact label="Results">
-            <a href={review.resultsUrl} rel="noreferrer" target="_blank">
+            <a href={safeResultsUrl(review.resultsUrl)!} rel="noreferrer" target="_blank">
               Official results
             </a>
           </Fact>
         )}
+        {review.limiters && (
+          <Fact label="What limited you">{describeLimiters(review.limiters)}</Fact>
+        )}
+        {review.limiterNote && <Fact label="Private feedback note">{review.limiterNote}</Fact>}
         {review.perceivedEffort != null && (
           <Fact label="Perceived effort">{review.perceivedEffort}/10</Fact>
         )}
@@ -606,6 +622,11 @@ export function ReviewComparisonView({
           </Fact>
         )}
       </dl>
+      {review.outcome !== 'didNotStart' && <Conditions kind="race" id={review.eventId} />}
+      <PublishedDetails
+        summary={resultSummary(review, true)}
+        history={evidenceHistory(review).slice().reverse()}
+      />
       {review.planned && (
         <section aria-labelledby="race-review-stations">
           <h2 id="race-review-stations">Station by station</h2>

@@ -1,0 +1,30 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "before": {
+    "path": "/races?history=1&year=2026",
+    "ready": "h2:visible:has-text(\"No past races yet\")"
+  },
+  "after": {
+    "path": "/races?history=1&year=2026",
+    "ready": "h2:visible:has-text(\"No past races yet\")"
+  },
+  "mockup": "https://github.com/bidulelabs/athlete-panel/pull/507",
+  "interaction": {
+    "path": "/races?history=1&year=2026",
+    "click": [
+      "button:has-text(\"Add past race\")",
+      "button:has-text(\"Paste a list\")"
+    ],
+    "ready": "[role=\"dialog\"] textarea"
+  },
+  "empty": {
+    "path": "/races?history=1&year=2026&search=Oceanview",
+    "click": [
+      "button:has-text(\"Add past race\")"
+    ],
+    "ready": "[role=\"dialog\"] button:has-text(\"Preview entries\")"
+  }
+}

@@ -1,3 +1,5 @@
+import { raceProposalHintSchema } from './race-proposals';
+import { resultSummarySchema } from './race-results';
 import { z } from 'zod';
 import { raceTypeSchema } from './race-type';
 
@@ -16,11 +18,14 @@ export const raceOverviewSchema = z
       z
         .object({
           label: z.string(),
-          path: destination,
+          path: z.union([destination, z.string().regex(/^\/agent\?proposal=[a-f0-9-]{36}$/)]),
         })
         .strict(),
     ),
-    proposals: z.array(z.enum(['racePlan', 'raceLink', 'raceResult', 'raceLessons'])),
+    proposalStatus: z.array(raceProposalHintSchema).optional(),
+    proposals: z.array(
+      z.enum(['racePlan', 'raceLink', 'raceResult', 'raceLessons', 'raceFeedback']),
+    ),
     preparation: z
       .object({
         daysToStart: z.number().int().nonnegative(),
@@ -60,6 +65,9 @@ export const raceOverviewSchema = z
         forecastSeconds: measurement.optional(),
         forecastDifferenceSeconds: z.number().optional(),
         watchDifferenceSeconds: z.number().optional(),
+        published: resultSummarySchema
+          .omit({ watch: true, contextDigest: true, designation: true })
+          .optional(),
       })
       .strict()
       .optional(),

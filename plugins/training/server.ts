@@ -1,3 +1,6 @@
+import { ownerObjectives } from './objective-read';
+import { ownerBenchmarks } from './benchmark-read';
+import { strengthHistory } from './strength-history';
 import { libraryOperations, libraryUpload, downloadFile } from './file-library';
 import { mutate, undoChange } from './service';
 import { changeDetails } from './history-read';
@@ -7,7 +10,10 @@ export default {
   uploads: { file: libraryUpload },
   downloads: { file: downloadFile(false), thumbnail: downloadFile(true) },
   operations: {
+    objectives: ownerObjectives,
+    benchmarks: ownerBenchmarks,
     ...libraryOperations,
+    'strength-history': strengthHistory,
     mutate,
     undo: undoChange,
     'history-details': changeDetails,

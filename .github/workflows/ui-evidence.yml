@@ -1,0 +1,68 @@
+name: Review screenshots
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
+concurrency:
+  group: ui-evidence-${{ github.event.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  review-gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      snapshot: ${{ steps.pull.outputs.snapshot }}
+    steps:
+      - name: Read current PR and rendered screenshot sources
+        id: pull
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" -H 'Accept: application/vnd.github.full+json' > "$RUNNER_TEMP/ui-pull.json"
+          # Do not export the body or signed image URLs as job outputs.
+          set -o pipefail
+          snapshot=$(jq -ce 'select(has("body") and has("body_html")) | [.number,.state,.head.sha,.base.ref,.base.sha,.body]' "$RUNNER_TEMP/ui-pull.json" | sha256sum | cut -d' ' -f1)
+          echo "snapshot=$snapshot" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-workspace
+      - name: Verify the current gallery or report no UI changes
+        env:
+          UI_PR_NUMBER: ${{ github.event.number }}
+          UI_PULL_PATH: ${{ runner.temp }}/ui-pull.json
+          UI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          UI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: pnpm ui:check "$UI_BASE_SHA" "$UI_HEAD_SHA" --ci
+
+  # Use a fresh runner for the authenticated re-read, never one that ran PR code.
+  ui-evidence:
+    if: always()
+    needs: review-gallery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Reject stale, cancelled or incomplete validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+          SNAPSHOT: ${{ needs.review-gallery.outputs.snapshot }}
+          RESULT: ${{ needs.review-gallery.result }}
+        run: |
+          if [[ "$RESULT" != success || -z "$SNAPSHOT" ]]; then
+            echo "::error::Check the Review screenshots log and republish missing or invalid evidence."
+            exit 1
+          fi
+          set -o pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" -H 'Accept: application/vnd.github.full+json' |
+            jq -ce 'select(has("body") and has("body_html")) | [.number,.state,.head.sha,.base.ref,.base.sha,.body]' | sha256sum | cut -d' ' -f1)
+          if [[ "$current" != "$SNAPSHOT" ]]; then
+            echo "::error::The PR changed during validation. Check the latest run or refresh the PR."
+            exit 1
+          fi

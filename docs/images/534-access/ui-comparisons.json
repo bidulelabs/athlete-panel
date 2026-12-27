@@ -1,0 +1,7 @@
+{
+  "interaction": {
+    "path": "/agent?proposal=5e77de2f-3c3f-46ce-89f3-945e27c5abd6",
+    "ready": ".proposal-summary:has-text(\"Repeat the 20-minute\")"
+  },
+  "empty": "same"
+}

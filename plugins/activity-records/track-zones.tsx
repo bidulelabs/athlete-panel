@@ -3,7 +3,37 @@
 import { useId } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@athlete-panel/ui';
 import type { ActivityTrack } from '@athlete-panel/contracts';
-import { powerZoneNames, powerZoneRange, spanLabel } from './track-presentation';
+import { powerZoneNames, powerZoneRange, seriesLooks, spanLabel } from './track-presentation';
+
+/**
+ * What the ride held, over the diagram that says where it held it.
+ *
+ * A distribution answers "where did the time go"; it never answers "how hard was it". The
+ * average belongs above the bars, not three screens up in the summary.
+ */
+function ZoneLead({ figures }: { figures: { label: string; value: string; unit?: string }[] }) {
+  return (
+    <dl className="track-zone-lead">
+      {figures.map((figure) => (
+        <div key={figure.label}>
+          <dt>{figure.label}</dt>
+          <dd>
+            {figure.value}
+            {figure.unit && <small>{figure.unit}</small>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A measured series as the zone panels read it: whole-recording figures, straight from the server. */
+function seriesFigures(track: ActivityTrack, key: 'power' | 'cadence') {
+  const series = track.series.find((candidate) => candidate.key === key);
+  const show = (value: number | null) =>
+    value === null ? '—' : seriesLooks[key].value(value, 'metric');
+  return { average: show(series?.average ?? null), maximum: show(series?.maximum ?? null) };
+}
 
 const share = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 1 });
 
@@ -16,15 +46,29 @@ function Bar({ fraction, zone }: { fraction: number; zone?: number }) {
   );
 }
 
-function PowerZones({ zones }: { zones: NonNullable<ActivityTrack['powerZones']> }) {
+function PowerZones({
+  zones,
+  track,
+}: {
+  zones: NonNullable<ActivityTrack['powerZones']>;
+  track: ActivityTrack;
+}) {
   const heading = useId();
   const total = zones.secondsPerZone.reduce((sum, seconds) => sum + seconds, 0);
   const scale = Math.max(1, ...zones.secondsPerZone);
+  const measured = seriesFigures(track, 'power');
   return (
     <section className="track-zone-panel" aria-labelledby={heading}>
       <h4 id={heading}>
         Power zones <small>W · FTP {zones.ftpWatts}</small>
       </h4>
+      <ZoneLead
+        figures={[
+          { label: 'Average power', value: measured.average },
+          { label: 'Max power', value: measured.maximum },
+          { label: 'FTP', value: `${zones.ftpWatts} W` },
+        ]}
+      />
       <dl className="track-zone-rows">
         {zones.secondsPerZone.map((seconds, index) => (
           <div className="track-zone-row" key={index}>
@@ -54,13 +98,34 @@ function PowerZones({ zones }: { zones: NonNullable<ActivityTrack['powerZones']>
   );
 }
 
-function CadenceZones({ cadence }: { cadence: NonNullable<ActivityTrack['cadence']> }) {
+function CadenceZones({
+  cadence,
+  track,
+}: {
+  cadence: NonNullable<ActivityTrack['cadence']>;
+  track: ActivityTrack;
+}) {
   const heading = useId();
+  const measured = seriesFigures(track, 'cadence');
   return (
     <section className="track-zone-panel" aria-labelledby={heading}>
       <h4 id={heading}>
         Time in cadence <small>rpm</small>
       </h4>
+      <ZoneLead
+        figures={[
+          {
+            label: 'Average cadence',
+            value: cadence.averageRpm === null ? '—' : `${cadence.averageRpm} rpm`,
+          },
+          { label: 'Max cadence', value: measured.maximum },
+          {
+            label: 'Pedalling',
+            value: spanLabel(cadence.coveredSeconds - cadence.coastingSeconds),
+          },
+          { label: 'Coasting', value: spanLabel(cadence.coastingSeconds) },
+        ]}
+      />
       <Histogram
         title="Cadence distribution"
         caption={`${cadence.binRpm} rpm bins`}
@@ -148,7 +213,7 @@ export function TrackZones({ track }: { track: ActivityTrack }) {
       {recordedPower && (
         <TabsContent value="power">
           {track.powerZones ? (
-            <PowerZones zones={track.powerZones} />
+            <PowerZones zones={track.powerZones} track={track} />
           ) : (
             <section className="track-zone-empty">
               <h4>Power zones</h4>
@@ -159,7 +224,7 @@ export function TrackZones({ track }: { track: ActivityTrack }) {
       )}
       {track.cadence && (
         <TabsContent value="cadence">
-          <CadenceZones cadence={track.cadence} />
+          <CadenceZones cadence={track.cadence} track={track} />
         </TabsContent>
       )}
     </Tabs>

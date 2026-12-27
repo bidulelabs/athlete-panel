@@ -21,6 +21,8 @@ export type RideFixture = {
   serialNumber?: number | null;
   timeCreated?: string;
   startTime?: string;
+  elapsedSeconds?: number | null;
+  timerSeconds?: number | null;
   /**
    * The session's end moment as the device's own clock showed it, written as a
    * pseudo-UTC instant. The default is two hours ahead of UTC.
@@ -64,6 +66,8 @@ export function rideFit(options: RideFixture = {}): Uint8Array {
     serialNumber = 3456789012,
     timeCreated = '2026-10-24T05:59:00Z',
     startTime = '2026-10-24T06:00:00Z',
+    elapsedSeconds = 7200,
+    timerSeconds = 7010,
     localWallTime = '2026-10-24T10:00:00Z',
     sport = 'cycling',
     subSport = 'road',
@@ -122,15 +126,15 @@ export function rideFit(options: RideFixture = {}): Uint8Array {
     };
     encoder.onMesg(Profile.MesgNum.LAP, lap);
   }
-  const end = start + 7200_000;
+  const end = start + (elapsedSeconds ?? timerSeconds ?? points * recordSeconds) * 1000;
   for (let index = 0; index < sessions; index++) {
     const session: SessionMesg = {
       timestamp: new Date(end),
       startTime: new Date(start + index * 1000),
       sport,
       subSport,
-      totalElapsedTime: 7200,
-      totalTimerTime: 7010,
+      ...(elapsedSeconds !== null && { totalElapsedTime: elapsedSeconds }),
+      ...(timerSeconds !== null && { totalTimerTime: timerSeconds }),
       totalDistance: 58_400,
       totalAscent: 812,
       totalDescent: 806,

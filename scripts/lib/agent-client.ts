@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
+  weeklyReviewQuerySchema,
   workoutFileLimit,
   workoutFileTypes,
   libraryRevisionSchema,
@@ -66,7 +67,9 @@ export async function savePrivateFile(file: string, contents: string) {
 
 async function readConfig(file: string): Promise<AgentConfig | null> {
   try {
-    if ((await stat(file)).mode & 0o077)
+    // Node reports 0o666 or 0o444 for every file on Windows, where access is governed by ACLs.
+    const { mode } = await stat(file);
+    if (process.platform !== 'win32' && mode & 0o077)
       throw new Error(
         'Agent configuration must be private. Restrict its permissions to your account before continuing (chmod 600).',
       );
@@ -278,9 +281,15 @@ async function connect(
       console.log(
         `\nConnected. Your credential was saved privately.\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.`,
       );
+      if (planningScope(status.grant)?.includeCoachingHistory)
+        console.log('Use coaching-history to read shared decisions without starting a proposal.');
       if (planningScope(status.grant)?.workoutFiles?.library)
         console.log(
           'Use file-library to find active files and file-download to read a specific revision. Include libraryRevisions for existing files in proposals.',
+        );
+      if ('version' in status.grant && status.grant.raceProposalStatus)
+        console.log(
+          'Use race-proposals to check your scoped decisions. Pass nextBefore as before to continue. Prefer an existing ownerPath. Refresh stale evidence. Ask before using replaces for a revision or retryRejected with a rejection ID.',
         );
       if (planningScope(status.grant)?.raceIds || historicalScope(status.grant)?.raceHistory)
         console.log(
@@ -298,9 +307,30 @@ async function connect(
         console.log(
           'Use race-recording <race-id> to check timing, gaps and available series. Hidden sensors are unknown.',
         );
+      if (planningScope(status.grant)?.objectives)
+        console.log(
+          'Use objectives --file query.json for one shared phaseId. Check evidence and proposal permission separately.',
+        );
+      if (historicalScope(status.grant)?.benchmarks)
+        console.log(
+          'Use benchmarks --file query.json with {} for definitions or benchmarkId for shared results. Read the selected source before proposing any changes.',
+        );
+      const history = historicalScope(status.grant);
+      if (history?.conditions)
+        console.log(
+          'Use effort-conditions --file <query.json> for one shared effort. Use conditions in activity-comparison only with separate comparison access.',
+        );
+      if (history?.activityComparisons && history.categories.includes('activities'))
+        console.log(
+          'Use activity-comparison-options and activity-comparison --file <query.json> under shared activity comparisons. Cite activityEvidence only for a requested future workout or matching benchmark draft.',
+        );
+      if (history?.includePerformedExercises && history.categories.includes('training'))
+        console.log(
+          'Use strength-history --file <query.json> to compare performed sets. Cite strengthEvidence only for a requested future dose change.',
+        );
       if (historicalScope(status.grant)?.raceHistory)
         console.log(
-          'Use race-history with a raceHistoryQuery JSON file for filtered results, totals and a link for the owner.',
+          'Use race-history with a raceHistoryQuery JSON file for filtered results, totals.recorded, coverage and missingPaths for the owner. Compare only shared fields with race-comparison --file <query.json>. Set raceIds, baselineId and metric.',
         );
       if (requestedLog) {
         const scope = planningScope(status.grant);
@@ -323,13 +353,23 @@ async function connect(
         console.log(
           'Use race-matches to inspect approved past races, permissions and decisions. Follow nextBatch with --batch N. Use each batch’s contextDigest for a separate raceLink.set proposal. On stale_context, read the batch again and rebuild the proposal.',
         );
+      if (historicalScope(status.grant)?.raceHistory)
+        console.log(
+          'Use past-races --file <rows.json> for source checks and authorized date windows. Submit pastRace.create only for a new row with a current contextDigest and Manage past races. Owner review checks for additional private duplicates.',
+        );
+      if (historicalScope(status.grant)?.raceHistory?.raceFeedback)
+        console.log(
+          'Use race-history for reported feedback, dated sources, revisions and totals.limitations. With feedback proposal access, submit one raceFeedback.patch using feedback.contextDigest. Confirm only supplied answers, then propose --check.',
+        );
       if (historicalScope(status.grant)?.raceHistory?.raceResults?.propose)
         console.log(
-          'Use the selected race-history row’s result.contextDigest to propose one raceResult.patch. Confirm differences with the athlete first.',
+          'Use the selected race-history row’s result.contextDigest to propose one raceResult.patch. Confirm differences with the athlete first. With access.published, use only the selected result.designation plus checkedOn as the external source. Ask before adding replaceFields and verify the source and exact diff with propose --check.',
         );
       if (
         planningScope(status.grant) ||
         historicalScope(status.grant)?.raceMatching ||
+        historicalScope(status.grant)?.raceHistory?.managePastRaces ||
+        historicalScope(status.grant)?.raceHistory?.raceFeedback?.propose ||
         historicalScope(status.grant)?.raceHistory?.raceResults?.propose
       )
         console.log(
@@ -378,14 +418,30 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
+      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives)`,
+      `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
+      `${command} race-comparison-options --file <query.json> [--out <file>] (raceId, optional search and page)`,
+      `${command} race-comparison --file <query.json> [--out <file>] (raceIds, baselineId, metric, optional detail and includeSensors)`,
       `${command} race-splits --file <splits.json> [--out <file>] (raceSplitsQuery, preset km, 5km, mile, halves or terrain, use splitAccess.stamp from race-recording)`,
       `${command} race-intervals --file <intervals.json> [--out <file>] (raceIntervalsQuery, up to 4 sections in seconds or meters, use intervalAccess.stamp from race-recording)`,
       `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
       `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
-      `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1)`,
+      `${command} past-races --file <rows.json> [--out <file>] (pastRaceQuery, up to 25 rows, read only. Use each new row contextDigest for one reviewed pastRace.create proposal.)`,
+      `${command} race-import-check --file <rows.json> [--out <file>] (raceImportCheck, up to 60 rows and 20 downloads. Simulates only. Check capabilities, scoped evidence, exceptions and contextDigest.)`,
+      `${command} race-import --file <proposal.json> [--out <file>] (raceImportSubmit, same rows plus contextDigest, summary and UUID idempotencyKey. Only the owner can select, confirm and apply.)`,
+      `${command} race-import-status --file <query.json> [--out <file>] (raceImportStatusQuery, proposalId and optional page. Use nextPage and follow recovery. Check race-proposals before retrying.)`,
+      `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
+      `${command} effort-conditions --file <query.json> [--out <file>] (kind and id of a shared activity, workout or race)`,
+      `${command} activity-comparison-options --file <query.json> [--out <file>] (shared recordings and revisions)`,
+      `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources with bounds, or ordered benchmark attempts with the baseline first)`,
+      `${command} objectives --file <query.json> [--out <file>] (objectiveQuery with phaseId and optional candidate)`,
+      `${command} benchmarks --file <query.json> [--out <file>] (benchmarkQuery, use {} for protocols and benchmarkId for history)`,
+      `${command} strength-history --file <query.json> [--out <file>] (strengthHistoryQuery, limit 1–10, pass next as after, requires training history and performed sets)`,
+      `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
+      '  Check garminGps.action and importRoutes. Use tryGarmin only for explicitly requested unknown GPS. Downloads require owner Apply.',
       `${command} propose [--check] --file <file> [--attach <path> ...]`,
       `${command} history --out <overview.json> (monthly overview, all pages with automatic review tracking)`,
       `${command} history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]`,
@@ -499,13 +555,28 @@ export async function runAgentCli(args: string[]) {
       'connect',
       release ? 'disconnect' : 'configure',
       'context',
+      'weekly-review',
+      'coaching-history',
       'file-library',
       'file-download',
+      'race-proposals',
+      'race-import',
+      'race-import-status',
+      'race-import-check',
+      'effort-conditions',
+      'activity-comparison',
+      'activity-comparison-options',
+      'objectives',
+      'benchmarks',
+      'strength-history',
       'race-history',
+      'past-races',
       'race-overview',
       'race-recording',
       'race-intervals',
       'race-splits',
+      'race-comparison',
+      'race-comparison-options',
       'race-matches',
       'propose',
       'history',
@@ -521,6 +592,13 @@ export async function runAgentCli(args: string[]) {
     throw new Error('Use --id and --revision only with file-download.');
   if (attach && action !== 'propose') throw new Error('Use --attach only with propose.');
   if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
+  if (
+    action === 'coaching-history' &&
+    Object.keys(values).some((key) => key !== 'url' && key !== 'out')
+  )
+    throw new Error(
+      'Coaching history accepts no filters. It covers the last ten shared decisions across programs.',
+    );
   if (values.batch !== undefined && (action !== 'race-matches' || !isRaceMatchBatch(values.batch)))
     throw new Error('Use --batch with a positive integer only for race-matches.');
   if (release && !values.url)
@@ -581,6 +659,13 @@ export async function runAgentCli(args: string[]) {
     await writeFile(file, data, { flag: 'wx', mode: 0o600 });
     return;
   }
+  if (
+    action === 'weekly-review' &&
+    (!values.file || Object.keys(values).some((key) => !['url', 'out', 'file'].includes(key)))
+  )
+    throw new Error(
+      'Use weekly-review --file <week.json> with week and optional planningWeek and objective.',
+    );
   if (action === 'history') {
     await runHistoryCli(
       positionals[1],
@@ -596,8 +681,20 @@ export async function runAgentCli(args: string[]) {
     );
     return;
   }
+  if (
+    (action === 'effort-conditions' ||
+      action === 'strength-history' ||
+      action.startsWith('activity-comparison') ||
+      action.startsWith('race-comparison')) &&
+    !values.file
+  )
+    throw new Error(`Use ${command} ${action} --file <query.json>.`);
   if (action === 'race-splits' && !values.file)
     throw new Error(`Use ${command} race-splits --file <splits.json>.`);
+  if (action.startsWith('race-import') && !values.file)
+    throw new Error(`Use ${command} ${action} --file <import.json>.`);
+  if (action === 'past-races' && !values.file)
+    throw new Error(`Use ${command} past-races --file <rows.json>.`);
   if (action === 'race-intervals' && !values.file)
     throw new Error(`Use ${command} race-intervals --file <intervals.json>.`);
   if (action === 'propose' && !values.file)
@@ -605,8 +702,17 @@ export async function runAgentCli(args: string[]) {
   const payload =
     action === 'race-overview' || action === 'race-recording'
       ? { raceId: z.uuid().parse(positionals[1]) }
-      : action === 'race-history' ||
+      : action.startsWith('race-import') ||
+          action === 'past-races' ||
+          action === 'race-proposals' ||
+          action === 'effort-conditions' ||
+          action === 'objectives' ||
+          action === 'benchmarks' ||
+          action === 'strength-history' ||
+          action === 'race-history' ||
           action === 'race-intervals' ||
+          action.startsWith('activity-comparison') ||
+          action.startsWith('race-comparison') ||
           action === 'race-splits' ||
           action === 'file-library'
         ? values.file
@@ -614,7 +720,11 @@ export async function runAgentCli(args: string[]) {
           : {}
         : action === 'propose'
           ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
-          : undefined;
+          : action === 'weekly-review'
+            ? weeklyReviewQuerySchema.parse(
+                JSON.parse(await readFile(resolve(values.file!), 'utf8')),
+              )
+            : undefined;
   const path = values.batch
     ? `race-matches?batch=${values.batch}`
     : values.check

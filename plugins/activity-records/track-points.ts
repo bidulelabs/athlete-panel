@@ -27,7 +27,18 @@ const asObject = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+export type TimedFix = TrackPoint & {
+  temperatureC?: number;
+  time: number | null;
+  newSegment: boolean;
+};
 export function readTrackPoints(gpx: string): TrackPoint[] {
+  return parseTrack(gpx, false);
+}
+export function readComparisonTrack(gpx: string): TimedFix[] {
+  return parseTrack(gpx, true) as TimedFix[];
+}
+function parseTrack(gpx: string, includeTime: boolean): TrackPoint[] {
   let root: Record<string, unknown>;
   try {
     root = asObject(
@@ -44,14 +55,32 @@ export function readTrackPoints(gpx: string): TrackPoint[] {
   }
   const points: TrackPoint[] = [];
   for (const track of asArray(asObject(root.gpx).trk))
-    for (const segment of asArray(asObject(track).trkseg))
+    for (const segment of asArray(asObject(track).trkseg)) {
+      let newSegment = true;
       for (const raw of asArray(asObject(segment).trkpt)) {
         const point = asObject(raw);
         const latitude = coordinate(point['@_lat'], 90);
         const longitude = coordinate(point['@_lon'], 180);
-        if (latitude === null || longitude === null) continue;
-        points.push({ latitude, longitude, elevationMeters: coordinate(point.ele, 10_000) });
+        if (latitude === null || longitude === null) {
+          newSegment = true;
+          continue;
+        }
+        const time = includeTime && typeof point.time === 'string' ? Date.parse(point.time) : NaN;
+        const ext = asObject(asObject(point.extensions).TrackPointExtension);
+        const temperature =
+          includeTime && typeof ext.atemp === 'string' && ext.atemp.trim()
+            ? coordinate(ext.atemp, 100)
+            : null;
+        points.push({
+          ...(temperature !== null && { temperatureC: temperature }),
+          latitude,
+          longitude,
+          elevationMeters: coordinate(point.ele, 10_000),
+          ...(includeTime && { time: Number.isFinite(time) ? time : null, newSegment }),
+        });
+        newSegment = false;
       }
+    }
   return points;
 }
 

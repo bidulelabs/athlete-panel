@@ -1,0 +1,12 @@
+{
+  "interaction": {
+    "path": "/races?history=1&year=2024",
+    "click": [
+      "article.rh-row:has-text(\"North Ridge Trail\") button:text-is(\"Add route\")",
+      "[role=dialog] button:has-text(\"Find recordings\")",
+      ".match-candidate:has-text(\"10.0 km\") input[type=radio]"
+    ],
+    "ready": "[role=\"dialog\"] input[type=\"radio\"]:checked"
+  },
+  "empty": "same"
+}

@@ -71,6 +71,9 @@ export function failure(error: unknown) {
       { error: { code: known.code, message: known.message, details: known.details } },
       known.status,
     );
+    // A provider rejection can use the same status and JSON shape as a proxy
+    // failure after commit. Mark only errors produced by the application.
+    if ([502, 503, 504].includes(known.status)) response.headers.set('X-Athlete-Panel-Error', '1');
     if (error instanceof RateLimitError)
       response.headers.set('Retry-After', String(error.retryAfterSeconds));
     return response;

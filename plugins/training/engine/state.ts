@@ -1,3 +1,4 @@
+import { assertObjectivePhases } from './handlers/objective';
 import {
   workspaceStateSchema,
   RACE_SCENARIO_LIMIT,
@@ -21,6 +22,9 @@ export const collections = {
   racePlan: 'racePlans',
   rehearsal: 'rehearsals',
   raceScenario: 'raceScenarios',
+  condition: 'conditions',
+  objective: 'objectives',
+  benchmark: 'benchmarks',
   raceLink: 'raceLinks',
   raceReview: 'raceReviews',
   injury: 'injuries',
@@ -108,6 +112,7 @@ export function assertReferences(state: WorkspaceState, previous?: WorkspaceStat
         { id: period.id },
       );
   });
+  assertObjectivePhases(state);
   const raceIdsWithPlan = new Set<string>();
   for (const racePlan of state.racePlans) {
     if (!state.events.some((event) => event.id === racePlan.eventId && event.kind === 'race'))

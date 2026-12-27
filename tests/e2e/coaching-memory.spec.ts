@@ -24,6 +24,11 @@ for (const theme of ['light', 'dark'])
       const grant = (await (await approving).json()).grant;
       const headers = { Authorization: 'Bearer ' + pending.token };
       const read = async () => await (await request.get('/api/agent/context', { headers })).json();
+      const readDecisions = async () => {
+        const response = await request.get('/api/agent/coaching-history', { headers });
+        await expect(response).toBeOK();
+        return response.json();
+      };
       const injuryId = randomUUID();
       let appliedId: string | undefined;
       try {
@@ -82,12 +87,14 @@ for (const theme of ['light', 'dark'])
         expect(applied.ok(), await applied.text()).toBe(true);
         appliedId = (await applied.json()).id;
         expect((await read()).context.coachingHistory[0].proposalId).toBe(proposal.id);
+        expect(await readDecisions()).toEqual((await read()).context.coachingHistory);
         await page.goto('/settings?tab=coaching');
         const row = page.locator('.coaching-history details').filter({ hasText: objective });
         await row.locator('summary').click();
         await row.getByRole('button', { name: 'Hide from assistants' }).click();
         await expect(row.locator('summary')).toContainText('Hidden');
         expect(JSON.stringify((await read()).context.coachingHistory)).not.toContain(objective);
+        expect(JSON.stringify(await readDecisions())).not.toContain(objective);
         await row.getByRole('link', { name: 'View proposal' }).click();
         await expect(dialog).toContainText('Retain one long run');
       } finally {

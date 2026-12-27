@@ -49,11 +49,12 @@ The product name is Athlete Panel. The owner selected a precise training noteboo
 
 ## Product Principles
 
-1. Make the planned week and recorded training understandable together.
-2. Preserve the meaning and provenance of training and health facts.
-3. Keep the owner in control of changes and access.
-4. Make frequent desktop and phone tasks efficient and recoverable.
-5. Keep extensions coherent with the shared product while preserving plugin ownership.
+1. **Start with an athlete decision.** A feature should help someone prepare, train, recover, evaluate performance or understand what to change next. Show planned work and actual performance together when they inform that decision.
+2. **Keep the everyday path short.** Extend the relevant screen and shared components first. Show the next action and the few facts needed to take it. Reveal comparisons, advanced settings and detailed evidence on demand. A new page needs a distinct task that existing workflows cannot serve well.
+3. **Ask once.** Reuse imported measurements, confirmed answers and recorded equipment within their approved scope. Ask only for context that could change the decision. Make optional feedback easy to skip and preserve drafts when a save fails.
+4. **Make conclusions traceable.** Keep measurements, athlete reports, plans and interpretations distinct. Show the source, period, coverage and important uncertainty behind a comparison. Leave unsupported conclusions open.
+5. **Keep calculations reproducible.** Domain services in the owning plugins calculate and validate comparable measurements. The app and Agent Workspace use the same definitions. Optional AI skills can select comparisons, interpret evidence and recommend adaptations on request. Essential planning, recording and review work without an agent.
+6. **Keep the athlete in control.** The owner chooses what an agent can read. Show the rationale, supporting evidence and exact proposed changes before approval. Only the owner applies changes. Preserve recovery and undo where supported.
 
 ## Accessibility & Inclusion
 

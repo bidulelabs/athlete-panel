@@ -1,13 +1,32 @@
+import {
+  checkImportForToken,
+  submitImport,
+  importStatusForToken,
+} from '../../../../../../plugins/agent-bridge/race-import';
+import {
+  weeklyReviewForToken,
+  coachingHistoryForToken,
+  conditionsForToken,
+  activityComparisonForToken,
+  activityOptionsForToken,
+  objectivesForToken,
+  benchmarksForToken,
+  strengthHistoryForToken,
+} from '../../../../../../plugins/agent-bridge/public/server';
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
 import {
   libraryForToken,
   libraryDownloadForToken,
   raceMatchesForToken,
   raceHistoryForToken,
+  pastRacesForToken,
   raceOverviewForToken,
+  raceProposalsForToken,
   raceRecordingForToken,
   raceIntervalsForToken,
   raceSplitsForToken,
+  raceComparisonForToken,
+  comparisonOptionsForToken,
   contextForToken,
   grantForToken,
   preflightProposal,
@@ -82,11 +101,26 @@ async function dispatch(request: Request, operation: string) {
       (history ||
         [
           'context',
+          'weekly-review',
+          'coaching-history',
           'race-overview',
           'race-recording',
           'race-intervals',
           'race-splits',
+          'race-comparison',
+          'race-comparison-options',
+          'race-proposals',
+          'race-import-check',
+          'race-import',
+          'race-import-status',
+          'effort-conditions',
+          'activity-comparison',
+          'activity-comparison-options',
+          'objectives',
+          'benchmarks',
+          'strength-history',
           'race-history',
+          'past-races',
           'race-matches',
           'propose-check',
           'propose',
@@ -109,6 +143,10 @@ async function dispatch(request: Request, operation: string) {
         },
       });
     }
+    if (operation === 'race-comparison' && request.method === 'POST')
+      return json(await raceComparisonForToken(token, await readJson(request)));
+    if (operation === 'race-comparison-options' && request.method === 'POST')
+      return json(await comparisonOptionsForToken(token, await readJson(request)));
     if (operation === 'race-splits' && request.method === 'POST')
       return json(await raceSplitsForToken(token, await readJson(request)));
     if (operation === 'race-intervals' && request.method === 'POST')
@@ -117,6 +155,30 @@ async function dispatch(request: Request, operation: string) {
       return json(await raceRecordingForToken(token, await readJson(request)));
     if (operation === 'race-overview' && request.method === 'POST')
       return json(await raceOverviewForToken(token, await readJson(request)));
+    if (operation === 'past-races' && request.method === 'POST')
+      return json(await pastRacesForToken(token, await readJson(request)));
+    if (operation === 'race-import-check' && request.method === 'POST')
+      return json(await checkImportForToken(token, await readJson(request)));
+    if (operation === 'race-import' && request.method === 'POST')
+      return json(await submitImport(token, await readJson(request)));
+    if (operation === 'race-import-status' && request.method === 'POST')
+      return json(await importStatusForToken(token, await readJson(request)));
+    if (operation === 'race-proposals' && request.method === 'POST')
+      return json(await raceProposalsForToken(token, await readJson(request)));
+    if (operation === 'effort-conditions' && request.method === 'POST')
+      return json(await conditionsForToken(token, await readJson(request)));
+    if (operation === 'activity-comparison' && request.method === 'POST')
+      return json(await activityComparisonForToken(token, await readJson(request)));
+    if (operation === 'activity-comparison-options' && request.method === 'POST')
+      return json(await activityOptionsForToken(token, await readJson(request)));
+    if (operation === 'objectives' && request.method === 'POST')
+      return json(await objectivesForToken(token, await readJson(request)));
+    if (operation === 'benchmarks' && request.method === 'POST')
+      return json(await benchmarksForToken(token, await readJson(request)));
+    if (operation === 'weekly-review' && request.method === 'POST')
+      return json(await weeklyReviewForToken(token, await readJson(request, 4096)));
+    if (operation === 'strength-history' && request.method === 'POST')
+      return json(await strengthHistoryForToken(token, await readJson(request)));
     if (operation === 'race-history' && request.method === 'POST')
       return json(await raceHistoryForToken(token, await readJson(request)));
     if (history)
@@ -132,6 +194,8 @@ async function dispatch(request: Request, operation: string) {
       assert(isRaceMatchBatch(batch), 'invalid_batch', 'Choose a positive race batch number.', 400);
       return json(await raceMatchesForToken(token, Number(batch)));
     }
+    if (operation === 'coaching-history' && request.method === 'GET')
+      return json(await coachingHistoryForToken(token));
     if (operation === 'context' && request.method === 'GET')
       return json(await contextForToken(token));
     if ((operation === 'propose-check' || operation === 'propose') && request.method === 'POST') {

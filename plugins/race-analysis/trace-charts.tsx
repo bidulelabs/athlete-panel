@@ -52,6 +52,7 @@ function Lane({
         <span>
           <Icon size={15} />
           {metricNames[metric]}
+          {plot.logarithmic && ' · log scale'}
         </span>
         <strong>{units.value(metric, v)}</strong> <small>{units.labels[metric]}</small>
       </div>

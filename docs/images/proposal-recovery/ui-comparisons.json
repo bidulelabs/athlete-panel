@@ -1,0 +1,12 @@
+{
+  "interaction": "same",
+  "empty": {
+    "path": "/agent",
+    "click": [
+      "button[aria-label^='Review '][aria-label*='Ridge trail']",
+      "[role=dialog] [role=checkbox]",
+      "button:text-is('Apply change')"
+    ],
+    "ready": ".proposal-review-footer:has-text('no longer pending')"
+  }
+}

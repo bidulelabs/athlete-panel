@@ -56,6 +56,7 @@ import {
   type PreparationSection,
   type RaceDestination,
 } from './race-tabs';
+import { ComparisonView } from './comparison-view';
 import { HistoryPage } from './history-page';
 import { useAddressValue, useWorkspace } from '@athlete-panel/ui';
 import { SeasonPlanner } from './season-block';
@@ -848,11 +849,18 @@ function SelectedRace({
         </div>
         <TabsContent value={tab}>
           {tab === 'analysis' && (
-            <RecordingAnalysis
-              key={[raceId, link?.id, link?.revision].join('-')}
-              raceId={raceId}
-              onMatch={onMatch}
-            />
+            <>
+              <Button asChild variant="outline">
+                <a aria-label="Compare races" href={'/races?choose=' + raceId}>
+                  Compare
+                </a>
+              </Button>
+              <RecordingAnalysis
+                key={[raceId, link?.id, link?.revision].join('-')}
+                raceId={raceId}
+                onMatch={onMatch}
+              />
+            </>
           )}
           {tab === 'overview' && (
             <OverviewPanel
@@ -1042,6 +1050,9 @@ export default function RacePage(props: PluginPageProps) {
   const races = props.data.events
     .filter((event) => event.kind === 'race')
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const [comparison] = useAddressValue('compare', '');
+  const [seed] = useAddressValue('choose', '');
+  if (comparison || seed) return <ComparisonView seed={seed} />;
   if (history === '1')
     return <HistoryPage today={todayInTimeZone(props.data.profile?.timezone)} races={races} />;
   return <RaceDetails {...props} races={races} />;

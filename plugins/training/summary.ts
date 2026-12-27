@@ -129,7 +129,7 @@ type MeasuredSession = Session & {
   elevationLossMeters?: number | null;
   plannedElevationGainMeters?: number | null;
 };
-function sportVolume(items: MeasuredSession[], planned: boolean): SportVolume {
+export function sportVolume(items: MeasuredSession[], planned: boolean): SportVolume {
   return {
     sessions: items.length,
     durationSeconds: total(items.map((item) => item.durationSeconds)),
@@ -144,7 +144,10 @@ function sportVolume(items: MeasuredSession[], planned: boolean): SportVolume {
     ),
   };
 }
-function breakdown(planned: MeasuredSession[], actual: MeasuredSession[]): SportBreakdown[] {
+export function sportBreakdown(
+  planned: MeasuredSession[],
+  actual: MeasuredSession[],
+): SportBreakdown[] {
   const keys = new Map<
     string,
     { sport: string; sportSubgroup: string | null; sportResolution: 'resolved' | 'unresolved' }
@@ -181,6 +184,19 @@ function breakdown(planned: MeasuredSession[], actual: MeasuredSession[]): Sport
         actual: sportVolume(actual.filter(matches), false),
       };
     });
+}
+
+export function possibleDuplicateWorkoutIds(
+  manual: (Pick<Session, 'sport' | 'sportSubgroup'> & { id: string; localDate: string })[],
+  unmatched: (Session & { localDate: string })[],
+) {
+  return manual
+    .filter((workout) =>
+      unmatched.some(
+        (activity) => activity.localDate === workout.localDate && canLinkSport(workout, activity),
+      ),
+    )
+    .map((workout) => workout.id);
 }
 
 /** Actual chronology uses performed/provider dates, never the workout's planned date. */
@@ -271,7 +287,7 @@ export function summarizeRange(
   );
   return {
     ...range,
-    sportBreakdown: breakdown(planned, actual),
+    sportBreakdown: sportBreakdown(planned, actual),
     plannedStatus,
     recordedSessions,
     planned: sessionVolume(planned),
@@ -290,15 +306,10 @@ export function summarizeRange(
         ),
       },
     },
-    possibleDuplicateWorkoutIds: manual
-      .filter((workout) =>
-        unmatched.some(
-          (activity) =>
-            activity.localDate === workout.completion!.performedDate &&
-            canLinkSport(workout, activity),
-        ),
-      )
-      .map((workout) => workout.id),
+    possibleDuplicateWorkoutIds: possibleDuplicateWorkoutIds(
+      manual.map((w) => ({ ...w, localDate: w.completion!.performedDate })),
+      unmatched,
+    ),
   };
 }
 

@@ -161,10 +161,12 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm test:unit` | Synthetic contract, domain-engine, transport and plugin-tool tests; no provider credentials. |
 | `pnpm test:integration` | Destructive isolated database tests; requires explicit loopback `_test` storage. Includes actual PostgreSQL dump/restore and failure cases. |
 | `pnpm test:e2e` | Desktop/mobile Chromium checks against an already running synthetic loopback instance. |
-| `pnpm ui:capture docs/images/<slug>/ui-review.json <side>` | Capture one side of the [visual review](#visual-review) on the selected synthetic server. Writes PNGs locally. |
-| `pnpm ui:check [base] [head]` | Verify committed UI evidence against the merge base and print a Markdown gallery. Defaults to `origin/main` and `HEAD`. |
+| `pnpm ui:capture docs/images/<slug>/ui-review.json <side>` | Capture one side of the [visual review](#visual-review) from the selected synthetic server under the ignored `.runtime/ui-review/` directory. |
+| `pnpm ui:check [base] [head] [--focus folder1,folder2]` | Check the committed recipes against the merge base, verify local captures and preview the gallery. The workflow adds `--ci` to verify published attachments. |
+| `pnpm ui:publish <pr-number> [--focus folder1,folder2] [--dry-run]` | Check the current PR head and upload reviewed screenshots to its description. A dry run only reads the PR and previews the update. |
 | `pnpm test` | All Vitest tests, including integration prerequisites; not a database-free shortcut. |
 | `pnpm docs:check` | Checks active document sections, placeholders, local file links and links to headings on the same page or in another document. |
+| `pnpm pr:preflight [--base REF] [--full]` | [Check publication before pushing](#local-pr-preflight) in disposable copies of committed and staged files. Requires Python 3 and installed dependencies. |
 | `pnpm check` | Registry/contract/skill adapter drift, import boundaries, TypeScript, unit tests and documentation checks as defined in `package.json`. Run additional relevant integration/build/browser checks separately. |
 | `pnpm test:db:start` | Creates the dedicated loopback test PostgreSQL service on port 55439 using `compose.test.yml`. |
 | `pnpm test:db:stop` | Removes that test service and its disposable storage. Never substitute the production Compose file. |
@@ -231,7 +233,7 @@ pnpm agent propose --check --file /secure/proposal.json
 pnpm agent propose --file /secure/proposal.json
 ```
 
-Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_AGENT_CONFIG` selects another path. Credentials and JSON exports are atomically saved with mode 0600. The CLI leaves credentials, exports and downloaded originals unencrypted on the local filesystem. Keep context/proposal files outside Git. Runtime command schemas are documented in the [generated reference](reference/contracts.json). The grant permits only its explicitly approved historical and/or planning capabilities. History alone cannot authorize training edits. Selected race recording links have an [independent proposal permission](features/race-matching.md#agent-workspace). The owner reviews/applies the exact proposal in the app; there is no CLI apply command or SQL grant.
+Configuration defaults to `~/.config/athlete-panel/agent.json`; `ATHLETE_PANEL_AGENT_CONFIG` selects another path. Credentials and JSON exports are atomically saved with mode 0600. Windows has no such mode bits: these files get the permissions of their folder, so keep them inside your account’s profile. The CLI leaves credentials, exports and downloaded originals unencrypted on the local filesystem. Keep context/proposal files outside Git. Runtime command schemas are documented in the [generated reference](reference/contracts.json). The grant permits only its explicitly approved historical and/or planning capabilities. History alone cannot authorize training edits. Selected race recording links have an [independent proposal permission](features/race-matching.md#agent-workspace). The owner reviews/applies the exact proposal in the app; there is no CLI apply command or SQL grant.
 
 For a proposal with new workout files, append `--attach /secure/circuit.pdf` to both proposal commands above. Repeat the flag for each file. Use the exact basename in the proposal's `upload` field. [Proposal format and permission](ai-agents.md#workout-attachments)
 
@@ -268,6 +270,38 @@ pnpm agent connect --log-weights 2026-12-02
 ```
 
 The browser starts with the requested day. Open **Adjust workout dates** to include another day. After **Connected.**, the agent reads the approved context with `pnpm agent context --out context.json` and submits the reported changes with `pnpm agent propose --file proposal.json`. [Workout log proposals](features/agent-training.md#workout-log-proposals)
+
+#### Phase objectives
+
+For [one shared phase](features/phase-objectives.md#agent-workspace), save its `phaseId` and optional source `candidate` in a private query file. Use the returned `contextDigest` on both the single objective command and proposal. Review the [command fields](../packages/contracts/src/phase-objective.ts) before proposing.
+
+```sh
+pnpm agent objectives --file /secure/query.json --out /secure/phase.json
+pnpm agent propose --check --file /secure/objective.json
+pnpm agent propose --file /secure/objective.json
+```
+
+Upgrade Contracts 2.81.0, Training 2.57.0 and Agent Bridge 2.62.0 through the [coordinated procedure](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record the composition, restart web and worker together and refresh browser tabs and agent downloads. No SQL change or backfill. Existing grants need a new approval for objective access. After new records or approvals, roll back with the matching artifact and pre-upgrade backup.
+
+#### Repeatable workout benchmarks
+
+Save a [benchmark query](features/workout-benchmarks.md#agent-workspace) in a private file. Start with `{}` for definitions and then select the shared benchmark and source IDs.
+
+```sh
+pnpm agent benchmarks --file /secure/query.json --out /secure/benchmarks.json
+```
+
+Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) for Contracts 2.78.0, Training 2.55.0, Calendar 2.13.0, Activity Records 2.22.0, Race Analysis 1.48.1, Agent Bridge 2.59.0, Garmin 2.13.0, Apple Health 1.6.0, COROS 1.1.0 and iGPSPORT 1.1.0. Back up, rebuild and refresh composition with `pnpm db:migrate` in maintenance. Restart web and worker together, reload browser tabs and refresh the agent bundle and skills. No new SQL or backfill is needed. Reimport older efforts to supply elapsed evidence where available. Existing connections gain no rights. For rollback after benchmark writes, restore the matching pre-upgrade backup and artifact together.
+
+#### Comparable strength history
+
+With training history and performed sets enabled, save a `strengthHistoryQuery` in a private file. For example, use `{"target":{"name":"Dumbbell split squat","measure":"reps","perSide":true,"loadKind":"external","equipment":[{"equipmentId":"dumbbells","quantity":2}]},"limit":3}`. Include any saved movement key and variant. Run:
+
+```sh
+pnpm agent strength-history --file /secure/query.json --out /secure/sets.json
+```
+
+Pass a non-null `next` as `after` with the same filters. See [comparisons and proposals](features/strength-history.md#agent-workspace). Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), including backup, build, `pnpm db:migrate` to refresh composition, and restart of web and worker. Refresh browser tabs and the standalone agent bundle. No new SQL or backfill is required. Existing grants gain no rights. A logging grant alone no longer returns previous weights. Request performed exercises in training history for a comparison. Refresh pending corrections with athlete-reported facts and strength logging permission. Restore the matching backup and artifact to roll back after new set records or proposals are saved.
 
 #### Recorded strength loads upgrade
 
@@ -343,7 +377,47 @@ The profile gains the optional `thresholdSources`, the source (`tested`, `device
 
 Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities synced before that release, use **Refresh date range** with **Activities** for the relevant dates to update the availability flag. This refresh leaves recorded tracks alone. Follow the [race recording upgrade](#race-recording-upgrade) for the current route import and past effort behavior.
 
+#### Effort conditions upgrade
+
+Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.83.0, Training 2.59.0, Activity Records 2.24.0, Race Analysis 1.50.0 and Agent Bridge 2.64.0 together. Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and refresh the standalone CLI and training skills. No new SQL or backfill is required. Existing grants retain their permissions. Reconnect for new access. Refresh pending weekly adjustments made before the upgrade and request a replacement if still needed. Their evidence now follows the selected records and revisions. Earlier imports may lack temperature. No weather provider or location configuration is needed. After saving observations or importing new sample data, restore a matched backup for rollback.
+
+For [effort conditions](features/effort-conditions.md), put the shared parent kind and UUID in a private query file. Use the existing activity comparison command below for groups.
+
+```sh
+pnpm agent effort-conditions --file effort.json
+```
+
+#### Activity comparison upgrade
+
+For [activity comparisons](features/activity-comparisons.md), back up and ship Contracts 2.79, Training 2.56, Activity Records 2.23, Race analysis 1.49 and Agent Bridge 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload tabs. No SQL change or backfill is required. Existing grants stay unchanged. Approve a new connection to share comparisons. Older readers cannot validate the new grant and proposal fields. Restore a matching pre-upgrade backup and release for rollback.
+
+Keep the provider and Calendar versions from the [benchmark upgrade](#repeatable-workout-benchmarks). Refresh the skills together with the CLI. Reimport a timer-only recording when elapsed evidence is unavailable. The upgrade never downloads a recording on read.
+
+Use the [activity query example](ai-agents.md#compare-recorded-activities) on an approved private origin. For a recorded benchmark, first obtain the eligible attempt references using the [benchmark query](#repeatable-workout-benchmarks). Supply their ordered `attempts` array in comparison.json instead of specifying interval bounds yourself.
+
+```sh
+pnpm agent activity-comparison-options --file options.json
+pnpm agent activity-comparison --file comparison.json --out /secure/comparison.json
+```
+
+#### Race comparison upgrade
+
+For [race comparisons](features/race-comparisons.md), back up and ship Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload browser tabs. No SQL migration, new permission or backfill. Restore a matching pre-upgrade backup and release when reverting after a proposal with comparison evidence has been saved. Older strict readers cannot replay it.
+
+Read the [query and proposal example](ai-agents.md#compare-race-editions). Use these commands in a checkout or substitute the standalone CLI on the approved origin.
+
+```sh
+pnpm agent race-comparison-options --file options.json
+pnpm agent race-comparison --file comparison.json --out /secure/comparison.json
+```
+
 #### Race recording upgrade
+
+For [season imports](features/agent-training.md#coordinated-race-import), upgrade contracts 2.74, Training 2.52, Race analysis 1.46 and Agent Bridge 2.55 together. Run `pnpm db:migrate` for composition refresh, rebuild and restart web, worker and plugin manager, refresh the standalone CLI, then reload browser tabs. There is no new SQL migration. Before reverting, finish or reject outstanding imports. Restore a consistent pre-upgrade backup and matching artifacts for full rollback. An older client cannot review coordinated receipts or safely undo their combined dependencies.
+
+Use `pnpm agent race-import-check --file rows.json`, `pnpm agent race-import --file draft.json` and `pnpm agent race-import-status --file query.json` for the [season workflow](ai-agents.md#review-a-season-import).
+
+For [Garmin GPS discovery](features/race-matching.md#garmin-track-retention), upgrade Garmin 2.12, Race analysis 1.41, Agent Bridge 2.50 and contracts 2.69 together. Back up, run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and plugin manager together. See [managed integrations](#managed-integrations) for first-upgrade activation, on-demand provider migrations and recovery. No provider is enabled by discovery. Reload open tabs and refresh the standalone CLI. There is no new migration, permission or automatic backfill for discovery. Refresh stale searches and proposals before confirming. Roll back with the pre-upgrade backup if new `tryGarmin` commands have been stored.
 
 For [recorded splits](features/race-splits.md), upgrade Training 2.49, Race analysis 1.40, Agent Bridge 2.49 and contracts 2.68 together. Back up the database, run `pnpm db:migrate` to refresh the composition, then rebuild and restart web, worker and plugin manager together. Refresh the standalone CLI and reconnect to opt into split access. There is no new SQL migration or data backfill. Older interval links and proposed interval evidence must be refreshed for the updated projection. Saved lessons remain readable. Restore a matching pre-upgrade backup before reverting after storing new permissions or evidence.
 
@@ -364,17 +438,51 @@ pnpm agent propose --file /secure/links.json
 pnpm agent race-matches --out /secure/decisions.json
 ```
 
+#### Race proposal status upgrade
+
+Upgrade Agent Bridge 2.54, Race analysis 1.45 and contracts 2.73 together. Back up the database, run `pnpm db:migrate` for Agent Bridge migration 008 and composition refresh, then rebuild and restart web, worker and plugin manager together. Refresh the browser and standalone CLI. The indexes cover existing proposal targets and creation order. Budget time to build them on large archives. No proposal or grant is rewritten. Reconnect only to opt into status access. For rollback restore the matching pre-upgrade backup and release before reopening writes.
+
+Use `pnpm agent race-proposals --file filters.json` for [scoped status and retry guidance](ai-agents.md#track-race-proposals).
+
 #### Race overview upgrade
 
 Upgrade Training 2.46, Race analysis 1.36, Agent Bridge 2.45 and contracts 2.63 together. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local checkout procedure](#updating-a-local-checkout). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no new SQL migration, backfill or permission. To roll back this change alone, restore the previous matching build and refresh its composition. Earlier result or grant format changes still require their matching backup.
 
 Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md#read-a-race-overview).
 
+#### Weekly review upgrade
+
+Ship Training 2.58.0, Agent Bridge 2.63.0 and Contracts 2.82.0 with the matching skills. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required for basic reviews. Optional [phase objectives](#phase-objectives) require their existing separate access. Resolve pending weekly adjustments before restoring the previous matched release and composition. Older versions do not understand their evidence.
+
+For a [weekly review](features/agent-training.md#weekly-review-protocol) run `pnpm agent history discover` then `pnpm agent weekly-review --file week.json` with `{"week":"last"}`. Add `"planningWeek":"next"` only for an authorized planning window. For a relevant shared objective use the [phase read](#phase-objectives) and copy the [weekly selection](features/agent-training.md#weekly-review-protocol) into the same query. Keep [planning context](#historical-review-and-annual-planning-commands) and proposal commands for requested changes.
+
+#### Performance assessment upgrade
+
+Ship Agent Bridge 2.61.0 and Contracts 2.80.0 with the matching training skills and the [activity comparison dependencies](#activity-comparison-upgrade). Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any manager. Refresh the standalone CLI and instructions. No new SQL, backfill, preset change or reconnection is required for existing access. Rollback uses the prior matched release and composition.
+
+For [read-only assessment](features/adaptive-coaching.md#on-demand-performance-assessment), check `pnpm agent --help` and the approved scope, then use [historical review](#historical-review-and-annual-planning-commands). Only with shared coaching history, use `pnpm agent coaching-history` (optional `--out FILE`). It has no date or sport filter. Keep ordinary planning context for requested edits.
+
+#### Reported feedback upgrade
+
+Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 with the standalone agent bundle together using the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh installed versions before restarting the web and worker processes. [Reported limitations](features/reported-feedback.md) use optional JSON fields with no SQL migration or backfill. Previous grants stay unchanged. Approve a new connection to share race feedback. Once new records or proposals exist, rollback requires the matching pre-upgrade backup and build.
+
 #### Race results upgrade
 
 Upgrade Training 2.44, Race analysis 1.35, Charts 2.8 and Agent Bridge 2.43 with contracts 2.61. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no SQL migration or backfill. Existing permissions stay unchanged. Reconnect for [result drafts](ai-agents.md#draft-a-race-result). After saving new fields, grants or proposals, rollback needs the matching backup and release.
 
+#### Published results upgrade
+
+Back up first. Upgrade contracts 2.72, Training 2.51, Race analysis 1.44 and Agent Bridge 2.53 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the composition, rebuild and restart web, worker and the manager when present. Refresh the standalone CLI and guides. The optional JSON fields require no SQL rewrite. Old category records keep their meaning. Existing connections never inherit the new evidence permission. Reconnect for published details. Refresh and resubmit older drafts whose exact replay now differs. For a blocked older result proposal with a private link, request a new proposal using a public link without parameters. The original proposal remains in private storage for audit and undo. Protect backups accordingly.
+
+Rollback requires a matching pre-upgrade backup and release after a new selection, grant, review or proposal is saved. Earlier strict parsers cannot read the new fields. Restore the matching composition and runtime grants before restarting services. See [published results](features/race-results.md#published-results).
+
+#### Past race import upgrade
+
+Back up first. Ship contracts 2.71, Training 2.50, Activity Records 2.20, Race analysis 1.43 and Agent Bridge 2.52 together. Run `pnpm db:migrate` to refresh composition, rebuild, restart web, worker and [plugin manager](#managed-integrations) together, refresh the browser and replace the standalone CLI. This feature adds no SQL migration or backfill. The [import](features/race-history.md#add-past-race) stores optional immutable source data on the event. Existing grants remain unchanged. Reconnect for the separate creation permission. Older readers cannot parse the new event fields, scopes or proposals. Restore the corresponding pre-upgrade backup before downgrading.
+
 #### Race history upgrade
+
+For the coverage summary, install Race analysis 1.42 and Agent Bridge 2.51 with contracts 2.70. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` for composition, rebuild, restart web, worker and plugin manager together, reload browser tabs and refresh the standalone CLI. This step adds no SQL migration or stored field. Existing approvals, proposals and audit entries stay intact. To roll back just this summary, restore the previous matched build and composition together and rerun the composition refresh. Earlier [managed integration](#managed-integrations), Garmin, split and recording upgrades still have their own [rollback requirements](#race-recording-upgrade).
 
 Upgrade Training 2.43, Activity Records 2.14, Race analysis 1.34, Charts 2.7 and Agent Bridge 2.42 with contracts 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout). Back up first. Refresh composition with `pnpm db:migrate`, rebuild, restart web and worker together and refresh the standalone CLI. No SQL migration or backfill is required. Existing grants are unchanged. Reconnect for the [optional history read](ai-agents.md#read-race-history). After storing edition metadata or new grants, a downgrade requires restoring the matching backup.
 
@@ -521,6 +629,18 @@ pnpm build
 
 After password-policy changes, run `pnpm exec tsx scripts/benchmark-passwords.ts` to record synthetic single/concurrent-check latency and peak process memory; it reads no owner data and is not a timing-sensitive CI gate. Scrypt uses N=65536, r=8, p=2 and a 96 MiB allocation limit, with two concurrent login checks per web process. Legacy hashes upgrade on successful login. The coordinated migration/permission-refresh procedure installs the restricted upgrade function; previous artifacts require matched-backup rollback after a hash upgrade.
 
+### Local PR preflight
+
+After `pnpm install --frozen-lockfile`, stage the files you intend to publish and run `pnpm pr:preflight` from the repository root. Run it again after committing. Use a trusted checkout and a clean shell. No database or provider credentials are needed. The command runs repository code and creates temporary copies with offline, frozen installs, so keep the local pnpm store available. It leaves the working tree, index, history and Git settings alone.
+
+The [publication scanner](../scripts/publication-check.py) checks HEAD and both email fields of every reachable commit. It also checks the exact index when changes are staged. Each scan uses its own snapshot’s scanner, dependencies and private-file rules. Preflight stops on tracked symlinks or submodules to avoid following links outside the snapshot. Staged content has no author or committer yet. Unstaged and untracked files are excluded. The command checks generated registries, contract reference, skill adapters and import boundaries on each changed snapshot, including both HEAD and the index for a mixed branch. A clean checkout still checks HEAD.
+
+The default comparison uses the merge base with local `origin/main`. For a stack, pass `--base origin/parent-branch`. The [short unit list](../scripts/pr-preflight.py) covers contracts and host consumers plus known plugin groups and direct references. Shared contracts, public plugin entries, unknown changes or a missing base select all unit tests. Use `pnpm pr:preflight --full` for `pnpm check` on each snapshot. Integration, build, browser tests, manual media review, history scanning and all CI gates still apply.
+
+For example, one clean run of `pnpm pr:preflight` on macOS with a warm store checked 1,604 committed files and seven unit files in 16 seconds. The same checkout took 84 seconds with `--full`. Mixed changes can require two runs of the checks. Timings depend on the machine and cache.
+
+Preflight suppresses subprocess output to avoid exposing private values. Reproduce the failed step locally with the printed command using the same files. Inspect identity findings with `python3 scripts/publication-check.py --ref HEAD` and coordinate any history correction with a maintainer. For staged findings, remove private content, review `git diff --cached` locally and restage only intended files. For drift, review the sources and run `pnpm generate`, then inspect and stage the expected output. Use `pnpm boundaries:check` or `pnpm test:unit` for detailed diagnostics.
+
 ### Disposable database and integration tests
 
 Install **PostgreSQL 17 client tools** on the host. Check `pg_dump --version` and `pg_restore --version`. If needed, point `PG_BIN_DIR` at their version 17 directory and add it to `PATH` for `createdb`. Use the disposable [test Compose service](../compose.test.yml) with its own privileged test role. The suites manage roles and databases. The operations suite creates and drops uniquely named databases to exercise encrypted backup and restore with real `pg_dump` and `pg_restore`. Never give this role access to personal storage.
@@ -581,15 +701,47 @@ E2E_PUBLIC_DEMO=true pnpm test:e2e tests/e2e/workspace.spec.ts --project=desktop
 
 The offline iPhone project exercises the saved calendar in mobile WebKit. Playwright requires an explicit loopback `PLAYWRIGHT_BASE_URL` and checks readiness for isolated synthetic storage before mutations. `ATHLETE_PANEL_E2E=true` leaves authentication and permissions intact. Keep `E2E_DATABASE_URL` identical to the browser server’s loopback `_test` database. Onboarding resets synthetic setup, profile and connection fixtures there. Review desktop and mobile layouts, keyboard use, both themes and failure states alongside the assertions. [CI sequence](../.github/workflows/verify.yml)
 
+#### Browser shard benchmarks
+
+Full PR checks and pushes to main use `current` (four native Playwright shards per device). Release tags always use four native shards, including manual tag runs. The [Verify application workflow](../.github/workflows/verify.yml) selects both the matrix and planner in **Select browser shards**. Only branch dispatches honor the manual `browser_strategy` choice.
+
+| Choice | Desktop and mobile, each | Expected default report |
+| --- | --- | --- |
+| `current` | Four native shards | `current`, 1/4 through 4/4 |
+| `balanced` | Four balanced shards | `balanced`, 1/4 through 4/4 |
+| `balanced-5` | Five balanced shards | `balanced`, 1/5 through 5/5 |
+
+Each job has its own synthetic service, one worker and the usual failure traces. Shard one also runs the public demo on separate storage for each device. The two omitted-plugin jobs and offline iPhone run individually. All these special runs use native 1/1.
+
+Run `pnpm exec tsx scripts/browser-shards.ts check` without a server to compare real collected test IDs for all splits, the offline iPhone project and each special composition. To replay a job, use the [isolated browser setup](#isolated-browser-checks) and replace its final command with `pnpm exec tsx scripts/browser-shards.ts mobile default 2/4 balanced`. Substitute `desktop`, the desired shard (including `2/5` for five jobs) or `current` as needed. Use fresh storage for each run. Set `CI=true` to match the workflow's one visible retry.
+
+The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing or invalid [history](../scripts/browser-timings.json), including a missing device or empty timing map, disables balancing. A device with no matching files or an empty planned shard also falls back. Expect a warning and `current` in the report. The selected shard count stays fixed, so a five-way run falls back to native five. To restore native four for PRs and main, set `ORDINARY` in **Select browser shards** to `current` and check all eight default shards on the resulting PR.
+
+To refresh, download the seven-day `browser-timings-*` artifacts for several successful, comparable runs. Check each run's commit, strategy and complete shard set. For each device and default file, sum passed attempt durations in milliseconds per run, excluding skipped tests and failed attempts. Store the rounded median of positive samples in `projects.<device>.files`. Set `demoMs` to the median duration of the entire public demo workflow step, including startup, and update `runs` with the source run IDs. Review the diff, rerun the ID check and benchmark before changing defaults.
+
+For a five-pair comparison, dispatch **Verify application** on one pinned branch revision with `current` then `balanced-5`. Alternate the order each pair. Finish each run before starting the next, including any failures. Confirm the SHA, resolved job names, per-device strategy and shard numbers in the timing artifacts. Compare the first-attempt IDs and skips per project and composition. Count retries and first failures per non-skipped first attempt, including recovered failures. Investigate missing reports and fallback separately.
+
+From the jobs API, record the longest browser duration, longest browser queue (creation to start), time from workflow creation to the last browser finish, last job and total workflow wall time. Sum active job seconds for runner consumption, excluding queues. Setup and Playwright timing overlap. Compare paired changes, medians and nearest-rank p90 (maximum for five runs). After rollout track the same metrics for the next 30 comparable full PR runs. Investigate queue growth, retries or coverage drift. Revisit the split if median browser gains fall below 20%, workflow gains below 10% or median runner minutes grow by more than 5%.
+
+#### Investigating a browser failure
+
+Each browser job lists failed attempts and retries first. Expand **All attempts** for the test IDs and durations. Download **Attempt data** within seven days. Each composition has a JSON file mapping IDs to test files. On the first default desktop or mobile shard, check for `public-demo.json` as well as `default.json`. If the demo failed without a report, inspect its migration, provider setup and server startup logs. The [reporter](../scripts/playwright-timings.ts) records scheduling data and a failure category without titles, error text or fixture values. The linked report and traces retain the first failure even when a retry passes. Recovered runs keep those diagnostics for seven days. Failing runs keep the repository retention period.
+
+1. In a disposable checkout of the recorded commit (the tested merge commit for a PR), follow [isolated browser checks](#isolated-browser-checks) with fresh storage. Use the same composition, provider seed and demo seed as the job. The demo creates fresh IDs and date-relative records. For an omitted-plugin run rebuild with the [workflow's composition and flags](../.github/workflows/verify.yml). For public demo use the separate demo database and server.
+2. Replay the [original shard](#browser-shard-benchmarks). To isolate a failure, look up its ID with `pnpm test:e2e --project=mobile --list --reporter=json` and use the matching spec and line, for example `pnpm test:e2e tests/e2e/onboarding.spec.ts:409 --project=mobile --repeat-each=10 --retries=0`. Then repeat the file without the line selector. Compare both applicable projects and keep one worker per database.
+3. Group first failures by project, composition, test ID and category. Count non-skipped first attempts as the denominator and report how many failures later passed on the same invocation. An assertion identifies a failing expectation. Check both traces and compare a clean base with the proposed revision. Report a repeatable application regression with its commit, reproduction and exact failed behavior. Only change a fixture after reproducing the ordering or state problem, and keep a negative control.
+4. Provider setup errors occur before the tests. Confirm the synthetic database and migrations first. An interrupted worker or job may have no complete report. Review the workflow logs for runner loss or cancellation. Unexplained failures and timeouts stay unclassified. Preserve the single CI retry and investigate before rerunning.
+
 ### Visual review
 
 Every PR that changes the interface needs screenshots of the running application, whoever authored it. For a major feature (a new screen or substantially changed workflow), first share synthetic desktop and phone mockups in an issue or design PR and get them reviewed. Link that discussion in the implementation review file. Every new page needs a major review with its own matching after path.
 
-Run `pnpm ui:check origin/main HEAD` after committing the code to list missing screens. For example, a change to Calendar, Settings and Charts needs three folders with separate galleries for `/calendar`, `/settings` and `/charts`. A screenshot from one screen cannot double as another screen's evidence. Enable optional plugins in the synthetic instance when their pages need review.
+Run `pnpm ui:check origin/main HEAD` after committing the change to see missing recipes. For a stacked PR, use its own base branch. Backend, documentation and test changes with no visible effect require no gallery. Add a recipe explicitly if a server change affects the rendered interface.
 
-1. Create a new folder per changed screen under `docs/images/`, using lowercase letters, digits and hyphens. Save `ui-review.json` there before running capture. The command writes the PNGs alongside it. The example below captures an existing calendar. Use a selector that identifies the **finished** state on both desktop and mobile.
-2. Follow [Isolated browser checks](#isolated-browser-checks) for the base and proposed builds. Use the same synthetic fixtures in separate disposable databases. Run the capture commands from the proposed checkout before stopping each server. Set `PLAYWRIGHT_BASE_URL` and `E2E_PASSWORD` for the selected build. The helper checks for an isolated loopback test instance before signing in.
-3. Review each image for layout, relevance and private information. Commit the review file and its PNGs. Keep other captures under `.runtime/`. Run the check after committing and paste its Markdown into the PR description. On a fork, set `UI_HEAD_REPOSITORY=owner/athlete-panel` for the links. Recapture and update the gallery when the UI changes.
+1. Choose representative workflows using [Review scope](#review-scope). Commit only the small capture instructions under `docs/images/<slug>/`. Use a new lowercase slug per review. The example below is `ui-review.json` for an existing calendar. For interactive changes, also commit [ui-comparisons.json](#comparing-interactions-and-empty-states).
+2. Follow [Isolated browser checks](#isolated-browser-checks) on the merge base and proposed commit with matching synthetic fixtures and separate disposable databases. Enable any relevant optional plugin. From the proposed checkout, point `PLAYWRIGHT_BASE_URL` and `E2E_PASSWORD` at each build in turn. Use a selector that identifies the **finished** state on both desktop and mobile.
+3. Inspect each image under `.runtime/ui-review/<head>/docs/images/<slug>/` for layout, relevance and private information. The capture tool checks the committed recipe and isolated loopback server. The checker refuses generated PR screenshots added to Git. Keep permanent documentation images in their existing locations.
+4. Push the branch, open the PR with the template markers and publish the checked gallery. An initial missing-evidence check can fail until the PR description is updated. Repeat capture and publication after pushing a new head.
 
 ```json
 {
@@ -607,23 +759,78 @@ Run `pnpm ui:check origin/main HEAD` after committing the code to list missing s
 pnpm ui:capture docs/images/calendar-layout/ui-review.json before
 # Switch PLAYWRIGHT_BASE_URL to the proposed build for this command.
 pnpm ui:capture docs/images/calendar-layout/ui-review.json after
-# After inspecting and committing the review files, compare with the target branch.
+# Check locally, then preview and publish to the open PR using its actual number.
 pnpm ui:check origin/main HEAD
+pnpm ui:publish 123 --dry-run
+pnpm ui:publish 123
+# Optional for a race PR with two main workflows. Use actual folder names.
+pnpm ui:publish 123 --focus race-history,agent-review
 ```
+
+#### Review scope
+
+Capture the directly changed screen, dialog and relevant states. For instance, a change to the race picker needs the race workflow. Calendar also needs its own review when its control changes. For a control contributed by a plugin, include its host page as well as the plugin page. A Garmin onboarding change, for example, needs both Settings and Garmin. The check follows the registered component and its local dependencies on both builds. If it cannot resolve the registration, the associated host remains required. A shared import alone can reach many unrelated pages.
+
+The check traces runtime imports and plugin contributions in both committed trees. It keeps directly owned routes, route registration or removal, and narrow changes affecting up to two screens mandatory. A dependency shared by three or more existing screens needs one representative consumer. Global styles and layout require two distinct examples where available. Direct reviews can satisfy these requirements. Inspect other affected states and include additional examples when they show a distinct change. Reviewers assess whether the examples are representative.
 
 | Change | Required views |
 | --- | --- |
 | New page | Set `change` to `new` and capture `after`. |
 | Existing page, including a new component | Set `change` to `existing`. Include `before` and `after` on the same route in one review. Queries and fragments may differ. |
 | Removed or renamed page | Capture `before` on the old path and `after` on the replacement or a surviving page. A new replacement path also needs its major review. |
-| New interactive feature | Set `interactive` to true and add `interaction` and `empty` scenes. The after command captures both. |
+| New or changed interaction | Set `interactive` to true and add `interaction` and `empty` scenes. Declare their comparisons in `ui-comparisons.json` alongside the review. |
 | Major feature | Set `major` to true and add `mockup` with the full GitHub issue, PR or review comment URL in this repository. |
 
 Each scene opens its relative `path` in a fresh browser context, clicks the optional `click` array of Playwright selectors in order, then waits for the `ready` selector. For example, use `"click": ["button:has-text('Add a race')"]` and `"ready": "[role=dialog]"` on the races page. For flows requiring additional setup, use the existing synthetic browser fixtures and Playwright tests to produce the same PNGs. Each state needs `<state>-<desktop|mobile>-<light|dark>.png` at 1440 × 1000 and 390 × 844 CSS pixels respectively. Capture PNGs at CSS scale. Taller pages are supported up to eight megapixels and 8 MiB per file.
 
-The [PR check](../.github/workflows/verify.yml) runs under the required `verify` gate. It reads both committed trees and traces runtime imports from browser entry points, including shared packages, aliases and re-exports. It uses plugin routes, extension slots and app pages to find affected screens. Type-only imports do not count. Shared modules can affect several routes, and global styles can require every page. This analysis works at file and route level, so a change to one export in a widely used module can request extra screens. It checks files changed in the PR itself and publishes a gallery in the Actions summary. A checkbox, an external link or a previous PR's unchanged gallery cannot satisfy the check. Docs, tests and backend-only changes need no screenshots.
+#### Comparing interactions and empty states
 
-Reviewers check that each affected screen, tab and dialog is represented, the captures actually show the stated themes and synthetic data, and major designs were reviewed first. Call out visible changes from server-generated content even when the file detector cannot infer them. A review file opts those changes into the same checks.
+For each `interaction` or `empty` scene, put a matching key in `ui-comparisons.json`. This file keeps the base instructions separate so earlier capture tools can still read `ui-review.json`. Here the existing dialog used a different button on the base build and the empty state did not change.
+
+```json
+{
+  "interaction": {
+    "path": "/races?history=1",
+    "click": ["button:text-is('Add route') >> nth=0"],
+    "ready": "[role=dialog]"
+  },
+  "empty": "unchanged"
+}
+```
+
+| What existed on the base build | Value in the comparison file | Gallery |
+| --- | --- | --- |
+| The same steps open the previous version | `"same"` | Compare the two builds using the same selectors. |
+| The steps or controls changed | A base scene with `path`, optional `click` and `ready` | Compare the equivalent states. Use the same synthetic example. |
+| The action or empty state is new | `"new"` | Show the proposed view alone under **New feature**. |
+| An empty state has the same design and behavior | `"unchanged"` for `empty` only | Check its proposed captures and leave them out of the gallery. |
+
+Run the before command for every comparison, even if the primary page is new. It produces `before-interaction-…` and `before-empty-…` PNGs where required. If every scene is new, run only the after command. It still captures every declared interaction and empty state. A renamed button, a relocated action or a new control inside an existing dialog needs a comparison of the existing workflow. Reserve `"new"` for a state the reviewer could not reach before. Reviewers verify these choices against the base build.
+
+#### Compact screenshot review
+
+Check both themes on desktop and phone locally. Each comparison uses decoded pixels and treats changed heights as layout changes. The gallery shows one theme per device for the main screen and a representative example per supplemental state. Inspect warnings below 0.5% changed pixels for meaningful labels or controls. Use `--focus` to select one or two workflow folders in order and include even small changes. Automatic selection prioritizes major, new and interactive workflows. Exact pairs drop out. When the entire selection is identical, a single labeled example represents both builds.
+
+Up to six images appear initially. Other examples of the selected workflows are folded. The checklist covers every declared local capture, including those omitted from the preview. Only selected images are uploaded. There is no remote archive of omitted images.
+
+#### Publishing and verification
+
+Use an authenticated [GitHub CLI with attachment support](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli) and push access to the target repository. Check that `gh pr edit --help` lists `--attach`. Fetch the PR base locally before publishing. The command replaces only the block between `<!-- athlete-panel-ui -->` and `<!-- /athlete-panel-ui -->`. For an older description, surround its existing Visual review section with these markers first. If upload fails, inspect the live PR for a partial edit before retrying. Keep discussion and verification notes outside this block. Images in this public repository are public.
+
+[Review screenshots](../.github/workflows/ui-evidence.yml) runs on every PR update, including description edits. A read-only step fetches the open PR and GitHub’s rendered image sources before checkout. The checker matches the PR number, head and base branch and tip to the event, even when it reports no UI changes. For a UI change it reconstructs the gallery from committed instructions and the local comparison summary, checks the receipt against the head and Git merge base, and downloads each rendered image without the workflow token. Missing, stale, hidden or substituted attachments fail the check. The author supplies the receipt. Reviewers still check the product states, synthetic data and major design review links.
+
+A new edit supersedes screenshot validation for the same PR. The final `ui-evidence` job uses a fresh runner to confirm that the PR state, commits, target branch and description still match. If it reports a race, check the newest run. If a base change left no applicable run, refresh the PR against the target and republish. After activation, correcting the gallery alone can recover `ui-evidence` on the same head. A new commit, retarget, readiness transition, reopening or ambiguous edit still runs full verification.
+
+A description edit still creates a Verify application run. All three required code checks must report in GitHub’s latest check suite. For an eligible edit, one read-only runner looks up the latest earlier PR run on this head and confirms the event-time target branch and base commit. It waits with bounded backoff if verification is running. It requires successful code, publication scan, container build and gate jobs from the same run attempt. The three gates report against that evidence. An earlier edit can never serve as the proof. The wait costs one runner for up to 75 minutes, plus the short gate jobs, instead of restarting the test matrix.
+
+If the base has advanced or the history cannot establish a matching full run, the edit triggers full verification. Failed or cancelled checks, API failures and changes to the PR during validation block reuse. Inspect the `route` log for the source run and refresh against the current target if necessary. Re-running **all jobs** on the edit runs full verification.
+
+#### Enforcing screenshot checks
+
+1. Keep the existing GitHub Actions checks `verify`, `publication-security` and `container-installation` required. Run the new workflow alongside them. Until the new rule is active on the target branch, [Verify application](../.github/workflows/verify.yml) still checks screenshots under `verify`. This also applies when branch rules cannot be read. In this mode only title or description edits on changes confined to workflows, scripts, tests and Markdown documentation can bypass full CI.
+2. After seeing a successful `ui-evidence` run, a repository administrator must **add** `ui-evidence` from **GitHub Actions** (app ID `15368`) to required status checks in the active `main` ruleset. Retain all three existing requirements. Verify that the effective rules list the new context and source. Apply the same rule to other protected targets that should use independent validation. Refresh open PRs with a new full run so they have all four results.
+3. Edit a description during a full run. Confirm that the same full run continues. The edit should start Review screenshots. Verify application should run only `route`, `verify`, `publication-security` and `container-installation`. Confirm that all three gates pass in the latest suite and GitHub recognizes them on the PR. Check that the latest `ui-evidence` is required. Review a corrected gallery on the same head before relying on the switch.
+4. To roll back, first restore the in-`verify` check on all PR updates and disable the routing shortcut while keeping Review screenshots and all four requirements. Verify that a missing gallery fails `verify` and a correction recovers it. Refresh open PRs. Only then may an administrator remove the `ui-evidence` requirement and retire the extra workflow.
 
 ### Additional operational checks
 
@@ -1027,6 +1234,16 @@ Use the same selectors with `install` for a new custom instance. A registry-host
 
 No application SQL migration is introduced by this image workflow. Existing managed state is read in place and gains image metadata at the next successful upgrade. Older source-built installations can upgrade through `--source`/`--local-image`; switching deliberately to a stock registry image needs the acknowledgement above. Finish any pending operation with the controller that started it before changing controller versions. Older manual Compose and local installations are not automatically adopted: use their existing coordinated procedures below. A controller protocol change or PostgreSQL major upgrade requires a separately documented transition.
 
+### Measuring container verification
+
+In **Verify application**, open the `container-installation` summary. It uses read-only Actions metadata for the current attempt to show queue and step seconds, elapsed time from first job creation to last completion, and summed active runner minutes for the build and five parallel rehearsals. If the summary is unavailable, inspect the individual jobs. Compare matching successful first attempts, report sample size, median and p90, and record retries separately. Measure end-to-end time through the last required check independently.
+
+Each job starts on its own clean runner. BuildKit can reuse dependencies there until a manifest, lockfile, workspace configuration or earlier layer changes. The revision enters at the web build. During initial setup, the two hosted rehearsals prepare layers for the synthetic upgrade from the same filtered source used by the required build. A miss or warm-up failure falls back to that build. No layer cache is shared across jobs or trust boundaries. Credentials, private exports, operator state and databases stay outside this context. All rehearsals still load and verify the single run-scoped candidate.
+
+For a recovery drill, manually dispatch **Verify application** on a branch under `ci/container-profile/` (also enabled on `codex/519-container-verification`). This builds both candidate stages with `--no-cache`, disables upgrade warming and runs all five rehearsals. Two separate runners also run the [Dockerfile benchmark](../scripts/profile-container-build.sh) on identical temporary archives of the branch head. One uses the Dockerfile from the merge base with the default branch. The other uses the proposed Dockerfile. Each measures a cold build, immediate repeat, app edit with a changed revision, and lockfile comment edit at the same revision to force a fresh frozen install without changing resolved packages. The benchmark excludes export and publishes no image or layers. Include its cost separately from ordinary runs. Tags never activate this drill.
+
+To disable overlap, remove `ATHLETE_PANEL_CI_WARM_UPGRADE` from the rehearsal step. To restore previous layer boundaries and timings, revert the container verification change. Neither action requires cache cleanup.
+
 ### Preparing a release image and bundle
 
 Check that the release still matches the [recorded FIT packaging decision](release-readiness.md#fit-redistribution-decision) before triggering publication.
@@ -1035,7 +1252,7 @@ Add user-visible changes to **Unreleased** in the [changelog](changelog.md) as t
 
 If operators need to do anything specific to this version, add a `### Upgrade steps` subsection in that entry. Say who needs to act, what they should do and when. Link to the release and its tagged documentation; use absolute URLs so the links also work on the release page. The publisher copies the entry from the verified commit above the standard managed upgrade and fresh install instructions. A missing, empty or duplicate entry blocks publication before any image is pushed. Retrying an interrupted draft regenerates its notes; retrying an already published release leaves its notes untouched.
 
-The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile browser suites each run in four shards with separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
+The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile [browser shards](#browser-shard-benchmarks) have separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
 
 After an authorized version tag such as `v0.1.0` is pushed, or manual dispatch selects that existing tag, all gates run before publication. The tag must match the package version and verified commit. Only the publication job receives package/release write access. It serializes the same release, loads the tested artifact without rebuilding, publishes version and `sha-FULL_COMMIT` tags to `ghcr.io/bidulelabs/athlete-panel`, pulls the resolved digest and verifies image/metadata identity. GitHub Release assets include `athlete-panel-deploy.tgz`, its SHA-256 checksum, `release-record.json` and sanitized `verification.json` with rehearsal timings. A retry preserves existing matching assets and refuses different contents; use a new version for changed contents. An interrupted draft can be completed. Published incomplete/conflicting releases require explicit investigation, not overwrite.
 

@@ -1,5 +1,8 @@
+import { ownerConditions, saveConditions } from './effort-conditions';
 import { operationContracts } from '@athlete-panel/contracts';
-import { readTransaction } from '../../packages/host/src/db';
+import { ownerActivityComparison } from './activity-attempts';
+import { conditionContrast, activityComparisonOptions } from './activity-comparison';
+import { readSnapshot, readTransaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import { readActivityRoute } from './imported-activities';
@@ -10,6 +13,12 @@ import { setActivitySport } from './set-sport';
 
 export default {
   operations: {
+    'condition-contrast': (body, ctx) => {
+      assert(ctx.actor === 'owner', 'forbidden', 'Owner only.', 403);
+      return readSnapshot((tx) => conditionContrast(tx, body));
+    },
+    'effort-conditions': ownerConditions,
+    'save-conditions': saveConditions,
     'ride-link-notices': rideLinkNotices,
     'dismiss-ride-link': dismissRideLink,
     'ride-sources': rideSources,
@@ -19,6 +28,14 @@ export default {
     'resolve-ride': resolveRide,
     'ride-cardio': rideCardio,
     'activity-track': activityTrack,
+    'activity-comparison-options': (body, ctx) => {
+      assert(ctx.actor === 'owner', 'forbidden', 'Owner only.', 403);
+      return readSnapshot((tx) => activityComparisonOptions(tx, body, null));
+    },
+    'activity-comparison': (body, ctx) => {
+      assert(ctx.actor === 'owner', 'forbidden', 'Owner only.', 403);
+      return readSnapshot((tx) => ownerActivityComparison(tx, body));
+    },
     'set-sport': async (body, context) => {
       assert(
         context.actor === 'owner',

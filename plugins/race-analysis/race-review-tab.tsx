@@ -1,4 +1,5 @@
 'use client';
+import { Conditions } from '../activity-records/public/client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Flag } from 'lucide-react';
@@ -22,11 +23,13 @@ import {
   coveragePageSchema,
   workspaceEnvelopeSchema,
   type Activity,
+  type Workout,
   type CommandInput,
   type RaceAnalysis,
   type RaceReview,
 } from '@athlete-panel/contracts';
 import { mutate } from '../training/public/client';
+import { ResultSource } from './result-source';
 import { ResultDialog } from './race-review-dialog';
 import { WatchSummary, watchDifferenceText } from './result-fields';
 import { withAnalysisReload } from './use-analysis';
@@ -48,6 +51,7 @@ function useRaceDayRead(raceDate: string, matchedId: string | null) {
   const sequence = useRef(0);
   const [state, setState] = useState<{
     activities: Activity[];
+    workouts: Workout[];
     pendingProposals: number;
     importFailed: boolean;
     importCheckFailed: boolean;
@@ -71,6 +75,7 @@ function useRaceDayRead(raceDate: string, matchedId: string | null) {
         : { importFailed: false, importCheckFailed: false };
       if (sequence.current !== request) return;
       setState({
+        workouts: envelope.state.workouts,
         activities: envelope.state.activities.filter((activity) => activity.localDate === raceDate),
         pendingProposals: envelope.proposals.filter((proposal) => proposal.status === 'pending')
           .length,
@@ -81,6 +86,7 @@ function useRaceDayRead(raceDate: string, matchedId: string | null) {
       if (sequence.current !== request) return;
       setState({
         activities: [],
+        workouts: [],
         pendingProposals: 0,
         importFailed: false,
         importCheckFailed: false,
@@ -258,6 +264,7 @@ export function RaceReviewTab({
     onRecordChange: (v: boolean) => void;
     onOpenTab: (tab: 'preparation') => void;
   }) {
+  const event = data.events.find((e) => e.id === race.id);
   const racePlan = data.racePlans.find((candidate) => candidate.eventId === race.id);
   const review = data.raceReviews.find((candidate) => candidate.eventId === race.id);
   const link = data.raceLinks.find((l) => l.eventId === race.id);
@@ -328,8 +335,24 @@ export function RaceReviewTab({
       'Check the plan in Preparation and choose Mark as reviewed before starting the race review.',
       <Button onClick={() => onOpenTab('preparation')}>Open Preparation</Button>,
     );
+  const selection = event && event.date === raceDate && (
+    <ResultSource
+      key={event.id + ':' + event.revision}
+      race={event}
+      onSave={async (resultDesignation) => {
+        await send({
+          action: 'event.update',
+          id: event.id,
+          expectedRevision: event.revision,
+          values: { resultDesignation },
+        });
+      }}
+    />
+  );
   const dialog = (record || editing) && (review || !link?.activityId || activities.state) && (
     <ResultDialog
+      designation={event?.resultDesignation}
+      today={localDate(new Date(), data.profile?.timezone ?? 'UTC')}
       analysisRevision={revision}
       creating={!review}
       review={
@@ -348,6 +371,11 @@ export function RaceReviewTab({
         }
       }
       activities={activities.state?.activities ?? []}
+      raceTitle={race.title}
+      workouts={activities.state?.workouts ?? []}
+      link={link}
+      raceType={event?.raceType}
+      raceDate={event?.date}
       units={data.profile?.units ?? 'metric'}
       refresh={refresh}
       linkingActivity={editing === 'activity'}
@@ -359,7 +387,11 @@ export function RaceReviewTab({
     return (
       <div className="race-analysis">
         {header}
+        {selection}
         {dialog}
+        {raceDate <= localDate(new Date(), data.profile?.timezone ?? 'UTC') && (
+          <Conditions kind="race" id={race.id} />
+        )}
         <StartPanel
           matchedId={link?.activityId}
           race={race}
@@ -391,6 +423,7 @@ export function RaceReviewTab({
   return (
     <div className="race-analysis">
       {header}
+      {selection}
       {dialog}
       {link && link.activityId !== (review.activity?.id ?? null) && (
         <div role="status">

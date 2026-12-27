@@ -1,0 +1,26 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/455",
+  "before": {
+    "path": "/races?history=1&year=all&search=Summit%20Falls%20Trail",
+    "ready": "article[aria-label=\"Summit Falls Trail 2025-06-14\"] .rh-primary"
+  },
+  "after": {
+    "path": "/races?history=1&year=all&search=Summit%20Falls%20Trail",
+    "ready": "article[aria-label=\"Summit Falls Trail 2025-06-14\"] .rh-primary"
+  },
+  "interaction": {
+    "path": "/races?history=1&year=all&search=Summit%20Falls%20Trail",
+    "click": [
+      "article[aria-label=\"Summit Falls Trail 2025-06-14\"] .rh-compare"
+    ],
+    "ready": ".rc-picker button[aria-label^=\"Add Summit Falls Trail\"]"
+  },
+  "empty": {
+    "path": "/races?history=1&year=all&search=zzzz4455",
+    "ready": ".rh-empty h2"
+  }
+}

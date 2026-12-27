@@ -1,5 +1,12 @@
-import type { RaceReview, RaceResultSummary } from '@athlete-panel/contracts';
+import {
+  safeResultsUrl,
+  type RaceReview,
+  type RaceResultSummary,
+  type ResultDesignation,
+} from '@athlete-panel/contracts';
 import { instantAtLocalTime, isRepeatedLocalTime, isSkippedLocalTime } from './race-local-time';
+
+import { currentEvidence, publishedSummary } from './result-evidence';
 
 export function raceStatus(review?: RaceReview) {
   switch (review?.outcome) {
@@ -52,6 +59,7 @@ export function reviewedRaceSeconds(review?: RaceReview) {
 export function resultProblem(r: Partial<RaceReview>) {
   for (const [rank, size] of [
     ['overallRank', 'overallFieldSize'],
+    ['genderRank', 'genderFieldSize'],
     ['categoryRank', 'categoryFieldSize'],
   ] as const) {
     if (r[rank] != null && r[size] != null && r[rank] > r[size])
@@ -64,6 +72,13 @@ export function resultProblem(r: Partial<RaceReview>) {
       'categoryRank',
       'overallFieldSize',
       'categoryFieldSize',
+      'genderRank',
+      'genderFieldSize',
+      'genderLabel',
+      'categoryLabel',
+      'winnerGapSeconds',
+      'raceScore',
+      'scoreProvider',
     ] as const)
       if (r[field] != null)
         return {
@@ -106,9 +121,18 @@ export function snapshotTiming(r: RaceReview) {
     : 'afterStart';
 }
 
-export function resultSummary(r?: RaceReview): RaceResultSummary {
+export function resultSummary(
+  r?: RaceReview,
+  published = false,
+  designation?: ResultDesignation,
+): RaceResultSummary {
   const snapshot = r ? snapshotTiming(r) : null;
   const plan = r?.planned;
+  const privateSource =
+    !published &&
+    r?.resultsUrl &&
+    currentEvidence(r).some((e) => e.source !== 'owner' && !!e.values.resultsUrl);
+  const resultsUrl = privateSource ? null : safeResultsUrl(r?.resultsUrl);
   return {
     outcome: r?.outcome ?? null,
     officialSeconds: r?.officialSeconds ?? null,
@@ -116,7 +140,9 @@ export function resultSummary(r?: RaceReview): RaceResultSummary {
     overallFieldSize: r?.overallFieldSize ?? null,
     categoryRank: r?.categoryRank ?? null,
     categoryFieldSize: r?.categoryFieldSize ?? null,
-    resultsUrl: r?.resultsUrl ?? null,
+    resultsUrl,
+    ...(r?.resultsUrl && !resultsUrl && { resultsUrlWithheld: true as const }),
+    ...(published && publishedSummary(r, designation)),
     partialDistanceMeters: r?.partialDistanceMeters ?? null,
     snapshot,
     forecastSeconds:

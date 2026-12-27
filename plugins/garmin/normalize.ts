@@ -1,3 +1,4 @@
+import { recordingTime } from '../activity-records/public/shared';
 import { classifyGarminSport, type Activity, type HealthRecord } from '@athlete-panel/contracts';
 import { formatDateInTimeZone } from '../training/public/shared';
 import { GarminError } from './transport';
@@ -146,6 +147,8 @@ export function normalizeActivities(payload: unknown, timeZone = 'UTC'): Importe
       parentTypeId: providerId(rawType.parentTypeId),
     };
     const classification = classifyGarminSport(garminActivityType);
+    const durationSeconds = knownNumber(row.duration);
+    const averagePowerWatts = knownNumber(row.avgPower, 4000);
     return {
       provider: 'garmin',
       externalId,
@@ -155,14 +158,17 @@ export function normalizeActivities(payload: unknown, timeZone = 'UTC'): Importe
           : 'Garmin activity',
       ...classification,
       garminActivityType,
-      ...(row.hasPolyline === true ? { garminRouteAvailable: true } : {}),
+      // Older summaries omit this field. Keep an explicit negative separate from missing evidence.
+      ...(typeof row.hasPolyline === 'boolean' ? { garminRouteAvailable: row.hasPolyline } : {}),
       trainingStressScore: knownNumber(row.trainingStressScore),
       intensityFactor: knownNumber(row.intensityFactor),
       normalizedPowerWatts: knownNumber(row.normPower),
       startedAt,
       localDate: local ?? dateInTimezone(startedAt, timeZone),
       dateSource: local ? 'provider' : 'inferred',
-      durationSeconds: knownNumber(row.duration),
+      durationSeconds,
+      ...recordingTime(knownNumber(row.elapsedDuration), durationSeconds, averagePowerWatts),
+      ...(averagePowerWatts !== null && { averagePowerWatts }),
       distanceMeters: knownNumber(row.distance),
       elevationMeters: knownNumber(row.elevationGain),
       elevationLossMeters: knownNumber(row.elevationLoss),

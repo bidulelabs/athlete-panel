@@ -6,6 +6,8 @@ For availability in your installed version, see the [changelog](../changelog.md)
 
 Show recorded activity duration and distance with their measurement coverage. Let the owner correct the sport used to group an imported activity. Providers supply recorded measurements.
 
+Where an activity has a stored recording, the figures at the top of its detail are read from that recording rather than from the provider's totals, so the summary and the chart under it never disagree about the same ride. [Activity track charts](activity-track-charts.md) specifies which figures those are and why.
+
 ## Trainer and watch recordings
 
 A [Trainer ride](trainer-control.md) is a cycling activity. The owner can review average power, heart rate and recorded zone time in its details. Activity Records compares the selected period's rides against Garmin and Apple Health cycling activities. A candidate needs start times within ten minutes and overlap of at least half the shorter recorded duration. These thresholds identify possible matches for review. Automatic linking uses the stricter conditions below.
@@ -104,6 +106,8 @@ In **Activities** or **Calendar**, open the recording, choose **Edit sport**, se
 A resend can update the source classification, measurements and route. The owner’s correction stays active even if a sync later reports the same sport. **Edit sport → Use imported sport** restores the latest imported classification, including an unresolved type. Saving the provider’s exact resolved sport group and subgroup in the picker also restores it. Both actions appear as a reset in Recent changes, and future syncs follow the provider’s classification. Choosing **Other** for an unresolved recording explicitly resolves it as Other. Edits are local to Athlete Panel.
 
 A compatible workout keeps its link. An incompatible link requires **Unlink and save**, which returns the named workout to Planned and clears its logged results, notes, reason and perceived effort. If the workout has recorded exercise weights, the confirmation explains that it also clears them. **Cancel** keeps the link and the sport. After saving, the owner can choose a compatible session through **Link a workout**. **Training plans → Recent changes → Undo** restores the entire edit, including the previous link and annotations, when later changes permit it.
+
+From recording details, [track a benchmark](workout-benchmarks.md) using the whole recording or a saved lap. Confirm the same climb before comparing its elapsed time.
 
 ## Acceptance scenarios
 

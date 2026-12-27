@@ -2,15 +2,18 @@ import {
   strengthExerciseId,
   recordedSetsSchema,
   type ExerciseSetsEdit,
+  type PerformedSetDetail,
   type RecordedSets,
   type Completion,
   type StrengthLoad,
   type StrengthLoadEdit,
   type Workout,
 } from '@athlete-panel/contracts';
-import { storedFromUnitField, unitFieldText } from './unit-field';
+import { performedSets } from './strength-comparison';
+import { sessionLabel } from './strength-display';
+import { kilogramsPerPound, storedFromUnitField, unitFieldText } from './unit-field';
 
-export const kilogramsPerPound = 0.45359237;
+export { kilogramsPerPound };
 
 export function recordedExerciseResultsText(completion: Completion | null | undefined) {
   return [
@@ -72,9 +75,40 @@ export function weightUsedText(load: StrengthLoad | undefined, imperial: boolean
   return [label, load.equipment].filter(Boolean).join(' · ');
 }
 
-export function recordedSetsText(sets: RecordedSets | undefined) {
+export function recordedSetsText(sets: RecordedSets | undefined, imperial = false) {
   if (!sets) return 'Unlogged';
+  if (sets.details)
+    return sessionLabel(
+      { measure: sets.measure ?? 'reps', perSide: !!sets.perSide, sets: performedSets(sets) },
+      imperial,
+    );
   return `${sets.reps.map((count) => count ?? '?').join(', ')} reps${sets.perSide ? ' per side' : ''}`;
+}
+
+// Names and rounded display weights can coincide. Include the precise stored
+// values for affected sets so the owner can still review the actual edit.
+function exactSetDetail(d: PerformedSetDetail) {
+  return [
+    'ID ' + d.id,
+    d.loadKind,
+    d.durationSeconds != null && d.durationSeconds + ' s',
+    d.weightKg != null && d.weightKg + ' kg total',
+    d.assistanceKg != null && d.assistanceKg + ' kg assistance',
+    ...(d.equipment ?? []).map((item) =>
+      [
+        item.equipmentId,
+        item.customName,
+        (item.quantity ?? 1) +
+          ' × ' +
+          (item.unitWeightKg == null ? '?' : item.unitWeightKg + ' kg'),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    ),
+    d.description,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function strengthLoadChanges(
@@ -90,11 +124,36 @@ export function strengthLoadChanges(
   }
   return [...exercises].flatMap(([id, name]) => {
     if (field === 'strengthSets') {
-      const previous = recordedSetsText(before?.completion?.strengthSets?.[id]);
-      const next = recordedSetsText(after?.completion?.strengthSets?.[id]);
-      return previous === next
-        ? []
-        : [{ label: `Reps per set · ${name}`, before: previous, after: next }];
+      const a = before?.completion?.strengthSets?.[id];
+      const b = after?.completion?.strengthSets?.[id];
+      let previous = recordedSetsText(a, imperial);
+      let next = recordedSetsText(b, imperial);
+      const detailed = a?.details || b?.details;
+      if (previous === next) {
+        const was = a?.details ?? [];
+        const now = b?.details ?? [];
+        const changed = Array.from(
+          { length: Math.max(was.length, now.length) },
+          (_, i) => i,
+        ).filter((i) => JSON.stringify(was[i]) !== JSON.stringify(now[i]));
+        if (!changed.length) return [];
+        const describe = (items: PerformedSetDetail[]) =>
+          changed
+            .map(
+              (i) =>
+                'Set ' + (i + 1) + ' · ' + (items[i] ? exactSetDetail(items[i]) : 'No set details'),
+            )
+            .join(' / ');
+        previous += ' · ' + describe(was);
+        next += ' · ' + describe(now);
+      }
+      return [
+        {
+          label: `${detailed ? 'Performed sets' : 'Reps per set'} · ${name}`,
+          before: previous,
+          after: next,
+        },
+      ];
     }
     const a = before?.completion?.strengthLoads?.[id],
       b = after?.completion?.strengthLoads?.[id];

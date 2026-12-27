@@ -2544,3 +2544,56 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.race-source {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+  padding-block: 4px;
+}
+.race-source summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 12px 0;
+  font-weight: 600;
+}
+.race-source ol {
+  margin: 0;
+  padding-inline-start: 1.4rem;
+}
+.race-source li {
+  margin-block: 12px;
+}
+.race-ranks {
+  padding-block: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-variant-numeric: tabular-nums;
+}
+.race-source a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.race-changes {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 36px;
+  background: var(--surface-raised);
+  padding: 14px;
+  border-radius: 6px;
+}
+.race-changes section {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.race-changes label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+.race-changes input {
+  accent-color: var(--accent);
+}

@@ -23,7 +23,7 @@ export type SplitPreset = z.infer<typeof splitPresetSchema>;
 export const gradeThresholds = [-20, -10, -3, 3, 10, 20] as const;
 const gradeBandSchema = z.int().min(0).max(gradeThresholds.length).nullable();
 const nonnegative = z.number().nonnegative();
-const splitRowSchema = z
+export const splitRowSchema = z
   .object({
     id: splitReferenceSchema.shape.id,
     kind: z.enum(['distance', 'half', 'climb', 'descent', 'runnable', 'unknown']),

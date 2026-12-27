@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -56,13 +56,61 @@ describe('agent CLI credential handling', () => {
       await writeFile(file, 'old credential', { mode: 0o644 });
       await savePrivateFile(file, 'synthetic replacement');
       expect(await readFile(file, 'utf8')).toBe('synthetic replacement');
-      expect((await stat(file)).mode & 0o777).toBe(0o600);
+      if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o600);
       await expect(savePrivateFile(directory, 'cannot replace directory')).rejects.toThrow();
       expect(await readFile(file, 'utf8')).toBe('synthetic replacement');
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
   });
+
+  it('reads a saved connection back and revokes it on disconnect on every platform', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'athlete-panel-agent-'));
+    const url = 'http://127.0.0.1:3000';
+    const config = instanceConfigPath(url, home);
+    // Only the downloadable build offers disconnect.
+    vi.stubGlobal('ATHLETE_PANEL_AGENT_RELEASE', '0.0.0');
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const fetch = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal('fetch', fetch);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      vi.resetModules();
+      const release = await import('../../scripts/lib/agent-client');
+      await release.savePrivateFile(config, JSON.stringify({ url, token: 'A'.repeat(43) }));
+      await release.runAgentCli(['disconnect', '--url', url]);
+      expect(fetch).toHaveBeenCalledWith(
+        `${url}/api/agent/connect-cancel`,
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: `Bearer ${'A'.repeat(43)}` }),
+        }),
+      );
+      await expect(stat(config)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a connection file that other accounts can read',
+    async () => {
+      const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-agent-'));
+      const file = join(directory, 'agent.json');
+      await writeFile(file, '{}');
+      await chmod(file, 0o644);
+      vi.stubEnv('ATHLETE_PANEL_AGENT_CONFIG', file);
+      try {
+        await expect(runAgentCli(['context', '--out', '-'])).rejects.toThrow('chmod 600');
+      } finally {
+        vi.unstubAllEnvs();
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe('agent CLI server errors', () => {

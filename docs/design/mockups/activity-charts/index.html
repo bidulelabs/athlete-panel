@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-size="desktop">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Activity charts · Athlete Panel design review</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #111315; --surface: #1a1d20; --raised: #202428; --hover: #24292d;
+        --text: #f4f3ef; --muted: #939ba5; --faint: #8b949e; --line: #2b3035;
+        --accent: #ff751f; --accent-ink: #ff751f; --accent-soft: rgba(255, 117, 31, 0.09);
+        --accent-line: rgba(255, 117, 31, 0.35);
+        --success: #8eaa8e; --danger: #f29187;
+        --fact-goal: #8cbbed; --fact-note: #b9b17e;
+        --frame-width: 1180px;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 14px; line-height: 1.5;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #fbfbfa; --surface: #fff; --raised: #f3f4f2; --hover: #eaece9;
+        --text: #172028; --muted: #59636e; --faint: #66717b; --line: #e2e5e3;
+        --accent: #e85a0c; --accent-ink: #b74200; --accent-soft: #fff1e7;
+        --accent-line: #f8be98;
+        --success: #356c40; --danger: #bc443a;
+        --fact-goal: #28639a; --fact-note: #75691f;
+      }
+      :root[data-size="phone"] { --frame-width: 390px; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); }
+      h1, h2, h3, h4, p, dl, dd, ol, ul, figure, table { margin: 0; }
+      button, select, input { font: inherit; color: inherit; }
+      button, summary { cursor: pointer; appearance: none; background: none; border: 0; }
+      :where(button, summary, input):focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .shell { max-width: 1280px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 48px); }
+      .site-head { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+      .mast { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .brand { font-size: 19px; font-weight: 700; letter-spacing: -0.035em; }
+      .brand span { color: var(--accent-ink); }
+      .tools { display: flex; align-items: center; gap: 14px; }
+      .switch { display: flex; gap: 2px; padding: 2px; background: var(--raised); border-radius: 7px; }
+      .switch button { min-height: 36px; padding: 4px 12px; border-radius: 5px; color: var(--muted); font-size: 13px; font-weight: 550; }
+      .switch button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--faint); }
+      .intro { padding-block: 28px 10px; }
+      h1 { font-size: 32px; font-weight: 640; letter-spacing: -0.035em; line-height: 1.15; }
+      .intro p { margin-top: 8px; color: var(--muted); max-width: 70ch; }
+      .block { padding-block: 26px; border-top: 1px solid var(--line); margin-top: 26px; }
+      .block > header { margin-bottom: 14px; }
+      .block h2 { font-size: 20px; font-weight: 640; letter-spacing: -0.02em; }
+      .block h2 .tag { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; padding: 2px 9px; vertical-align: 3px; margin-left: 8px; }
+      .block > header p { margin-top: 6px; color: var(--muted); font-size: 13.5px; max-width: 80ch; }
+      .frame { width: min(100%, var(--frame-width)); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: clamp(12px, 2vw, 20px); container-type: inline-size; }
+      .note { margin-top: 12px; font-size: 13px; color: var(--muted); max-width: 80ch; }
+      .note strong { color: var(--text); font-weight: 600; }
+      .two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+      .pill { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
+      .bad { color: var(--danger); }
+      .good { color: var(--success); }
+
+      /* ---- summary ---- */
+      .detail-head h3 { font-size: 24px; font-weight: 640; letter-spacing: -0.02em; }
+      .detail-head p { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+      .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 18px; margin-top: 18px; }
+      .metrics > div { min-width: 0; }
+      .metrics dt { font-size: 12px; color: var(--muted); }
+      .metrics dd { font-size: 19px; font-weight: 600; letter-spacing: -0.015em; margin-top: 1px; }
+      .metrics dd small { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+      .metrics .derived dd { color: var(--text); }
+      .ruler { height: 1px; background: var(--line); margin: 18px 0; border: 0; }
+      .context { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 18px; }
+      .context dt { font-size: 12px; color: var(--muted); }
+      .context dd { font-size: 14px; font-weight: 550; }
+
+      /* ---- chart ---- */
+      .track-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+      .track-head h3 { font-size: 15px; font-weight: 600; }
+      .track-head .seg { display: flex; gap: 2px; padding: 2px; background: var(--raised); border-radius: 7px; }
+      .track-head .seg button { min-height: 32px; padding: 3px 13px; border-radius: 5px; font-size: 12px; font-weight: 550; color: var(--muted); }
+      .track-head .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--faint); }
+      .track-sub { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+      .chip { min-height: 32px; padding: 4px 12px; border-radius: 6px; font-size: 12px; font-weight: 550; border: 1px solid var(--line); background: var(--raised); color: var(--muted); }
+      .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+      :root[data-theme="dark"] .chip[aria-pressed="true"] { color: #1a1008; }
+      .chip[disabled] { opacity: 0.5; cursor: default; }
+      .chip small { font-weight: 400; }
+
+      .zoombar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+      .zoombar .range { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); margin-right: auto; }
+      .zoombar .range b { color: var(--text); font-weight: 600; }
+      .zbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; min-width: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 600; }
+      .zbtn:hover { color: var(--text); background: var(--hover); }
+      .zbtn[disabled] { opacity: 0.45; cursor: default; }
+
+      .lanes { display: grid; gap: 10px; margin-top: 10px; touch-action: pan-y; user-select: none; }
+      .lane { display: grid; gap: 4px; min-width: 0; }
+      .lane header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+      .lane h4 { font-size: 13px; font-weight: 600; }
+      .lane h4 small, .lane h4 i { color: var(--muted); font-weight: 400; font-style: normal; }
+      .lane h4 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+      .figures { display: flex; gap: 14px; font-size: 12px; }
+      .figures div { display: flex; gap: 5px; align-items: baseline; }
+      .figures dt { color: var(--muted); text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.05em; }
+      .figures dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+      .plot { display: block; width: 100%; min-height: 96px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+      .plot.tall { height: 150px; }
+      .grid-line { stroke: var(--line); stroke-width: 1; }
+      .axis-text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+      .trace { fill: none; stroke-width: 1.6px; stroke-linejoin: round; stroke-linecap: round; }
+      .c-speed { stroke: var(--fact-goal); } .f-speed { fill: var(--fact-goal); }
+      .c-power { stroke: var(--accent); } .f-power { fill: var(--accent); }
+      .c-cadence { stroke: var(--fact-note); } .f-cadence { fill: var(--fact-note); }
+      .c-heartRate { stroke: var(--danger); } .f-heartRate { fill: var(--danger); }
+      .c-elevation { stroke: var(--muted); } .f-elevation { fill: var(--muted); }
+      .ghost { fill: var(--muted); opacity: 0.16; stroke: none; }
+      .band { fill: var(--accent-soft); stroke: var(--accent-line); stroke-width: 1; }
+      .axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+      .overview { margin-top: 10px; }
+      .overview .cap { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+      .ov-plot { display: block; width: 100%; height: 56px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; cursor: ew-resize; }
+      .ov-mask { fill: var(--bg); opacity: 0.55; }
+      .ov-window { fill: none; stroke: var(--accent); stroke-width: 2; }
+      .ov-handle { fill: var(--accent); }
+
+      /* ---- map ---- */
+      .mapgrid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+      @container (min-width: 760px) { .mapgrid { grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); } }
+      .mapcard { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--raised); }
+      .mapcard svg { display: block; width: 100%; aspect-ratio: 4 / 3; }
+      .map-route { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+      .map-casing { fill: none; stroke: var(--surface); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+      .map-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+      .map-tools { position: absolute; top: 10px; right: 10px; display: grid; gap: 6px; }
+      .map-tools button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 16px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+      .map-tools button:hover { background: var(--hover); }
+      .map-badge { position: absolute; left: 10px; top: 10px; font-size: 11.5px; font-weight: 600; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--muted); }
+      .map-scale { position: absolute; left: 10px; bottom: 10px; font-size: 11px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px; }
+
+      /* ---- laps ---- */
+      .laps { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+      .laps th { text-align: right; font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 0 0 8px; white-space: nowrap; }
+      .laps th:first-child, .laps th.l { text-align: left; }
+      .laps td { padding: 9px 0; border-top: 1px solid var(--line); text-align: right; font-size: 13.5px; white-space: nowrap; }
+      .laps td:first-child, .laps td.l { text-align: left; }
+      .laps tbody tr:hover { background: var(--hover); }
+      .laps .num { font-weight: 650; }
+      .terr { display: inline-flex; align-items: center; gap: 7px; }
+      .terr svg { width: 20px; height: 14px; flex: none; }
+      .terr .grade { font-weight: 600; font-size: 12.5px; }
+      .terr.climb { color: var(--accent-ink); } .terr.climb svg { fill: var(--accent); stroke: var(--accent); }
+      .terr.flat { color: var(--muted); } .terr.flat svg { fill: none; stroke: var(--muted); }
+      .terr.descent { color: var(--fact-goal); } .terr.descent svg { fill: var(--fact-goal); stroke: var(--fact-goal); }
+      .sparkcell { width: 92px; }
+      .spark { display: block; width: 92px; height: 22px; }
+      .spark path { fill: var(--muted); opacity: 0.35; stroke: none; }
+      @container (max-width: 640px) { .laps .hide-s { display: none; } }
+
+      /* ---- zones ---- */
+      .tabs { display: flex; gap: 2px; padding: 2px; background: var(--raised); border-radius: 7px; width: fit-content; }
+      .tabs button { min-height: 34px; padding: 4px 16px; border-radius: 5px; font-size: 13px; font-weight: 550; color: var(--muted); }
+      .tabs button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--faint); }
+      .zone-lead { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 12px; }
+      .zone-stat { flex: 1 1 130px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+      .zone-stat dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+      .zone-stat dd { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+      .zone-stat dd small { font-size: 12px; color: var(--muted); font-weight: 500; }
+      .zrows { display: grid; gap: 7px; }
+      .zrow { display: grid; grid-template-columns: minmax(130px, 0.9fr) minmax(0, 2fr) 74px 56px; gap: 10px; align-items: center; font-size: 13px; }
+      .zrow dt { min-width: 0; }
+      .zrow dt small { display: block; color: var(--muted); font-size: 11px; }
+      .ztrack { display: block; height: 11px; border-radius: 4px; background: var(--raised); overflow: hidden; border: 1px solid var(--line); }
+      .ztrack span { display: block; height: 100%; background: var(--accent); opacity: 0.85; }
+      .zrow .t { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+      .zrow .p { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+      @container (max-width: 560px) { .zrow { grid-template-columns: minmax(0, 1fr) 70px 52px; } .zrow .ztrack { grid-column: 1 / -1; } }
+      .hist { display: flex; align-items: flex-end; gap: 2px; height: 110px; margin-top: 12px; padding: 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; }
+      .hist span { flex: 1; background: var(--accent); opacity: 0.8; border-radius: 2px 2px 0 0; min-height: 1px; }
+      .footnote { font-size: 12px; color: var(--muted); margin-top: 8px; }
+      .diff { list-style: none; padding: 0; display: grid; gap: 7px; margin-top: 10px; font-size: 13.5px; }
+      .diff li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; color: var(--muted); }
+      .diff li b { color: var(--text); font-weight: 600; }
+      .diff .k { color: var(--accent-ink); font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <header class="site-head">
+      <div class="shell mast">
+        <div class="brand">Athlete<span>·</span>Panel</div>
+        <div class="tools">
+          <div class="switch" role="group" aria-label="Width">
+            <button type="button" data-size-btn="desktop" aria-pressed="true">Desktop</button>
+            <button type="button" data-size-btn="phone" aria-pressed="false">Phone</button>
+          </div>
+          <div class="switch" role="group" aria-label="Theme">
+            <button type="button" data-theme-btn="dark" aria-pressed="true">Dark</button>
+            <button type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="intro">
+        <h1>Activity detail — cycling</h1>
+        <p>
+          Maquette de révision pour la page de détail d’une sortie vélo : profil d’élévation,
+          zoom sur les graphiques, mise en page « Stacked », tableau des laps, carte et résumé.
+          Données synthétiques d’une sortie de 200 km / 7 h 23 sans ceinture cardio, avec deux cols,
+          pour que la colonne « terrain » des laps ait de quoi se montrer. Les deux thèmes et la largeur téléphone se changent en haut.
+        </p>
+      </section>
+
+      <!-- 1 ------------------------------------------------------------------ -->
+      <section class="block">
+        <header>
+          <h2>1 · Profil d’élévation <span class="tag">avant / après</span></h2>
+          <p>
+            Le rendu actuel a deux défauts réels, pas seulement esthétiques : l’aire part de
+            zéro (417–684 m écrasés dans le tiers haut du cadre) et la fermeture de l’aire est
+            calculée une seule fois pour toute la ligne, alors que la ligne est coupée à chaque
+            pause — d’où le grand triangle diagonal. Les deux se corrigent dans
+            <code>track-presentation.ts</code>.
+          </p>
+        </header>
+        <div class="frame">
+          <div class="two">
+            <div>
+              <p class="pill bad">Aujourd’hui</p>
+              <div class="lane" style="margin-top:6px">
+                <header><h4><span class="dot" style="background:var(--muted)"></span>Elevation <small>m</small></h4></header>
+                <svg class="plot" id="elev-old" viewBox="0 0 1000 130" preserveAspectRatio="none" aria-hidden="true"></svg>
+              </div>
+              <p class="note">Aire fermée à 0 m + fermeture unique sur une ligne coupée + bandes de pause hachurées.</p>
+            </div>
+            <div>
+              <p class="pill good">Proposition</p>
+              <div class="lane" style="margin-top:6px">
+                <header>
+                  <h4><span class="dot" style="background:var(--muted)"></span>Elevation <small>m</small></h4>
+                  <dl class="figures" id="elev-figures"></dl>
+                </header>
+                <svg class="plot" id="elev-new" viewBox="0 0 1000 130" preserveAspectRatio="none" aria-hidden="true"></svg>
+              </div>
+              <p class="note">Base au point bas moins une marge, dégradé vertical, trait de crête net, graduations chiffrées, une aire fermée par segment, pas de bandes.</p>
+            </div>
+          </div>
+          <ul class="diff">
+            <li><span class="k">1</span><span><b>Échelle propre.</b> Le bas du cadre est le point bas de la fenêtre affichée, pas le niveau de la mer. Le relief redevient lisible.</span></li>
+            <li><span class="k">2</span><span><b>Aire fermée par segment.</b> Chaque morceau continu est fermé sur sa propre base : plus de triangle fantôme.</span></li>
+            <li><span class="k">3</span><span><b>Dégradé et crête.</b> Remplissage dégradé vers le bas + trait de crête 1,5 px, au lieu d’un aplat à 22 % d’opacité.</span></li>
+            <li><span class="k">4</span><span><b>Deux graduations chiffrées</b> (point bas / point haut) à l’intérieur du cadre, en 11 px discret.</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 2 ------------------------------------------------------------------ -->
+      <section class="block">
+        <header>
+          <h2>2 · Résumé de l’activité</h2>
+          <p>
+            Vitesse moyenne cohérente avec le graphique, cadence moyenne ajoutée, NP / TSS / IF
+            remontés du repli « More details », et « — » à la place de « Unavailable ».
+          </p>
+        </header>
+        <div class="frame">
+          <div class="detail-head">
+            <h3>Outdoor Cycling</h3>
+            <p>Cycling · Road biking · Friday, 18 September 2026</p>
+          </div>
+          <dl class="metrics">
+            <div><dt>Duration</dt><dd>7h 23m <small>elapsed</small></dd></div>
+            <div><dt>Moving time</dt><dd>6h 33m</dd></div>
+            <div><dt>Distance</dt><dd>200.0 km</dd></div>
+            <div class="derived"><dt>Average speed</dt><dd>30.4 km/h</dd></div>
+            <div><dt>Elevation gain</dt><dd>1,667 m</dd></div>
+            <div><dt>Elevation loss</dt><dd>1,618 m</dd></div>
+            <div><dt>Average power</dt><dd>215 W</dd></div>
+            <div><dt>Normalized power</dt><dd>238 W</dd></div>
+            <div><dt>Intensity factor</dt><dd>0.79</dd></div>
+            <div><dt>TSS</dt><dd>461</dd></div>
+            <div class="derived"><dt>Average cadence</dt><dd>72 rpm <small>pedalling</small></dd></div>
+            <div><dt>Average heart rate</dt><dd>—</dd></div>
+          </dl>
+          <hr class="ruler" />
+          <dl class="context">
+            <div><dt>Local start time</dt><dd>18 Sept 2026, 04:39 CEST</dd></div>
+            <div><dt>Source</dt><dd>iGPSPORT</dd></div>
+          </dl>
+        </div>
+        <ul class="diff">
+          <li><span class="k">A</span><span><b>Vitesse moyenne.</b> Aujourd’hui <code>distance / durée écoulée</code> = 27,1 km/h, alors que le graphique affiche 30,4 km/h. Les deux chiffres doivent venir de la même source : la mesure enregistrée. Détail du bug plus bas.</span></li>
+          <li><span class="k">B</span><span><b>Moving time</b> est ajouté pour que les 7 h 23 et les 30,4 km/h ne se contredisent plus à l’œil.</span></li>
+          <li><span class="k">C</span><span><b>« — » partout</b> pour une mesure absente, comme dans le tableau des laps.</span></li>
+        </ul>
+      </section>
+
+      <!-- 3 ------------------------------------------------------------------ -->
+      <section class="block">
+        <header>
+          <h2>3 · Graphiques : zoom <span class="tag">interactif</span></h2>
+          <p>
+            Tire une zone sur un graphique pour zoomer, molette pour zoomer autour du curseur,
+            clique pour dézoomer d’un cran, double-clique pour tout revoir, ou déplace la fenêtre
+            dans la bande de navigation sous les courbes. Les chiffres de
+            chaque série suivent la fenêtre affichée. <b>Essaie-le : c’est fonctionnel ici.</b>
+          </p>
+        </header>
+        <div class="frame" id="chart-frame">
+          <div class="track-head">
+            <div>
+              <h3>Track</h3>
+              <p class="track-sub">7:23:00 recorded · Speed, Power, Cadence, Elevation</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <div class="seg" role="group" aria-label="Chart layout">
+                <button type="button" data-layout="stacked" aria-pressed="true">Stacked</button>
+                <button type="button" data-layout="overlay" aria-pressed="false">Overlay</button>
+              </div>
+              <div class="seg" role="group" aria-label="Horizontal axis">
+                <button type="button" data-axis="distance" aria-pressed="true">Distance</button>
+                <button type="button" data-axis="time" aria-pressed="false">Time</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="chips" id="chips" hidden></div>
+
+          <div class="zoombar">
+            <span class="range" id="range-label"></span>
+            <button class="zbtn" type="button" id="zoom-out">−</button>
+            <button class="zbtn" type="button" id="zoom-in">+</button>
+            <button class="zbtn" type="button" id="zoom-reset" disabled>Reset zoom</button>
+          </div>
+
+          <div class="lanes" id="lanes"></div>
+          <div class="axis" id="axis"><span></span><span></span></div>
+
+          <div class="overview">
+            <p class="cap">Whole ride · drag the window</p>
+            <svg class="ov-plot" id="overview" viewBox="0 0 1000 56" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+        <ul class="diff">
+          <li><span class="k">4a</span><span><b>En « Stacked », une voie par série enregistrée et plus de boutons de séries.</b> Les puces Speed / Power / … n’apparaissent qu’en « Overlay », là où choisir 1..X séries a un sens. (Bascule sur Overlay pour les voir.)</span></li>
+          <li><span class="k">4b</span><span><b>Plus de barres verticales en pointillés pour les pauses.</b> Une coupure de la ligne suffit. La hachure est conservée uniquement quand <i>un seul</i> capteur lâche alors que l’enregistrement continue (ceinture qui décroche) — là, elle dit quelque chose.</span></li>
+          <li><span class="k">4c</span><span><b>Sélection → zoom.</b> Le glisser actuel ne faisait que recalculer les chiffres ; il zoome désormais. <b>Un clic simple sur le graphique dézoome d’un cran</b> autour du point cliqué, <b>un double clic revient à la sortie entière</b> ; le bouton « Reset zoom » et la bande de navigation restent là.</span></li>
+          <li><span class="k">4d</span><span><b>Résolution.</b> Le serveur envoie aujourd’hui 1 500 points pour toute la sortie, soit ~18 s par point sur 200 km. Le zoom rend déjà la forme lisible, mais pour retrouver le détail à la seconde il faut que le zoom redemande la fenêtre au serveur (paramètres <code>fromSeconds</code>/<code>toSeconds</code> sur l’opération <code>activity-track</code>). <b>Décision à prendre</b> — voir la note en fin de page.</span></li>
+        </ul>
+      </section>
+
+      <!-- 4 ------------------------------------------------------------------ -->
+      <section class="block">
+        <header>
+          <h2>4 · Carte</h2>
+          <p>Plus grande, redimensionnable, avec zoom molette, glisser pour déplacer, boutons +/−, recentrage et plein écran.</p>
+        </header>
+        <div class="frame">
+          <div class="mapgrid">
+            <figure class="mapcard">
+              <span class="map-badge">Route · 200.0 km</span>
+              <svg id="map" viewBox="0 0 800 600" role="img" aria-label="Route of this activity"></svg>
+              <div class="map-tools">
+                <button type="button" id="map-in" title="Zoom in">+</button>
+                <button type="button" id="map-out" title="Zoom out">−</button>
+                <button type="button" id="map-fit" title="Fit the route" style="font-size:12px">⤢</button>
+                <button type="button" id="map-full" title="Full screen" style="font-size:13px">⛶</button>
+              </div>
+              <span class="map-scale" id="map-scale">5 km</span>
+            </figure>
+            <div>
+              <p class="note" style="margin-top:0">
+                <strong>Taille.</strong> La carte passe d’un carré fixe de 320 px à un cadre en
+                4:3 qui prend toute la colonne (≈ 460 px de large sur un écran 1440), et la
+                colonne du graphique garde la priorité. Sur téléphone elle passe au-dessus du
+                graphique, en 4:3 pleine largeur.
+              </p>
+              <p class="note">
+                <strong>Zoom.</strong> Molette, pincement, glisser, +/−, et « ⤢ » pour recadrer sur
+                toute la trace. Les tuiles IGN sont recalculées pour le niveau de zoom affiché,
+                donc elles restent nettes au lieu d’être agrandies. Le choix « afficher le fond de
+                carte » et l’avertissement de confidentialité ne changent pas.
+              </p>
+              <p class="note">
+                <strong>Plein écran.</strong> « ⛶ » ouvre la carte dans une boîte de dialogue
+                (90 vw × 85 vh) avec la trace, le point du curseur et la portion sélectionnée.
+              </p>
+              <p class="note">
+                Le point qui suit le curseur du graphique et le surlignage de la portion
+                sélectionnée sont conservés tels quels.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 ------------------------------------------------------------------ -->
+      <section class="block">
+        <header>
+          <h2>5 · Laps</h2>
+          <p>
+            Colonne terrain avec pictogramme et pente moyenne, puissance moyenne ajoutée,
+            micro-profil d’élévation par lap, alignement en chiffres tabulaires.
+          </p>
+        </header>
+        <div class="frame">
+          <h4 style="font-size:15px;font-weight:600;margin-bottom:10px">Laps</h4>
+          <table class="laps">
+            <thead>
+              <tr>
+                <th class="l">Lap</th>
+                <th class="l">Terrain</th>
+                <th class="l hide-s">Profile</th>
+                <th>Time</th>
+                <th>Distance</th>
+                <th>Avg speed</th>
+                <th class="hide-s">Avg power</th>
+                <th class="hide-s">Avg HR</th>
+                <th>Δ elev</th>
+                <th class="hide-s">Climb</th>
+              </tr>
+            </thead>
+            <tbody id="lap-rows"></tbody>
+          </table>
+          <p class="footnote">
+            Terrain : pente moyenne du lap = dénivelé net ÷ distance. ≥ +3 % « Climb »,
+            ≤ −3 % « Descent », sinon « Flat ». Δ elev est le dénivelé net, « Climb » le
+            dénivelé positif cumulé (la colonne actuelle).
+          </p>
+        </div>
+        <ul class="diff">
+          <li><span class="k">5a</span><span><b>Seuil à discuter.</b> Tu proposais « &gt; 5 % ». Sur route, un lap entier dépasse rarement 5 % de moyenne : ±3 % classe déjà correctement un col d’un faux plat. Dis-moi lequel tu veux, c’est une constante.</span></li>
+          <li><span class="k">5b</span><span><b>Dénivelé net.</b> Le contrat de lap ne porte aujourd’hui que <code>elevationGainMeters</code>. Il faut ajouter <code>elevationChangeMeters</code> (net) pour calculer la pente — petite modification de <code>packages/contracts</code>.</span></li>
+          <li><span class="k">5c</span><span><b>Micro-profil</b> : 92 × 22 px, même échelle verticale pour toute la colonne, pour comparer les laps d’un coup d’œil. À retirer si tu le trouves bavard.</span></li>
+        </ul>
+      </section>
+
+      <!-- 6 ------------------------------------------------------------------ -->
+      <section class="block">
+        <header>
+          <h2>6 · Zones</h2>
+          <p>Moyenne (et repères) au-dessus du diagramme, dans les deux onglets.</p>
+        </header>
+        <div class="frame">
+          <div class="tabs" role="group" aria-label="Zone analysis">
+            <button type="button" data-zone="power" aria-pressed="true">Power</button>
+            <button type="button" data-zone="cadence" aria-pressed="false">Cadence</button>
+          </div>
+
+          <div id="zone-power">
+            <h4 style="font-size:14px;font-weight:600;margin-top:16px">Power zones <small style="color:var(--muted);font-weight:400">W · FTP 272</small></h4>
+            <dl class="zone-lead">
+              <div class="zone-stat"><dt>Average power</dt><dd>215 <small>W</small></dd></div>
+              <div class="zone-stat"><dt>Normalized</dt><dd>238 <small>W</small></dd></div>
+              <div class="zone-stat"><dt>Max</dt><dd>802 <small>W</small></dd></div>
+              <div class="zone-stat"><dt>Intensity</dt><dd>0.79 <small>IF</small></dd></div>
+            </dl>
+            <dl class="zrows" id="power-zones"></dl>
+            <div class="hist" id="power-hist" aria-hidden="true"></div>
+            <p class="footnote">Zone distribution · 25 W bins. Covered 7h 23m of the recording. A power meter reads nought while the rider coasts, so Z1 holds the freewheeling too.</p>
+          </div>
+
+          <div id="zone-cadence" hidden>
+            <h4 style="font-size:14px;font-weight:600;margin-top:16px">Time in cadence <small style="color:var(--muted);font-weight:400">rpm</small></h4>
+            <dl class="zone-lead">
+              <div class="zone-stat"><dt>Average cadence</dt><dd>72 <small>rpm</small></dd></div>
+              <div class="zone-stat"><dt>Max</dt><dd>110 <small>rpm</small></dd></div>
+              <div class="zone-stat"><dt>Pedalling</dt><dd>6h 02m</dd></div>
+              <div class="zone-stat"><dt>Coasting</dt><dd>1h 21m</dd></div>
+            </dl>
+            <div class="hist" id="cadence-hist" aria-hidden="true"></div>
+            <p class="footnote">Cadence distribution · 10 rpm bins. Average 72 rpm while pedalling · coasting (0 rpm) shown separately, 1h 21m.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7 ------------------------------------------------------------------ -->
+      <section class="block">
+        <header><h2>7 · Le bug de la vitesse moyenne</h2></header>
+        <div class="frame">
+          <ul class="diff">
+            <li><span class="k">→</span><span><b>Cause.</b> <code>activity-metrics.tsx</code> calcule <code>distance ÷ durationSeconds</code>, et pour un FIT iGPSPORT <code>durationSeconds</code> vaut <code>session.totalElapsedTime</code>, c’est-à-dire le temps écoulé, pauses comprises. 200 km ÷ 7 h 23 = 27,1 km/h. Le graphique, lui, moyenne la série de vitesse enregistrée : 30,4 km/h.</span></li>
+            <li><span class="k">→</span><span><b>Correction proposée.</b> Quand l’activité a un enregistrement, le résumé lit la moyenne de la série de vitesse et le temps en mouvement du même enregistrement : un seul chiffre pour les deux écrans, et c’est rétroactif sur toutes les sorties déjà importées, sans migration ni réimport.</span></li>
+            <li><span class="k">→</span><span><b>Variante.</b> Stocker <code>session.totalTimerTime</code> et <code>session.avgSpeed</code> à l’import (le chiffre du compteur lui-même). Plus « officiel », mais demande une migration et un réimport pour les sorties déjà en base, et ne couvre pas Garmin/Apple Health. Je recommande la première.</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="block" style="padding-bottom:60px">
+        <header><h2>Questions ouvertes</h2></header>
+        <ul class="diff">
+          <li><span class="k">?</span><span>Zoom : <b>client seul</b> (1 500 points, immédiat) ou <b>relecture serveur</b> de la fenêtre à pleine résolution (contrat <code>activity-track</code> élargi) ?</span></li>
+          <li><span class="k">?</span><span>Seuil de classement d’un lap : <b>±3 %</b> ou <b>±5 %</b> ?</span></li>
+          <li><span class="k">?</span><span>« — » : seulement pour la fréquence cardiaque, ou pour <b>toutes</b> les mesures absentes du résumé ?</span></li>
+          <li><span class="k">?</span><span>Micro-profil d’élévation dans le tableau des laps : on garde ?</span></li>
+        </ul>
+      </section>
+    </main>
+
+    <script>
+      /* ------------------------------------------------------------------ data */
+      const N = 1400;
+      const TOTAL_M = 199960;
+      const ELAPSED = 26580;
+      function prng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+      const rand = prng(20260918);
+
+      const raw = [];
+      for (let i = 0; i < N; i++) {
+        const t = i / (N - 1);
+        const e = 350
+          + 330 * Math.exp(-((t - 0.048) ** 2) / 0.00045)
+          + 140 * Math.exp(-((t - 0.20) ** 2) / 0.0010)
+          + 640 * Math.exp(-((t - 0.895) ** 2) / 0.0011)
+          + 38 * Math.sin(t * 31)
+          + 16 * Math.sin(t * 77 + 1.2)
+          + 70 * t;
+        raw.push(e);
+      }
+      const rawLow = Math.min(...raw), rawHigh = Math.max(...raw);
+      const elev = raw.map((v) => 310 + ((v - rawLow) / (rawHigh - rawLow)) * (1180 - 310));
+
+      // Pauses: a slot the recording never covered. Every series is null there.
+      const pauses = [0.118, 0.205, 0.33, 0.47, 0.472, 0.63, 0.645, 0.93];
+      const paused = new Set();
+      pauses.forEach((p) => { const c = Math.round(p * (N - 1)); for (let k = -3; k <= 3; k++) paused.add(c + k); });
+
+      const dist = [], speed = [], power = [], cadence = [];
+      for (let i = 0; i < N; i++) {
+        dist.push((i / (N - 1)) * TOTAL_M);
+        if (paused.has(i)) { speed.push(null); power.push(null); cadence.push(null); continue; }
+        const step = (TOTAL_M / (N - 1));
+        const grade = i ? (elev[i] - elev[i - 1]) / step : 0;
+        let s = 30.6 - grade * 320 + (rand() - 0.5) * 10;
+        s = Math.max(5, Math.min(58.4, s));
+        let p = 185 + grade * 1500 + (rand() - 0.5) * 150;
+        if (rand() > 0.985) p += 300 + rand() * 300;
+        p = Math.max(0, Math.min(802, p));
+        let c = 74 + grade * -180 + (rand() - 0.5) * 22;
+        if ((grade < -0.015 && rand() > 0.45) || rand() > 0.88) c = 0;
+        c = Math.max(0, Math.min(110, c));
+        speed.push(s); power.push(p); cadence.push(c);
+      }
+
+      const SERIES = [
+        { key: 'speed', name: 'Speed', unit: 'km/h', values: speed, fmt: (v) => v.toFixed(1), fill: false },
+        { key: 'power', name: 'Power', unit: 'W', values: power, fmt: (v) => Math.round(v), fill: false },
+        { key: 'cadence', name: 'Cadence', unit: 'rpm', values: cadence, fmt: (v) => Math.round(v), fill: false },
+        { key: 'elevation', name: 'Elevation', unit: 'm', values: elev, fmt: (v) => Math.round(v), fill: true },
+      ];
+
+      /* ------------------------------------------------------------- svg paths */
+      const W = 1000;
+      function segments(values, from, to) {
+        const out = []; let run = null;
+        for (let i = from; i <= to; i++) {
+          const v = values[i];
+          if (v === null || v === undefined) { if (run) { out.push(run); run = null; } continue; }
+          if (!run) { run = { start: i, points: [] }; }
+          run.points.push([i, v]);
+        }
+        if (run) out.push(run);
+        return out.filter((r) => r.points.length > 1);
+      }
+      const xAt = (i, from, to) => ((i - from) / Math.max(1, to - from)) * W;
+      function scaleOf(values, from, to, floorPad) {
+        let lo = Infinity, hi = -Infinity;
+        for (let i = from; i <= to; i++) { const v = values[i]; if (v === null || v === undefined) continue; if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (lo === Infinity) return { lo: 0, hi: 1 };
+        if (hi === lo) return { lo: lo - 1, hi: hi + 1 };
+        const pad = (hi - lo) * (floorPad ? 0.12 : 0.08);
+        return { lo: lo - pad, hi: hi + pad };
+      }
+      function line(values, from, to, sc, h) {
+        return segments(values, from, to).map((run) => run.points
+          .map(([i, v], k) => `${k ? 'L' : 'M'}${xAt(i, from, to).toFixed(1)} ${(h - ((v - sc.lo) / (sc.hi - sc.lo)) * h).toFixed(1)}`)
+          .join('')).join('');
+      }
+      /** The fix: one closed area per continuous run, not one closure for the whole line. */
+      function area(values, from, to, sc, h) {
+        return segments(values, from, to).map((run) => {
+          const d = run.points.map(([i, v], k) => `${k ? 'L' : 'M'}${xAt(i, from, to).toFixed(1)} ${(h - ((v - sc.lo) / (sc.hi - sc.lo)) * h).toFixed(1)}`).join('');
+          const a = xAt(run.points[0][0], from, to).toFixed(1);
+          const b = xAt(run.points[run.points.length - 1][0], from, to).toFixed(1);
+          return `${d}L${b} ${h}L${a} ${h}Z`;
+        }).join('');
+      }
+      /** The bug, reproduced: one closure for a line that is broken in many places. */
+      function brokenArea(values, from, to, sc, h) {
+        const d = line(values, from, to, sc, h);
+        if (!d) return '';
+        const a = xAt(from, from, to).toFixed(1), b = xAt(to, from, to).toFixed(1);
+        return `${d}L${b} ${h}L${a} ${h}Z`;
+      }
+      function figures(values, from, to) {
+        let lo = Infinity, hi = -Infinity, sum = 0, n = 0;
+        for (let i = from; i <= to; i++) { const v = values[i]; if (v === null || v === undefined) continue; sum += v; n++; if (v < lo) lo = v; if (v > hi) hi = v; }
+        return n ? { avg: sum / n, min: lo, max: hi } : null;
+      }
+
+      /* ---------------------------------------------- 1 · elevation comparison */
+      (function elevationComparison() {
+        const h = 130;
+        const old = document.getElementById('elev-old');
+        const zero = { lo: 0, hi: 684 * 1.08 };
+        const bands = pauses.map((p) => {
+          const x = p * W;
+          return `<rect x="${(x - 3).toFixed(1)}" y="0" width="7" height="${h}" fill="url(#hatch)" opacity="0.45"/>`;
+        }).join('');
+        old.innerHTML = `<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 8 L8 0" stroke="var(--muted)" stroke-width="1"/></pattern></defs>`
+          + [0.25, 0.5, 0.75].map((g) => `<line class="grid-line" x1="0" x2="1000" y1="${h * g}" y2="${h * g}"/>`).join('')
+          + bands
+          + `<path class="f-elevation" opacity="0.22" d="${brokenArea(elev, 0, N - 1, zero, h)}"/>`;
+
+        const f = figures(elev, 0, N - 1);
+        document.getElementById('elev-figures').innerHTML =
+          `<div><dt>Avg</dt><dd>${Math.round(f.avg)} m</dd></div><div><dt>Max</dt><dd>${Math.round(f.max)} m</dd></div><div><dt>Low</dt><dd>${Math.round(f.min)} m</dd></div>`;
+        const fresh = document.getElementById('elev-new');
+        const sc = scaleOf(elev, 0, N - 1, true);
+        fresh.innerHTML = `<defs><linearGradient id="elevfill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stop-color="var(--muted)" stop-opacity="0.42"/>
+            <stop offset="100%" stop-color="var(--muted)" stop-opacity="0.04"/>
+          </linearGradient></defs>`
+          + [0.33, 0.66].map((g) => `<line class="grid-line" x1="0" x2="1000" y1="${h * g}" y2="${h * g}"/>`).join('')
+          + `<path fill="url(#elevfill)" stroke="none" d="${area(elev, 0, N - 1, sc, h)}"/>`
+          + `<path class="trace c-elevation" vector-effect="non-scaling-stroke" d="${line(elev, 0, N - 1, sc, h)}"/>`
+          + `<text class="axis-text" x="8" y="14">${Math.round(f.max)} m</text><text class="axis-text" x="8" y="${h - 7}">${Math.round(f.min)} m</text>`;
+      })();
+
+      /* ------------------------------------------------------------ 3 · charts */
+      const state = { layout: 'stacked', axis: 'distance', from: 0, to: N - 1, chosen: ['speed', 'power', 'elevation'] };
+      const lanesEl = document.getElementById('lanes');
+      const chipsEl = document.getElementById('chips');
+      const axisEl = document.getElementById('axis');
+      const rangeEl = document.getElementById('range-label');
+      const ovEl = document.getElementById('overview');
+
+      const km = (m) => (m / 1000).toFixed(2) + ' km';
+      const clock = (s) => { const t = Math.round(s); const H = Math.floor(t / 3600); const M = String(Math.floor((t % 3600) / 60)).padStart(2, '0'); const S = String(t % 60).padStart(2, '0'); return H ? `${H}:${M}:${S}` : `${M}:${S}`; };
+      const atTime = (i) => (i / (N - 1)) * ELAPSED;
+
+      function visibleSeries() {
+        return state.layout === 'stacked' ? SERIES : SERIES.filter((s) => state.chosen.includes(s.key));
+      }
+
+      function drawLane(s, h, withGhost = true) {
+        const sc = scaleOf(s.values, state.from, state.to, s.fill);
+        const ghost = withGhost && s.key !== 'elevation'
+          ? `<path class="ghost" d="${area(elev, state.from, state.to, scaleOf(elev, state.from, state.to, true), h)}"/>` : '';
+        const body = s.fill
+          ? `<path fill="url(#elevfill2)" stroke="none" d="${area(s.values, state.from, state.to, sc, h)}"/>
+             <path class="trace c-${s.key}" vector-effect="non-scaling-stroke" d="${line(s.values, state.from, state.to, sc, h)}"/>`
+          : `<path class="trace c-${s.key}" vector-effect="non-scaling-stroke" d="${line(s.values, state.from, state.to, sc, h)}"/>`;
+        return `<defs><linearGradient id="elevfill2" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stop-color="var(--muted)" stop-opacity="0.42"/>
+            <stop offset="100%" stop-color="var(--muted)" stop-opacity="0.04"/>
+          </linearGradient></defs>`
+          + [0.33, 0.66].map((g) => `<line class="grid-line" x1="0" x2="1000" y1="${h * g}" y2="${h * g}"/>`).join('')
+          + ghost + body;
+      }
+
+      function render() {
+        const multi = state.layout === 'stacked';
+        chipsEl.hidden = multi;
+        if (!multi) {
+          chipsEl.innerHTML = SERIES.map((s) => `<button class="chip" type="button" data-chip="${s.key}" aria-pressed="${state.chosen.includes(s.key)}">${s.name}</button>`).join('')
+            + `<button class="chip" type="button" disabled>Heart rate <small>· not recorded</small></button>`;
+        }
+        const list = visibleSeries();
+        const h = multi ? 110 : 230;
+        if (multi) {
+          lanesEl.innerHTML = list.map((s) => {
+            const f = figures(s.values, state.from, state.to);
+            const extra = s.key === 'elevation' && f ? `<div><dt>Low</dt><dd>${s.fmt(f.min)} ${s.unit}</dd></div>` : '';
+            return `<section class="lane">
+              <header>
+                <h4><span class="dot" style="background:var(--${s.key === 'speed' ? 'fact-goal' : s.key === 'power' ? 'accent' : s.key === 'cadence' ? 'fact-note' : 'muted'})"></span>${s.name} <small>${s.unit}</small></h4>
+                <dl class="figures">${f ? `<div><dt>Avg</dt><dd>${s.fmt(f.avg)} ${s.unit}</dd></div><div><dt>Max</dt><dd>${s.fmt(f.max)} ${s.unit}</dd></div>${extra}` : '<div><dt>No reading</dt><dd>—</dd></div>'}</dl>
+              </header>
+              <svg class="plot" viewBox="0 0 1000 ${h}" preserveAspectRatio="none" aria-hidden="true">${drawLane(s, h)}</svg>
+            </section>`;
+          }).join('');
+        } else {
+          const inner = list.map((s, i) => drawLane(s, h, false)).join('');
+          lanesEl.innerHTML = `<section class="lane">
+            <svg class="plot" viewBox="0 0 1000 ${h}" preserveAspectRatio="none" aria-hidden="true">${inner}</svg>
+            <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:6px">
+              ${list.map((s) => { const f = figures(s.values, state.from, state.to); return `<div><h4 style="font-size:13px;font-weight:600"><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--${s.key === 'speed' ? 'fact-goal' : s.key === 'power' ? 'accent' : s.key === 'cadence' ? 'fact-note' : 'muted'})"></span>${s.name} <small style="color:var(--muted);font-weight:400">${s.unit}</small></h4>
+                <dl class="figures" style="margin-top:2px">${f ? `<div><dt>Avg</dt><dd>${s.fmt(f.avg)}</dd></div><div><dt>Max</dt><dd>${s.fmt(f.max)}</dd></div>` : ''}</dl></div>`; }).join('')}
+            </div>
+          </section>`;
+        }
+        const a = state.axis === 'distance' ? km(dist[state.from]) : clock(atTime(state.from));
+        const b = state.axis === 'distance' ? km(dist[state.to]) : clock(atTime(state.to));
+        axisEl.innerHTML = `<span>${a}</span><span>${b}</span>`;
+        const zoomed = state.from > 0 || state.to < N - 1;
+        rangeEl.innerHTML = zoomed
+          ? `Showing <b>${a} – ${b}</b> · ${(((state.to - state.from) / (N - 1)) * 100).toFixed(0)} % of the ride`
+          : `Showing the whole ride · <b>${b}</b>`;
+        document.getElementById('zoom-reset').disabled = !zoomed;
+        drawOverview();
+      }
+
+      function drawOverview() {
+        const h = 56;
+        const sc = scaleOf(elev, 0, N - 1, true);
+        const x0 = (state.from / (N - 1)) * W, x1 = (state.to / (N - 1)) * W;
+        ovEl.innerHTML = `<path class="ghost" style="opacity:.3" d="${area(elev, 0, N - 1, sc, h)}"/>`
+          + `<rect class="ov-mask" x="0" y="0" width="${x0.toFixed(1)}" height="${h}"/>`
+          + `<rect class="ov-mask" x="${x1.toFixed(1)}" y="0" width="${(W - x1).toFixed(1)}" height="${h}"/>`
+          + `<rect class="ov-window" x="${x0.toFixed(1)}" y="1" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${h - 2}"/>`
+          + `<rect class="ov-handle" x="${(x0 - 1.5).toFixed(1)}" y="${h / 2 - 9}" width="3" height="18" rx="1.5"/>`
+          + `<rect class="ov-handle" x="${(x1 - 1.5).toFixed(1)}" y="${h / 2 - 9}" width="3" height="18" rx="1.5"/>`;
+      }
+
+      function setWindow(from, to) {
+        const span = Math.max(12, Math.round(to - from));
+        let a = Math.round(from), b = a + span;
+        if (a < 0) { a = 0; b = span; }
+        if (b > N - 1) { b = N - 1; a = b - span; }
+        state.from = Math.max(0, a); state.to = Math.min(N - 1, b);
+        render();
+      }
+
+      document.querySelectorAll('[data-layout]').forEach((b) => b.addEventListener('click', () => {
+        state.layout = b.dataset.layout;
+        document.querySelectorAll('[data-layout]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+        render();
+      }));
+      document.querySelectorAll('[data-axis]').forEach((b) => b.addEventListener('click', () => {
+        state.axis = b.dataset.axis;
+        document.querySelectorAll('[data-axis]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+        render();
+      }));
+      chipsEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-chip]'); if (!b) return;
+        const k = b.dataset.chip;
+        state.chosen = state.chosen.includes(k) ? state.chosen.filter((v) => v !== k) : [...state.chosen, k];
+        render();
+      });
+      document.getElementById('zoom-in').addEventListener('click', () => {
+        const mid = (state.from + state.to) / 2, half = (state.to - state.from) / 4;
+        setWindow(mid - half, mid + half);
+      });
+      document.getElementById('zoom-out').addEventListener('click', () => {
+        const mid = (state.from + state.to) / 2, half = (state.to - state.from);
+        setWindow(mid - half, mid + half);
+      });
+      document.getElementById('zoom-reset').addEventListener('click', () => setWindow(0, N - 1));
+
+      // Drag a range on the lanes to zoom into it.
+      let drag = null, rubber = null;
+      function fractionIn(el, clientX) { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(1, (clientX - r.left) / r.width)); }
+      lanesEl.addEventListener('pointerdown', (e) => {
+        const plot = e.target.closest('.plot'); if (!plot) return;
+        drag = { plot, start: fractionIn(plot, e.clientX) };
+        rubber = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        rubber.setAttribute('class', 'band'); rubber.setAttribute('y', '0'); rubber.setAttribute('height', '1000');
+        plot.appendChild(rubber);
+        plot.setPointerCapture(e.pointerId);
+      });
+      lanesEl.addEventListener('pointermove', (e) => {
+        if (!drag || !rubber) return;
+        const f = fractionIn(drag.plot, e.clientX);
+        const a = Math.min(f, drag.start) * W, b = Math.max(f, drag.start) * W;
+        rubber.setAttribute('x', a.toFixed(1)); rubber.setAttribute('width', Math.max(1, b - a).toFixed(1));
+      });
+      lanesEl.addEventListener('pointerup', (e) => {
+        if (!drag) return;
+        const f = fractionIn(drag.plot, e.clientX);
+        const lo = Math.min(f, drag.start), hi = Math.max(f, drag.start);
+        if (rubber) rubber.remove();
+        const span = state.to - state.from;
+        drag = null; rubber = null;
+        // A click rather than a drag: step back out of the zoom, around the point clicked.
+        if (hi - lo < 0.012) {
+          if (state.from > 0 || state.to < N - 1) {
+            const anchor = state.from + f * span;
+            const wider = span * 2.5;
+            setWindow(anchor - f * wider, anchor + (1 - f) * wider);
+          } else render();
+          return;
+        }
+        setWindow(state.from + lo * span, state.from + hi * span);
+      });
+      // Two clicks in a row come back to the whole ride, however deep the zoom was.
+      lanesEl.addEventListener('dblclick', (e) => { if (e.target.closest('.plot')) setWindow(0, N - 1); });
+      lanesEl.addEventListener('wheel', (e) => {
+        if (!e.target.closest('.plot')) return;
+        e.preventDefault();
+        const plot = e.target.closest('.plot');
+        const f = fractionIn(plot, e.clientX);
+        const anchor = state.from + f * (state.to - state.from);
+        const factor = e.deltaY > 0 ? 1.25 : 0.8;
+        const span = (state.to - state.from) * factor;
+        setWindow(anchor - f * span, anchor + (1 - f) * span);
+      }, { passive: false });
+
+      // Drag the window in the overview.
+      let ovDrag = null;
+      ovEl.addEventListener('pointerdown', (e) => {
+        const f = fractionIn(ovEl, e.clientX);
+        const span = state.to - state.from;
+        const centre = f * (N - 1);
+        ovDrag = true; ovEl.setPointerCapture(e.pointerId);
+        setWindow(centre - span / 2, centre + span / 2);
+      });
+      ovEl.addEventListener('pointermove', (e) => {
+        if (!ovDrag) return;
+        const f = fractionIn(ovEl, e.clientX);
+        const span = state.to - state.from;
+        const centre = f * (N - 1);
+        setWindow(centre - span / 2, centre + span / 2);
+      });
+      ovEl.addEventListener('pointerup', () => { ovDrag = null; });
+
+      render();
+
+      /* --------------------------------------------------------------- 4 · map */
+      const route = [];
+      for (let i = 0; i < 900; i++) {
+        const t = i / 899, a = t * Math.PI * 2;
+        route.push({
+          x: 400 + 250 * Math.sin(a) + 60 * Math.sin(a * 3.1 + 0.6) + 25 * Math.sin(a * 7.4),
+          y: 300 + 175 * Math.cos(a) + 48 * Math.cos(a * 2.7) + 18 * Math.cos(a * 6.3 + 1.1),
+        });
+      }
+      const mapEl = document.getElementById('map');
+      const view = { x: 0, y: 0, w: 800, h: 600 };
+      function drawMap() {
+        mapEl.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+        const d = route.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
+        const k = view.w / 800;
+        mapEl.innerHTML = `<rect x="${view.x}" y="${view.y}" width="${view.w}" height="${view.h}" fill="var(--raised)"/>`
+          + `<path class="map-casing" d="${d}" stroke-width="${(6 * k).toFixed(2)}"/>`
+          + `<path class="map-route" d="${d}" stroke-width="${(3 * k).toFixed(2)}"/>`
+          + `<circle class="map-dot" cx="${route[430].x.toFixed(1)}" cy="${route[430].y.toFixed(1)}" r="${(6 * k).toFixed(2)}" stroke-width="${(2 * k).toFixed(2)}"/>`;
+        document.getElementById('map-scale').textContent = (5 * k).toFixed(k < 1 ? 1 : 0) + ' km';
+      }
+      function zoomMap(factor, cx, cy) {
+        const nw = Math.max(80, Math.min(1600, view.w * factor)), nh = nw * 0.75;
+        view.x = cx - ((cx - view.x) / view.w) * nw; view.y = cy - ((cy - view.y) / view.h) * nh;
+        view.w = nw; view.h = nh; drawMap();
+      }
+      document.getElementById('map-in').addEventListener('click', () => zoomMap(0.7, view.x + view.w / 2, view.y + view.h / 2));
+      document.getElementById('map-out').addEventListener('click', () => zoomMap(1.4, view.x + view.w / 2, view.y + view.h / 2));
+      document.getElementById('map-fit').addEventListener('click', () => { view.x = 0; view.y = 0; view.w = 800; view.h = 600; drawMap(); });
+      document.getElementById('map-full').addEventListener('click', () => alert('Ouvrirait la carte en plein écran (90 vw × 85 vh).'));
+      mapEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const r = mapEl.getBoundingClientRect();
+        zoomMap(e.deltaY > 0 ? 1.18 : 0.85, view.x + ((e.clientX - r.left) / r.width) * view.w, view.y + ((e.clientY - r.top) / r.height) * view.h);
+      }, { passive: false });
+      let pan = null;
+      mapEl.addEventListener('pointerdown', (e) => { pan = { x: e.clientX, y: e.clientY }; mapEl.setPointerCapture(e.pointerId); mapEl.style.cursor = 'grabbing'; });
+      mapEl.addEventListener('pointermove', (e) => {
+        if (!pan) return;
+        const r = mapEl.getBoundingClientRect();
+        view.x -= ((e.clientX - pan.x) / r.width) * view.w;
+        view.y -= ((e.clientY - pan.y) / r.height) * view.h;
+        pan = { x: e.clientX, y: e.clientY }; drawMap();
+      });
+      mapEl.addEventListener('pointerup', () => { pan = null; mapEl.style.cursor = 'grab'; });
+      mapEl.style.cursor = 'grab';
+      drawMap();
+
+      /* -------------------------------------------------------------- 5 · laps */
+      const lapBounds = [0, 0.062, 0.105, 0.235, 0.45, 0.7, 0.862, 0.905, 0.955, 1];
+      const icons = {
+        climb: '<svg viewBox="0 0 20 14" aria-hidden="true"><path d="M1 13 L18 2 L18 13 Z" stroke-width="1"/></svg>',
+        flat: '<svg viewBox="0 0 20 14" aria-hidden="true"><path d="M1 8 L18 8" stroke-width="2" stroke-linecap="round"/></svg>',
+        descent: '<svg viewBox="0 0 20 14" aria-hidden="true"><path d="M2 2 L2 13 L19 13 Z" stroke-width="1"/></svg>',
+      };
+      const lapRows = lapBounds.slice(0, -1).map((a, n) => {
+        const b = lapBounds[n + 1];
+        const i0 = Math.round(a * (N - 1)), i1 = Math.round(b * (N - 1));
+        const metres = dist[i1] - dist[i0];
+        const seconds = (i1 - i0) / (N - 1) * ELAPSED;
+        const net = elev[i1] - elev[i0];
+        let gain = 0, floor = elev[i0];
+        for (let i = i0; i <= i1; i++) { if (elev[i] > floor + 1) { gain += elev[i] - floor; floor = elev[i]; } else if (elev[i] < floor) floor = elev[i]; }
+        const grade = (net / metres) * 100;
+        const kind = grade >= 3 ? 'climb' : grade <= -3 ? 'descent' : 'flat';
+        const f = figures(speed, i0, i1), p = figures(power, i0, i1);
+        return { n: n + 1, metres, seconds, net, gain, grade, kind, speed: f ? f.avg : null, power: p ? p.avg : null, i0, i1 };
+      });
+      const lapElevLow = Math.min(...elev), lapElevHigh = Math.max(...elev);
+      document.getElementById('lap-rows').innerHTML = lapRows.map((l) => {
+        const sc = { lo: lapElevLow - 10, hi: lapElevHigh + 10 };
+        const pts = [];
+        for (let k = 0; k <= 40; k++) { const i = Math.round(l.i0 + (k / 40) * (l.i1 - l.i0)); pts.push(`${k ? 'L' : 'M'}${(k / 40 * 92).toFixed(1)} ${(22 - ((elev[i] - sc.lo) / (sc.hi - sc.lo)) * 22).toFixed(1)}`); }
+        const spark = `<svg class="spark" viewBox="0 0 92 22" preserveAspectRatio="none" aria-hidden="true"><path d="${pts.join('')}L92 22L0 22Z"/></svg>`;
+        return `<tr>
+          <td class="num">${l.n}</td>
+          <td class="l"><span class="terr ${l.kind}">${icons[l.kind]}<span class="grade">${l.grade > 0 ? '+' : ''}${l.grade.toFixed(1)} %</span></span></td>
+          <td class="l hide-s sparkcell">${spark}</td>
+          <td>${clock(l.seconds)}</td>
+          <td>${(l.metres / 1000).toFixed(2)} km</td>
+          <td>${l.speed.toFixed(1)} km/h</td>
+          <td class="hide-s">${Math.round(l.power)} W</td>
+          <td class="hide-s">—</td>
+          <td>${l.net > 0 ? '+' : ''}${Math.round(l.net)} m</td>
+          <td class="hide-s">${Math.round(l.gain)} m</td>
+        </tr>`;
+      }).join('');
+
+      /* ------------------------------------------------------------- 6 · zones */
+      const zoneNames = ['Active recovery', 'Endurance', 'Tempo', 'Threshold', 'VO₂ max', 'Anaerobic', 'Neuromuscular'];
+      const zoneRanges = ['≤ 149 W', '150–204 W', '205–245 W', '246–286 W', '287–326 W', '327–408 W', '> 408 W'];
+      const zoneSeconds = [7920, 9480, 4320, 2460, 1320, 780, 300];
+      const zoneTotal = zoneSeconds.reduce((a, b) => a + b, 0);
+      const zoneScale = Math.max(...zoneSeconds);
+      const span = (s) => { const H = Math.floor(s / 3600), M = Math.floor((s % 3600) / 60); return H ? `${H}h ${String(M).padStart(2, '0')}m` : `${M}m`; };
+      document.getElementById('power-zones').innerHTML = zoneSeconds.map((s, i) => `<div class="zrow">
+        <dt>Z${i + 1} ${zoneNames[i]}<small>${zoneRanges[i]}</small></dt>
+        <dd><span class="ztrack"><span style="width:${(s / zoneScale) * 100}%"></span></span></dd>
+        <dd class="t">${span(s)}</dd>
+        <dd class="p">${((s / zoneTotal) * 100).toFixed(1)} %</dd>
+      </div>`).join('');
+      function histogram(el, values, bin, cap) {
+        const bins = Array.from({ length: cap }, () => 0);
+        values.forEach((v) => { if (v === null) return; bins[Math.min(cap - 1, Math.floor(v / bin))] += 1; });
+        const top = Math.max(1, ...bins);
+        el.innerHTML = bins.map((v) => `<span style="height:${Math.max(1, (v / top) * 100)}%"></span>`).join('');
+      }
+      histogram(document.getElementById('power-hist'), power, 25, 26);
+      histogram(document.getElementById('cadence-hist'), cadence, 10, 12);
+      document.querySelectorAll('[data-zone]').forEach((b) => b.addEventListener('click', () => {
+        document.querySelectorAll('[data-zone]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+        document.getElementById('zone-power').hidden = b.dataset.zone !== 'power';
+        document.getElementById('zone-cadence').hidden = b.dataset.zone !== 'cadence';
+      }));
+
+      /* ------------------------------------------------------------- switches */
+      document.querySelectorAll('[data-theme-btn]').forEach((b) => b.addEventListener('click', () => {
+        document.documentElement.dataset.theme = b.dataset.themeBtn;
+        document.querySelectorAll('[data-theme-btn]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      }));
+      document.querySelectorAll('[data-size-btn]').forEach((b) => b.addEventListener('click', () => {
+        document.documentElement.dataset.size = b.dataset.sizeBtn;
+        document.querySelectorAll('[data-size-btn]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      }));
+    </script>
+  </body>
+</html>

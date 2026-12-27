@@ -1,13 +1,14 @@
 import {
   addCalendarYears,
   healthMetricSchema,
+  type Limiters,
   type HistorySummarySelection,
   type HistoryRecordOf,
   type HistoryRecord,
   type HistoryScope,
   type HistorySummary,
 } from '@athlete-panel/contracts';
-import { addDays } from '../training/public/shared';
+import { countLimitations, addDays } from '../training/public/shared';
 
 type Period = {
   from: string;
@@ -371,7 +372,7 @@ function evidence(
   const category: HistoryRecord['category'] | undefined =
     row.category === 'activities'
       ? 'activities'
-      : row.category === 'planned'
+      : row.category === 'planned' || row.category === 'feedback'
         ? 'workouts'
         : row.category === 'actual'
           ? undefined
@@ -407,6 +408,7 @@ export function historySummaryAccumulator(scope: HistoryScope, q: HistorySummary
   for (const p of periods)
     for (let date = p.from; date <= p.to; date = addDays(date, 1)) dates.set(date, p);
   const periodFor: PeriodFor = (date) => dates.get(date);
+  const answers = new Map<Period, (Limiters | null | undefined)[]>();
   const training = trainingTotals(periodFor),
     health = healthTotals(periodFor),
     coverage = coverageTotals();
@@ -415,6 +417,20 @@ export function historySummaryAccumulator(scope: HistoryScope, q: HistorySummary
       switch (r.category) {
         case 'activities':
         case 'workouts':
+          if (
+            r.category === 'workouts' &&
+            scope.includeFollowUp &&
+            scope.categories.includes('training') &&
+            r.data.performedDate &&
+            (r.data.completionStatus === 'completed' || r.data.completionStatus === 'partial')
+          ) {
+            const period = periodFor(r.data.performedDate);
+            if (period) {
+              const reports = answers.get(period) ?? [];
+              reports.push(r.data.feedback?.limiters);
+              answers.set(period, reports);
+            }
+          }
           training.ingest(r);
           break;
         case 'health':
@@ -427,6 +443,13 @@ export function historySummaryAccumulator(scope: HistoryScope, q: HistorySummary
     },
     finish(): HistorySummary[] {
       const rows = training.finish();
+      for (const [period, reports] of answers)
+        rows.push({
+          ...period,
+          category: 'feedback',
+          count: reports.length,
+          limitations: countLimitations(reports),
+        });
       if (scope.categories.includes('health') && (!q.category || q.category === 'health'))
         rows.push(...health.finish(periods, q.metric));
       if (!q.category || q.category === 'coverage') rows.push(...coverage.finish(periods, scope));

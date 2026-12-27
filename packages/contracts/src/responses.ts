@@ -1,3 +1,9 @@
+import { conditionRecordSchema } from './effort-conditions';
+import { phaseObjectiveSchema } from './phase-objective';
+import { activityComparisonEvidenceSchema } from './activity-comparison';
+import { benchmarkSchema } from './benchmark';
+import { strengthEvidenceSchema } from './strength-history';
+import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
 import { raceLinkSchema } from './race-matching';
 import { z } from 'zod';
@@ -51,6 +57,9 @@ const changesForWorkout = (workout: typeof workoutSchema) =>
     change('racePlan', racePlanSchema),
     change('rehearsal', rehearsalSchema),
     change('raceScenario', raceScenarioSchema),
+    change('condition', conditionRecordSchema),
+    change('objective', phaseObjectiveSchema),
+    change('benchmark', benchmarkSchema),
     change('raceLink', raceLinkSchema),
     change('raceReview', raceReviewSchema),
     change('injury', injurySchema),
@@ -152,8 +161,23 @@ export const proposalSummarySchema = z.object({
   dateBounds: z.object({ from: dateSchema.nullable(), to: dateSchema.nullable() }),
 });
 export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
+import { raceImportProjectionSchema } from './race-import';
 export const proposalDetailsSchema = z.object({
+  raceImport: raceImportProjectionSchema.optional(),
+  withheldResultLinks: z
+    .object({ before: z.literal(true).optional(), after: z.literal(true).optional() })
+    .strict()
+    .optional(),
+  activityEvidence: activityComparisonEvidenceSchema.optional(),
+  strengthEvidence: strengthEvidenceSchema.optional(),
+  athleteReported: z
+    .literal(true)
+    .optional()
+    .describe(
+      'Required for corrections to recorded strength facts. Only after an explicit athlete report.',
+    ),
   splitEvidence: pacingEvidenceSchema.optional(),
+  comparisonEvidence: comparisonCitationSchema.optional(),
   coachingDecision: coachingDecisionSchema.optional(),
   ...proposalFields,
   changes: z.array(entityChangeSchema),
@@ -163,6 +187,9 @@ export const grantSummarySchema = agentConnectionStatusSchema.shape.grant
   .unwrap()
   .and(z.object({ revoked: z.boolean(), demoSample: z.literal(true).optional() }));
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
+export const pendingRaceQuerySchema = z
+  .object({ raceIds: z.array(z.uuid()).min(1).max(50) })
+  .strict();
 export const inboxQuerySchema = z
   .object({
     section: z.enum(['pending', 'expired', 'superseded', 'past']),

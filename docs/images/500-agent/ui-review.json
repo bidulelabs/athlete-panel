@@ -1,0 +1,30 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/pull/512",
+  "before": {
+    "path": "/agent?proposal=2e2a9402-74bf-4fb9-bb3c-0d67c8755773",
+    "ready": ".proposal-review-dialog button:has-text(\"Reject proposal\")"
+  },
+  "after": {
+    "path": "/agent?proposal=2b5005c9-d248-41b2-a437-03d10803a987",
+    "ready": ".import-review h3:has-text(\"Autumn race results\")"
+  },
+  "interaction": {
+    "path": "/agent?proposal=2b5005c9-d248-41b2-a437-03d10803a987",
+    "ready": ".import-review h3:has-text(\"Confirm 2 selected races\")",
+    "click": [
+      "[aria-label=\"Confirm official facts for Riverside Half Marathon\"]",
+      "button:has-text(\"Preview selected changes\")"
+    ]
+  },
+  "empty": {
+    "path": "/agent?proposal=2b5005c9-d248-41b2-a437-03d10803a987",
+    "ready": ".import-review h3",
+    "click": [
+      "button:has-text(\"Clear selection\")"
+    ]
+  }
+}

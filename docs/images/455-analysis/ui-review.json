@@ -1,0 +1,15 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/455",
+  "before": {
+    "path": "/races?race=45500000-0000-4000-8000-000000002026&tab=analysis",
+    "ready": "body:has(.trace-instrument) .race-tabs [role=\"tab\"]:has-text(\"Analysis\")"
+  },
+  "after": {
+    "path": "/races?race=45500000-0000-4000-8000-000000002026&tab=analysis",
+    "ready": "body:has(.trace-instrument) .race-tabs [role=\"tab\"]:has-text(\"Analysis\")"
+  }
+}

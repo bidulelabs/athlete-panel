@@ -367,6 +367,49 @@ it('rechecks revoked, expired and cross-grant review access on each page', async
   await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${b.grant.id}`;
   await expect(readHistory(b.token, 'summary')).rejects.toMatchObject({ status: 401 });
 });
+it('keeps a sparse ride and linked run distinct in an assessment without health, goals or notes', async () => {
+  const { activities } = await seed();
+  const { token } = await access(['activities', 'training']);
+  const { reviewToken, scope } = await readHistory(token, 'discover');
+  expect(scope.categories).toEqual(['activities', 'training']);
+  const period = { reviewToken, from: '2024-01-01', to: '2024-01-03', period: 'week' };
+  const weekly = await readHistory(token, 'summary', period);
+  const actual = weekly.summaries!.filter((r) => r.category === 'actual');
+  expect(actual.find((r) => r.sport === 'running')).toMatchObject({
+    partial: true,
+    count: 1,
+    durationSeconds: { value: 1800 },
+    elevationMeters: { value: null },
+  });
+  expect(actual.find((r) => r.sport === 'cycling')).toMatchObject({
+    partial: true,
+    count: 2,
+    possibleDuplicateCount: 1,
+  });
+  const rides = await readHistory(token, 'records', {
+    ...period,
+    category: 'activities',
+    sport: 'cycling',
+  });
+  expect(rides.records).toMatchObject([
+    { id: activities[1]!.id, data: { durationSeconds: 2700, distanceMeters: 20000 } },
+  ]);
+  const workouts = await readHistory(token, 'records', {
+    ...period,
+    category: 'workouts',
+    sport: 'running',
+  });
+  expect(workouts.records).toMatchObject([
+    { data: { activityId: activities[0]!.id, durationSeconds: 3600, actualDurationSeconds: 1800 } },
+  ]);
+  expect(JSON.stringify([weekly, rides, workouts])).not.toMatch(/PRIVATE_|"feedback"|"rpe"/);
+  await expect(readHistory(token, 'context', { reviewToken })).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(
+    readHistory(token, 'records', { ...period, category: 'health' }),
+  ).rejects.toMatchObject({ status: 403 });
+});
 it('summarizes recorded facts without linked duplication and returns page/coverage bounds', async () => {
   await seed();
   const { token } = await access();

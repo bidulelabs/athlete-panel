@@ -57,6 +57,61 @@ export async function racePreparationInPeriod(
   };
 }
 
+/** Select and redact identities before matching. Only the owner can check private
+ * source fields and cross-period duplicates, including earlier imports. */
+export async function raceImportIdentities(
+  tx: Transaction,
+  dates: string[],
+  activityIds: string[],
+  scope:
+    | 'owner'
+    | {
+        from: string | null;
+        to: string;
+        raceIds: 'all' | string[];
+        editions: boolean;
+      },
+) {
+  const excluded = ['notes', 'resultDesignation'];
+  if (scope !== 'owner') {
+    excluded.push('pastRace');
+    if (!scope.editions) excluded.push('raceEdition');
+  }
+  const link = tx`case when l.id is not null then l.data->>'activityId' else r.data->'activity'->>'id' end`;
+  const associated = tx`(${link})=any(${activityIds}::text[])`;
+  const rows = await tx<{ data: unknown; activity: string | null }[]>`
+    select e.data - ${excluded}::text[] as data,
+      case when ${associated} then ${link} end as activity
+    from training.records e
+    left join training.records l on l.kind='raceLink' and not l.deleted and l.data->>'eventId'=e.id
+    left join training.records r on r.kind='raceReview' and not r.deleted and r.data->>'eventId'=e.id
+    where e.kind='event' and not e.deleted and e.data->>'kind'='race'
+      ${
+        scope !== 'owner'
+          ? tx`and e.data->>'date' <= ${scope.to}
+        ${scope.from ? tx`and e.data->>'date' >= ${scope.from}` : tx``}
+        ${scope.raceIds !== 'all' ? tx`and e.id=any(${scope.raceIds}::text[])` : tx``}`
+          : tx``
+      }
+      and (e.data->>'date'=any(${dates}::text[]) or ${associated}
+        ${scope === 'owner' ? tx`or e.data ? 'pastRace'` : tx``})`;
+  return rows.map(({ data, activity }) => ({
+    event: eventSchema.parse(data),
+    activity: activity ?? undefined,
+  }));
+}
+
+// Permission checks need identities only, even when the linked race lies outside history.
+export async function activityRaceReferences(tx: Transaction, ids: string[]) {
+  const link = tx`case when l.id is not null then l.data->>'activityId' else r.data#>>'{activity,id}' end`;
+  return tx<{ id: string; date: string; activity: string; revision: number }[]>`
+ select e.id,e.data->>'date' as date,${link} as activity,coalesce(l.revision,r.revision) as revision
+ from training.records e
+ left join training.records l on l.kind='raceLink' and not l.deleted and l.data->>'eventId'=e.id
+ left join training.records r on r.kind='raceReview' and not r.deleted and r.data->>'eventId'=e.id
+ where e.kind='event' and not e.deleted and e.data->>'kind'='race' and (${link})=any(${ids}::text[]) order by e.id`;
+}
+
 /** Read only eligible event IDs and their associated records for history. */
 export async function raceHistoryFacts(
   tx: Transaction,
@@ -65,6 +120,7 @@ export async function raceHistoryFacts(
   selection: readonly string[] | undefined,
   manual: boolean,
   includePlans = false,
+  includeLinkedReports = false,
 ) {
   // Apply every restriction to the event version being read, including an empty selection.
   const rows = await tx<{ data: unknown }[]>`
@@ -89,6 +145,21 @@ export async function raceHistoryFacts(
   const workouts = (await trainingRepository.select('workout', { ids: workoutIds }, tx)).map((w) =>
     workoutSchema.parse(w),
   );
+  if (includeLinkedReports) {
+    const linked = new Set(links.map((l) => l.eventId));
+    const activityIds = [
+      ...links.flatMap((l) => (l.provider !== 'manual' && l.activityId ? [l.activityId] : [])),
+      ...reviews.flatMap((r) => (!linked.has(r.eventId) && r.activity ? [r.activity.id] : [])),
+    ];
+    if (activityIds.length) {
+      const completed = await tx<
+        { data: unknown }[]
+      >`select data from training.records where kind='workout'
+        and not deleted and data#>>'{completion,activityId}'=any(${activityIds}::text[])
+        and data#>>'{completion,performedDate}' <= ${to} ${from ? tx`and data#>>'{completion,performedDate}' >= ${from}` : tx``}`;
+      workouts.push(...completed.map((w) => workoutSchema.parse(w.data)));
+    }
+  }
   const planRevisions = includePlans
     ? new Map(
         (

@@ -1,0 +1,116 @@
+.phase-objective {
+  border-block: 1px solid var(--line);
+  padding-block: 4px 12px;
+  margin-block: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.phase-objective:not([open]) {
+  padding-bottom: 4px;
+}
+.phase-objective summary,
+.retired-objectives > summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  color: var(--muted);
+}
+.phase-objective > summary,
+.phase-objective a,
+.objective-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.phase-objective > summary,
+.phase-objective a {
+  color: var(--accent-ink);
+  list-style: none;
+}
+.phase-objective > summary::-webkit-details-marker {
+  display: none;
+}
+.phase-objective > summary strong {
+  flex: 1;
+  color: var(--text);
+  font-size: 15px;
+  min-width: 100px;
+  margin-left: 4px;
+}
+.phase-objective:not([open]) > summary svg:last-child {
+  transform: rotate(-90deg);
+}
+.phase-objective a {
+  min-height: 44px;
+  width: fit-content;
+}
+.phase-objective p {
+  margin-block: 8px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.phase-objective h5 {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 14px 0 0;
+}
+.objective-values {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 14px 4px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  margin: 2px 0 10px;
+  row-gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.objective-values div {
+  flex: 1;
+  min-width: 92px;
+  padding-inline: clamp(8px, 1vw, 18px);
+}
+.objective-values div + div {
+  border-left: 1px solid var(--line);
+}
+.objective-values dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.objective-values dd {
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 600;
+  margin: 4px 0 0;
+  line-height: 1.2;
+}
+.objective-values small {
+  display: inline;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.objective-actions {
+  align-items: flex-start;
+}
+.objective-actions details {
+  flex: 1;
+  min-width: 135px;
+}
+.objective-actions details[open] {
+  flex-basis: 100%;
+}
+.objective-actions button {
+  align-self: center;
+}
+.objective-form select {
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .objective-values div {
+    min-width: 78px;
+  }
+  .objective-values small {
+    display: block;
+    font-size: 13px;
+  }
+}

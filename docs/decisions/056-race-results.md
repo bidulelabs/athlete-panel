@@ -22,4 +22,6 @@ One record keeps comparisons and undo consistent. Assistants must request a new 
 
 ## Relationships
 
+[Proposed decision 067](067-published-results.md) extends this workflow to explicitly selected published evidence.
+
 See [result behavior and evidence](../features/race-results.md), [reviewed proposals](003-reviewed-proposals.md) and the [upgrade procedure](../development.md#race-results-upgrade).

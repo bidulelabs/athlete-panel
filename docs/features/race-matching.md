@@ -18,9 +18,11 @@ Draft for review against [issue #449](https://github.com/bidulelabs/athlete-pane
 
 ### Garmin track retention
 
-**Import from Garmin** fetches a missing recording only when the owner confirms the selected race or applies an approved link proposal. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route remains available when sync is paused, after a refresh drops the GPS flag or when the Garmin plugin is disabled. Downloading a missing track or enriching a saved track requires an enabled Garmin plugin. Unlink and undo change the association and retain the saved track. Manual uploads bind to this race only. Course copies supply no measured series.
+**Save GPS track with this race** starts checked for a selected recording with a saved track or a positive Garmin hint when it would leave existing assets intact. Clear it to opt out for this race. Selecting a different activity never automatically replaces an existing attachment. The picker identifies a local copy, a positive hint, an indoor run, an explicit negative summary, a missing hint and a temporary connection or rate limit separately. A summary with no hint leaves GPS unknown. Choose **Try Garmin for this recording** explicitly, including on an already linked run. The picker and review show expected download counts.
 
-A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay, choose **Link only, no route** or upload a GPX or FIT for one race. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
+Only owner confirmation or Apply for the selected action can start retrieval. A race label on a watch activity alone never starts a download. The server checks the [original activity archive](garmin-import.md) and saves a GPX with the activity in the same transaction as the immutable race copy. An existing activity route remains available when sync is paused, after a refresh drops the GPS flag or when the Garmin plugin is disabled. Downloading a missing track or enriching a saved track requires an enabled Garmin plugin and verified, unpaused sync. Disabled and paused providers are identified separately. Local reuse and manual uploads require zero Garmin downloads. A pending disable prevents new requests and blocks a batch in progress before it can commit. Unlink and undo change the association and retain the saved track. Manual uploads bind to this race only. Course copies supply no measured series.
+
+A missing track, unsupported original format or rate limit stops the batch. Retry after the indicated delay or use **Change selection** to refresh local evidence. Unchanged choices are retained. Select changed recordings again and review **Link only, no route** or a GPX or FIT upload for one race. Both options work during a download cooldown. Agents can use saved tracks for authorized past effort analysis without receiving GPS coordinates.
 
 ### Matching evidence
 
@@ -35,6 +37,8 @@ Use a run or hike's recorded local start day, including overnight efforts. Compa
 A tied best eligible score, a nonpositive best score or no available candidate leaves the race unresolved. Stable display ordering does not break ties. Agents can propose a new link only to a unique, eligible leader. An owner can choose a lower-ranked available recording. No score commits a change.
 
 ### Agent workspace
+
+With [proposal status](race-overview.md#proposal-status) enabled, matching rows include actionable pending hints. Use `race-proposals` to page through decisions beyond the recent 50, including older links. A multi-race draft stays hidden if any affected race is outside the grant. These hints never enter the matching digest. A changed batch requires a fresh read and a deliberate revision.
 
 New private Full coaching connections with Race analysis select all three rights on initial display, when switching back to this preset and on reset. Each read is limited by the approved history dates, the activity category and the chosen races. Manually logged workouts also require training history. Matching is unavailable in the public demo and workout-only connections.
 
@@ -52,12 +56,23 @@ At submission, owner review and application, the server verifies permissions and
 
 The owner sees the selected races, rights and expiry in Connect, the receipt and Connected agents. A grant can allow this workflow with no future training access. Read-only access never allows submission. A race outside the permitted dates, an expired or revoked grant or disabled Race analysis prevents discovery. A conflict with another race reveals no identifying details about that race. Agent responses exclude provider identifiers, filenames, coordinates, credentials and file contents.
 
-The [agent instructions](../ai-agents.md#match-past-races) cover the standalone search digest, command fields, preflight, submission and decisions. The owner sees omitted and unresolved races alongside the before and after decisions. Only the owner can acknowledge and apply the whole batch, reject it or undo a saved change. A grant's expiry ends agent requests. The existing seven-day proposal window governs owner application, and revocation also blocks pending application. The owner can match recordings with Agent Bridge disabled.
+The [agent instructions](../ai-agents.md#match-past-races) cover the standalone search digest, command fields, preflight, submission and decisions. The owner sees omitted and unresolved races alongside the before and after decisions. Only the owner can acknowledge and apply the whole batch, reject it or undo a saved change. A grant's expiry ends agent requests. A provider import requires an active grant at review, immediately before each token exchange and download (including retries) and at commit. A grant that expires or is revoked while the request waits in the Garmin queue blocks dispatch. Link-only decisions retain the seven-day owner review window. Revocation blocks pending application.
+
+Each Garmin candidate carries `garminGps` evidence, availability, a safe reason and a permitted action or null. A retry time is an absolute instant. `withheld` means the import was not shared. Only propose the exact requested action on an eligible row. Use `provider` for a local copy or positive hint and `tryGarmin` only for an explicitly requested attempt with unknown GPS. Never infer consent from the hint. Decisions include an owner review path. The owner can match recordings with Agent Bridge disabled.
+
+### Coordinated matching
+
+A [race import](agent-training.md#coordinated-race-import) can use several ordered 20-race windows. Read every member of each affected window from the same unmodified snapshot, including skipped races. A backdated insertion can change membership even when the chosen activity is unchanged. Refresh the selection before another preview. Recompute the same evidence for a prospective event after validating its draft. The owner must explicitly verify an ambiguous run, a different recording or course variant. Reuse an existing entry when the identity is already known.
+
+Only the owner can approve a selected track. A cached track needs no remote request. An unknown Garmin track requires the explicit try option. A missing or unavailable file can be omitted without dropping an otherwise valid link. A failed retrieval never silently reduces an approved set. Save all selected changes only after validating the full decision again. Original single-purpose commands keep their one-window limit and strict matching rules.
 
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
+| Missing list flag, positive and negative flags, indoor, paused and cached | Distinct explanations and choices, with deliberate opt-in for missing evidence and offline reuse after refresh | [Matching](../../tests/unit/race-matching.test.ts) and [Garmin](../../tests/integration/garmin.test.ts) |
+| Request waiting behind another archive, token exchange or 401 retry | Expiry, revocation or a paused connection prevents the pending download. Continued approval allows one retry | [Synthetic client tests](../../tests/integration/garmin.test.ts), [dispatch checks](../../tests/unit/garmin.test.ts) |
+| Concurrent confirmations, expired grant or replacement account | Coalesce identical concurrent requests, revalidate before each download and save nothing on changed evidence | [Recording integration](../../tests/integration/race-matching.test.ts) |
 | Default, opt-out, reset and approval | Full coaching includes all three rights while Analyse, Plan, demo and workout-only access keep their limits | [Preset tests](../../tests/unit/coaching-access.test.ts) and [approval workflow](../../tests/e2e/agent-connect.spec.ts) |
 | More than 20 races and late entries | Only shared dates are read. Separate digests protect each batch and only owner application downloads a track | [Integration tests](../../tests/integration/race-matching.test.ts) |
 | Morning and evening starts, a warm-up, a duplicate and missing measurements | Separate rankings, no automatic tie selection and no invented zero values | [Scoring tests](../../tests/unit/race-matching.test.ts) and [integration tests](../../tests/integration/race-matching.test.ts) |

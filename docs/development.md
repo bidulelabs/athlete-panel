@@ -561,7 +561,7 @@ Upgrade Agent Bridge and Contracts together with web, worker, standalone CLI and
 
 #### Garmin workout match upgrade
 
-Upgrade Agent Bridge 2.69, Training 2.64 and contracts 2.88 together through the [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker, reload open tabs and replace the CLI and skills. No additional SQL migration or Garmin connection is required. Existing grants need a new explicit approval to propose links. Restore the matching backup if rolling back after saving a new permission or proposal.
+Upgrade Agent Bridge 2.70, Training with atomic workout link preview and contracts 2.89 together through the [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` for Agent Bridge migration `009-workout-review.sql` and the composition refresh. Rebuild and restart web and worker, reload open tabs and replace the CLI and skills. Reopen pending matches for a fresh preview. No new Garmin connection is required. Existing grants retain their permissions. Restore the matching backup if rolling back after saving a combined proposal.
 
 #### Workout date upgrade
 

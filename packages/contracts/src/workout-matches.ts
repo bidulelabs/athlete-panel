@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, revisionSchema, dateSchema } from './domain';
+import { idSchema, revisionSchema, dateSchema, AGENT_COMMAND_LIMIT } from './domain';
 
 const target = z
   .object({
@@ -19,9 +19,27 @@ export const workoutMatchesSchema = z
   .max(100)
   .refine(uniqueTargets, 'Request each workout once.')
   .describe(
-    'Request owner selection from imported Garmin activities in the shared workout window. Send commands: [] and no other edits.',
+    'Request owner selection from imported Garmin activities in the shared workout window. Use commands: [] or include authorized workout.correctSport and separate planned workout.update commands. Never send link commands or recording choices.',
   );
 export type WorkoutMatchRequest = z.infer<typeof target>;
+
+// Recheck on replay as well as submission. No unrelated proposal workflow
+// may bypass its own validation through the workout review path.
+export function validMatchCommands(
+  commands: readonly { action: string; id?: string }[],
+  requests: readonly WorkoutMatchRequest[],
+) {
+  const targets = new Set(requests.map((r) => r.workoutId));
+  const edits = new Set<string>();
+  if (commands.length + requests.length > AGENT_COMMAND_LIMIT) return false;
+  return commands.every((c) => {
+    if (!c.id || edits.has(c.id)) return false;
+    edits.add(c.id);
+    return (
+      c.action === 'workout.correctSport' || (c.action === 'workout.update' && !targets.has(c.id))
+    );
+  });
+}
 
 const sport = z.object({ sport: z.string().nullable(), sportSubgroup: z.string().nullable() });
 const measurements = z.object({

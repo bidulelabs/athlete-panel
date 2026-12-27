@@ -549,12 +549,12 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.69.0",
+    "version": "2.70.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.69.0",
+      "version": "2.70.0",
       "hostApi": "^1.9.0",
       "dependencies": {
         "training": "^2.64.0",
@@ -586,7 +586,8 @@ export const registry = [
         "migrations/005-proposal-inbox.sql",
         "migrations/006-coaching-decisions.sql",
         "migrations/007-proposal-files.sql",
-        "migrations/008-race-proposals.sql"
+        "migrations/008-race-proposals.sql",
+        "migrations/009-workout-review.sql"
       ],
       "services": [],
       "jobs": [],
@@ -1020,9 +1021,14 @@ export const migrationPlan = [
     "checksum": "5e9c195fc771a34a9187fc09a3fcd2e74adbdc6cf9f12f7d5dcb7b8bc9607e83"
   },
   {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/009-workout-review.sql",
+    "checksum": "585e1d2eb77b4a0486b9bdfc7cf02b7dac7d0d12d8645d146c416c4118ba1359"
+  },
+  {
     "id": "igpsport",
     "file": "plugins/igpsport/migrations/001-initial.sql",
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="94267f6f7abe165bd3f6faeb43cc5d4f8f3a98ba15bd8917ca072394838e2949";
+export const schemaSignature="0ee26acce8eb527a3ae4ba43388e48816138b6523f6781bf0ae02eb7cad7bcb4";

@@ -4,6 +4,9 @@ import {
   includesAgentDate,
   planningScope,
   type GrantScope,
+  type Command,
+  type StoredAgentCommand,
+  type EntityChange,
   type PlanningWindow,
   type WorkoutMatchChoice,
   type WorkoutMatchPreview,
@@ -54,11 +57,51 @@ type MatchInput = {
   window: PlanningWindow;
   requests: WorkoutMatchRequest[];
   choices: WorkoutMatchChoice[];
+  commands: readonly (Command | StoredAgentCommand)[];
+  hasEdits: boolean;
 };
+
+function checkedTargets({
+  commands,
+  requests,
+  snapshot,
+  context,
+}: Pick<MatchInput, 'commands' | 'requests' | 'snapshot' | 'context'>) {
+  for (const command of commands) {
+    if (command.action !== 'workout.update') continue;
+    const workout = context.workouts.find((w) => w.id === command.id);
+    assert(
+      workout &&
+        !workout.completion &&
+        workout.revision === command.expectedRevision &&
+        snapshot.workouts.some(
+          (w) => w.id === command.id && w.revision === command.expectedRevision && !w.completion,
+        ),
+      'invalid_selection',
+      'Edit only separate, shared pending workouts alongside matches.',
+      409,
+    );
+  }
+  const targets = workoutMatchTargets(
+    context,
+    requests,
+    commands.filter((c) => c.action === 'workout.correctSport'),
+  );
+  for (const target of targets) {
+    const original = snapshot.workouts.find((w) => w.id === target.workoutId);
+    assert(
+      original?.revision === target.expectedRevision,
+      'stale_context',
+      'Refresh workout history and request a new match.',
+      409,
+    );
+  }
+  return targets;
+}
 
 export async function matchPreview(
   tx: Transaction,
-  { access, context, today, snapshot, window, requests, choices }: MatchInput,
+  { access, context, today, snapshot, window, requests, choices, commands, hasEdits }: MatchInput,
 ): Promise<WorkoutMatchPreview> {
   const { history } = requireMatchAccess(access);
   await requireWorkoutHistory(tx, access, 'garmin');
@@ -70,16 +113,7 @@ export async function matchPreview(
   };
   const from = history.from && history.from > window.from ? history.from : window.from;
   const to = history.to < window.to ? history.to : window.to;
-  const targets = workoutMatchTargets(visible, requests);
-  for (const target of targets) {
-    const original = snapshot.workouts.find((w) => w.id === target.workoutId);
-    assert(
-      original?.revision === target.expectedRevision,
-      'stale_context',
-      'Refresh workout history and request a new match.',
-      409,
-    );
-  }
+  const targets = checkedTargets({ commands, requests, snapshot, context });
   const recordings = visible.activities.filter((a) => a.provider === 'garmin');
   const occupiedActivityIds = await claimedWorkoutActivities(
     tx,
@@ -154,15 +188,17 @@ export async function matchPreview(
     const summary = summarizeRange(visible, { startDate, endDate });
     return { from: startDate, to: endDate, ...garminMatchTime(summary, rows) };
   });
-  return { rows, actions, weeks, ready: !!result.decisions && actions.length > 0 };
+  return { rows, actions, weeks, ready: !!result.decisions && (actions.length > 0 || hasEdits) };
 }
 
-// Owner-only, stateless proof. Bind the server's re-evaluated evidence and
+// Owner-only proof. Bind the server's re-evaluated evidence and
 // decisions to this immutable proposal. A refresh issues a new envelope.
 export function matchIdentity(
   proposal: { id: string; digest: string; grant_id: string },
   preview: WorkoutMatchPreview,
   state: WorkspaceState,
+  changes: EntityChange[],
+  currentDigest: string,
 ) {
   const selected = new Set(preview.actions.map((a) => a.activityId));
   return digest(
@@ -171,6 +207,8 @@ export function matchIdentity(
       grant: proposal.grant_id,
       digest: proposal.digest,
       preview,
+      changes,
+      currentDigest,
       recordings: state.activities
         .filter((a) => selected.has(a.id))
         .map((a) => [a.id, a.externalId, a.provenance?.sourceAccountId, a.revision])

@@ -134,6 +134,8 @@ import {
   pendingRaceQuerySchema,
   rejectProposalsSchema,
   proposalDetailsSchema,
+  proposalReviewActionSchema,
+  contextChangeSchema,
   agentArchiveInputSchema,
   agentArchivePageInfoSchema,
   agentArchivePageSize,
@@ -463,7 +465,11 @@ export const operationContracts = {
     review: { ...operation(proposalReviewRequestSchema, proposalReviewSchema), readOnly: true },
     apply: operation(
       proposalApplyInputSchema,
-      mutationResponseSchema.extend({ proposalId: z.uuid() }),
+      mutationResponseSchema.extend({
+        proposalId: z.uuid(),
+        changes: z.array(contextChangeSchema),
+        reviewActions: z.array(proposalReviewActionSchema).optional(),
+      }),
     ),
     connection: {
       ...operation(agentConnectionIdSchema, agentConnectionStatusSchema),

@@ -334,7 +334,7 @@ async function connect(
       );
       if (planningScope(status.grant)?.allowWorkoutActivityLinks)
         console.log(
-          'For Garmin workout matches use context with shared dates, then propose --check with workoutMatches and an empty commands list. Only the owner can choose and apply the links.',
+          'For Garmin matches read the shared workout dates, then propose --check with workoutMatches and commands: [] or authorized workout.correctSport and separate workout.update edits. Only the owner can choose and apply links.',
         );
       if (planningScope(status.grant)?.includeCoachingHistory)
         console.log('Use coaching-history to read shared decisions without starting a proposal.');

@@ -18,4 +18,8 @@ All 28 scenarios passed together on the final build. CI caught a Race Review tes
 
 The regression tests reproduced the overnight intake disclosure and the duplicate manual effort. They also caught an official time shared without structured results and a lost recording duration for the public demo owner. After correction, 383 targeted unit tests and 266 integration tests passed with one worker and synthetic data. Both TypeScript checks, formatting, import boundaries and documentation checks passed. Targeted lint reported warnings only.
 
-At final integration, rerun the browser checks for a race marked **Did not start** with a saved plan and an unplanned product name containing only spaces. Refresh the matched gallery on the integrated head.
+## Final integration
+
+The merge includes the training outcome, multisport, weather and Power reviews. New regression checks cover independent opt-outs and reject mixed outcome and fueling evidence. Both builds, 3,106 unit tests and 402 focused integration tests passed.
+
+The 320 px browser check tried to mark a race **Did not start** with 1.5 servings still recorded. Race Review correctly refused the change. The test now verifies the warning and retained draft, explicitly clears the servings and checks that the saved plan no longer produces a fueling panel.

@@ -612,6 +612,13 @@ test('fueling rows distinguish unknown, zero and fractional servings at narrow w
   await button(page, 'Edit result').click();
   await page.getByRole('radio', { name: 'Did not start' }).check();
   await button(page, 'Save result').click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
+    'A race that did not start has no times, stops or servings.',
+  );
+  const servings = page.getByRole('spinbutton', { name: 'Orange gel' });
+  await expect(servings).toHaveValue('1.5');
+  await servings.fill('');
+  await button(page, 'Save result').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(fueling).toHaveCount(0);
   await expect(page.getByText('Could not load intake.')).toHaveCount(0);

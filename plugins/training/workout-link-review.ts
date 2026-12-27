@@ -56,9 +56,10 @@ export function workoutMatchTargets(
 }
 
 type Link = WorkoutMatchPreview['actions'][number];
+type Edit = Extract<StoredAgentCommand, { action: 'workout.correctSport' | 'workout.update' }>;
 
 function reviewedEdits(commands: readonly StoredAgentCommand[]) {
-  const edits = new Map<string, 'workout.correctSport' | 'workout.update'>();
+  const edits = new Map<string, Edit>();
   for (const command of commands) {
     if (command.action !== 'workout.correctSport' && command.action !== 'workout.update')
       throw new DomainError(
@@ -67,9 +68,16 @@ function reviewedEdits(commands: readonly StoredAgentCommand[]) {
       );
     if (edits.has(command.id))
       throw new DomainError('HISTORY_CONFLICT', 'Review one edit per workout.');
-    edits.set(command.id, command.action);
+    edits.set(command.id, command);
   }
   return edits;
+}
+
+function selectedLinks(actions: readonly Link[]) {
+  const parsed = workoutMatchPreviewSchema.shape.actions.max(100).safeParse(actions);
+  if (!parsed.success || parsed.data.some((a) => a.expectedActivityRevision !== null))
+    throw new DomainError('INVALID_LINK', 'Review the selected links again.');
+  return parsed.data;
 }
 
 // The caller checks grant, date coverage, selection proof and out-of-window claims.
@@ -78,21 +86,18 @@ function appendLinks(
   initial: WorkspaceState,
   state: WorkspaceState,
   actions: readonly Link[],
-  edits: ReturnType<typeof reviewedEdits>,
+  edits: ReadonlyMap<string, Edit>,
 ) {
-  const parsed = workoutMatchPreviewSchema.shape.actions.max(100).safeParse(actions);
-  if (!parsed.success) throw new DomainError('INVALID_LINK', 'Review the selected links again.');
   const owner = createCommandContext(initial, state, { actor: 'owner' });
   const selected = new Map<string, string>();
-  for (const a of parsed.data) {
+  for (const a of selectedLinks(actions)) {
     const w = state.workouts.find((w) => w.id === a.workoutId);
     const activity = state.activities.find((r) => r.id === a.activityId);
     if (
       !w ||
       selected.has(w.id) ||
-      edits.get(w.id) === 'workout.update' ||
+      edits.get(w.id)?.action === 'workout.update' ||
       w.completion?.activityId ||
-      a.expectedActivityRevision !== null ||
       !activity ||
       activity.provider !== 'garmin' ||
       activity.revision !== a.activityRevision ||
@@ -133,9 +138,16 @@ export function previewOwnerWorkoutLinks(
     !result.changes.every((c) => {
       if (c.entity !== 'workout' || !expected.has(c.id) || !c.before || !c.after) return false;
       const after = c.after as Workout;
-      if (edits.get(c.id) === 'workout.update') return true;
       const previous = c.before as Workout;
-      const baseline = edits.has(c.id)
+      const edit = edits.get(c.id);
+      // Normalizing a day must not silently renumber a duration-only edit.
+      if (edit?.action === 'workout.update')
+        return (
+          previous.order === after.order ||
+          edit.values.order !== undefined ||
+          c.beforeEffectiveDate !== c.afterEffectiveDate
+        );
+      const baseline = edit
         ? { ...previous, sport: after.sport, sportSubgroup: after.sportSubgroup }
         : previous;
       return (

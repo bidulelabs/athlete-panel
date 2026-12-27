@@ -14,7 +14,7 @@ import {
   typeCounts,
   typeLabels,
 } from './proposal-presentation';
-import type { ProposalNames } from './proposal-weeks';
+import { calendarDate, type ProposalNames } from './proposal-weeks';
 import type { ProposalReviewItems } from './proposal-approval';
 
 const EXPANDED_CHANGE_LIMIT = 20;
@@ -175,9 +175,11 @@ export function ProposalBrowser({
         </div>
       )}
       {filter.mixed && changes.length <= EXPANDED_CHANGE_LIMIT ? (
-        visible.map((change) => (
-          <ProposalEdit key={change.reviewIndex} change={change} namesById={namesById} />
-        ))
+        [...visible]
+          .sort((a, b) => (calendarDate(a) ?? '').localeCompare(calendarDate(b) ?? ''))
+          .map((change) => (
+            <ProposalEdit key={change.reviewIndex} change={change} namesById={namesById} />
+          ))
       ) : visible.length ? (
         <ProposedEdits
           key={JSON.stringify([query.trim(), type, action])}
@@ -194,6 +196,18 @@ export function ProposalBrowser({
         </p>
       )}
     </>
+  );
+}
+
+export function ProposalDates({ from, to }: { from?: string; to?: string }) {
+  if (!from) return null;
+  const format = (day: string) =>
+    dateLabel(day, { day: 'numeric', month: 'short', year: 'numeric' });
+  return (
+    <p className="proposal-overview-dates">
+      {format(from)}
+      {to && to !== from && ' – ' + format(to)}
+    </p>
   );
 }
 

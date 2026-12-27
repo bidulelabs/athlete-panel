@@ -22,7 +22,12 @@ import { ProposalFooter, useProposalApply } from './proposal-apply';
 import type { ProposalReceipt } from './proposal-dialog';
 import { RejectSelection } from './rejection';
 import { matchEdits, matchesReview, matchScope } from './workout-match-review';
-import { FilteredScope, ProposalBrowser, useProposalFilter } from './proposal-browser';
+import {
+  FilteredScope,
+  ProposalBrowser,
+  ProposalDates,
+  useProposalFilter,
+} from './proposal-browser';
 import { namesById } from './proposal-weeks';
 import { describeTypes } from './proposal-presentation';
 import './workout-match-dialog.css';
@@ -169,12 +174,14 @@ function MatchBody({
   proposal,
   matches,
   filter,
+  scope,
   busy,
   clear,
 }: {
   proposal: ProposalDetails;
   matches: Matches;
   filter: Filter;
+  scope: Scope;
   busy: boolean;
   clear: () => void;
 }) {
@@ -191,6 +198,7 @@ function MatchBody({
       <section className="proposal-overview">
         {proposal.title && <h3>{proposal.title}</h3>}
         <p className="proposal-summary">{proposal.summary}</p>
+        {filter.mixed && <ProposalDates from={scope.from} to={scope.to} />}
         {filter.mixed && checked && (
           <p className="proposal-expiration">
             Apply before {dateTimeLabel(checked.review.expiresAt)}
@@ -366,6 +374,7 @@ function MatchReview({
         proposal={proposal}
         matches={matches}
         filter={filter}
+        scope={scope}
         busy={action.busy || apply.uncertain}
         clear={() => action.setError(null)}
       />

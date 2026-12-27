@@ -158,6 +158,10 @@ for (const theme of themes) {
         expect(await runs.current()).toEqual(before);
         const body = dialog.locator('.proposal-review-body');
         await body.evaluate((node) => (node.scrollTop = 0));
+        await expect(dialog.locator('.match-edits .proposal-diff').first()).toContainText(
+          'Steady run',
+        );
+        await expect(dialog.locator('.proposal-overview-dates')).toContainText('14 Oct 2020');
         await capture('after');
         await filterRecovery(page);
         await body.evaluate((node) => (node.scrollTop = 0));
@@ -396,6 +400,10 @@ test('revocation after selection blocks the whole proposal', async ({ page }) =>
     await expect(apply).toBeDisabled();
     await expect(river).toHaveCount(0);
     expect(await runs.current()).toEqual(before);
+    // Revocation blocks Apply but deliberately leaves the draft in the inbox.
+    await dialog.getByRole('button', { name: 'Reject proposal' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm rejection' }).click();
+    await expect(dialog).toHaveCount(0);
   } finally {
     await runs.dispose();
   }

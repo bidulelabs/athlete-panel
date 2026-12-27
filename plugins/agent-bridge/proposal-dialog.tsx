@@ -43,7 +43,12 @@ import {
   withPlanScheduleDates,
 } from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
-import { FilteredScope, ProposalBrowser, useProposalFilter } from './proposal-browser';
+import {
+  FilteredScope,
+  ProposalBrowser,
+  ProposalDates,
+  useProposalFilter,
+} from './proposal-browser';
 import { isOrdinaryProposal, proposalReviewItems } from './proposal-approval';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
@@ -379,17 +384,7 @@ export function ProposalDialog({
           })}
           {proposal.title && <h3>{proposal.title}</h3>}
           {proposal.summary && <p className="proposal-summary">{proposal.summary}</p>}
-          {overview.from && (
-            <p className="proposal-overview-dates">
-              {dateLabel(overview.from, { day: 'numeric', month: 'short', year: 'numeric' })}
-              {overview.to !== overview.from && (
-                <>
-                  {' '}
-                  – {dateLabel(overview.to!, { day: 'numeric', month: 'short', year: 'numeric' })}
-                </>
-              )}
-            </p>
-          )}
+          <ProposalDates from={overview.from} to={overview.to} />
           {!review?.objective && (
             <dl className="proposal-outcomes">
               {(['create', 'update', 'delete'] as const).map((action) => {

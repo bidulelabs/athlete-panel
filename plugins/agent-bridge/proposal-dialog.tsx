@@ -34,6 +34,7 @@ import {
   proposalReviewSchema,
   type ProposalReview,
   type ProposalDetails,
+  type ProposalSummary,
   type RaceLink,
 } from '@athlete-panel/contracts';
 import {
@@ -42,7 +43,12 @@ import {
   withPlanScheduleDates,
 } from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
-import { ProposalBrowser, useProposalFilter } from './proposal-browser';
+import {
+  FilteredScope,
+  ProposalBrowser,
+  ProposalDates,
+  useProposalFilter,
+} from './proposal-browser';
 import { isOrdinaryProposal, proposalReviewItems } from './proposal-approval';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
@@ -75,9 +81,10 @@ export function ProposalLoader({
   id: string;
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
-  onReject?: () => void;
+  onReject?: (current?: ProposalSummary) => void;
 }) {
   const { request } = useWorkspace();
+  const reject = onReject && (() => onReject());
   const [details, setDetails] = useState<ProposalDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -113,11 +120,11 @@ export function ProposalLoader({
           onDecision={setDetails}
           onClose={onClose}
           onApplied={onApplied}
-          onReject={onReject}
+          onReject={reject}
         />
       ) : details?.workoutMatches && details.status === 'pending' ? (
         <WorkoutMatchDialog
-          key={details.id}
+          key={JSON.stringify([details.id, details.digest])}
           proposal={details}
           onDecision={setDetails}
           onClose={onClose}
@@ -131,7 +138,7 @@ export function ProposalLoader({
           onDecision={setDetails}
           onClose={onClose}
           onApplied={onApplied}
-          onReject={onReject}
+          onReject={reject}
         />
       ) : (
         <div className="dialog-body">
@@ -377,17 +384,7 @@ export function ProposalDialog({
           })}
           {proposal.title && <h3>{proposal.title}</h3>}
           {proposal.summary && <p className="proposal-summary">{proposal.summary}</p>}
-          {overview.from && (
-            <p className="proposal-overview-dates">
-              {dateLabel(overview.from, { day: 'numeric', month: 'short', year: 'numeric' })}
-              {overview.to !== overview.from && (
-                <>
-                  {' '}
-                  – {dateLabel(overview.to!, { day: 'numeric', month: 'short', year: 'numeric' })}
-                </>
-              )}
-            </p>
-          )}
+          <ProposalDates from={overview.from} to={overview.to} />
           {!review?.objective && (
             <dl className="proposal-outcomes">
               {(['create', 'update', 'delete'] as const).map((action) => {
@@ -426,6 +423,12 @@ export function ProposalDialog({
         )}
         {!pending && (
           <Badge className="badge">{proposal.undoneAt ? 'Undone' : proposal.status}</Badge>
+        )}
+        {proposal.workoutMatches && proposal.status === 'applied' && !proposal.undoneAt && (
+          <p role="status">
+            Saved {changeCount} {changeCount === 1 ? 'change' : 'changes'}. To undo the entire
+            proposal, open Change history.
+          </p>
         )}
         {proposal.warnings?.map((warning, index) => (
           <Alert role="status" className="callout" key={index}>
@@ -900,19 +903,7 @@ export function ProposalDialog({
           </label>
         )}
         <ErrorMessage error={action.error} />
-        {pending && !proposal.demoSample && filter.hidden > 0 && (
-          <div className="proposal-apply-scope proposal-filter-scope">
-            <p role="status">
-              <strong>{filter.hidden} hidden by filters.</strong>{' '}
-              {changeCount === 1
-                ? 'Apply includes the hidden change.'
-                : `Apply includes all ${changeCount} changes.`}
-            </p>
-            <Button variant="ghost" onClick={filter.clear}>
-              Show all
-            </Button>
-          </div>
-        )}
+        {pending && !proposal.demoSample && <FilteredScope filter={filter} count={changeCount} />}
         <div className="dialog-actions">
           {pending ? (
             <>

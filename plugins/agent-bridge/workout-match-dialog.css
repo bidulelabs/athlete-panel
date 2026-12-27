@@ -23,3 +23,38 @@
 .workout-match-rows .garmin-match:last-child {
   padding-bottom: 0;
 }
+.match-edits {
+  margin-block: 16px;
+}
+.match-edits .proposal-filter-fields {
+  grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr);
+}
+.saved-recording {
+  padding: 14px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.saved-recording p:last-child {
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .match-edits .proposal-filter-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workout-match-rows button {
+    min-height: 44px;
+  }
+}
+.match-edits + .workout-match-rows .garmin-match h3 {
+  font-size: 16px;
+  letter-spacing: normal;
+}
+.match-edits + .workout-match-rows .garmin-match:first-child {
+  padding-top: 12px;
+  border-top: 0;
+}
+.workout-match-rows[aria-busy='true'] {
+  pointer-events: none;
+  opacity: 0.6;
+}

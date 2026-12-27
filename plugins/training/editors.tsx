@@ -348,6 +348,7 @@ export function ScheduleFields({
 
 export function WorkoutEditor({
   workout: initialWorkout,
+  retest,
   defaultDate,
   defaultPlan,
   defaultDay = 1,
@@ -355,6 +356,7 @@ export function WorkoutEditor({
   onClose,
 }: {
   workout?: Workout;
+  retest?: import('@athlete-panel/contracts').TrainingOutcome;
   defaultDate?: string;
   defaultPlan?: Plan;
   defaultDay?: number;
@@ -383,8 +385,8 @@ export function WorkoutEditor({
       ...exercise,
       id: strengthExerciseId(exercise, index),
     }));
-  const [title, setTitle] = useState(workout?.title ?? '');
-  const [notes, setNotes] = useState(workout?.notes ?? '');
+  const [title, setTitle] = useState(workout?.title ?? retest?.title ?? '');
+  const [notes, setNotes] = useState(workout?.notes ?? retest?.row.objective.method ?? '');
   const feedback = useMemo(() => {
     const draft = {
       title,
@@ -454,6 +456,7 @@ export function WorkoutEditor({
     readCommands,
     onSaved,
     () => (rest ? Promise.resolve([]) : files.edits(exercises.map(strengthExerciseId))),
+    retest?.evidence,
   );
   const [factor] = useState(data.profile?.units === 'imperial' ? 1609.344 : 1000);
   const metersPerElevationUnit = imperial ? 0.3048 : 1;

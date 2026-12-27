@@ -1,3 +1,5 @@
+import { outcomeSummarySchema } from './training-outcome';
+import { outcomeEvidenceSchema } from './outcome-evidence';
 import { z } from 'zod';
 import { dateSchema, workoutStepSchema, scheduleSchema, periodRoles } from './domain';
 import { historyMeasureSchema } from './history';
@@ -21,6 +23,7 @@ const objectiveRef = z
 export const weeklyReviewQuerySchema = z
   .object({
     objective: objectiveRef.optional(),
+    outcomeEvidence: outcomeEvidenceSchema.optional(),
     week: z.union([z.enum(['last', 'current']), anchor]),
     planningWeek: z.union([z.enum(['current', 'next']), anchor]).optional(),
   })
@@ -68,6 +71,7 @@ const prescription = session.extend({
   performedDate: dateSchema.nullable(),
 });
 export const weeklyBasisSchema = range.extend({
+  outcome: outcomeSummarySchema.optional(),
   objective: objectiveRef
     .omit({ contextDigest: true })
     .extend({

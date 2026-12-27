@@ -13,6 +13,7 @@ export {
   readActivityComparison,
   activityComparisonOptions,
   activityComparisonRevision,
+  allowedAttemptRecordings,
   assertAttemptAccess,
 } from '../activity-comparison';
 export { visibleRaceActivities, activitiesOnRaceDates } from '../imported-activities';

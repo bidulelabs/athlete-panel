@@ -1,3 +1,4 @@
+export { readOutcome } from '../outcome-read';
 export { readObjectives, checkObjective } from '../objective-read';
 export {
   activeLibraryPage,

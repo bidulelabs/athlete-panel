@@ -197,6 +197,8 @@ export function PermissionReceipt({
                       ? 'Read and propose creating, revising and retiring'
                       : 'Read only'}{' '}
                     within planning dates.
+                    {planning.objectives.outcomes &&
+                      ' Read phase objectives and outcomes in shared training history.'}
                   </p>
                 )}
                 {planning ? periodLabel(planning) : historyProposals || 'Off'}

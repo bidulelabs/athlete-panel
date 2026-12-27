@@ -272,6 +272,16 @@ pnpm agent connect --log-weights 2026-12-02
 
 The browser starts with the requested day. Open **Adjust workout dates** to include another day. After **Connected.**, the agent reads the approved context with `pnpm agent context --out context.json` and submits the reported changes with `pnpm agent propose --file proposal.json`. [Workout log proposals](features/agent-training.md#workout-log-proposals)
 
+#### Training outcomes upgrade
+
+Ship Contracts 2.84.0, Training 2.60.0, Activity Records 2.26.0 and Agent Bridge 2.65.0 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record composition, restart the web, worker and any manager together and refresh browser tabs and the agent bundle. No SQL change or backfill. Approve a new connection to share historical objectives and outcomes. After new reports, grants or proposals, roll back with the matching backup and artifact.
+
+Use the [objective read](#phase-objectives) first. Save version 1, phaseId, objectiveId and objectiveRevision from the selected active row in a private query file. See [training outcomes](features/training-outcomes.md) for permissions and evidence replay.
+
+```sh
+pnpm agent training-outcome --file /secure/outcome.json --out /secure/result.json
+```
+
 #### Phase objectives
 
 For [one shared phase](features/phase-objectives.md#agent-workspace), save its `phaseId` and optional source `candidate` in a private query file. Use the returned `contextDigest` on both the single objective command and proposal. Review the [command fields](../packages/contracts/src/phase-objective.ts) before proposing.

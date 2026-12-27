@@ -11,6 +11,13 @@ export function objectiveTarget(m: Measure) {
     objectiveNumber(m.upper ?? m.target, m.unit)
   );
 }
+export function outcomeDelta(amount: number, unit: string) {
+  const value = Number(amount.toFixed(9));
+  return {
+    value,
+    unit: unit === '%' ? (Math.abs(value) === 1 ? 'percentage point' : 'percentage points') : unit,
+  };
+}
 export function objectiveDeltaLabel(delta: PhaseObjectiveView['delta']) {
   if (!delta) return '';
   return (
@@ -65,16 +72,7 @@ export function objectiveView(
   if (m.kind === 'measurable' && m.baseline !== null) {
     const target =
       m.direction === 'range' ? Math.max(m.target, Math.min(m.baseline, m.upper!)) : m.target;
-    const value = Number((target - m.baseline).toFixed(9));
-    delta = {
-      value,
-      unit:
-        m.unit === '%'
-          ? Math.abs(value) === 1
-            ? 'percentage point'
-            : 'percentage points'
-          : m.unit,
-    };
+    delta = outcomeDelta(target - m.baseline, m.unit);
   }
   return { objective, ownerPath, evidenceStatus, eligibility, delta };
 }

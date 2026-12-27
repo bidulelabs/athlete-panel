@@ -1,3 +1,4 @@
+import { outcomeEvidenceSchema } from './outcome-evidence';
 import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { z } from 'zod';
 import { benchmarkDefinitionSchema } from './benchmark';
@@ -41,6 +42,7 @@ export const benchmarkPreviewSchema = z
 export const benchmarkContextSchema = z
   .object({
     kind: z.literal('benchmark'),
+    outcomeEvidence: outcomeEvidenceSchema.optional(),
     digest: z.string().length(64),
     activityEvidence: activityComparisonEvidenceSchema.optional(),
   })

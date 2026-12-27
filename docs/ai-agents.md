@@ -89,6 +89,10 @@ If different approaches would change a new program, the coach can ask whether yo
 
 Ask “Set an objective to repeat a hill at a more even effort and check it again in four weeks.” Share the plan and [phase objectives](features/phase-objectives.md) under **Training and workout permissions**. Share any supporting workout, feedback or benchmark result separately. Use the [objective read](development.md#phase-objectives) for the phase ID from planning context. A missing baseline stays unknown. Only enable objective proposals if you want to review a change. Scheduling a test takes a separate proposal.
 
+### Review a block
+
+Ask “I finished every workout. Did my climbing consistency improve?” Share phase objectives, outcomes and the supporting history. The [outcome review](features/training-outcomes.md) checks the latest comparable test against the baseline. A skipped test leaves performance unknown. You can ask what to keep, adapt or retest. Only a separate request starts a proposal. Review the evidence and exact dates before applying it.
+
 ### Repeat a benchmark
 
 Ask an assistant to compare eligible results or propose a monthly climb. Choose which [benchmark operations](features/workout-benchmarks.md#agent-workspace) to share. Check the source, protocol and recorded conditions before accepting an attempt. Review definition changes, attempt changes and dates separately. A measured power result leaves FTP unchanged.

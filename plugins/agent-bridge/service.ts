@@ -1,3 +1,4 @@
+import { prepareOutcome } from './outcomes';
 import { checkConditions } from './effort-conditions';
 import { prepareWeeklyEdits, weeklyPreview } from './weekly-proposal';
 import { checkObjectiveProposal } from './objectives';
@@ -442,6 +443,10 @@ async function simulateProposal(
     results,
     pastRaces,
   } = splitRaceEffortCommands(input.commands);
+  const outcome = input.outcomeEvidence
+    ? await prepareOutcome(tx, access, grantId, input, input.outcomeEvidence)
+    : undefined;
+  const outcomeCitation = input.outcomeEvidence ? { outcomeEvidence: input.outcomeEvidence } : {};
   if (conditions.length) {
     assert(
       input.commands.length === 1 &&
@@ -522,8 +527,9 @@ async function simulateProposal(
     );
     return {
       result,
+      outcome,
       commands: objectives,
-      raceContext: { kind: 'objective' as const, digest: input.contextDigest },
+      raceContext: { ...outcomeCitation, kind: 'objective' as const, digest: input.contextDigest },
       raceScenarioOutcomes: [],
       raceEffortOutcomes: [],
     };
@@ -554,8 +560,10 @@ async function simulateProposal(
     );
     return {
       result,
+      outcome,
       commands: benchmarks,
       raceContext: {
+        ...outcomeCitation,
         kind: 'benchmark' as const,
         digest: input.contextDigest,
         ...(input.activityEvidence && { activityEvidence: input.activityEvidence }),
@@ -874,6 +882,7 @@ async function simulateProposal(
   );
   return {
     result,
+    outcome,
     weekly: weekly ? weeklyPreview(input, weekly, before, result) : undefined,
     prepared,
     snapshot,
@@ -941,6 +950,7 @@ async function withProposal<T>(
       input.splitEvidence;
     if (
       conditions.length ||
+      !!input.outcomeEvidence ||
       !!input.weeklyEvidence ||
       !!input.activityEvidence ||
       objectives.length ||
@@ -986,6 +996,7 @@ export async function preflightProposal(
         conditions: result.conditionPreview,
         changes: result.previewChanges,
       }),
+      ...('outcome' in simulation && simulation.outcome && { outcome: simulation.outcome }),
       ...('weekly' in simulation && simulation.weekly && { weekly: simulation.weekly }),
       ...('objectivePreview' in result && { objective: result.objectivePreview }),
       ...('benchmarkPreview' in result && { benchmark: result.benchmarkPreview }),
@@ -1025,6 +1036,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           result.changes,
         );
         const requirements = {
+          ...(input.outcomeEvidence && { outcomeEvidence: input.outcomeEvidence }),
           ...(input.weeklyEvidence && { weeklyEvidence: input.weeklyEvidence }),
           ...(input.activityEvidence && { activityEvidence: input.activityEvidence }),
           ...(input.strengthEvidence ? { strengthEvidence: input.strengthEvidence } : {}),
@@ -1057,7 +1069,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
-          ...((input.weeklyEvidence ||
+          ...((input.outcomeEvidence ||
+            input.weeklyEvidence ||
             commands[0]?.action === 'conditions.report' ||
             commands[0]?.action.startsWith('objective.') ||
             commands[0]?.action.startsWith('benchmark.') ||
@@ -1124,12 +1137,14 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
           'Review and confirm this athlete report first.',
           409,
         );
-      if (review.weeklyBasis)
+      if (review.weeklyBasis || review.outcome)
         assert(
           input.reviewedContextDigest &&
             input.reviewedContextDigest === review.currentContextDigest,
           'confirmation_required',
-          'Review this weekly adjustment before applying it.',
+          review.outcome
+            ? 'Review this outcome before applying the change.'
+            : 'Review this weekly adjustment before applying it.',
           400,
         );
       const comparison =
@@ -1237,7 +1252,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        !!review.weeklyBasis ||
+        !!review.outcome ||
+          !!review.weeklyBasis ||
           !!review.conditions ||
           requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
           result.changes.some((c) => c.entity === 'objective' || c.entity === 'benchmark') ||

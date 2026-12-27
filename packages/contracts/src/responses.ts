@@ -1,3 +1,4 @@
+import { objectiveReportSchema } from './training-outcome';
 import { conditionRecordSchema } from './effort-conditions';
 import { phaseObjectiveSchema } from './phase-objective';
 import { activityComparisonEvidenceSchema } from './activity-comparison';
@@ -65,6 +66,7 @@ const changesForWorkout = (workout: typeof workoutSchema) =>
     change('injury', injurySchema),
     change('activity', activitySchema),
     change('health', healthRecordSchema),
+    change('objectiveReport', objectiveReportSchema),
   ]);
 export const entityChangeSchema = changesForWorkout(workoutSchema);
 export const mutationResponseSchema = z.object({

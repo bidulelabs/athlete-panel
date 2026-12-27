@@ -1,3 +1,5 @@
+export * from './outcome-evidence';
+export * from './training-outcome';
 export * from './effort-conditions';
 export * from './phase-objective';
 export * from './race-matching';

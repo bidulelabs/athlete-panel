@@ -5,6 +5,7 @@ it.each([
   ['GET', '/api/workspace', false, false],
   ['POST', '/api/plugins/training/workout-files', false, false],
   ['POST', '/api/plugins/training/history-details', false, false],
+  ['POST', '/api/plugins/training/history-page', false, false],
   ['POST', '/api/plugins/training/mutate', true, true],
   ['POST', '/api/plugins/training/uploads/file', true, true],
   ['POST', '/api/plugins/training/unknown', true, true],

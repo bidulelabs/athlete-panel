@@ -20,17 +20,19 @@ import {
   useConfirm,
   useWorkspace,
 } from '@athlete-panel/ui';
-import { ChevronDown, History, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, History, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { entityNames, historyFields, historyRecords, recordName } from './history-summary';
 import './history.css';
 
 function HistoryEntry({
   entry,
+  undone,
   busy,
   onUndo,
 }: {
   entry: AuditSummary;
+  undone: boolean;
   busy: boolean;
   onUndo: (entry: AuditSummary) => void;
 }) {
@@ -92,7 +94,7 @@ function HistoryEntry({
               </Button>
             </CollapsibleTrigger>
           )}
-          {entry.undoneAt ? (
+          {undone ? (
             <Badge className="badge">Undone</Badge>
           ) : entry.undoable === false ? (
             <span className="muted-text">Undo unavailable</span>
@@ -164,19 +166,93 @@ function HistoryEntry({
   );
 }
 
-export function TrainingHistory() {
+type HistoryPage = { entries: AuditSummary[]; hasMore: boolean };
+
+function HistoryPages({
+  busy,
+  onUndo,
+}: {
+  busy: boolean;
+  onUndo: (entry: AuditSummary, done: () => void) => void;
+}) {
   const { envelope, request } = useWorkspace();
+  const [pages, setPages] = useState<HistoryPage[]>([]);
+  const [restored, setRestored] = useState(new Set<string>());
+  const load = useAction();
+  const page = pages.at(-1) ?? { entries: envelope.changes, hasMore: envelope.hasOlderChanges };
+  const before = page.entries.at(-1)?.id;
+  const disabled = busy || load.busy;
+  const older = () =>
+    load.run(async () => {
+      if (!before) return;
+      const next = await request('training', 'history-page', { before });
+      setPages((current) => [...current, next]);
+    });
+  return (
+    <>
+      {(pages.length > 0 || page.hasMore) && (
+        <nav className="training-history-pages" aria-label="Change history pages">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Newer changes"
+            disabled={disabled || !pages.length}
+            onClick={() => {
+              load.setError(null);
+              setPages((current) => current.slice(0, -1));
+            }}
+          >
+            <ChevronLeft size={16} /> Newer
+          </Button>
+          <span role="status">{load.busy ? 'Loading…' : `Page ${pages.length + 1}`}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Older changes"
+            disabled={disabled || !page.hasMore}
+            onClick={older}
+          >
+            Older <ChevronRight size={16} />
+          </Button>
+        </nav>
+      )}
+      {load.error && <ErrorMessage error={load.error} />}
+      {page.entries.length ? (
+        <ol className="training-history-list" aria-label="Training change history">
+          {page.entries.map((entry) => (
+            <HistoryEntry
+              key={entry.id}
+              entry={entry}
+              undone={Boolean(entry.undoneAt) || restored.has(entry.id)}
+              busy={disabled}
+              onUndo={(item) => onUndo(item, () => setRestored((ids) => new Set(ids).add(item.id)))}
+            />
+          ))}
+        </ol>
+      ) : (
+        <div className="training-history-empty">
+          <h3>{pages.length ? 'No older changes' : 'No changes yet'}</h3>
+          {!pages.length && <p>Your training edits will appear here.</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function TrainingHistory() {
+  const { request } = useWorkspace();
   const confirm = useConfirm();
   const action = useAction();
-  async function undo(entry: AuditSummary) {
+  async function undo(entry: AuditSummary, done: () => void) {
     if (
       await confirm(
         `Undo “${entry.title}”? This restores the entire change. If a later edit conflicts, nothing will be changed.`,
         'Undo change',
       )
     )
-      void action.run(() =>
-        request('training', 'undo', { id: entry.id, idempotencyKey: requestId() }),
+      void action.run(
+        () => request('training', 'undo', { id: entry.id, idempotencyKey: requestId() }),
+        done,
       );
   }
   return (
@@ -193,18 +269,7 @@ export function TrainingHistory() {
         </Button>
       }
     >
-      {envelope.changes.length ? (
-        <ol className="training-history-list" aria-label="Training change history">
-          {envelope.changes.map((entry) => (
-            <HistoryEntry key={entry.id} entry={entry} busy={action.busy} onUndo={undo} />
-          ))}
-        </ol>
-      ) : (
-        <div className="training-history-empty">
-          <h3>No changes yet</h3>
-          <p>Your training edits will appear here.</p>
-        </div>
-      )}
+      <HistoryPages busy={action.busy} onUndo={undo} />
     </HistorySheet>
   );
 }

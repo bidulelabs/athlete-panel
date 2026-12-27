@@ -16,4 +16,6 @@ Evaluate first-time imports after saving all workouts and deletions in the uploa
 
 ## Consequences
 
+[Proposed ADR 074](074-apple-workout-copies.md) adds an exception for an automatic link to a Strava copy when a matching recording arrives later from another app.
+
 An unambiguous pair can appear linked as soon as the upload succeeds. Later uploads can reveal another possible match. The owner can review and undo the original link in Recent changes. Retrying, correcting or restoring an existing recording preserves an explicit unlink. Previously imported recordings remain available for manual selection. Revisit the timing if the phone gains a signal that a full history scan has finished. [Feature and verification](../features/apple-health-import.md#review-and-link-workouts)

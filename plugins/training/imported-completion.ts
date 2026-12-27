@@ -42,17 +42,41 @@ export function reconcileImportedCompletion(
   };
 }
 
-// A paired ride still has one completion. Preserve its log and only move the
-// source pointer and the measurements owned by the recording.
 export function relinkRide(
   workout: Workout,
   activity: Activity,
   method: 'manual' | 'automatic' | null = 'manual',
 ): EntityChange {
-  const completion = workout.completion;
-  if (!completion?.activityId || workout.sport !== 'cycling' || !canLinkSport(workout, activity))
+  if (
+    !workout.completion?.activityId ||
+    workout.sport !== 'cycling' ||
+    !canLinkSport(workout, activity)
+  )
     fail('INVALID_LINK', 'Choose a compatible cycling recording.');
-  const { linkMethod: _priorMethod, ...log } = completion;
+  return relinkRecording(workout, activity, method);
+}
+
+/** Change the recording of an automatic completion within a single provider. */
+export function replaceAutomaticRecording(workout: Workout, activity: Activity): EntityChange {
+  const completion = workout.completion;
+  if (
+    !completion?.activityId ||
+    completion.linkMethod !== 'automatic' ||
+    completion.source !== activity.provider ||
+    !canLinkSport(workout, activity)
+  )
+    fail('INVALID_LINK', 'Choose a compatible recording.');
+  return relinkRecording(workout, activity, 'automatic');
+}
+
+// Preserve the log and only move the source pointer and the measurements
+// owned by the recording. The caller validates the kind of replacement.
+function relinkRecording(
+  workout: Workout,
+  activity: Activity,
+  method: 'manual' | 'automatic' | null,
+): EntityChange {
+  const { linkMethod: _priorMethod, ...log } = workout.completion!;
   return {
     entity: 'workout',
     id: workout.id,

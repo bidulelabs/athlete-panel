@@ -3,6 +3,17 @@ import type { Transaction } from '../../packages/host/src/db';
 
 export type StoredImportedActivity = { activity: Activity; deleted: boolean; revision: number };
 
+/** Automatic copy detection must not displace a reviewed ride or an athlete's own observations. */
+export async function reviewedRecordingIds(tx: Transaction, ids: string[]) {
+  const rows = await tx<{ id: string }[]>`
+    select watch_id as id from activity_records.trainer_matches where watch_id=any(${ids})
+    union
+    select data#>>'{target,id}' from activity_records.records
+    where kind='condition' and not deleted and data#>>'{target,kind}'='activity'
+      and data#>>'{target,id}'=any(${ids})`;
+  return new Set(rows.map(({ id }) => id));
+}
+
 /** Includes inactive rows so a source replay can recover the same internal identity. */
 export async function importedActivitiesById(
   tx: Transaction,

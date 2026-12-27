@@ -28,6 +28,8 @@ import {
   saveWorkoutWindows,
 } from './heart-rate-store';
 import { normalizeWorkout } from './normalize';
+import { linkedWorkouts, reconcileAppleCopies } from './reconcile-copies';
+import { copySource } from './workout-copies';
 import { exceedsSendClockTolerance, workoutUuid, type WorkoutBatch } from './protocol';
 import {
   identities,
@@ -74,13 +76,6 @@ export async function persistRetractions(
   // Power is stored per recording like a route is, so it goes the same way the route does.
   await removePowerRecordings(tx, activityIds);
   return removeWorkoutWindows(tx, activityIds);
-}
-
-export function linkedWorkouts(workouts: readonly Workout[]) {
-  const linked = new Map<string, Workout>();
-  for (const workout of workouts)
-    if (workout.completion?.activityId) linked.set(workout.completion.activityId, workout);
-  return linked;
 }
 
 type NormalizedWorkout = NonNullable<ReturnType<typeof normalizeWorkout>>;
@@ -157,7 +152,7 @@ function stageWorkoutUpdates(
   const touched: WorkoutIdentity[] = [];
   const retracted: Activity[] = [];
   const tracks: { id: string; gpx: string }[] = [];
-  const dates: string[] = [];
+  const accepted: Activity[] = [];
   const inserted: Activity[] = [];
   let allWorkoutsAccepted = report.issueCount === 0;
   const windows: NormalizedWorkout['window'][] = [];
@@ -202,7 +197,7 @@ function stageWorkoutUpdates(
       record.issues.route = `${next.title} on ${next.localDate} had an invalid or oversized GPS route. Resend the route from the iPhone.`;
       batchIssues(report, record.issues.route);
     } else if (workout.route) delete record.issues.route;
-    dates.push(next.localDate);
+    accepted.push(next);
     windows.push(workout.window);
     if (workout.route) tracks.push({ id, gpx: workout.route.gpx });
     if (before && canonical(before) === canonical(next)) continue;
@@ -221,10 +216,28 @@ function stageWorkoutUpdates(
     touched,
     retracted,
     tracks,
-    dates,
     windows,
+    accepted,
     candidates: allWorkoutsAccepted ? inserted : [],
   };
+}
+
+async function storedWorkouts(tx: Transaction, existing: Awaited<ReturnType<typeof identities>>) {
+  const stored = await importedActivitiesById(
+    tx,
+    'apple-health',
+    [...existing.values()].map((row) => row.activity_id),
+  );
+  // A hidden Strava copy is still a live import. Compare retries with its
+  // saved facts, retain its route, and process actual deletions normally.
+  for (const { activity_id, has_window } of existing.values()) {
+    const record = stored.get(activity_id);
+    if (record?.deleted && has_window && copySource(record.activity) === 'strava') {
+      record.deleted = false;
+      record.activity.revision = record.revision;
+    }
+  }
+  return stored;
 }
 
 async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
@@ -259,21 +272,13 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
     if (report.issueCount) await updateImportStatus(tx, report, false, null, null);
     return [];
   }
-  const stored = await importedActivitiesById(
-    tx,
-    'apple-health',
-    [...existing.values()].map((row) => row.activity_id),
-  );
+  const stored = await storedWorkouts(tx, existing);
   // Only load the linked records in the workspace. Backfill is not a full activity-history read.
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const linked = linkedWorkouts(state.workouts);
   const excludedSources = await observeSources(tx, [...sources]);
-  const { changed, touched, retracted, tracks, dates, windows, candidates } = stageWorkoutUpdates(
-    workouts,
-    sentAt,
-    { existing, stored, linked, excludedSources },
-    report,
-  );
+  const { changed, touched, retracted, tracks, windows, candidates, accepted } =
+    stageWorkoutUpdates(workouts, sentAt, { existing, stored, linked, excludedSources }, report);
 
   const removed: Activity[] = [];
   for (const uuid of deleted) {
@@ -304,6 +309,12 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   for (const { id, gpx } of tracks) await saveActivityRoute(tx, id, gpx);
   await saveIdentities(tx, touched);
   const changedWindows = await saveWorkoutWindows(tx, windows);
+  // Include old starts for moves and source changes, and unchanged accepted
+  // uploads for the first history resend after an upgrade.
+  const affected = [...removed, ...retracted, ...accepted];
+  for (const change of changed)
+    if (change.entity === 'activity' && change.before) affected.push(change.before as Activity);
+  const originals = await reconcileAppleCopies(tx, affected, state, changed);
   // A retraction in this batch can switch a workout from its performed date back to its plan date.
   const workoutDates = new Set(
     state.workouts.flatMap((workout) => [
@@ -311,7 +322,13 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
       workout.completion?.performedDate,
     ]),
   );
-  const eligible = candidates.filter((activity) => workoutDates.has(activity.localDate));
+  // A replacement is not a new session. In particular, do not redo an
+  // explicit unlink of a previously imported Strava activity.
+  const inserted = new Set(candidates.map((activity) => activity.id));
+  const eligible = candidates.filter((activity) => {
+    const copy = originals.get(activity.id);
+    return workoutDates.has(activity.localDate) && (!copy || inserted.has(copy));
+  });
   if (eligible.length)
     await autoLinkImportedActivities(
       tx,
@@ -320,7 +337,7 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
     );
   else if (changed.length || removed.length || retracted.length)
     await loadWorkspace(tx, undefined, { records: 'linked' });
-  dates.sort();
+  const dates = accepted.map((activity) => activity.localDate).sort();
   if (touched.length || report.issueCount)
     await updateImportStatus(tx, report, sources.size > 0, dates[0] ?? null, dates.at(-1) ?? null);
   return [...retractedWindows, ...removedWindows, ...changedWindows];

@@ -7,6 +7,8 @@ import { pastRaceName, type TrainingEvent } from '@athlete-panel/contracts';
 import { markFileChanges, undoFileLinks } from './file-links';
 import { operationContracts, type FileEdit } from '@athlete-panel/contracts';
 import {
+  appleHealthCopyActor,
+  appleHealthRestoreActor,
   raceCopyActor,
   fileCleanupActor,
   raceEffortProposalActor,
@@ -268,6 +270,14 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
     409,
   );
   const original = entry.changes as EntityChange[];
+  // Undo on an import decision is a lasting choice to count both activities.
+  // Reversing it could remove the sole recording after the other app withdraws.
+  assert(
+    entry.actor !== appleHealthRestoreActor,
+    'undo_unavailable',
+    'A restored Strava recording cannot be hidden again through Undo.',
+    409,
+  );
   const activityIds = original.flatMap((change) => {
     if (change.entity === 'activity') return [change.id];
     const activityId =
@@ -361,7 +371,11 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
     tx,
     changes,
     `Undo: ${entry.summary}`,
-    entry.actor === raceCopyActor ? raceCopyActor : 'owner',
+    entry.actor === appleHealthCopyActor
+      ? appleHealthRestoreActor
+      : entry.actor === raceCopyActor
+        ? raceCopyActor
+        : 'owner',
   );
   await undoFileLinks(tx, changeId, id);
   await tx`update host.changes set undone_at=now(),undo_id=${id} where id=${changeId}`;

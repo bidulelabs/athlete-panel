@@ -556,6 +556,8 @@
   min-width: 44px;
 }
 .plan-actions[data-slot] {
+  /* The menu stays mounted for focus return beneath the history sheet. */
+  z-index: 60;
   width: 214px;
   padding: 6px;
 }

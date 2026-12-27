@@ -226,6 +226,7 @@ describe('public demo restricted & read-only operations', () => {
   it('classifies read-only display operations vs mutating operations accurately', () => {
     for (const [plugin, operation] of [
       ['training', 'history-details'],
+      ['training', 'history-page'],
       ['garmin', 'coverage'],
       ['agent-bridge', 'review'],
       ['agent-bridge', 'connection'],

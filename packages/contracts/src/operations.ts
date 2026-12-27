@@ -140,6 +140,7 @@ import {
   agentArchivePageInfoSchema,
   agentArchivePageSize,
   auditEntrySchema,
+  historyPageSchema,
 } from './responses';
 const id = z.object({ id: z.uuid() });
 const proposalListPage = agentArchivePageInfoSchema.extend({
@@ -193,6 +194,10 @@ export const operationContracts = {
     ),
     undo: operation(undo, mutationResponseSchema),
     'history-details': { ...operation(id.strict(), auditEntrySchema), readOnly: true },
+    'history-page': {
+      ...operation(z.object({ before: z.uuid() }).strict(), historyPageSchema),
+      readOnly: true,
+    },
     'link-candidates': {
       ...operation(
         activitySchema.pick({

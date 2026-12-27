@@ -10,6 +10,7 @@ import { raceLinkSchema } from './race-matching';
 import { z } from 'zod';
 import { raceCopyActor, raceEffortProposalActor } from './race-analysis';
 import { fileCleanupActor } from './workout-files';
+import { appleHealthRestoreActor } from './apple-health';
 import {
   coachingDecisionSchema,
   workspaceStateSchema,
@@ -262,6 +263,7 @@ export const auditEntrySchema = z.object({
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
 export const actorsWithoutUndo: readonly string[] = [
+  appleHealthRestoreActor,
   raceCopyActor,
   raceEffortProposalActor,
   fileCleanupActor,
@@ -273,6 +275,11 @@ export const auditSummarySchema = auditEntrySchema
     affectedCount: z.number().int().nonnegative(),
   });
 export type AuditSummary = z.infer<typeof auditSummarySchema>;
+export const historyPageSize = 50;
+export const historyPageSchema = z.object({
+  entries: z.array(auditSummarySchema).max(historyPageSize),
+  hasMore: z.boolean(),
+});
 export const jobSummarySchema = z.object({
   id: z.uuid(),
   status: z.string(),
@@ -373,6 +380,7 @@ export const workspaceEnvelopeSchema = z.object({
     inactiveGrants: agentArchivePageInfoSchema,
   }),
   changes: z.array(auditSummarySchema),
+  hasOlderChanges: z.boolean().optional(),
   jobs: z.array(jobSummarySchema),
   operational: z.array(operationalEntrySchema).optional(),
   applicationVersion: applicationVersionSchema.optional(),

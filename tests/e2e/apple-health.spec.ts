@@ -427,3 +427,95 @@ test('shows an automatic Apple link, a rejected correction and prior annotations
     expectedRevision: restored.revision,
   });
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  const source = theme === 'light' ? 'WorkOutDoors' : 'Apple Watch';
+  test(`keeps ${source}, a separate Strava session and an undoable match in ${theme}`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await signIn(page, theme);
+    const issued = await page.request.post('/api/plugins/apple-health/issue-token', {
+      headers: { Origin: baseURL! },
+      data: {},
+    });
+    expect(issued.ok()).toBe(true);
+    const { token } = await issued.json();
+    const day = (info.project.name === 'mobile' ? 20 : 10) + (theme === 'light' ? 1 : 2);
+    const date = `2020-10-${day}`;
+    const run = appleWorkout(1, {
+      uuid: randomUUID(),
+      fonte: source,
+      inizio: date + 'T09:00:00Z',
+      fine: date + 'T09:45:00Z',
+    });
+    const copy = { ...run, uuid: randomUUID(), fonte: 'Strava' };
+    const solo = {
+      ...copy,
+      uuid: randomUUID(),
+      inizio: date + 'T17:00:00Z',
+      fine: date + 'T17:45:00Z',
+    };
+    const upload = async (data: Record<string, unknown>) => {
+      const response = await page.request.post('/api/apple-health/workouts', {
+        headers: { Authorization: `Bearer ${token}` },
+        data: appleBatch(data),
+      });
+      expect(response.status(), await response.text()).toBe(204);
+    };
+    const runs = page.getByRole('button', { name: 'View Running', exact: true });
+    // Put the decision on the next page, outside the initial workspace response.
+    const laterBatch =
+      theme === 'dark'
+        ? Array.from({ length: 50 }, (_, index) => {
+            const time = (minutes: number) =>
+              new Date(Date.UTC(2019, 0, index + 1, 9, minutes)).toISOString();
+            const interval = { inizio: time(0), fine: time(45) };
+            return [
+              { ...run, ...interval, uuid: randomUUID() },
+              { ...copy, ...interval, uuid: randomUUID() },
+            ];
+          }).flat()
+        : [];
+    const openRuns = async () => {
+      await page.goto('/activities');
+      await chooseHistoryDate(page, date);
+    };
+    try {
+      await upload({ allenamenti: [copy, solo] });
+      await upload({ allenamenti: [run] });
+      await openRuns();
+      await expect(runs).toHaveCount(2);
+      await runs.last().click();
+      await expect(page.getByText(`Apple Health · ${source}`, { exact: true })).toBeVisible();
+      if (laterBatch.length) await upload({ allenamenti: laterBatch });
+      await page.goto('/plans');
+      await openPlanHistory(page);
+      const entry = page
+        .locator('.training-history-entry')
+        .filter({
+          hasText: `Kept the recording from ${source} and hid the Strava copy of Running on ${date}`,
+        })
+        .first();
+      if (laterBatch.length) {
+        await expect(entry).toHaveCount(0);
+        await page.getByRole('button', { name: 'Older changes' }).click();
+        await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+      }
+      await entry.getByRole('button', { name: 'Undo', exact: true }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
+      await expect(entry).toContainText('Undone');
+      if (laterBatch.length) await page.getByRole('button', { name: 'Newer changes' }).click();
+      await expect(page.locator('.training-history-entry').first()).toContainText(
+        'Undo unavailable',
+      );
+      await upload({ allenamenti: [copy, solo, run] });
+      await openRuns();
+      await expect(runs).toHaveCount(3);
+    } finally {
+      await upload({
+        eliminati: [copy.uuid, solo.uuid, run.uuid, ...laterBatch.map((a) => a.uuid)],
+      });
+    }
+  });
+}

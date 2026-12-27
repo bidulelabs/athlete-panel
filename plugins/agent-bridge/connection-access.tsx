@@ -23,7 +23,9 @@ import {
   describeAgentAccess,
   describeRaceMatching,
   describeRaceHistory,
+  effectiveAgentAccess,
   effectiveProfile,
+  historicalScope,
   includesAgentDate,
   injuryActions,
   recommendedPermissions,
@@ -269,7 +271,8 @@ export function ConnectionAccess({
   }
   const p = scope.planning,
     h = scope.history;
-  const historyProposals = historyProposalLabel(h);
+  const visibleHistory = historicalScope(effectiveAgentAccess(scope, today));
+  const historyProposals = historyProposalLabel(visibleHistory);
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
   const effective = effectiveProfile(scope, publicDemo, raceAnalysis);
   const customized = effective === 'Customized';
@@ -423,8 +426,14 @@ export function ConnectionAccess({
       {scope.raceProposalStatus && (
         <p>Race proposal status and review links shared for this connection only.</p>
       )}
-      {h?.raceHistory && (
-        <p>{describeRaceHistory(h.raceHistory, h.categories, eventTitlesById(pastRaces))}</p>
+      {visibleHistory?.raceHistory && (
+        <p>
+          {describeRaceHistory(
+            visibleHistory.raceHistory,
+            visibleHistory.categories,
+            eventTitlesById(pastRaces),
+          )}
+        </p>
       )}
       {h?.raceMatching && <p>{describeRaceMatching(h.raceMatching, eventTitlesById(pastRaces))}</p>}
     </>

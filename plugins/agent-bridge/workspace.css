@@ -237,7 +237,7 @@
   min-height: 44px;
   gap: 10px;
 }
-.agent-workspace .inbox-select [data-slot='checkbox'] {
+.agent-workspace :is(.inbox-select, .edit-workout-dates) [data-slot='checkbox'] {
   min-height: 18px;
   width: 18px;
   height: 18px;

@@ -20,6 +20,7 @@ import {
   describeAgentAccess,
   describeRaceMatching,
   describeRaceHistory,
+  effectiveAgentAccess,
   effectiveProfile,
   historicalScope,
   planningScope,
@@ -97,10 +98,10 @@ export function PermissionReceipt({
   useEffect(() => {
     if (focusHeading) heading.current?.focus();
   }, [focusHeading]);
-  const history = historicalScope(grant);
+  const today = localDate(new Date(), timeZone);
+  const history = historicalScope(effectiveAgentAccess(grant, today));
   const planning = planningScope(grant);
-  const coverage =
-    planning?.workoutDates && workoutCoverage(grant, localDate(new Date(), timeZone));
+  const coverage = planning?.workoutDates && workoutCoverage(grant, today);
   const historyProposals = historyProposalLabel(history);
   return (
     <article className="permission-receipt" aria-labelledby="permission-receipt-title">
@@ -269,11 +270,7 @@ export function PermissionReceipt({
                     : ' · Can propose replacement, detaching and deletion of unused selected files')}
               </span>
             )}
-            {describeAgentAccess(
-              grant,
-              eventTitlesById(data.events),
-              localDate(new Date(), timeZone),
-            ).map((description) => (
+            {describeAgentAccess(grant, eventTitlesById(data.events), today).map((description) => (
               <p key={description}>{description}</p>
             ))}
           </details>

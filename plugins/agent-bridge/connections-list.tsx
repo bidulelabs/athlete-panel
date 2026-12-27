@@ -22,6 +22,7 @@ import {
   agentDateLabel,
   describeActivityComparison,
   describeAgentAccess,
+  effectiveAgentAccess,
   effectiveProfile,
   historicalScope,
   planningScope,
@@ -103,7 +104,6 @@ function ConnectionRow({
     setEditing(null);
     requestAnimationFrame(() => editButton.current?.focus());
   };
-  const history = historicalScope(grant);
   const planning = planningScope(grant);
   const expired = Date.parse(grant.expiresAt) <= now;
   const active = !grant.revoked && !expired;
@@ -112,6 +112,7 @@ function ConnectionRow({
     data.profile?.timezone ?? 'UTC',
   );
   const expiry = dateTimeLabel(grant.expiresAt, data.profile?.timezone ?? 'UTC');
+  const history = historicalScope(effectiveAgentAccess(grant, today));
   const editable = active && !grant.demoSample && !publicDemo && !!planning?.workoutDates;
   const state = grant.revoked ? 'Disconnected' : expired ? 'Expired' : 'Active';
   const capability = effectiveProfile(

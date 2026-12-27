@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, expect, it } from 'vitest';
 import {
+  operationContracts,
   type WorkoutMatchChoice,
   type WorkoutMatchRequest,
   type Workout,
@@ -407,7 +408,7 @@ async function combined(
 ) {
   const sql = connection();
   await sql`update training.records set data=${sql.json(steady)} where id=${steady.id}`;
-  await sql`insert into training.records(kind,id,revision,data) values('workout',${recovery.id},${recovery.revision},${sql.json(recovery)})`;
+  await sql`insert into training.records(kind,id,revision,data) values('workout',${recovery.id},${recovery.revision},${sql.json({ ...recovery, notes: 'Private recovery note' })})`;
   const { token, grant } = await createGrant({
     ...access,
     planning: { ...access.planning, ...permissions },
@@ -463,8 +464,16 @@ it('reviews the correction and recovery first, then commits three logical action
   expect(pending.workoutMatches).toBe(true);
   expect(pending.changes).toHaveLength(2);
   expect(pending.reviewActions?.map((a) => a.kind).sort()).toEqual(['change', 'sportCorrection']);
+  expect(JSON.stringify(pending)).not.toContain('Private recovery note');
   const initial = await review();
   expect(initial.workoutMatches).toMatchObject({ actions: [], ready: false });
+  const selected = await review([choose(steady, river)]);
+  expect(selected.workoutMatches?.weeks[0]).toMatchObject({
+    planned: { value: 9900 },
+    before: { value: 14640 },
+    after: { value: 12240 },
+  });
+  expect(selected.workoutMatches?.actions).toEqual([atomicWorkoutLinks().link]);
   const old = await ready(choose(steady, town));
   const approval = await ready();
   expect(approval.reviewedContextDigest).not.toBe(old.reviewedContextDigest);
@@ -483,6 +492,10 @@ it('reviews the correction and recovery first, then commits three logical action
   const receipt = await proposalDetails({ id });
   expect(receipt.status).toBe('applied');
   expect(receipt.reviewActions).toEqual(applied.reviewActions);
+  expect(operationContracts['agent-bridge'].apply.output.parse(applied).reviewActions).toEqual(
+    receipt.reviewActions,
+  );
+  expect(JSON.stringify(receipt)).not.toContain('Private recovery note');
   expect(receipt.changes).toHaveLength(2);
   const index = receipt.changes.findIndex((c) => c.id === steady.id);
   expect(receipt.reviewActions).toHaveLength(3);
@@ -514,8 +527,8 @@ it('reviews the correction and recovery first, then commits three logical action
   });
   expect(await activities()).toEqual(recordings);
   await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
-  expect((await saved()).map(({ revision, ...w }) => w)).toEqual(
-    before.map(({ revision, ...w }) => w),
+  expect((await saved()).map(({ revision: _revision, ...w }) => w)).toEqual(
+    before.map(({ revision: _revision, ...w }) => w),
   );
   expect(await activities()).toEqual(recordings);
 });
@@ -538,4 +551,210 @@ it('honors explicit skip without dropping authorized changes and refuses an earl
     completion: steady.completion,
   });
   expect(after.find((w) => w.id === recovery.id)?.durationSeconds).toBe(1800);
+});
+
+it('clears the reviewed selection on revisit and rejects every action without changing training', async () => {
+  const { submit } = await combined();
+  const before = await saved();
+  const { id, review, ready } = await submit();
+  const prior = await ready();
+  expect((await review()).workoutMatches?.proof).toBeUndefined();
+  await expect(applyProposal(prior)).rejects.toMatchObject({ code: 'stale_match' });
+  const pending = await ready();
+  await rejectProposal({ id, idempotencyKey: randomUUID() });
+  expect((await proposalDetails({ id })).status).toBe('rejected');
+  await expect(applyProposal(pending)).rejects.toThrow();
+  expect(await saved()).toEqual(before);
+  expect(await connection()`select id from host.changes`).toHaveLength(0);
+  expect(
+    await connection()`select proposal_id from agent_bridge.workout_reviews where proposal_id=${id}`,
+  ).toHaveLength(0);
+});
+
+it.each(['allowWorkoutSportCorrections', 'allowWorkoutActivityLinks'] as const)(
+  'checks the independent %s permission before offering mixed matches',
+  async (permission) => {
+    const { token, body, submit } = await combined({
+      allowWorkoutSportCorrections: true,
+      allowWorkoutActivityLinks: true,
+      [permission]: false,
+    });
+    await expect(preflightProposal(token, body)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(submit()).rejects.toMatchObject({ code: 'forbidden' });
+    expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  },
+);
+
+it('refuses unmatched revisions, hidden notes, raw links, unrelated workflows and out-of-window edits at submission', async () => {
+  const { token, body } = await combined();
+  const { contextDigest } = await contextForToken(token, window);
+  const badCommands = [
+    [correction, { ...update, values: { notes: 'Replace private notes' } }],
+    [correction, { ...update, values: { schedule: { kind: 'independent', date: '2026-11-02' } } }],
+    [correction, { ...update, expectedRevision: 2 }],
+    [{ ...correction, expectedActivityRevision: 2 }, update],
+    [correction, { ...update, id: steady.id }],
+    [update, update],
+    [
+      correction,
+      {
+        action: 'workout.link',
+        id: steady.id,
+        expectedRevision: steady.revision,
+        activityId: river.id,
+      },
+    ],
+    [
+      correction,
+      {
+        action: 'workout.complete',
+        id: steady.id,
+        expectedRevision: steady.revision,
+        values: steady.completion,
+      },
+    ],
+  ];
+  for (const payload of [
+    ...badCommands.map((commands) => ({ ...body, commands })),
+    { ...body, contextDigest },
+    { ...body, workoutMatches: [{ ...target(steady), expectedRevision: 4 }] },
+    { ...body, workoutChoices: [choose(steady, river)] },
+    { ...body, athleteReported: true },
+  ]) {
+    await expect(preflightProposal(token, payload)).rejects.toThrow();
+    await expect(submitProposal(token, payload)).rejects.toThrow();
+  }
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+});
+
+it.each([
+  'sport opt-out',
+  'link opt-out',
+  'dates',
+  'activities',
+  'revocation',
+  'expired',
+  'source',
+  'occupied',
+  'recovery',
+  'manual',
+  'commands',
+  'actions',
+  'snapshot',
+] as const)('blocks the whole mixed proposal after a change to %s', async (kind) => {
+  const { grant, submit, token, body } = await combined();
+  const { id, ready } = await submit();
+  const approval = await ready();
+  const sql = connection();
+  switch (kind) {
+    case 'sport opt-out':
+      await sql`update host.grants set scope=scope#-'{planning,allowWorkoutSportCorrections}' where id=${grant.id}`;
+      break;
+    case 'link opt-out':
+      await sql`update host.grants set scope=scope#-'{planning,allowWorkoutActivityLinks}' where id=${grant.id}`;
+      break;
+    case 'dates':
+      await sql`update host.grants set scope=jsonb_set(scope,'{planning,workoutDates,to}','"2026-10-10"') where id=${grant.id}`;
+      break;
+    case 'activities':
+      await sql`update host.grants set scope=jsonb_set(scope,'{history,categories}','["training"]') where id=${grant.id}`;
+      break;
+    case 'revocation':
+      await sql`update host.grants set revoked=true where id=${grant.id}`;
+      break;
+    case 'expired':
+      await sql`update host.grants set expires_at=now() where id=${grant.id}`;
+      break;
+    case 'source':
+      await sql`update activity_records.records set revision=3,data=jsonb_set(data,'{revision}','3') where id=${river.id}`;
+      break;
+    case 'occupied':
+      await mutate({
+        idempotencyKey: randomUUID(),
+        commands: [
+          {
+            action: 'workout.link',
+            id: jog.id,
+            expectedRevision: jog.revision,
+            activityId: river.id,
+          },
+        ],
+      });
+      break;
+    case 'recovery':
+      await mutate({
+        idempotencyKey: randomUUID(),
+        commands: [{ ...update, values: { durationSeconds: 2100 } }],
+      });
+      break;
+    case 'manual':
+      await sql`update training.records set revision=4,data=jsonb_set(data,'{revision}','4') where id=${steady.id}`;
+      break;
+    case 'commands':
+      await sql`update host.proposals set commands=jsonb_set(commands,'{0,action}','"workout.link"') where id=${id}`;
+      break;
+    case 'actions':
+      await sql`update host.proposals set context=context#-'{reviewActions,1}' where id=${id}`;
+      break;
+    case 'snapshot':
+      await sql`update host.proposals set context=context#-'{snapshot,activities,0}' where id=${id}`;
+      break;
+  }
+  const before = await saved();
+  const audit = await sql`select id from host.changes order by id`;
+  if (
+    ['sport opt-out', 'link opt-out', 'dates', 'activities', 'revocation', 'expired'].includes(kind)
+  )
+    await expect(submitProposal(token, body)).rejects.toThrow();
+  await expect(applyProposal(approval)).rejects.toThrow();
+  expect(await saved()).toEqual(before);
+  expect(await sql`select id from host.changes order by id`).toEqual(audit);
+  expect((await sql`select status from host.proposals where id=${id}`)[0].status).toBe('pending');
+});
+
+it('allows exactly one competing approval and refuses a partial undo after a later recovery edit', async () => {
+  const { submit } = await combined();
+  const { ready } = await submit();
+  const approval = await ready();
+  const responses = await Promise.allSettled([
+    applyProposal(approval),
+    applyProposal({ ...approval, idempotencyKey: randomUUID() }),
+  ]);
+  expect(responses.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  const [batch] = await connection()`select id from host.changes`;
+  await mutate({
+    idempotencyKey: randomUUID(),
+    commands: [{ ...update, expectedRevision: 2, values: { durationSeconds: 2100 } }],
+  });
+  const before = await saved();
+  await expect(undoChange({ id: batch.id, idempotencyKey: randomUUID() })).rejects.toThrow();
+  expect(await saved()).toEqual(before);
+  expect(before.find((w) => w.id === steady.id)?.completion?.activityId).toBe(river.id);
+});
+
+it('keeps the normal planned edit when a separate standalone recording is chosen', async () => {
+  const { token, body } = await combined({
+    allowWorkoutActivityLinks: true,
+    allowWorkoutSportCorrections: false,
+  });
+  const { id, digest } = await submitProposal(token, {
+    ...body,
+    commands: [update],
+    workoutMatches: [target(easy)],
+  });
+  expect((await proposalDetails({ id })).reviewActions).toEqual([
+    { kind: 'change', changeIndex: 0 },
+  ]);
+  const workoutChoices = [choose(easy, canal)];
+  const review = await reviewProposal({ id, digest, workoutChoices });
+  const result = await applyProposal({
+    id,
+    digest,
+    idempotencyKey: randomUUID(),
+    workoutChoices,
+    reviewedContextDigest: review.currentContextDigest,
+    workoutReviewProof: review.workoutMatches!.proof,
+  });
+  expect(result.reviewActions?.map((a) => a.kind).sort()).toEqual(['activityLink', 'change']);
+  expect(result.changes).toHaveLength(2);
 });

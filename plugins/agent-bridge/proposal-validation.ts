@@ -406,6 +406,26 @@ function checkUnplannedMatches(
   );
 }
 
+function assertWorkoutNotes(
+  values: Partial<Pick<WorkspaceState['workouts'][number], 'exercises' | 'steps'>>,
+  source?: WorkspaceState['workouts'][number],
+) {
+  if (values.exercises)
+    assert(
+      !hasExerciseInstructions(values.exercises) && !hasExerciseInstructions(source?.exercises),
+      'forbidden',
+      'Editing exercises with private instructions requires notes access.',
+      403,
+    );
+  if (values.steps)
+    assert(
+      !hasStepNotes(values.steps) && (!source || !hasStepNotes(source.steps)),
+      'forbidden',
+      'Editing intervals with private notes requires notes access.',
+      403,
+    );
+}
+
 export function assertEditableNotes(
   commands: readonly (Command | StoredAgentCommand)[],
   before: WorkspaceState,
@@ -437,36 +457,12 @@ export function assertEditableNotes(
           'Creating plan notes requires notes access.',
           403,
         );
-      if (
-        (command.action === 'workout.create' || command.action === 'workout.update') &&
-        command.values.exercises
-      ) {
+      if (command.action === 'workout.create' || command.action === 'workout.update') {
         const source =
           command.action === 'workout.update'
             ? before.workouts.find((w) => w.id === command.id)
             : undefined;
-        assert(
-          !hasExerciseInstructions(command.values.exercises) &&
-            !hasExerciseInstructions(source?.exercises),
-          'forbidden',
-          'Editing exercises with private instructions requires notes access.',
-          403,
-        );
-      }
-      if (
-        (command.action === 'workout.create' || command.action === 'workout.update') &&
-        command.values.steps
-      ) {
-        const source =
-          command.action === 'workout.update'
-            ? before.workouts.find((w) => w.id === command.id)
-            : undefined;
-        assert(
-          !hasStepNotes(command.values.steps) && (!source || !hasStepNotes(source.steps)),
-          'forbidden',
-          'Editing intervals with private notes requires notes access.',
-          403,
-        );
+        assertWorkoutNotes(command.values, source);
       }
     }
 }

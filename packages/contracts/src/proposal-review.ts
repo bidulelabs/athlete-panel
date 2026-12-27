@@ -216,7 +216,17 @@ export const proposalContextSchema = z.union([
       digest: z.string().length(64),
       snapshot: contextSnapshotSchema,
     })
-    .strict(),
+    .strict()
+    .refine(
+      (c) =>
+        !c.workoutMatches ||
+        Object.keys(c).every((key) =>
+          ['version', 'workoutMatches', 'reviewActions', 'scope', 'snapshot', 'digest'].includes(
+            key,
+          ),
+        ),
+      'Unexpected evidence on a workout match request.',
+    ),
   legacyContext.extend({ version: z.literal(2), snapshot: contextSnapshotSchema }).strict(),
   legacyContext,
 ]);

@@ -111,7 +111,11 @@ import {
   windowScope,
   affectedPlans,
 } from './workout-dates';
-import { assertWorkoutEvidence, workoutEvidenceTargets } from './workout-evidence';
+import {
+  assertWorkoutEvidence,
+  workoutEvidenceTargets,
+  requireWorkoutHistory,
+} from './workout-evidence';
 import {
   isRaceAnalysisEnabled,
   raceCourseBaselines,
@@ -763,7 +767,6 @@ async function simulateProposal(
     };
   }
   assert(approved, 'forbidden', 'This connection has no training proposal permission.', 403);
-  if (input.workoutMatches) requireMatchAccess(access);
   const workoutWindow = approved.workoutDates
     ? await savedWorkoutWindow(tx, grantId, input.contextDigest)
     : undefined;
@@ -991,6 +994,17 @@ async function withProposal<T>(
       'This agent grant is expired or revoked.',
       401,
     );
+    // Authorize even an idempotent retry before returning proposal metadata.
+    if (input.workoutMatches) {
+      requireMatchAccess(access);
+      await requireWorkoutHistory(tx, access, 'garmin');
+      assert(
+        !hasSportCorrection(trainingCommands) || scope?.allowWorkoutSportCorrections,
+        'forbidden',
+        'This connection cannot correct recorded workout sports.',
+        403,
+      );
+    }
     const response = await run(
       tx,
       grant,
@@ -1088,6 +1102,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
       {
         operation: 'propose',
         grantId: grant.id,
+        ...(input.workoutMatches &&
+          input.commands.length && { accessDigest: digest(canonical(grant.scope)) }),
         ...input,
         ...(fingerprints.length ? { uploads: fingerprints } : {}),
       },
@@ -1397,7 +1413,10 @@ async function rejectActive(tx: Transaction, ids: string[]) {
   const changed =
     await tx`update host.proposals set status='rejected', decided_at=statement_timestamp()
    where id=any(${ids}::uuid[]) and status='pending' and ${unexpired(tx, true)} returning id`;
-  if (changed.length) await clearInactiveFiles(tx);
+  if (changed.length) {
+    await tx`delete from agent_bridge.workout_reviews where proposal_id=any(${ids}::uuid[])`;
+    await clearInactiveFiles(tx);
+  }
   return changed.length;
 }
 export async function rejectProposals(body: unknown, context?: OperationContext) {
@@ -1463,7 +1482,11 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
       context: row.actionContext,
       decision: row.decision,
     });
-    changes = projectSportCorrections(changes, reviewActions);
+    changes = projectSportCorrections(
+      changes,
+      reviewActions,
+      row.workoutMatches ? new Set() : undefined,
+    );
   }
   if (row.matchReceipt) {
     changes = contextChangeSchema.array().parse(row.matchReceipt.changes);

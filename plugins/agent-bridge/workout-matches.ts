@@ -61,20 +61,12 @@ type MatchInput = {
   hasEdits: boolean;
 };
 
-export async function matchPreview(
-  tx: Transaction,
-  { access, context, today, snapshot, window, requests, choices, commands, hasEdits }: MatchInput,
-): Promise<WorkoutMatchPreview> {
-  const { history } = requireMatchAccess(access);
-  await requireWorkoutHistory(tx, access, 'garmin');
-  const visible = {
-    ...emptyWorkspace(),
-    workouts: context.workouts,
-    plans: context.plans,
-    activities: context.activities,
-  };
-  const from = history.from && history.from > window.from ? history.from : window.from;
-  const to = history.to < window.to ? history.to : window.to;
+function checkedTargets({
+  commands,
+  requests,
+  snapshot,
+  context,
+}: Pick<MatchInput, 'commands' | 'requests' | 'snapshot' | 'context'>) {
   for (const command of commands) {
     if (command.action !== 'workout.update') continue;
     const workout = context.workouts.find((w) => w.id === command.id);
@@ -91,7 +83,7 @@ export async function matchPreview(
     );
   }
   const targets = workoutMatchTargets(
-    visible,
+    context,
     requests,
     commands.filter((c) => c.action === 'workout.correctSport'),
   );
@@ -104,6 +96,24 @@ export async function matchPreview(
       409,
     );
   }
+  return targets;
+}
+
+export async function matchPreview(
+  tx: Transaction,
+  { access, context, today, snapshot, window, requests, choices, commands, hasEdits }: MatchInput,
+): Promise<WorkoutMatchPreview> {
+  const { history } = requireMatchAccess(access);
+  await requireWorkoutHistory(tx, access, 'garmin');
+  const visible = {
+    ...emptyWorkspace(),
+    workouts: context.workouts,
+    plans: context.plans,
+    activities: context.activities,
+  };
+  const from = history.from && history.from > window.from ? history.from : window.from;
+  const to = history.to < window.to ? history.to : window.to;
+  const targets = checkedTargets({ commands, requests, snapshot, context });
   const recordings = visible.activities.filter((a) => a.provider === 'garmin');
   const occupiedActivityIds = await claimedWorkoutActivities(
     tx,

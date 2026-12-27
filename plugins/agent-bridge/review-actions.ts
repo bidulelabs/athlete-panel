@@ -5,6 +5,7 @@ import {
   type ProposalDetails,
   type Workout,
 } from '@athlete-panel/contracts';
+import { canonical } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { withoutStepNotes } from './proposal-validation';
 
@@ -139,6 +140,20 @@ function reviewWorkout(w: Workout, reasonShared: boolean): Workout {
   };
 }
 
+// A separate pending edit may accompany links. Keep the actual prescription
+// visible, but do not expose unchanged private annotations through its diff.
+function planComparison(w: Workout, other: Workout): Workout {
+  return {
+    ...w,
+    ...(w.notes === other.notes && { notes: '' }),
+    ...(canonical(w.steps) === canonical(other.steps) && { steps: withoutStepNotes(w.steps) }),
+    ...(w.exercises &&
+      canonical(w.exercises) === canonical(other.exercises ?? []) && {
+        exercises: w.exercises.map(({ instructions: _private, ...exercise }) => exercise),
+      }),
+  };
+}
+
 export function projectSportCorrections(
   changes: ProposalDetails['changes'],
   actions: ProposalReviewAction[],
@@ -146,8 +161,16 @@ export function projectSportCorrections(
 ) {
   const projected = [...changes];
   for (const action of actions) {
-    if (action.kind !== 'sportCorrection' && action.kind !== 'activityLink') continue;
     const change = changes[action.changeIndex];
+    if (action.kind === 'change') {
+      if (sharedReasons && change?.entity === 'workout' && change.before && change.after)
+        projected[action.changeIndex] = {
+          ...change,
+          before: planComparison(change.before, change.after),
+          after: planComparison(change.after, change.before),
+        };
+      continue;
+    }
     assert(
       change?.entity === 'workout' && change.before && change.after,
       'proposal_changed',

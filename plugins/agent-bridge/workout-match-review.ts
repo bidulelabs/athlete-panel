@@ -39,6 +39,17 @@ function matchesDecision(
   if (choice.expectedRevision !== row.expectedRevision) return false;
   if (choice.kind === 'skip') return row.status === 'skipped' && !row.selected && !action;
   return (
+    matchesRecording(row, choice) &&
+    !!action &&
+    action.expectedRevision === choice.expectedRevision &&
+    action.activityId === choice.activityId &&
+    action.activityRevision === choice.activityRevision &&
+    sameSport(action.finalSport, choice.finalSport)
+  );
+}
+
+function matchesRecording(row: Row, choice: Extract<WorkoutMatchChoice, { kind: 'link' }>) {
+  return (
     row.status === 'selected' &&
     !!row.selected &&
     !row.selected.exclusion &&
@@ -47,12 +58,7 @@ function matchesDecision(
     row.candidates.some(
       (c) => c.id === choice.activityId && c.revision === choice.activityRevision && !c.exclusion,
     ) &&
-    sameSport(row.finalSport, choice.finalSport) &&
-    !!action &&
-    action.expectedRevision === choice.expectedRevision &&
-    action.activityId === choice.activityId &&
-    action.activityRevision === choice.activityRevision &&
-    sameSport(action.finalSport, choice.finalSport)
+    sameSport(row.finalSport, choice.finalSport)
   );
 }
 
@@ -68,6 +74,17 @@ export function matchesReview(id: string, review: ProposalReview, choices: Worko
     !preview?.rows.length
   )
     return false;
+  if (
+    preview.ready &&
+    (!preview.proof ||
+      !review.currentContextDigest ||
+      preview.rows.some((r) => r.status === 'choose'))
+  )
+    return false;
+  return matchesChoices(preview, choices);
+}
+
+function matchesChoices(preview: WorkoutMatchPreview, choices: WorkoutMatchChoice[]) {
   const { rows, actions } = preview;
   const ids = new Set(rows.map((r) => r.workoutId));
   const links = new Map(actions.map((a) => [a.workoutId, a]));
@@ -79,8 +96,7 @@ export function matchesReview(id: string, review: ProposalReview, choices: Worko
     new Set(actions.map((a) => a.activityId)).size === actions.length &&
     choices.every((c) => ids.has(c.workoutId)) &&
     actions.every((a) => ids.has(a.workoutId)) &&
-    rows.every((r) => matchesDecision(r, decisions.get(r.workoutId), links.get(r.workoutId))) &&
-    (!preview.ready || !rows.some((r) => r.status === 'choose'))
+    rows.every((r) => matchesDecision(r, decisions.get(r.workoutId), links.get(r.workoutId)))
   );
 }
 

@@ -46,3 +46,15 @@
     min-height: 44px;
   }
 }
+.match-edits + .workout-match-rows .garmin-match h3 {
+  font-size: 16px;
+  letter-spacing: normal;
+}
+.match-edits + .workout-match-rows .garmin-match:first-child {
+  padding-top: 12px;
+  border-top: 0;
+}
+.workout-match-rows[aria-busy='true'] {
+  pointer-events: none;
+  opacity: 0.6;
+}

@@ -8,8 +8,7 @@ import { demoProfileDate } from '../../scripts/lib/demo-plan';
 
 // Keep the same weekdays outside the seeded training calendar. Grant, context,
 // proposal, owner review, Apply and Undo all go through the running instance.
-export async function mixedProposal(page: Page) {
-  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
+function runningWeek() {
   const fixture = garminMatchFixture();
   const day = '2020-10-08';
   const steady = workoutSchema.parse({
@@ -35,42 +34,6 @@ export async function mixedProposal(page: Page) {
   });
   const river = copy(fixture.river);
   const town = copy(fixture.town);
-  const origin = new URL(page.url()).origin;
-  async function owner(operation: string, data: unknown) {
-    const response = await page.request.post('/api/plugins/' + operation, {
-      headers: { Origin: origin },
-      data,
-    });
-    await expect(response).toBeOK();
-    return response.json();
-  }
-  const today = demoProfileDate();
-  const { grant, token } = await owner('agent-bridge/grant', {
-    label: 'October running block',
-    version: 2,
-    planning: {
-      from: today,
-      to: null,
-      workoutDates: { from: null, to: null },
-      allowWorkoutSportCorrections: true,
-      allowWorkoutActivityLinks: true,
-      includeNotes: true,
-    },
-    history: {
-      from: null,
-      to: today,
-      categories: ['training', 'activities'],
-      includeNotes: true,
-      weekStartsOn: 1,
-    },
-  });
-  for (const a of [river, town])
-    await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${a.id},${a.revision},${sql.json(a)})`;
-  for (const w of [steady, recovery])
-    await sql`insert into training.records(kind,id,revision,data) values('workout',${w.id},${w.revision},${sql.json(w)})`;
-  const recordings = [river.id, town.id];
-  const workouts = [steady.id, recovery.id];
-  const headers = { Authorization: 'Bearer ' + token };
   const proposal = {
     title: 'Adjust my running week',
     summary: 'Correct the sport, check the recording and shorten the recovery run.',
@@ -93,6 +56,48 @@ export async function mixedProposal(page: Page) {
       { workoutId: steady.id, expectedRevision: steady.revision, expectedActivityRevision: null },
     ],
   };
+  return { steady, recovery, river, town, proposal };
+}
+
+export async function mixedProposal(page: Page, includeNotes = true) {
+  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
+  const { steady, recovery, river, town, proposal } = runningWeek();
+  const origin = new URL(page.url()).origin;
+  async function owner(operation: string, data: unknown) {
+    const response = await page.request.post('/api/plugins/' + operation, {
+      headers: { Origin: origin },
+      data,
+    });
+    await expect(response).toBeOK();
+    return response.json();
+  }
+  const today = demoProfileDate();
+  const { grant, token } = await owner('agent-bridge/grant', {
+    label: 'October running block',
+    version: 2,
+    planning: {
+      from: today,
+      to: null,
+      workoutDates: { from: null, to: null },
+      allowWorkoutSportCorrections: true,
+      allowWorkoutActivityLinks: true,
+      includeNotes,
+    },
+    history: {
+      from: null,
+      to: today,
+      categories: ['training', 'activities'],
+      includeNotes,
+      weekStartsOn: 1,
+    },
+  });
+  for (const a of [river, town])
+    await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${a.id},${a.revision},${sql.json(a)})`;
+  for (const w of [steady, recovery])
+    await sql`insert into training.records(kind,id,revision,data) values('workout',${w.id},${w.revision},${sql.json(w)})`;
+  const recordings = [river.id, town.id];
+  const workouts = [steady.id, recovery.id];
+  const headers = { Authorization: 'Bearer ' + token };
   return {
     steady,
     recovery,
@@ -123,17 +128,20 @@ export async function mixedProposal(page: Page) {
         ],
       };
     },
-    changeRecovery: () =>
+    revoke: () => owner('agent-bridge/revoke', { id: grant.id }),
+    changeRecovery: (expectedRevision = recovery.revision) =>
       owner('training/mutate', {
         idempotencyKey: randomUUID(),
-        commands: [{ ...proposal.commands[1], values: { durationSeconds: 35 * 60 } }],
+        commands: [
+          { ...proposal.commands[1], expectedRevision, values: { durationSeconds: 35 * 60 } },
+        ],
       }),
     async dispose() {
       try {
         await owner('agent-bridge/revoke', { id: grant.id });
+      } finally {
         await sql`delete from training.records where id=any(${workouts}::text[])`;
         await sql`delete from activity_records.records where id=any(${recordings}::text[])`;
-      } finally {
         await sql.end();
       }
     },

@@ -24,6 +24,7 @@ import { RejectSelection } from './rejection';
 import { matchEdits, matchesReview, matchScope } from './workout-match-review';
 import { FilteredScope, ProposalBrowser, useProposalFilter } from './proposal-browser';
 import { namesById } from './proposal-weeks';
+import { describeTypes } from './proposal-presentation';
 import './workout-match-dialog.css';
 
 type Props = {
@@ -133,6 +134,10 @@ function MatchStatus({ matches, mixed }: { matches: Matches; mixed: boolean }) {
   if (checking) return 'Checking matches…';
   const preview = checked?.review.workoutMatches;
   if (error || !preview) return 'Review unavailable';
+  return <SelectionStatus preview={preview} mixed={mixed} />;
+}
+
+function SelectionStatus({ preview, mixed }: { preview: WorkoutMatchPreview; mixed: boolean }) {
   const needs = preview.rows.filter((r) => r.status === 'choose').length;
   if (needs) return `Choose or skip ${needs === 1 ? 'one workout' : needs + ' workouts'}.`;
   const count = preview.actions.length;
@@ -329,6 +334,10 @@ function MatchReview({
   const scope = matchScope(edits, preview);
   const { count } = scope;
   const filter = useProposalFilter(edits, edits.length ? matches.rows : undefined);
+  const hidden =
+    filter.hidden && checked
+      ? describeTypes(edits.filter((edit) => !filter.visible.includes(edit)))
+      : '';
   const rejection = {
     ...proposal,
     affectedCount: count,
@@ -373,11 +382,10 @@ function MatchReview({
       >
         <ErrorMessage error={action.error} />
         <p className="proposal-review-state" role="status">
+          {hidden && <>{hidden} · </>}
           <MatchStatus matches={matches} mixed={filter.mixed} />
         </p>
-        {!matches.checking && !matches.error && !matches.expired && (
-          <FilteredScope filter={filter} count={count} />
-        )}
+        {checked && <FilteredScope filter={filter} count={count} />}
         <div className="dialog-actions">
           <Button
             className="button proposal-reject"

@@ -83,16 +83,8 @@ export function useProposalFilter(changes: ProposalReviewItems, recordings?: Mat
   };
 }
 
-export function ProposalBrowser({
-  filter,
-  namesById,
-  plannedLoad,
-}: {
-  filter: ReturnType<typeof useProposalFilter>;
-  namesById: ProposalNames;
-  plannedLoad: PlannedLoad | null;
-}) {
-  const { changes, visible, filtered, query, setQuery, type, setType, action, setAction } = filter;
+function FilterControls({ filter }: { filter: ReturnType<typeof useProposalFilter> }) {
+  const { changes, query, setQuery, type, setType, action, setAction } = filter;
   const [expanded, setExpanded] = useState(false);
   const filterId = useId();
   return (
@@ -155,6 +147,23 @@ export function ProposalBrowser({
           </NativeSelect>
         </Field>
       </div>
+    </>
+  );
+}
+
+export function ProposalBrowser({
+  filter,
+  namesById,
+  plannedLoad,
+}: {
+  filter: ReturnType<typeof useProposalFilter>;
+  namesById: ProposalNames;
+  plannedLoad: PlannedLoad | null;
+}) {
+  const { changes, visible, filtered, query, type, action } = filter;
+  return (
+    <>
+      <FilterControls filter={filter} />
       {filtered && (
         <div className="proposal-filter-result">
           <p role="status">

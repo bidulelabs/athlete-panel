@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/settings?tab=activity-sources",
+    "click": ["[data-source='apple-health'] button", ".source-dialog button:text-is('Continue')"],
+    "ready": ".source-dialog .apple-phone-setup .form-footnote"
+  },
+  "after": {
+    "path": "/settings?tab=activity-sources",
+    "click": ["[data-source='apple-health'] button", ".source-dialog button:text-is('Continue')"],
+    "ready": ".source-dialog .apple-phone-setup .form-footnote"
+  }
+}

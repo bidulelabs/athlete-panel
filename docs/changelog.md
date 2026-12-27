@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+Apple Health now asks before you [exclude a recording source](features/apple-health-import.md#review-and-link-workouts). The confirmation explains how workouts, plan links and saved readings are affected. To restore available workouts after exclusion, choose **Include** and then **Resend the whole history** in Sync for Health.
+
 ## v0.21.2 (2026-12-27)
 
 Apple Health now recognizes more [Strava copies](https://github.com/bidulelabs/athlete-panel/blob/v0.21.2/docs/features/apple-health-import.md#strava-copies) when apps count pauses differently, including long stops and runs where Strava omits some stopped time. It also checks repeated exports with small differences in start time or indoor classification.

@@ -1,0 +1,23 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/apple-health",
+    "ready": "button[aria-label='Exclude Strava']"
+  },
+  "after": {
+    "path": "/apple-health",
+    "ready": "button[aria-label='Exclude Strava']"
+  },
+  "interaction": {
+    "path": "/apple-health",
+    "click": ["button[aria-label='Exclude Strava']"],
+    "ready": "[role='alertdialog'] button:text-is('Exclude source')"
+  },
+  "empty": {
+    "path": "/apple-health",
+    "ready": "button:text-is('Create upload token')"
+  }
+}

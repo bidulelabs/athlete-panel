@@ -304,13 +304,78 @@ for (const theme of ['dark', 'light'] as const) {
     }
 
     await page.goto('/apple-health');
-    await page.getByRole('button', { name: `Exclude ${source}` }).click();
-    await expect(page.getByRole('button', { name: `Include ${source}` })).toBeVisible();
+    const exclude = page.getByRole('button', { name: `Exclude ${source}` });
+    const include = page.getByRole('button', { name: `Include ${source}` });
+    const confirmation = page.getByRole('alertdialog', { name: `Exclude ${source}?` });
+    const cancel = confirmation.getByRole('button', { name: 'Cancel' });
+    const confirm = confirmation.getByRole('button', { name: 'Exclude source' });
+    const writes: unknown[] = [];
+    page.on('request', (req) => {
+      if (req.url().endsWith('/api/plugins/apple-health/set-source'))
+        writes.push(req.postDataJSON());
+    });
+    await exclude.click();
+    await expect(cancel).toBeFocused();
+    await expect(confirmation).toContainText('return to Planned');
+    await expect(confirmation).toContainText('Resend the whole history');
+    await expect(confirmation).not.toContainText('Strava-only');
+    await cancel.click();
+    await expect(exclude).toBeFocused();
+    await exclude.click();
+    await page.keyboard.press('Escape');
+    await expect(exclude).toBeFocused();
+    expect(writes).toEqual([]);
+    await exclude.click();
+    await confirm.click();
+    await expect(include).toBeFocused();
+    expect(writes).toEqual([{ name: source, excluded: true }]);
     await page.goto('/calendar');
     await goToCalendarDate(page, appleWorkoutDate);
     await expect(card).toHaveCount(0);
+    await page.goto('/apple-health');
+    await include.click();
+    await expect(exclude).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Resend the whole history' }),
+    ).toBeVisible();
+    expect(writes).toEqual([
+      { name: source, excluded: true },
+      { name: source, excluded: false },
+    ]);
   });
 }
+
+test('warns about Strava-only workouts and keeps an exclusion error in the dialog', async ({
+  page,
+}) => {
+  await signIn(page, 'dark');
+  await page.route('**/api/plugins/apple-health/status', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        sources: [{ name: 'Strava', excluded: false }],
+      },
+    });
+  });
+  await page.route('**/api/plugins/apple-health/set-source', (route) =>
+    route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } }),
+  );
+  await page.goto('/apple-health');
+  const exclude = page.getByRole('button', { name: 'Exclude Strava' });
+  await exclude.click();
+  const prompt = page.getByRole('alertdialog', { name: 'Exclude Strava?' });
+  await expect(prompt).toContainText('Strava-only workouts');
+  await expect(prompt).toContainText('Apple Health on your iPhone stays unchanged');
+  const confirm = prompt.getByRole('button', { name: 'Exclude source' });
+  await confirm.click();
+  await expect(prompt.getByRole('alert')).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(exclude).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Include Strava' })).toHaveCount(0);
+});
 
 test('shows an automatic Apple link, a rejected correction and prior annotations after deletion', async ({
   page,

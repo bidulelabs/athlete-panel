@@ -2,6 +2,11 @@
 
 import type { AppleHealthStatus } from '@athlete-panel/contracts';
 import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
   Button,
   dateLabel,
   dateTimeLabel,
@@ -15,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PhoneSetup, appleHealthConnectionLabel } from './phone-setup';
 import { AppleHealthOnboarding } from './onboarding-contribution';
 import { AppleActivityZones } from './activity-zones';
+import { isStravaSource } from './workout-copies';
 import './page.css';
 
 export const contributions = {
@@ -90,19 +96,86 @@ function ImportStatus({ status, zone }: { status: AppleHealthStatus; zone?: stri
   );
 }
 
+function ExcludeSourceDialog({
+  name,
+  exclude,
+  onClose,
+  trigger,
+}: {
+  name: string;
+  exclude: () => Promise<void>;
+  onClose: () => void;
+  trigger: HTMLButtonElement;
+}) {
+  const action = useAction();
+  return (
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !action.busy) onClose();
+      }}
+    >
+      <AlertDialogContent
+        className="ui-confirm apple-source-confirm"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          trigger.focus({ preventScroll: true });
+        }}
+      >
+        <AlertDialogTitle>
+          Exclude <bdi>{name}</bdi>?
+        </AlertDialogTitle>
+        <AlertDialogDescription asChild>
+          <div className="apple-source-effects">
+            <p>
+              Athlete Panel will stop importing from this source and remove its workouts from your
+              calendar and totals.{isStravaSource(name) && ' This includes Strava-only workouts.'}
+            </p>
+            <p>
+              Directly linked sessions return to <strong>Planned</strong>. Athlete Panel also
+              removes this source’s routes and heart-rate readings.
+            </p>
+            <p>
+              Apple Health on your iPhone stays unchanged. To restore available workouts, choose{' '}
+              <strong>Include</strong>, then <strong>Resend the whole history</strong> in Sync for
+              Health.
+            </p>
+          </div>
+        </AlertDialogDescription>
+        <ErrorMessage error={action.error} />
+        <div className="ui-confirm-actions">
+          <AlertDialogCancel disabled={action.busy}>Cancel</AlertDialogCancel>
+          <Button
+            variant="danger"
+            disabled={action.busy}
+            onClick={() => action.run(exclude, onClose)}
+          >
+            {action.busy ? 'Excluding…' : 'Exclude source'}
+          </Button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function RecordingSources({
   status,
-  busy,
+  action,
   onSource,
 }: {
   status: AppleHealthStatus;
-  busy: boolean;
-  onSource: (name: string, excluded: boolean) => void;
+  action: ReturnType<typeof useAction>;
+  onSource: (name: string, excluded: boolean) => Promise<void>;
 }) {
+  const [target, setTarget] = useState<{ name: string; trigger: HTMLButtonElement } | null>(null);
   return (
     <section className="apple-health-section" aria-labelledby="apple-sources">
       <h2 id="apple-sources">Recording sources</h2>
-      <p>Exclude a source to remove its workouts and any planned-session links from your totals.</p>
+      <p>
+        {status.sources.some(({ name }) => isStravaSource(name))
+          ? 'Keep Strava and your recording app included. Matching copies are hidden automatically.'
+          : 'Choose which apps can import workouts through Apple Health.'}
+      </p>
       <ul className="apple-source-list">
         {status.sources.map(({ name, excluded }) => (
           <li key={name}>
@@ -113,15 +186,30 @@ function RecordingSources({
             <Button
               variant="outline"
               size="sm"
-              disabled={busy}
+              disabled={action.busy}
               aria-label={`${excluded ? 'Include' : 'Exclude'} ${name}`}
-              onClick={() => onSource(name, !excluded)}
+              aria-haspopup={excluded ? undefined : 'dialog'}
+              onClick={(event) => {
+                if (excluded) void action.run(() => onSource(name, false));
+                else {
+                  action.setError(null);
+                  setTarget({ name, trigger: event.currentTarget });
+                }
+              }}
             >
               {excluded ? 'Include' : 'Exclude'}
             </Button>
           </li>
         ))}
       </ul>
+      {target && (
+        <ExcludeSourceDialog
+          name={target.name}
+          trigger={target.trigger}
+          exclude={() => onSource(target.name, true)}
+          onClose={() => setTarget(null)}
+        />
+      )}
     </section>
   );
 }
@@ -218,17 +306,16 @@ export default function AppleHealthPage({ data, request, refresh }: PluginPagePr
           {status.sources.length > 0 && (
             <RecordingSources
               status={status}
-              busy={action.busy}
-              onSource={(name, excluded) =>
-                action.run(async () => {
-                  acceptStatus(await request('apple-health', 'set-source', { name, excluded }));
-                  setNotice(
-                    excluded
-                      ? 'Source excluded. Any previous links are visible in Recent changes.'
-                      : 'Use Resend all history on the iPhone to restore older workouts for this source.',
-                  );
-                })
-              }
+              action={action}
+              onSource={async (name, excluded) => {
+                setNotice('');
+                acceptStatus(await request('apple-health', 'set-source', { name, excluded }));
+                setNotice(
+                  excluded
+                    ? `${name} excluded. Review previous links in Training plans → Recent changes.`
+                    : `${name} included. To restore older workouts, use Resend the whole history in Sync for Health on your iPhone.`,
+                );
+              }}
             />
           )}
           {notice && <p role="status">{notice}</p>}

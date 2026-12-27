@@ -143,3 +143,11 @@ The [matching tests](../../tests/unit/apple-workout-copies.test.ts) reproduced 1
 On one disposable database, the v0.21.1 importer counted 43 synthetic records and the previous PR revision counted 41. Resending the same history with the revised importer counted 13 originals and 13 independent Strava sessions. A reverse-order resend preserved all 17 matching decisions. Withdrawing the originals restored all 30 Strava IDs. A separate local check passed 30,192 input orders with different writers, indoor flags and conflicts.
 
 All 178 focused checks, `pnpm check` with 3,240 unit tests and the production build passed. The 16 [desktop and mobile browser checks](../../tests/e2e/apple-health.spec.ts) included shifted indoor copies, Undo, replay and manual logging in both themes. Verification used synthetic data. Live phone uploads and private deployment remain unverified.
+
+### Confirm source exclusion
+
+The [source confirmation](../../plugins/apple-health/client.tsx) lets the athlete review the impact on recorded volume and linked sessions before excluding an app. Excluding Strava also affects independent recordings. [Automatic matching](../features/apple-health-import.md#strava-copies) continues to work with both sources included. This change uses the existing owner operation and adds no migration or permission.
+
+The [browser checks](../../tests/e2e/apple-health.spec.ts) covered cancellation, keyboard focus, a failed request, a confirmed exclusion, Calendar and inclusion. The first run passed all 18 Apple Health and manual logging checks on desktop and phone in both themes. A separate 320-pixel phone check used a 255-character name and a delayed response to verify wrapping, one request and focus restoration. All 178 focused checks, the production build and `pnpm check` with 3,240 unit tests passed locally.
+
+The [Apple Health review](../images/apple-source-exclusion/ui-review.json) uses matching synthetic status responses with a fixed upload time and a separate unpaired state. The [Settings review](../images/apple-source-setup-help/ui-review.json) shows the shared iPhone instructions with an example address. All captures use isolated builds and synthetic records.

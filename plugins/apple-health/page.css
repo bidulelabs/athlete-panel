@@ -90,3 +90,41 @@
   flex-shrink: 0;
   min-height: 44px;
 }
+.apple-health-page > [role='status'],
+.apple-source-confirm {
+  overflow-wrap: anywhere;
+}
+.apple-source-confirm[data-slot='alert-dialog-content'] {
+  width: min(460px, calc(100vw - 32px));
+  max-width: none;
+  padding: 20px;
+}
+.apple-source-effects {
+  display: grid;
+  gap: 12px;
+  color: var(--text);
+  text-wrap: pretty;
+}
+.apple-source-effects p:last-child {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.apple-source-confirm .ui-confirm-actions {
+  margin-top: 0;
+}
+.apple-source-confirm .ui-confirm-actions button {
+  min-height: 44px;
+}
+@media (max-width: 600px) {
+  .apple-source-confirm[data-slot='alert-dialog-content'] {
+    inset: auto 0 0;
+    translate: none;
+    width: 100%;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    border-radius: 12px 12px 0 0;
+  }
+  .apple-source-confirm .ui-confirm-actions button {
+    flex: 1;
+  }
+}

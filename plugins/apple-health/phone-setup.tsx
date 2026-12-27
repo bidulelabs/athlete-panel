@@ -146,8 +146,9 @@ export function PhoneSetup({
         </>
       )}
       <p className="form-footnote">
-        Use Sync now on the iPhone to retry. To restore older workouts or routes, use Resend all
-        history. If an upload is too large, turn off GPS workout routes and resend the summaries.
+        Use Sync now on the iPhone to retry. To restore older workouts or routes, use Resend the
+        whole history. If an upload is too large, turn off GPS workout routes and resend the
+        summaries.
       </p>
     </div>
   );

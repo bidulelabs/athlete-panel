@@ -1,0 +1,141 @@
+import { randomUUID } from 'node:crypto';
+import { expect, type Page } from '@playwright/test';
+import postgres from 'postgres';
+import { workoutSchema, type Workout } from '@athlete-panel/contracts';
+import { garminMatchFixture, running } from '../fixtures/garmin-matches';
+import { isolatedDatabaseUrl } from './test-database';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
+
+// Keep the same weekdays outside the seeded training calendar. Grant, context,
+// proposal, owner review, Apply and Undo all go through the running instance.
+export async function mixedProposal(page: Page) {
+  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
+  const fixture = garminMatchFixture();
+  const day = '2020-10-08';
+  const steady = workoutSchema.parse({
+    ...fixture.steady,
+    id: randomUUID(),
+    schedule: { kind: 'independent', date: day },
+    completion: { ...fixture.steady.completion, performedDate: day },
+  });
+  const recovery = workoutSchema.parse({
+    ...running,
+    id: randomUUID(),
+    revision: 1,
+    title: 'Recovery run',
+    schedule: { kind: 'independent', date: '2020-10-14' },
+    durationSeconds: 45 * 60,
+  });
+  const copy = (recording: typeof fixture.river) => ({
+    ...recording,
+    id: randomUUID(),
+    externalId: randomUUID(),
+    localDate: day,
+    startedAt: recording.startedAt.replace('2026-', '2020-'),
+  });
+  const river = copy(fixture.river);
+  const town = copy(fixture.town);
+  const origin = new URL(page.url()).origin;
+  async function owner(operation: string, data: unknown) {
+    const response = await page.request.post('/api/plugins/' + operation, {
+      headers: { Origin: origin },
+      data,
+    });
+    await expect(response).toBeOK();
+    return response.json();
+  }
+  const today = demoProfileDate();
+  const { grant, token } = await owner('agent-bridge/grant', {
+    label: 'October running block',
+    version: 2,
+    planning: {
+      from: today,
+      to: null,
+      workoutDates: { from: null, to: null },
+      allowWorkoutSportCorrections: true,
+      allowWorkoutActivityLinks: true,
+      includeNotes: true,
+    },
+    history: {
+      from: null,
+      to: today,
+      categories: ['training', 'activities'],
+      includeNotes: true,
+      weekStartsOn: 1,
+    },
+  });
+  for (const a of [river, town])
+    await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${a.id},${a.revision},${sql.json(a)})`;
+  for (const w of [steady, recovery])
+    await sql`insert into training.records(kind,id,revision,data) values('workout',${w.id},${w.revision},${sql.json(w)})`;
+  const recordings = [river.id, town.id];
+  const workouts = [steady.id, recovery.id];
+  const headers = { Authorization: 'Bearer ' + token };
+  const proposal = {
+    title: 'Adjust my running week',
+    summary: 'Correct the sport, check the recording and shorten the recovery run.',
+    commands: [
+      {
+        action: 'workout.correctSport',
+        id: steady.id,
+        expectedRevision: steady.revision,
+        expectedActivityRevision: null,
+        values: running,
+      },
+      {
+        action: 'workout.update',
+        id: recovery.id,
+        expectedRevision: recovery.revision,
+        values: { durationSeconds: 30 * 60 },
+      },
+    ],
+    workoutMatches: [
+      { workoutId: steady.id, expectedRevision: steady.revision, expectedActivityRevision: null },
+    ],
+  };
+  return {
+    steady,
+    recovery,
+    river,
+    town,
+    async propose() {
+      const read = await page.request.get('/api/agent/context?from=2020-10-05&to=2020-10-18', {
+        headers,
+      });
+      await expect(read).toBeOK();
+      const { contextDigest } = await read.json();
+      const data = { ...proposal, contextDigest, idempotencyKey: randomUUID() };
+      const checked = await page.request.post('/api/agent/propose-check', { headers, data });
+      await expect(checked).toBeOK();
+      const response = await page.request.post('/api/agent/propose', { headers, data });
+      await expect(response).toBeOK();
+      return (await response.json()) as { id: string; digest: string; ownerPath: string };
+    },
+    async current() {
+      const rows = await sql<
+        { id: string; data: Workout }[]
+      >`select id,data from training.records where id=any(${workouts}::text[])`;
+      return {
+        steady: rows.find((w) => w.id === steady.id)!.data,
+        recovery: rows.find((w) => w.id === recovery.id)!.data,
+        recordings: [
+          ...(await sql`select data,revision from activity_records.records where id=any(${recordings}::text[]) order by id`),
+        ],
+      };
+    },
+    changeRecovery: () =>
+      owner('training/mutate', {
+        idempotencyKey: randomUUID(),
+        commands: [{ ...proposal.commands[1], values: { durationSeconds: 35 * 60 } }],
+      }),
+    async dispose() {
+      try {
+        await owner('agent-bridge/revoke', { id: grant.id });
+        await sql`delete from training.records where id=any(${workouts}::text[])`;
+        await sql`delete from activity_records.records where id=any(${recordings}::text[])`;
+      } finally {
+        await sql.end();
+      }
+    },
+  };
+}

@@ -1,26 +1,62 @@
 'use client';
 import { useId, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
-import { Button, Field, Input, NativeSelect } from '@athlete-panel/ui';
-import type { PlannedLoad } from '@athlete-panel/contracts';
-import { ProposedEdits } from './proposal-changes';
-import { matchesChange, typeCounts, typeLabels } from './proposal-presentation';
+import { Button, Field, Input, NativeSelect, dateLabel } from '@athlete-panel/ui';
+import {
+  sportSelectionLabel,
+  type PlannedLoad,
+  type WorkoutMatchPreview,
+} from '@athlete-panel/contracts';
+import { ProposedEdits, ProposalEdit } from './proposal-changes';
+import {
+  matchesChange,
+  proposalDateOptions,
+  typeCounts,
+  typeLabels,
+} from './proposal-presentation';
 import type { ProposalNames } from './proposal-weeks';
 import type { ProposalReviewItems } from './proposal-approval';
 
 const EXPANDED_CHANGE_LIMIT = 20;
 
-export function useProposalFilter(changes: ProposalReviewItems) {
+type MatchRows = WorkoutMatchPreview['rows'];
+function matchesRecording(row: MatchRows[number], query: string) {
+  const values = [
+    row.title,
+    'Garmin activity link',
+    sportSelectionLabel(row.finalSport),
+    ...[row.date, row.plannedDate].flatMap((d) => [d, dateLabel(d, proposalDateOptions)]),
+    ...row.candidates.map((c) => c.title),
+  ];
+  return values.join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+}
+
+export function useProposalFilter(changes: ProposalReviewItems, recordings?: MatchRows) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
   const [action, setAction] = useState('');
   const filtered = Boolean(query.trim() || type || action);
+  const mixed = !!recordings || changes.some((c) => c.reviewAction.kind === 'activityLink');
   const visible = useMemo(
     () =>
-      filtered ? changes.filter((change) => matchesChange(change, query, type, action)) : changes,
-    [changes, filtered, query, type, action],
+      filtered
+        ? changes.filter(
+            (change) =>
+              (!mixed || !action || change.reviewAction.kind === action) &&
+              matchesChange(change, query, type, mixed ? '' : action),
+          )
+        : changes,
+    [changes, filtered, query, type, action, mixed],
   );
+  const matches = recordings ?? [];
+  const visibleMatches = filtered
+    ? matches.filter(
+        (row) => (!action || action === 'activityLink') && matchesRecording(row, query),
+      )
+    : matches;
+  const total = changes.length + matches.filter((r) => r.selected).length;
+  const shown = visible.length + visibleMatches.filter((r) => r.selected).length;
   return {
     changes,
     visible,
@@ -31,7 +67,12 @@ export function useProposalFilter(changes: ProposalReviewItems) {
     setType,
     action,
     setAction,
-    hidden: changes.length - visible.length,
+    mixed,
+    visibleMatches,
+    shown,
+    total,
+    hiddenMatches: matches.length - visibleMatches.length,
+    hidden: total - shown,
     heading,
     clear: () => {
       setQuery('');
@@ -79,37 +120,56 @@ export function ProposalBrowser({
             placeholder="Title, sport or date"
           />
         </Field>
-        <Field label="Item type">
-          <NativeSelect value={type} onChange={(event) => setType(event.target.value)}>
-            <option value="">All types</option>
-            {typeCounts(changes).map((item) => (
-              <option key={item.type} value={item.type}>
-                {typeLabels[item.type] ?? item.type} ({item.count})
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
+        {!filter.mixed && (
+          <Field label="Item type">
+            <NativeSelect value={type} onChange={(event) => setType(event.target.value)}>
+              <option value="">All types</option>
+              {typeCounts(changes).map((item) => (
+                <option key={item.type} value={item.type}>
+                  {typeLabels[item.type] ?? item.type} ({item.count})
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        )}
         <Field label="Action">
           <NativeSelect value={action} onChange={(event) => setAction(event.target.value)}>
             <option value="">All actions</option>
-            <option value="create">Create</option>
-            <option value="update">Update</option>
-            <option value="delete">Delete</option>
+            {filter.mixed ? (
+              <>
+                {changes.some((c) => c.reviewAction.kind === 'sportCorrection') && (
+                  <option value="sportCorrection">Sport correction</option>
+                )}
+                <option value="activityLink">Garmin link</option>
+                {changes.some((c) => c.reviewAction.kind === 'change') && (
+                  <option value="change">Workout edit</option>
+                )}
+              </>
+            ) : (
+              <>
+                <option value="create">Create</option>
+                <option value="update">Update</option>
+                <option value="delete">Delete</option>
+              </>
+            )}
           </NativeSelect>
         </Field>
       </div>
       {filtered && (
         <div className="proposal-filter-result">
           <p role="status">
-            Showing {visible.length} of {changes.length}{' '}
-            {changes.length === 1 ? 'change' : 'changes'}.
+            Showing {filter.shown} of {filter.total} {filter.total === 1 ? 'change' : 'changes'}.
           </p>
           <Button variant="ghost" onClick={filter.clear}>
             Clear filters
           </Button>
         </div>
       )}
-      {visible.length ? (
+      {filter.mixed && changes.length <= EXPANDED_CHANGE_LIMIT ? (
+        visible.map((change) => (
+          <ProposalEdit key={change.reviewIndex} change={change} namesById={namesById} />
+        ))
+      ) : visible.length ? (
         <ProposedEdits
           key={JSON.stringify([query.trim(), type, action])}
           changes={visible}
@@ -118,11 +178,41 @@ export function ProposalBrowser({
           filtered={filtered}
           collapsed={!filtered && changes.length > EXPANDED_CHANGE_LIMIT}
         />
-      ) : (
+      ) : null}
+      {!visible.length && !filter.visibleMatches.length && (
         <p className="proposal-no-results">
           No changes match these filters. Try another title, type or action.
         </p>
       )}
     </>
+  );
+}
+
+export function FilteredScope({
+  filter,
+  count,
+}: {
+  filter: ReturnType<typeof useProposalFilter>;
+  count: number;
+}) {
+  if (!filter.hidden && !filter.hiddenMatches) return null;
+  return (
+    <div className="proposal-apply-scope proposal-filter-scope">
+      <p role="status">
+        {filter.hidden ? (
+          <>
+            <strong>{filter.hidden} hidden by filters.</strong>{' '}
+            {count === 1
+              ? 'Apply includes the hidden change.'
+              : 'Apply includes all ' + count + ' changes.'}
+          </>
+        ) : (
+          'Recording choices hidden by filters.'
+        )}
+      </p>
+      <Button variant="ghost" onClick={filter.clear}>
+        Show all
+      </Button>
+    </div>
   );
 }

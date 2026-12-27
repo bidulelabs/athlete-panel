@@ -17,7 +17,7 @@ import {
   useWorkspace,
   SportIcon,
 } from '@athlete-panel/ui';
-import type { Entity, PlannedLoad, ProposalDetails } from '@athlete-panel/contracts';
+import type { Entity, PlannedLoad, ProposalDetails, Workout } from '@athlete-panel/contracts';
 import { proposalRows, type ReviewRow } from './proposal-diff';
 import {
   changeType,
@@ -237,29 +237,74 @@ function ProposalWeek({
           <ProposalWeekLoad load={weekLoad} units={data.profile?.units ?? 'metric'} />
         )}
         {expanded &&
-          week.changes.map((change) =>
-            change.reviewAction?.kind === 'sportCorrection' &&
-            change.entity === 'workout' &&
-            change.before &&
-            change.after ? (
-              <SportCorrectionRow
-                key={change.reviewIndex}
-                before={change.before}
-                after={change.after}
-                date={calendarDate(change)}
-                action={change.reviewAction}
-              />
-            ) : (
-              <ReviewChange
-                change={change}
-                namesById={namesById}
-                caption="Proposed field changes"
-                key={change.reviewIndex}
-              />
-            ),
-          )}
+          week.changes.map((change) => (
+            <ProposalEdit key={change.reviewIndex} change={change} namesById={namesById} />
+          ))}
         {expanded && <CorrectionTotals changes={week.changes} />}
       </details>
+    </section>
+  );
+}
+
+export function ProposalEdit({
+  change,
+  namesById,
+}: {
+  change: ProposalReviewItems[number];
+  namesById: ProposalNames;
+}) {
+  const { reviewAction } = change;
+  if (change.entity === 'workout' && change.before && change.after) {
+    if (reviewAction.kind === 'sportCorrection')
+      return (
+        <SportCorrectionRow
+          before={change.before}
+          after={change.after}
+          date={calendarDate(change)}
+          action={reviewAction}
+        />
+      );
+    if (reviewAction.kind === 'activityLink' && change.after.completion)
+      return (
+        <SavedRecording
+          before={change.before.completion}
+          after={change.after.completion}
+          title={change.after.title}
+        />
+      );
+  }
+  return <ReviewChange change={change} namesById={namesById} caption="Proposed field changes" />;
+}
+
+// The saved workout can contain both a correction and a link. Show the link's
+// own measurements here without repeating the sport edit or reading live data.
+function SavedRecording({
+  before,
+  after,
+  title,
+}: {
+  before: Workout['completion'];
+  after: NonNullable<Workout['completion']>;
+  title: string;
+}) {
+  const { data } = useWorkspace();
+  const values = (log: typeof after) =>
+    [
+      log.durationSeconds == null ? 'Duration unknown' : duration(log.durationSeconds),
+      log.distanceMeters == null
+        ? 'Distance unknown'
+        : distance(log.distanceMeters, data.profile?.units ?? 'metric'),
+    ].join(' · ');
+  return (
+    <section className="proposal-diff saved-recording" aria-label="Garmin link">
+      <strong>
+        {title} · {dateLabel(after.performedDate, proposalDateOptions)}
+      </strong>
+      <p>
+        {before ? 'Manual log · ' + values(before) : 'Planned'} →{' '}
+        <strong>Garmin · {values(after)}</strong>
+      </p>
+      <p>Garmin measurements are read-only.</p>
     </section>
   );
 }

@@ -67,13 +67,15 @@ export function SportCorrectionRow({
       <div className="correction-details">
         <p>
           Recorded {dateLabel(result.performedDate, proposalDateOptions)}.{' '}
-          {action.recording
-            ? 'The recording stays linked and still counts as ' +
-              sportSelectionLabel(action.recording) +
-              '.'
-            : 'Planned and manual totals follow the corrected sport.'}
+          {!result.activityId && after.completion?.activityId
+            ? 'The Garmin link is shown separately.'
+            : action.recording
+              ? 'The recording stays linked and still counts as ' +
+                sportSelectionLabel(action.recording) +
+                '.'
+              : 'Planned and manual totals follow the corrected sport.'}
         </p>
-        <p>The plan, results, feedback, notes and files stay intact.</p>
+        <p>The sport correction keeps the plan, status, feedback, notes and files intact.</p>
         {before.steps.length > 0 && <WorkoutPrescription steps={before.steps} units={units} />}
       </div>
     </details>
@@ -101,7 +103,13 @@ export function CorrectionTotals({ changes }: { changes: ProposalReviewItems }) 
         ]
       : [],
   );
-  if (!corrections.length) return null;
+  // A new link replaces manual time. The saved projection has no new
+  // recording classification to use for a sport subtotal.
+  if (
+    !corrections.length ||
+    corrections.some((c) => !c.before.completion?.activityId && c.after.completion?.activityId)
+  )
+    return null;
   const breakdown = (side: 'before' | 'after') =>
     sportBreakdown(
       corrections.map((c) => c[side]),

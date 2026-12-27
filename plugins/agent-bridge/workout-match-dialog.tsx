@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Button,
   dateLabel,
+  dateTimeLabel,
   duration,
   ErrorMessage,
   requestId,
@@ -12,6 +13,7 @@ import {
 import type {
   ProposalDetails,
   ProposalReview,
+  ProposalSummary,
   WorkoutMatchChoice,
   WorkoutMatchPreview,
 } from '@athlete-panel/contracts';
@@ -19,6 +21,9 @@ import { GarminMatchReview } from '../training/public/client';
 import { ProposalFooter, useProposalApply } from './proposal-apply';
 import type { ProposalReceipt } from './proposal-dialog';
 import { RejectSelection } from './rejection';
+import { matchEdits, matchesReview, matchScope } from './workout-match-review';
+import { FilteredScope, ProposalBrowser, useProposalFilter } from './proposal-browser';
+import { namesById } from './proposal-weeks';
 import './workout-match-dialog.css';
 
 type Props = {
@@ -26,22 +31,31 @@ type Props = {
   onClose: () => void;
   onDecision: (saved: ProposalDetails) => void;
   onApplied: (saved: ProposalReceipt) => void;
-  onReject?: () => void;
+  onReject?: (current: ProposalSummary) => void;
 };
 type Choices = WorkoutMatchChoice[];
 type Checked = { input: Choices; review: ProposalReview; key: string };
 
-function useMatches({ id, digest }: ProposalDetails) {
+function useMatches({ id, digest, expiresAt }: ProposalDetails) {
   const { request } = useWorkspace();
   const [choices, setChoices] = useState<Choices>([]);
   const [checked, setChecked] = useState<Checked>();
   const [error, setError] = useState('');
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timer = setTimeout(
+      () => setExpired(true),
+      Math.max(0, Date.parse(expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [expiresAt]);
   useEffect(() => {
     let active = true;
     void request('agent-bridge', 'review', { id, digest, workoutChoices: choices })
       .then((review) => {
         if (!active) return;
-        if (review.id !== id || review.applicability !== 'ready' || !review.workoutMatches) {
+        if (!matchesReview(id, review, choices)) {
           throw new Error(review.conflicts[0]?.message ?? 'These matches are no longer available.');
         }
         setChecked({ review, input: choices, key: requestId() });
@@ -67,7 +81,20 @@ function useMatches({ id, digest }: ProposalDetails) {
     setChecked(undefined);
     setChoices([]);
   }
-  return { checked, choose, error, refresh, checking: !error && checked?.input !== choices };
+  // Keep the candidate controls mounted for keyboard focus, but never expose
+  // a previous choice, projection, proof or Apply key during a new check.
+  const current = checked?.input === choices && !expired ? checked : undefined;
+  const checking = !error && !expired && !current;
+  const previous = checking ? checked?.review.workoutMatches?.rows : undefined;
+  const rows =
+    current?.review.workoutMatches?.rows ??
+    previous?.map((row) => ({
+      ...row,
+      selected: null,
+      status: 'choose' as const,
+    })) ??
+    [];
+  return { checked: current, rows, choose, error, refresh, checking, expired };
 }
 
 type Week = WorkoutMatchPreview['weeks'][number];
@@ -97,16 +124,32 @@ function MatchTimes({ weeks }: Pick<WorkoutMatchPreview, 'weeks'>) {
 }
 
 type Matches = ReturnType<typeof useMatches>;
+type Scope = ReturnType<typeof matchScope>;
+type Filter = ReturnType<typeof useProposalFilter>;
 
-function MatchStatus({ matches }: { matches: Matches }) {
+function MatchStatus({ matches, mixed }: { matches: Matches; mixed: boolean }) {
   const { checking, error, checked } = matches;
+  if (matches.expired) return 'This proposal expired after seven days. Request a replacement.';
   if (checking) return 'Checking matches…';
   const preview = checked?.review.workoutMatches;
   if (error || !preview) return 'Review unavailable';
   const needs = preview.rows.filter((r) => r.status === 'choose').length;
   if (needs) return `Choose or skip ${needs === 1 ? 'one workout' : needs + ' workouts'}.`;
   const count = preview.actions.length;
-  if (!count) return 'No links selected.';
+  if (!count)
+    return mixed
+      ? 'No links selected. Only the workout edits will be applied.'
+      : 'No links selected.';
+  if (mixed && count === 1) {
+    const selected = preview.rows.find((row) => row.selected)?.selected;
+    if (selected)
+      return (
+        <>
+          Garmin · {selected.title || 'Activity'}
+          {selected.durationSeconds != null && ' · ' + duration(selected.durationSeconds)}
+        </>
+      );
+  }
   const [week] = preview.weeks;
   if (week && preview.weeks.length === 1)
     return (
@@ -120,11 +163,13 @@ function MatchStatus({ matches }: { matches: Matches }) {
 function MatchBody({
   proposal,
   matches,
+  filter,
   busy,
   clear,
 }: {
   proposal: ProposalDetails;
   matches: Matches;
+  filter: Filter;
   busy: boolean;
   clear: () => void;
 }) {
@@ -141,24 +186,56 @@ function MatchBody({
       <section className="proposal-overview">
         {proposal.title && <h3>{proposal.title}</h3>}
         <p className="proposal-summary">{proposal.summary}</p>
+        {filter.mixed && checked && (
+          <p className="proposal-expiration">
+            Apply before {dateTimeLabel(checked.review.expiresAt)}
+          </p>
+        )}
         {preview && <MatchTimes weeks={preview.weeks} />}
       </section>
-      {error && (
+      {proposal.warnings.map((w, index) => (
+        <p role="status" key={index}>
+          {typeof w === 'string' ? w : w.message}
+        </p>
+      ))}
+      {filter.mixed && (
+        <section className="match-edits" aria-label="Proposed edits">
+          <ProposalBrowser
+            filter={filter}
+            namesById={namesById(data, proposal.changes)}
+            plannedLoad={checked?.review.plannedLoad ?? null}
+          />
+        </section>
+      )}
+      {error && !matches.expired && (
         <>
           <ErrorMessage error={error} />
-          <Button variant="outline" onClick={refresh}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              clear();
+              refresh();
+            }}
+          >
             Refresh matches
           </Button>
         </>
       )}
-      <div className="workout-match-rows" aria-busy={checking} inert={busy}>
-        {preview?.rows.map((row) => (
+      <div
+        className="workout-match-rows"
+        aria-busy={checking}
+        aria-disabled={checking}
+        inert={busy}
+      >
+        {(filter.mixed ? filter.visibleMatches : matches.rows).map((row) => (
           <GarminMatchReview
             key={row.workoutId}
             row={row}
             units={data.profile?.units ?? 'metric'}
             timeZone={data.profile?.timezone ?? 'UTC'}
             onChoice={(choice) => {
+              // One server preview at a time. A late request can invalidate a newer proof.
+              if (checking || busy) return;
               clear();
               choose(row.workoutId, choice);
             }}
@@ -172,16 +249,18 @@ function MatchBody({
 function useMatchSubmission(
   { proposal, onClose, onApplied }: Pick<Props, 'proposal' | 'onClose' | 'onApplied'>,
   matches: Matches,
+  scope: Scope,
 ) {
   const { checked, checking, refresh } = matches;
   const preview = checked?.review.workoutMatches;
-  const count = preview?.actions.length ?? 0;
+  const { count } = scope;
   const action = useAction();
   const apply = useProposalApply();
   const sending = useRef(false);
   const busy = checking || action.busy || apply.uncertain;
   const disabled =
     busy ||
+    !count ||
     !preview?.ready ||
     !preview.proof ||
     !checked?.review.currentContextDigest ||
@@ -202,10 +281,10 @@ function useMatchSubmission(
         if (!saved) return;
         onApplied({
           id: saved.id,
-          summary: count === 1 ? '1 Garmin activity linked' : `${count} Garmin activities linked`,
+          summary: scope.summary,
           count,
           undoable: true,
-          from: preview.weeks[0]?.from,
+          from: scope.from,
           review: { id: proposal.id, label: 'View changes' },
         });
         onClose();
@@ -224,30 +303,47 @@ function applyLabel(busy: boolean, count: number) {
   if (!count) return 'Apply';
   return count === 1 ? 'Apply 1 change' : `Apply all ${count} changes`;
 }
-export function WorkoutMatchDialog({ proposal, onClose, onApplied, onDecision, onReject }: Props) {
+export function WorkoutMatchDialog(props: Props) {
+  const edits = matchEdits(props.proposal);
+  if (!edits)
+    return (
+      <div className="dialog-body" role="alert">
+        This review is incomplete. Request a fresh proposal.
+      </div>
+    );
+  return <MatchReview {...props} edits={edits} />;
+}
+
+function MatchReview({
+  proposal,
+  onClose,
+  onApplied,
+  onDecision,
+  onReject,
+  edits,
+}: Props & { edits: NonNullable<ReturnType<typeof matchEdits>> }) {
   const [reject, setReject] = useState(false);
   const matches = useMatches(proposal);
   const { checked, refresh } = matches;
   const preview = checked?.review.workoutMatches;
-  const count = preview?.actions.length ?? 0;
+  const scope = matchScope(edits, preview);
+  const { count } = scope;
+  const filter = useProposalFilter(edits, edits.length ? matches.rows : undefined);
+  const rejection = {
+    ...proposal,
+    affectedCount: count,
+    dateBounds: { from: scope.from ?? null, to: scope.to ?? null },
+  };
   const { disabled, submit, action, apply } = useMatchSubmission(
     { proposal, onClose, onApplied },
     matches,
+    scope,
   );
   return (
     <>
       {reject && (
         <RejectSelection
-          items={[
-            {
-              ...proposal,
-              affectedCount: count,
-              dateBounds: {
-                from: preview?.weeks[0]?.from ?? null,
-                to: preview?.weeks.at(-1)?.to ?? null,
-              },
-            },
-          ]}
+          items={[rejection]}
           onClose={() => setReject(false)}
           onRejected={onClose}
           restoreFocus={() =>
@@ -260,6 +356,7 @@ export function WorkoutMatchDialog({ proposal, onClose, onApplied, onDecision, o
       <MatchBody
         proposal={proposal}
         matches={matches}
+        filter={filter}
         busy={action.busy || apply.uncertain}
         clear={() => action.setError(null)}
       />
@@ -276,14 +373,17 @@ export function WorkoutMatchDialog({ proposal, onClose, onApplied, onDecision, o
       >
         <ErrorMessage error={action.error} />
         <p className="proposal-review-state" role="status">
-          <MatchStatus matches={matches} />
+          <MatchStatus matches={matches} mixed={filter.mixed} />
         </p>
+        {!matches.checking && !matches.error && !matches.expired && (
+          <FilteredScope filter={filter} count={count} />
+        )}
         <div className="dialog-actions">
           <Button
             className="button proposal-reject"
             variant="ghost"
-            disabled={action.busy || proposal.demoSample}
-            onClick={onReject ?? (() => setReject(true))}
+            disabled={action.busy || proposal.demoSample || matches.expired || matches.checking}
+            onClick={() => (onReject ? onReject(rejection) : setReject(true))}
           >
             Reject proposal
           </Button>
@@ -291,7 +391,7 @@ export function WorkoutMatchDialog({ proposal, onClose, onApplied, onDecision, o
             Review later
           </Button>
           <Button className="button primary" disabled={disabled} onClick={submit}>
-            {applyLabel(action.busy, count)}
+            {applyLabel(action.busy, preview ? count : 0)}
           </Button>
         </div>
       </ProposalFooter>

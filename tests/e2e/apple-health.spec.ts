@@ -448,10 +448,21 @@ for (const theme of ['light', 'dark'] as const) {
       fonte: source,
       inizio: date + 'T09:00:00Z',
       fine: date + 'T09:45:00Z',
+      durata_s: theme === 'light' ? 1500 : 2700,
     });
-    const copy = { ...run, uuid: randomUUID(), fonte: 'Strava' };
+    const strava = { ...run, fonte: 'Strava', durata_s: 2700 };
+    const copies =
+      theme === 'light'
+        ? ['01', '01', '13'].map((seconds) => ({
+            ...strava,
+            uuid: randomUUID(),
+            inizio: date + 'T09:00:' + seconds + 'Z',
+            fine: date + 'T09:45:' + seconds + 'Z',
+            metadati: { HKIndoorWorkout: '1' },
+          }))
+        : [{ ...strava, uuid: randomUUID(), metadati: { HKIndoorWorkout: '1' } }];
     const solo = {
-      ...copy,
+      ...strava,
       uuid: randomUUID(),
       inizio: date + 'T17:00:00Z',
       fine: date + 'T17:45:00Z',
@@ -463,7 +474,7 @@ for (const theme of ['light', 'dark'] as const) {
       });
       expect(response.status(), await response.text()).toBe(204);
     };
-    const runs = page.getByRole('button', { name: 'View Running', exact: true });
+    const runs = page.getByRole('button', { name: /^View (Indoor running|Running)$/ });
     // Put the decision on the next page, outside the initial workspace response.
     const laterBatch =
       theme === 'dark'
@@ -473,7 +484,7 @@ for (const theme of ['light', 'dark'] as const) {
             const interval = { inizio: time(0), fine: time(45) };
             return [
               { ...run, ...interval, uuid: randomUUID() },
-              { ...copy, ...interval, uuid: randomUUID() },
+              { ...strava, ...interval, uuid: randomUUID() },
             ];
           }).flat()
         : [];
@@ -482,7 +493,9 @@ for (const theme of ['light', 'dark'] as const) {
       await chooseHistoryDate(page, date);
     };
     try {
-      await upload({ allenamenti: [copy, solo] });
+      await upload({ allenamenti: [...copies, solo] });
+      await openRuns();
+      await expect(runs).toHaveCount(copies.length + 1);
       await upload({ allenamenti: [run] });
       await openRuns();
       await expect(runs).toHaveCount(2);
@@ -509,12 +522,12 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('.training-history-entry').first()).toContainText(
         'Undo unavailable',
       );
-      await upload({ allenamenti: [copy, solo, run] });
+      await upload({ allenamenti: [...copies, solo, run] });
       await openRuns();
       await expect(runs).toHaveCount(3);
     } finally {
       await upload({
-        eliminati: [copy.uuid, solo.uuid, run.uuid, ...laterBatch.map((a) => a.uuid)],
+        eliminati: [...copies, solo, run, ...laterBatch].map((a) => a.uuid),
       });
     }
   });

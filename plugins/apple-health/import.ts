@@ -314,7 +314,7 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   const affected = [...removed, ...retracted, ...accepted];
   for (const change of changed)
     if (change.entity === 'activity' && change.before) affected.push(change.before as Activity);
-  const originals = await reconcileAppleCopies(tx, affected, state, changed);
+  const copiesByOriginal = await reconcileAppleCopies(tx, affected, state, changed);
   // A retraction in this batch can switch a workout from its performed date back to its plan date.
   const workoutDates = new Set(
     state.workouts.flatMap((workout) => [
@@ -326,8 +326,8 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   // explicit unlink of a previously imported Strava activity.
   const inserted = new Set(candidates.map((activity) => activity.id));
   const eligible = candidates.filter((activity) => {
-    const copy = originals.get(activity.id);
-    return workoutDates.has(activity.localDate) && (!copy || inserted.has(copy));
+    const copies = copiesByOriginal.get(activity.id) ?? [];
+    return workoutDates.has(activity.localDate) && copies.every((id) => inserted.has(id));
   });
   if (eligible.length)
     await autoLinkImportedActivities(

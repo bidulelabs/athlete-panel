@@ -15,7 +15,7 @@
   "interaction": {
     "path": "/agent?connect=00000557-0000-4000-8000-000000000001",
     "click": ["summary:has-text('Workout dates')", "label:has-text('Limit workout dates')"],
-    "ready": ".connection-scope input[type=date]:first"
+    "ready": ".connection-scope .form-grid"
   },
   "empty": {
     "path": "/agent?connect=00000557-0000-4000-8000-000000000001",

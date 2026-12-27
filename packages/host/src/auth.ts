@@ -42,6 +42,7 @@ export function sessionCookie(token: string) {
 }
 
 const setupPrefix = 'setup$';
+const signInChanged = 'Your sign-in changed. Sign in again before changing your password.';
 
 export async function ownerLoginStatus() {
   const [owner] =
@@ -280,7 +281,7 @@ export async function setOwnerPassword(
     assert(
       encoded && encoded.startsWith(setupPrefix) === setup,
       'owner_state_changed',
-      'Password setup is unavailable. Refresh the page to sign in.',
+      setup ? 'Password setup is unavailable. Refresh the page to sign in.' : signInChanged,
       409,
     );
     const valid = await verifyPasswordAsync(
@@ -312,7 +313,7 @@ export async function setOwnerPassword(
         'owner_state_changed',
         setup
           ? 'This code has expired or was already used. Refresh to sign in or use console recovery.'
-          : 'Your sign-in changed. Sign in again before changing your password.',
+          : signInChanged,
         409,
       );
       await tx`delete from host.sessions`;

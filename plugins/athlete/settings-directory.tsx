@@ -150,7 +150,7 @@ export function SettingsDirectory({ listRef }: { listRef?: RefObject<HTMLElement
             aria-haspopup="dialog"
             onClick={() => setPassword('editing')}
           >
-            <KeyRound size={15} />
+            <KeyRound size={15} aria-hidden="true" />
             Change password
           </Button>
           {password === 'editing' && (

@@ -3,6 +3,7 @@
 import { loginPasswordIssue, type OwnerPasswordInput } from '@athlete-panel/contracts';
 import type { FormEvent } from 'react';
 import { ErrorMessage, Field, Modal, SubmitButton, useAction } from '../primitives';
+import { withSessionCookieLock } from '../session-cookie';
 import { Input } from './input';
 import { Button } from './button';
 
@@ -26,11 +27,13 @@ export function OwnerPasswordForm(props: PasswordFormProps) {
       const input: OwnerPasswordInput = setup
         ? { setupCode: credential.trim(), newPassword }
         : { currentPassword: credential, newPassword };
-      const response = await fetch('/api/auth/password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      }).catch(() => null);
+      const response = await withSessionCookieLock('exclusive', () =>
+        fetch('/api/auth/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        }),
+      ).catch(() => null);
       const result = await response?.json().catch(() => null);
       if (!response?.ok || result?.ok !== true)
         throw new Error(

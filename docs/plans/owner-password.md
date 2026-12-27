@@ -14,3 +14,8 @@ All checks used synthetic data. The local checkout and an isolated snapshot of i
 - Reviewed 32 local screenshots for the setup, Settings and welcome forms across both devices and themes. The standard screenshot helper expects the Calendar heading to be accessible immediately after login. The welcome dialog hides it, so Playwright waited for the preference fields for those captures. Local gallery validation passed.
 
 Local verification did not include a public server deployment, live owner data access or a hosted container installation.
+
+## PR review
+
+- The [role refresh test](../../tests/integration/database-access.test.ts) reproduced public execution after permissions were reset. It passed after provisioning restored the restrictions. A separate PostgreSQL 17 dump and restore without privileges retained migrations 004 and 007 and gave public execution on both functions. Running the normal migration command with a dedicated runtime role removed both public grants and restored both runtime grants.
+- The production build passed. All 18 selected private desktop and phone cases, two offline iPhone cases and four demo cases passed. The [password test](../../tests/e2e/owner-password.spec.ts) holds a second tab’s calendar response while the owner changes the password and checks that the browser stays signed in. The [workspace tests](../../tests/e2e/workspace.spec.ts) cover cookie renewal, the fallback without Web Locks and refusal to renew a demo cookie.

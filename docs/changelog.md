@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- Create your password during welcome setup using the one-time code from the installer. Use **Settings → Change password** to change it later and sign out other devices. Existing passwords still work. Apply host migration 007 and refresh runtime permissions with `pnpm db:migrate` during the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation).
+- Create your password during welcome setup using the one-time code from the installer. Use **Settings → Change password** to change it later and sign out other devices. Existing passwords still work. Browsers without Web Locks keep their original 400-day cookie expiry. Apply host migration 007 and refresh runtime permissions with `pnpm db:migrate` during the [coordinated upgrade](development.md#coordinated-upgrades-and-plugin-activation).
 
 - Compare [reported fueling](features/fueling-rehearsals.md) with the saved plan in Nutrition and Race Review. See hourly intake, stomach comfort, conditions and excluded sessions. Review an assistant’s suggested trial separately from nutrition settings. Run `pnpm db:migrate` to refresh plugin composition during the [coordinated upgrade](development.md#fueling-review-upgrade). Reconnect to share historical race intake.
 - Open **By sport** in Calendar or Charts to see how much of your endurance time was running and how much downhill practice you logged. Review [the impact of a proposed substitution](features/multisport-load.md) before approving it. Run `pnpm db:migrate` to refresh composition and [update the app, CLI and skills together](development.md#multisport-review-upgrade). Existing permissions stay unchanged.

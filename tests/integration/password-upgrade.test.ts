@@ -196,6 +196,24 @@ it('only consumes a console-issued setup code once, even with concurrent submiss
   await expect(login(input.newPassword)).resolves.toEqual(expect.any(String));
 });
 
+it('distinguishes an unavailable setup from a changed sign-in', async () => {
+  const token = await login(password);
+  const newPassword = 'new synthetic password';
+  await expect(
+    setOwnerPassword({ setupCode: randomToken(), newPassword }, undefined, 'setup'),
+  ).rejects.toMatchObject({
+    status: 409,
+    message: 'Password setup is unavailable. Refresh the page to sign in.',
+  });
+  await owner`update host.owner set password_hash=${'setup$' + (await passwordHashAsync(randomToken()))}`;
+  await expect(
+    setOwnerPassword({ currentPassword: password, newPassword }, token, 'settings'),
+  ).rejects.toMatchObject({
+    status: 409,
+    message: 'Your sign-in changed. Sign in again before changing your password.',
+  });
+});
+
 it('requires a current session and password, rotates all session tokens and keeps direct writes denied', async () => {
   const old = await login(password);
   const other = await login(password);

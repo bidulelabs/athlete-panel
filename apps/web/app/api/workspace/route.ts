@@ -37,7 +37,10 @@ export async function GET(request: Request) {
       ...(await readWorkspaceResponse({ from, to }, workoutScope, demoSessionHash(token))),
       applicationVersion,
     });
-    if (session.persistent && token) jar.set(sessionCookie(token));
+    // Only the workspace reader holding the cross-tab session lock opts in.
+    // A delayed, uncoordinated read must never overwrite a rotated cookie.
+    if (session.persistent && token && request.headers.get('X-Athlete-Renew-Session') === '1')
+      jar.set(sessionCookie(token));
     response.headers.set('X-Athlete-Session-Expires', session.offlineUntil.toISOString());
     return response;
   } catch (e) {

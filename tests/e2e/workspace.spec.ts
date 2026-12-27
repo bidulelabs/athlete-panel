@@ -106,6 +106,15 @@ test('a private login persists and refreshes its browser cookie when the workspa
   await expect.poll(async () => (await sessionCookie())?.expires).toBeGreaterThan(yearFromNow);
 });
 
+test('a private login opens the workspace without Web Locks and skips cookie renewal', async ({
+  page,
+}) => {
+  test.skip(process.env.E2E_PUBLIC_DEMO === 'true');
+  await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  const [read] = await Promise.all([page.waitForRequest('**/api/workspace?*'), login(page)]);
+  expect(read.headers()['x-athlete-renew-session']).toBeUndefined();
+});
+
 for (const theme of ['light', 'dark']) {
   test(`public demo connects an agent, rejects and applies its proposals, and disconnects in ${theme}`, async ({
     page,
@@ -481,7 +490,9 @@ test('public demo saved workout notes keep external links as plain text', async 
 test('public demo workspace reads do not renew the session cookie', async ({ page }) => {
   test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
   await login(page);
-  const workspace = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25');
+  const workspace = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25', {
+    headers: { 'X-Athlete-Renew-Session': '1' },
+  });
   expect(workspace.status()).toBe(200);
   expect('set-cookie' in workspace.headers()).toBe(false);
 });

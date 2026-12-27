@@ -664,8 +664,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       }, theme);
       await page.screenshot({
         path: `.runtime/browser/agent-connect-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        clip: approvalFields!,
+        // Capture the phone summary as seen above the fixed navigation after jumping to it.
+        ...(info.project.name === 'desktop' && { fullPage: true, clip: approvalFields! }),
         scale: 'css',
         animations: 'disabled',
       });

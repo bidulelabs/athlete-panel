@@ -21,3 +21,5 @@ Use the existing permission builder and [workout date projection](workout-dates.
 ## Local verification
 
 On 27 December 2026 the production build and `pnpm check` passed, including 3,132 unit tests. The 24 focused database tests passed with one worker. A previous run left the enrollment budget exhausted for the next file. The throttle test now releases that synthetic budget during teardown. Desktop and mobile Playwright checks verified saved expiry equality, unchanged access after renewal, reuse in a different conversation, disconnection, opt-outs, reset, narrower profiles, date editing and the phone action bar. The file proposal scenario now requests the exact day for a workout 240 days ahead, beyond the default context window. No deployment or external publication.
+
+Across the final runs 90 distinct Playwright cases passed on isolated storage. The private checks included four file scenarios rerun after fixing their read window and explicit rejection of agent-only and foreign-origin renewal requests. All four public demo cases kept one-hour access without renewal. Phone approval screenshots record the actual viewport after jumping to the summary.

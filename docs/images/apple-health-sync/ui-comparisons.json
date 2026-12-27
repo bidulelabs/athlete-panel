@@ -1,0 +1,8 @@
+{
+  "interaction": {
+    "path": "/apple-health",
+    "click": [".apple-setup-fold summary"],
+    "ready": ".apple-setup-fold .form-footnote"
+  },
+  "empty": "same"
+}

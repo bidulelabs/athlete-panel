@@ -61,12 +61,14 @@ export function PhoneSetup({
   busy,
   onIssue,
   onDisconnect,
+  showRetryHelp = true,
 }: {
   status: AppleHealthConnection;
   token: string | null;
   busy: boolean;
   onIssue: () => void;
   onDisconnect?: () => void;
+  showRetryHelp?: boolean;
 }) {
   const confirm = useConfirm();
   return (
@@ -145,11 +147,17 @@ export function PhoneSetup({
           </p>
         </>
       )}
-      <p className="form-footnote">
-        Use Sync now on the iPhone to retry. To restore older workouts or routes, use Resend the
-        whole history. If an upload is too large, turn off GPS workout routes and resend the
-        summaries.
-      </p>
+      {showRetryHelp && <RetryHelp />}
     </div>
+  );
+}
+
+export function RetryHelp() {
+  return (
+    <p className="form-footnote">
+      Tap <strong>Sync now</strong> on your iPhone to retry. For older workouts or routes, choose{' '}
+      <strong>Resend the whole history</strong>. If the upload is too large, turn off GPS workout
+      routes and resend the summaries.
+    </p>
   );
 }

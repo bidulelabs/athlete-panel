@@ -1,0 +1,23 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/apple-health",
+    "ready": "button[aria-label='Include Strava']"
+  },
+  "after": {
+    "path": "/apple-health",
+    "ready": "button[aria-label='Include Strava']"
+  },
+  "interaction": {
+    "path": "/apple-health",
+    "click": ["summary:text-is('Missing workouts?')"],
+    "ready": ".apple-sync-help[open] p:has-text('Resend the whole history')"
+  },
+  "empty": {
+    "path": "/apple-health",
+    "ready": "text=Waiting for workouts"
+  }
+}

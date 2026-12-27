@@ -100,10 +100,17 @@ function ConnectionRow({
   const confirm = useConfirm();
   const [editing, setEditing] = useState<AgentDates | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
   const closeEditor = () => {
+    returnFocus.current = true;
     setEditing(null);
-    requestAnimationFrame(() => editButton.current?.focus());
   };
+  useEffect(() => {
+    if (!editing && returnFocus.current) {
+      returnFocus.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
   const planning = planningScope(grant);
   const expired = Date.parse(grant.expiresAt) <= now;
   const active = !grant.revoked && !expired;

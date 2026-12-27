@@ -1,4 +1,6 @@
 import { fuelingQuerySchema, fuelingReviewSchema } from './fueling';
+import { outcomeEvidenceSchema, outcomeQuerySchema } from './outcome-evidence';
+import { trainingOutcomeSchema } from './training-outcome';
 import {
   conditionContrastSchema,
   conditionTargetSchema,
@@ -30,6 +32,7 @@ import {
   sourceActivitySchema,
 } from './past-races';
 import { ownerPendingRaceSchema } from './race-proposals';
+import { multisportLoadSchema, multisportQuerySchema } from './multisport';
 import { strengthHistoryQuerySchema, strengthHistoryResultSchema } from './strength-history';
 import { raceComparisonQuerySchema } from './comparison-query';
 import {
@@ -117,6 +120,8 @@ import {
   raceCopyFromUndoSchema,
 } from './race-analysis';
 import { cyclingPacingSchema, cyclingPacingSettingsSchema } from './cycling-pacing';
+import { raceWeatherOverviewSchema, raceWeatherSaveSchema } from './race-weather';
+import { racePowerReviewRequestSchema, racePowerReviewSchema } from './race-power-review';
 import {
   mutationResponseSchema,
   savedCommandsResponseSchema,
@@ -160,8 +165,13 @@ export const operationContracts = {
   },
   training: {
     ...fileOperations,
+    'training-outcome': { ...operation(outcomeQuerySchema, trainingOutcomeSchema), readOnly: true },
     objectives: { ...operation(objectiveQuerySchema, objectivePageSchema), readOnly: true },
     benchmarks: { ...operation(benchmarkQuerySchema, benchmarkPageSchema), readOnly: true },
+    'multisport-load': {
+      ...operation(multisportQuerySchema, multisportLoadSchema),
+      readOnly: true,
+    },
     'strength-history': {
       ...operation(strengthHistoryQuerySchema, strengthHistoryResultSchema),
       readOnly: true,
@@ -170,6 +180,7 @@ export const operationContracts = {
       z
         .object({
           commands: commandsSchema,
+          outcomeEvidence: outcomeEvidenceSchema.optional(),
           idempotencyKey: z.uuid(),
           fileEdits: z.array(fileEditSchema).max(500).optional(),
         })
@@ -396,6 +407,10 @@ export const operationContracts = {
     },
   },
   'agent-bridge': {
+    'outcome-decisions': {
+      ...operation(outcomeEvidenceSchema, trainingOutcomeSchema.shape.priorDecisions.unwrap()),
+      readOnly: true,
+    },
     'coaching-history': {
       ...operation(z.object({}).strict(), z.array(coachingHistoryRowSchema)),
       readOnly: true,
@@ -514,6 +529,15 @@ export const operationContracts = {
     'copy-from-race-undo': operation(raceCopyFromUndoSchema, raceMutationResultSchema),
     pacing: { ...operation(raceSelectionSchema, cyclingPacingSchema), readOnly: true },
     'pacing-settings': operation(cyclingPacingSettingsSchema, raceMutationResultSchema),
+    'race-weather': operation(raceWeatherSaveSchema, raceMutationResultSchema),
+    'weather-overview': {
+      ...operation(raceSelectionSchema, raceWeatherOverviewSchema),
+      readOnly: true,
+    },
+    'power-review': {
+      ...operation(racePowerReviewRequestSchema, racePowerReviewSchema),
+      readOnly: true,
+    },
   },
 } as const;
 type Contracts = typeof operationContracts;

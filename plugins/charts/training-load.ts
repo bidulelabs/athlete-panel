@@ -1,13 +1,9 @@
-import {
-  chartsLongLoadAverageDays,
-  type ChartsLoadSession,
-  type ChartsSummary,
-} from '@athlete-panel/contracts';
+import { chartsLongLoadAverageDays, type ChartsSummary } from '@athlete-panel/contracts';
 import { dateLabel } from '@athlete-panel/ui';
-import { addDays } from '../training/public/shared';
+import { addDays, sessionLoad, type HeartRateRange } from '../training/public/shared';
 import { mean } from './resting-heart-rate-hrv';
 
-export type HeartRateRange = { restingHeartRateBpm: number; maxHeartRateBpm: number };
+export { sessionLoad, type HeartRateRange };
 export type LoadDay = {
   date: string;
   load: number | null;
@@ -23,29 +19,6 @@ export type LoadDay = {
 export const shortAverageDays = 7;
 export const shortAverageMinimumDays = 4;
 export const longAverageMinimumDays = 24;
-const banisterWeight = 0.64;
-const banisterExponent = 1.92;
-
-export function sessionLoad(
-  { averageHeartRateBpm, durationSeconds }: ChartsLoadSession,
-  { restingHeartRateBpm, maxHeartRateBpm }: HeartRateRange,
-) {
-  if (averageHeartRateBpm === null || durationSeconds === null) return null;
-  const heartRateReserve = Math.min(
-    1,
-    Math.max(
-      0,
-      (averageHeartRateBpm - restingHeartRateBpm) / (maxHeartRateBpm - restingHeartRateBpm),
-    ),
-  );
-  return (
-    (durationSeconds / 60) *
-    heartRateReserve *
-    banisterWeight *
-    Math.exp(banisterExponent * heartRateReserve)
-  );
-}
-
 function loadLabel(
   total: {
     loadSum: number;

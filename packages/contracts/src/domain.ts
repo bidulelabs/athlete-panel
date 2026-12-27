@@ -1,4 +1,9 @@
 import {
+  objectiveReportSchema,
+  reportCommandSchema,
+  type ObjectiveReport,
+} from './training-outcome';
+import {
   conditionCommandSchema,
   conditionGrantSchema,
   conditionRecordSchema,
@@ -1665,6 +1670,7 @@ export const workspaceStateSchema = z
     injuries: z.array(injurySchema),
     activities: z.array(activitySchema),
     health: z.array(healthRecordSchema),
+    objectiveReports: z.array(objectiveReportSchema).default([]),
   })
   .strict();
 export type WorkspaceState = z.infer<typeof workspaceStateSchema>;
@@ -1679,6 +1685,7 @@ export const emptyWorkspace = (): WorkspaceState => ({
   rehearsals: [],
   raceScenarios: [],
   conditions: [],
+  objectiveReports: [],
   objectives: [],
   benchmarks: [],
   raceLinks: [],
@@ -2331,6 +2338,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('raceReview.delete'), ...existing }).strict(),
   ...injuryCommands,
   z.object({ action: z.literal('injury.update'), ...existing, values: injuryPatchSchema }).strict(),
+  reportCommandSchema,
 ]);
 export type AgentCommand = z.infer<typeof agentCommandSchema>;
 export type StoredAgentCommand = z.infer<typeof storedAgentCommandSchema>;
@@ -2349,6 +2357,7 @@ export type EntityKind =
   | 'rehearsal'
   | 'raceScenario'
   | 'condition'
+  | 'objectiveReport'
   | 'objective'
   | 'benchmark'
   | 'raceLink'
@@ -2367,6 +2376,7 @@ export type Entity =
   | Rehearsal
   | RaceScenario
   | ConditionRecord
+  | ObjectiveReport
   | PhaseObjective
   | Benchmark
   | RaceLink
@@ -2474,7 +2484,7 @@ export const planningScopeSchema = z
     allowEventCreation: z.boolean().optional(),
     allowPhaseChanges: z.boolean().optional(),
     objectives: z
-      .object({ read: z.literal(true), propose: z.boolean() })
+      .object({ read: z.literal(true), propose: z.boolean(), outcomes: z.literal(true).optional() })
       .strict()
       .optional(),
     allowProfileChanges: z.boolean().optional(),
@@ -2859,6 +2869,9 @@ export function describeAgentAccess(
           `Change goals and heart rate settings: ${planning.allowProfileChanges === true ? 'permitted, for the goals text, heart rate zones, resting and maximum heart rate' : 'not permitted'}.`,
           ...(planning.objectives
             ? [
+                ...(planning.objectives.outcomes
+                  ? ['Read phase objectives and outcomes in shared training history.']
+                  : []),
                 'Read phase objectives within the proposal dates. ' +
                   (planning.objectives.propose
                     ? 'Propose creating, revising and retiring objectives.'

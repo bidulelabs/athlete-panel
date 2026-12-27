@@ -1,3 +1,4 @@
+export { readOutcome } from '../outcome-read';
 export { readObjectives, checkObjective } from '../objective-read';
 export {
   activeLibraryPage,
@@ -37,6 +38,8 @@ export {
   activityRaceReferences,
   raceIdsInPeriod,
   raceHistoryFacts,
+  raceReviewOf,
+  raceStartTime,
   raceImportIdentities,
 } from '../race-events';
 export { readStrengthHistory } from '../strength-history';
@@ -44,3 +47,4 @@ export { benchmarkState, readBenchmarks, benchmarkVisible } from '../benchmark-r
 export { resolveBenchmarkAttempts } from '../benchmark-attempts';
 export { conditionParent, requireConditionParent } from '../condition-parent';
 export * from '../weekly-review';
+export { multisportLoad, weekRecords } from '../multisport-read';

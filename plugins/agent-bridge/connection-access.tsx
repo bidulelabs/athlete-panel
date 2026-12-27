@@ -1044,6 +1044,13 @@ export function ConnectionAccess({
                 <>
                   {option('objectives', 'Read phase objectives within planning dates')}
                   {rights.objectives &&
+                    history &&
+                    selected.includes('training') &&
+                    option(
+                      'outcomes',
+                      'Read phase objectives and outcomes in shared training history',
+                    )}
+                  {rights.objectives &&
                     option(
                       'proposeObjectives',
                       'Propose creating, revising and retiring objectives',
@@ -1251,6 +1258,8 @@ export function ConnectionAccess({
               ? 'Read and propose creating, revising and retiring'
               : 'Read only'}{' '}
             within planning dates. Supporting evidence follows shared history.
+            {p.objectives.outcomes &&
+              ' Read phase objectives and outcomes in shared training history.'}
           </p>
         )}
         {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks, activities)}</p>}

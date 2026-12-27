@@ -1,9 +1,12 @@
 import { fuelingReviewSchema, fuelingEvidenceSchema } from './fueling';
+import { outcomeSummarySchema } from './training-outcome';
+import { outcomeEvidenceSchema } from './outcome-evidence';
 import { effortConditionsSchema } from './effort-conditions';
 import { objectivePreviewSchema } from './phase-objective';
 import { activityComparisonEvidenceSchema } from './activity-comparison';
 import { benchmarkPreviewSchema } from './benchmark-read';
-import { weeklyBasisSchema, weeklyEvidenceSchema } from './weekly-review';
+import { multisportLoadSchema } from './multisport';
+import { weeklyBasisSchema, weeklyEvidenceSchema, weeklyPreviewSchema } from './weekly-review';
 import { strengthEvidenceSchema } from './strength-history';
 import { comparisonCitationSchema } from './comparison-query';
 import { pacingEvidenceSchema } from './race-splits';
@@ -134,6 +137,7 @@ export const proposalSubmissionSchema = z
     strengthEvidence: strengthEvidenceSchema.optional(),
     weeklyEvidence: weeklyEvidenceSchema.optional(),
     fuelingEvidence: fuelingEvidenceSchema.optional(),
+    outcomeEvidence: outcomeEvidenceSchema.optional(),
     athleteReported: z
       .literal(true)
       .optional()
@@ -172,6 +176,7 @@ export const proposalContextSchema = z.union([
       strengthEvidence: strengthEvidenceSchema.optional(),
       weeklyEvidence: weeklyEvidenceSchema.optional(),
       fuelingEvidence: fuelingEvidenceSchema.optional(),
+      outcomeEvidence: outcomeEvidenceSchema.optional(),
       athleteReported: z
         .literal(true)
         .optional()
@@ -318,6 +323,15 @@ export const proposalReviewSchema = z.object({
   plannedLoad: plannedLoadSchema.optional(),
   weeklyBasis: weeklyBasisSchema.optional(),
   fueling: fuelingReviewSchema.optional(),
+  sportImpact: z
+    .object({
+      from: dateSchema,
+      to: dateSchema,
+      evidence: multisportLoadSchema,
+      sports: weeklyPreviewSchema.shape.sports,
+    })
+    .optional(),
+  outcome: outcomeSummarySchema.optional(),
   readyForZwift: z.array(z.uuid()).optional(),
   fileDeletes: z
     .array(libraryFileSchema.extend({ remainingUses: z.number().int().nonnegative() }))

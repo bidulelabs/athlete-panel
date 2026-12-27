@@ -35,6 +35,7 @@
 | [Training workspace](features/training-workspace.md)       | Planning, calendar, completion, linking, cards and weekly summaries                                  |
 | [Workout files](features/workout-files.md) | Private library, exercise attachments, workout logs and offline PDF and image review |
 | [Offline calendar](features/offline-calendar.md) | Phone installation, five weeks of saved workouts and offline access |
+| [Training outcomes](features/training-outcomes.md) | Compare eligible follow-ups with an accepted objective and inspect exclusions |
 | [Phase objectives](features/phase-objectives.md) | Set a measurable or qualitative check, preserve the baseline and review a proposed revision |
 | [Plan phases](features/plan-phases.md) | Phases inside training plans, with a focus and optional weekly hours, distance and climbing targets |
 | [Race overview](features/race-overview.md) | Check preparation, race-day actions, saved outcomes and proposals for one race |
@@ -53,10 +54,12 @@
 | [Compare recorded activities](features/activity-comparisons.md) | Check time gained, stops and sensor coverage over a common interval |
 | [Activity summary and details](features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
+| [Weekly training by sport](features/multisport-load.md) | Endurance time, running descent, effort coverage and reviewed substitutions |
 | [Charts](features/charts.md) | Volume and climbing against the plan, training load and recovery over one period, with exact values |
 | [Your year recap](features/year-recap.md) | A recap of the year on the Calendar in December and January: totals, sports, every day, highlights and races |
 | [Race course analysis](features/race-analysis.md) | GPX route/profile, terrain and personal finish estimates from uploaded efforts |
 | [Cycling race pacing](features/cycling-race-pacing.md) | Power targets per course section for a cycling race, from your own recorded power |
+| [Power curve](features/power-curve.md) | Your mean-maximal power curve, the critical-power model and a predicted power with its range |
 | [Activity track charts](features/activity-track-charts.md) | Draft: the recording behind one activity — speed, heart rate, cadence, power and laps per sample, stored at import |
 | [Reported limitations](features/reported-feedback.md) | Optional workout and race answers, linked references, coverage and owner-approved corrections |
 | [Adaptive coaching](features/adaptive-coaching.md) | Connection profiles, injury progress and workout feedback |

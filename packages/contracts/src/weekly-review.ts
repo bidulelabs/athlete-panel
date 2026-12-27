@@ -1,3 +1,6 @@
+import { multisportLoadSchema } from './multisport';
+import { outcomeSummarySchema } from './training-outcome';
+import { outcomeEvidenceSchema } from './outcome-evidence';
 import { z } from 'zod';
 import { dateSchema, workoutStepSchema, scheduleSchema, periodRoles } from './domain';
 import { historyMeasureSchema } from './history';
@@ -20,7 +23,14 @@ const objectiveRef = z
   .strict();
 export const weeklyReviewQuerySchema = z
   .object({
+    multisport: z
+      .literal(true)
+      .optional()
+      .describe(
+        'Include sport load for this period and the same weekdays one week earlier when shared.',
+      ),
     objective: objectiveRef.optional(),
+    outcomeEvidence: outcomeEvidenceSchema.optional(),
     week: z.union([z.enum(['last', 'current']), anchor]),
     planningWeek: z.union([z.enum(['current', 'next']), anchor]).optional(),
   })
@@ -68,6 +78,7 @@ const prescription = session.extend({
   performedDate: dateSchema.nullable(),
 });
 export const weeklyBasisSchema = range.extend({
+  outcome: outcomeSummarySchema.optional(),
   objective: objectiveRef
     .omit({ contextDigest: true })
     .extend({
@@ -95,6 +106,7 @@ const target = z.object({ min: z.number(), max: z.number() }).nullable();
 export const weeklyReviewSchema = z.object({
   weekStartsOn: z.union([z.literal(0), z.literal(1)]),
   basis: weeklyBasisSchema,
+  multisport: multisportLoadSchema.optional(),
   sports: z.array(
     z.object({
       sport: z.string(),
@@ -153,6 +165,8 @@ export const weeklyReviewSchema = z.object({
 export type WeeklyReview = z.infer<typeof weeklyReviewSchema>;
 
 const prescriptionEdit = z.object({
+  sport: z.string().nullable(),
+  sportSubgroup: z.string().nullable(),
   date: dateSchema,
   title: z.string(),
   durationSeconds: z.number().nullable(),
@@ -165,5 +179,12 @@ export const weeklyPreviewSchema = range.extend({
   changes: z.array(z.object({ id: z.string(), before: prescriptionEdit, after: prescriptionEdit })),
   now: volume,
   afterProposal: volume,
-  sports: z.array(z.object({ sport: z.string(), now: volume, afterProposal: volume })),
+  sports: z.array(
+    z.object({
+      sport: z.string(),
+      sportSubgroup: z.string().nullable().optional(),
+      now: volume,
+      afterProposal: volume,
+    }),
+  ),
 });

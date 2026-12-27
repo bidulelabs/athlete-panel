@@ -148,7 +148,7 @@ it('sends one scoped POST for the read and rejects unsupported filters before co
     const args = ['weekly-review', '--file', file, '--out', out];
     await writeFile(file, '{"week":"last","includeNotes":true}');
     await expect(runAgentCli(args)).rejects.toThrow();
-    const body = '{"week":"last","planningWeek":"current"}';
+    const body = '{"multisport":true,"week":"last","planningWeek":"current"}';
     await writeFile(file, body);
     await expect(runAgentCli([...args, '--from', '2026-01-01'])).rejects.toThrow();
     await runAgentCli(args);
@@ -164,4 +164,20 @@ it('sends one scoped POST for the read and rejects unsupported filters before co
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   }
+});
+it('keeps sport questions read-only until a separate, evidence-bound request', async () => {
+  const path = join(dirname(guide), 'multisport-load.md');
+  for (const root of ['.agents', '.claude'])
+    for (const name of ['coaching', 'planning']) {
+      const file = resolve(root, 'skills/athlete-panel-training-' + name, 'SKILL.md');
+      const links = [...(await readFile(file, 'utf8')).matchAll(/\]\(([^)]+)\)/g)];
+      expect(links.map(([, link]) => resolve(dirname(file), link))).toContain(path);
+    }
+  const [read, edit] = (await readFile(path, 'utf8')).split('## Only for a requested change');
+  expect(read).toMatch(/history discover.*weekly-review --file week.json.*"multisport":true/s);
+  expect(read).toMatch(/includePerformedExercises.*includeFollowUp.*Advice alone ends here/s);
+  expect(read).not.toContain('propose --');
+  expect(edit).toMatch(
+    /context.*weeklyEvidence.*contextDigest.*expectedRevision.*propose --check.*weekly.sports.*propose --file.*stale_weekly_evidence/s,
+  );
 });

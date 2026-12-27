@@ -941,10 +941,36 @@ it('separates historical condition observations from report proposals and other 
   ).toBe(true);
 });
 
+it('preserves independent race intake, effort conditions and outcome opt-outs on Full coaching', () => {
+  const full = options('Full coaching');
+  const defaults = assistantAccess(full);
+  const history = defaults.history!.raceHistory!;
+  const noIntake = agentAccessSchema.parse(
+    assistantAccess({ ...full, raceHistory: { ...history, raceIntake: undefined } }),
+  );
+  expect(noIntake.history?.raceHistory?.raceIntake).toBeUndefined();
+  expect(noIntake.history?.conditions).toEqual(defaults.history?.conditions);
+  expect(noIntake.planning?.objectives?.outcomes).toBe(true);
+  expect(describeAgentAccess(noIntake).join(' ')).toContain('Race intake excluded.');
+  const noOutcomes = assistantAccess({ ...full, rights: { ...full.rights, outcomes: false } });
+  expect(noOutcomes.planning?.objectives?.outcomes).toBeUndefined();
+  expect(noOutcomes.history?.raceHistory?.raceIntake?.read).toBe(true);
+  const reset = assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') });
+  expect(reset.history?.raceHistory?.raceIntake?.read).toBe(true);
+  expect(reset.planning?.objectives?.outcomes).toBe(true);
+});
+
 it('separates phase, objective and scheduling grants on selection, opt-out and reset', () => {
   const full = options('Full coaching');
   const scope = assistantAccess(full);
-  expect(scope.planning?.objectives).toEqual({ read: true, propose: true });
+  expect(scope.planning?.objectives).toEqual({ read: true, propose: true, outcomes: true });
+  expect(describeAgentAccess(scope).join(' ')).toContain('outcomes in shared training history');
+  for (const entry of [
+    { ...full, history: null },
+    { ...full, categories: ['activities'] as ['activities'] },
+    { ...full, rights: { ...full.rights, outcomes: false } },
+  ])
+    expect(assistantAccess(entry).planning?.objectives?.outcomes).toBeUndefined();
   expect(describeAgentAccess(scope).join(' ')).toContain(
     'Propose creating, revising and retiring objectives',
   );

@@ -18,16 +18,18 @@ import { assert } from '../../packages/host/src/errors';
 import { loadWorkspace } from '../../instance/services';
 import { benchmarkEfforts } from '../../instance/benchmark-recording';
 import { benchmarkState, benchmarkVisible, readBenchmarks } from './benchmark-read';
-import { todayInTimeZone } from './dates';
+import { addDays, todayInTimeZone } from './dates';
 import { planPhases } from './plan-phases';
 import { applyCommands } from './engine';
 import { objectiveView } from './objective-view';
 
-type Access = {
+export type ObjectiveAccess = {
   grantId: string;
   planning: PlanningScope;
   history: HistoryScope | null;
   planIds: string[];
+  historicalPlans?: string[];
+  authorizeRecordings?: (ids: string[], power: boolean) => Promise<string[]>;
 };
 type Candidate = NonNullable<ObjectiveQuery['candidate']>;
 type Race = PhaseObjective['race'];
@@ -50,6 +52,28 @@ function sourceVisible(h: HistoryScope | null, s: ObjectiveSource) {
       : h.categories.includes('activities'))
   );
 }
+export async function objectiveBenchmarks(
+  tx: Transaction,
+  state: WorkspaceState,
+  benchmarkId: string,
+  access?: ObjectiveAccess,
+) {
+  const b = state.benchmarks.find((b) => b.id === benchmarkId);
+  let h = access?.history;
+  const p = b?.protocols.at(-1);
+  if (b && p && p.metric !== 'firstSet' && h?.benchmarks && access?.authorizeRecordings) {
+    const selected = h.benchmarks.activityIds;
+    const ids = b.links.flatMap(({ source: s }) => {
+      const id =
+        s.activityId ?? state.workouts.find((w) => w.id === s.workoutId)?.completion?.activityId;
+      return id && (!selected || selected.includes(id)) ? [id] : [];
+    });
+    const activityIds = await access.authorizeRecordings(ids, p.metric === 'averagePower');
+    h = { ...h, benchmarks: { ...h.benchmarks, activityIds } };
+  }
+  const q = { benchmarkId };
+  return readBenchmarks(tx, await benchmarkState(tx, q), q, h ? { history: h } : undefined);
+}
 function candidateKey(s: ObjectiveSource): Candidate {
   return s.kind === 'benchmark'
     ? { benchmarkId: s.ref.benchmarkId, attemptId: s.ref.attemptId }
@@ -62,7 +86,7 @@ async function resolve(
   tx: Transaction,
   state: WorkspaceState,
   q: Candidate,
-  access?: Access,
+  access?: ObjectiveAccess,
 ): Promise<ObjectiveSource | { excluded: string; revision: string } | undefined> {
   const h = access?.history;
   const today = todayInTimeZone(state.profile?.timezone);
@@ -70,13 +94,7 @@ async function resolve(
   if ('benchmarkId' in q) {
     const b = state.benchmarks.find((b) => b.id === q.benchmarkId);
     if (!b || (access && !h?.benchmarks?.results) || !benchmarkVisible(b, h ?? undefined)) return;
-    const selection = { benchmarkId: b.id };
-    const page = await readBenchmarks(
-      tx,
-      await benchmarkState(tx, selection),
-      selection,
-      h ? { history: h } : undefined,
-    );
+    const page = await objectiveBenchmarks(tx, state, b.id, access);
     const a = page.results?.attempts.find((a) => a.ref.attemptId === q.attemptId);
     if (!a || a.date > today) return;
     if (!a.eligible || a.value === null) {
@@ -154,7 +172,7 @@ async function inspect(
   state: WorkspaceState,
   o: PhaseObjective,
   path: string,
-  access?: Access,
+  access?: ObjectiveAccess,
 ) {
   const { source, race } = o;
   if (
@@ -185,22 +203,26 @@ async function inspect(
     event,
   };
 }
-export async function readObjectives(
+async function resolveObjectivePage(
   tx: Transaction,
   state: WorkspaceState,
   q: ObjectiveQuery,
-  access?: Access,
+  access?: ObjectiveAccess,
 ) {
   const phase = state.periods.find((p) => p.id === q.phaseId);
-  const plan = state.plans.find(
-    (p) =>
-      (!access || access.planIds.includes(p.id)) &&
-      planPhases(p, state.plans, phase ? [phase] : []).length,
-  );
+  const plans = state.plans.filter((p) => planPhases(p, state.plans, phase ? [phase] : []).length);
+  const h = access?.history;
+  const historical =
+    phase && h && phase.startDate <= h.to && (!h.from || phase.endDate >= h.from)
+      ? plans.find((p) => access?.historicalPlans?.includes(p.id))
+      : undefined;
+  const planned = plans.find((p) => !access || access.planIds.includes(p.id));
+  const plan = planned ?? historical;
   assert(
     phase &&
       (!access ||
-        (plan &&
+        historical ||
+        (planned &&
           phase.endDate >= access.planning.from &&
           (!access.planning.to || phase.startDate <= access.planning.to))),
     'forbidden',
@@ -210,7 +232,18 @@ export async function readObjectives(
   const ownerPath =
     '/plans?' + (plan ? 'focus=' + plan.id + '&' : '') + 'tab=phases&phase=' + phase.id;
   const selected = state.objectives
-    .filter((o) => o.phaseId === phase.id && (!access || inWindow(access.planning, o)))
+    .filter(
+      (o) =>
+        o.phaseId === phase.id &&
+        (!access ||
+          (planned && inWindow(access.planning, o)) ||
+          (historical &&
+            h &&
+            includesAgentDate(h, o.startDate) &&
+            (includesAgentDate(h, o.reviewDate) ||
+              (access.planning.from <= addDays(h.to, 1) &&
+                includesAgentDate(access.planning, o.reviewDate))))),
+    )
     .sort((a, b) => a.id.localeCompare(b.id));
   const rows = [];
   for (const o of selected) rows.push(await inspect(tx, state, o, ownerPath, access));
@@ -231,7 +264,7 @@ export async function readObjectives(
     today: todayInTimeZone(timezone),
     objectives: rows.map((r) => r.view),
   };
-  return objectivePageSchema.parse({
+  const result = objectivePageSchema.parse({
     ...page,
     candidate,
     contextDigest: digest(
@@ -245,15 +278,25 @@ export async function readObjectives(
       }),
     ),
   });
+  return { page: result, planned };
+}
+
+export async function readObjectives(
+  tx: Transaction,
+  state: WorkspaceState,
+  q: ObjectiveQuery,
+  access?: ObjectiveAccess,
+) {
+  return (await resolveObjectivePage(tx, state, q, access)).page;
 }
 
 export async function checkObjective(
   tx: Transaction,
   state: WorkspaceState,
   c: ObjectiveCommand,
-  access?: Access,
+  access?: ObjectiveAccess,
 ) {
-  const page = await readObjectives(tx, state, { phaseId: c.phaseId }, access);
+  const { page, planned } = await resolveObjectivePage(tx, state, { phaseId: c.phaseId }, access);
   const before = page.objectives.find((r) => r.objective.id === c.id) ?? null;
   assert(
     c.contextDigest === page.contextDigest,
@@ -267,6 +310,17 @@ export async function checkObjective(
     'Choose an objective with shared evidence.',
     403,
   );
+  // A historical plan or objective may be visible only to explain an outcome.
+  // Never move it into scope by revising its dates, or retire it through that read.
+  if (access)
+    assert(
+      planned &&
+        (c.action === 'objective.create' ||
+          (before && inWindow(access.planning, before.objective))),
+      'out_of_scope',
+      'Choose a shared scheduled plan and an objective within the planning period.',
+      403,
+    );
   if (c.action !== 'objective.retire') {
     const { source, race } = c.values;
     if (access)

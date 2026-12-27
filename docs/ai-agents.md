@@ -37,6 +37,8 @@ Ask “How did last week go? Does the plan still fit my Saturday race?” Share 
 
 You’ll get the main finding first. An hour run moved to Tuesday with 50 minutes on your watch counts as 50 minutes recorded against 60 minutes planned. A blank day could be missing data. Ask for the details or open Calendar and Charts from the review when available. The [weekly review](features/adaptive-coaching.md#on-demand-weekly-review) stays in your conversation. Keeping your plan takes no action.
 
+Ask “My hours went up because I rode and skied. How much running and descending did I actually do?” The [sport breakdown](features/multisport-load.md) compares the same weekdays when shared. A ride can preserve easy aerobic time while leaving downhill running practice uncovered. Ask to preview the substitution before deciding.
+
 Try “Show me only the sessions you’d change before Saturday and what that does to the week.” A simulation leaves the calendar unchanged. Ask for a proposal to review the reason, evidence and individual edits together in **Agent workspace**. You decide whether to apply or reject them. If a workout or the evidence changes, ask for a fresh review.
 
 ## Assess progress on request
@@ -88,6 +90,10 @@ If different approaches would change a new program, the coach can ask whether yo
 ### Set a phase objective
 
 Ask “Set an objective to repeat a hill at a more even effort and check it again in four weeks.” Share the plan and [phase objectives](features/phase-objectives.md) under **Training and workout permissions**. Share any supporting workout, feedback or benchmark result separately. Use the [objective read](development.md#phase-objectives) for the phase ID from planning context. A missing baseline stays unknown. Only enable objective proposals if you want to review a change. Scheduling a test takes a separate proposal.
+
+### Review a block
+
+Ask “I finished every workout. Did my climbing consistency improve?” Share phase objectives, outcomes and the supporting history. The [outcome review](features/training-outcomes.md) checks the latest comparable test against the baseline. A skipped test leaves performance unknown. You can ask what to keep, adapt or retest. Only a separate request starts a proposal. Review the evidence and exact dates before applying it.
 
 ### Repeat a benchmark
 

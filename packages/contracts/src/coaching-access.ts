@@ -62,6 +62,7 @@ export function recommendedPermissions(
     editProfile: full,
     phases: planning,
     objectives: full && !publicDemo,
+    outcomes: full && !publicDemo,
     proposeObjectives: full && !publicDemo,
     logs: planning,
     loads: planning,
@@ -287,7 +288,13 @@ export function assistantAccess({
             allowProfileChanges: r.editProfile,
             allowPhaseChanges: r.phases,
             ...(r.objectives && {
-              objectives: { read: true as const, propose: r.proposeObjectives },
+              objectives: {
+                read: true as const,
+                propose: r.proposeObjectives,
+                ...(r.outcomes &&
+                  history &&
+                  categories.includes('training') && { outcomes: true as const }),
+              },
             }),
             allowWorkoutLogs: r.logs,
             allowStrengthLogs: r.loads,
@@ -404,7 +411,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
     (publicDemo
       ? !b
       : b?.define && b.link && b.schedule && b.results && !b.activityIds && !b.sports) &&
-    (publicDemo ? !p.objectives : p.objectives?.propose) &&
+    (publicDemo ? !p.objectives : p.objectives?.propose && p.objectives.outcomes) &&
     fullRaceAccess &&
     h.includeNotes &&
     p.includeNotes &&

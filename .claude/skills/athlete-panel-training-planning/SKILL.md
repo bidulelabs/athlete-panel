@@ -17,7 +17,13 @@ Read the supplied planning context before drafting training changes. For past ra
 
 For a weekly review or a conditional request to adjust next week, start with the [weekly coaching workflow](../../../.agents/skills/athlete-panel-training-coaching/references/weekly-review.md). Leave the calendar and planning snapshots alone during assessment. Use a phase objective only with planning.objectives.read and a fresh dated selection from the objective read. For a requested workout adjustment use the returned weeklyEvidence, separate planning contextDigest, scoped simulation and owner review sequence. Never bundle an objective edit with weekly evidence.
 
+For sport-specific load or a requested substitution use the [multisport workflow](../../../.agents/skills/athlete-panel-training-coaching/references/multisport-load.md) with multisport enabled on the weekly read. Preserve the original training objective and show each affected sport before and after.
+
 For progress, strengths or priorities, start with the [coaching skill](../athlete-panel-training-coaching/SKILL.md) and its [performance assessment](../../../.agents/skills/athlete-panel-training-coaching/references/performance-assessment.md). Advice alone ends in chat. Skip planning context, draft validation and submission until the athlete requests an edit.
+
+## Review a block
+
+Use the [outcome workflow](../../../.agents/skills/athlete-panel-training-coaching/references/training-outcome.md) before advising on a follow-up. With planning.objectives.outcomes and the relevant history, use `pnpm agent training-outcome --file outcome.json`. Advice saves nothing. For an explicit request copy the returned evidence to outcomeEvidence alongside the fresh destination contextDigest. Use planning for exact upcoming workout changes or a permitted period.update, the matching benchmark read for benchmark.schedule, or the objective read for a permitted objective.revise. For a weekly edit keep the outcome inside weeklyEvidence.query instead. A retest needs a fresh proposal. Check and submit only the requested diff. On stale evidence refresh both reads. Never change the accepted decision.
 
 ## Phase objectives
 

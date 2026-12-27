@@ -22,6 +22,7 @@ import { sectionEndsProblem, sectionsFromEnds } from './section-layout';
 import { estimateCourse, referenceTimeProblem } from './estimate';
 import { readCourse, readAsset, readReferences, parseKeptFile } from './repository';
 import { waypointsOnRoute } from './course-waypoints';
+import { freezeReviewPacing } from './review-pacing';
 
 export async function requireRace(raceId: string, tx: Transaction) {
   const race = await findRaceEvent(raceId, tx);
@@ -245,7 +246,21 @@ export async function startReview(body: unknown) {
       { operation: 'race-analysis.review-start', ...input },
       async () => {
         await currentForWrite(input.command.values.eventId, input.expectedRevision, tx);
-        return applyOwnerCommands(tx, [input.command]);
+        // The review's id is settled here, before the command is applied, because the frozen
+        // plan is stored under it. Training generates one when the client names none, and
+        // that id never comes back out of `applyOwnerCommands`; freezing without it used to
+        // write null into a column that refuses it, rolling the whole start back.
+        const reviewId = input.command.values.id ?? randomUUID();
+        const command = {
+          ...input.command,
+          values: { ...input.command.values, id: reviewId },
+        };
+        const saved = await applyOwnerCommands(tx, [command]);
+        // One freeze, one moment: the pacing plan is captured in the transaction that
+        // creates the review, so the power axis of the review can never be rewritten by a
+        // later edit of the setup, the objective, the course or the forecast.
+        await freezeReviewPacing(input.command.values.eventId, reviewId, tx);
+        return saved;
       },
     ),
   );

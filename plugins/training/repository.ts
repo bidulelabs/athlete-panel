@@ -1,4 +1,9 @@
-import { phaseObjectiveSchema, type PhaseObjective } from '@athlete-panel/contracts';
+import {
+  objectiveReportSchema,
+  type ObjectiveReport,
+  phaseObjectiveSchema,
+  type PhaseObjective,
+} from '@athlete-panel/contracts';
 import { RecordRepository } from '../../packages/host/src/records';
 import {
   benchmarkSchema,
@@ -25,6 +30,7 @@ import {
   type RaceReview,
 } from '@athlete-panel/contracts';
 export const trainingRepository = new RecordRepository<
+  | ObjectiveReport
   | PhaseObjective
   | Benchmark
   | Plan
@@ -38,6 +44,7 @@ export const trainingRepository = new RecordRepository<
   | RaceReview
   | RaceLink
 >('training', {
+  objectiveReport: objectiveReportSchema,
   objective: phaseObjectiveSchema,
   benchmark: benchmarkSchema,
   plan: planSchema,

@@ -2,6 +2,8 @@
 import { ProposalConditions } from './proposal-conditions';
 import { GroupSummary } from '../activity-records/public/client';
 import { ProposalFueling } from './proposal-fueling';
+import { ProposalSportImpact } from './proposal-sport-impact';
+import { ProposalOutcome } from './proposal-outcome';
 import { ProposalWeeklyBasis } from './proposal-weekly-basis';
 import { ProposalObjective } from './proposal-objective';
 import { ProposalBenchmark } from './proposal-benchmark';
@@ -391,8 +393,14 @@ export function ProposalDialog({
             }
           />
         )}
+        {reviewApplicable && (
+          <ProposalOutcome result={review?.outcome ?? review?.weeklyBasis?.outcome} />
+        )}
         {reviewApplicable && review?.weeklyBasis && (
           <ProposalWeeklyBasis week={review.weeklyBasis} />
+        )}
+        {reviewApplicable && review?.sportImpact && (
+          <ProposalSportImpact impact={review.sportImpact} />
         )}
         {!pending && (
           <Badge className="badge">{proposal.undoneAt ? 'Undone' : proposal.status}</Badge>

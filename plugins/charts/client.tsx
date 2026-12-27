@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  multisportQuerySchema,
   chartsMaxWeeks,
   type ChartsSummary,
   type ChartsSummaryInput,
@@ -21,6 +22,8 @@ import {
   useWorkspace,
   type PluginPageProps,
 } from '@athlete-panel/ui';
+import { recordingSourceHint } from '../activity-records/public/client';
+import { PowerCurveFigure } from './power-curve-figure';
 import { RestingHeartRateHrvFigure } from './resting-heart-rate-hrv-figure';
 import { seasonStart } from './season';
 import { TrainingLoadFigure } from './training-load-figure';
@@ -32,7 +35,17 @@ import './charts.css';
 
 export const contributions = { 'year-recap': YearRecapEntry };
 
-type SectionFigure = ComponentType<{ summary: ChartsSummary; today: string; loading: boolean }>;
+type SectionFigure = ComponentType<{
+  summary: ChartsSummary;
+  today: string;
+  loading: boolean;
+  /**
+   * What a figure with nothing to draw should tell the rider to go and do. Read here, where
+   * the envelope says which plugins this instance has, rather than on the server, which has
+   * no business naming another plugin to a page.
+   */
+  recordingHint: string;
+}>;
 const sections: {
   template: ChartsSummaryInput['template'];
   label: string;
@@ -42,6 +55,7 @@ const sections: {
   { template: 'estimated-training-load', label: 'Load', Figure: TrainingLoadFigure },
   { template: 'resting-heart-rate-hrv', label: 'HR & HRV', Figure: RestingHeartRateHrvFigure },
   { template: 'weekly-heart-rate-zones', label: 'Zones', Figure: WeeklyHeartRateZonesFigure },
+  { template: 'power-curve', label: 'Power', Figure: PowerCurveFigure },
 ];
 const periods = {
   '4': 'Last 4 weeks',
@@ -127,6 +141,7 @@ function ChartShortcuts({ period }: { period: string }) {
 export default function ChartsPage({ data }: PluginPageProps) {
   const { weekStartsOn, envelope, navigate } = useWorkspace();
   const healthEnabled = envelope.plugins.some((plugin) => plugin.id === 'health' && plugin.enabled);
+  const recordingHint = recordingSourceHint(envelope.plugins);
   const today = localDate(new Date(), data.profile?.timezone);
   const currentWeek = startOfWeek(today, weekStartsOn);
   const season = seasonStart(data, today);
@@ -149,8 +164,13 @@ export default function ChartsPage({ data }: PluginPageProps) {
       ? chosenPeriod
       : '12'
   ) as Period;
-  const [customFrom, setCustomFrom] = useState(addDays(currentWeek, -7 * 11));
-  const [customTo, setCustomTo] = useState(today);
+  const [week, setWeek] = useAddressValue('week', '');
+  const selected =
+    period === 'custom' && multisportQuerySchema.safeParse({ weekStart: week }).success
+      ? week
+      : null;
+  const [customFrom, setCustomFrom] = useState(selected ?? addDays(currentWeek, -7 * 11));
+  const [customTo, setCustomTo] = useState(selected ? addDays(selected, 6) : today);
   const selection: Pick<ChartsSummaryInput, 'weekStart' | 'weeks'> | string = useMemo(() => {
     if (period === 'custom' && (!customFrom || !customTo || customTo < customFrom))
       return 'Choose an end date on or after the start date.';
@@ -177,7 +197,13 @@ export default function ChartsPage({ data }: PluginPageProps) {
           title="Charts"
           actions={
             <Field label="Period">
-              <NativeSelect value={period} onChange={(event) => setPeriod(event.target.value)}>
+              <NativeSelect
+                value={period}
+                onChange={(event) => {
+                  if (week) setWeek('');
+                  setPeriod(event.target.value);
+                }}
+              >
                 {Object.entries(periods)
                   .filter(([value]) => value !== 'phases' || phaseDates)
                   .map(([value, label]) => (
@@ -195,14 +221,20 @@ export default function ChartsPage({ data }: PluginPageProps) {
               <Input
                 type="date"
                 value={customFrom}
-                onChange={(event) => setCustomFrom(event.target.value)}
+                onChange={(event) => {
+                  if (week) setWeek('');
+                  setCustomFrom(event.target.value);
+                }}
               />
             </Field>
             <Field label="To">
               <Input
                 type="date"
                 value={customTo}
-                onChange={(event) => setCustomTo(event.target.value)}
+                onChange={(event) => {
+                  if (week) setWeek('');
+                  setCustomTo(event.target.value);
+                }}
               />
             </Field>
           </div>
@@ -219,6 +251,7 @@ export default function ChartsPage({ data }: PluginPageProps) {
             weekStart={selection.weekStart}
             weeks={selection.weeks}
             today={today}
+            recordingHint={recordingHint}
           />
         ))}
       {healthEnabled && (
@@ -239,12 +272,14 @@ function ChartSection({
   weekStart,
   weeks,
   today,
+  recordingHint,
 }: {
   template: ChartsSummaryInput['template'];
   Figure: SectionFigure;
   weekStart: string;
   weeks: number;
   today: string;
+  recordingHint: string;
 }) {
   const request = useMemo(() => ({ template, weekStart, weeks }), [template, weekStart, weeks]);
   const chart = useChartsSummary(request);
@@ -256,7 +291,14 @@ function ChartSection({
           Try again
         </Button>
       )}
-      {chart.summary && <Figure summary={chart.summary} today={today} loading={chart.loading} />}
+      {chart.summary && (
+        <Figure
+          summary={chart.summary}
+          today={today}
+          loading={chart.loading}
+          recordingHint={recordingHint}
+        />
+      )}
     </section>
   );
 }

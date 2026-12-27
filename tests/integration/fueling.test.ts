@@ -308,6 +308,14 @@ it('reviews one trial, rejects without edits, then applies and undoes only the w
 it('refuses owner logging, deleting and settings, including a mixed command, then blocks stale evidence', async () => {
   const { token } = await grant();
   const body = await proposal(token);
+  const outcomeEvidence = {
+    query: { version: 1, phaseId: randomUUID(), objectiveId: randomUUID(), objectiveRevision: 1 },
+    basisDigest: 'a'.repeat(64),
+    digest: 'b'.repeat(64),
+  };
+  await expect(preflightProposal(token, { ...body, outcomeEvidence })).rejects.toMatchObject({
+    code: 'invalid_trial',
+  });
   for (const command of [
     { action: 'rehearsal.delete', id: logId, expectedRevision: 1 },
     { action: 'rehearsal.create', values: (await loadWorkspace()).rehearsals[0] },

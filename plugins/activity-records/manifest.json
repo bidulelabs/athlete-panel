@@ -2,10 +2,10 @@
   "id": "activity-records",
   "name": "Activity history",
   "description": "Normalized activities and health history",
-  "version": "2.24.0",
+  "version": "2.27.0",
   "hostApi": "^1.5.0",
   "dependencies": {
-    "training": "^2.59.0"
+    "training": "^2.61.0"
   },
   "required": true,
   "routes": [
@@ -26,7 +26,8 @@
     "migrations/008-automatic-ride-links.sql",
     "migrations/009-race-recordings.sql",
     "migrations/010-power.sql",
-    "migrations/011-activity-streams.sql"
+    "migrations/011-activity-streams.sql",
+    "migrations/012-power-gaps.sql"
   ],
   "services": [],
   "jobs": [],

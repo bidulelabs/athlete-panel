@@ -1,4 +1,6 @@
 import { checkFuelingSource } from './fueling';
+import { replayOutcome } from './outcomes';
+import { outcomeEvidenceSchema, outcomeSummarySchema } from '@athlete-panel/contracts';
 import { checkConditions } from './effort-conditions';
 import { conditionContextSchema } from '@athlete-panel/contracts';
 import { checkWeeklySource } from './weekly-proposal';
@@ -11,7 +13,7 @@ import { checkComparison } from './comparison-evidence';
 import { checkPacingSource, checkPacingTarget } from './split-evidence';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { visibleGrant } from './demo';
-import { markFileChanges } from '../training/public/server';
+import { plannedWeekChange, markFileChanges } from '../training/public/server';
 import { fileEdits, reviewFiles } from './proposal-files';
 import { withMemory } from './coaching-memory';
 import { readDraftedScenarioOutcomes } from './race-scenario-drafts';
@@ -214,6 +216,26 @@ export async function evaluateProposal(
       'Workout feedback access expired. Request a new proposal.',
       403,
     );
+  const citation = (proposal.context as { outcomeEvidence?: unknown }).outcomeEvidence;
+  if (citation) {
+    if (proposal.grantExpired)
+      return blocked('expired', 'invalid_grant', 'Outcome access expired.', 403);
+    try {
+      const { result: current } = await replayOutcome(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        outcomeEvidenceSchema.parse(citation),
+      );
+      const [live] =
+        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+      assert(live, 'invalid_grant', 'Outcome access expired.', 403);
+      review.outcome = outcomeSummarySchema.parse(current);
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
   if (conditions.length) {
     if (proposal.grantExpired)
       return blocked('expired', 'invalid_grant', 'Condition access expired.', 403);
@@ -502,6 +524,7 @@ export async function evaluateProposal(
     403,
   );
   verifyContent({ ...proposal, context });
+  let weeklySource: Awaited<ReturnType<typeof checkWeeklySource>> | undefined;
   let reviewedWeekStart: 0 | 1 | undefined;
   const weekly = 'weeklyEvidence' in context && context.weeklyEvidence;
   if (weekly && proposal.grantExpired)
@@ -579,6 +602,13 @@ export async function evaluateProposal(
         commands,
       );
     }
+    if (review.outcome)
+      assert(
+        !review.coachingHistoryChanged,
+        'stale_outcome',
+        'Coaching history changed. Refresh the outcome.',
+        409,
+      );
     if (weekly) {
       const source = await checkWeeklySource(
         tx,
@@ -595,6 +625,7 @@ export async function evaluateProposal(
       const [live] =
         await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
       assert(live, 'invalid_grant', 'Weekly review access expired.', 403);
+      weeklySource = source;
       reviewedWeekStart = source.weekStartsOn;
       review.weeklyBasis = source.basis;
     }
@@ -663,6 +694,15 @@ export async function evaluateProposal(
             'allowWorkoutLogs' in context.scope && context.scope.allowWorkoutLogs === true,
         })
       : { state: before, changes: [] };
+    if (weeklySource?.multisport) {
+      const { from, to } = weeklySource.planning;
+      review.sportImpact = {
+        from,
+        to,
+        evidence: weeklySource.multisport,
+        sports: plannedWeekChange(before, result.state, weeklySource.planning).sports,
+      };
+    }
     markFileChanges(before, result.changes, commands, fileEdits(workoutFiles));
     assertBounded(result.changes, before, result.state, context.scope, commands);
     if (workoutFiles)

@@ -67,6 +67,7 @@ import {
   estimateFromPlan,
   planForRevision,
 } from './estimate';
+import { unsavedEditsSentence } from './forecast-lines';
 import { useCyclingPacing } from './use-cycling-pacing';
 import { SectionList } from './section-list';
 import { endsOf, sectionsFromEnds, type SectionDraft } from './section-layout';
@@ -595,6 +596,7 @@ function SelectedRace({
   raceId,
   onPreparationChange,
   onCourseChange,
+  onPacingChange,
   preparationDirty,
   undoing,
   ...props
@@ -607,6 +609,7 @@ function SelectedRace({
   raceId: string;
   onPreparationChange: EditorChange;
   onCourseChange: EditorChange;
+  onPacingChange: EditorChange;
   preparationDirty: boolean;
   undoing: ReturnType<typeof useAction>;
 }) {
@@ -634,15 +637,20 @@ function SelectedRace({
   // screen. Every mutation below reloads both, and the course analysis is what it answers
   // with, because that is what the callers read.
   const reloadPacing = pacingState.reload;
-  const reloadAll = useCallback(async () => {
-    const [analysis, plan] = await Promise.all([reload(), reloadPacing()]);
-    if (!analysis || !cyclingRace) return analysis;
-    // Callers read the finish off what this returns — the scenarios recompute their
-    // replacement preview from it — so it carries the cycling projection too. Returning the
-    // stored analysis alone handed them an estimate of null after every reload, which is
-    // the running answer a cycling race cannot have.
-    return analysisWithPacingEstimate(analysis, plan);
-  }, [reload, reloadPacing, cyclingRace]);
+  // `keepDraft` reaches the pacing side: storing a forecast is not saving the entries, so a
+  // reload that followed one must leave what is typed and unsaved exactly where it is.
+  const reloadAll = useCallback(
+    async (options?: { keepDraft?: boolean }) => {
+      const [analysis, plan] = await Promise.all([reload(), reloadPacing(options)]);
+      if (!analysis || !cyclingRace) return analysis;
+      // Callers read the finish off what this returns — the scenarios recompute their
+      // replacement preview from it — so it carries the cycling projection too. Returning the
+      // stored analysis alone handed them an estimate of null after every reload, which is
+      // the running answer a cycling race cannot have.
+      return analysisWithPacingEstimate(analysis, plan);
+    },
+    [reload, reloadPacing, cyclingRace],
+  );
   const hasReview = props.data.raceReviews.some((review) => review.eventId === raceId);
   const reviewIsOpen = reviewTabIsOpen(selectedRace.date, today, hasReview);
   const [cursor, onCursor] = useState<CourseCursor>({ index: 0 });
@@ -880,6 +888,7 @@ function SelectedRace({
                 value={effectiveAnalysis}
                 plan={racePlan}
                 units={props.data.profile?.units ?? 'metric'}
+                request={props.request}
                 onOpen={go}
                 onGear={() => {
                   go('race-day');
@@ -939,6 +948,7 @@ function SelectedRace({
               raceId={raceId}
               request={props.request}
               units={props.data.profile?.units ?? 'metric'}
+              onEditorChange={onPacingChange}
               onOpenCourse={() => go('course')}
               pacing={pacingState}
               reloadAll={reloadAll}
@@ -1104,17 +1114,20 @@ function RaceDetails({
   }, [selectedId]);
   const preparation = useRaceEditor(pinRace);
   const course = useRaceEditor(pinRace);
+  const pacing = useRaceEditor(pinRace);
   const addRace = () => {
     setSavedEvent(null);
     setAddingRace(true);
   };
   const undoing = useAction();
-  const switchingDisabled = undoing.busy || preparation.busy || course.busy;
+  const switchingDisabled = undoing.busy || preparation.busy || course.busy || pacing.busy;
   const chooseRace = async (chosenRaceId: string, season = false) => {
     if (switchingDisabled || chosenRaceId === selected?.id) return;
-    const edits = [course.dirty && 'course changes', preparation.dirty && 'preparation']
-      .filter(Boolean)
-      .join(' and ');
+    const edits = unsavedEditsSentence([
+      course.dirty && 'course changes',
+      preparation.dirty && 'preparation',
+      pacing.dirty && 'pacing entries',
+    ]);
     if (
       edits &&
       !(await confirm(`Discard unsaved ${edits} for ${selected?.title}?`, 'Discard changes'))
@@ -1232,6 +1245,7 @@ function RaceDetails({
           switchingDisabled={switchingDisabled}
           onPreparationChange={preparation.onChange}
           onCourseChange={course.onChange}
+          onPacingChange={pacing.onChange}
           preparationDirty={preparation.dirty}
           key={selected.id}
           raceId={selected.id}

@@ -2,12 +2,12 @@
   "id": "agent-bridge",
   "name": "Agent workspace",
   "description": "Review training changes from your external agent",
-  "version": "2.65.0",
+  "version": "2.67.0",
   "hostApi": "^1.9.0",
   "dependencies": {
-    "training": "^2.60.0",
+    "training": "^2.62.0",
     "athlete": "^1.3.0",
-    "activity-records": "^2.24.0"
+    "activity-records": "^2.27.0"
   },
   "required": false,
   "routes": [

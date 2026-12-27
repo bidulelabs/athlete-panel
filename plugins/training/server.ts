@@ -1,3 +1,5 @@
+import { ownerMultisportLoad } from './multisport-read';
+import { ownerOutcome } from './outcome-read';
 import { ownerObjectives } from './objective-read';
 import { ownerBenchmarks } from './benchmark-read';
 import { strengthHistory } from './strength-history';
@@ -10,6 +12,8 @@ export default {
   uploads: { file: libraryUpload },
   downloads: { file: downloadFile(false), thumbnail: downloadFile(true) },
   operations: {
+    'multisport-load': ownerMultisportLoad,
+    'training-outcome': ownerOutcome,
     objectives: ownerObjectives,
     benchmarks: ownerBenchmarks,
     ...libraryOperations,

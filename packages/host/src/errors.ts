@@ -26,3 +26,14 @@ export function assert(
 ): asserts condition {
   if (!condition) throw new AppError(code, message, status);
 }
+
+/** For logs: names and codes only, since messages may contain provider or private data. */
+export function errorDiagnostics(error: unknown) {
+  if (!(error instanceof Error)) return { type: 'Unknown' };
+  const { code } = error as { code?: unknown };
+  const identifier = /^\w{1,64}$/;
+  return {
+    type: typeof error.name === 'string' && identifier.test(error.name) ? error.name : 'Error',
+    ...(typeof code === 'string' && identifier.test(code) && { code }),
+  };
+}

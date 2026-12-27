@@ -798,12 +798,19 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const proposals = page.getByRole('checkbox', {
       name: 'Propose creating, revising and retiring objectives',
     });
+    const outcomes = page.getByRole('checkbox', {
+      name: 'Read phase objectives and outcomes in shared training history',
+    });
     await expect(objectives).toBeChecked();
     await expect(proposals).toBeChecked();
+    await expect(outcomes).toBeChecked();
+    await outcomes.uncheck();
+    await expect(summary).not.toContainText('outcomes in shared training history');
     await proposals.uncheck();
     await expect(summary).toContainText('Phase objectives · Read only');
     await objectives.uncheck();
     await expect(proposals).toHaveCount(0);
+    await expect(outcomes).toHaveCount(0);
     await expect(summary).not.toContainText('Phase objectives ·');
     const corrections = page.getByRole('checkbox', { name: 'Correct reported weights and sets' });
     await expect(corrections).toBeChecked();
@@ -828,6 +835,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
     await expect(objectives).toBeChecked();
     await expect(proposals).toBeChecked();
+    await expect(outcomes).toBeChecked();
     await expect(updateEquipment).toBeChecked();
     await expect(corrections).toBeChecked();
     await expect(separatePeriod).toBeChecked();
@@ -872,6 +880,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     );
     await expect(page.locator('.permission-receipt')).toContainText(
       'Phase objectives · Read and propose',
+    );
+    await expect(page.locator('.permission-receipt')).toContainText(
+      'outcomes in shared training history',
     );
     await expect(page.locator('.permission-receipt')).toContainText('propose repeat dates');
     await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
@@ -958,7 +969,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.sharedWorkoutFiles).toEqual([]);
     expect(exported.scope.allowEventCreation).toBe(true);
     expect(exported.scope.allowPhaseChanges).toBe(true);
-    expect(exported.scope.objectives).toEqual({ read: true, propose: true });
+    expect(exported.scope.objectives).toEqual({ read: true, propose: true, outcomes: true });
     expect(exported.scope.allowStrengthLogs).toBe(true);
     expect(exported.scope.allowWorkoutLogs).toBe(true);
     expect(exported.scope).toMatchObject({

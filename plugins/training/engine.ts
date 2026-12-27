@@ -27,7 +27,7 @@ import { handleRacePlan } from './engine/handlers/race-plan';
 import { handleRaceReview } from './engine/handlers/race-review';
 import { handleRaceScenario } from './engine/handlers/race-scenario';
 import { handleRehearsal } from './engine/handlers/rehearsal';
-import { handleWorkout } from './engine/handlers/workout';
+import { correctRecordedSports, handleWorkout } from './engine/handlers/workout';
 import { validateWorkspace } from './engine/state';
 export { effectiveDate } from './dates';
 export { DomainError } from './engine/errors';
@@ -35,18 +35,28 @@ export { validateWorkspace } from './engine/state';
 const agentActions = new Set<string>(
   storedAgentCommandSchema.options.map((option) => option.shape.action.value),
 );
+type Batch =
+  | readonly CommandInput[]
+  | readonly Command[]
+  | readonly AgentCommand[]
+  | readonly StoredAgentCommand[];
 /** Commands use initial-snapshot revisions; newly created entities can be addressed at revision 1.
  * Finalization increments each changed entity once. Callers own transactions, audit and idempotency.
  */
 export function applyCommands(
   input: WorkspaceState,
-  inputs:
-    | readonly CommandInput[]
-    | readonly Command[]
-    | readonly AgentCommand[]
-    | readonly StoredAgentCommand[],
+  inputs: Batch,
   options: EngineOptions,
 ): MutationResult {
+  const { initial, state, workoutIdsCompletedByAgent } = stageCommands(input, inputs, options);
+  const result = finalize(initial, state, workoutIdsCompletedByAgent);
+  if (options.actor === 'agent') guardTrackedWorkouts(initial, result.state, result.changes);
+  return result;
+}
+
+// Internal only. The match preview appends validated owner choices to this draft
+// before the single normalization, revision increment and tracked-workout check.
+export function stageCommands(input: WorkspaceState, inputs: Batch, options: EngineOptions) {
   const initial = validateWorkspace(input);
   // Validate the narrower agent payload before owner defaults can fill missing fields.
   if (options.actor === 'agent')
@@ -62,8 +72,11 @@ export function applyCommands(
   ).parse(inputs);
   const state: WorkspaceState = structuredClone(initial);
   const context = createCommandContext(initial, state, options);
+  correctRecordedSports(context, commands);
   for (const command of commands) {
     switch (command.action) {
+      case 'workout.correctSport':
+        break;
       case 'objectiveReport.save':
         if (commands.length !== 1) fail('FORBIDDEN', 'Save one test at a time.');
         recordObjectiveReport(context, command);
@@ -164,7 +177,5 @@ export function applyCommands(
       ? commands.flatMap((command) => (command.action === 'workout.complete' ? [command.id] : []))
       : [],
   );
-  const result = finalize(initial, state, workoutIdsCompletedByAgent);
-  if (options.actor === 'agent') guardTrackedWorkouts(initial, result.state, result.changes);
-  return result;
+  return { initial, state, workoutIdsCompletedByAgent };
 }

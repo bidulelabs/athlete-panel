@@ -85,6 +85,7 @@ import { ExerciseEditor, ExerciseLoadFields } from './exercises';
 import { recordedExerciseResultsText, strengthLoadEdits, strengthSetEdits } from './strength-loads';
 import { storedFromUnitField, unitFieldText } from './unit-field';
 import { SportFields } from './sport-fields';
+import { WorkoutSportEditor } from './workout-sport-editor';
 import { usualSport } from './usual-sport';
 import { useFileDraft, useWorkoutFiles, FileField } from './files-ui';
 import { useEditReview } from './edit-review';
@@ -1201,7 +1202,7 @@ export function WorkoutInspector({
   const hasLogFiles = attached.links.some((l) => l.usage === 'log');
   const action = useAction();
   const logging = useInspectorCompletion(workout, action.busy);
-  const [editor, setEditor] = useState<'workout' | 'completion' | null>(null);
+  const [editor, setEditor] = useState<'workout' | 'completion' | 'sport' | null>(null);
   const [initialSet, selectSet] = useState<string>();
   function showEditor(next: typeof editor) {
     // A refresh may move the selected workout out of its parent list while
@@ -1283,6 +1284,16 @@ export function WorkoutInspector({
         plan={plan && { title: plan.title, href: `/plans?plan=${plan.id}` }}
         completionSection={
           <>
+            {completion && completion.status !== 'skipped' && (
+              <Button
+                className="correct-workout-sport"
+                variant="outline"
+                disabled={draftLocked}
+                onClick={() => showEditor('sport')}
+              >
+                <Edit3 size={14} /> Correct sport
+              </Button>
+            )}
             <WorkoutBenchmarks workout={workout} />
             {date && !isRest(workout) && !completion && !logging.command && (
               <p className="inspector-logging-hint">
@@ -1537,6 +1548,16 @@ export function WorkoutInspector({
         />
       )}
       {editor === 'workout' && <WorkoutEditor workout={workout} onClose={() => showEditor(null)} />}
+      {editor === 'sport' && (
+        <WorkoutSportEditor
+          key={workout.id}
+          workout={workout}
+          activity={linkedActivity}
+          date={date}
+          onClose={() => showEditor(null)}
+          onSaved={logging.onSportSaved}
+        />
+      )}
       {editor === 'completion' && (
         <CompletionEditor
           initialSet={initialSet}

@@ -1,12 +1,15 @@
 'use client';
 
 import { describeConditions } from '@athlete-panel/contracts';
+import { AccessExpiry, AccessSummary } from './access-summary';
+import type { ReactNode } from 'react';
+import { useWorkoutDateDraft, WorkoutDateFields } from './workout-coverage';
 import { RecordingSelection } from './activity-access';
 import type { ActivityComparisonGrant } from '@athlete-panel/contracts';
 import { ImportAccess } from './import-access';
 import { FileAccess } from './workout-files';
 import type { LibraryFile } from '@athlete-panel/contracts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
   AGENT_GRANT_EXPIRY_HOURS,
@@ -22,7 +25,9 @@ import {
   describeAgentAccess,
   describeRaceMatching,
   describeRaceHistory,
+  effectiveAgentAccess,
   effectiveProfile,
+  historicalScope,
   includesAgentDate,
   injuryActions,
   recommendedPermissions,
@@ -62,7 +67,7 @@ const expiryLabels: Record<number, string> = {
   4: '4 hours',
   24: '24 hours',
   [AGENT_GRANT_EXPIRY_HOURS.week]: '1 week',
-  [AGENT_GRANT_EXPIRY_HOURS.month]: '1 month (30 days)',
+  [AGENT_GRANT_EXPIRY_HOURS.month]: '30 days',
 };
 type Category = keyof typeof categories;
 type Range = { from: string; to: string };
@@ -131,33 +136,46 @@ function WorkoutDates({
 
 export function ConnectionAccess({
   recordings: activities,
+  children,
+  footer,
+  timeZone,
+  reviewedAt,
   today,
   weekStartsOn,
   errors,
   racesToPrepare,
   raceAnalysis,
+  garminMatching,
   pastRaces = [],
   requestedLog,
   publicDemo = false,
 }: {
   recordings: Activity[];
+  timeZone: string;
+  reviewedAt?: string;
+  children: ReactNode;
+  footer: ReactNode;
   publicDemo?: boolean;
   today: string;
   weekStartsOn: 0 | 1;
   errors: Record<string, string>;
   racesToPrepare: readonly TrainingEvent[];
   raceAnalysis: boolean;
+  garminMatching: boolean;
   pastRaces?: readonly TrainingEvent[];
   requestedLog?: RequestedWorkoutLog;
 }) {
+  const summary = useRef<HTMLElement>(null);
   const [benchmarkSport, setBenchmarkSport] = useState('');
   const [benchmarkActivity, setBenchmarkActivity] = useState('');
   const [shareHistory, setShareHistory] = useState(!requestedLog);
-  const [special, setSpecial] = useState(!!requestedLog);
+  const [requestedOnly, setRequestedOnly] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
+  const draft = useWorkoutDateDraft(today);
+  const { invalidRange, limited, range } = draft;
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [rights, setRights] = useState(() =>
-    recommendedPermissions(profile, publicDemo, raceAnalysis),
+    recommendedPermissions(profile, publicDemo, raceAnalysis, garminMatching),
   );
   const injuryPeriod = (preset: AssistantProfile) =>
     preset === 'Full coaching' ? { from: yearBeforeInclusive(today), to: today } : undefined;
@@ -176,32 +194,38 @@ export function ConnectionAccess({
   const [logRange, setLogRange] = useState(
     requestedLog ? { from: requestedLog.performedDate, to: requestedLog.performedDate } : null,
   );
-  const [expiryHours, setExpiryHours] = useState(publicDemo ? 1 : AGENT_GRANT_EXPIRY_HOURS.week);
+  const [duration, setDuration] = useState<number>();
+  const expiryHours = publicDemo
+    ? 1
+    : (duration ?? (requestedLog ? AGENT_GRANT_EXPIRY_HOURS.week : AGENT_GRANT_EXPIRY_HOURS.month));
+  const previewExpiry =
+    reviewedAt && new Date(Date.parse(reviewedAt) + expiryHours * 3600000).toISOString();
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
-  const history = !special && (!planning || shareHistory);
+  const history = !requestedOnly && (!planning || shareHistory);
   // Race preparation needs future dates. Keep the workout selection for when races are cleared.
   const workoutDates = chosenRaces.length ? null : logRange;
   function choose(next: AssistantProfile) {
-    setSpecial(false);
+    setRequestedOnly(false);
     setProfile(next);
+    draft.reset();
     setBenchmarkSport('');
     setBenchmarkActivity('');
     setPast([]);
     setRecordings('all');
     setHistoryRead(undefined);
-    setRights(recommendedPermissions(next, publicDemo, raceAnalysis));
+    setRights(recommendedPermissions(next, publicDemo, raceAnalysis, garminMatching));
     setFiles([]);
     setSelected(Object.keys(categories) as Category[]);
     setRaceIds(defaultRaces(next));
     setInjuries(injuryPeriod(next));
-    setShareHistory(!special);
+    setShareHistory(!requestedOnly);
   }
   const fileAccess = !publicDemo && (
     <FileAccess
       files={rights.workoutFiles ? files : undefined}
-      library={!special && rights.fileLibrary}
+      library={!requestedOnly && rights.fileLibrary}
       onLibrary={
-        special
+        requestedOnly
           ? undefined
           : (fileLibrary) => {
               setFiles([]);
@@ -212,8 +236,8 @@ export function ConnectionAccess({
               });
             }
       }
-      manage={!special && rights.manageFiles}
-      onManage={special ? undefined : (manageFiles) => setRights({ ...rights, manageFiles })}
+      manage={!requestedOnly && rights.manageFiles}
+      onManage={requestedOnly ? undefined : (manageFiles) => setRights({ ...rights, manageFiles })}
       onChange={(selection) => {
         setFiles(selection ?? []);
         setRights({
@@ -230,7 +254,13 @@ export function ConnectionAccess({
     benchmarkActivity,
     benchmarkSport,
     profile,
-    rights: canMatch ? rights : { ...rights, allPastRaces: false },
+    rights: {
+      ...rights,
+      workoutDates: rights.workoutDates && !requestedLog,
+      sportCorrections: rights.sportCorrections && !requestedLog,
+      allPastRaces: canMatch && rights.allPastRaces,
+    },
+    workoutDates: limited ? range : undefined,
     recordings,
     pastRaceIds: canMatch ? past : [],
     raceHistory: canMatch ? customHistory : null,
@@ -241,7 +271,7 @@ export function ConnectionAccess({
     today,
     injuries,
     sharedFiles: files.map(({ id, revision }) => ({ id, revision })),
-    logOnly: special ? requestedLog?.action : undefined,
+    logOnly: requestedOnly ? requestedLog?.action : undefined,
     races: { raceIds: chosenRaces.map((race) => race.id) },
   });
   const historyRead = scope.history?.raceHistory;
@@ -260,9 +290,10 @@ export function ConnectionAccess({
   }
   const p = scope.planning,
     h = scope.history;
-  const historyProposals = historyProposalLabel(h);
+  const visibleHistory = historicalScope(effectiveAgentAccess(scope, today));
+  const historyProposals = historyProposalLabel(visibleHistory);
   const proposalDates = p && (p.to === null ? 'Today and all future dates' : agentDateLabel(p));
-  const effective = effectiveProfile(scope, publicDemo, raceAnalysis);
+  const effective = effectiveProfile(scope, publicDemo, raceAnalysis, garminMatching);
   const customized = effective === 'Customized';
   function option(key: keyof typeof rights, label: string, disabled = false) {
     return (
@@ -283,8 +314,160 @@ export function ConnectionAccess({
       </label>
     );
   }
-  return (
-    <div className="connection-access">
+  const permissions = (
+    <>
+      {effective === 'Full coaching' && h && p ? (
+        <>
+          {!p.workoutDates && (
+            <p>
+              All available history through today
+              <br />
+              Proposals · {proposalDates}
+            </p>
+          )}
+          <p>
+            Shares training, recorded loads and reps, health, injuries, progress, feedback,
+            preferences and your last 10 visible coaching decisions. Includes training locations,
+            equipment and proposed updates. Can propose changes to your goals and heart rate
+            settings. Compares performed sets and holds. Can propose corrections to reported weights
+            and sets.
+          </p>
+          <p>
+            You approve all changes, including saved decisions and injury changes for the past year.
+            Each deletion requires confirmation.
+          </p>
+        </>
+      ) : (
+        <>
+          {h && (
+            <p>
+              {!p?.workoutDates &&
+                !!h.categories.length &&
+                'All available history through today · '}
+              {h.categories.join(', ') ||
+                (h.raceHistory ? 'Race history only' : 'Choose a category')}
+            </p>
+          )}
+          {p ? (
+            <p>
+              {!p.workoutDates && (
+                <>
+                  Proposals · {proposalDates} · Training, profile, health, activities, events and
+                  injuries.{' '}
+                </>
+              )}
+              {p.logOnly
+                ? p.allowWorkoutLogs
+                  ? 'Workout logging only.'
+                  : 'Weight logging only.'
+                : 'You approve every change.'}
+            </p>
+          ) : historyProposals ? (
+            <p>Proposals · {historyProposals}. You approve every change.</p>
+          ) : null}
+          {h?.includePerformedExercises && (
+            <p>
+              Shares recorded strength loads and repetitions. Includes comparable sets, equipment
+              and holds.
+            </p>
+          )}
+          {p?.allowStrengthLogs && p.allowWorkoutLogs && (
+            <p>Can propose corrections to reported weights and sets.</p>
+          )}
+          {p?.includeCoachingHistory && (
+            <p>Shares your last 10 visible coaching decisions across programs.</p>
+          )}
+          {p?.allowCoachingDecision && (
+            <p>Remembers new decisions only when you apply the proposal.</p>
+          )}
+          {p?.allowProfileChanges && <p>Can propose changes to goals and heart rate settings.</p>}
+          {p?.includeEquipmentPreferences && (
+            <p>
+              Shares training locations, equipment and preferences
+              {p.allowEquipmentPreferences ? ' and allows proposed changes' : ' for reading only'}.
+            </p>
+          )}
+          {p?.includeCoachingPreferences && (
+            <p>
+              Shares coaching preferences
+              {p.allowCoachingPreferences ? ' and allows proposed changes' : ''}.
+            </p>
+          )}
+          {(p?.includeFollowUp || h?.includeFollowUp) && (
+            <p>
+              Shares injury progress and workout feedback within the approved periods and
+              categories.
+            </p>
+          )}
+          {p?.injuryManagement && (
+            <p>
+              Injuries · {agentDateLabel(p.injuryManagement)} ·{' '}
+              {(Object.keys(injuryActions) as (keyof typeof injuryActions)[])
+                .filter((key) => p.injuryManagement?.[key])
+                .map((key) => injuryActions[key])
+                .join(', ') || 'Read only'}
+              . {p.injuryManagement.delete && 'Each deletion requires confirmation.'}
+            </p>
+          )}
+        </>
+      )}
+      {p?.allowWorkoutActivityLinks && (
+        <p>
+          Can propose links to shared Garmin activities. You choose the recordings before applying.
+        </p>
+      )}
+      {p?.workoutFiles && (
+        <p>
+          PDF and image proposals allowed.{' '}
+          {p.workoutFiles.library
+            ? 'Can search and download all active PDFs and images, including future additions and files outside the workout dates.'
+            : p.workoutFiles.shared.length
+              ? `${p.workoutFiles.shared.length} library ${p.workoutFiles.shared.length === 1 ? 'file' : 'files'} shared for linking.`
+              : 'No library files shared.'}
+          {p.workoutFiles.manage &&
+            (p.workoutFiles.library
+              ? ' Can propose replacements and removals. You approve changes and confirm each permanent deletion separately.'
+              : ' Can propose replacement, detaching and deletion of unused selected files.')}
+        </p>
+      )}
+      {h?.conditions && <p>{describeConditions(h.conditions)}</p>}
+      {h?.activityComparisons && (
+        <p>{describeActivityComparison(h.activityComparisons, activities)}</p>
+      )}
+      {p?.allowWorkoutSportCorrections && (
+        <p>
+          Can propose sport and subgroup corrections for completed and partial workouts. Recordings
+          stay linked and unchanged.
+        </p>
+      )}
+      {p?.objectives && (
+        <p>
+          Phase objectives ·{' '}
+          {p.objectives.propose ? 'Read and propose creating, revising and retiring' : 'Read only'}{' '}
+          within planning dates. Supporting evidence follows shared history.
+          {p.objectives.outcomes &&
+            ' Read phase objectives and outcomes in shared training history.'}
+        </p>
+      )}
+      {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks, activities)}</p>}
+      <ImportAccess history={h} />
+      {scope.raceProposalStatus && (
+        <p>Race proposal status and review links shared for this connection only.</p>
+      )}
+      {visibleHistory?.raceHistory && (
+        <p>
+          {describeRaceHistory(
+            visibleHistory.raceHistory,
+            visibleHistory.categories,
+            eventTitlesById(pastRaces),
+          )}
+        </p>
+      )}
+      {h?.raceMatching && <p>{describeRaceMatching(h.raceMatching, eventTitlesById(pastRaces))}</p>}
+    </>
+  );
+  const options = (
+    <div className="approval-options">
       {requestedLog && (
         <p>
           Your assistant wants to{' '}
@@ -302,7 +485,7 @@ export function ConnectionAccess({
       )}
 
       <input name="scope" type="hidden" value={JSON.stringify(scope)} />
-      {special ? (
+      {requestedOnly ? (
         <Button variant="outline" type="button" onClick={() => choose('Plan')}>
           Choose broader access
         </Button>
@@ -327,7 +510,25 @@ export function ConnectionAccess({
           ))}
         </fieldset>
       )}
-      {special && p?.logOnly === 'workout.complete' && fileAccess}
+      {publicDemo ? (
+        <input type="hidden" name="expiresInHours" value={expiryHours} />
+      ) : (
+        <Field label="Access duration">
+          <NativeSelect
+            name="expiresInHours"
+            value={expiryHours}
+            onChange={(event) => setDuration(Number(event.target.value))}
+          >
+            {Object.entries(expiryLabels).map(([hours, label]) => (
+              <option key={hours} value={hours}>
+                {label}
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
+
+      {requestedOnly && p?.logOnly === 'workout.complete' && fileAccess}
       {requestedLog && workoutDates && planning && (
         <details className="connection-customize">
           <summary>
@@ -343,100 +544,83 @@ export function ConnectionAccess({
           </div>
         </details>
       )}
-      {publicDemo ? (
-        <input type="hidden" name="expiresInHours" value={expiryHours} />
-      ) : (
-        <Field label="Access duration">
-          <NativeSelect
-            name="expiresInHours"
-            value={expiryHours}
-            onChange={(event) => setExpiryHours(Number(event.target.value))}
-          >
-            {Object.entries(expiryLabels).map(([hours, label]) => (
-              <option key={hours} value={hours}>
-                {label}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-      )}
-
-      {!special && planning && racesToPrepare.length > 0 && (
-        <details className="connection-customize">
-          <summary>
-            <ChevronRight size={16} />
-            Prepare a race
-          </summary>
-          {racesToPrepare.length > 0 && (
-            <fieldset className="connection-races">
-              <legend>Races to prepare</legend>
-              <p className="form-footnote">
-                Shares the plan, fueling rehearsals and course summary of each race you choose, up
-                to {MAX_RACES_PER_CONNECTION}, and allows race plan proposals for them.
-              </p>
-              {racesToPrepare.map((race) => {
-                const chosen = raceIds.includes(race.id);
-                return (
-                  <label className="checkbox-row" key={race.id}>
-                    <Checkbox
-                      name="raceIds"
-                      value={race.id}
-                      checked={chosen}
-                      disabled={!chosen && raceIds.length >= MAX_RACES_PER_CONNECTION}
-                      onCheckedChange={(value) => {
-                        const next =
-                          value === true
-                            ? [...raceIds, race.id]
-                            : raceIds.filter((id) => id !== race.id);
-                        setRaceIds(next);
-                        if (!next.length && profile === 'Plan')
-                          setRights({
-                            ...rights,
-                            includeRaceLessons: false,
-                            allowNutritionChanges: false,
-                            allowRaceScenarios: false,
-                          });
-                      }}
-                    />
-                    <span>
-                      {race.title} · {dateLabel(race.date)}
-                      {race.priority && (
-                        <>
-                          {' '}
-                          <Badge variant="outline" title={racePriorityLabels[race.priority]}>
-                            <span aria-hidden="true">{race.priority}</span>
-                            <span className="sr-only">{racePriorityLabels[race.priority]}</span>
-                          </Badge>
-                        </>
-                      )}
-                    </span>
-                  </label>
-                );
-              })}
-            </fieldset>
-          )}
-          {chosenRaces.length > 0 && (
-            <details>
-              <summary>Advanced race options</summary>{' '}
-              {option('includeRaceLessons', 'Lessons from past race reviews')}
-              {option(
-                'allowNutritionChanges',
-                'Allow proposals to add or change nutrition settings: products, carry capacity, preferences and hourly amounts',
-              )}
-              {option(
-                'allowRaceScenarios',
-                'Share race scenarios (the effort, weather and weather note of the race plan, and your saved scenarios) and let the assistant propose new ones',
-              )}
-            </details>
-          )}
-        </details>
-      )}
-      {!special && (
+      {!requestedOnly && (
         <details className="connection-customize">
           <summary>
             <ChevronRight size={16} aria-hidden="true" />
             Customize permissions
           </summary>
+          {p?.workoutDates && (
+            <details>
+              <summary>Workout dates · {limited ? 'Limited range' : 'All dates'}</summary>
+              <WorkoutDateFields draft={draft} />
+            </details>
+          )}
+          {planning && racesToPrepare.length > 0 && (
+            <details>
+              <summary>Prepare a race</summary>
+              <fieldset className="connection-races">
+                <legend>Races to prepare</legend>
+                <p className="form-footnote">
+                  Shares the plan, fueling rehearsals and course summary of each race you choose, up
+                  to {MAX_RACES_PER_CONNECTION}, and allows race plan proposals for them.
+                </p>
+                {racesToPrepare.map((race) => {
+                  const chosen = raceIds.includes(race.id);
+                  return (
+                    <label className="checkbox-row" key={race.id}>
+                      <Checkbox
+                        name="raceIds"
+                        value={race.id}
+                        checked={chosen}
+                        disabled={!chosen && raceIds.length >= MAX_RACES_PER_CONNECTION}
+                        onCheckedChange={(value) => {
+                          const next =
+                            value === true
+                              ? [...raceIds, race.id]
+                              : raceIds.filter((id) => id !== race.id);
+                          setRaceIds(next);
+                          if (!next.length && profile === 'Plan')
+                            setRights({
+                              ...rights,
+                              includeRaceLessons: false,
+                              allowNutritionChanges: false,
+                              allowRaceScenarios: false,
+                            });
+                        }}
+                      />
+                      <span>
+                        {race.title} · {dateLabel(race.date)}
+                        {race.priority && (
+                          <>
+                            {' '}
+                            <Badge variant="outline" title={racePriorityLabels[race.priority]}>
+                              <span aria-hidden="true">{race.priority}</span>
+                              <span className="sr-only">{racePriorityLabels[race.priority]}</span>
+                            </Badge>
+                          </>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+              {chosenRaces.length > 0 && (
+                <details>
+                  <summary>Advanced race options</summary>{' '}
+                  {option('includeRaceLessons', 'Lessons from past race reviews')}
+                  {option(
+                    'allowNutritionChanges',
+                    'Allow proposals to add or change nutrition settings: products, carry capacity, preferences and hourly amounts',
+                  )}
+                  {option(
+                    'allowRaceScenarios',
+                    'Share race scenarios (the effort, weather and weather note of the race plan, and your saved scenarios) and let the assistant propose new ones',
+                  )}
+                </details>
+              )}
+            </details>
+          )}
           <details>
             <summary>Shared data</summary>
             {!publicDemo &&
@@ -1029,8 +1213,9 @@ export function ConnectionAccess({
             )}
             {planning && (
               <p>
-                Planning also shares training, profile, events, injuries, activities and health from
-                the first proposal date.
+                {p?.workoutDates
+                  ? 'Planning shares workout dates separately from events and injuries. Only selected activity and health history is included.'
+                  : 'Planning also shares training, profile, events, injuries, activities and health from the first proposal date.'}
               </p>
             )}
           </details>
@@ -1057,6 +1242,16 @@ export function ConnectionAccess({
                     )}
                 </>
               )}
+              {!publicDemo &&
+                !requestedLog &&
+                history &&
+                selected.includes('training') &&
+                option('sportCorrections', 'Propose sport corrections for recorded workouts')}
+              {garminMatching &&
+                p?.workoutDates &&
+                selected.includes('activities') &&
+                !publicDemo &&
+                option('workoutActivityLinks', 'Propose links to imported Garmin activities')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {option(
                 'loads',
@@ -1138,177 +1333,98 @@ export function ConnectionAccess({
         </details>
       )}
       <ErrorMessage error={errors.capabilities ?? null} />
-      <section className="connection-receipt" aria-label="Access summary" aria-live="polite">
-        <strong>
-          {effective} · {expiryLabels[expiryHours]} after approval
-          {publicDemo && ', or sooner if you sign out or the demo resets.'}
-        </strong>
-        {effective === 'Full coaching' && h && p ? (
-          <>
-            <p>
-              All available history through today
-              <br />
-              Proposals · {proposalDates}
+    </div>
+  );
+  return (
+    <div className="connection-access">
+      {options}
+      <aside className="approval-decision">
+        <section
+          ref={summary}
+          tabIndex={-1}
+          className="connection-receipt"
+          aria-label="Access summary"
+          aria-live="polite"
+        >
+          <h2>Access summary</h2>
+          <strong>
+            {effective} · {expiryLabels[expiryHours]}
+          </strong>
+          <AccessSummary
+            grant={scope}
+            today={today}
+            invalid={!!p?.workoutDates && invalidRange}
+            publicDemo={publicDemo}
+            expiry={
+              previewExpiry ? (
+                <AccessExpiry value={previewExpiry} timeZone={timeZone} />
+              ) : (
+                expiryLabels[expiryHours] + ' after approval'
+              )
+            }
+          />
+          {p?.raceIds && (
+            <p className="selected-races">
+              Race preparation · {chosenRaces.map((r) => r.title).join(', ')}
             </p>
-            <p>
-              Shares training, recorded loads and reps, health, injuries, progress, feedback,
-              preferences and your last 10 visible coaching decisions. Includes training locations,
-              equipment and proposed updates. Can propose changes to your goals and heart rate
-              settings. Compares performed sets and holds. Can propose corrections to reported
-              weights and sets.
-            </p>
-            <p>
-              You approve all changes, including saved decisions and injury changes for the past
-              year. Each deletion requires confirmation.
-            </p>
-          </>
-        ) : (
-          <>
-            {h && (
-              <p>
-                {!!h.categories.length && 'All available history through today · '}
-                {h.categories.join(', ') ||
-                  (h.raceHistory ? 'Race history only' : 'Choose a category')}
-              </p>
-            )}
-            {p ? (
-              <p>
-                Proposals · {proposalDates} · Training, profile, health, activities, events and
-                injuries.{' '}
-                {p.logOnly
-                  ? p.allowWorkoutLogs
-                    ? 'Workout logging only.'
-                    : 'Weight logging only.'
-                  : 'You approve every change.'}
-              </p>
-            ) : historyProposals ? (
-              <p>Proposals · {historyProposals}. You approve every change.</p>
-            ) : (
-              <p>Read only. No proposals.</p>
-            )}
-            {h?.includePerformedExercises && (
-              <p>
-                Shares recorded strength loads and repetitions. Includes comparable sets, equipment
-                and holds.
-              </p>
-            )}
-            {p?.allowStrengthLogs && p.allowWorkoutLogs && (
-              <p>Can propose corrections to reported weights and sets.</p>
-            )}
-            {p?.includeCoachingHistory && (
-              <p>Shares your last 10 visible coaching decisions across programs.</p>
-            )}
-            {p?.allowCoachingDecision && (
-              <p>Remembers new decisions only when you apply the proposal.</p>
-            )}
-            {p?.allowProfileChanges && <p>Can propose changes to goals and heart rate settings.</p>}
-            {p?.includeEquipmentPreferences && (
-              <p>
-                Shares training locations, equipment and preferences
-                {p.allowEquipmentPreferences ? ' and allows proposed changes' : ' for reading only'}
-                .
-              </p>
-            )}
-            {p?.includeCoachingPreferences && (
-              <p>
-                Shares coaching preferences
-                {p.allowCoachingPreferences ? ' and allows proposed changes' : ''}.
-              </p>
-            )}
-            {(p?.includeFollowUp || h?.includeFollowUp) && (
-              <p>
-                Shares injury progress and workout feedback within the approved periods and
-                categories.
-              </p>
-            )}
-            {p?.injuryManagement && (
-              <p>
-                Injuries · {agentDateLabel(p.injuryManagement)} ·{' '}
-                {(Object.keys(injuryActions) as (keyof typeof injuryActions)[])
-                  .filter((key) => p.injuryManagement?.[key])
-                  .map((key) => injuryActions[key])
-                  .join(', ') || 'Read only'}
-                . {p.injuryManagement.delete && 'Each deletion requires confirmation.'}
-              </p>
-            )}
-          </>
-        )}
-        {p?.workoutFiles && (
-          <p>
-            PDF and image proposals allowed.{' '}
-            {p.workoutFiles.library
-              ? 'Can search and download all active PDFs and images, including future additions and files outside the workout dates.'
-              : p.workoutFiles.shared.length
-                ? `${p.workoutFiles.shared.length} library ${p.workoutFiles.shared.length === 1 ? 'file' : 'files'} shared for linking.`
-                : 'No library files shared.'}
-            {p.workoutFiles.manage &&
-              (p.workoutFiles.library
-                ? ' Can propose replacements and removals. You approve changes and confirm each permanent deletion separately.'
-                : ' Can propose replacement, detaching and deletion of unused selected files.')}
-          </p>
-        )}
-        {h?.conditions && <p>{describeConditions(h.conditions)}</p>}
-        {h?.activityComparisons && (
-          <p>{describeActivityComparison(h.activityComparisons, activities)}</p>
-        )}
-        {p?.objectives && (
-          <p>
-            Phase objectives ·{' '}
-            {p.objectives.propose
-              ? 'Read and propose creating, revising and retiring'
-              : 'Read only'}{' '}
-            within planning dates. Supporting evidence follows shared history.
-            {p.objectives.outcomes &&
-              ' Read phase objectives and outcomes in shared training history.'}
-          </p>
-        )}
-        {h?.benchmarks && <p>{describeBenchmarks(h.benchmarks, activities)}</p>}
-        <ImportAccess history={h} />
-        {scope.raceProposalStatus && (
-          <p>Race proposal status and review links shared for this connection only.</p>
-        )}
-        {h?.raceHistory && (
-          <p>{describeRaceHistory(h.raceHistory, h.categories, eventTitlesById(pastRaces))}</p>
-        )}
-        {h?.raceMatching && (
-          <p>{describeRaceMatching(h.raceMatching, eventTitlesById(pastRaces))}</p>
-        )}
-        {profile === 'Full coaching' && racesToPrepare.length > 0 && !p?.raceIds && (
-          <p>Race preparation is off.</p>
-        )}
-        {p?.raceIds && requestedLog && !includesAgentDate(p, requestedLog.performedDate) && (
-          <p>
-            Race preparation starts today and excludes the requested workout. Deselect all races to
-            restore the workout dates.
-          </p>
-        )}
-        {p?.raceIds && (
-          <p>
-            Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
-            rehearsals, nutrition profile and race plan proposals.{' '}
-            {p.includeRaceLessons && 'Past lessons shared. '}
-            {p.allowNutritionChanges && 'Nutrition changes can be proposed. '}
-            {p.allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
-          </p>
-        )}
-        <p>
-          {!p?.includeNotes && !h?.includeNotes
-            ? 'Private notes are excluded.'
-            : `Private notes included in ${[h?.includeNotes && 'history', p?.includeNotes && 'planning'].filter(Boolean).join(' and ')}.`}
-        </p>
-        <details>
-          <summary>Access details</summary>
-          {describeAgentAccess(scope, eventTitlesById([...racesToPrepare, ...pastRaces])).map(
-            (line) => (
-              <p key={line}>{line}</p>
-            ),
           )}
-        </details>
-      </section>
-      <p className="form-footnote">
-        Your external agent may send shared data to its model provider. Secrets, raw provider
-        payloads and GPS are always excluded.
-      </p>
+          <p>
+            {p || historyProposals
+              ? 'Only you can apply changes. Proposals expire after seven days.'
+              : 'Read only. No proposals.'}
+          </p>
+          <details>
+            <summary>Shared permissions</summary>
+            {permissions}
+            {profile === 'Full coaching' && racesToPrepare.length > 0 && !p?.raceIds && (
+              <p>Race preparation is off.</p>
+            )}
+            {p?.raceIds && requestedLog && !includesAgentDate(p, requestedLog.performedDate) && (
+              <p>
+                Race preparation starts today and excludes the requested workout. Deselect all races
+                to restore the workout dates.
+              </p>
+            )}
+            {p?.raceIds && (
+              <p>
+                Shares the course, fueling rehearsals and nutrition profile for race plan proposals.{' '}
+                {p.includeRaceLessons && 'Past lessons shared. '}
+                {p.allowNutritionChanges && 'Nutrition changes can be proposed. '}
+                {p.allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
+              </p>
+            )}
+            <h3>Access details</h3>
+            {describeAgentAccess(
+              scope,
+              eventTitlesById([...racesToPrepare, ...pastRaces]),
+              today,
+            ).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </details>
+        </section>
+        <p className="form-footnote">
+          Your external agent may send shared data to its model provider. Secrets, raw provider
+          payloads and GPS are always excluded.
+        </p>
+        {footer}
+        <div className="dialog-actions approval-actions">
+          <button
+            type="button"
+            className="review-access"
+            onClick={() => {
+              summary.current?.focus({ preventScroll: true });
+              summary.current?.scrollIntoView({ block: 'start' });
+            }}
+          >
+            <strong>
+              {effective} · {expiryLabels[expiryHours]}
+            </strong>
+            <span>Review access</span>
+          </button>
+          {children}
+        </div>
+      </aside>
     </div>
   );
 }

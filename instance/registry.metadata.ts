@@ -55,12 +55,12 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.62.0",
+    "version": "2.65.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.62.0",
+      "version": "2.65.0",
       "hostApi": "^1.10.0",
       "dependencies": {},
       "optionalDependencies": {},
@@ -549,15 +549,15 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "2.67.0",
+    "version": "2.70.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "2.67.0",
+      "version": "2.70.0",
       "hostApi": "^1.9.0",
       "dependencies": {
-        "training": "^2.62.0",
+        "training": "^2.65.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.27.0"
       },
@@ -586,7 +586,8 @@ export const registry = [
         "migrations/005-proposal-inbox.sql",
         "migrations/006-coaching-decisions.sql",
         "migrations/007-proposal-files.sql",
-        "migrations/008-race-proposals.sql"
+        "migrations/008-race-proposals.sql",
+        "migrations/009-workout-review.sql"
       ],
       "services": [],
       "jobs": [],
@@ -1025,9 +1026,14 @@ export const migrationPlan = [
     "checksum": "5e9c195fc771a34a9187fc09a3fcd2e74adbdc6cf9f12f7d5dcb7b8bc9607e83"
   },
   {
+    "id": "agent-bridge",
+    "file": "plugins/agent-bridge/migrations/009-workout-review.sql",
+    "checksum": "585e1d2eb77b4a0486b9bdfc7cf02b7dac7d0d12d8645d146c416c4118ba1359"
+  },
+  {
     "id": "igpsport",
     "file": "plugins/igpsport/migrations/001-initial.sql",
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="17af1aa54d1804786bc1c34377a225f933a949bd4d7097d5a23ffa00225b7da9";
+export const schemaSignature="2109db4a69e23fd0cde0d645eb4437296f42d31566274c10c14ada1ecf1a0026";

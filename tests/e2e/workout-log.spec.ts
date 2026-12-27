@@ -136,6 +136,21 @@ for (const theme of ['light', 'dark']) {
         await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
           `${date} through ${date}`,
         );
+        await expect(page.getByRole('combobox', { name: 'Access duration' })).toHaveValue('168');
+        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+          weightsOnly ? 'Weight logging only' : 'Workout logging only',
+        );
+        const scope = JSON.parse(await page.locator('input[name=scope]').inputValue());
+        expect(scope).toMatchObject({
+          history: null,
+          planning: {
+            from: date,
+            to: date,
+            logOnly: weightsOnly ? 'workout.logStrengthLoads' : 'workout.complete',
+            includeNotes: false,
+          },
+        });
+        expect(scope.planning).not.toHaveProperty('workoutFiles');
         await page.getByText('Adjust workout dates', { exact: true }).click();
         await expect(page.getByLabel('Proposals from', { exact: true })).toHaveValue(date);
         await expect(page.getByLabel('Proposals through', { exact: true })).toHaveValue(date);
@@ -278,11 +293,17 @@ for (const theme of ['light', 'dark']) {
           await expect(region).toContainText('Workout log · Split squat (#1)');
           await expect(region.locator('img')).toBeVisible();
           await region.getByRole('checkbox').check();
-        }
-        await dialog.getByRole('checkbox', { name: /I have reviewed/ }).check();
+          await dialog.getByRole('checkbox', { name: /I have reviewed/ }).check();
+        } else await expect(dialog.getByRole('checkbox')).toHaveCount(0);
         const application = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
         await dialog
-          .getByRole('button', { name: planMoved ? /Apply all 2 changes/ : /Apply all 1 change/ })
+          .getByRole('button', {
+            name: planMoved
+              ? 'Apply all 2 changes'
+              : withFile
+                ? 'Apply all 1 change'
+                : 'Apply 1 change',
+          })
           .click();
         const applied = await application;
         expect(applied.ok(), await applied.text()).toBe(true);

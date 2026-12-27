@@ -1,4 +1,4 @@
-export { sharedRehearsals } from '../shared-rehearsals';
+export { rehearsalFields, sharedRehearsals } from '../shared-rehearsals';
 export { objectiveTarget, objectiveNumber, objectiveDeltaLabel } from '../objective-view';
 export * from '../dates';
 export * from '../reported-feedback';
@@ -8,6 +8,7 @@ export { kilogramsPerPound } from '../strength-loads';
 export { unitFieldText, unitFieldTextKeepingTyped } from '../unit-field';
 export * from '../equipment';
 export * from '../summary';
+export { recordedSportConflict } from '../recorded-sport';
 export * from '../session-load';
 export * from '../phase-targets';
 export { planWeekForDate } from '../plan-volume';

@@ -171,6 +171,7 @@ test('a saved race report only expands easy workout feedback while Race analysis
     'aria-pressed',
     'false',
   );
+  await page.unrouteAll({ behavior: 'wait' });
 });
 
 test('WD-06: sub-minute saves show seconds in the receipt and recorded results', async ({

@@ -5,6 +5,8 @@ import { closeDatabase, connection, readSnapshot } from '../../packages/host/src
 import { migrate } from '../../packages/host/src/migrations';
 import {
   approveConnection,
+  accessForToken,
+  changeWorkoutDates,
   cancelConnection,
   denyConnection,
   inspectConnection,
@@ -19,6 +21,8 @@ import {
   revokeGrant,
   submitProposal,
 } from '../../plugins/agent-bridge/service';
+import { todayInTimeZone } from '../../plugins/training/public/shared';
+import { renewConnection } from '../../plugins/agent-bridge/renewal';
 import { readWorkspaceResponse } from '../../instance/workspace-response';
 import {
   inactiveGrantsPage,
@@ -39,7 +43,11 @@ describe('browser-approved agent connections', () => {
     await connection()`truncate agent_bridge.connections, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.request_budgets`;
     await connection()`delete from host.settings where key='maintenance'`;
   });
-  afterAll(closeDatabase);
+  afterAll(async () => {
+    // The throttle test spends the whole enrollment budget in this shared test fixture.
+    await connection()`delete from host.request_budgets where namespace='agent-enrollment'`;
+    await closeDatabase();
+  });
   const start = () => startConnection({ label: 'Synthetic terminal' });
   it.each([
     [
@@ -85,6 +93,153 @@ describe('browser-approved agent connections', () => {
     to: '2026-10-31',
     includeNotes: false,
   });
+
+  const listed = async (id: string) =>
+    (await readSnapshot((tx) => readAgentWorkspaceLists(tx))).grants.find((g) => g.id === id)!;
+
+  it('renews an older verified grant exactly once without changing the saved scope or handoff', async () => {
+    const pairing = await start();
+    const approved = (await approveConnection(approval(pairing))).grant!;
+    const id = approved.id;
+    const sql = connection();
+    await sql`update agent_bridge.connections set created_at=now()-interval '2 days', expires_at=now()-interval '1 second' where id=${pairing.id}`;
+    await start();
+    const prior = await listed(id);
+    expect(prior.renewal?.hours).toEqual(168);
+    const review = prior.renewal!.review;
+    expect(JSON.stringify(prior)).not.toContain('token');
+    const expiresAt = new Date(Date.parse(prior.expiresAt) + 168 * 3600000).toISOString();
+    expect(prior.renewal!.expiresAt).toBe(expiresAt);
+    const second = await start();
+    const sameName = (await approveConnection(approval(second))).grant!;
+    await expect(renewConnection({ id: sameName.id, review })).rejects.toMatchObject({
+      code: 'stale_grant',
+    });
+    for (const extra of [
+      { includeNotes: true },
+      { expiresInHours: 720 },
+      { scope: { version: 2 } },
+    ])
+      await expect(renewConnection({ id, review, ...extra })).rejects.toThrow();
+    const result = await Promise.allSettled([
+      renewConnection({ id, review }),
+      renewConnection({ id, review }),
+    ]);
+    expect(result.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
+    expect((await listed(id)).renewal).toBeNull();
+    expect((await accessForToken(pairing.token)).grant).toEqual({ ...approved, expiresAt });
+    expect((await inspectConnection({ id: pairing.id })).grant).toEqual({ ...approved, expiresAt });
+    expect(await pollConnection(pairing.token)).toMatchObject({ status: 'expired', grant: null });
+    expect((await listed(sameName.id)).expiresAt).toBe(sameName.expiresAt);
+    await revokeGrant({ id });
+    await expect(accessForToken(pairing.token)).rejects.toMatchObject({ code: 'invalid_grant' });
+    await expect(renewConnection({ id, review })).rejects.toMatchObject({ code: 'invalid_grant' });
+  });
+
+  it('does not reopen a proposal after the independent seven-day deadline', async () => {
+    const pairing = await start();
+    const scope = approval(pairing);
+    const { id } = (await approveConnection({ ...scope, expiresInHours: 720 })).grant!;
+    const { contextDigest } = await contextForToken(pairing.token);
+    const proposal = await submitProposal(pairing.token, {
+      contextDigest,
+      summary: 'Keep the original deadline',
+      idempotencyKey: randomUUID(),
+      commands: [
+        { action: 'plan.create', values: { title: 'Pending plan', startDate: scope.from } },
+      ],
+    });
+    await connection()`update host.proposals set created_at=now()-interval '7 days 1 minute' where id=${proposal.id}`;
+    const { review } = (await listed(id)).renewal!;
+    await renewConnection({ id, review });
+    const lists = await readSnapshot((tx) => readAgentWorkspaceLists(tx));
+    expect(lists.proposalInbox.expired).toBe(1);
+    expect(lists.proposals).toHaveLength(0);
+    expect(lists.proposalInbox.nextExpiry).toBeNull();
+  });
+
+  it('uses the exact preview expiry and preserves omitted rights, explicit exclusions and the owner’s latest dates', async () => {
+    const sql = connection();
+    const pairing = await start();
+    const { reviewedAt } = await inspectConnection({ id: pairing.id });
+    const day = todayInTimeZone();
+    const previous = { from: null, to: null };
+    const input = {
+      id: pairing.id,
+      code: pairing.code,
+      label: 'Private coaching',
+      version: 2,
+      expiresInHours: 720,
+      history: {
+        from: null,
+        to: day,
+        weekStartsOn: 1,
+        includeNotes: false,
+        categories: ['training'],
+      },
+      planning: { from: day, to: null, includeNotes: false, workoutDates: previous },
+    };
+    await expect(
+      approveConnection({ ...input, reviewedAt: new Date(Date.now() + 3600000).toISOString() }),
+    ).rejects.toMatchObject({ code: 'invalid_scope' });
+    const grant = (await approveConnection({ ...input, reviewedAt })).grant!;
+    expect(grant.expiresAt).toEqual(
+      new Date(Date.parse(reviewedAt!) + 720 * 3600000).toISOString(),
+    );
+    const id = grant.id;
+    const old = (await listed(id)).renewal!;
+    const dates = { from: day, to: day };
+    await changeWorkoutDates({ id, previous, dates });
+    await expect(renewConnection({ id, review: old.review })).rejects.toMatchObject({
+      code: 'stale_grant',
+    });
+    const current = (await listed(id)).renewal!;
+    const stored = async () => sql`select token_hash, scope from host.grants where id=${id}`;
+    const before = await stored();
+    await renewConnection({ id, review: current.review });
+    expect(await stored()).toEqual(before);
+    const renewed = (await accessForToken(pairing.token)).grant;
+    expect(renewed).toMatchObject({
+      id,
+      expiresAt: current.expiresAt,
+      history: input.history,
+      planning: { ...input.planning, workoutDates: dates },
+    });
+    expect(renewed).not.toHaveProperty('planning.workoutFiles');
+    expect(renewed).not.toHaveProperty('planning.allowWorkoutActivityLinks');
+    expect(renewed).not.toHaveProperty('planning.allowWorkoutSportCorrections');
+    expect(renewed).not.toHaveProperty('history.raceMatching');
+  });
+
+  it.each(['expired', 'revoked', 'cancelled', 'wrong identity', 'demo'])(
+    'blocks renewal for %s credentials',
+    async (state) => {
+      const sql = connection();
+      const pairing = await start();
+      const { id } = (await approveConnection(approval(pairing))).grant!;
+      const { review } = (await listed(id)).renewal!;
+      if (state === 'expired') await sql`update host.grants set expires_at=now() where id=${id}`;
+      if (state === 'revoked') await revokeGrant({ id });
+      if (state === 'cancelled') await cancelConnection(pairing.token);
+      if (state === 'wrong identity')
+        await sql`update agent_bridge.connections set token_hash='different' where grant_id=${id}`;
+      if (state === 'demo')
+        await sql`update agent_bridge.connections set approval=approval || '{"demoSessionHash":"other"}' where grant_id=${id}`;
+      expect((await listed(id)).renewal).toBeUndefined();
+      await expect(renewConnection({ id, review })).rejects.toMatchObject({
+        code: 'invalid_grant',
+      });
+      const unpaired = await createGrant({
+        label: 'Approved agent',
+        from: '2026-10-01',
+        to: '2026-10-31',
+      });
+      expect((await listed(unpaired.grant.id)).renewal).toBeUndefined();
+      await expect(renewConnection({ id: unpaired.grant.id, review })).rejects.toMatchObject({
+        code: 'invalid_grant',
+      });
+    },
+  );
 
   it('keeps active grants visible and pages pending proposals and both archives across tied timestamps', async () => {
     const sql = connection();

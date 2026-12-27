@@ -24,6 +24,8 @@ Linking retains completed/partial status, RPE, reason and completion notes, incl
 
 Garmin and Apple use the same Training rule to update a linked session’s recorded day, duration and distance. A Garmin activity arriving on the same day as an Apple-linked session leaves that link in place. Both importers use Training’s shared local-date formatter. Garmin prefers the local day it receives and reports an invalid profile timezone if it must infer the day. Apple uses a valid watch timezone first and otherwise uses the profile.
 
+When the [owner corrects a recorded workout](training-workspace.md#correct-a-recorded-workout-sport), the same group and subgroup matching rules apply to the final workout sport. A Trail running recording remains linked if the corrected workout uses Running with no subgroup. A Cycling selection conflicts and leaves both records unchanged. Correcting a workout never changes the imported classification or measurements.
+
 ### Default sport of a new workout
 
 **Add workout** opens on the sport group of most of the non-rest workouts scheduled in the eight weeks up to today (today included) among those the page has loaded, with the subgroup left on the group only. Ties keep the sport met first. With none, it opens on cycling. Editing a workout keeps its own sport. The owner can still choose any group.

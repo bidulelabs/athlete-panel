@@ -1,5 +1,6 @@
 import { activeRaceGrant, raceFilter, raceRows, raceTargets } from './race-proposal-rows';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
+import { renewalFields, renewalOffer, verifiedPairing, type RenewalRow } from './renewal';
 import { sampleFlag, visibleGrant } from './demo';
 import { unexpired, revisionFields, type RevisionColumns } from './revisions';
 import type { Fragment, ISql } from 'postgres';
@@ -53,25 +54,24 @@ async function grantList(sql: ISql, sessionHash?: string, before?: string) {
     : sql`select id, null::int as "pageCount" from host.grants
     where not revoked and expires_at > now() ${visible} union all (${archive})`;
   const rows = await sql<
-    (ListedRow & {
-      label: string;
-      sample: boolean;
-      expiresAt: Date;
-      revoked: boolean;
-      scope: unknown;
-    })[]
-  >`select g.id, g.label, ${sampleFlag(sql, sql`g.id`)} as sample, g.expires_at as "expiresAt", g.revoked, g.scope, s."pageCount"
-    from (${selected}) s join host.grants g using (id) order by g.created_at desc, g.id desc`;
+    (ListedRow & RenewalRow & { sample: boolean })[]
+  >`select ${renewalFields(sql)}, ${sampleFlag(sql, sql`g.id`)} as sample, s."pageCount"
+    from (${selected}) s join host.grants g using (id) ${verifiedPairing(sql)} order by g.created_at desc, g.id desc`;
   return {
     ...pageInfo(rows.filter((row) => row.pageCount !== null)),
-    items: rows.map(({ id, label, expiresAt, revoked, scope, sample }) => ({
-      ...(sample && { demoSample: true as const }),
-      id,
-      label,
-      expiresAt: expiresAt.toISOString(),
-      revoked,
-      ...grantScopeSchema.parse(scope),
-    })),
+    items: rows.map((row) => {
+      const { id, label, expiresAt, revoked, scope, sample } = row;
+      const renewal = renewalOffer(row);
+      return {
+        ...(renewal !== undefined && { renewal }),
+        ...(sample && { demoSample: true as const }),
+        id,
+        label,
+        expiresAt: expiresAt.toISOString(),
+        revoked,
+        ...grantScopeSchema.parse(scope),
+      };
+    }),
   };
 }
 
@@ -130,11 +130,14 @@ function proposalRows(sql: ISql, selected: Fragment) {
     ProposalRow[]
   >`select p.id, ${sampleFlag(sql, sql`p.grant_id`)} as sample, case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,
     p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at as "decidedAt",p.digest, p.created_at as "createdAt", applied_change.undone_at as "undoneAt", p.summary, s."pageCount",
-    case when p.context->>'kind'='raceImport' then coalesce((p.result#>>'{receipt,counts,selected}')::int,jsonb_array_length(p.commands#>'{0,rows}')) else jsonb_array_length(p.changes) end + coalesce(jsonb_array_length(case when p.status='applied' then p.result->'deletedFileIds' else p.context#>'{workoutFiles,deleteUnusedFileIds}' end),0) + (select count(*) from jsonb_array_elements(p.commands) c where c->>'action' like 'raceEffort.%')::int as "affectedCount",
+    case when p.context ? 'workoutMatches' then
+      case when p.status='applied' then coalesce(jsonb_array_length(p.result->'reviewActions'), jsonb_array_length(p.result->'changes'))
+      else coalesce(jsonb_array_length(p.context->'reviewActions'),jsonb_array_length(p.context->'workoutMatches')) end
+    when p.context->>'kind'='raceImport' then coalesce((p.result#>>'{receipt,counts,selected}')::int,jsonb_array_length(p.commands#>'{0,rows}')) else coalesce(jsonb_array_length(p.context->'reviewActions'),jsonb_array_length(p.changes)) end + coalesce(jsonb_array_length(case when p.status='applied' then p.result->'deletedFileIds' else p.context#>'{workoutFiles,deleteUnusedFileIds}' end),0) + (select count(*) from jsonb_array_elements(p.commands) c where c->>'action' like 'raceEffort.%')::int as "affectedCount",
     case when p.context->>'kind'='raceImport' then
       (select jsonb_build_object('from',min(date),'to',max(date)) from jsonb_array_elements_text(p.commands#>'{0,dates}') as dates(date))
       else (select jsonb_build_object('from', min(d.date), 'to', max(d.date))
-      from jsonb_array_elements(p.changes) c
+      from jsonb_array_elements(case when p.context ? 'workoutMatches' and p.status='applied' then p.result->'changes' else p.changes end) c
       cross join lateral (values
         (c->>'beforeEffectiveDate'), (c->>'afterEffectiveDate'),
         (case when c->>'entity'='plan' then c#>>'{before,startDate}' end),

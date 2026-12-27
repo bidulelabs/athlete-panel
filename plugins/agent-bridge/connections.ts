@@ -6,6 +6,8 @@ import { requiredRow } from '../../packages/host/src/rows';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   agentConnectionApprovalSchema,
+  agentAccessStatusSchema,
+  changeWorkoutDatesSchema,
   agentConnectionIdSchema,
   agentConnectionStartSchema,
   agentConnectionStatusSchema,
@@ -17,7 +19,12 @@ import {
   type AgentConnectionStatus,
   type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
-import { connection, transaction, type Transaction } from '../../packages/host/src/db';
+import {
+  connection,
+  readTransaction,
+  transaction,
+  type Transaction,
+} from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
@@ -25,9 +32,11 @@ import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
 import { visibleRaceActivities } from '../activity-records/public/server';
 import { loadProfile } from '../../instance/services';
+import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { findRaceEvent } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
+import { grantForToken } from './race-access';
 import { demoGrantFilter } from './demo';
 
 type ConnectionRow = {
@@ -39,6 +48,7 @@ type ConnectionRow = {
   grant_id: string | null;
   approval: unknown;
   requested_log: RequestedWorkoutLog | null;
+  created_at: Date;
   expires_at: Date;
 };
 
@@ -95,6 +105,9 @@ async function publicStatus(
       };
   }
   return agentConnectionStatusSchema.parse({
+    ...(view === 'owner-receipt' &&
+      status === 'pending' &&
+      !isPublicDemo() && { reviewedAt: new Date().toISOString() }),
     id: row.id,
     label: row.label,
     ...(row.requested_log ? { requestedLog: row.requested_log } : {}),
@@ -123,9 +136,89 @@ export async function inspectConnection(body: unknown, context?: OperationContex
   });
 }
 
+// Owner operation only. Compare the saved selection before changing this one field.
+// A stale tab must never restore a broader range or revive an expired credential.
+export async function changeWorkoutDates(body: unknown) {
+  const { id, previous, dates } = changeWorkoutDatesSchema.parse(body);
+  assert(!isPublicDemo(), 'forbidden', 'Workout dates cannot be changed in the demo.', 403);
+  return transaction(async (tx) => {
+    const [row] =
+      await tx`select scope from host.grants where id=${id} and not revoked and expires_at>clock_timestamp() for update`;
+    assert(row, 'invalid_grant', 'This connection is no longer active.', 403);
+    const scope = grantScopeSchema.parse(row.scope);
+    const planning = planningScope(scope),
+      history = historicalScope(scope);
+    assert(
+      planning?.workoutDates &&
+        !planning.logOnly &&
+        history &&
+        history.categories.includes('training'),
+      'forbidden',
+      'This approval keeps its original workout dates.',
+      403,
+    );
+    if (canonical(planning.workoutDates) === canonical(dates)) return { ok: true };
+    assert(
+      canonical(planning.workoutDates) === canonical(previous),
+      'stale_grant',
+      'Workout dates changed. Refresh the connection before editing.',
+      409,
+    );
+    assert(
+      (!history.from || (dates.from && dates.from >= history.from)) &&
+        (!planning.to || (dates.to && dates.to <= planning.to)),
+      'out_of_scope',
+      'Choose dates within the original history and planning limits.',
+      403,
+    );
+    const changed =
+      await tx`update host.grants set scope=jsonb_set(scope,'{planning,workoutDates}',${tx.json(dates)}) where id=${id} and not revoked and expires_at>clock_timestamp()`;
+    assert(changed.count === 1, 'invalid_grant', 'This connection is no longer active.', 403);
+    return { ok: true };
+  });
+}
+
 export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
+  const planning = planningScope(scope);
+  if (planning?.allowWorkoutSportCorrections)
+    assert(
+      !isPublicDemo() && !planning.logOnly && h?.categories.includes('training'),
+      'invalid_scope',
+      'Sport corrections require shared training history on a private planning connection.',
+      400,
+    );
+  if (planning?.allowWorkoutActivityLinks) {
+    assert(
+      !isPublicDemo() &&
+        !planning.logOnly &&
+        planning.workoutDates &&
+        h?.categories.includes('training') &&
+        h.categories.includes('activities') &&
+        (await readRuntimePluginEnabled('garmin', tx)) &&
+        (await readRuntimePluginEnabled('activity-records', tx)),
+      'invalid_scope',
+      'Enable Garmin and share workout dates, training and recorded activities to propose links.',
+      400,
+    );
+  }
+  if (planning?.workoutDates) {
+    const dates = planning.workoutDates;
+    const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+    assert(
+      !isPublicDemo() &&
+        !planning.logOnly &&
+        h?.categories.includes('training') &&
+        planning.from === today &&
+        h.to === today &&
+        (!h.from || (dates.from && dates.from >= h.from)) &&
+        (!planning.to || (dates.to && dates.to <= planning.to)),
+      'invalid_scope',
+      'Choose shared workout history and current planning dates on a private connection.',
+      400,
+    );
+  }
   if (h?.conditions) {
     await assertConditionAccess(tx, scope);
     assert(
@@ -285,12 +378,32 @@ export async function approveConnection(body: unknown, context?: OperationContex
     );
     const scope = scopeFromGrant(input),
       id = randomUUID();
+    assert(
+      !row.requested_log ||
+        (!planningScope(scope)?.workoutDates &&
+          !planningScope(scope)?.allowWorkoutSportCorrections),
+      'invalid_scope',
+      'Start a general connection to share workout dates or propose sport corrections.',
+      400,
+    );
     await validateMatchGrant(scope, tx);
     await assertInjuryPeriod(planningScope(scope), tx);
     await validateSelection(tx, planningScope(scope));
     const raceIds = planningScope(scope)?.raceIds;
     if (raceIds) await assertUpcomingRaces(raceIds, tx);
-    const expiresAt = new Date(Date.now() + approval.expiresInHours * 3600000).toISOString();
+    // Anchor the exact expiry displayed in Connect to the server's review time.
+    // Older clients and demo sessions still start their duration at approval.
+    const now = Date.now();
+    const reviewed =
+      !demo && 'reviewedAt' in input && input.reviewedAt ? Date.parse(input.reviewedAt) : now;
+    assert(
+      reviewed >= row.created_at.getTime() && reviewed <= now,
+      'invalid_scope',
+      'Refresh the request to check the access expiry.',
+      400,
+    );
+    const expiresAt = new Date(reviewed + approval.expiresInHours * 3600000).toISOString();
+    assert(Date.parse(expiresAt) > now, 'connection_expired', 'Access has expired.', 410);
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${row.token_hash},${input.label},${tx.json(scope)},${expiresAt})`;
     await tx`update agent_bridge.connections set status='approved',grant_id=${id},approval=${tx.json(approval)} where id=${row.id}`;
     return publicStatus({ ...row, status: 'approved', grant_id: id }, tx);
@@ -312,6 +425,22 @@ export async function denyConnection(body: unknown) {
     );
     await tx`update agent_bridge.connections set status='denied' where id=${id}`;
     return publicStatus({ ...row, status: 'denied' }, tx);
+  });
+}
+
+// Recheck a saved credential independently of the short-lived pairing handoff.
+export async function accessForToken(token: string) {
+  return readTransaction(async (tx) => {
+    const row = await grantForToken(token, tx);
+    return agentAccessStatusSchema.parse({
+      grant: {
+        id: row.id,
+        label: row.label,
+        ...grantScopeSchema.parse(row.scope),
+        expiresAt: row.expires_at.toISOString(),
+      },
+      today: todayInTimeZone((await loadProfile(tx))?.timezone),
+    });
   });
 }
 

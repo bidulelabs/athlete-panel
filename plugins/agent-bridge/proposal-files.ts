@@ -4,6 +4,7 @@ import {
   strengthExerciseId,
   workoutFileLimit,
   type PlanningScope,
+  type HistoryScope,
   type LibraryRevision,
   type ProposalFiles,
   type FileEdit,
@@ -18,7 +19,7 @@ import { readTransaction, type Transaction } from '../../packages/host/src/db';
 import { AppError, assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
-import { effectiveDate } from '../training/public/shared';
+import { effectiveDate, workoutInWindow } from '../training/public/shared';
 import {
   inspectFile,
   selectedFiles,
@@ -26,7 +27,9 @@ import {
   inheritedFileUses,
   saveOriginal,
 } from '../training/public/server';
+import { loadWorkspace } from '../../instance/services';
 import { unexpired } from './revisions';
+import { sharedWorkoutSources } from './proposal-validation';
 
 export type ProposalUpload = { name: string; bytes: Buffer };
 type InspectedUpload = ProposalUpload & { digest: string } & Awaited<
@@ -119,11 +122,8 @@ async function sharedForLinks(
   return shared;
 }
 
-export async function sharedFileContext(
-  tx: Transaction,
-  scope: PlanningScope,
-  state: WorkspaceState,
-) {
+type LinkSources = Pick<WorkspaceState, 'workouts' | 'plans'>;
+export async function sharedFileContext(tx: Transaction, scope: PlanningScope, state: LinkSources) {
   if (!scope.workoutFiles) return {};
   const sharedWorkoutFiles = await selectedFiles(tx, scope.workoutFiles.shared);
   if (!scope.workoutFiles.manage) return { sharedWorkoutFiles };
@@ -131,7 +131,7 @@ export async function sharedFileContext(
     tx,
     sharedWorkoutFiles.map((f) => f.id),
     scope,
-    state,
+    { state },
   );
   return { sharedWorkoutFiles, sharedWorkoutFileLinks };
 }
@@ -140,11 +140,26 @@ export async function permittedFileLinks(
   tx: Transaction,
   ids: string[],
   scope: PlanningScope,
-  state: WorkspaceState,
+  source: { state: LinkSources } | { history: HistoryScope | null },
 ) {
   const links = await selectedFileLinks(tx, ids);
+  if (!links.length) return [];
+  let visible: LinkSources;
+  if ('state' in source) visible = source.state;
+  else {
+    const state = await loadWorkspace(tx, undefined, {
+      records: 'linked',
+      trainingSelection: { workout: links.map((link) => link.workoutId), rehearsal: [] },
+    });
+    visible = scope.workoutDates
+      ? {
+          plans: state.plans,
+          workouts: sharedWorkoutSources(state, scope, source.history).workouts,
+        }
+      : state;
+  }
   // The stored log label belongs to the owner review, not the agent's planning read.
-  return visibleLinks(links, scope, state).map(({ fileId, workoutId, exerciseId, usage }) => ({
+  return visibleLinks(links, scope, visible).map(({ fileId, workoutId, exerciseId, usage }) => ({
     fileId,
     workoutId,
     exerciseId,
@@ -152,18 +167,17 @@ export async function permittedFileLinks(
   }));
 }
 
-function visibleLinks(
-  links: Omit<FileEdit, 'remove'>[],
-  scope: PlanningScope,
-  state: WorkspaceState,
-) {
+function visibleLinks(links: Omit<FileEdit, 'remove'>[], scope: PlanningScope, state: LinkSources) {
   const workouts = new Map(state.workouts.map((w) => [w.id, w]));
   return links.filter((link) => {
     const w = workouts.get(link.workoutId);
     if (!w) return false;
+    if (scope.workoutDates && !workoutInWindow(w, state.plans, scope.workoutDates)) return false;
     return link.usage === 'log'
-      ? scope.allowWorkoutLogs && includesAgentDate(scope, w.completion?.performedDate)
-      : !scope.logOnly && includesAgentDate(scope, effectiveDate(w, state.plans));
+      ? scope.allowWorkoutLogs &&
+          includesAgentDate(scope.workoutDates ?? scope, w.completion?.performedDate)
+      : !scope.logOnly &&
+          includesAgentDate(scope.workoutDates ?? scope, effectiveDate(w, state.plans));
   });
 }
 

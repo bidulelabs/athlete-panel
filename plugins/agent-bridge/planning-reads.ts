@@ -1,9 +1,9 @@
 import { clearInactiveFiles } from './proposal-files';
-import type { WorkspaceState } from '../../packages/contracts/src';
+import { planningWindowSchema, type WorkspaceState } from '../../packages/contracts/src';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
-import { planningActivity, type BoundedContext } from './proposal-validation';
+import { planningRecords, type BoundedContext } from './proposal-validation';
 import { checkDemoAgentStorage } from './demo';
 
 export async function rememberPlanningRead(
@@ -26,6 +26,13 @@ export function forgetExpiredReads() {
       where r.grant_id=g.id and g.expires_at<=now()`;
   });
 }
+export async function savedWorkoutWindow(tx: Transaction, grantId: string, readDigest: string) {
+  const [read] = await tx`select snapshot->'workoutWindow' as dates from agent_bridge.planning_reads
+    where grant_id=${grantId} and digest=${readDigest}`;
+  const parsed = planningWindowSchema.safeParse(read?.dates);
+  assert(parsed.success, 'stale_context', 'Refresh workout dates before proposing changes.', 409);
+  return parsed.data;
+}
 
 export async function proposalBaseline(
   tx: Transaction,
@@ -34,12 +41,12 @@ export async function proposalBaseline(
   current: BoundedContext,
 ) {
   const [read] = await tx<
-    { snapshot: WorkspaceState }[]
+    { snapshot: WorkspaceState & Pick<BoundedContext, 'workoutWindow' | 'accessDigest'> }[]
   >`select snapshot from agent_bridge.planning_reads
     where grant_id=${grantId} and digest=${readDigest}`;
   const snapshot = read && {
     ...read.snapshot,
-    activities: read.snapshot.activities.map(planningActivity),
+    ...planningRecords(read.snapshot, !!current.workoutWindow),
   };
   // Validate the same privacy projection that will be saved with the proposal.
   assert(

@@ -19,6 +19,7 @@ import {
 } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import { mutate } from '../../plugins/training/service';
+import { todayInTimeZone } from '../../plugins/training/dates';
 import { weeklySummary } from '../../plugins/training/summary';
 import { syntheticDay, historyId } from '../fixtures/historical';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -223,6 +224,28 @@ it.each([
   expect(last.basis).toMatchObject({ from, to, partial: false, inProgress: false });
   const current = await weeklyReviewForToken(token, { week: 'current' });
   expect(current.basis).toMatchObject({ to: '2026-03-30', partial: true, inProgress: true });
+});
+it('uses the authorized weekly range for totals even if the planning read only covers Thursday', async () => {
+  const today = todayInTimeZone();
+  const { token } = await createGrant({
+    version: 2,
+    label: 'Weekly load',
+    history: { ...history, to: today },
+    planning: { from: today, to: null, workoutDates: { from: history.from, to: planning.to } },
+  });
+  const { weeklyEvidence } = await read(token);
+  const { contextDigest } = await contextForToken(token, { from: '2031-04-03', to: '2031-04-03' });
+  const preview = await preflightProposal(token, {
+    weeklyEvidence,
+    commands: [edit(run, 1800)],
+    contextDigest,
+    summary,
+    idempotencyKey: randomUUID(),
+  });
+  expect(preview.weekly).toMatchObject({
+    now: { durationSeconds: { value: 6300 } },
+    afterProposal: { durationSeconds: { value: 5100 } },
+  });
 });
 async function prepare() {
   const { token, grant } = await connect();

@@ -179,9 +179,12 @@ test('standalone agent proposes an explicitly approved condition report', async 
     expect(pairing.output()).toContain('Use effort-conditions');
     await expect(page.locator('.permission-receipt')).toContainText('Effort conditions');
     await page.getByRole('button', { name: 'View connected agents' }).click();
-    await expect(
-      page.locator('.agent-connection-row').filter({ hasText: 'Effort review' }).first(),
-    ).toContainText('Effort conditions');
+    const connectionRow = page
+      .locator('.agent-connection-row')
+      .filter({ hasText: 'Effort review' })
+      .first();
+    await connectionRow.getByRole('button', { name: 'Access details' }).click();
+    await expect(connectionRow).toContainText('Effort conditions');
     const target = { kind: 'workout', id: f.workout };
     const run = async (cmd: string, body: unknown, ...flags: string[]) => {
       await writeFile(join(agent.home, 'effort.json'), JSON.stringify(body));

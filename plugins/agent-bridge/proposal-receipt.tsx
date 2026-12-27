@@ -48,9 +48,9 @@ export function AppliedProposal({
       </div>
       <ErrorMessage error={action.error} />
       <div className="proposal-receipt-actions">
-        {receipt.proposalId && (
-          <Button variant="outline" onClick={() => onReview(receipt.proposalId!)}>
-            View race decisions
+        {receipt.review && (
+          <Button variant="outline" onClick={() => onReview(receipt.review!.id)}>
+            {receipt.review.label}
           </Button>
         )}
         <Button

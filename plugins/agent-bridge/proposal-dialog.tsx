@@ -8,9 +8,10 @@ import { ProposalWeeklyBasis } from './proposal-weekly-basis';
 import { ProposalObjective } from './proposal-objective';
 import { ProposalBenchmark } from './proposal-benchmark';
 import { ProposalFooter, useProposalApply } from './proposal-apply';
+import { WorkoutMatchDialog } from './workout-match-dialog';
 import { ImportDialog } from './import-dialog';
 import './import.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import {
   Alert,
@@ -33,6 +34,7 @@ import {
   proposalReviewSchema,
   type ProposalReview,
   type ProposalDetails,
+  type ProposalSummary,
   type RaceLink,
 } from '@athlete-panel/contracts';
 import {
@@ -41,7 +43,13 @@ import {
   withPlanScheduleDates,
 } from './proposal-weeks';
 import { ReviewChange } from './proposal-changes';
-import { ProposalBrowser } from './proposal-browser';
+import {
+  FilteredScope,
+  ProposalBrowser,
+  ProposalDates,
+  useProposalFilter,
+} from './proposal-browser';
+import { isOrdinaryProposal, proposalReviewItems } from './proposal-approval';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
 import { sessionLabel } from '../training/public/shared';
@@ -61,7 +69,7 @@ export type ProposalReceipt = {
   from?: string;
   count: number;
   undoable: boolean;
-  proposalId?: string;
+  review?: { id: string; label: string };
   deletedFiles?: number;
 };
 export function ProposalLoader({
@@ -73,9 +81,10 @@ export function ProposalLoader({
   id: string;
   onClose: () => void;
   onApplied: (receipt: ProposalReceipt) => void;
-  onReject?: () => void;
+  onReject?: (current?: ProposalSummary) => void;
 }) {
   const { request } = useWorkspace();
+  const reject = onReject && (() => onReject());
   const [details, setDetails] = useState<ProposalDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -84,6 +93,8 @@ export function ProposalLoader({
     setError(null);
     void request('agent-bridge', 'details', { id })
       .then((value) => {
+        if (value.id !== id)
+          throw new Error('These details belong to a different proposal. Try again.');
         if (active) setDetails(value);
       })
       .catch((e) => {
@@ -109,16 +120,25 @@ export function ProposalLoader({
           onDecision={setDetails}
           onClose={onClose}
           onApplied={onApplied}
-          onReject={onReject}
+          onReject={reject}
         />
-      ) : details ? (
-        <ProposalDialog
-          key={details.status}
+      ) : details?.workoutMatches && details.status === 'pending' ? (
+        <WorkoutMatchDialog
+          key={JSON.stringify([details.id, details.digest])}
           proposal={details}
           onDecision={setDetails}
           onClose={onClose}
           onApplied={onApplied}
           onReject={onReject}
+        />
+      ) : details ? (
+        <ProposalDialog
+          key={JSON.stringify([details.id, details.digest, details.status])}
+          proposal={details}
+          onDecision={setDetails}
+          onClose={onClose}
+          onApplied={onApplied}
+          onReject={reject}
         />
       ) : (
         <div className="dialog-body">
@@ -195,6 +215,7 @@ export function ProposalDialog({
   const namesById = namesByIdOf(data, proposal.changes);
   const action = useAction();
   const apply = useProposalApply();
+  const submitting = useRef(false);
   const [correcting, setCorrecting] = useState(false);
   const applying = action.busy && !correcting;
   const deciding = action.busy || apply.uncertain;
@@ -249,27 +270,35 @@ export function ProposalDialog({
     );
     return () => clearTimeout(timer);
   }, [proposal.expiresAt, review?.expiresAt]);
-  const [filtered, setFiltered] = useState(false);
   const pending = proposal.status === 'pending';
   const canCorrect =
     pending && !proposal.demoSample && !decided && !expired && !applying && !apply.uncertain;
   const raceEffortCount =
     review?.raceEffortOutcomes?.reduce((total, outcome) => total + outcome.efforts.length, 0) ?? 0;
-  const changeCount = proposal.changes.length + raceEffortCount + fileDeletes.length;
-  const displayChanges = useMemo(() => {
-    const ready = new Set(review?.readyForZwift);
-    return withPlanScheduleDates(proposal.changes).map((change) =>
-      ready.has(change.id) ? { ...change, readyForZwift: true } : change,
-    );
-  }, [proposal.changes, review?.readyForZwift]);
+  const displayChanges = useMemo(
+    () => proposalReviewItems(proposal.changes, review?.readyForZwift, proposal.reviewActions),
+    [proposal.changes, review?.readyForZwift, proposal.reviewActions],
+  );
+  const changeCount = displayChanges.length + raceEffortCount + fileDeletes.length;
+  const filter = useProposalFilter(displayChanges);
+  const ordinary = isOrdinaryProposal(proposal, review);
   const overview = summarizeProposal(displayChanges);
   const reviewApplicable =
-    pending && (review?.applicability === 'ready' || review?.applicability === 'review-required');
+    pending &&
+    !review?.conflicts.length &&
+    (review?.applicability === 'ready' || review?.applicability === 'review-required');
   const deletions = displayChanges.flatMap((c) =>
     c.entity === 'injury' && c.before && !c.after && 'bodyPart' in c.before ? [c.before] : [],
   );
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const canApply = !unavailable && !expired && !proposal.demoSample && reviewApplicable;
+  const readyToApply =
+    canApply &&
+    !deciding &&
+    changeCount > 0 &&
+    (ordinary || acknowledged) &&
+    (!review?.attachments?.length || filesConfirmed) &&
+    deletions.every((i) => confirmed.includes(i.id));
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -291,6 +320,8 @@ export function ProposalDialog({
         });
         if (!response.ok) throw new Error('Proposal review could not load. Try again.');
         const result = proposalReviewSchema.parse(await response.json());
+        if (result.id !== proposal.id)
+          throw new Error('This review belongs to a different proposal. Try again.');
         if (active) setReview(result);
       } catch (error) {
         if (active)
@@ -353,23 +384,11 @@ export function ProposalDialog({
           })}
           {proposal.title && <h3>{proposal.title}</h3>}
           {proposal.summary && <p className="proposal-summary">{proposal.summary}</p>}
-          {overview.from && (
-            <p className="proposal-overview-dates">
-              {dateLabel(overview.from, { day: 'numeric', month: 'short', year: 'numeric' })}
-              {overview.to !== overview.from && (
-                <>
-                  {' '}
-                  – {dateLabel(overview.to!, { day: 'numeric', month: 'short', year: 'numeric' })}
-                </>
-              )}
-            </p>
-          )}
+          <ProposalDates from={overview.from} to={overview.to} />
           {!review?.objective && (
             <dl className="proposal-outcomes">
               {(['create', 'update', 'delete'] as const).map((action) => {
-                const changes = proposal.changes.filter(
-                  (change) => changeAction(change) === action,
-                );
+                const changes = displayChanges.filter((change) => changeAction(change) === action);
                 return (
                   changes.length > 0 && (
                     <div key={action} className={action === 'delete' ? 'proposal-deletions' : ''}>
@@ -404,6 +423,12 @@ export function ProposalDialog({
         )}
         {!pending && (
           <Badge className="badge">{proposal.undoneAt ? 'Undone' : proposal.status}</Badge>
+        )}
+        {proposal.workoutMatches && proposal.status === 'applied' && !proposal.undoneAt && (
+          <p role="status">
+            Saved {changeCount} {changeCount === 1 ? 'change' : 'changes'}. To undo the entire
+            proposal, open Change history.
+          </p>
         )}
         {proposal.warnings?.map((warning, index) => (
           <Alert role="status" className="callout" key={index}>
@@ -755,10 +780,9 @@ export function ProposalDialog({
             </section>
           ) : (
             <ProposalBrowser
-              changes={displayChanges}
+              filter={filter}
               namesById={namesById}
               plannedLoad={review?.plannedLoad ?? null}
-              onFilterChange={setFiltered}
             />
           )}
         </section>
@@ -780,7 +804,7 @@ export function ProposalDialog({
         {pending &&
           !expired &&
           !changedElsewhere &&
-          (reviewError || !review || review.applicability !== 'ready') && (
+          (reviewError || !review || review.applicability !== 'ready' || !reviewApplicable) && (
             <div className="proposal-review-state" role="status">
               <strong>
                 {reviewError
@@ -834,7 +858,7 @@ export function ProposalDialog({
             linked earlier revision{proposal.predecessors.length === 1 ? '' : 's'} as Superseded.
           </p>
         )}
-        {canApply && !action.busy && (
+        {canApply && !ordinary && !action.busy && (
           <label className="checkbox-row">
             <Checkbox
               checked={acknowledged}
@@ -879,11 +903,7 @@ export function ProposalDialog({
           </label>
         )}
         <ErrorMessage error={action.error} />
-        {pending && !proposal.demoSample && filtered && (
-          <p className="proposal-apply-scope">
-            Apply includes all {changeCount} changes, including those hidden by filters.
-          </p>
-        )}
+        {pending && !proposal.demoSample && <FilteredScope filter={filter} count={changeCount} />}
         <div className="dialog-actions">
           {pending ? (
             <>
@@ -901,17 +921,12 @@ export function ProposalDialog({
               <Button
                 variant="default"
                 className="button primary"
-                disabled={
-                  action.busy ||
-                  !acknowledged ||
-                  changeCount === 0 ||
-                  (!!review?.attachments?.length && !filesConfirmed) ||
-                  !canApply ||
-                  deletions.some((i) => !confirmed.includes(i.id))
-                }
-                onClick={() => {
-                  if (proposal.demoSample) return;
-                  return action.run(async () => {
+                disabled={!readyToApply}
+                onClick={async () => {
+                  // Guard the entire action, including its busy state, before React can repaint.
+                  if (!readyToApply || submitting.current) return;
+                  submitting.current = true;
+                  await action.run(async () => {
                     try {
                       const result = await apply.submit({
                         id: proposal.id,
@@ -947,12 +962,13 @@ export function ProposalDialog({
                       if (!result) return;
                       onApplied({
                         id: result.id,
+                        review: ordinary ? { id: proposal.id, label: 'View changes' } : undefined,
                         summary:
                           raceEffortCount > 0
                             ? `${raceEffortCount} past effort${raceEffortCount === 1 ? '' : 's'}`
                             : !proposal.changes.length && fileDeletes.length
                               ? 'File cleanup'
-                              : describeEdits(proposal.changes),
+                              : describeEdits(displayChanges),
                         from: overview.from,
                         count: changeCount,
                         undoable: raceEffortCount === 0 && !fileDeletes.length,
@@ -966,12 +982,13 @@ export function ProposalDialog({
                       throw error;
                     }
                   });
+                  submitting.current = false;
                 }}
               >
                 <CheckCircle2 size={16} />
                 {applying
                   ? 'Applying…'
-                  : review?.objective
+                  : review?.objective || (ordinary && changeCount === 1)
                     ? 'Apply 1 change'
                     : lessonLabel
                       ? `Apply ${lessonLabel}`

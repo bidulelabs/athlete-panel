@@ -1,0 +1,26 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/558",
+  "before": {
+    "path": "/calendar?date=2026-10-08&workout=00000558-0000-4000-8000-000000000002",
+    "ready": ".inspector .inspector-identity"
+  },
+  "after": {
+    "path": "/calendar?date=2026-10-08&workout=00000558-0000-4000-8000-000000000002",
+    "ready": ".inspector .correct-workout-sport"
+  },
+  "interaction": {
+    "path": "/calendar?date=2026-10-08&workout=00000558-0000-4000-8000-000000000002",
+    "click": [
+      ".inspector .correct-workout-sport"
+    ],
+    "ready": ".workout-sport-editor .sport-results"
+  },
+  "empty": {
+    "path": "/calendar?date=2026-10-14&workout=00000558-0000-4000-8000-000000000004",
+    "ready": ".inspector button:text-is(\"Log workout\")"
+  }
+}

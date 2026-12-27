@@ -6,6 +6,7 @@ import {
   type Activity,
   type AgentCommand,
   type Command,
+  type StoredAgentCommand,
   type EntityChange,
   type WorkspaceState,
   type WorkoutStep,
@@ -13,14 +14,16 @@ import {
   type RacePlan,
   type HistoryScope,
   type PlanningScope,
+  type PlanningWindow,
   type RaceLesson,
   type Profile,
   type RaceCourseBaseline,
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
+import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { isDeployedPluginEnabled } from '../../packages/host/src/plugins';
-import { effectiveDate, sharedRehearsals } from '../training/public/shared';
+import { effectiveDate, sharedRehearsals, workoutInWindow } from '../training/public/shared';
 import { assertRaceScenarioChange, assertRaceScenarioDrafts } from './race-scenario-drafts';
 type Scope = PlanningScope;
 
@@ -39,7 +42,7 @@ export const hasStepNotes = (steps: WorkoutStep[]) =>
   steps.some((step) =>
     step.kind === 'repeat' ? step.steps.some((child) => Boolean(child.notes)) : Boolean(step.notes),
   );
-const withoutStepNotes = (steps: WorkoutStep[]): WorkoutStep[] =>
+export const withoutStepNotes = (steps: WorkoutStep[]): WorkoutStep[] =>
   steps.map((step) =>
     step.kind === 'repeat'
       ? { ...step, steps: step.steps.map((child) => ({ ...child, notes: '' })) }
@@ -54,6 +57,28 @@ export function planningActivity({
   if (activity.provider !== 'apple-health') return activity;
   const { appleHealth: _ownerMetadata, ...facts } = activity;
   return { ...facts, externalId: activity.id };
+}
+// Use local IDs in the required identifier fields. Device, route and provider
+// metadata are not needed to compare a workout with a normalized recording.
+export function planningRecords(
+  { activities, health }: Pick<WorkspaceState, 'activities' | 'health'>,
+  dated: boolean,
+) {
+  if (!dated) return { activities: activities.map(planningActivity), health };
+  return {
+    activities: activities.map(
+      ({
+        importedSport: _imported,
+        appleHealth: _owner,
+        provenance: _source,
+        garminActivityType: _classification,
+        garminRouteAvailable: _route,
+        igpsport: _device,
+        ...facts
+      }) => ({ ...facts, externalId: facts.id }),
+    ),
+    health: health.map(({ provenance: _source, ...facts }) => ({ ...facts, externalId: facts.id })),
+  };
 }
 export type RacePlanWithoutEffortAndWeather = Omit<
   RacePlan,
@@ -100,12 +125,47 @@ function sharedProfile(profile: Profile, scope: Scope): Profile {
       : {}),
   };
 }
+export function sharedWorkoutSources(
+  state: WorkspaceState,
+  scope: Scope,
+  history?: HistoryScope | null,
+) {
+  const within = (date: string | null) => includesAgentDate(scope, date);
+  const workoutWithin = (date: string | null) =>
+    includesAgentDate(scope.workoutDates ?? scope, date);
+  const sharedDay = (category: 'activities' | 'health' | 'training', date: string) =>
+    scope.workoutDates
+      ? workoutWithin(date) &&
+        history?.categories.includes(category) &&
+        includesAgentDate(history, date)
+      : within(date);
+  const activities = state.activities.filter((a) => sharedDay('activities', a.localDate));
+  const recordings = new Map(activities.map((a) => [a.id, a]));
+  const workouts = state.workouts.filter((w) => {
+    const c = w.completion;
+    if (!scope.workoutDates)
+      return within(effectiveDate(w, state.plans)) || (c && within(c.performedDate));
+    // Linked dependencies loaded for validation can be outside the requested
+    // window. A whole workout needs the actual recording on the recorded day.
+    return (
+      workoutInWindow(w, state.plans, scope.workoutDates) &&
+      (!c ||
+        c.status === 'skipped' ||
+        (sharedDay('training', c.performedDate) &&
+          (!c.activityId || recordings.get(c.activityId)?.localDate === c.performedDate)))
+    );
+  });
+  return {
+    workouts,
+    activities,
+    health: state.health.filter((h) => sharedDay('health', h.localDate)),
+  };
+}
 export function boundedContext(state: WorkspaceState, scope: Scope, history?: HistoryScope | null) {
   const within = (date: string | null) => includesAgentDate(scope, date);
-  const workouts = state.workouts.filter(
-    (w) =>
-      within(effectiveDate(w, state.plans)) || (w.completion && within(w.completion.performedDate)),
-  );
+  const workoutWithin = (date: string | null) =>
+    includesAgentDate(scope.workoutDates ?? scope, date);
+  const { workouts, activities, health } = sharedWorkoutSources(state, scope, history);
   const planIds = new Set(
     workouts.flatMap((w) => (w.schedule.kind === 'plan' ? [w.schedule.planId] : [])),
   );
@@ -120,19 +180,26 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
       .map((p) => (scope.includeNotes ? p : { ...p, description: '' })),
     workouts: workouts.map((w) => {
       let completion = w.completion;
-      const performedInScope = completion !== null && within(completion.performedDate);
+      const performedInScope = completion !== null && workoutWithin(completion.performedDate);
       const canLog =
         (scope.allowWorkoutLogs === true || scope.allowStrengthLogs === true) &&
         performedInScope &&
         completion?.status !== 'skipped';
       const canIdentifyExercises =
         canLog || (scope.allowWorkoutLogs === true && (!completion || performedInScope));
-      if (completion?.feedback && (!scope.includeFollowUp || !performedInScope)) {
+      const shareFeedback =
+        scope.includeFollowUp &&
+        performedInScope &&
+        (!scope.workoutDates || history?.includeFollowUp);
+      if (completion && !shareFeedback) {
         const { feedback: _feedback, ...visible } = completion;
-        completion = visible;
+        completion = scope.workoutDates ? { ...visible, rpe: null } : visible;
       }
-      if (completion?.feedback && !scope.includeNotes) {
-        const { limiterNote: _private, ...feedback } = completion.feedback;
+      if (completion?.feedback) {
+        const feedback = { ...completion.feedback };
+        if (!scope.includeNotes) delete feedback.limiterNote;
+        if (scope.workoutDates && !history?.categories.includes('context'))
+          delete feedback.injuryId;
         const { feedback: _original, ...visible } = completion;
         completion = Object.keys(feedback).length ? { ...visible, feedback } : visible;
       }
@@ -210,7 +277,11 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
       : {}),
     ...(scope.raceIds && scope.includeRehearsals && isDeployedPluginEnabled('race-analysis')
       ? {
-          rehearsals: sharedRehearsals(state, scope, history),
+          rehearsals: sharedRehearsals(
+            scope.workoutDates ? { ...state, workouts } : state,
+            scope,
+            history,
+          ),
         }
       : {}),
     ...(scope.raceIds && scope.includeRaceLessons
@@ -246,11 +317,12 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
           ...(visible?.length ? { progress: visible } : {}),
         };
       }),
-    activities: state.activities.filter((a) => within(a.localDate)).map(planningActivity),
-    health: state.health.filter((h) => within(h.localDate)),
+    ...planningRecords({ activities, health }, !!scope.workoutDates),
   };
 }
 export type BoundedContext = ReturnType<typeof boundedContext> & {
+  workoutWindow?: PlanningWindow;
+  accessDigest?: string;
   coachingHistoryDigest?: string;
   raceCourseBaselines?: RaceCourseBaseline[];
 };
@@ -334,11 +406,73 @@ function checkUnplannedMatches(
   );
 }
 
+function assertWorkoutNotes(
+  values: Partial<Pick<WorkspaceState['workouts'][number], 'exercises' | 'steps'>>,
+  source?: WorkspaceState['workouts'][number],
+) {
+  if (values.exercises)
+    assert(
+      !hasExerciseInstructions(values.exercises) && !hasExerciseInstructions(source?.exercises),
+      'forbidden',
+      'Editing exercises with private instructions requires notes access.',
+      403,
+    );
+  if (values.steps)
+    assert(
+      !hasStepNotes(values.steps) && (!source || !hasStepNotes(source.steps)),
+      'forbidden',
+      'Editing intervals with private notes requires notes access.',
+      403,
+    );
+}
+
+export function assertEditableNotes(
+  commands: readonly (Command | StoredAgentCommand)[],
+  before: WorkspaceState,
+  scope: Scope,
+) {
+  if (!scope.includeNotes)
+    for (const command of commands) {
+      assert(
+        !(
+          'values' in command &&
+          'notes' in command.values &&
+          (command.action.endsWith('.update') || command.values.notes !== '')
+        ),
+        'forbidden',
+        'This grant does not allow reading or editing notes.',
+        403,
+      );
+      if (command.action === 'plan.update')
+        assert(
+          !('description' in command.values),
+          'forbidden',
+          'Editing plan notes requires notes access.',
+          403,
+        );
+      if (command.action === 'plan.create')
+        assert(
+          !command.values.description,
+          'forbidden',
+          'Creating plan notes requires notes access.',
+          403,
+        );
+      if (command.action === 'workout.create' || command.action === 'workout.update') {
+        const source =
+          command.action === 'workout.update'
+            ? before.workouts.find((w) => w.id === command.id)
+            : undefined;
+        assertWorkoutNotes(command.values, source);
+      }
+    }
+}
+
 export function assertReadableSources(
   commands: readonly (Command | AgentCommand)[],
   state: WorkspaceState,
   scope: Scope,
   athleteReported?: boolean,
+  history?: HistoryScope | null,
 ) {
   const corrections = commands.filter(
     (c) =>
@@ -352,12 +486,13 @@ export function assertReadableSources(
       'Submit reported sets and weights separately from programming.',
       400,
     );
-  const context = boundedContext(state, scope);
+  const context = boundedContext(state, scope, history);
   assertRaceScenarioDrafts(commands, state, scope);
   const created = new Set<string>();
   const createdInjuries = new Set<string>();
   const performed = new Map<string, string>();
-  const within = (date: string | null | undefined) => includesAgentDate(scope, date);
+  const within = (date: string | null | undefined) =>
+    includesAgentDate(scope.workoutDates ?? scope, date);
   for (const command of commands) {
     if (
       (command.action === 'workout.create' || command.action === 'workout.update') &&
@@ -482,6 +617,53 @@ export function assertReadableSources(
     if (command.action === 'nutrition.update') assertNutritionChange(scope);
     if (command.action === 'profile.set') assertProfileChange(scope);
     if (!('id' in command)) continue;
+    if (command.action === 'workout.correctSport') {
+      assert(
+        !isPublicDemo() &&
+          scope.allowWorkoutSportCorrections === true &&
+          history &&
+          history.categories.includes('training'),
+        'forbidden',
+        'This connection cannot correct recorded workout sports.',
+        403,
+      );
+      const workout = context.workouts.find((w) => w.id === command.id);
+      const completion = workout?.completion;
+      assert(
+        workout &&
+          completion &&
+          within(effectiveDate(workout, state.plans)) &&
+          within(completion.performedDate) &&
+          includesAgentDate(history, completion.performedDate),
+        'out_of_scope',
+        'The workout and its result must both be shared within the approved dates.',
+        403,
+      );
+      if (completion.activityId) {
+        const recording = context.activities.find((a) => a.id === completion.activityId);
+        assert(
+          recording &&
+            history.categories.includes('activities') &&
+            within(recording.localDate) &&
+            includesAgentDate(history, recording.localDate),
+          'out_of_scope',
+          'A linked workout requires shared access to its recording.',
+          403,
+        );
+      }
+      assert(
+        !commands.some(
+          (c) =>
+            'id' in c &&
+            c.id === command.id &&
+            (c.action === 'workout.complete' || c.action === 'workout.logStrengthLoads'),
+        ),
+        'forbidden',
+        'Keep recorded results intact when correcting a workout sport.',
+        403,
+      );
+      continue;
+    }
     if (command.action === 'workout.logStrengthLoads' || command.action === 'workout.complete') {
       const weightsOnly = command.action === 'workout.logStrengthLoads';
       assert(
@@ -536,9 +718,23 @@ export function assertReadableSources(
       if (command.action === 'workout.complete') {
         const feedback = command.values.feedback;
         const savedFeedback = state.workouts.find((w) => w.id === command.id)?.completion?.feedback;
+        if (scope.workoutDates && command.distinctFrom)
+          assert(
+            command.distinctFrom.every(
+              (id) =>
+                created.has(id) ||
+                context.workouts.some((w) => w.id === id) ||
+                context.activities.some((a) => a.id === id),
+            ),
+            'out_of_scope',
+            'Only identify matches in the shared workout read.',
+            403,
+          );
         if (feedback !== undefined || (savedFeedback && command.values.status === 'skipped')) {
           assert(
-            scope.includeFollowUp && scope.allowFeedback,
+            scope.includeFollowUp &&
+              scope.allowFeedback &&
+              (!scope.workoutDates || history?.includeFollowUp),
             'forbidden',
             'Workout feedback is disabled.',
             403,
@@ -851,9 +1047,10 @@ export function assertBounded(
         for (const item of [...state.workouts, ...state.notes].filter(
           (w) => w.schedule.kind === 'plan' && w.schedule.planId === value.id,
         )) {
-          const date = effectiveDate(item, state.plans);
           assert(
-            includesAgentDate(scope, date),
+            'completion' in item && scope.workoutDates
+              ? workoutInWindow(item, state.plans, scope.workoutDates)
+              : includesAgentDate(scope, effectiveDate(item, state.plans)),
             'out_of_scope',
             'This plan includes records outside the grant bounds.',
             403,
@@ -864,7 +1061,13 @@ export function assertBounded(
         const date =
           value === change.before ? change.beforeEffectiveDate : change.afterEffectiveDate;
         assert(
-          includesAgentDate(scope, date),
+          (change.entity !== 'workout' ||
+            !scope.workoutDates ||
+            ('completion' in value && workoutInWindow(value, state.plans, scope.workoutDates))) &&
+            includesAgentDate(
+              change.entity === 'workout' ? (scope.workoutDates ?? scope) : scope,
+              date,
+            ),
           'out_of_scope',
           'All affected records must remain within the grant dates.',
           403,

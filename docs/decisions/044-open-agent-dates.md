@@ -21,3 +21,5 @@ The approval form and receipts disclose broader access. New connections may shar
 ## Relationships
 
 Supersedes only the span limits in [ADR 016](016-historical-agent-access.md), the date defaults in [ADR 027](027-agent-access-lifetime.md) and the race cutoff in [ADR 036](036-races-of-one-connection.md). See [reviewed agent training](../features/agent-training.md#simpler-assistant-workflow).
+
+[ADR 557](557-workout-dates.md) partially supersedes the fixed workout dates and independent Apply rule for new private Full coaching approvals. Earlier approvals retain these rules.

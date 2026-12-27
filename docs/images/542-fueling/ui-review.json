@@ -1,0 +1,26 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/542",
+  "before": {
+    "path": "/races?race=00000000-0542-4000-8000-000000000001&tab=nutrition",
+    "ready": ".race-rehearsals"
+  },
+  "after": {
+    "path": "/races?race=00000000-0542-4000-8000-000000000001&tab=nutrition",
+    "ready": ".fuel-review:has(.fuel-grid) .fuel-detail"
+  },
+  "interaction": {
+    "path": "/races?race=00000000-0542-4000-8000-000000000001&tab=nutrition",
+    "click": [
+      ".fuel-grid section summary"
+    ],
+    "ready": ".fuel-grid section:has(details[open])"
+  },
+  "empty": {
+    "path": "/races?race=00000000-0542-4000-8000-000000000002&tab=nutrition",
+    "ready": "#race-rehearsals-title"
+  }
+}

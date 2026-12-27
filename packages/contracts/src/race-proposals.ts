@@ -78,10 +78,15 @@ export const raceProposalHintSchema = raceProposalStatusSchema
   .extend({ kind: raceProposalKindSchema });
 export type RaceProposalHint = z.infer<typeof raceProposalHintSchema>;
 export const ownerPendingRaceSchema = z
-  .object({ raceId: z.uuid(), proposalId: z.uuid(), kind: raceProposalKindSchema })
+  .object({
+    raceId: z.uuid(),
+    proposalId: z.uuid(),
+    kind: raceProposalKindSchema.or(z.literal('rehearsal')),
+  })
   .strict();
 export type OwnerPendingRace = z.infer<typeof ownerPendingRaceSchema>;
-export const raceProposalLabels: Record<RaceProposalKind, string> = {
+export const raceProposalLabels: Record<RaceProposalKind | 'rehearsal', string> = {
+  rehearsal: 'Fueling rehearsal',
   raceLink: 'Recording',
   raceFeedback: 'Feedback',
   raceResult: 'Result',

@@ -1,0 +1,33 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/542",
+  "before": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Try 2.5 servings') [data-review]"
+    ],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load) .proposal-summary"
+  },
+  "after": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Try 2.5 servings') [data-review]"
+    ],
+    "ready": "[aria-label=\"Fueling evidence\"]"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Try 2.5 servings') [data-review]",
+      "[aria-label=\"Fueling evidence\"] summary"
+    ],
+    "ready": "[aria-label=\"Fueling evidence\"] details[open]"
+  },
+  "empty": {
+    "path": "/agent",
+    "ready": ".proposal-row:has-text('Try 2.5 servings')"
+  }
+}

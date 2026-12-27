@@ -696,7 +696,7 @@ const agentRaceDay = (stations: object[], schedule: object[] = []) => ({
     schedule,
   },
 });
-const logRehearsal = async (eventId: string) => {
+const logRehearsal = async (eventId: string, date = '2026-11-20') => {
   const workoutId = randomUUID();
   await owner([
     {
@@ -705,7 +705,7 @@ const logRehearsal = async (eventId: string) => {
         id: workoutId,
         title: 'Synthetic long run',
         sport: 'running',
-        schedule: { kind: 'independent', date: '2026-10-20' },
+        schedule: { kind: 'independent', date },
       },
     },
   ]);
@@ -714,7 +714,7 @@ const logRehearsal = async (eventId: string) => {
       action: 'workout.complete',
       id: workoutId,
       expectedRevision: 1,
-      values: { status: 'completed', performedDate: '2026-10-20', durationSeconds: 9600 },
+      values: { status: 'completed', performedDate: date, durationSeconds: 9600 },
     },
     {
       action: 'rehearsal.create',
@@ -1142,18 +1142,22 @@ it('shares the rehearsals of the granted race only, and none without a race', as
   await logRehearsal(otherRaceId);
   const withRace = await contextForToken((await grantWithRace()).token);
   expect(withRace.context.rehearsals?.map((rehearsal) => rehearsal.eventId)).toEqual([raceId]);
-  expect(withRace.context.rehearsals?.[0]).toMatchObject({ lesson: 'Synthetic lesson' });
+  expect(withRace.context.rehearsals?.[0]).toMatchObject({
+    lesson: '',
+    conditions: '',
+    stomach: null,
+  });
   expect(
     (await contextForToken((await grantWithRace({ includeRehearsals: true })).token)).context,
   ).not.toHaveProperty('rehearsals');
 });
 
 it('shares no rehearsals with a race grant approved before rehearsals were shared', async () => {
-  await logRehearsal(raceId);
+  await logRehearsal(raceId, '2026-10-20');
   const { token } = await grantWithRace({ raceIds: [raceId] });
   const before = await contextForToken(token);
   expect(before.context).not.toHaveProperty('rehearsals');
-  await logRehearsal(raceId);
+  await logRehearsal(raceId, '2026-10-20');
   const after = await contextForToken(token);
   expect(after.context).not.toHaveProperty('rehearsals');
   expect(after.contextDigest).toBe(before.contextDigest);
@@ -1162,7 +1166,7 @@ it('shares no rehearsals with a race grant approved before rehearsals were share
 it('keeps the digest of a grant without a race when a rehearsal is logged', async () => {
   const { token } = await grantWithRace({});
   const before = await contextForToken(token);
-  await logRehearsal(raceId);
+  await logRehearsal(raceId, '2026-10-20');
   const after = await contextForToken(token);
   expect(after.context).not.toHaveProperty('rehearsals');
   expect(after.contextDigest).toBe(before.contextDigest);

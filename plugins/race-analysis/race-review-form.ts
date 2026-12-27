@@ -17,6 +17,9 @@ export type ResultValues = Pick<
   | 'finishedAt'
   | 'stations'
   | 'fueling'
+  | 'extraFluidMillilitres'
+  | 'stomach'
+  | 'extraFuel'
   | keyof typeof resultFields
   | 'limiters'
   | 'limiterNote'
@@ -28,6 +31,9 @@ export type RaceReviewValues = Partial<ResultValues>;
 export type ResultChange = { values: RaceReviewValues } | { conflict: string };
 
 const scalarFields = [
+  'extraFluidMillilitres',
+  'stomach',
+  'extraFuel',
   'activity',
   'outcome',
   'outcomeStationId',
@@ -79,6 +85,19 @@ export function resultFromForm(
             : number(k),
         ]),
     ),
+    ...(form.has('extraFluidMillilitres') && {
+      extraFluidMillilitres: number('extraFluidMillilitres'),
+      stomach: (form.get('stomach') || null) as RaceReview['stomach'],
+      extraFuel: form.get('fuelName')
+        ? {
+            productName: String(form.get('fuelName')).trim(),
+            carbohydrateGrams: number('extraCarbs'),
+            fluidMillilitres: number('extraFluid'),
+            sodiumMilligrams: number('extraSodium'),
+            takenServings: number('extraServings'),
+          }
+        : null,
+    }),
     officialSeconds: !rawTime
       ? null
       : parts

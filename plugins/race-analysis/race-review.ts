@@ -120,7 +120,8 @@ export function refreshedDraftPlan(opened: PlannedRace | null, current: PlannedR
       return (
         line.productName !== next?.productName ||
         line.carbohydrateGrams !== next.carbohydrateGrams ||
-        line.fluidMillilitres !== next.fluidMillilitres
+        line.fluidMillilitres !== next.fluidMillilitres ||
+        line.sodiumMilligrams !== next.sodiumMilligrams
       );
     })
   )

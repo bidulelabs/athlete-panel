@@ -756,6 +756,18 @@ export function ConnectionAccess({
                     )}
                     <label className="checkbox-row">
                       <Checkbox
+                        checked={!!historyRead.raceIntake}
+                        onCheckedChange={(v) =>
+                          setHistoryRead({
+                            ...historyRead,
+                            raceIntake: v === true ? { read: true } : undefined,
+                          })
+                        }
+                      />
+                      Read planned and reported race intake
+                    </label>
+                    <label className="checkbox-row">
+                      <Checkbox
                         checked={!!historyRead.raceFeedback}
                         onCheckedChange={(v) =>
                           setHistoryRead({

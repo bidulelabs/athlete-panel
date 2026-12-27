@@ -438,7 +438,7 @@ function readRaceCalendar(page: Page) {
   const { date } = courseRace();
   return page.request.get(`/api/workspace?from=${date}&to=${date}`);
 }
-const rehearsalRows = (page: Page) => page.locator('.race-rehearsals tbody tr');
+const rehearsalRows = (page: Page) => page.locator('.fuel-detail, .race-rehearsals tbody tr');
 
 for (const theme of ['light', 'dark']) {
   test(`log, edit and delete a fueling rehearsal by keyboard (${theme})`, async ({
@@ -505,7 +505,7 @@ for (const theme of ['light', 'dark']) {
     await expect(dialog.getByText(/^Taken: /)).toHaveCount(0);
     await water.fill('500');
     await expect(dialog.getByText(/^Taken: /)).toHaveText(
-      'Taken: 34 g carbohydrate per hour · fluid unknown. Left out for an unknown carbohydrate value: Drink mix.',
+      'Taken: carbohydrate unknown · fluid unknown. Left out for an unknown carbohydrate value: Drink mix.',
     );
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 320, height: 900 });
@@ -524,10 +524,10 @@ for (const theme of ['light', 'dark']) {
     await expect(dialog).toHaveCount(0);
 
     await expect(rehearsalRows(page)).toHaveCount(1);
-    await expect(rehearsalRows(page)).toContainText(`${title} · 2h 40m`);
-    await expect(rehearsalRows(page)).toContainText(
-      '34 g carbohydrate per hour · fluid unknown · 1 product not counted · 14 °C, dry',
-    );
+    await expect(page.getByLabel('Intake session')).toContainText(title);
+    await expect(rehearsalRows(page)).toContainText('2h 40m');
+    await expect(rehearsalRows(page)).toContainText('14 °C, dry');
+    await expect(page.locator('.fuel-intake')).toContainText('Incomplete');
     await expect(rehearsalRows(page).locator('.race-rehearsal-lesson')).toHaveText(
       'Less sweet after 2 hours.',
     );

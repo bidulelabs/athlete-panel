@@ -1,4 +1,5 @@
 'use client';
+import { FuelingPanel } from './fueling-view';
 import { Conditions } from '../activity-records/public/client';
 
 import type { ReactNode } from 'react';
@@ -646,27 +647,13 @@ export function ReviewComparisonView({
           <p className="race-hint">Your words: a possible reason, not a measured one.</p>
         </section>
       )}
-      {review.planned && review.planned.fueling.length > 0 && (
+      {(!!review.planned?.fueling.length ||
+        review.extraFluidMillilitres != null ||
+        review.extraFuel ||
+        review.stomach) && (
         <section aria-labelledby="race-review-fueling">
           <h2 id="race-review-fueling">Fueling</h2>
-          <dl className="race-model race-review-fueling">
-            {review.planned.fueling.map((item) => {
-              const taken =
-                review.fueling.find((line) => line.fuelingId === item.id)?.takenServings ?? null;
-              return (
-                <div key={item.id}>
-                  <dt>{item.productName}</dt>
-                  <dd>
-                    <span>Planned</span> {item.plannedServings ?? 'Unknown'}
-                  </dd>
-                  <dd>
-                    <span>Taken</span> {taken ?? 'Unknown'}
-                    {taken !== null && <small> · you entered</small>}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
+          <FuelingPanel key={review.id} raceId={review.eventId} initialId={review.id} />
         </section>
       )}
       <details className="race-review-sources">

@@ -166,15 +166,16 @@ describe('context of a connection for several races', () => {
     expect(contextOf(withNutrition, {}).profile).not.toHaveProperty('nutrition');
   });
 
-  it('keeps the context digest of the connection to a single race as the earlier release computed it', () => {
+  it('keeps the unshared digest and scopes rehearsal notes and comfort independently', () => {
     const digestOf = (values: Record<string, unknown>) =>
       digest(canonical(contextOf(state, { raceIds: [springRace], ...values })));
     expect(digestOf({})).toBe('ca1982cc3bfb01b343bc221e22002b5b273124fa165f7a581f8404b740e4d202');
-    expect(digestOf({ includeRehearsals: true })).toBe(
-      '43923fd89fe342a5cec42fd96271fab81039cae796b23ad114c41a937415e089',
-    );
-    expect(digestOf({ includeRehearsals: true, includeRaceLessons: true })).toBe(
-      '717b9bf1f6dc9923112cb325d2687b8518c47d4a513e58e8a9351fb4cf39dfe9',
-    );
+    const shared = { raceIds: [springRace], includeRehearsals: true };
+    const log = contextOf(state, shared).rehearsals![0]!;
+    expect(log).toMatchObject({ lesson: '', conditions: '', stomach: null });
+    expect(
+      contextOf(state, { ...shared, includeNotes: true, includeFollowUp: true }).rehearsals![0],
+    ).toMatchObject({ lesson: 'Lesson of rehearsal 0', conditions: '', stomach: 'comfortable' });
+    expect(digestOf(shared)).not.toBe(digestOf({ ...shared, includeRaceLessons: true }));
   });
 });

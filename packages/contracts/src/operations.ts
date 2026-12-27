@@ -1,3 +1,4 @@
+import { fuelingQuerySchema, fuelingReviewSchema } from './fueling';
 import {
   conditionContrastSchema,
   conditionTargetSchema,
@@ -460,6 +461,7 @@ export const operationContracts = {
     },
   },
   'race-analysis': {
+    'fueling-review': { ...operation(fuelingQuerySchema, fuelingReviewSchema), readOnly: true },
     'past-races': { ...operation(pastRaceQuerySchema, pastRaceResponseSchema), readOnly: true },
     'past-race-activity': {
       ...operation(z.object({ id: z.uuid() }).strict(), sourceActivitySchema),

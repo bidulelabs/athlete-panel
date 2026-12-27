@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { registry } from '../instance/registry.metadata';
 import {
   weeklyReviewQuerySchema,
+  fuelingQuerySchema,
+  fuelingReviewSchema,
   weeklyReviewSchema,
   weeklyPreviewSchema,
   agentCoachingHistorySchema,
@@ -141,6 +143,8 @@ async function generate() {
       request: z.toJSONSchema(historyQuerySchema, options),
       response: z.toJSONSchema(historyResponseSchema, options),
     },
+    fuelingQuery: z.toJSONSchema(fuelingQuerySchema, options),
+    fuelingReview: z.toJSONSchema(fuelingReviewSchema, options),
     weeklyReviewQuery: z.toJSONSchema(weeklyReviewQuerySchema, options),
     weeklyReview: z.toJSONSchema(weeklyReviewSchema, options),
     weeklyPreview: z.toJSONSchema(weeklyPreviewSchema, options),

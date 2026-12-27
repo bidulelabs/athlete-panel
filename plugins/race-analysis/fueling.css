@@ -1,0 +1,231 @@
+.fuel-review {
+  container-type: inline-size;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.fuel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 24px;
+  margin-top: 18px;
+}
+.fuel-grid > * {
+  min-width: 0;
+}
+.fuel-detail {
+  border-right: 1px solid var(--line);
+  padding-right: 24px;
+}
+.fuel-head,
+.fuel-facts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fuel-head > * {
+  max-width: 100%;
+  min-width: 0;
+}
+.fuel-grid section .fuel-head [data-slot='native-select-wrapper'] {
+  width: fit-content;
+}
+.fuel-head select {
+  width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.fuel-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.fuel-head > :first-child {
+  flex: 1;
+}
+.fuel-head > a {
+  color: var(--accent-ink);
+}
+.fuel-manage summary {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fuel-pending {
+  background: var(--surface-raised);
+  padding: 14px;
+  border-radius: 6px;
+  margin-top: 14px;
+}
+.fuel-pending p,
+.fuel-facts,
+.fuel-review small,
+.fuel-review details,
+.fuel-caption {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 450;
+}
+.fuel-review p,
+.fuel-pending p {
+  margin: 6px 0;
+}
+.fuel-intake {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.fuel-intake :is(th, td) {
+  font-weight: 450;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 4px;
+  text-align: right;
+}
+.fuel-intake th:first-child {
+  width: 40%;
+  text-align: left;
+}
+.fuel-intake thead th {
+  color: var(--muted);
+  font-size: 12px;
+}
+.fuel-intake td:last-child,
+.fuel-columns > span:first-child {
+  font-weight: 600;
+}
+.fuel-intake small,
+.fuel-columns > span:first-child small {
+  display: block;
+}
+.fuel-intake td:last-child small {
+  color: var(--text);
+  font-weight: 550;
+}
+.fuel-columns {
+  display: grid;
+  gap: 8px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 68px 74px 124px;
+  padding: 12px 8px;
+  text-align: right;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+.fuel-columns > :first-child {
+  text-align: left;
+}
+button.fuel-columns {
+  color: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.fuel-columns:hover,
+.fuel-columns[aria-pressed='true'] {
+  background: var(--accent-soft);
+}
+.fuel-columns[aria-pressed='true'] {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.fuel-columns .badge {
+  justify-self: end;
+}
+.fuel-manage summary,
+.fuel-review summary,
+.fuel-plan summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+  font-weight: 550;
+}
+.fuel-plan summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fuel-plan[open] summary {
+  border-bottom: 1px solid var(--line);
+}
+.race-nutrition .fuel-plan {
+  padding-block: 6px;
+  margin-bottom: 12px;
+}
+.fuel-plan .race-estimate {
+  border: 0;
+  padding: 16px 0;
+}
+.fuel-plan summary span {
+  color: var(--muted);
+  font-size: 13px;
+}
+@container (max-width:900px) {
+  .fuel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fuel-detail {
+    border: 0;
+    padding: 0;
+  }
+}
+@container (max-width:500px) {
+  .fuel-head :is(select, button) {
+    min-height: 44px;
+  }
+  .fuel-columns {
+    grid-template-columns: minmax(48px, 1fr) minmax(63px, 1fr) minmax(0, auto);
+    gap: 4px;
+    text-align: left;
+    padding: 10px 6px;
+  }
+  .fuel-columns > :first-child {
+    grid-column: 1/-1;
+  }
+  .fuel-columns > span:first-child small {
+    font-size: 12px;
+  }
+  .fuel-caption {
+    display: none;
+  }
+  .fuel-intake :is(th, td) {
+    padding-inline: 1px;
+    font-size: 13px;
+  }
+  .fuel-intake small {
+    font-size: 12px;
+  }
+  .fuel-intake th:first-child {
+    width: 38%;
+  }
+  .fuel-columns .badge {
+    height: auto;
+    min-height: 20px;
+    max-width: 122px;
+    white-space: normal;
+    text-align: center;
+  }
+}
+.fuel-head > h3:first-child {
+  flex-basis: 145px;
+}
+.fuel-review .race-rehearsal-lesson {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 249px) {
+  .fuel-intake th:first-child {
+    width: 43%;
+  }
+  .fuel-columns {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 6px;
+  }
+  .fuel-columns > :last-child {
+    grid-column: 1/-1;
+    justify-self: start;
+  }
+  .fuel-detail .fuel-head > :first-child {
+    flex-basis: 100%;
+  }
+}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { FuelingPanel, PendingTrial } from './fueling-view';
 import { Plus } from 'lucide-react';
 import { Button, dateLabel, duration, localDate, type PluginPageProps } from '@athlete-panel/ui';
 import type { RaceAnalysis } from '@athlete-panel/contracts';
@@ -25,6 +26,7 @@ export function RehearsalsCard({
 }: Pick<PluginPageProps, 'data' | 'request'> & Pick<RaceAnalysis, 'race'>) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const loggedRehearsals = rehearsalsOfRace(data.rehearsals, data.workouts, race.id);
+  const detached = loggedRehearsals.filter(({ workout }) => !isCompletedOrPartial(workout));
   const sessions = sessionsWithoutRehearsal(
     data.workouts,
     data.rehearsals,
@@ -60,9 +62,6 @@ export function RehearsalsCard({
       <div className="race-section-heading">
         <div>
           <h2 id="race-rehearsals-title">Fueling rehearsals</h2>
-          <p className="race-hint">
-            Logged on completed long sessions. A missing log does not mean poor tolerance.
-          </p>
         </div>
         <Button
           variant="outline"
@@ -74,7 +73,23 @@ export function RehearsalsCard({
         </Button>
       </div>
       {emptyStateHint && <p className="race-hint">{emptyStateHint}</p>}
-      {loggedRehearsals.length > 0 && (
+      {loggedRehearsals.length > detached.length && (
+        <FuelingPanel key={race.id} raceId={race.id} onEdit={setEditingId} />
+      )}
+      {loggedRehearsals.length > detached.length && (
+        <details className="fuel-manage">
+          <summary>Manage saved rehearsals ({loggedRehearsals.length})</summary>
+          {loggedRehearsals.map(({ rehearsal, workout }) => (
+            <p key={rehearsal.id}>
+              <Button variant="outline" onClick={() => setEditingId(rehearsal.id)}>
+                {workout.title} · {workout.completion?.performedDate ?? 'No date'}
+              </Button>
+            </p>
+          ))}
+        </details>
+      )}
+      <PendingTrial raceId={race.id} />
+      {detached.length > 0 && (
         <table className="race-stations race-rehearsals">
           <thead>
             <tr>
@@ -87,7 +102,7 @@ export function RehearsalsCard({
             </tr>
           </thead>
           <tbody>
-            {loggedRehearsals.map(({ rehearsal, workout }) => (
+            {detached.map(({ rehearsal, workout }) => (
               <tr key={rehearsal.id}>
                 <th scope="row">
                   {workout.completion ? dateLabel(workout.completion.performedDate) : 'No date'}
@@ -113,7 +128,11 @@ export function RehearsalsCard({
                   )}
                 </td>
                 <td data-label="Stomach">
-                  <ToleranceBadge tolerance={rehearsal.stomach} />
+                  {rehearsal.stomach ? (
+                    <ToleranceBadge tolerance={rehearsal.stomach} />
+                  ) : (
+                    'Not reported'
+                  )}
                 </td>
                 <td className="race-station-actions">
                   <Button

@@ -1,3 +1,4 @@
+export * from './fueling';
 export * from './effort-conditions';
 export * from './phase-objective';
 export * from './race-matching';

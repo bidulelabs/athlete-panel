@@ -113,7 +113,7 @@ function proposalIds(sql: ISql, group: ProposalGroup, sessionHash?: string, quer
     select 1 from jsonb_array_elements(changes) c
     where c->>'entity' in ('racePlan', 'raceReview', 'raceLink')
     and coalesce(c#>>'{after,eventId}', c#>>'{before,eventId}')=${query.raceId}
-  ) or (commands->0->>'action'='raceImport.submit' and jsonb_path_query_array(commands,'$[*].rows[*].raceId') ? ${query.raceId}))`
+  ) or context#>>'{fuelingEvidence,query,raceId}'=${query.raceId} or (commands->0->>'action'='raceImport.submit' and jsonb_path_query_array(commands,'$[*].rows[*].raceId') ? ${query.raceId}))`
     : sql``;
   const selected = query?.ids ? sql`and id = any(${query.ids}::uuid[])` : sql``;
   return selectPageIds(
@@ -249,16 +249,31 @@ export async function pendingRaces(body: unknown, context?: OperationContext) {
     sql`p.status='pending' and ${unexpired(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
      and ${activeRaceGrant(sql)} and ${raceFilter(sql, raceIds)}`,
   );
-  const items = rows.flatMap((row) =>
-    raceTargets(row.changes, row.commands).flatMap(({ raceId, kind }) =>
-      raceId && raceIds.includes(raceId) && kind !== 'pastRace'
-        ? [{ raceId, kind, proposalId: row.id }]
-        : [],
+  const trials = await sql<{ raceId: string; proposalId: string; kind: 'rehearsal' }[]>`
+    select p.context#>>'{fuelingEvidence,query,raceId}' as "raceId",p.id as "proposalId",'rehearsal' as kind
+    from host.proposals p where p.status='pending' and ${unexpired(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
+    and ${activeRaceGrant(sql)} and p.context#>'{fuelingEvidence,query,trial}' is not null
+    and p.context#>>'{fuelingEvidence,query,raceId}'=any(${raceIds}::text[]) order by p.created_at desc,p.id desc`;
+  const items = [
+    ...trials,
+    ...rows.flatMap((row) =>
+      raceTargets(row.changes, row.commands).flatMap(({ raceId, kind }) =>
+        raceId && raceIds.includes(raceId) && kind !== 'pastRace'
+          ? [{ raceId, kind, proposalId: row.id }]
+          : [],
+      ),
     ),
-  );
+  ];
   // Keep the existing primary action. The stable sort preserves newest first
   // within each action type and leaves every other review independently usable.
-  const priority = { raceFeedback: 0, raceResult: 0, raceLessons: 1, raceLink: 2, racePlan: 3 };
+  const priority = {
+    rehearsal: 4,
+    raceFeedback: 0,
+    raceResult: 0,
+    raceLessons: 1,
+    raceLink: 2,
+    racePlan: 3,
+  };
   return items.sort(
     (a, b) => a.raceId.localeCompare(b.raceId) || priority[a.kind] - priority[b.kind],
   );

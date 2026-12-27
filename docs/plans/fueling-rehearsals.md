@@ -1,0 +1,13 @@
+# Fueling rehearsal verification
+
+[Issue 542](https://github.com/bidulelabs/athlete-panel/issues/542) · [Feature specification](../features/fueling-rehearsals.md)
+
+Baseline 3c22015b includes the effort conditions, weekly review and objective changes. Use a disposable loopback PostgreSQL cluster with separate synthetic test, baseline and proposed browser databases. No private instance or deployment.
+
+For Cedar Ridge, compare two confirmed servings and 750 ml in 100 minutes with a planned three servings. Inspect differences in comfort at the same rates, two shorter sessions excluded, three warm sessions and an untested 37.5 g/h proposal. Check the owner can reject or approve just the workout.
+
+The initial keyboard checks covered logging, editing, concurrent changes and deletion. The phone rerun passed in both themes for keyboard actions and quick Race Review after interruptions on the shared machine. Two planning tests now isolate changes to private logs by keeping the added workout outside the planning window.
+
+The production build, repository checks (2,984 unit tests with lint warnings), documentation checks and staged preflight passed. The focused integration run passed 199 cases. The added ninth fueling case verifies both aliases of an overnight manual race, a withheld clock and a shortened history window. The full integration runs encountered host sleep timeouts. Check the PR for the completed rerun.
+
+The first browser approval run caught an ordering change to an existing workout. Review now identifies the new trial even when Calendar reorders the day. Both device sizes passed the six nutrition permission, approval and undo cases after correction. The other 22 focused browser cases passed across desktop and phone, including both themes for rehearsal logging and quick results. The 320 px check also caught a clipped comfort badge and a narrow temperature selector. The comparison now wraps these controls.

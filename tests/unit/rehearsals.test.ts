@@ -290,7 +290,7 @@ describe('rehearsal field limits', () => {
 
   it('uses the same levels for stomach and product tolerance, plus untested for tolerance', () => {
     const product = nutritionProductSchema.shape.tolerance;
-    const stomach = rehearsalSchema.shape.stomach;
+    const stomach = rehearsalSchema.shape.stomach.unwrap();
     expect(product.options).toEqual([...stomach.options, 'untested']);
   });
 });

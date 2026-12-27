@@ -440,6 +440,17 @@
   margin-block: 16px 24px;
   border-radius: 6px;
 }
+.proposal-fueling {
+  overflow-wrap: anywhere;
+}
+.proposal-fueling h3 {
+  margin: 12px 0 6px;
+  font-size: 15px;
+}
+.proposal-fueling details p {
+  margin: 10px 0;
+  line-height: 1.55;
+}
 .proposal-context > p {
   font-size: 13px;
   color: var(--muted);

@@ -82,6 +82,8 @@ Only applied decisions join Coaching history in Settings. Owners can open the or
 
 Eligible new private Full coaching approvals include [benchmark definitions, results, protocol proposals, attempt proposals and repeat scheduling](workout-benchmarks.md#agent-workspace), including on profile selection and reset. Keep narrower profiles and existing grants unchanged.
 
+For [fueling](fueling-rehearsals.md), eligible new private Full coaching approvals include read-only historical race intake (`history.raceHistory.raceIntake.read`). Keep the selected races, dates, plugin availability, profile reset, opt-outs and confirmation rules. Race results alone do not share intake or symptoms. Rehearsals require their own selected planning races and `includeRehearsals`. Saved products always need independent permission and review.
+
 For [effort conditions](effort-conditions.md), eligible new private Full coaching approvals include reading observations and proposing athlete reports separately. Preserve opt-outs and existing grants. Apply parent selections before reporting any counts. Subjective feedback and recorded comparisons each require their own permissions.
 
 ## Acceptance scenarios

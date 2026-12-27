@@ -1,3 +1,4 @@
+export { fuelingForToken } from '../fueling';
 export { conditionsForToken } from '../effort-conditions';
 export { objectivesForToken } from '../objectives';
 export { noAgentWorkspaceLists, readAgentWorkspaceLists } from '../workspace-lists';

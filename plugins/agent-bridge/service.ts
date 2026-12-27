@@ -1,3 +1,4 @@
+import { checkFuelingSource } from './fueling';
 import { checkConditions } from './effort-conditions';
 import { prepareWeeklyEdits, weeklyPreview } from './weekly-proposal';
 import { checkObjectiveProposal } from './objectives';
@@ -442,6 +443,38 @@ async function simulateProposal(
     results,
     pastRaces,
   } = splitRaceEffortCommands(input.commands);
+  if (input.commands.some((c) => c.action === 'nutrition.update')) {
+    assert(
+      input.commands.every((c) => c.action === 'nutrition.update') &&
+        !input.attachments &&
+        !input.deleteUnusedFileIds,
+      'forbidden',
+      'Propose nutrition settings separately.',
+      403,
+    );
+  }
+  if (input.fuelingEvidence)
+    assert(
+      'version' in access &&
+        input.commands.length === 1 &&
+        ['racePlan.create', 'racePlan.update', 'workout.create'].includes(
+          input.commands[0]!.action,
+        ) &&
+        !input.weeklyEvidence &&
+        !input.activityEvidence &&
+        !input.strengthEvidence &&
+        !input.comparisonEvidence &&
+        !input.splitEvidence &&
+        !input.attachments &&
+        !input.libraryRevisions &&
+        !input.deleteUnusedFileIds &&
+        !input.requirements &&
+        !input.athleteReported &&
+        !input.coachingDecision,
+      'invalid_trial',
+      'Submit the fueling proposal separately.',
+      400,
+    );
   if (conditions.length) {
     assert(
       input.commands.length === 1 &&
@@ -763,6 +796,9 @@ async function simulateProposal(
     await checkComparison(tx, grantId, access, input.comparisonEvidence);
   }
   assertKnownProducts(commands, before);
+  const fueling = input.fuelingEvidence
+    ? await checkFuelingSource(tx, access, grantId, input.fuelingEvidence, before, commands)
+    : undefined;
   const racePlanCommands = commands.filter(
     (command) => command.action === 'racePlan.create' || command.action === 'racePlan.update',
   );
@@ -874,6 +910,7 @@ async function simulateProposal(
   );
   return {
     result,
+    fueling,
     weekly: weekly ? weeklyPreview(input, weekly, before, result) : undefined,
     prepared,
     snapshot,
@@ -937,6 +974,7 @@ async function withProposal<T>(
     // A grant can expire while simulating a review or preparing the proposal.
     const needsRaceAnalysis =
       results[0]?.action === 'raceFeedback.patch' ||
+      input.fuelingEvidence ||
       input.comparisonEvidence ||
       input.splitEvidence;
     if (
@@ -986,6 +1024,7 @@ export async function preflightProposal(
         conditions: result.conditionPreview,
         changes: result.previewChanges,
       }),
+      ...('fueling' in simulation && simulation.fueling && { fueling: simulation.fueling }),
       ...('weekly' in simulation && simulation.weekly && { weekly: simulation.weekly }),
       ...('objectivePreview' in result && { objective: result.objectivePreview }),
       ...('benchmarkPreview' in result && { benchmark: result.benchmarkPreview }),
@@ -1025,6 +1064,7 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           result.changes,
         );
         const requirements = {
+          ...(input.fuelingEvidence && { fuelingEvidence: input.fuelingEvidence }),
           ...(input.weeklyEvidence && { weeklyEvidence: input.weeklyEvidence }),
           ...(input.activityEvidence && { activityEvidence: input.activityEvidence }),
           ...(input.strengthEvidence ? { strengthEvidence: input.strengthEvidence } : {}),
@@ -1057,7 +1097,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
-          ...((input.weeklyEvidence ||
+          ...((input.fuelingEvidence ||
+            input.weeklyEvidence ||
             commands[0]?.action === 'conditions.report' ||
             commands[0]?.action.startsWith('objective.') ||
             commands[0]?.action.startsWith('benchmark.') ||
@@ -1123,6 +1164,13 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
           'confirmation_required',
           'Review and confirm this athlete report first.',
           409,
+        );
+      if (review.fueling)
+        assert(
+          input.confirmedFueling && input.reviewedContextDigest === review.currentContextDigest,
+          'confirmation_required',
+          'Review the fueling evidence and confirm this change.',
+          400,
         );
       if (review.weeklyBasis)
         assert(
@@ -1237,7 +1285,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        !!review.weeklyBasis ||
+        !!review.fueling ||
+          !!review.weeklyBasis ||
           !!review.conditions ||
           requiresLiveStrengthGrant(proposal.context, trainingCommands) ||
           result.changes.some((c) => c.entity === 'objective' || c.entity === 'benchmark') ||

@@ -1,3 +1,4 @@
+import { readFueling } from './fueling-read';
 import { readRecordingCoverage, readOwnerTraces } from './recording-coverage';
 import { inspectPastRaces, savePastRace, sourceActivity } from './past-races';
 import { operationContracts } from '@athlete-panel/contracts';
@@ -33,6 +34,7 @@ const ownerOperation =
   };
 export default {
   operations: {
+    'fueling-review': ownerOperation((body) => readSnapshot((tx) => readFueling(tx, body, null))),
     'recording-traces': ownerOperation((body) => readSnapshot((tx) => readOwnerTraces(tx, body))),
     'race-recording': ownerOperation((body) =>
       readSnapshot((tx) => readRecordingCoverage(tx, body, null)),

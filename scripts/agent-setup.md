@@ -39,6 +39,8 @@ node athlete-panel.mjs --url ORIGIN propose --check --file proposal.json
 node athlete-panel.mjs --url ORIGIN propose --file proposal.json
 ```
 
+For [fueling rehearsals](references/fueling.md), run `node athlete-panel.mjs --url ORIGIN fueling-review --file race.json`. Check shared dates, conditions, feedback and intake independently.
+
 For temperature comparisons or a reported correction, check separate condition access and parent permissions. Use `node athlete-panel.mjs --url ORIGIN effort-conditions --file effort.json` and the [conditions guide](references/effort-conditions.md).
 
 To compare recordings, use `node athlete-panel.mjs --url ORIGIN activity-comparison-options --file options.json` with the shared sport, then `activity-comparison --file comparison.json` with ordered IDs, revisions and a baseline. For shared [benchmark attempts](planning.md#comparing-recorded-activities), send the ordered eligible references, baseline first, with the same comparison command. See `activityComparisonRequest` and `activityComparisonResult`. Use the owner link, measured rows, exclusions and coverage. Only on request, cite the complete evidence including any protocol as `activityEvidence` for one separately authorized future workout or compatible benchmark proposal.

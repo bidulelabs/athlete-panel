@@ -522,3 +522,100 @@
 .feedback-actions button {
   min-height: 44px;
 }
+
+.inspector .correct-workout-sport {
+  margin-top: 12px;
+  min-height: 44px;
+}
+.workout-sport-editor .dialog-body {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sport-review-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.sport-current,
+.sport-kept,
+.sport-recording {
+  color: var(--muted);
+}
+.sport-current {
+  margin: 4px 0 16px;
+}
+.sport-current strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.workout-sport-editor .field {
+  min-width: 0;
+  font-size: 12px;
+}
+.workout-sport-editor select,
+.workout-sport-editor button {
+  min-height: 44px;
+}
+.sport-warning {
+  color: var(--danger);
+  margin-bottom: 14px;
+}
+.sport-warning button {
+  color: var(--text);
+  margin-top: 8px;
+}
+.sport-results {
+  padding: 14px;
+  background: var(--surface-raised);
+  border-radius: 6px;
+  display: grid;
+  gap: 8px;
+}
+.sport-results dl {
+  margin: 0;
+  display: flex;
+  gap: 10px 24px;
+  flex-wrap: wrap;
+}
+.sport-results dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sport-results dd {
+  margin: 3px 0 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.sport-results dl > div:first-child dd {
+  font-weight: 600;
+}
+.sport-reason {
+  white-space: pre-wrap;
+}
+.sport-recording {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.sport-kept {
+  margin: 12px 0 0;
+}
+.workout-sport-editor .prescription {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.workout-sport-editor .prescription h3 {
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+@media (max-width: 480px) {
+  .workout-sport-editor .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workout-sport-editor .dialog-actions button {
+    flex: 1;
+  }
+}

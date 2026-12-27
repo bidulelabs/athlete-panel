@@ -1776,6 +1776,23 @@ const workoutCreateCommand = z
 const workoutUpdateCommand = z
   .object({ action: z.literal('workout.update'), ...existing, values: workoutPatchSchema })
   .strict();
+export const workoutSportCorrectionSchema = z
+  .object({
+    action: z.literal('workout.correctSport'),
+    ...existing,
+    expectedActivityRevision: revisionSchema
+      .nullable()
+      .describe('Revision of the already linked activity, or null for a manual result.'),
+    values: z
+      .object({
+        sport: sportSchema,
+        sportSubgroup: workoutFieldsWithoutDefaults.sportSubgroup,
+      })
+      .strict()
+      .refine(validSportSelection, 'Choose a sport and a subgroup that belongs to it.'),
+  })
+  .strict();
+export type WorkoutSportCorrection = z.infer<typeof workoutSportCorrectionSchema>;
 const workoutDeleteCommand = z
   .object({ action: z.literal('workout.delete'), ...existing })
   .strict();
@@ -2325,6 +2342,7 @@ export const commandSchema = z.discriminatedUnion('action', [
   ...injuryCommands,
   z.object({ action: z.literal('injury.update'), ...existing, values: injuryPatchSchema }).strict(),
   reportCommandSchema,
+  workoutSportCorrectionSchema,
 ]);
 export type AgentCommand = z.infer<typeof agentCommandSchema>;
 export type StoredAgentCommand = z.infer<typeof storedAgentCommandSchema>;

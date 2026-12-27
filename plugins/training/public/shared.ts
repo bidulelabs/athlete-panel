@@ -7,6 +7,7 @@ export { kilogramsPerPound } from '../strength-loads';
 export { unitFieldText, unitFieldTextKeepingTyped } from '../unit-field';
 export * from '../equipment';
 export * from '../summary';
+export { recordedSportConflict } from '../recorded-sport';
 export * from '../session-load';
 export * from '../phase-targets';
 export { planWeekForDate } from '../plan-volume';

@@ -16434,6 +16434,56 @@
                     "expectedRevision"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "const": "workout.correctSport"
+                    },
+                    "id": {
+                      "$ref": "#/$defs/__schema59"
+                    },
+                    "expectedRevision": {
+                      "$ref": "#/$defs/__schema60"
+                    },
+                    "expectedActivityRevision": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/__schema1"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Revision of the already linked activity, or null for a manual result."
+                    },
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "sport": {
+                          "$ref": "#/$defs/__schema68"
+                        },
+                        "sportSubgroup": {
+                          "$ref": "#/$defs/__schema69"
+                        }
+                      },
+                      "required": [
+                        "sport",
+                        "sportSubgroup"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "id",
+                    "expectedRevision",
+                    "expectedActivityRevision",
+                    "values"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             },
@@ -114617,6 +114667,56 @@
               "observation",
               "action",
               "expectedRevision"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "workout.correctSport"
+              },
+              "id": {
+                "$ref": "#/$defs/__schema59"
+              },
+              "expectedRevision": {
+                "$ref": "#/$defs/__schema60"
+              },
+              "expectedActivityRevision": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/__schema1"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Revision of the already linked activity, or null for a manual result."
+              },
+              "values": {
+                "type": "object",
+                "properties": {
+                  "sport": {
+                    "$ref": "#/$defs/__schema68"
+                  },
+                  "sportSubgroup": {
+                    "$ref": "#/$defs/__schema69"
+                  }
+                },
+                "required": [
+                  "sport",
+                  "sportSubgroup"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "action",
+              "id",
+              "expectedRevision",
+              "expectedActivityRevision",
+              "values"
             ],
             "additionalProperties": false
           }

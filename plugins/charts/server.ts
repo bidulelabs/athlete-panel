@@ -18,6 +18,12 @@ import { connection, type Transaction } from '../../packages/host/src/db';
 import { repositories } from '../../instance/services';
 import { addDays } from '../training/public/shared';
 import { calendarTrainingSelection } from '../training/public/server';
+import {
+  countCyclingRides,
+  powerProfileFrom,
+  readPowerCurves,
+} from '../activity-records/public/server';
+import { historicalProfile } from '../athlete/public/server';
 import { chartsSummary } from './summary';
 import { chartsYearRecap } from './year-recap';
 
@@ -32,7 +38,33 @@ async function plansAndWorkoutsInRange(tx: Transaction, range: { from: string; t
 const withoutWorkouts: ChartsSummaryInput['template'][] = [
   'resting-heart-rate-hrv',
   'weekly-heart-rate-zones',
+  'power-curve',
 ];
+
+/**
+ * The power the page may read: the cycling rides of the chosen period, as mean-maximal
+ * tables. Raw samples are never read here, and the fit belongs to Activity Records.
+ *
+ * The profile FTP goes in for the same reason pacing passes it: where the fit is refused,
+ * `powerProfileFrom` stands the typed FTP in for critical power and marks the model
+ * `profile-ftp`, and the page says so. Withholding it here instead would leave this page
+ * saying there is nothing to show while a pacing plan for the same athlete, from the same
+ * tables, shows targets. Nothing here writes the FTP back.
+ */
+async function powerProfileInRange(tx: Transaction, range: { from: string; to: string }) {
+  const [curves, rideCount, athlete] = await Promise.all([
+    readPowerCurves(tx, range),
+    countCyclingRides(tx, range),
+    historicalProfile(tx),
+  ]);
+  return powerProfileFrom({
+    curves,
+    rideCount,
+    from: range.from,
+    to: range.to,
+    ftpWatts: athlete?.ftpWatts ?? null,
+  });
+}
 
 async function summary(body: unknown) {
   const input = chartsSummaryInputSchema.parse(body);
@@ -40,7 +72,7 @@ async function summary(body: unknown) {
   const loadRange = { ...range, from: addDays(input.weekStart, 1 - chartsLongLoadAverageDays) };
   const nightRange = { ...range, from: addDays(input.weekStart, -chartsUsualRangeLookbackNights) };
   const sessionRange = input.template === 'estimated-training-load' ? loadRange : range;
-  const state = await connection().begin(
+  const loaded = await connection().begin(
     'isolation level repeatable read read only',
     async (tx) => ({
       ...emptyWorkspace(),
@@ -62,9 +94,11 @@ async function summary(body: unknown) {
               tx,
             )) as HealthRecord[])
           : [],
+      powerProfile: input.template === 'power-curve' ? await powerProfileInRange(tx, range) : null,
     }),
   );
-  return chartsSummary(state, input);
+  const { powerProfile, ...state } = loaded;
+  return chartsSummary(state, input, powerProfile);
 }
 
 async function yearRecap(body: unknown) {

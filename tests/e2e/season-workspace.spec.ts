@@ -16,6 +16,7 @@ for (const theme of ['dark', 'light']) {
       workoutId = randomUUID(),
       phaseId = randomUUID();
     const title = 'Summit build ' + id.slice(0, 6);
+    // Other suites schedule races of their own; read the card for this race alone.
     const raceHref = `/races?race=${eventId}&tab=overview`;
     const planRace = page.locator(`.plan-race[href="${raceHref}"]`);
     const send = (command: Record<string, unknown>) => ownerCommand(page, baseURL!, command);

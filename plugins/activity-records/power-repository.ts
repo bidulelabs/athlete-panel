@@ -2,6 +2,7 @@ import {
   maxPowerSamples,
   meanMaxTableSchema,
   powerCurveSchema,
+  powerSampleSecondsSteps,
   powerStreamInputSchema,
   type PowerCurve,
   type PowerStreamSubmission,
@@ -39,14 +40,20 @@ export async function savePowerStream(
   // Null column, not an empty array, for a series the recording never carried: a reader has to
   // tell "no sensor" from "the sensor said nothing", and only the absent column says the first.
   const series = (values: readonly (number | null)[] | null) => (values ? tx.json(values) : null);
+  // Only the indexes with nothing recorded, which is empty for most recordings. A reader
+  // comparing a plan with a ride needs the difference between a measured zero and a gap;
+  // the curve does not, and still reads `watts` alone.
+  const unrecorded = normalized.recorded.flatMap((value, index) => (value ? [] : [index]));
   await tx`insert into activity_records.power_streams(activity_id,started_at,sample_seconds,watts,
-      distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,lap_index,elevation_meters)
+      unrecorded,distance_meters,heart_rate_bpm,cadence_rpm,speed_mps,lap_index,elevation_meters)
     values(${stream.activityId},${stream.startedAt},${normalized.sampleSeconds},${tx.json(normalized.watts)},
+      ${tx.json(unrecorded)},
       ${series(normalized.distanceMeters)},${series(normalized.heartRateBpm)},
       ${series(normalized.cadenceRpm)},${series(normalized.speedMps)},${series(normalized.lapIndex)},
       ${series(normalized.elevationMeters)})
     on conflict(activity_id) do update set started_at=excluded.started_at,
-      sample_seconds=excluded.sample_seconds,watts=excluded.watts,distance_meters=excluded.distance_meters,
+      sample_seconds=excluded.sample_seconds,watts=excluded.watts,unrecorded=excluded.unrecorded,
+      distance_meters=excluded.distance_meters,
       heart_rate_bpm=excluded.heart_rate_bpm,cadence_rpm=excluded.cadence_rpm,
       speed_mps=excluded.speed_mps,lap_index=excluded.lap_index,
       elevation_meters=excluded.elevation_meters`;
@@ -107,7 +114,7 @@ export async function readPowerCurves(
       activityId: row.activity_id,
       localDate: row.local_date,
       durationSeconds: row.duration_seconds,
-      sampleSeconds: row.sample_seconds,
+      sampleSeconds: storedSampleSeconds(row.sample_seconds),
       meanMax: meanMaxTableSchema.parse(row.mean_max),
       lateMeanMax: row.late_mean_max === null ? null : meanMaxTableSchema.parse(row.late_mean_max),
       hasDistance: row.has_distance,
@@ -127,24 +134,41 @@ export async function countCyclingRides(tx: Transaction, range: { from: string; 
 /**
  * The stored samples of one recording: the watts a plan is compared against, and the series
  * recorded beside them for reading the shape of the session.
+ *
+ * `watts` of an unrecorded sample is the zero the curve wants; `recorded` is what tells a
+ * reader that the zero means nothing. A sample the recording gave no position for keeps a
+ * null distance, never a zero, so it is not read as the course's first metre.
  * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
  */
 export async function readPowerStream(tx: Transaction, activityId: string) {
-  const row = await readComparisonGrid(tx, activityId, ['power', 'heartRate', 'cadence']);
+  const row = await readStoredGrid(tx, activityId, ['power', 'heartRate', 'cadence']);
   if (!row) return null;
-  const { count: _count, ...stream } = row;
-  return { ...stream, watts: row.watts! };
+  const { count: _count, recorded, ...stream } = row;
+  return { ...stream, watts: row.watts!, recorded: recorded! };
 }
+
+/**
+ * The grid as the comparison contract expects it. Its schema is strict, so this returns the
+ * columns main defined and nothing else: which samples the meter read is for `readPowerStream`,
+ * whose callers compare a plan against a recording and must tell a gap from a nought.
+ */
 export async function readComparisonGrid(
   tx: Transaction,
   activityId: string,
   include: readonly string[],
 ) {
+  const row = await readStoredGrid(tx, activityId, include);
+  if (!row) return null;
+  const { recorded: _recorded, ...grid } = row;
+  return grid;
+}
+async function readStoredGrid(tx: Transaction, activityId: string, include: readonly string[]) {
   const [row] = await tx<
     {
       started_at: string;
       sample_seconds: number;
       watts: unknown;
+      unrecorded: unknown;
       count: number;
       distance_meters: unknown;
       heart_rate_bpm: unknown;
@@ -154,18 +178,24 @@ export async function readComparisonGrid(
       elevation_meters: unknown;
     }[]
   >`select started_at,sample_seconds,
-    ${include.includes('power') ? tx`watts` : tx`null`} as watts,jsonb_array_length(watts) as count,distance_meters,
+    ${include.includes('power') ? tx`watts` : tx`null`} as watts,jsonb_array_length(watts) as count,
+    ${include.includes('power') ? tx`unrecorded` : tx`null`} as unrecorded,distance_meters,
     ${include.includes('heartRate') ? tx`heart_rate_bpm` : tx`null`} as heart_rate_bpm,
     ${include.includes('cadence') ? tx`cadence_rpm` : tx`null`} as cadence_rpm,speed_mps,
       lap_index,elevation_meters
     from activity_records.power_streams where activity_id=${activityId}`;
   if (!row) return null;
   const series = (value: unknown) => (value as (number | null)[] | null) ?? null;
+  const watts = row.watts as number[] | null;
+  const gaps = new Set((row.unrecorded as number[] | null) ?? []);
   return {
     startedAt: row.started_at,
-    sampleSeconds: row.sample_seconds,
+    sampleSeconds: storedSampleSeconds(row.sample_seconds),
     count: row.count,
-    watts: row.watts as number[] | null,
+    watts,
+    // Which samples the meter actually read. Null where power was not asked for: a caller
+    // that did not read the watts cannot be told which of them were recorded.
+    recorded: watts ? watts.map((_, index) => !gaps.has(index)) : null,
     distanceMeters: (row.distance_meters as number[] | null) ?? null,
     heartRateBpm: series(row.heart_rate_bpm),
     cadenceRpm: series(row.cadence_rpm),
@@ -209,3 +239,9 @@ export async function listCyclingRidesWithRouteAndPower(tx: Transaction, take: n
     order by r.data->>'localDate' desc, r.id desc limit ${take}`;
   return rows.map(({ id, data }) => ({ id, activity: data as Record<string, unknown> }));
 }
+
+/** The stored width as one of the supported steps, or the nearest one at or above it. */
+const storedSampleSeconds = (value: number): (typeof powerSampleSecondsSteps)[number] =>
+  powerSampleSecondsSteps.find((step) => step === value) ??
+  powerSampleSecondsSteps.find((step) => step > value) ??
+  powerSampleSecondsSteps.at(-1)!;

@@ -56,7 +56,7 @@ function audit(project: Device) {
   const files = all.map((test) => test.file);
   const ids = all.map((test) => test.id);
   const selected = (args: string[]) => collect(project, args).map((test) => test.id);
-  for (const count of [4, 5]) {
+  for (const count of [4, 5, 8]) {
     const plan = balance(files, timings?.[project], count);
     const current = Array.from({ length: count }, (_, i) =>
       selected(shardArgs(project, 'default', i + 1, count)),
@@ -132,7 +132,7 @@ function request() {
     .tuple([
       z.enum(['desktop', 'mobile', 'offline-iphone']),
       z.enum(['default', 'without-printable-week', 'public-demo']),
-      z.string().regex(/^[1-5]\/[145]$/),
+      z.string().regex(/^[1-8]\/[1458]$/),
       z.enum(['current', 'balanced']),
     ])
     .parse(process.argv.slice(2));

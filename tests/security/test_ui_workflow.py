@@ -169,11 +169,12 @@ class ReuseFullVerification(unittest.TestCase):
             self.fail(f'Unexpected endpoint {path}')
         return json.dumps(value).encode()
 
-    def confirm(self, sleep=None):
+    def confirm(self, sleep=None, containers='true'):
         body = script(VERIFY, 'Confirm prior full verification').split("<<'PY'\n")[1].split('\nPY')[0]
         self.output.write_text('')
         with (patch.dict(os.environ, GITHUB_REPOSITORY='owner/repo', GITHUB_RUN_NUMBER='3',
-                         GITHUB_OUTPUT=str(self.output), GITHUB_EVENT_PATH=str(self.event)),
+                         GITHUB_OUTPUT=str(self.output), GITHUB_EVENT_PATH=str(self.event),
+                         CONTAINERS=containers),
               patch.object(subprocess, 'check_output', side_effect=self.api),
               patch('time.sleep', side_effect=sleep),
               redirect_stdout(StringIO())):
@@ -196,6 +197,29 @@ class ReuseFullVerification(unittest.TestCase):
         self.runs = [receipt]
         self.assertEqual(self.confirm(), '')
 
+    def test_a_deferred_container_tier_is_reusable_evidence_but_never_covers_an_opt_in(self):
+        build = next(job for job in self.jobs if job['name'] == 'container-build')
+        build['conclusion'] = 'skipped'
+        # An ordinary pull request defers the tier, so its receipt stays valid.
+        self.assertEqual(self.confirm(containers='false'), 'source=10')
+        # Opting in afterwards must start a full run, not reuse or hard-fail.
+        self.assertEqual(self.confirm(containers='true'), '')
+        build['conclusion'] = 'success'
+        for applies in ['true', 'false']:
+            self.assertEqual(self.confirm(containers=applies), 'source=10')
+        # Any other missing evidence still rejects the run outright.
+        for name in ['check', 'publication-scan', 'container-installation']:
+            job = next(item for item in self.jobs if item['name'] == name)
+            job['conclusion'] = 'skipped'
+            for applies in ['true', 'false']:
+                with self.assertRaises(SystemExit):
+                    self.confirm(containers=applies)
+            job['conclusion'] = 'success'
+        # A failed container build is a failure, never a deferral.
+        build['conclusion'] = 'failure'
+        with self.assertRaises(SystemExit):
+            self.confirm(containers='true')
+
     def test_no_proven_revision_falls_back_to_full(self):
         for pr in [[], [dict(PULL, number=43)], [dict(PULL, base=dict(PULL['base'], ref='main'))],
                    [dict(PULL, base=dict(PULL['base'], sha='c' * 40))]]:
@@ -214,8 +238,14 @@ class ReuseFullVerification(unittest.TestCase):
         for job in self.jobs:
             for field, value in [('conclusion', 'skipped'), ('status', 'in_progress'),
                                  ('head_sha', 'd' * 40), ('run_attempt', 1)]:
-                with patch.dict(job, {field: value}), self.assertRaises(SystemExit):
-                    self.confirm()
+                # Only a deliberately deferred container tier falls back quietly.
+                deferred = job['name'] == 'container-build' and (field, value) == ('conclusion', 'skipped')
+                with patch.dict(job, {field: value}):
+                    if deferred:
+                        self.assertEqual(self.confirm(), '')
+                        continue
+                    with self.assertRaises(SystemExit):
+                        self.confirm()
         self.current = dict(PULL, head=dict(sha='e' * 40))
         with self.assertRaisesRegex(SystemExit, 'PR changed'):
             self.confirm()

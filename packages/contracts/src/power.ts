@@ -30,6 +30,7 @@ export const maxPowerSamples = 43200;
  * the very rides the thinning exists for.
  */
 export const maxRecordedSamples = maxPowerSamples * 8;
+/** The bucket widths a stream is thinned through, and the only widths it may arrive at. */
 export const powerSampleSecondsSteps = [1, 2, 4, 8] as const;
 export const maxPowerWatts = 2500;
 
@@ -78,8 +79,14 @@ export const powerStreamInputSchema = z
   .object({
     activityId: idSchema,
     startedAt: timestampSchema,
-    /** Seconds between samples. One for a normal recording. */
-    sampleSeconds: z.number().int().positive().max(8),
+    /**
+     * Seconds between samples. One for a normal recording.
+     *
+     * Only the bucket widths the thinning in `normalizePowerStream` steps through: it divides
+     * the next width by this one, so 3, 5, 6 or 7 gave a fractional factor, and a long
+     * recording's cumulative distance was then indexed at a fraction and silently lost.
+     */
+    sampleSeconds: z.union(powerSampleSecondsSteps.map((step) => z.literal(step))),
     watts: z
       .array(z.number().int().min(0).max(maxPowerWatts).nullable())
       .min(2)

@@ -43,6 +43,20 @@ export function demoDatabaseTarget(action: 'seed' | 'reset') {
   return { name, publicDemo };
 }
 
+/**
+ * The target for a throwaway fixture: the seed gate, narrowed to the opted-in loopback `_test`
+ * database. `demoDatabaseTarget` also answers for `athlete_panel_demo` on any host when public
+ * demo mode is on, which is right for the demo seeder and wrong for a fixture — a fixture must
+ * never be able to write to the public demo. Only the loopback branch names a `_test` database,
+ * so requiring the suffix leaves that branch and nothing else.
+ */
+export function localTestDatabaseTarget() {
+  const target = demoDatabaseTarget('seed');
+  if (!target.name.endsWith('_test'))
+    throw new Error('A fixture writes only to an opted-in local *_test database.');
+  return target;
+}
+
 export async function verifyConnectedDatabase(sql: Sql | TransactionSql, expected: string) {
   const [row] = await sql`select current_database() as name`;
   if (row?.name !== expected)

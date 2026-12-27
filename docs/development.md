@@ -173,6 +173,7 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `ATHLETE_PANEL_PUBLIC_DEMO=true DEMO_DATABASE_RESET_CONFIRM=reset-public-demo pnpm demo:reset` | Erases non-system schemas in `athlete_panel_demo`. A local test target must end in `_test` and use `localhost` or `127.0.0.1`. |
 | `ATHLETE_PANEL_PUBLIC_DEMO=true pnpm demo:seed` | Seeds the migrated `athlete_panel_demo` database. Set `ATHLETE_PANEL_DEMO=true` as well to seed a loopback `*_test` database with public demo entry for browser tests. See [public demo setup](demo-deployment.md). |
 | `ATHLETE_PANEL_DEMO=true pnpm demo:seed` | Creates synthetic owner/training/history in a local `_test` database. |
+| `pnpm seed:power-rides` | Adds three synthetic cycling rides that carry power, dated to leave the default 12-week period above the three-ride floor and the last 4 weeks below it, to a local `_test` database that opted in through `ATHLETE_PANEL_DEMO`, by the same target check `pnpm demo:seed` uses, and refuses anything else. The [power curve](features/power-curve.md) needs them: the demo seed stores no power stream, so without this the Charts **Power** section shows its missing-data state. |
 | `pnpm seed:recorded-ride` | Adds one synthetic recorded ride — every series, four laps, a strap dropout and a route — to a local `_test` database, for looking at the [activity track charts](features/activity-track-charts.md). Refuses any other database. |
 | `pnpm ops maintenance on` | Waits for in-flight domain mutations and blocks subsequent domain writes. |
 | `pnpm ops maintenance off` | Checks installed composition/schema compatibility before reopening mutations. |
@@ -273,7 +274,7 @@ The browser starts with the requested day. Open **Adjust workout dates** to incl
 
 #### Training outcomes upgrade
 
-Ship Contracts 2.84.0, Training 2.60.0, Activity Records 2.25.0 and Agent Bridge 2.65.0 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record composition, restart the web, worker and any manager together and refresh browser tabs and the agent bundle. No SQL change or backfill. Approve a new connection to share historical objectives and outcomes. After new reports, grants or proposals, roll back with the matching backup and artifact.
+Ship Contracts 2.84.0, Training 2.60.0, Activity Records 2.26.0 and Agent Bridge 2.65.0 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record composition, restart the web, worker and any manager together and refresh browser tabs and the agent bundle. No SQL change or backfill. Approve a new connection to share historical objectives and outcomes. After new reports, grants or proposals, roll back with the matching backup and artifact.
 
 Use the [objective read](#phase-objectives) first. Save version 1, phaseId, objectiveId and objectiveRevision from the selected active row in a private query file. See [training outcomes](features/training-outcomes.md) for permissions and evidence replay.
 
@@ -713,19 +714,20 @@ The offline iPhone project exercises the saved calendar in mobile WebKit. Playwr
 
 #### Browser shard benchmarks
 
-Full PR checks and pushes to main use `current` (four native Playwright shards per device). Release tags always use four native shards, including manual tag runs. The [Verify application workflow](../.github/workflows/verify.yml) selects both the matrix and planner in **Select browser shards**. Only branch dispatches honor the manual `browser_strategy` choice.
+Full PR checks and pushes to main use `balanced-8` (eight balanced Playwright shards per device), which halves the slowest browser job without dropping a single test. Release tags always use four native shards, including manual tag runs. The [Verify application workflow](../.github/workflows/verify.yml) selects both the matrix and planner in **Select browser shards**. Only branch dispatches honor the manual `browser_strategy` choice.
 
 | Choice | Desktop and mobile, each | Expected default report |
 | --- | --- | --- |
 | `current` | Four native shards | `current`, 1/4 through 4/4 |
 | `balanced` | Four balanced shards | `balanced`, 1/4 through 4/4 |
 | `balanced-5` | Five balanced shards | `balanced`, 1/5 through 5/5 |
+| `balanced-8` | Eight balanced shards | `balanced`, 1/8 through 8/8 |
 
 Each job has its own synthetic service, one worker and the usual failure traces. Shard one also runs the public demo on separate storage for each device. The two omitted-plugin jobs and offline iPhone run individually. All these special runs use native 1/1.
 
 Run `pnpm exec tsx scripts/browser-shards.ts check` without a server to compare real collected test IDs for all splits, the offline iPhone project and each special composition. To replay a job, use the [isolated browser setup](#isolated-browser-checks) and replace its final command with `pnpm exec tsx scripts/browser-shards.ts mobile default 2/4 balanced`. Substitute `desktop`, the desired shard (including `2/5` for five jobs) or `current` as needed. Use fresh storage for each run. Set `CI=true` to match the workflow's one visible retry.
 
-The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing or invalid [history](../scripts/browser-timings.json), including a missing device or empty timing map, disables balancing. A device with no matching files or an empty planned shard also falls back. Expect a warning and `current` in the report. The selected shard count stays fixed, so a five-way run falls back to native five. To restore native four for PRs and main, set `ORDINARY` in **Select browser shards** to `current` and check all eight default shards on the resulting PR.
+The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing or invalid [history](../scripts/browser-timings.json), including a missing device or empty timing map, disables balancing. A device with no matching files or an empty planned shard also falls back. Expect a warning and `current` in the report. The selected shard count stays fixed, so an eight-way run falls back to native eight: a stale history costs balance, never coverage. To change the split for PRs and main, set `ORDINARY` in **Select browser shards** to another choice in the table, then check every default shard on the resulting PR.
 
 To refresh, download the seven-day `browser-timings-*` artifacts for several successful, comparable runs. Check each run's commit, strategy and complete shard set. For each device and default file, sum passed attempt durations in milliseconds per run, excluding skipped tests and failed attempts. Store the rounded median of positive samples in `projects.<device>.files`. Set `demoMs` to the median duration of the entire public demo workflow step, including startup, and update `runs` with the source run IDs. Review the diff, rerun the ID check and benchmark before changing defaults.
 
@@ -831,7 +833,7 @@ Use an authenticated [GitHub CLI with attachment support](https://docs.github.co
 
 A new edit supersedes screenshot validation for the same PR. The final `ui-evidence` job uses a fresh runner to confirm that the PR state, commits, target branch and description still match. If it reports a race, check the newest run. If a base change left no applicable run, refresh the PR against the target and republish. After activation, correcting the gallery alone can recover `ui-evidence` on the same head. A new commit, retarget, readiness transition, reopening or ambiguous edit still runs full verification.
 
-A description edit still creates a Verify application run. All three required code checks must report in GitHub’s latest check suite. For an eligible edit, one read-only runner looks up the latest earlier PR run on this head and confirms the event-time target branch and base commit. It waits with bounded backoff if verification is running. It requires successful code, publication scan, container build and gate jobs from the same run attempt. The three gates report against that evidence. An earlier edit can never serve as the proof. The wait costs one runner for up to 75 minutes, plus the short gate jobs, instead of restarting the test matrix.
+A description edit still creates a Verify application run. All three required code checks must report in GitHub’s latest check suite. For an eligible edit, one read-only runner looks up the latest earlier PR run on this head and confirms the event-time target branch and base commit. It waits with bounded backoff if verification is running. It requires successful code, publication scan and gate jobs from the same run attempt, and a successful container build only when this event verifies the [container tier](#container-tier). An ordinary pull request defers that tier, so its runs stay reusable. Labelling a deferred pull request `verify-containers` starts a full run instead of reusing a run that skipped the tier. The three gates report against that evidence. An earlier edit can never serve as the proof. The wait costs one runner for up to 75 minutes, plus the short gate jobs, instead of restarting the test matrix.
 
 If the base has advanced or the history cannot establish a matching full run, the edit triggers full verification. Failed or cancelled checks, API failures and changes to the PR during validation block reuse. Inspect the `route` log for the source run and refresh against the current target if necessary. Re-running **all jobs** on the edit runs full verification.
 
@@ -844,7 +846,7 @@ If the base has advanced or the history cannot establish a matching full run, th
 
 ### Additional operational checks
 
-Build and unit success do not establish Docker deployment, HTTPS, off-host durability, Garmin account permissions or visual correctness.
+Build and unit success do not establish Docker deployment, HTTPS, off-host durability, Garmin account permissions or visual correctness. CI runs the packaging and installation rehearsals on `main`, on release tags and on a pull request labelled `verify-containers`; see the [container tier](#container-tier).
 
 After building the production image, exercise worker process reaping with:
 
@@ -982,6 +984,7 @@ The shipped `Caddyfile` sends `Referrer-Policy same-origin` and a `Content-Secur
 
 - Hosted installations: the coordinated upgrade writes the new `Caddyfile` like any other ingress change. Nothing else is needed.
 - An installation with its own ingress (`--ingress external`) or an edited `Caddyfile` must add `https://data.geopf.fr` to the `img-src` of its policy and keep `Referrer-Policy` at `same-origin` or stricter. Without the `img-src` entry the browser blocks the tiles: the route figure says no map could be loaded and the route itself is unaffected. A more permissive `Referrer-Policy` sends the address of your server to IGN.
+- For the optional race weather forecast, the policy's `connect-src` is `'self' https://api.open-meteo.com`. The owner turns the forecast on per browser from the Pacing tab and it is off by default (see [cycling race pacing](features/cycling-race-pacing.md) and [ADR 071](decisions/071-race-weather-forecast.md)). While it is on, that browser requests the forecast from `api.open-meteo.com`, so the provider sees the browser's IP address, its user agent and one point of the course rounded to about a kilometre. The server of the instance never makes that request. An installation with its own ingress or an edited `Caddyfile` must add that `connect-src` source; without it the browser blocks the request, the Pacing tab says no forecast could be read and the still-air plan is unaffected. For another provider, update the host, query and parsing in `forecast-source.ts` and add its origin to `connect-src` in the [application CSP](../apps/web/next.config.ts) and in the shipped Caddyfile. Use a provider that requires no private key in browser requests.
 - For a custom tile provider, update the tile URL, layers and attribution in `base-map.ts`. Add the tile origin to `img-src` in the [application CSP](../apps/web/next.config.ts) and in the shipped Caddyfile or any additional CSP sent by your proxy. Browsers enforce every policy they receive. Rebuild and restart the web application and reload the ingress configuration, then verify tile loading and the referrer policy. Use a provider that requires no private key in browser requests.
 
 ## Adopting an existing Compose installation
@@ -1244,6 +1247,24 @@ Use the same selectors with `install` for a new custom instance. A registry-host
 
 No application SQL migration is introduced by this image workflow. Existing managed state is read in place and gains image metadata at the next successful upgrade. Older source-built installations can upgrade through `--source`/`--local-image`; switching deliberately to a stock registry image needs the acknowledgement above. Finish any pending operation with the controller that started it before changing controller versions. Older manual Compose and local installations are not automatically adopted: use their existing coordinated procedures below. A controller protocol change or PostgreSQL major upgrade requires a separately documented transition.
 
+### Container tier
+
+`container-build` and the five `container-rehearsal` jobs verify packaging, installation, upgrade
+and recovery. They form the longest chain in the workflow after the browser shards and they gate
+publication, not review, so **Decide whether container verification applies to this event** runs
+them on pushes to `main`, on release tags and on manual dispatches, and skips them on an ordinary
+pull request. A release therefore still passes every container gate: the tag run builds and
+rehearses the candidate before `publish-release`.
+
+Label a pull request `verify-containers` and push again to run the tier there. Do that whenever the
+change can affect the image or an installation: the `Dockerfile`, Compose files, the packaging and
+release scripts, `instance/` composition, a new SQL migration or anything the guided install reads.
+
+On a deferred run `container-installation` still reports, passes and writes a **Container tier
+deferred** summary, so the required check stays green without claiming the rehearsals ran. A
+packaging regression that reaches `main` fails that push's run and must be fixed before the next
+tag.
+
 ### Measuring container verification
 
 In **Verify application**, open the `container-installation` summary. It uses read-only Actions metadata for the current attempt to show queue and step seconds, elapsed time from first job creation to last completion, and summed active runner minutes for the build and five parallel rehearsals. If the summary is unavailable, inspect the individual jobs. Compare matching successful first attempts, report sample size, median and p90, and record retries separately. Measure end-to-end time through the last required check independently.
@@ -1262,7 +1283,7 @@ Add user-visible changes to **Unreleased** in the [changelog](changelog.md) as t
 
 If operators need to do anything specific to this version, add a `### Upgrade steps` subsection in that entry. Say who needs to act, what they should do and when. Link to the release and its tagged documentation; use absolute URLs so the links also work on the release page. The publisher copies the entry from the verified commit above the standard managed upgrade and fresh install instructions. A missing, empty or duplicate entry blocks publication before any image is pushed. Retrying an interrupted draft regenerates its notes; retrying an already published release leaves its notes untouched.
 
-The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile [browser shards](#browser-shard-benchmarks) have separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
+The existing Verify application workflow builds a Linux AMD64 candidate once, with the full commit in OCI labels and `.athlete-panel-release.json`. Build-stage/runtime exclusion checks run there, including verifying that `0600`/`0700` probe files normalized during build remain readable by a restricted non-owner UID (`cap_drop: [ALL]`) loading `scripts/restore.ts`. A run-scoped artifact carries the image tar, checksum, local image ID and metadata; every parallel container rehearsal verifies and loads that exact artifact. Quality, setup, integration and security checks retain their existing parallel jobs. The default desktop and mobile [browser shards](#browser-shard-benchmarks) have separate seeded databases and servers. The first shard of each suite also runs the public demo checks on a second database and server. The `verify` and `container-installation` aggregates reject failed, cancelled and unexpectedly skipped prerequisites. The [container tier](#container-tier) decides whether the build and rehearsals run at all. Ordinary feature-branch pushes do not run CI; superseded PR runs remain cancellable.
 
 After an authorized version tag such as `v0.1.0` is pushed, or manual dispatch selects that existing tag, all gates run before publication. The tag must match the package version and verified commit. Only the publication job receives package/release write access. It serializes the same release, loads the tested artifact without rebuilding, publishes version and `sha-FULL_COMMIT` tags to `ghcr.io/bidulelabs/athlete-panel`, pulls the resolved digest and verifies image/metadata identity. GitHub Release assets include `athlete-panel-deploy.tgz`, its SHA-256 checksum, `release-record.json` and sanitized `verification.json` with rehearsal timings. A retry preserves existing matching assets and refuses different contents; use a new version for changed contents. An interrupted draft can be completed. Published incomplete/conflicting releases require explicit investigation, not overwrite.
 

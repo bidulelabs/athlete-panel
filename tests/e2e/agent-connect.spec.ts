@@ -351,6 +351,7 @@ for (const theme of ['light', 'dark']) {
         await expect(manage).toBeChecked();
         await expect(summary).toContainText('1 library');
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+        await page.getByText('Shared data details', { exact: true }).click();
         await expect(
           page.getByText(
             /Workout file proposals · 1 selected library file · Can propose replacement/,
@@ -988,6 +989,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.scope.objectives).toEqual({ read: true, propose: true, outcomes: true });
     expect(exported.scope.allowStrengthLogs).toBe(true);
     expect(exported.scope.allowWorkoutLogs).toBe(true);
+    expect(exported.scope.allowWorkoutSportCorrections).toBe(true);
     expect(exported.scope).toMatchObject({
       includeEquipmentPreferences: true,
       allowEquipmentPreferences: true,

@@ -1,24 +1,31 @@
 import type { ProposalDetails, ProposalReview } from '@athlete-panel/contracts';
 import { withPlanScheduleDates } from './proposal-weeks';
 
-// Only ordinary edits opt in. A mixed proposal keeps the strongest review it requires.
+// A new evidence section can require its own confirmation even for a workout edit.
+// Only fields used in ordinary review opt in to the single Apply path.
+const ordinaryReviewFields: ReadonlySet<string> = new Set([
+  'id',
+  'expiresAt',
+  'applicability',
+  'currentContextDigest',
+  'contextChanges',
+  'conflicts',
+  'plannedLoad',
+  'sportImpact',
+  'readyForZwift',
+] satisfies (keyof ProposalReview)[]);
+
 export function isOrdinaryProposal(proposal: ProposalDetails, review: ProposalReview | null) {
-  if (review?.applicability !== 'ready' || review.conflicts.length || !proposal.changes.length)
+  if (
+    review?.applicability !== 'ready' ||
+    review.id !== proposal.id ||
+    review.conflicts.length ||
+    review.contextChanges.length ||
+    !proposal.changes.length ||
+    !Object.keys(review).every((field) => ordinaryReviewFields.has(field))
+  )
     return false;
   const additionalReview = [
-    review.contextChanges.length,
-    review.coachingHistoryChanged,
-    review.changedLessonRaces?.length,
-    review.attachments?.length,
-    review.fileDeletes?.length,
-    review.conditions,
-    review.objective,
-    review.benchmark,
-    review.weeklyBasis,
-    review.outcome,
-    review.pastRaceEvidence,
-    review.raceEffortOutcomes?.length,
-    review.raceScenarioOutcomes?.length,
     proposal.activityEvidence,
     proposal.comparisonEvidence,
     proposal.splitEvidence,

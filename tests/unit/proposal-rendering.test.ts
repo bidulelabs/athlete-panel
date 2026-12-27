@@ -88,6 +88,9 @@ describe('whole proposal review', () => {
   it('only ordinary, ready edits can skip the additional acknowledgement', () => {
     expect(isOrdinaryProposal(proposal, ready)).toBe(true);
     expect(isOrdinaryProposal(proposal, null)).toBe(false);
+    expect(isOrdinaryProposal(proposal, { ...ready, id: crypto.randomUUID() })).toBe(false);
+    const specializedReview = { ...ready, extraEvidence: { source: 'New evidence' } };
+    expect(isOrdinaryProposal(proposal, specializedReview)).toBe(false);
     expect(isOrdinaryProposal(proposal, { ...ready, applicability: 'review-required' })).toBe(
       false,
     );

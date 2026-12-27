@@ -69,7 +69,7 @@ After changing contracts, manifests/composition or canonical skills, run `pnpm g
 
 ## Local development
 
-Start Docker Desktop/Engine. Use a private terminal because setup displays both password entries. For automation use the protected stdin option below. Run these commands from the repository root.
+Start Docker Desktop/Engine. Use a private terminal because setup displays a one-time code. For automation use the protected stdin option below. Run these commands from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -77,7 +77,7 @@ pnpm run setup
 pnpm run local
 ```
 
-Setup checks Node/pnpm/Docker, generates independent random database passwords and an application encryption key, and creates `.env` atomically with mode 0600. It starts the persistent PostgreSQL container and initializes a fresh database, then asks for your login password and confirmation, with both entries visible in the terminal. Use 12–256 characters without control characters or trailing whitespace. No Garmin or model credentials are required. It never prints generated secrets or stores the plaintext login password in configuration. Keep a separately recoverable private copy of `.env`; losing its application key prevents decrypting imported-provider credentials. Backup scheduling/storage is a separate operation.
+Setup checks Node/pnpm/Docker, generates independent random database passwords and an application encryption key, and creates `.env` atomically with mode 0600. It starts the persistent PostgreSQL container and initializes a fresh database, then displays a **one-time setup code**. Copy it before closing the terminal. After starting the app, paste the code into **Create your password** within 24 hours, then enter and confirm your new password. Use 12–256 characters without control characters or trailing whitespace. No Garmin or model credentials are required. Database passwords and encryption keys stay private. Setup stores neither the code nor your login password in configuration. Keep a separately recoverable private copy of `.env`; losing its application key prevents decrypting imported-provider credentials. Backup scheduling/storage is a separate operation.
 
 Local uses PostgreSQL 17 on `127.0.0.1:55440`, database `athlete_panel`, runtime role `athlete_panel_app` and administrative role `athlete_panel`. The Docker volume `athlete-panel-local_database` retains records across restarts. Web and worker run on the host. Only the setup/migration/bootstrap process receives the admin connection. Both commands ignore ambient database/test/Compose overrides and parse `.env` as data rather than sourcing shell commands. The protected file is the configuration authority for these local commands.
 
@@ -93,7 +93,9 @@ For noninteractive automation only, setup accepts a protected password-manager p
 pnpm run setup --password-stdin < /secure/owner-password.txt
 ```
 
-No password argument or environment variable is supported. Omit the flag for the visible interactive prompt. The stdin option does not echo its input. Existing accounts are never reset by this command.
+No password argument or environment variable is supported. Use `pnpm run setup --password-prompt` to choose and confirm the password in the terminal instead. Both entries are visible in terminal scrollback. The stdin option does not echo its input. Existing accounts are never reset by this command.
+
+To change an existing password, open **Settings → Change password**. Enter the current password and confirm a new one. You stay signed in here with a new session. All other browser sessions end. Agent access stays unchanged.
 
 After first sign-in, the welcome dialog confirms preferences and offers Garmin, Apple Health, COROS and iGPSPORT. Closing defers setup. **Settings → Activity sources** lets existing owners add or manage a provider. Upgrades carry forward saved connections and import checkpoints. [Onboarding behavior](features/first-time-onboarding.md)
 
@@ -110,7 +112,7 @@ unset ADMIN_DATABASE_URL POSTGRES_PASSWORD APP_DATABASE_PASSWORD
 pnpm dev
 ```
 
-The password file must be temporary and owner-readable; remove it after use. Bootstrap refuses to replace an existing owner. For separate manual worker operation, load the same configuration in a second terminal, unset the same administrative variables and run `pnpm worker`. The simplified launcher already performs this separation.
+For browser setup you can replace the bootstrap line with `pnpm run owner setup` in a private terminal. If using a password file, keep it temporary and owner-readable. Remove it after use. Bootstrap refuses to replace an existing owner. For separate manual worker operation, load the same configuration in a second terminal, unset the same administrative variables and run `pnpm worker`. The simplified launcher already performs this separation.
 
 The disposable test database uses port 55439 and must never target persistent personal storage. Local development seeding requires an isolated loopback `_test` database, completed migrations, and explicit `ATHLETE_PANEL_DEMO=true`. It is a one-time seed for an empty test workspace. Set `DEMO_PASSWORD` to control its synthetic owner password; the fallback is `AthletePanel-demo-only-2026`. The [public demo setup](demo-deployment.md) describes the separate hosted target and shared login.
 
@@ -124,6 +126,7 @@ The disposable test database uses port 55439 and must never target persistent pe
 - **Storage exists but `.env` is missing:** restore the original private configuration from your password manager/recovery copy. Setup does not invent new passwords for old storage. Removing a container alone does not remove its data volume.
 - **Setup was interrupted:** run it again. Generated credentials and completed initialization are retained. If a hard crash left `.runtime/local-command.lock`, the command reports whether its process is gone; remove that file only after confirming no setup/local command is running.
 - **Database schema differs from the checkout.** Follow [Updating a local checkout](#updating-a-local-checkout) to back up the installed version and migrate with `pnpm local:ops`.
+- **Lost or expired setup code** — Setup preserves the original owner when repeated. Follow [owner recovery](#restore-and-owner-recovery) to set a password, refresh and sign in.
 - **Wrong saved database password:** changing `.env` alone does not rotate PostgreSQL passwords. Restore the matching configuration or perform deliberate console recovery.
 
 Advanced isolated instances may set `ATHLETE_PANEL_LOCAL_PROJECT` (default `athlete-panel-local`, or a name beginning `athlete-panel-local-`), `ATHLETE_PANEL_LOCAL_DB_PORT` (55440) and `ATHLETE_PANEL_LOCAL_WEB_PORT` (3000) in `.env`; update both URLs and `APP_ORIGIN` consistently. The wizard does not offer multiple-instance creation automatically. If configuration is absent, any labelled local Athlete Panel data volume blocks fresh credential generation until that storage is accounted for.
@@ -134,7 +137,7 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 
 | Command | Purpose and side effects |
 | --- | --- |
-| `pnpm run setup` | Generates protected local configuration, initializes an empty database and prompts for an owner password; preserves existing installations. |
+| `pnpm run setup` | Generates private local configuration and shows a one-time code for new owners. Preserves existing installations. |
 | `pnpm run local` | Loads protected configuration, starts PostgreSQL plus web/worker, and supervises shutdown; does not migrate or delete data. |
 | `pnpm dev` | Generates the registry and starts the local Next development server. |
 | `pnpm build` | Generates the registry, creates the web standalone build and bundles the worker into `dist/worker/index.js`. No database migration. |
@@ -143,6 +146,7 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm db:start` | Starts the persistent local PostgreSQL container on loopback port 55440 and waits for readiness. |
 | `pnpm db:stop` | Stops the persistent local database container without removing stored data. |
 | `pnpm db:migrate` | Verifies immutable applied migration checksums, applies pending enabled-plugin migrations and records the installed composition. Use maintenance for an existing instance. |
+| `pnpm run owner setup` | Reserves the single owner and displays a one-time browser setup code in a private terminal. Requires the administrative connection. |
 | `pnpm run owner bootstrap --password-stdin` | Creates the single owner from stdin. No public signup. |
 | `pnpm run owner recover --password-stdin` | Replaces an existing owner's password and revokes all sessions and agent grants. Requires server/database control. |
 | `pnpm generate` | Refreshes registry, contract reference and generated skill adapters together. |
@@ -924,7 +928,7 @@ Run the following command from the directory containing `release.json`, replacin
 python3 scripts/hosted.py install --domain training.example.com --backup-directory "$HOME/athlete-panel-backups"
 ```
 
-Choose and confirm the owner login password when prompted. The installer pulls the pinned image, generates credentials, starts PostgreSQL, web, worker and Caddy, and waits for HTTPS, worker readiness and the first verified backup. When it finishes, open your domain over HTTPS and sign in with that password. Create a workout, reload the calendar and confirm the workout is still there. You can do this without a Garmin key or an AI connection.
+Use a private terminal and copy the one-time setup code when it appears. The installer pulls the pinned image, generates credentials, starts PostgreSQL, web, worker and Caddy, and waits for HTTPS, worker readiness and the first verified backup. When it finishes, open your domain over HTTPS. Paste the code within 24 hours and choose a password. Older images that prompt for a password in the terminal still use that password for sign-in. Create a workout, reload the calendar and confirm the workout is still there. You can do this without a Garmin key or an AI connection.
 
 Use `--backup-mode local` to state the default explicitly. The directory must belong to the controller account, be private (0700), and be separate from the controller state directory. Choose a destination outside source checkouts. Existing directories, keys and archives are never reset or made private automatically. For off-server storage, mount a dedicated destination first, then install with:
 
@@ -977,7 +981,7 @@ docker compose --profile tools run --rm --no-deps recovery pnpm backup:verify /b
 docker compose --profile backup up -d backup
 ```
 
-The password file is temporary and mode 0600; remove it after bootstrap. The image contains web/worker builds, source for matched backups, runtime dependencies and PostgreSQL 17 client tools. Manual backups without a registered storage policy remain explicitly labelled as having unverified off-host protection.
+To create your password in the browser, replace the bootstrap command with `docker compose run --rm --no-deps admin pnpm run owner setup` in a private terminal. If you use a temporary password file instead, keep it mode 0600 and remove it after bootstrap. The image contains web/worker builds, source for matched backups, runtime dependencies and PostgreSQL 17 client tools. Manual backups without a registered storage policy remain explicitly labelled as having unverified off-host protection.
 
 #### Moving manual backups to a non-root service account
 
@@ -1493,7 +1497,7 @@ The entire archive authenticates before source extraction or target database mod
 
 Use the recovered `matched-source` as the release source. The one-off recovery service writes files as the configured backup UID and GID. Keep the output directory private and transfer the recovered source to the deployment owner if it is a different account. With the shipped Caddy ingress, check that the recovered Caddyfile matches the verified, non-secret release configuration, then run `chmod 0644 "$recovery_dir/matched-source/Caddyfile"` before recreating Caddy. Leave its parent directory at 0700 and the keys and environment file at 0600. Recover `.env` and keys separately, retain the same Compose project name/volume mapping, select the recovered database, install pinned dependencies and build that source. Run `docker compose run --rm --no-deps admin pnpm db:migrate` from that matching source to restore runtime grants (dumps deliberately contain no ACLs). Verify composition/schema before serving it. Start web/worker, inspect HTTPS health and saved workspace/history in maintenance, then disable maintenance using the documented operation. Restart the backup sidecar with the recovered release. Keep the old database until the owner has verified the recovery; deleting it is a separate explicit action.
 
-If only the owner password is lost, use `pnpm run owner recover --password-stdin` through the installed `admin` service with protected stdin, then log in again. This invalidates all sessions and grants but does not erase training data. If the application encryption key is lost, encrypted Garmin credentials cannot be recovered from the database alone; restore the matching key or deliberately reconfigure provider credentials through an authorized recovery process.
+If you forget the password, lose the setup code or let it expire, use `pnpm run owner recover --password-stdin` with protected stdin through the installed `admin` service. On a local checkout, first [load your trusted configuration](#prerequisites-and-configuration) in a private shell and run the same recovery command there. Refresh the browser and sign in with the replacement password. This invalidates all sessions and grants but does not erase training data. If the application encryption key is lost, encrypted Garmin credentials cannot be recovered from the database alone; restore the matching key or deliberately reconfigure provider credentials through an authorized recovery process.
 
 ## Extension and documentation maintenance
 
@@ -1513,7 +1517,7 @@ Use the [isolated browser workflow](#verification) with the standard build and r
 
 When reusing a login, the migration account needs `CREATEROLE` and `ADMIN OPTION` on the runtime role unless it is a superuser. PostgreSQL 17 grants that option to a non-superuser role creator automatically. Provisioning checks that the runtime role has `NOINHERIT`, no role memberships, no database or schema ownership and none of `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS`. If this check fails, configure a dedicated restricted role before retrying. Provisioning leaves the rejected role unchanged.
 
-Migrations and owner recovery require the administrative connection. Web/worker receive `athlete_panel_app`, which has schema usage and table read/write permissions, but cannot create roles, databases, schemas or temporary tables, truncate tables, or modify the owner password and migration journal. Grants are refreshed after every migration for new plugin tables. This is a dedicated single-application database: provisioning removes PUBLIC create/temporary privileges and must not be applied to a shared unrelated database.
+Migrations and owner recovery require the administrative connection. Web/worker receive `athlete_panel_app`, which has schema usage and table read/write permissions, but cannot create roles, databases, schemas or temporary tables, truncate tables, or write directly to the owner table or migration journal. Two protected functions allow a verified legacy hash upgrade or a verified [owner password change](features/owner-sessions.md). Apply host migration 007 and refresh role grants together during the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Grants are refreshed after every migration for new plugin tables. This is a dedicated single-application database: provisioning removes PUBLIC create/temporary privileges and must not be applied to a shared unrelated database.
 
 For an existing installation, take a verified pre-change backup, stop application processes, add a new independent `APP_DATABASE_PASSWORD`, retain the current administrative password as `POSTGRES_PASSWORD`/`ADMIN_DATABASE_URL`, and change runtime `DATABASE_URL` to `athlete_panel_app`. Build the candidate image, run its migration command through `admin`, then start web/worker and verify login and a save. This changes permissions without migrating or deleting athlete records. The repository does not apply this transition to an already running owner instance automatically.
 

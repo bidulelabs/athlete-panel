@@ -92,7 +92,7 @@ The [CLI](../../scripts/lib/agent-client.ts) reads `GET /api/agent/source-info` 
 | The CLI is stale, or the grant is pending, revoked or outside a live demo session | Refresh stale assets. Refuse unauthorized reads. Keep custom fingerprints private. | [CLI tests](../../tests/unit/standalone-agent.test.ts), [grant checks](../../tests/integration/agent-boundaries.test.ts), [demo limits](../../tests/integration/public-demo.test.ts). |
 | The athlete wants to report a problem or request an improvement | Draft the matching [issue form](../../.github/ISSUE_TEMPLATE) privately with fictional details. Stop for review before any publication. Route security concerns [privately](../../SECURITY.md#reporting-a-vulnerability). | Review synthetic drafts against the forms. External agent behavior depends on the harness. |
 
-[Upgrade and commands](../development.md#troubleshooting-an-installed-build) · [Decision](../decisions/073-agent-troubleshooting.md)
+[Upgrade and commands](../development.md#troubleshooting-an-installed-build) · [Decision](../decisions/563-agent-troubleshooting.md)
 
 ### Training locations and equipment proposals
 

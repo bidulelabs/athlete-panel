@@ -18,7 +18,13 @@ try {
     const sql = connection();
     const [owner] = await sql`select exists(select 1 from host.owner) as present`;
     const [maintenance] = await sql`select value from host.settings where key='maintenance'`;
-    console.log(JSON.stringify({ owner: owner.present, maintenance: maintenance?.value === true }));
+    console.log(
+      JSON.stringify({
+        owner: owner.present,
+        browserSetup: true,
+        maintenance: maintenance?.value === true,
+      }),
+    );
   } else if (
     command === 'upgrade-check' &&
     (process.argv.length === 3 ||

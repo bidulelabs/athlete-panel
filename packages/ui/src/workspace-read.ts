@@ -4,6 +4,7 @@ import {
   responseError,
   type WorkspaceWorkoutScope,
 } from '@athlete-panel/contracts';
+import { withSessionCookieLock } from './session-cookie';
 
 export function responseErrorCode(result: unknown) {
   if (typeof result !== 'object' || result === null || !('error' in result)) return;
@@ -47,10 +48,17 @@ export async function readWorkspaceRange(
   if (workoutScope !== defaultWorkspaceWorkoutScope) query.set('workouts', workoutScope);
   const startedAt = performance.timeOrigin + performance.now();
   const timeout = AbortSignal.timeout(15000);
-  const response = await fetch('/api/workspace?' + query, {
-    cache: 'no-store',
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  });
+  const readSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const response = await withSessionCookieLock(
+    'shared',
+    (locked) =>
+      fetch('/api/workspace?' + query, {
+        cache: 'no-store',
+        headers: locked ? { 'X-Athlete-Renew-Session': '1' } : undefined,
+        signal: readSignal,
+      }),
+    readSignal,
+  );
   const result: unknown = await response.json().catch(() => null);
   if (response.status === 401 || response.status === 403 || response.redirected) {
     throw new WorkspaceAccessError(

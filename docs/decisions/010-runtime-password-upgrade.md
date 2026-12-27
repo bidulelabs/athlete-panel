@@ -17,3 +17,5 @@ Keep verification and new hashing in trusted application code. Grant the runtime
 Existing passwords remain usable. The runtime gains limited indirect credential-write authority; this does not sandbox trusted plugins or prove password equivalence inside PostgreSQL. Direct owner writes remain denied. Older artifacts cannot read upgraded hashes, so rollback uses the matched backup. Reconsider the function and format when the password policy changes.
 
 Evidence: [restricted-role and race tests](../../tests/integration/password-upgrade.test.ts). Deployment sizing remains separate.
+
+[Proposed ADR 073](073-owner-password.md) adds a separate browser password operation and preserves the legacy upgrade function.

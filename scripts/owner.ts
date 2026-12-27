@@ -1,19 +1,32 @@
-import { bootstrapOwner } from '../packages/host/src/auth';
+import { randomToken } from '../packages/host/src/crypto';
+import { bootstrapOwner, prepareOwnerSetup } from '../packages/host/src/auth';
 import { closeDatabase } from '../packages/host/src/db';
 import { useAdministrativeDatabase } from '../packages/host/src/database-access';
 useAdministrativeDatabase();
-const action = process.argv[2];
-if (!['bootstrap', 'recover'].includes(action) || !process.argv.includes('--password-stdin'))
+const [action, flag, ...extra] = process.argv.slice(2);
+const interactiveSetup = action === 'setup' && !flag && process.stdout.isTTY;
+const setupFromPipe = action === 'setup' && flag === '--code-stdin';
+const fromPassword = ['bootstrap', 'recover'].includes(action) && flag === '--password-stdin';
+if (extra.length || (!interactiveSetup && !setupFromPipe && !fromPassword))
   throw new Error(
-    'Use pnpm run owner bootstrap|recover --password-stdin and supply the password on stdin.',
+    'Use pnpm run owner setup in a private terminal, or bootstrap|recover --password-stdin with a protected input stream.',
   );
-let password = '';
-for await (const chunk of process.stdin) password += chunk;
+let secret = '';
 try {
-  await bootstrapOwner(password.trimEnd(), action === 'recover');
-  console.log(`Owner ${action} completed; existing sessions and grants revoked.`);
+  if (interactiveSetup) secret = randomToken();
+  else for await (const chunk of process.stdin) secret += chunk;
+  if (action === 'setup') {
+    await prepareOwnerSetup(secret.trimEnd());
+    if (interactiveSetup)
+      console.log(
+        `One-time setup code: ${secret}\nUse it within 24 hours to create your password in the browser.`,
+      );
+  } else {
+    await bootstrapOwner(secret.trimEnd(), action === 'recover');
+    console.log(`Owner ${action} completed; existing sessions and grants revoked.`);
+  }
 } finally {
   // eslint-disable-next-line no-useless-assignment -- Drop the local credential reference on exit/retry.
-  password = '';
+  secret = '';
   await closeDatabase();
 }

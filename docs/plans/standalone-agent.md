@@ -58,7 +58,7 @@ The [review of PR #403](https://github.com/bidulelabs/athlete-panel/pull/403#dis
 
 ## Optional troubleshooting
 
-On 2026-12-27 the owner requested an [optional skill](../features/agent-training.md#optional-troubleshooting) to inspect code matching the installed version and prepare bug reports or feature requests. [ADR 073](../decisions/073-agent-troubleshooting.md) describes the choice to serve build metadata only to active agents.
+On 2026-12-27 the owner requested an [optional skill](../features/agent-training.md#optional-troubleshooting) to inspect code matching the installed version and prepare bug reports or feature requests. [ADR 563](../decisions/563-agent-troubleshooting.md) describes the choice to serve build metadata only to active agents.
 
 Two synthetic conversations exercised the delivered skill against local Git objects. With the v0.20.0 commit, the agent identified that the CLI rejected `weekly-review` before checking access, suggested the supported history summary and drafted a feature request. With a custom build and an apparent double count, it labelled the upstream comparison as approximate and drafted reproduction steps with fictional data. Neither draft included the supplied name, private origin or workout. Nothing was posted.
 

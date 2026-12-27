@@ -1,0 +1,8 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": { "path": "/login", "ready": "h1:text-is('Set up your instance')" },
+  "after": { "path": "/login", "ready": "button:text-is('Create password and continue')" }
+}

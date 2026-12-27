@@ -21,8 +21,8 @@
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [Development and operations](development.md)               | Setup, configuration, canonical commands, verification, installation, backups, upgrades and recovery |
 | [Guided VPS operations](features/hosted-operations.md)     | Installation, verified backups, checkpointed upgrades and matched recovery                           |
-| [Guided local setup](features/local-setup.md)              | Generated credentials, password prompts, combined startup and existing-data protections              |
-| [Private owner login sessions](features/owner-sessions.md) | Persistent private logins, rolling browser cookie renewal and sign-out or console recovery revocation |
+| [Guided local setup](features/local-setup.md)              | Generated credentials, one-time setup codes, combined startup and existing-data protections              |
+| [Private owner login sessions](features/owner-sessions.md) | Password setup and changes, persistent logins, browser sessions and recovery |
 | [Release readiness](release-readiness.md)                  | Release verification gates, asset provenance and operator acceptance checklist                       |
 | [First-time onboarding](features/first-time-onboarding.md) | Welcome setup, preferences, activity source choices and saved progress |
 | [Architecture](architecture.md)                            | Processes, ownership, contracts, data boundaries and trust                                           |

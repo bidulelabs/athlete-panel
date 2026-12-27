@@ -4,6 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- The synthetic browser tests now include a [Garmin workout comparison](features/training-workspace.md#comparing-garmin-recordings-with-a-workout) for choosing or skipping a recording and checking weekly time. The app’s linking and approval flows are unchanged.
 - Open **By sport** in Calendar or Charts to see how much of your endurance time was running and how much downhill practice you logged. Review [the impact of a proposed substitution](features/multisport-load.md) before approving it. Run `pnpm db:migrate` to refresh composition and [update the app, CLI and skills together](development.md#multisport-review-upgrade). Existing permissions stay unchanged.
 - Check [training outcomes](features/training-outcomes.md) beside a phase objective. Inspect eligible tests and exclusions, record a follow-up or give a qualitative assessment. New private Full coaching approvals include outcome access when eligible. Existing grants stay unchanged. Run `pnpm db:migrate` to refresh composition and [update the app and assistant together](development.md#training-outcomes-upgrade).
 - **Cause of failed background jobs.** The worker log now records the error type, and its code when there is one, for an unexpected job failure (`job_failed`) and for a Garmin import that fails outside the known Garmin errors (`garmin_import_failed`). Messages are not logged. Restart the worker to apply it.

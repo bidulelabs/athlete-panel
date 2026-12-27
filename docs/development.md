@@ -207,6 +207,12 @@ node athlete-panel.mjs --url https://training.example propose --file proposal.js
 
 Run `node athlete-panel.mjs --url https://training.example disconnect` to revoke the connection and remove the saved profile and history review sidecar. The standalone CLI requires `--url` on every operation. It selects a profile in `~/.config/athlete-panel/instances/` by the SHA-256 of the normalized origin. It ignores `APP_ORIGIN` and `ATHLETE_PANEL_AGENT_CONFIG`. It never migrates or replaces the checkout profile. Existing connections survive a declined request.
 
+#### Troubleshooting an installed build
+
+Read [the troubleshooting skill](../.agents/skills/athlete-panel-troubleshooting/SKILL.md) or its standalone copy at `/agent-setup/troubleshooting.md`. To identify the running web build through an active connection, use `node athlete-panel.mjs --url https://training.example source-info` or `pnpm agent --url https://training.example source-info` for the checkout profile. Both accept `--out <file>`. The command contacts only that instance. The [response](features/agent-training.md#optional-troubleshooting) omits local source fingerprints.
+
+Update the web build and its generated setup files together using the [local](#updating-a-local-checkout) or [hosted](#coordinated-upgrades-and-plugin-activation) procedure. Refresh the guide and verified CLI even if the package version stayed the same. This addition needs no migration, settings or new approval for a valid connection.
+
 #### Checkout CLI
 
 The commands below use the original developer workflow. Run the connection command from the repository root with dependencies installed.

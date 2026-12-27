@@ -1,11 +1,7 @@
 import { cookies } from 'next/headers';
 import { demoSessionHash } from '../../../../../instance/public-demo';
 import { readWorkspaceResponse } from '../../../../../instance/workspace-response';
-import {
-  applicationVersionSchema,
-  dateSchema,
-  workspaceWorkoutScopeSchema,
-} from '../../../../../packages/contracts/src';
+import { dateSchema, workspaceWorkoutScopeSchema } from '../../../../../packages/contracts/src';
 import {
   requireActiveSession,
   SESSION_COOKIE,
@@ -13,9 +9,9 @@ import {
 } from '../../../../../packages/host/src/auth';
 import { assert } from '../../../../../packages/host/src/errors';
 import { failure, json } from '../../../../../packages/host/src/http';
-// Inlined into the server bundle by next.config.ts.
-declare const ATHLETE_PANEL_WEB_BUILD: string;
-const applicationVersion = applicationVersionSchema.parse(JSON.parse(ATHLETE_PANEL_WEB_BUILD));
+import { runningApplicationVersion } from '../application-version';
+
+const applicationVersion = runningApplicationVersion();
 
 export async function GET(request: Request) {
   try {

@@ -453,6 +453,7 @@ test('standalone agent submits, keeps its profile after a decline and disconnect
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
     expect(pairing.output()).toContain(baseURL + '/agent-setup/planning.md');
+    await agent.checkSourceInfo(page);
     await page.goto('/agent');
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {

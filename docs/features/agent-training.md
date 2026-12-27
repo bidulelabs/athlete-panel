@@ -79,6 +79,21 @@ The [setup checks](../../tests/support/agent-cli.ts) verify the preview, copied 
 
 Each standalone command requires the target origin. Approving access stores the connection for that normalized origin, independent of any other instance and any checkout CLI configuration. Declining preserves the saved profile. Disconnecting through the downloaded CLI revokes the grant and blocks its pending proposals, even if the server has already removed the expired pairing request. The CLI removes that profile and its history review file after the server responds. An owner can also disconnect from the browser. The next CLI read then reports lost access.
 
+### Optional troubleshooting
+
+The owner requested an optional skill to inspect the installed version on demand and help prepare bug reports and feature requests. The [canonical skill](../../.agents/skills/athlete-panel-troubleshooting/SKILL.md) guides diagnosis and drafting. The [setup build](../../scripts/build-agent.ts) publishes it as `troubleshooting.md` beside the CLI when Agent Bridge is enabled. Pairing and routine training require no GitHub request or source download.
+
+The [CLI](../../scripts/lib/agent-client.ts) reads `GET /api/agent/source-info` only on request. The [web adapter](../../apps/web/app/api/agent/[operation]/route.ts) checks the active grant, including demo session and request limits, then projects the running [application version](application-version.md) through [agentSourceInfo](../../packages/contracts/src/application-version.ts). Any active connection can read this technical metadata. This adds no training access, planning snapshot or change. Only `kind: commit` returns the full revision. Local builds return the version and `source` or `source-at-startup` kind. A package version alone cannot establish source identity.
+
+| Situation | Expected result | Verification |
+| --- | --- | --- |
+| The weekly total looks doubled before a long run | Check the available command, grant and measurement definition first. If necessary cite the matched implementation and distinguish missing coverage from a probable bug. Leave the plan unchanged. | Review a synthetic manual log and watch recording with the [skill](../../.agents/skills/athlete-panel-troubleshooting/SKILL.md). |
+| A release and a later build share a version | Use the returned commit and verify its package version. If the commit cannot be matched, state that limitation. | [Route tests](../../tests/integration/agent-boundaries.test.ts), [standalone browser flow](../../tests/e2e/agent-connect.spec.ts) and a same-version source comparison. |
+| The CLI is stale, or the grant is pending, revoked or outside a live demo session | Refresh stale assets. Refuse unauthorized reads. Keep custom fingerprints private. | [CLI tests](../../tests/unit/standalone-agent.test.ts), [grant checks](../../tests/integration/agent-boundaries.test.ts), [demo limits](../../tests/integration/public-demo.test.ts). |
+| The athlete wants to report a problem or request an improvement | Draft the matching [issue form](../../.github/ISSUE_TEMPLATE) privately with fictional details. Stop for review before any publication. Route security concerns [privately](../../SECURITY.md#reporting-a-vulnerability). | Review synthetic drafts against the forms. External agent behavior depends on the harness. |
+
+[Upgrade and commands](../development.md#troubleshooting-an-installed-build) · [Decision](../decisions/073-agent-troubleshooting.md)
+
 ### Training locations and equipment proposals
 
 New Full coaching approvals expand to `allowProfileChanges`, described under [Goals and heart rate settings](#goals-and-heart-rate-settings), and to `includeEquipmentPreferences` and `allowEquipmentPreferences`. Both default to absent for older grants. Changing settings requires both flags. The planning scope rejects write-only access or inventory access on logging-only approvals. Analyse reads authorized history and Plan can propose prescribed equipment. Neither shares saved locations or inventory by default. Workout history and recorded strength remain separately scoped. Inventory and location references are excluded from unapproved context and historical exports. Bodyweight only is a public workout choice.

@@ -32,6 +32,8 @@ The fingerprint must be stable across development and production route generatio
 
 ## Observed implementation
 
+The [server build reader](../../apps/web/app/api/application-version.ts) supplies both the owner workspace and [optional agent troubleshooting](agent-training.md#optional-troubleshooting). The authenticated agent response includes the commit for a commit build and omits the fingerprint for a source build. Public setup files still contain only the package version as build identity.
+
 The [web build](../../apps/web/package.json) generates Next.js route types before the production build captures the source fingerprint. This lets Next.js finish updating its TypeScript inputs before both the server and release metadata read them. Image and backup verification use the same source checksums.
 
 The [web build configuration](../../apps/web/next.config.ts) embeds a server-only value using the same root package version and source digest as the [release metadata](../../scripts/release-metadata.ts). Release builds receive the selected commit during compilation. The [workspace route](../../apps/web/app/api/workspace/route.ts) returns the optional `applicationVersion` field with the version, revision kind and full revision. The shared [App status panel](../../packages/ui/src/workspace.tsx) abbreviates it for display. No database rows store this value.

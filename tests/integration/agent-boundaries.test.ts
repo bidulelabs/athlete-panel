@@ -1,13 +1,18 @@
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { POST } from '../../apps/web/app/api/agent/[operation]/route';
+import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
 import { failure } from '../../packages/host/src/http';
 import { startConnection, cancelConnection } from '../../plugins/agent-bridge/connections';
-import { contextForToken, submitProposal, createGrant } from '../../plugins/agent-bridge/service';
+import {
+  contextForToken,
+  submitProposal,
+  createGrant,
+  revokeGrant,
+} from '../../plugins/agent-bridge/service';
 
 const supplied = isolatedDatabaseUrl();
 const policy = {
@@ -26,7 +31,43 @@ beforeEach(async () => {
   await connection()`delete from host.settings where key='maintenance'`;
 });
 afterAll(closeDatabase);
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+it('reveals only the current web version and available commit to an active grant', async () => {
+  const { token, grant } = await createGrant({
+    label: 'Synthetic',
+    version: 2,
+    history: null,
+    planning: { from: '2026-12-12', to: null },
+  });
+  const info = (credential?: string) =>
+    GET(
+      new Request('http://localhost/api/agent/source-info', {
+        headers: credential ? { Authorization: 'Bearer ' + credential } : {},
+      }),
+      { params: Promise.resolve({ operation: 'source-info' }) },
+    );
+  expect((await info()).status).toBe(401);
+  expect((await info((await startConnection({ label: 'Pending' })).token)).status).toBe(401);
+
+  const version = '1.2.3-beta.1';
+  for (const kind of ['commit', 'source', 'source-at-startup']) {
+    const revision = 'a'.repeat(kind === 'commit' ? 40 : 64);
+    const build = { version, kind, revision };
+    vi.stubGlobal('ATHLETE_PANEL_WEB_BUILD', JSON.stringify(build));
+    const response = await info(token);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual(kind === 'commit' ? build : { version, kind });
+  }
+  expect(await connection()`select 1 from agent_bridge.planning_reads`).toHaveLength(0);
+  expect(await connection()`select 1 from host.proposals`).toHaveLength(0);
+  await revokeGrant({ id: grant.id });
+  expect((await info(token)).status).toBe(401);
+});
 
 it('refuses agent uploads before reading bytes without opt-in and forbids file grants in a public demo', async () => {
   const access = {

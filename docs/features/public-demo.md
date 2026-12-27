@@ -28,7 +28,7 @@ The [2026-12-14 request](../plans/public-demo.md#visitor-agent-connections) enab
 
 Agent access lasts up to one hour. Disconnection, session loss or a reset ends access sooner. The approving session can still decide proposals after the hour, subject to the [usual grant revocation and review rules](agent-training.md#proposal-inbox). Signing in again creates a new session. Resetting the demo clears all proposals and connections.
 
-Agent history, planning reads, proposal checks and submissions share the [demo request limits](#intended-behavior) with browser edits. Each approving session can store up to 8 MiB of snapshots and proposals across all its agents. A second connection in the same session shares that allowance. The demo has 32 MiB for all sessions and the sample combined.
+Agent history, [web build identification](agent-training.md#optional-troubleshooting), planning reads, proposal checks and submissions share the [demo request limits](#intended-behavior) with browser edits. Each approving session can store up to 8 MiB of snapshots and proposals across all its agents. A second connection in the same session shares that allowance. The demo has 32 MiB for all sessions and the sample combined.
 
 ## Acceptance scenarios
 

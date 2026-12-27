@@ -26,6 +26,8 @@ The CLI stores each instance's credential privately on this machine. Reuse an ex
 
 ## Work within the approved scope
 
+For an unexpected result, a missing capability or a request to draft a bug report or feature request, use the optional [troubleshooting skill](troubleshooting.md). Skip it during ordinary coaching. Pairing requires no source checkout or GitHub access.
+
 Read the [training planning skill](planning.md), its [coaching workflow](coaching.md) and the [proposal and command schemas](contracts.json) from this release. Use `agentProposal` for the whole file and `agentCommands` for the commands array. Custom validation also runs on the server.
 
 For running descent, indoor rides, performed strength or a substitution use the [multisport guide](references/multisport-load.md) with `{"week":"last","multisport":true}`.

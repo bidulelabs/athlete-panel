@@ -33,9 +33,10 @@ function run(args: string[], cwd: string, env: NodeJS.ProcessEnv) {
   return { child, done, output: () => output };
 }
 
-async function checkAssessmentSchemas(schemas: Record<string, unknown>) {
+async function checkStandaloneSchemas(schemas: Record<string, unknown>) {
   const reference = JSON.parse(await readFile('docs/reference/contracts.json', 'utf8'));
   for (const key of [
+    'agentSourceInfo',
     'history',
     'weeklyReviewQuery',
     'weeklyReview',
@@ -60,6 +61,43 @@ async function checkAssessmentSchemas(schemas: Record<string, unknown>) {
   }
 }
 
+async function checkSetupGuides(guide: string, asset: (file: string) => Promise<string>) {
+  expect(guide).toContain('](troubleshooting.md)');
+  const troubleshooting = await asset('troubleshooting.md');
+  const coaching = await asset('coaching.md');
+  const planning = await asset('planning.md');
+  expect(planning).toContain('race-matches --batch N');
+  expect(troubleshooting).toContain('`node athlete-panel.mjs --url ORIGIN source-info`');
+  expect(troubleshooting).toContain('](contracts.json)');
+  const files = [
+    'start.md',
+    'planning.md',
+    'coaching.md',
+    'troubleshooting.md',
+    'contracts.json',
+    'athlete-panel.mjs',
+  ];
+  for (const text of [guide, planning, coaching, troubleshooting]) {
+    expect(text).not.toMatch(/pnpm agent|AGENTS\.md|\.\.\/|\{\{/);
+    for (const [, file] of text.matchAll(/\]\(([^)#]+)/g)) {
+      if (file.startsWith('references/')) {
+        expect(await asset(file)).not.toMatch(/\.\.\/SKILL\.md|\.agents\//);
+      } else if (file.startsWith('https://')) {
+        expect(text).toBe(troubleshooting);
+        expect(file).toBe('https://github.com/bidulelabs/athlete-panel/security/advisories/new');
+      } else expect(files).toContain(file);
+    }
+  }
+  expect(coaching).toContain('references/equipment-selection.md');
+  expect(coaching).toContain('references/weekly-review.md');
+  expect(await asset('references/weekly-review.md')).toContain('../coaching.md');
+  expect(coaching).toContain('references/fueling.md');
+  expect(await asset('references/fueling.md')).toContain('fuelingEvidence');
+  expect(coaching).toContain('references/performance-assessment.md');
+  expect(await asset('references/performance-assessment.md')).toContain('../coaching.md');
+  expect(await asset('references/equipment-selection.md')).toContain('Check quantity');
+}
+
 // Fetch the same public assets as a signed-out agent. Do not inherit checkout
 // dependencies, the developer's home, database configuration or pnpm's PATH.
 export async function standaloneAgent(origin: string) {
@@ -75,33 +113,15 @@ export async function standaloneAgent(origin: string) {
   const sha256 = createHash('sha256').update(cli).digest('hex');
   expect(guide).toContain(sha256);
   expect(JSON.parse(await asset('cli.json'))).toEqual({ version, sha256 });
-  const files = ['start.md', 'planning.md', 'coaching.md', 'contracts.json', 'athlete-panel.mjs'];
-  for (const text of [guide, await asset('planning.md'), await asset('coaching.md')]) {
-    expect(text).not.toMatch(/pnpm agent|AGENTS\.md|\.\.\/|\{\{/);
-    for (const [, file] of text.matchAll(/\]\(([^)#]+)/g)) {
-      if (file.startsWith('references/')) {
-        expect(await asset(file)).not.toMatch(/\.\.\/SKILL\.md|\.agents\//);
-      } else expect(files).toContain(file);
-    }
-  }
-  const coaching = await asset('coaching.md');
-  expect(coaching).toContain('references/equipment-selection.md');
-  expect(coaching).toContain('references/weekly-review.md');
-  expect(await asset('references/weekly-review.md')).toContain('../coaching.md');
-  expect(coaching).toContain('references/fueling.md');
-  expect(await asset('references/fueling.md')).toContain('fuelingEvidence');
-  expect(coaching).toContain('references/performance-assessment.md');
-  expect(await asset('references/performance-assessment.md')).toContain('../coaching.md');
-  expect(await asset('references/equipment-selection.md')).toContain('Check quantity');
+  await checkSetupGuides(guide, asset);
   const schemas = JSON.parse(await asset('contracts.json'));
-  await checkAssessmentSchemas(schemas);
+  await checkStandaloneSchemas(schemas);
   expect(schemas.fuelingReview.properties.fuelingEvidence).toBeDefined();
   expect(schemas.history.response.properties.reviewToken).toBeDefined();
   expect(schemas.agentCoachingHistory.maxItems).toBe(10);
   expect(JSON.stringify(schemas.agentCommands)).toContain('equipmentPreferences.update');
   expect(schemas.agentRaceMatches.properties.races).toBeDefined();
   expect(schemas.agentRaceMatches.properties.nextBatch).toBeDefined();
-  expect(await asset('planning.md')).toContain('race-matches --batch N');
   expect(JSON.stringify(schemas.agentCommands)).toContain('raceLink.set');
   expect(schemas.agentLibraryQuery.properties.search).toBeDefined();
   expect(schemas.agentLibraryResult.properties.items).toBeDefined();
@@ -128,6 +148,15 @@ export async function standaloneAgent(origin: string) {
     home,
     invoke,
     success,
+    async checkSourceInfo(page: Page) {
+      const workspace = await page.request.get('/api/workspace?from=2026-10-19&to=2026-10-25');
+      const { applicationVersion: build } = await workspace.json();
+      expect(JSON.parse(await success('source-info'))).toEqual(
+        build.kind === 'commit' ? build : { version: build.version, kind: build.kind },
+      );
+      for (const text of [cli, guide, await asset('troubleshooting.md')])
+        expect(text).not.toContain(build.revision);
+    },
     async propose(title: string) {
       await success('context', '--out', 'context.json');
       const { contextDigest, scope } = JSON.parse(

@@ -27,6 +27,7 @@ import {
   planningScope,
   type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
+import { agentSourceInfoSchema } from '../../packages/contracts/src/agent-source-info';
 
 const configSchema = z.object({
   url: z.string(),
@@ -460,6 +461,7 @@ function printHelp() {
   console.log(
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--new] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
+      `${command} source-info [--out <file>] (read the running web version and available commit for troubleshooting)`,
       `${command} context [--from YYYY-MM-DD --to YYYY-MM-DD] --out <file>`,
       `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives with separately authorized outcomeEvidence, multisport true for sport load and the previous matching dates)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
@@ -600,6 +602,7 @@ export async function runAgentCli(args: string[]) {
     ![
       'connect',
       release ? 'disconnect' : 'configure',
+      'source-info',
       'context',
       'weekly-review',
       'coaching-history',
@@ -642,11 +645,13 @@ export async function runAgentCli(args: string[]) {
   if (attach && action !== 'propose') throw new Error('Use --attach only with propose.');
   if (values.check && action !== 'propose') throw new Error('Use --check with propose.');
   if (
-    action === 'coaching-history' &&
+    (action === 'coaching-history' || action === 'source-info') &&
     Object.keys(values).some((key) => key !== 'url' && key !== 'out')
   )
     throw new Error(
-      'Coaching history accepts no filters. It covers the last ten shared decisions across programs.',
+      action === 'source-info'
+        ? 'Source info accepts no filters.'
+        : 'Coaching history accepts no filters. It covers the last ten shared decisions across programs.',
     );
   if (values.batch !== undefined && (action !== 'race-matches' || !isRaceMatchBatch(values.batch)))
     throw new Error('Use --batch with a positive integer only for race-matches.');
@@ -799,6 +804,15 @@ export async function runAgentCli(args: string[]) {
     token: config.token,
     body: attach ? await proposalForm(payload, attach) : payload,
   });
+  if (action === 'source-info') {
+    const info = agentSourceInfoSchema.safeParse(result);
+    if (!info.success)
+      throw new Error('Invalid source information. Check App status with the owner.');
+    if (release && info.data.version !== release)
+      throw new Error(
+        'The running version differs from this CLI. Refresh the setup guide and CLI from the same instance.',
+      );
+  }
   const output = JSON.stringify(result, null, 2) + '\n';
   if (values.out) await savePrivateFile(resolve(values.out), output);
   else console.log(output);

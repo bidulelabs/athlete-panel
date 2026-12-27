@@ -35,7 +35,8 @@ import {
   submitProposal,
 } from '../../../../../../plugins/agent-bridge/service';
 import { isDeployedPluginEnabled } from '../../../../../../packages/host/src/plugins';
-import { failure, json, readJson } from '../../../../../../packages/host/src/http';
+import { contractJson, failure, json, readJson } from '../../../../../../packages/host/src/http';
+import { readTransaction } from '../../../../../../packages/host/src/db';
 import { assert } from '../../../../../../packages/host/src/errors';
 import { checkSchema } from '../../../../../../packages/host/src/schema';
 import { loginClient } from '../../../../../../packages/host/src/auth';
@@ -54,8 +55,11 @@ import {
   planningScope,
   planningWindowSchema,
 } from '../../../../../../packages/contracts/src';
+import { agentSourceInfoSchema } from '../../../../../../packages/contracts/src/agent-source-info';
 import { readProposal } from '../../../../../../plugins/agent-bridge/proposal-upload';
 import { requireFileAccess } from '../../../../../../plugins/agent-bridge/proposal-files';
+import { runningApplicationVersion } from '../../application-version';
+
 async function dispatch(request: Request, operation: string) {
   try {
     assert(
@@ -106,6 +110,7 @@ async function dispatch(request: Request, operation: string) {
       isPublicDemo() &&
       (history ||
         [
+          'source-info',
           'context',
           'weekly-review',
           'coaching-history',
@@ -136,6 +141,14 @@ async function dispatch(request: Request, operation: string) {
     ) {
       await grantForToken(token);
       await consumeRequestBudget(PUBLIC_DEMO_MUTATION_BUDGET, loginClient(request));
+    }
+    if (operation === 'source-info' && request.method === 'GET') {
+      await readTransaction((tx) => grantForToken(token, tx));
+      const build = runningApplicationVersion();
+      return contractJson(
+        agentSourceInfoSchema,
+        build.kind === 'commit' ? build : { version: build.version, kind: build.kind },
+      );
     }
     if (operation === 'file-library' && request.method === 'POST')
       return json(await libraryForToken(token, await readJson(request, 4096)));

@@ -153,6 +153,7 @@ for (const theme of ['light', 'dark']) {
         page.getByRole('heading', { name: 'Access approved for ' + label }),
       ).toBeVisible();
       expect(await command.done).toBe(0);
+      await agent.checkSourceInfo(page);
       expect(command.output()).not.toContain('Use race-matches');
       expect(command.output()).not.toContain('Use file-library');
       const denied = agent.invoke('file-library');

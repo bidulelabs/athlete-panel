@@ -64,6 +64,7 @@ import {
   agentProposalCommandsSchema,
   proposalSubmissionSchema,
 } from '../packages/contracts/src';
+import { agentSourceInfoSchema } from '../packages/contracts/src/agent-source-info';
 import { readPackageVersion } from './lib/release-data';
 
 const root = resolve(import.meta.dirname, '..');
@@ -108,8 +109,9 @@ async function bundle(version: string) {
   return result.outputFiles[0].contents;
 }
 
-async function skill(name: 'planning' | 'coaching') {
-  return (await source(`.agents/skills/athlete-panel-training-${name}/SKILL.md`))
+async function skill(name: 'planning' | 'coaching' | 'troubleshooting') {
+  const id = name === 'troubleshooting' ? name : `training-${name}`;
+  return (await source(`.agents/skills/athlete-panel-${id}/SKILL.md`))
     .replaceAll(
       '../../../.agents/skills/athlete-panel-training-coaching/references/',
       'references/',
@@ -126,7 +128,7 @@ async function skill(name: 'planning' | 'coaching') {
       'Canonical CLI examples are in the development guide.',
       'See the [setup guide](start.md) for CLI examples. Replace ORIGIN with the instance origin in every command.',
     )
-    .replaceAll('pnpm agent ', 'node athlete-panel.mjs --url ORIGIN ')
+    .replaceAll(/pnpm agent (?:--url ORIGIN )?/g, 'node athlete-panel.mjs --url ORIGIN ')
     .replace(' (or its advanced stdin configuration path)', '')
     .replace('Canonical source: this file. Claude discovery copies are generated from it.', '');
 }
@@ -140,6 +142,7 @@ async function generate() {
     .replace('{{SHA256}}', sha256);
   const options = { reused: 'ref', unrepresentable: 'any' } as const;
   const contracts = {
+    agentSourceInfo: z.toJSONSchema(agentSourceInfoSchema, options),
     history: {
       request: z.toJSONSchema(historyQuerySchema, options),
       response: z.toJSONSchema(historyResponseSchema, options),
@@ -210,6 +213,7 @@ async function generate() {
     'start.md': guide,
     'planning.md': await skill('planning'),
     'coaching.md': coaching,
+    'troubleshooting.md': await skill('troubleshooting'),
     'contracts.json': JSON.stringify(contracts) + '\n',
   };
   await mkdir(destination, { recursive: true });

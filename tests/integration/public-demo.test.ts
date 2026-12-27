@@ -46,7 +46,7 @@ import { checkDemoAgentStorage } from '../../plugins/agent-bridge/demo';
 import { coachingHistory } from '../../plugins/agent-bridge/coaching-memory';
 import { inboxPage, readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
 import { demoSessionHash, PUBLIC_DEMO_MUTATION_BUDGET } from '../../instance/public-demo';
-import { POST } from '../../apps/web/app/api/agent/[operation]/route';
+import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { DEMO_HISTORY_DAYS } from '../../scripts/lib/demo-history';
 import { DEMO_RACE_TITLE } from '../../scripts/lib/demo-race';
 import { DEMO_PROPOSAL_SUMMARY } from '../../scripts/lib/demo-proposal';
@@ -309,6 +309,15 @@ async function checkDemoAgents(today: string) {
   await logout(b.cookie);
 }
 
+function sourceInfo(token: string) {
+  return GET(
+    new Request('http://localhost/api/agent/source-info', {
+      headers: { Authorization: 'Bearer ' + token },
+    }),
+    { params: Promise.resolve({ operation: 'source-info' }) },
+  );
+}
+
 async function checkHistoryBudget(token: string) {
   const sql = connection();
   const { namespace, clientLimit } = PUBLIC_DEMO_MUTATION_BUDGET;
@@ -323,6 +332,7 @@ async function checkHistoryBudget(token: string) {
   expect((await history('history-discover')).status).toBe(200);
   await sql`update host.request_budgets set count=${clientLimit}
     where namespace=${namespace} and key<>'global'`;
+  expect((await sourceInfo(token)).status).toBe(429);
   for (const operation of [
     'history-discover',
     'history-summary',
@@ -391,6 +401,7 @@ async function checkAgentSessionLimits(today: string) {
   const expired = await sql`update host.sessions set expires_at=now()-interval '1 second'
     where token_hash=${a.owner.demoSessionHash!} returning token_hash`;
   expect(expired).toHaveLength(1);
+  expect((await sourceInfo(second.token)).status).toBe(401);
   await expect(contextForToken(second.token)).rejects.toMatchObject({
     status: 401,
     code: 'invalid_grant',

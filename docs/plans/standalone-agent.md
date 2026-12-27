@@ -55,3 +55,11 @@ The production build and `pnpm check` passed with 2,182 unit tests. One coaching
 All 50 private and 26 demo Chromium scenarios passed on synthetic desktop and phone layouts in light and dark themes, including workout planning and logging. An additional WebKit run with an emulated iPhone found that closing the guide could lose focus. Focusing the opening button before showing the guide fixed the issue. All three targeted WebKit scenarios then passed. No deployment was performed.
 
 The [review of PR #403](https://github.com/bidulelabs/athlete-panel/pull/403#discussion_r4950524555) prompted [unit tests for the fragment parser](../../tests/unit/agent-approval-code.test.ts). Removing uppercase normalization made the lowercase case fail. Restoring it passed all ten cases, including extra text, encoded separators, duplicate markers and repeated codes.
+
+## Optional troubleshooting
+
+On 2026-12-27 the owner requested an [optional skill](../features/agent-training.md#optional-troubleshooting) to inspect code matching the installed version and prepare bug reports or feature requests. [ADR 563](../decisions/563-agent-troubleshooting.md) describes the choice to serve build metadata only to active agents.
+
+Two synthetic conversations exercised the delivered skill against local Git objects. With the v0.20.0 commit, the agent identified that the CLI rejected `weekly-review` before checking access, suggested the supported history summary and drafted a feature request. With a custom build and an apparent double count, it labelled the upstream comparison as approximate and drafted reproduction steps with fictional data. Neither draft included the supplied name, private origin or workout. Nothing was posted.
+
+The skill validator, production build and `pnpm check` passed with 3,107 unit tests. All 1,368 integration tests passed on disposable PostgreSQL 17. Ten private and four demo Chromium scenarios passed on desktop and phone in both themes. The private build used a local fingerprint and the isolated demo build used a synthetic commit. The [downloaded CLI checks](../../tests/support/agent-cli.ts) compared both with App status and checked the public files for leaked revisions. In the isolated copy, disabling Agent Bridge removed the setup directory. No live instance was used or deployed.

@@ -11,6 +11,14 @@ Athlete Panel separates **training assistance** from **application development**
 
 The message points directly to `/agent-setup/start.md` on your instance. The guide links to the matching CLI, planning and coaching skills, and command schemas. No repository checkout, Git, pnpm or package installation is needed for this flow.
 
+### Troubleshoot a problem
+
+Ask “Did my watch recording and my manual log count twice? Check how this version calculates the weekly total before I change Saturday’s run.” Or try “If this is missing, draft a feature request with a made-up example.”
+
+The optional [troubleshooting skill](features/agent-training.md#optional-troubleshooting) checks what the app and your connection support. When code would help, a connected agent can read the running web version and its build commit, if available. It can inspect that revision locally or read public files on GitHub. On a custom build it may only be able to explain what it could verify from the app. You can also ask for a draft without connecting.
+
+Review the draft in chat before sharing anything. Use fictional examples and leave out your instance address, personal records, screenshots with private details and credentials. Posting to GitHub needs your separate approval. Use [private reporting](../SECURITY.md#reporting-a-vulnerability) for security concerns.
+
 ### Connect manually
 
 On the first step, select **Use a terminal**. Download the CLI in a private directory on the machine where your agent runs. In that directory, run the command from **Copy command** in a shell with `shasum`. It checks the SHA-256 and starts the CLI only if the file matches the release. A mismatch can indicate an old or damaged download. Refresh the page and download again. The checksum comes from the same server as the file, so use an instance you trust.
@@ -442,7 +450,7 @@ The [printable training week example](../personal-plugins/printable-training-wee
 | Interface         | Current support                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------- |
 | CLI               | Browser approval, scoped history reads, planning context, read-only proposal preflight (`--check`) and proposal submission |
-| HTTP API          | Pairing uses `POST /api/agent/connect` (public CLI enrollment), `GET /api/agent/connect` (poll) and `POST /api/agent/connect-cancel` (cancel). History grants allow `POST /api/agent/history-{discover,summary,records,context}`. Planning grants allow `GET /api/agent/context`, `POST /api/agent/propose-check` and `POST /api/agent/propose`. |
+| HTTP API          | Pairing uses `POST /api/agent/connect` (public CLI enrollment), `GET /api/agent/connect` (poll) and `POST /api/agent/connect-cancel` (cancel). Active connections can read `GET /api/agent/source-info`. History grants allow `POST /api/agent/history-{discover,summary,records,context}`. Planning grants allow `GET /api/agent/context`, `POST /api/agent/propose-check` and `POST /api/agent/propose`. |
 | Repository skills | Canonical `.agents/skills/` instructions and generated `.claude/skills/` adapters      |
 | MCP               | Not implemented                                                                        |
 

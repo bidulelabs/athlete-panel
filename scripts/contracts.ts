@@ -78,6 +78,7 @@ import {
   raceUploadInputSchema,
   raceMutationResultSchema,
 } from '../packages/contracts/src';
+import { agentSourceInfoSchema } from '../packages/contracts/src/agent-source-info';
 import { onboardingSchema, onboardingActionSchema } from '../packages/contracts/src/onboarding';
 import { manifestSchema } from '../packages/plugin-sdk/src';
 const toJsonSchema = (schema: z.ZodType, options: { unrepresentable?: 'any' } = {}) =>
@@ -124,6 +125,7 @@ const output =
         action: toJsonSchema(onboardingActionSchema, { unrepresentable: 'any' }),
       },
       commands: toJsonSchema(commandsSchema, { unrepresentable: 'any' }),
+      agentSourceInfo: toJsonSchema(agentSourceInfoSchema),
       agentLibraryQuery: toJsonSchema(agentLibraryQuerySchema),
       agentLibraryResult: toJsonSchema(agentLibraryResultSchema),
       agentFileDownload: toJsonSchema(libraryRevisionSchema),

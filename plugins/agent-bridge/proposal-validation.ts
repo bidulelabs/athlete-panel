@@ -19,7 +19,8 @@ import {
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
-import { effectiveDate } from '../training/public/shared';
+import { isDeployedPluginEnabled } from '../../packages/host/src/plugins';
+import { effectiveDate, sharedRehearsals } from '../training/public/shared';
 import { assertRaceScenarioChange, assertRaceScenarioDrafts } from './race-scenario-drafts';
 type Scope = PlanningScope;
 
@@ -207,11 +208,9 @@ export function boundedContext(state: WorkspaceState, scope: Scope, history?: Hi
           ),
         }
       : {}),
-    ...(scope.raceIds && scope.includeRehearsals
+    ...(scope.raceIds && scope.includeRehearsals && isDeployedPluginEnabled('race-analysis')
       ? {
-          rehearsals: state.rehearsals.filter((rehearsal) =>
-            scope.raceIds!.includes(rehearsal.eventId),
-          ),
+          rehearsals: sharedRehearsals(state, scope, history),
         }
       : {}),
     ...(scope.raceIds && scope.includeRaceLessons
@@ -255,15 +254,21 @@ export type BoundedContext = ReturnType<typeof boundedContext> & {
   coachingHistoryDigest?: string;
   raceCourseBaselines?: RaceCourseBaseline[];
 };
+function assertSeparateNutrition(commands: readonly (Command | AgentCommand)[]) {
+  if (commands.some((c) => c.action === 'nutrition.update')) {
+    assert(
+      commands.every((c) => c.action === 'nutrition.update'),
+      'forbidden',
+      'Propose nutrition settings separately from training or race plans.',
+      403,
+    );
+  }
+}
 export function assertKnownProducts(commands: Command[], state: WorkspaceState) {
-  const savedOrAddedProductIds = new Set([
-    ...(state.profile?.nutrition?.products ?? []).map((product) => product.id),
-    ...commands.flatMap((command) =>
-      command.action === 'nutrition.update'
-        ? (command.values.products ?? []).map((product) => product.id)
-        : [],
-    ),
-  ]);
+  assertSeparateNutrition(commands);
+  const savedProductIds = new Set(
+    (state.profile?.nutrition?.products ?? []).map((product) => product.id),
+  );
   for (const command of commands) {
     if (command.action !== 'racePlan.create' && command.action !== 'racePlan.update') continue;
     const saved =
@@ -277,20 +282,20 @@ export function assertKnownProducts(commands: Command[], state: WorkspaceState) 
       ...(saved?.nutrition.schedule ?? []).map((row) => row.productId),
     ]);
     const known = (productId: string) =>
-      savedOrAddedProductIds.has(productId) || keptProductIds.has(productId);
+      savedProductIds.has(productId) || keptProductIds.has(productId);
     const { stations, nutrition } = command.values;
     for (const station of stations ?? [])
       assert(
         station.dropBag.every((item) => known(item.productId)),
         'unknown_product',
-        `The drop bag of aid station "${station.name}" names a product that is not in the nutrition profile. Use a product id the context lists, or add the product with nutrition.update in the same proposal.`,
+        `The drop bag of aid station "${station.name}" names a product that is not in the nutrition profile. Use a product id the context lists, or request separate approval for nutrition.update first.`,
         400,
       );
     (nutrition?.schedule ?? []).forEach((row, index) =>
       assert(
         known(row.productId),
         'unknown_product',
-        `Food schedule row ${index + 1} names a product that is not in the nutrition profile. Use a product id the context lists, or add the product with nutrition.update in the same proposal.`,
+        `Food schedule row ${index + 1} names a product that is not in the nutrition profile. Use a product id the context lists, or request separate approval for nutrition.update first.`,
         400,
       ),
     );
@@ -745,6 +750,7 @@ export function assertBounded(
   scope: Scope,
   commands: readonly (Command | AgentCommand)[],
 ) {
+  assertSeparateNutrition(commands);
   for (const change of changes) {
     if (change.entity === 'injury') {
       const range = scope.injuryManagement;

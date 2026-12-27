@@ -10,6 +10,7 @@ import { z } from 'zod';
 import {
   outcomeQuerySchema,
   weeklyReviewQuerySchema,
+  fuelingQuerySchema,
   workoutFileLimit,
   workoutFileTypes,
   libraryRevisionSchema,
@@ -317,6 +318,10 @@ async function connect(
           'Use benchmarks --file query.json with {} for definitions or benchmarkId for shared results. Read the selected source before proposing any changes.',
         );
       const history = historicalScope(status.grant);
+      if (history?.raceHistory?.raceIntake || planningScope(status.grant)?.includeRehearsals)
+        console.log(
+          'Use fueling-review --file <query.json> with a shared raceId. Cite fuelingEvidence for one separately requested change. Rehearsal logging is owner-only.',
+        );
       if (history?.conditions)
         console.log(
           'Use effort-conditions --file <query.json> for one shared effort. Use conditions in activity-comparison only with separate comparison access.',
@@ -434,6 +439,7 @@ function printHelp() {
       `${command} race-import --file <proposal.json> [--out <file>] (raceImportSubmit, same rows plus contextDigest, summary and UUID idempotencyKey. Only the owner can select, confirm and apply.)`,
       `${command} race-import-status --file <query.json> [--out <file>] (raceImportStatusQuery, proposalId and optional page. Use nextPage and follow recovery. Check race-proposals before retrying.)`,
       `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
+      `${command} fueling-review --file <query.json> [--out <file>] (shared raceId, optional focusId, temperature and untested trial)`,
       `${command} effort-conditions --file <query.json> [--out <file>] (kind and id of a shared activity, workout or race)`,
       `${command} activity-comparison-options --file <query.json> [--out <file>] (shared recordings and revisions)`,
       `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources with bounds, or ordered benchmark attempts with the baseline first)`,
@@ -565,6 +571,7 @@ export async function runAgentCli(args: string[]) {
       'race-import',
       'race-import-status',
       'race-import-check',
+      'fueling-review',
       'effort-conditions',
       'activity-comparison',
       'activity-comparison-options',
@@ -687,7 +694,8 @@ export async function runAgentCli(args: string[]) {
     return;
   }
   if (
-    (action === 'effort-conditions' ||
+    (action === 'fueling-review' ||
+      action === 'effort-conditions' ||
       action === 'strength-history' ||
       action.startsWith('activity-comparison') ||
       action.startsWith('race-comparison')) &&
@@ -725,13 +733,15 @@ export async function runAgentCli(args: string[]) {
           : {}
         : action === 'propose'
           ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
-          : action === 'training-outcome'
-            ? outcomeQuerySchema.parse(JSON.parse(await readFile(resolve(values.file!), 'utf8')))
-            : action === 'weekly-review'
-              ? weeklyReviewQuerySchema.parse(
-                  JSON.parse(await readFile(resolve(values.file!), 'utf8')),
-                )
-              : undefined;
+          : action === 'fueling-review'
+            ? fuelingQuerySchema.parse(JSON.parse(await readFile(resolve(values.file!), 'utf8')))
+            : action === 'training-outcome'
+              ? outcomeQuerySchema.parse(JSON.parse(await readFile(resolve(values.file!), 'utf8')))
+              : action === 'weekly-review'
+                ? weeklyReviewQuerySchema.parse(
+                    JSON.parse(await readFile(resolve(values.file!), 'utf8')),
+                  )
+                : undefined;
   const path = values.batch
     ? `race-matches?batch=${values.batch}`
     : values.check

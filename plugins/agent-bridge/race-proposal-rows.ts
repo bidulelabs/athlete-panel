@@ -75,7 +75,7 @@ export function activeRaceGrant(sql: ISql) {
     (g.expires_at>clock_timestamp() or (
       p.commands->0->>'action' not in ('raceFeedback.patch','raceResult.patch','pastRace.create','raceImport.submit') and
       not exists(select 1 from jsonb_array_elements(p.commands) cmd where cmd->>'action'='raceLink.set' and cmd->>'route' in ('provider','tryGarmin')) and
-      not (p.context ? 'comparisonEvidence' or p.context ? 'splitEvidence' or p.context#>'{workoutFiles,libraryRevisions}' is not null)
+      not (p.context ? 'fuelingEvidence' or p.context ? 'comparisonEvidence' or p.context ? 'splitEvidence' or p.context#>'{workoutFiles,libraryRevisions}' is not null)
     )))`;
 }
 export function raceRows(sql: ISql, where: Fragment, limit?: number) {

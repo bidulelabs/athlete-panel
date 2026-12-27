@@ -175,7 +175,7 @@ describe('taken totals', () => {
       0,
       null,
     );
-    expect(totals.carbohydrateGrams).toBe(90);
+    expect(totals.carbohydrateGrams).toBeNull();
     expect(totals.carbohydrateGramsPerHour).toBeNull();
     expect(totals.productsWithoutCarbohydrate).toEqual(['Crackers']);
   });
@@ -230,13 +230,13 @@ describe('rehearsal list', () => {
     const crackers = item({ productName: 'Crackers', carbohydrateGrams: null, takenServings: 1 });
     expect(
       rehearsalSummaryText(rehearsal({ items: [item(), crackers, crackers] }), timed(9600)),
-    ).toBe('34 g carbohydrate per hour · fluid unknown · 2 products not counted · 14 °C, dry');
+    ).toBe('carbohydrate unknown · fluid unknown · 2 products not counted · 14 °C, dry');
     expect(
       rehearsalSummaryText(
         rehearsal({ items: [{ ...crackers, fluidMillilitres: 0 }] }),
         timed(9600),
       ),
-    ).toBe('carbohydrate unknown · 0.5 L fluid · 14 °C, dry');
+    ).toBe('carbohydrate unknown · 0.5 L fluid · 1 product not counted · 14 °C, dry');
   });
 
   it('lists the rehearsals of the race newest first, those without a date last', () => {

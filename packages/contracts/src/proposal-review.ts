@@ -1,3 +1,4 @@
+import { fuelingReviewSchema, fuelingEvidenceSchema } from './fueling';
 import { outcomeSummarySchema } from './training-outcome';
 import { outcomeEvidenceSchema } from './outcome-evidence';
 import { effortConditionsSchema } from './effort-conditions';
@@ -135,6 +136,7 @@ export const proposalSubmissionSchema = z
     activityEvidence: activityComparisonEvidenceSchema.optional(),
     strengthEvidence: strengthEvidenceSchema.optional(),
     weeklyEvidence: weeklyEvidenceSchema.optional(),
+    fuelingEvidence: fuelingEvidenceSchema.optional(),
     outcomeEvidence: outcomeEvidenceSchema.optional(),
     athleteReported: z
       .literal(true)
@@ -173,6 +175,7 @@ export const proposalContextSchema = z.union([
       activityEvidence: activityComparisonEvidenceSchema.optional(),
       strengthEvidence: strengthEvidenceSchema.optional(),
       weeklyEvidence: weeklyEvidenceSchema.optional(),
+      fuelingEvidence: fuelingEvidenceSchema.optional(),
       outcomeEvidence: outcomeEvidenceSchema.optional(),
       athleteReported: z
         .literal(true)
@@ -205,6 +208,7 @@ export const proposalApplyInputSchema = proposalReviewInputSchema
     confirmedSplitEvidence: z.literal(true).optional(),
     confirmedPastRace: z.literal(true).optional(),
     confirmedConditions: z.literal(true).optional(),
+    confirmedFueling: z.literal(true).optional(),
     confirmedRaceFeedback: z.literal(true).optional(),
     confirmedRaceResult: z.literal(true).optional(),
     confirmedInjuryDeletes: z.array(idSchema).optional(),
@@ -318,6 +322,7 @@ export const proposalReviewSchema = z.object({
   contextChanges: z.array(contextChangeSchema),
   plannedLoad: plannedLoadSchema.optional(),
   weeklyBasis: weeklyBasisSchema.optional(),
+  fueling: fuelingReviewSchema.optional(),
   sportImpact: z
     .object({
       from: dateSchema,

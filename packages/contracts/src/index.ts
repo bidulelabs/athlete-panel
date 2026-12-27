@@ -1,3 +1,4 @@
+export * from './fueling';
 export * from './outcome-evidence';
 export * from './training-outcome';
 export * from './effort-conditions';

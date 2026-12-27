@@ -154,6 +154,7 @@ export function assistantAccess({
           : undefined,
         to: history.to,
         raceIds: 'all',
+        raceIntake: { read: true },
         raceFeedback: { read: true, propose: true },
         raceResults: { read: true, structured: true, published: true, propose: true },
         raceLessons: { propose: true },
@@ -389,6 +390,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
         raceHistory.read &&
         raceHistory.managePastRaces?.from === expectedRange?.from &&
         raceHistory.managePastRaces?.to === expectedRange?.to &&
+        raceHistory.raceIntake?.read &&
         raceHistory.raceFeedback?.read &&
         raceHistory.raceFeedback.propose &&
         raceHistory.raceResults?.read &&

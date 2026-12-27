@@ -229,6 +229,26 @@ export function Nutrition({
     mutate(request, [
       raceDayCommand({ nutrition: { ...nutrition, ...changes } }, racePlan, race.id, courseId),
     ]);
+  const cards = (
+    <>
+      <TargetsCard
+        targets={nutrition.targets}
+        usual={usual}
+        goal={goal}
+        planned={nutrition.schedule.length > 0 ? intake.perHour : null}
+        busy={editsDisabled}
+        onEdit={() => setEditing('targets')}
+      />
+      <DuringRaceCard
+        nutrition={nutrition}
+        products={products}
+        intake={intake}
+        estimate={estimate}
+        busy={editsDisabled}
+        onEdit={() => setEditing('plan')}
+      />
+    </>
+  );
   return (
     <div className="race-analysis race-nutrition" aria-busy={action.busy}>
       <ErrorMessage error={action.error} />
@@ -250,22 +270,26 @@ export function Nutrition({
           </TabsContent>
         ))}
         <TabsContent value="race">
-          <TargetsCard
-            targets={nutrition.targets}
-            usual={usual}
-            goal={goal}
-            planned={nutrition.schedule.length > 0 ? intake.perHour : null}
-            busy={editsDisabled}
-            onEdit={() => setEditing('targets')}
-          />
-          <DuringRaceCard
-            nutrition={nutrition}
-            products={products}
-            intake={intake}
-            estimate={estimate}
-            busy={editsDisabled}
-            onEdit={() => setEditing('plan')}
-          />
+          {data.rehearsals.some((log) => log.eventId === race.id) ? (
+            <details className="race-estimate fuel-plan">
+              <summary>
+                <strong>Targets per hour</strong>
+                <span>
+                  {nutrients
+                    .flatMap((n) =>
+                      nutrition.targets[n.target] == null
+                        ? []
+                        : [nutrition.targets[n.target] + ' ' + n.unit + ' ' + n.name],
+                    )
+                    .join(' · ') || 'No hourly targets yet'}
+                </span>
+                <span>Review plan ⌄</span>
+              </summary>
+              {cards}
+            </details>
+          ) : (
+            cards
+          )}
           <RehearsalsCard race={race} data={data} request={request} />
         </TabsContent>
       </Tabs>

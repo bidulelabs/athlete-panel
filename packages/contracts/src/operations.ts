@@ -1,3 +1,4 @@
+import { fuelingQuerySchema, fuelingReviewSchema } from './fueling';
 import { outcomeEvidenceSchema, outcomeQuerySchema } from './outcome-evidence';
 import { trainingOutcomeSchema } from './training-outcome';
 import {
@@ -475,6 +476,7 @@ export const operationContracts = {
     },
   },
   'race-analysis': {
+    'fueling-review': { ...operation(fuelingQuerySchema, fuelingReviewSchema), readOnly: true },
     'past-races': { ...operation(pastRaceQuerySchema, pastRaceResponseSchema), readOnly: true },
     'past-race-activity': {
       ...operation(z.object({ id: z.uuid() }).strict(), sourceActivitySchema),

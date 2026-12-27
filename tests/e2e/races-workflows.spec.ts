@@ -591,17 +591,35 @@ test('fueling rows distinguish unknown, zero and fractional servings at narrow w
   await page.goto('/races?race=' + id + '&tab=review');
   await button(page, 'Start the review').click();
   const fueling = page.getByRole('region', { name: 'Fueling' });
-  await expect(fueling).toContainText('Planned Unknown');
-  await expect(fueling).toContainText('Taken Unknown');
-  for (const amount of ['0', '1.5']) {
+  const cells = (name: RegExp) => fueling.getByRole('row', { name }).getByRole('cell');
+  await expect(fueling.getByRole('columnheader')).toHaveText(['Intake', 'Planned', 'Taken']);
+  await expect(cells(/^Orange gel/)).toHaveText(['Unknown', 'Unknown']);
+  await expect(cells(/^Carbohydrate/)).toHaveText(['Unknown', '—']);
+  for (const [amount, carbohydrates] of [
+    ['0', '0 g'],
+    ['1.5', '37.5 g'],
+  ] as const) {
     await button(page, 'Edit result').click();
     await page.getByRole('spinbutton', { name: 'Orange gel' }).fill(amount);
     await button(page, 'Save result').click();
-    await expect(fueling).toContainText('Taken ' + amount);
-    await expect(fueling).toContainText('Planned Unknown');
+    await expect(cells(/^Orange gel/)).toHaveText(['Unknown', amount + ' servings']);
+    await expect(cells(/^Carbohydrate/)).toHaveText(['Unknown', carbohydrates]);
   }
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await fueling.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await fueling.scrollIntoViewIfNeeded();
   await capture(page, 'fueling-320');
+  await button(page, 'Edit result').click();
+  await page.getByRole('radio', { name: 'Did not start' }).check();
+  await button(page, 'Save result').click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText(
+    'A race that did not start has no times, stops or servings.',
+  );
+  const servings = page.getByRole('spinbutton', { name: 'Orange gel' });
+  await expect(servings).toHaveValue('1.5');
+  await servings.fill('');
+  await button(page, 'Save result').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(fueling).toHaveCount(0);
+  await expect(page.getByText('Could not load intake.')).toHaveCount(0);
 });

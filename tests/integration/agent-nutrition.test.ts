@@ -358,14 +358,12 @@ it('refuses more than 50 products', async () => {
   expect(await proposalCount()).toBe(0);
 });
 
-it('lets a race plan of the same proposal name a product that proposal adds, and applies both', async () => {
+it('lets a race plan name a separately approved product', async () => {
   await saveNutrition();
   const { token } = await grantWithPermission();
   const bar = product(randomUUID(), 'Synthetic rice bar', { kind: 'food' });
-  const proposal = await submit(token, [
-    racePlanNaming(bar.id),
-    nutritionUpdate({ products: [bar] }),
-  ]);
+  await apply(await submit(token, [nutritionUpdate({ products: [bar] })]));
+  const proposal = await submit(token, [racePlanNaming(bar.id)]);
   expect((await reviewProposal(proposal)).applicability).toBe('ready');
   await apply(proposal);
   const saved = await loadWorkspace();
@@ -386,7 +384,7 @@ it('still refuses a race plan naming a product nothing adds, with or without a n
       nutritionUpdate({ products: [product(randomUUID(), 'Synthetic rice bar')] }),
       racePlanNaming(randomUUID()),
     ]),
-  ).rejects.toMatchObject({ code: 'unknown_product' });
+  ).rejects.toMatchObject({ code: 'forbidden' });
   expect(await proposalCount()).toBe(0);
 });
 
@@ -401,14 +399,14 @@ it('refuses a race plan naming a new product when the grant cannot change nutrit
   expect((await loadWorkspace()).racePlans).toHaveLength(0);
 });
 
-it('applies a race plan and a nutrition change together and undoes them together', async () => {
+it('requires separate approval for settings even with both rights', async () => {
   await saveNutrition();
   const { token } = await grantWithPermission();
   const bar = product(randomUUID(), 'Synthetic rice bar');
-  const applied = await apply(
-    await submit(token, [racePlanNaming(bar.id), nutritionUpdate({ products: [bar] })]),
-  );
-  await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
+  await expect(
+    submit(token, [racePlanNaming(bar.id), nutritionUpdate({ products: [bar] })]),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await proposalCount()).toBe(0);
   const undone = await loadWorkspace();
   expect(undone.racePlans).toHaveLength(0);
   expect(undone.profile!.nutrition!.products).toEqual([gel]);

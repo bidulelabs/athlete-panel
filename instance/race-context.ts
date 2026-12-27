@@ -12,6 +12,8 @@ import {
   applyRaceEfforts,
   agentMatches,
   readRaceHistory,
+  readFueling,
+  assertFuelingAccess,
   readAgentOverview,
   readRecordingCoverage,
   readRaceIntervals,
@@ -110,6 +112,14 @@ export const applyRaceEffortsOrRefuse = async (
 
 export const isRaceAnalysisEnabled = () => isDeployedPluginEnabled('race-analysis');
 
+export async function queryFueling(...args: Parameters<typeof readFueling>) {
+  assertRaceAnalysisEnabled();
+  return readFueling(...args);
+}
+export async function checkFuelingAccess(...args: Parameters<typeof assertFuelingAccess>) {
+  assertRaceAnalysisEnabled();
+  return assertFuelingAccess(...args);
+}
 export function queryRaceComparison(...args: Parameters<typeof readRaceComparison>) {
   assertRaceAnalysisEnabled();
   return readRaceComparison(...args);

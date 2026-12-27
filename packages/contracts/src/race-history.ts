@@ -41,6 +41,10 @@ export const raceHistoryGrantSchema = z
       })
       .strict()
       .optional(),
+    raceIntake: z
+      .object({ read: z.literal(true) })
+      .strict()
+      .optional(),
     raceFeedback: z
       .object({ read: z.literal(true), propose: z.literal(true).optional() })
       .strict()

@@ -1407,6 +1407,19 @@ for (const theme of ['light', 'dark']) {
       const factors = dialog.getByRole('group', { name: 'What limited you?' });
       await factors.getByRole('button', { name: 'Legs' }).press('Enter');
       await factors.getByRole('button', { name: 'Fueling' }).press('Space');
+      await dialog.getByText('Checkpoints and nutrition').press('Enter');
+      await dialog.getByLabel('Plain water (ml)').fill('250');
+      await dialog.getByLabel('Stomach').selectOption('comfortable');
+      await dialog.getByRole('button', { name: 'Add unplanned product' }).press('Enter');
+      const fuelName = dialog.getByLabel('Unplanned product', { exact: true });
+      await fuelName.fill('   ');
+      await save.click();
+      await expect(fuelName).toBeFocused();
+      await expect(dialog.getByRole('alert')).toContainText('Enter a product name');
+      await fuelName.fill('  Citrus  ');
+      await dialog.getByLabel('Servings taken', { exact: true }).fill('2');
+      await dialog.getByLabel('Carbohydrate per serving (g)').fill('25');
+      await dialog.getByLabel('Fluid per serving (ml)').fill('250');
       await dialog.getByLabel('Repeat next time').fill('Even start');
       await page.route(
         '**/api/plugins/race-analysis/review-start',
@@ -1433,6 +1446,9 @@ for (const theme of ['light', 'dark']) {
       await expect(facts).toContainText('54 of 310');
       await expect(facts).toContainText('0/10');
       await expect(facts).toContainText('Legs, Fueling');
+      await expect(page.locator('.fuel-intake')).toContainText('50 g');
+      await expect(page.locator('.fuel-intake')).toContainText('750 ml');
+      await expect(page.locator('.fuel-detail')).toContainText('Comfortable');
       await page.getByRole('button', { name: 'Edit result', exact: true }).click();
       const edit = page.getByRole('dialog');
       await edit

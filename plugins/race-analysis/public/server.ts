@@ -1,3 +1,4 @@
+export { readFueling, assertFuelingAccess } from '../fueling-read';
 import type { RaceScenario, WorkspaceState } from '@athlete-panel/contracts';
 import type { Transaction } from '../../../packages/host/src/db';
 import { findRaceEvent } from '../../training/public/server';

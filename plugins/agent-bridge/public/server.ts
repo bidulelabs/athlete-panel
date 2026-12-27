@@ -1,3 +1,4 @@
+export { fuelingForToken } from '../fueling';
 export { outcomeForToken } from '../outcomes';
 export { conditionsForToken } from '../effort-conditions';
 export { objectivesForToken } from '../objectives';

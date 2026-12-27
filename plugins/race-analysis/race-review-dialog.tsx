@@ -229,6 +229,8 @@ export function ResultDialog({
             }
             setProblem(message);
           };
+          if (fields.has('fuelName') && !edited.extraFuel)
+            return invalid('fuelName', 'Enter a product name or remove the unplanned product.');
           for (const [name, schema] of Object.entries(resultFields)) {
             if (!schema.safeParse(edited[name as keyof typeof resultFields]).success)
               return invalid(
@@ -533,89 +535,116 @@ export function ResultDialog({
             <ReflectionFields review={opened} busy={action.busy} />
           </div>
         </details>
-        {(stations.length > 0 || !!planned?.fueling.length) && (
-          <details open={!creating}>
-            <summary>Checkpoints and nutrition</summary>
-            {stations.length > 0 && (
-              <table className="race-stations race-review-stations">
-                <thead>
-                  <tr>
-                    <th scope="col">Station</th>
-                    <th scope="col">Arrival</th>
-                    <th scope="col">Stop</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stations.map((station) => (
-                    <tr key={station.id}>
-                      <th scope="row">
-                        {station.name} · {distance(station.distanceMeters, units)}
-                      </th>
-                      <td data-label="Arrival">
-                        <ClockFields
-                          name="stationArrival"
-                          label={`${station.name} arrival`}
-                          clock={entered(station.id)?.arrivedAt ?? null}
+        <details
+          open={
+            !creating &&
+            (stations.length > 0 ||
+              !!planned?.fueling.length ||
+              !!opened.extraFuel ||
+              opened.extraFluidMillilitres != null)
+          }
+        >
+          <summary>Checkpoints and nutrition</summary>
+          {stations.length > 0 && (
+            <table className="race-stations race-review-stations">
+              <thead>
+                <tr>
+                  <th scope="col">Station</th>
+                  <th scope="col">Arrival</th>
+                  <th scope="col">Stop</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stations.map((station) => (
+                  <tr key={station.id}>
+                    <th scope="row">
+                      {station.name} · {distance(station.distanceMeters, units)}
+                    </th>
+                    <td data-label="Arrival">
+                      <ClockFields
+                        name="stationArrival"
+                        label={`${station.name} arrival`}
+                        clock={entered(station.id)?.arrivedAt ?? null}
+                        readOnly={action.busy}
+                      />
+                    </td>
+                    <td data-label="Stop">
+                      <span className="race-rehearsal-amount">
+                        <Input
+                          type="number"
+                          name="stopMinutes"
+                          min={0}
+                          max={1440}
+                          step="any"
+                          inputMode="decimal"
+                          aria-label={`${station.name} stop (minutes)`}
+                          defaultValue={
+                            entered(station.id)?.stopSeconds == null
+                              ? ''
+                              : entered(station.id)!.stopSeconds! / 60
+                          }
                           readOnly={action.busy}
                         />
-                      </td>
-                      <td data-label="Stop">
-                        <span className="race-rehearsal-amount">
-                          <Input
-                            type="number"
-                            name="stopMinutes"
-                            min={0}
-                            max={1440}
-                            step="any"
-                            inputMode="decimal"
-                            aria-label={`${station.name} stop (minutes)`}
-                            defaultValue={
-                              entered(station.id)?.stopSeconds == null
-                                ? ''
-                                : entered(station.id)!.stopSeconds! / 60
-                            }
-                            readOnly={action.busy}
-                          />
-                          min
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {planned && planned.fueling.length > 0 && (
-              <fieldset className="race-dialog-group">
-                <legend>Fueling taken</legend>
-                {planned.fueling.map((line) => (
-                  <Field
-                    key={line.id}
-                    label={line.productName}
-                    hint={
-                      line.plannedServings === null
-                        ? undefined
-                        : `Planned ${Math.round(line.plannedServings * 10) / 10}`
-                    }
-                  >
-                    <Input
-                      type="number"
-                      name="takenServings"
-                      min={0}
-                      max={100}
-                      step={0.5}
-                      inputMode="decimal"
-                      defaultValue={
-                        opened.fueling.find((taken) => taken.fuelingId === line.id)
-                          ?.takenServings ?? ''
-                      }
-                      readOnly={action.busy}
-                    />
-                  </Field>
+                        min
+                      </span>
+                    </td>
+                  </tr>
                 ))}
-              </fieldset>
-            )}
-          </details>
-        )}
+              </tbody>
+            </table>
+          )}
+          {planned && planned.fueling.length > 0 && (
+            <fieldset className="race-dialog-group">
+              <legend>Fueling taken</legend>
+              {planned.fueling.map((line) => (
+                <Field
+                  key={line.id}
+                  label={line.productName}
+                  hint={
+                    line.plannedServings === null
+                      ? undefined
+                      : `Planned ${Math.round(line.plannedServings * 10) / 10}`
+                  }
+                >
+                  <Input
+                    type="number"
+                    name="takenServings"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    inputMode="decimal"
+                    defaultValue={
+                      opened.fueling.find((taken) => taken.fuelingId === line.id)?.takenServings ??
+                      ''
+                    }
+                    readOnly={action.busy}
+                  />
+                </Field>
+              ))}
+            </fieldset>
+          )}
+          <fieldset className="race-dialog-group" disabled={action.busy}>
+            <legend>Reported intake</legend>
+            <Field label="Plain water (ml)" hint="Leave unknown amounts blank. Enter 0 for none.">
+              <Input
+                name="extraFluidMillilitres"
+                type="number"
+                min={0}
+                max={20000}
+                defaultValue={opened.extraFluidMillilitres ?? ''}
+              />
+            </Field>
+            <Field label="Stomach">
+              <NativeSelect name="stomach" defaultValue={opened.stomach ?? ''}>
+                <option value="">Not reported</option>
+                <option value="comfortable">Comfortable</option>
+                <option value="mild">Mild discomfort</option>
+                <option value="poor">Poor</option>
+              </NativeSelect>
+            </Field>
+            <ExtraFuelFields review={opened} />
+          </fieldset>
+        </details>
         {preview && <ResultChanges preview={preview} review={creating ? opened : review} />}
         {problem && (
           <p role="alert" id="race-field-error">
@@ -638,5 +667,64 @@ export function ResultDialog({
         />
       </form>
     </Modal>
+  );
+}
+
+function ExtraFuelFields({ review }: { review: RaceReview }) {
+  const item = review.extraFuel;
+  const [enabled, setEnabled] = useState(!!item);
+  return enabled ? (
+    <div className="race-form">
+      <Field label="Unplanned product">
+        <Input name="fuelName" required maxLength={255} defaultValue={item?.productName} />
+      </Field>
+      <Field label="Servings taken">
+        <Input
+          type="number"
+          step={0.5}
+          min={0}
+          max={100}
+          name="extraServings"
+          defaultValue={item?.takenServings ?? ''}
+        />
+      </Field>
+      <Field label="Carbohydrate per serving (g)">
+        <Input
+          type="number"
+          step="any"
+          min={0}
+          max={500}
+          name="extraCarbs"
+          defaultValue={item?.carbohydrateGrams ?? ''}
+        />
+      </Field>
+      <Field label="Fluid per serving (ml)">
+        <Input
+          type="number"
+          step="any"
+          min={0}
+          max={5000}
+          name="extraFluid"
+          defaultValue={item?.fluidMillilitres ?? ''}
+        />
+      </Field>
+      <Field label="Sodium per serving (mg)">
+        <Input
+          type="number"
+          step="any"
+          min={0}
+          max={10000}
+          name="extraSodium"
+          defaultValue={item?.sodiumMilligrams ?? ''}
+        />
+      </Field>
+      <Button type="button" variant="outline" onClick={() => setEnabled(false)}>
+        Remove unplanned product
+      </Button>
+    </div>
+  ) : (
+    <Button type="button" variant="outline" onClick={() => setEnabled(true)}>
+      Add unplanned product
+    </Button>
   );
 }

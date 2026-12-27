@@ -230,6 +230,12 @@ Use `pnpm agent race-recording <race-id>` with an ID from shared history to chec
 
 Read the revision, units, timing and gap counts. If `sensorsShared` is false, sensor availability is unknown. A gap cannot confirm a stop. The read gives no raw samples, route coordinates or interval statistics and triggers no download. For a missing recording use the [separate matching workflow](#match-past-races). The owner can enrich a saved Garmin recording or supply a FIT or GPX.
 
+## Compare fueling before a race
+
+Use the [fueling review command](development.md#fueling-review-upgrade) with the selected race. Read planned and confirmed amounts separately, cite units, counts and exclusions, and say when comfort or conditions are unknown. One warm effort cannot explain a performance change. Stop after answering unless asked to propose a change.
+
+For a requested rehearsal, include `trial` with a saved product ID, servings, water in ml and duration in seconds. Copy the exact untested instruction into the permitted workout notes or title. Submit the returned `fuelingEvidence` with the current planning digest for one future workout before the race. A race nutrition proposal uses its own review without a trial. Propose saved settings separately. See the [coaching reference](../.agents/skills/athlete-panel-training-coaching/references/fueling.md).
+
 ## Compare efforts by conditions
 
 For a shared activity, workout or race event, use the [conditions read](development.md#effort-conditions-upgrade) with `{"kind":"activity","id":"<shared UUID>"}`. Check `history.conditions.read` first. For warm and mild climbs, require comparison access too. Add `"conditions":{"source":"ambient","coverage":"start","threshold":{"unit":"C","value":20}}` to the ordinary recorded comparison below if the athlete chose that boundary. Cite the dates, coverage, group sizes, exclusions and evidence links. Explain other differences such as wind and pacing. Keep device values, reports and historical estimates distinct.

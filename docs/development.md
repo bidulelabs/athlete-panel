@@ -388,6 +388,18 @@ The profile gains the optional `thresholdSources`, the source (`tested`, `device
 
 Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities synced before that release, use **Refresh date range** with **Activities** for the relevant dates to update the availability flag. This refresh leaves recorded tracks alone. Follow the [race recording upgrade](#race-recording-upgrade) for the current route import and past effort behavior.
 
+#### Fueling review upgrade
+
+Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.86.0, Training 2.62.0, Race Analysis 1.52.0 and Agent Bridge 2.67.0 together with Activity Records 2.27.0. This release includes [multisport review](#multisport-review-upgrade), [objective outcomes](#training-outcomes-upgrade) and the [Power tab](features/power-curve.md). Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and update the standalone CLI and training skills. No new SQL or backfill is required. Restore a matched backup for rollback after saving new fields.
+
+Existing grants gain no rights. Reconnect for historical race intake. Re-read planning context because rehearsal dates, notes, feedback and conditions now follow separate scopes. Replace pending proposals that mix nutrition settings with other commands. Approve saved products separately before proposing a race plan that names them.
+
+For [fueling review](features/fueling-rehearsals.md), put a shared race UUID in a private file as `{"raceId":"…"}`. Add a shared rehearsal or review UUID as `focusId` to change the comparison. The optional `temperature` filter accepts `warm` or `mild`.
+
+```sh
+pnpm agent fueling-review --file race.json
+```
+
 #### Effort conditions upgrade
 
 Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.83.0, Training 2.59.0, Activity Records 2.24.0, Race Analysis 1.50.0 and Agent Bridge 2.64.0 together. Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and refresh the standalone CLI and training skills. No new SQL or backfill is required. Existing grants retain their permissions. Reconnect for new access. Refresh pending weekly adjustments made before the upgrade and request a replacement if still needed. Their evidence now follows the selected records and revisions. Earlier imports may lack temperature. No weather provider or location configuration is needed. After saving observations or importing new sample data, restore a matched backup for rollback.

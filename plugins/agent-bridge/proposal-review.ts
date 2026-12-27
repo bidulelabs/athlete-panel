@@ -1,3 +1,4 @@
+import { checkFuelingSource } from './fueling';
 import { replayOutcome } from './outcomes';
 import { outcomeEvidenceSchema, outcomeSummarySchema } from '@athlete-panel/contracts';
 import { checkConditions } from './effort-conditions';
@@ -585,6 +586,22 @@ export async function evaluateProposal(
       changedLessonRaces.length > 0;
   }
   try {
+    if ('fuelingEvidence' in context && context.fuelingEvidence) {
+      assert(
+        !proposal.grantExpired,
+        'invalid_grant',
+        'Fueling access expired. Request a new proposal.',
+        403,
+      );
+      review.fueling = await checkFuelingSource(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        context.fuelingEvidence,
+        before,
+        commands,
+      );
+    }
     if (review.outcome)
       assert(
         !review.coachingHistoryChanged,

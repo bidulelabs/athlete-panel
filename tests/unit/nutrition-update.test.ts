@@ -563,11 +563,15 @@ describe('products named by a race plan in the same proposal', () => {
     assertKnownProducts(commands as Command[], withNutrition);
 
   it.each(['dropBag', 'schedule'] as const)(
-    'accepts a %s naming a product added by nutrition.update, wherever the command stands',
+    'refuses a %s bundled with nutrition settings, in either order',
     (where) => {
       const added = nutritionUpdate({ products: [bar] }) as Command;
-      expect(() => known([added, racePlan(bar.id, where)])).not.toThrow();
-      expect(() => known([racePlan(bar.id, where), added])).not.toThrow();
+      expect(() => known([added, racePlan(bar.id, where)])).toThrowError(
+        expect.objectContaining({ code: 'forbidden' }),
+      );
+      expect(() => known([racePlan(bar.id, where), added])).toThrowError(
+        expect.objectContaining({ code: 'forbidden' }),
+      );
     },
   );
 
@@ -582,7 +586,7 @@ describe('products named by a race plan in the same proposal', () => {
           nutritionUpdate({ products: [{ ...bar, id: id(13) }] }) as Command,
           racePlan(bar.id, where),
         ]),
-      ).toThrowError(expect.objectContaining({ code: 'unknown_product' }));
+      ).toThrowError(expect.objectContaining({ code: 'forbidden' }));
     },
   );
 

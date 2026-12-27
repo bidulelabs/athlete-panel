@@ -643,6 +643,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     });
     const analysis = raceHistory.getByRole('checkbox', { name: /Read recording coverage/ });
     const sensors = raceHistory.getByRole('checkbox', { name: /Include heart rate and cadence/ });
+    const intake = raceHistory.getByRole('checkbox', {
+      name: 'Read planned and reported race intake',
+    });
     const readFeedback = raceHistory.getByRole('checkbox', { name: /Read race feedback/ });
     const writeFeedback = raceHistory.getByRole('checkbox', { name: /Propose race feedback/ });
     const metrics = raceHistory.getByRole('checkbox', { name: /Read result metrics/ });
@@ -679,6 +682,10 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       animations: 'disabled',
       scale: 'css',
     });
+    await expect(intake).toBeChecked();
+    await intake.uncheck();
+    await expect(summary).toContainText('Race intake excluded.');
+    await expect(readFeedback).toBeChecked();
     const feedbackDetails = raceHistory.getByText(/Shares effort, satisfaction/);
     await expect(feedbackDetails).toContainText('Private feedback notes are included');
     await expect(summary).toContainText('Race feedback proposals allowed.');
@@ -727,6 +734,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Race history ·');
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
     await expect(status).toBeChecked();
+    await expect(intake).toBeChecked();
+    await intake.uncheck();
     await expect(writeFeedback).toBeChecked();
     await expect(analysis).toBeChecked();
     await expect(intervals).toBeChecked();
@@ -771,6 +780,8 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Past race matching for');
     await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
     await expect(routes).toBeChecked();
+    await expect(intake).toBeChecked();
+    await expect(summary).toContainText('Race intake shared (read only).');
     await expect(repeat).toBeChecked();
     await routes.uncheck();
     await shared.click();
@@ -905,6 +916,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
       }),
       raceIds: 'all',
       read: true,
+      raceIntake: { read: true },
       raceFeedback: { read: true, propose: true },
       raceResults: { read: true, structured: true, published: true, propose: true },
       raceLessons: { propose: true },

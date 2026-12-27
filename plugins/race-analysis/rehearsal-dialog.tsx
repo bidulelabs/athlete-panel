@@ -76,9 +76,10 @@ export function RehearsalDialog({
   const durationSeconds =
     sessions.find((session) => session.id === workoutId)?.completion?.durationSeconds ?? null;
   const [opened] = useState(rehearsal);
+  const [snapshot] = useState({ schedule, products });
   const planned: PlannedItem[] = opened
     ? opened.items.map(({ takenServings: _taken, ...item }) => item)
-    : plannedItems(schedule, products, durationSeconds);
+    : plannedItems(snapshot.schedule, snapshot.products, durationSeconds);
   const [typedAmounts, setTypedAmounts] = useState(() =>
     rehearsal
       ? [
@@ -127,7 +128,7 @@ export function RehearsalDialog({
           const written: RehearsalValues = {
             items,
             extraFluidMillilitres: plainWaterMillilitres,
-            stomach: form.get('stomach') as Rehearsal['stomach'],
+            stomach: (form.get('stomach') || null) as Rehearsal['stomach'],
             conditions: String(form.get('conditions')),
             lesson: String(form.get('lesson')),
           };
@@ -199,10 +200,11 @@ export function RehearsalDialog({
         <Field label="Stomach">
           <NativeSelect
             name="stomach"
-            defaultValue={rehearsal?.stomach ?? 'comfortable'}
+            defaultValue={rehearsal?.stomach ?? ''}
             disabled={action.busy}
           >
-            {rehearsalSchema.shape.stomach.options.map((level) => (
+            <option value="">Not reported</option>
+            {rehearsalSchema.shape.stomach.unwrap().options.map((level) => (
               <option key={level} value={level}>
                 {toleranceLabels[level]}
               </option>

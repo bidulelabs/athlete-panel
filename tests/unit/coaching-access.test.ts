@@ -131,6 +131,7 @@ it.each(['Analyse', 'Plan', 'Full coaching'] as const)(
             ...history,
             read: true,
             raceIds: 'all',
+            raceIntake: { read: true },
             raceFeedback: { read: true, propose: true },
             raceResults: { read: true, structured: true, published: true, propose: true },
             managePastRaces: { from: history.from, to: '2025-01-29' },
@@ -236,6 +237,7 @@ it('bounds result defaults by the approval year and preserves narrower or older 
     } as const,
     { ...recommended, raceSensors: { read: true } } as const,
     { ...recommended, raceSensors: undefined },
+    { ...recommended, raceIntake: undefined },
     { ...recommended, raceFeedback: undefined },
     { ...recommended, raceFeedback: { read: true as const } },
     { ...recommended, raceResults: { ...recommended.raceResults!, published: undefined } },
@@ -937,6 +939,25 @@ it('separates historical condition observations from report proposals and other 
     assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') }).history
       ?.conditions?.propose,
   ).toBe(true);
+});
+
+it('preserves independent race intake, effort conditions and outcome opt-outs on Full coaching', () => {
+  const full = options('Full coaching');
+  const defaults = assistantAccess(full);
+  const history = defaults.history!.raceHistory!;
+  const noIntake = agentAccessSchema.parse(
+    assistantAccess({ ...full, raceHistory: { ...history, raceIntake: undefined } }),
+  );
+  expect(noIntake.history?.raceHistory?.raceIntake).toBeUndefined();
+  expect(noIntake.history?.conditions).toEqual(defaults.history?.conditions);
+  expect(noIntake.planning?.objectives?.outcomes).toBe(true);
+  expect(describeAgentAccess(noIntake).join(' ')).toContain('Race intake excluded.');
+  const noOutcomes = assistantAccess({ ...full, rights: { ...full.rights, outcomes: false } });
+  expect(noOutcomes.planning?.objectives?.outcomes).toBeUndefined();
+  expect(noOutcomes.history?.raceHistory?.raceIntake?.read).toBe(true);
+  const reset = assistantAccess({ ...full, rights: recommendedPermissions('Full coaching') });
+  expect(reset.history?.raceHistory?.raceIntake?.read).toBe(true);
+  expect(reset.planning?.objectives?.outcomes).toBe(true);
 });
 
 it('separates phase, objective and scheduling grants on selection, opt-out and reset', () => {

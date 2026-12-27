@@ -5,6 +5,7 @@ import {
 } from '../../../../../../plugins/agent-bridge/race-import';
 import {
   weeklyReviewForToken,
+  fuelingForToken,
   coachingHistoryForToken,
   conditionsForToken,
   activityComparisonForToken,
@@ -114,6 +115,7 @@ async function dispatch(request: Request, operation: string) {
           'race-import-check',
           'race-import',
           'race-import-status',
+          'fueling-review',
           'effort-conditions',
           'activity-comparison',
           'activity-comparison-options',
@@ -167,6 +169,8 @@ async function dispatch(request: Request, operation: string) {
       return json(await importStatusForToken(token, await readJson(request)));
     if (operation === 'race-proposals' && request.method === 'POST')
       return json(await raceProposalsForToken(token, await readJson(request)));
+    if (operation === 'fueling-review' && request.method === 'POST')
+      return json(await fuelingForToken(token, await readJson(request, 4096)));
     if (operation === 'effort-conditions' && request.method === 'POST')
       return json(await conditionsForToken(token, await readJson(request)));
     if (operation === 'activity-comparison' && request.method === 'POST')

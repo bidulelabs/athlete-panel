@@ -1,5 +1,6 @@
 import { addDays } from '@athlete-panel/ui/calendar-dates';
 import type { NutritionProduct, RacePlan, Rehearsal, Workout } from '@athlete-panel/contracts';
+import { intake } from './fueling';
 import { intakesBy } from './carry';
 
 type ScheduleEntry = RacePlan['nutrition']['schedule'][number];
@@ -35,6 +36,7 @@ export function plannedItems(
         productName: product.name,
         carbohydrateGrams: product.carbohydrateGrams,
         fluidMillilitres: product.fluidMillilitres,
+        ...(product.sodiumMilligrams != null && { sodiumMilligrams: product.sodiumMilligrams }),
         plannedServings: servings.includes(null)
           ? null
           : servings.reduce<number>((total, value) => total + value!, 0),
@@ -67,11 +69,13 @@ const productOfRow = ({
   productName,
   carbohydrateGrams,
   fluidMillilitres,
+  sodiumMilligrams,
   plannedServings,
 }: Rehearsal['items'][number]) => [
   productName,
   carbohydrateGrams,
   fluidMillilitres,
+  sodiumMilligrams,
   plannedServings,
 ];
 
@@ -130,30 +134,14 @@ export function takenTotals(
   extraFluidMillilitres: number,
   durationSeconds: number | null,
 ) {
-  const takenItems = items.filter((item) => item.takenServings > 0);
-  const knownCarbohydrate = takenItems.filter((item) => item.carbohydrateGrams !== null);
-  const carbohydrateGrams =
-    takenItems.length > 0 && knownCarbohydrate.length === 0
-      ? null
-      : knownCarbohydrate.reduce(
-          (total, item) => total + item.carbohydrateGrams! * item.takenServings,
-          0,
-        );
+  const values = intake(items, extraFluidMillilitres, durationSeconds);
   return {
-    carbohydrateGrams,
-    carbohydrateGramsPerHour:
-      carbohydrateGrams !== null && durationSeconds
-        ? (carbohydrateGrams * 3600) / durationSeconds
-        : null,
-    fluidMillilitres: takenItems.some((item) => item.fluidMillilitres === null)
-      ? null
-      : takenItems.reduce(
-          (total, item) => total + item.fluidMillilitres! * item.takenServings,
-          extraFluidMillilitres,
-        ),
-    productsWithoutCarbohydrate: takenItems
-      .filter((item) => item.carbohydrateGrams === null)
-      .map((item) => item.productName),
+    carbohydrateGrams: values.carbohydrate.total,
+    carbohydrateGramsPerHour: values.carbohydrate.perHour,
+    fluidMillilitres: values.fluid.total,
+    productsWithoutCarbohydrate: items
+      .filter((i) => i.takenServings > 0 && i.carbohydrateGrams === null)
+      .map((i) => i.productName),
   };
 }
 
@@ -180,9 +168,7 @@ export function rehearsalSummaryText(rehearsal: Rehearsal, workout: Workout) {
   const notCounted = totals.productsWithoutCarbohydrate.length;
   return [
     takenTotalsText(totals),
-    totals.carbohydrateGrams !== null &&
-      notCounted > 0 &&
-      `${notCounted} ${notCounted === 1 ? 'product' : 'products'} not counted`,
+    notCounted > 0 && `${notCounted} ${notCounted === 1 ? 'product' : 'products'} not counted`,
     rehearsal.conditions,
   ]
     .filter(Boolean)

@@ -1,3 +1,4 @@
+export { sharedRehearsals } from '../shared-rehearsals';
 export { objectiveTarget, objectiveNumber, objectiveDeltaLabel } from '../objective-view';
 export * from '../dates';
 export * from '../reported-feedback';

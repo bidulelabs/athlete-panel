@@ -1,0 +1,29 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/560",
+  "before": {
+    "path": "/agent?connect=00000560-0000-4000-8000-000000000001",
+    "ready": ".connection-receipt strong"
+  },
+  "after": {
+    "path": "/agent?connect=00000560-0000-4000-8000-000000000001",
+    "ready": ".connection-receipt time"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      "[role=tab]:has-text('Connected agents')"
+    ],
+    "ready": ".agent-connection-row:has-text('Training notebook') .workout-coverage"
+  },
+  "empty": {
+    "path": "/agent?connect=00000560-0000-4000-8000-000000000001",
+    "click": [
+      ".access-profiles label:has-text('Analyse')"
+    ],
+    "ready": ".connection-receipt:has-text('Read only. No proposals.')"
+  }
+}

@@ -74,7 +74,7 @@ async function approve(page: Page, title: string) {
     await history.getByRole('checkbox', { name }).check();
   const summary = page.getByRole('region', { name: 'Access summary' });
   await checkAccess(summary, title);
-  await expect(summary).toContainText('after approval');
+  await expect(summary.locator('time')).toHaveAttribute('datetime', /Z$/);
   await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
 }
 

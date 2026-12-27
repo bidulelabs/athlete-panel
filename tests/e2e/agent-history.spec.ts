@@ -363,7 +363,9 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await page.getByRole('combobox', { name: 'Access duration', exact: true }).selectOption('4');
     await expect(receipt).toContainText('Private notes included in history');
     await expect(receipt).toContainText('private notes excluded');
-    await expect(receipt).toContainText('4 hours after approval');
+    await expect(receipt).toContainText('4 hours');
+    await expect(receipt).toContainText('Excluded from history · Health');
+    await expect(receipt.locator('time')).toHaveAttribute('datetime', /Z$/);
     const approval = page.waitForRequest((r) => r.url().endsWith('/approve-connection'));
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const submitted = (await approval).postDataJSON();
@@ -442,6 +444,31 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
         animations: 'disabled',
       });
     }
+    const headers = { Authorization: 'Bearer ' + pending.token };
+    const before = (await (await request.get('/api/agent/access', { headers })).json()).grant;
+    await page.getByRole('button', { name: 'View connected agents' }).click();
+    const row = page.locator('.agent-connection-row').filter({ hasText: 'Trail coach' }).first();
+    const owner = await (await page.request.get(`/api/workspace?from=${today}&to=${today}`)).json();
+    const offer = owner.grants.find((item: { id: string }) => item.id === before.id).renewal;
+    const renewPath = '/api/plugins/agent-bridge/renew';
+    const data = { id: before.id, review: offer.review };
+    const origin = new URL(page.url()).origin;
+    expect(
+      (await request.post(renewPath, { headers: { ...headers, Origin: origin }, data })).status(),
+    ).toBe(401);
+    expect(
+      (
+        await page.request.post(renewPath, { headers: { Origin: 'https://another.example' }, data })
+      ).status(),
+    ).toBe(403);
+    await expect(row).toContainText('Excluded from history · Health');
+    await row.getByRole('button', { name: 'Renew for 4 hours' }).click();
+    await expect(row.getByRole('status')).toContainText('Access renewed');
+    const after = (await (await request.get('/api/agent/access', { headers })).json()).grant;
+    expect(after).toEqual({
+      ...before,
+      expiresAt: new Date(Date.parse(before.expiresAt) + 4 * 3600000).toISOString(),
+    });
   } finally {
     await request.post('/api/agent/connect-cancel', {
       headers: { Authorization: `Bearer ${pending.token}` },
@@ -502,6 +529,9 @@ test('limited workout dates survive race selection, approval and the receipt', a
     await row.getByRole('button', { name: 'Edit workout dates' }).click();
     await row.getByRole('checkbox', { name: 'Limit workout dates' }).uncheck();
     await expect(row).toContainText('All past and future workouts');
+    await expect(row).toContainText('Current workout dates');
+    await expect(row).toContainText('New workout dates · All dates');
+    await expect(row.getByRole('button', { name: /Renew/ })).toHaveCount(0);
     await row.getByRole('button', { name: 'Cancel' }).click();
     await expect(row.locator('dd').nth(1)).toHaveText(range);
     await row.getByRole('button', { name: 'Edit workout dates' }).click();

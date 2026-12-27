@@ -452,3 +452,28 @@
 .edit-workout-dates > * + * {
   margin-top: 12px;
 }
+.renew-access {
+  display: flex;
+  gap: 10px 20px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-block: 14px 6px;
+  margin-top: 14px;
+}
+.renew-access button {
+  min-height: 44px;
+  white-space: normal;
+}
+.agent-connection-row .renewed {
+  color: var(--success);
+  margin-block: 14px;
+  font-size: 14px;
+}
+.workout-difference {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+}

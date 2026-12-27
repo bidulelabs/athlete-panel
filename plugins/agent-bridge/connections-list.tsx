@@ -1,6 +1,7 @@
 'use client';
 import { describeConditions } from '@athlete-panel/contracts';
 import { WorkoutCoverage, useWorkoutDateDraft, WorkoutDateFields } from './workout-coverage';
+import { AccessExpiry, AccessSummary } from './access-summary';
 import { ImportAccess } from './import-access';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound } from 'lucide-react';
@@ -67,6 +68,12 @@ function EditWorkoutDates({
       <WorkoutDateFields draft={draft} />
       <div aria-live="polite">
         <strong>Access preview</strong>
+        {changed && !invalidRange && (
+          <div className="workout-difference">
+            <p>Current workout dates · {agentDateLabel(previous)}</p>
+            <strong>New workout dates · {agentDateLabel(dates)}</strong>
+          </div>
+        )}
         <WorkoutCoverage grant={preview} today={today} invalid={invalidRange} expiry={expiry} />
       </div>
       <p>
@@ -83,6 +90,55 @@ function EditWorkoutDates({
         </Button>
       </div>
     </form>
+  );
+}
+
+function Renewal({
+  grant,
+  timeZone,
+  busy,
+  onRenew,
+}: {
+  grant: GrantSummary;
+  timeZone: string;
+  busy: boolean;
+  onRenew: (review: string) => void;
+}) {
+  const { renewal } = grant;
+  const status = useRef<HTMLParagraphElement>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (renewal === null && started.current) status.current?.focus();
+  }, [renewal]);
+  if (renewal === undefined) return null;
+  if (renewal === null)
+    return (
+      <p className="renewed" tabIndex={-1} ref={status} role="status">
+        Access renewed. Permissions and exclusions are unchanged.
+      </p>
+    );
+  const duration =
+    renewal.hours % 24 === 0
+      ? renewal.hours / 24 + (renewal.hours === 24 ? ' day' : ' days')
+      : renewal.hours + (renewal.hours === 1 ? ' hour' : ' hours');
+  return (
+    <div className="renew-access">
+      <div>
+        <strong>Renew with the same permissions</strong>
+        <p>
+          Extends access to <AccessExpiry value={renewal.expiresAt} timeZone={timeZone} />
+        </p>
+      </div>
+      <Button
+        disabled={busy}
+        onClick={() => {
+          started.current = true;
+          onRenew(renewal.review);
+        }}
+      >
+        Renew for {duration}
+      </Button>
+    </div>
   );
 }
 
@@ -118,7 +174,9 @@ function ConnectionRow({
     new Date(Math.min(now, Date.parse(grant.expiresAt))),
     data.profile?.timezone ?? 'UTC',
   );
-  const expiry = dateTimeLabel(grant.expiresAt, data.profile?.timezone ?? 'UTC');
+  const timeZone = data.profile?.timezone ?? 'UTC';
+  const expiry = dateTimeLabel(grant.expiresAt, timeZone);
+  const verified = active && !publicDemo && grant.renewal !== undefined;
   const history = historicalScope(effectiveAgentAccess(grant, today));
   const editable = active && !grant.demoSample && !publicDemo && !!planning?.workoutDates;
   const state = grant.revoked ? 'Disconnected' : expired ? 'Expired' : 'Active';
@@ -218,15 +276,32 @@ function ConnectionRow({
           expiry={expiry}
           close={closeEditor}
         />
+      ) : verified ? (
+        <AccessSummary
+          grant={grant}
+          today={today}
+          expiry={<AccessExpiry value={grant.expiresAt} timeZone={timeZone} />}
+        />
       ) : planning?.workoutDates ? (
         <WorkoutCoverage grant={grant} active={active} today={today} expiry={expiry} />
       ) : (
         metadata
       )}
+      {verified && !editing && (
+        <Renewal
+          grant={grant}
+          timeZone={timeZone}
+          busy={action.busy}
+          onRenew={(review) =>
+            void action.run(() => request('agent-bridge', 'renew', { id: grant.id, review }))
+          }
+        />
+      )}
       <div className="agent-row-actions">
         {editable && !editing && (
           <Button
             variant="outline"
+            disabled={action.busy}
             ref={editButton}
             onClick={() => setEditing(planning!.workoutDates!)}
           >
@@ -241,13 +316,13 @@ function ConnectionRow({
         </CollapsibleTrigger>
         {active && !grant.demoSample && (
           <Button variant="outline" disabled={action.busy} onClick={revoke}>
-            {action.busy ? 'Disconnecting…' : 'Disconnect'}
+            Disconnect
           </Button>
         )}
       </div>
       <ErrorMessage error={action.error} />
       <CollapsibleContent className="agent-access-details">
-        {planning?.workoutDates && metadata}
+        {(verified || planning?.workoutDates) && metadata}
         {describeAgentAccess(grant, eventTitlesById(data.events), today).map((line) => (
           <p key={line}>{line}</p>
         ))}

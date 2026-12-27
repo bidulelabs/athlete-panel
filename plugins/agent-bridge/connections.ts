@@ -6,6 +6,7 @@ import { requiredRow } from '../../packages/host/src/rows';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   agentConnectionApprovalSchema,
+  agentAccessStatusSchema,
   changeWorkoutDatesSchema,
   agentConnectionIdSchema,
   agentConnectionStartSchema,
@@ -18,7 +19,12 @@ import {
   type AgentConnectionStatus,
   type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
-import { connection, transaction, type Transaction } from '../../packages/host/src/db';
+import {
+  connection,
+  readTransaction,
+  transaction,
+  type Transaction,
+} from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
@@ -29,6 +35,7 @@ import { loadProfile } from '../../instance/services';
 import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { findRaceEvent } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
+import { grantForToken } from './race-access';
 import { demoGrantFilter } from './demo';
 
 type ConnectionRow = {
@@ -40,6 +47,7 @@ type ConnectionRow = {
   grant_id: string | null;
   approval: unknown;
   requested_log: RequestedWorkoutLog | null;
+  created_at: Date;
   expires_at: Date;
 };
 
@@ -96,6 +104,9 @@ async function publicStatus(
       };
   }
   return agentConnectionStatusSchema.parse({
+    ...(view === 'owner-receipt' &&
+      status === 'pending' &&
+      !isPublicDemo() && { reviewedAt: new Date().toISOString() }),
     id: row.id,
     label: row.label,
     ...(row.requested_log ? { requestedLog: row.requested_log } : {}),
@@ -356,7 +367,19 @@ export async function approveConnection(body: unknown, context?: OperationContex
     await validateSelection(tx, planningScope(scope));
     const raceIds = planningScope(scope)?.raceIds;
     if (raceIds) await assertUpcomingRaces(raceIds, tx);
-    const expiresAt = new Date(Date.now() + approval.expiresInHours * 3600000).toISOString();
+    // Anchor the exact expiry displayed in Connect to the server's review time.
+    // Older clients and demo sessions still start their duration at approval.
+    const now = Date.now();
+    const reviewed =
+      !demo && 'reviewedAt' in input && input.reviewedAt ? Date.parse(input.reviewedAt) : now;
+    assert(
+      reviewed >= row.created_at.getTime() && reviewed <= now,
+      'invalid_scope',
+      'Refresh the request to check the access expiry.',
+      400,
+    );
+    const expiresAt = new Date(reviewed + approval.expiresInHours * 3600000).toISOString();
+    assert(Date.parse(expiresAt) > now, 'connection_expired', 'Access has expired.', 410);
     await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${row.token_hash},${input.label},${tx.json(scope)},${expiresAt})`;
     await tx`update agent_bridge.connections set status='approved',grant_id=${id},approval=${tx.json(approval)} where id=${row.id}`;
     return publicStatus({ ...row, status: 'approved', grant_id: id }, tx);
@@ -378,6 +401,22 @@ export async function denyConnection(body: unknown) {
     );
     await tx`update agent_bridge.connections set status='denied' where id=${id}`;
     return publicStatus({ ...row, status: 'denied' }, tx);
+  });
+}
+
+// Recheck a saved credential independently of the short-lived pairing handoff.
+export async function accessForToken(token: string) {
+  return readTransaction(async (tx) => {
+    const row = await grantForToken(token, tx);
+    return agentAccessStatusSchema.parse({
+      grant: {
+        id: row.id,
+        label: row.label,
+        ...grantScopeSchema.parse(row.scope),
+        expiresAt: row.expires_at.toISOString(),
+      },
+      today: todayInTimeZone((await loadProfile(tx))?.timezone),
+    });
   });
 }
 

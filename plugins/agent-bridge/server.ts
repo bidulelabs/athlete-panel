@@ -19,6 +19,7 @@ import {
   approveConnection,
   denyConnection,
 } from './connections';
+import { renewConnection } from './renewal';
 import { forgetExpiredReads } from './planning-reads';
 import {
   inboxPage,
@@ -43,6 +44,7 @@ export default {
     'pending-proposals': pendingProposalsPage,
     'past-proposals': pastProposalsPage,
     revoke: revokeGrant,
+    renew: renewConnection,
     'workout-dates': changeWorkoutDates,
     apply: applyProposal,
     review: reviewProposal,

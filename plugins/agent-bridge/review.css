@@ -837,3 +837,173 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.connection-approval {
+  max-width: 1040px;
+  container: approval / inline-size;
+}
+.pairing-fields,
+.approval-options {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.pairing-fields {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: start;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+}
+.pairing-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.pairing-fields .field {
+  margin: 0;
+  min-width: 0;
+}
+.pairing-code {
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+.pairing-fields .form-footnote {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.approval-actions .review-access {
+  display: none;
+}
+.approval-decision .connection-receipt {
+  scroll-margin-top: calc(var(--workspace-sticky-top, 0px) + 10px);
+}
+.approval-options {
+  gap: 2px;
+  align-content: start;
+}
+.approval-options > .field {
+  margin-block: 6px 12px;
+}
+.approval-options > .connection-customize {
+  border-top: 1px solid var(--line);
+}
+.approval-options > .connection-customize > summary {
+  font-size: 14px;
+  font-weight: 550;
+  text-decoration: none;
+}
+.approval-options > .connection-customize > summary:hover {
+  text-decoration: underline;
+}
+.approval-decision {
+  min-width: 0;
+}
+.approval-decision > .form-footnote {
+  margin: 10px 0;
+}
+.approval-decision .connection-receipt {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.connection-receipt .workout-coverage {
+  gap: 10px;
+}
+.connection-receipt .workout-coverage > div {
+  grid-template-columns: minmax(126px, 32%) minmax(0, 1fr);
+  gap: 4px 12px;
+}
+.approval-decision .approval-actions {
+  gap: 8px;
+  padding-block: 10px;
+  margin-top: 4px;
+  position: sticky;
+  bottom: var(--workspace-bottom, 0px);
+  background: var(--surface);
+  z-index: 2;
+  flex-wrap: wrap;
+}
+.approval-actions button {
+  min-height: 44px;
+}
+.approval-actions .primary {
+  flex: 1;
+}
+.access-limits {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.access-limits > p {
+  margin-block: 4px;
+}
+@container approval (min-width: 805px) {
+  .connection-access {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: clamp(24px, 4cqi, 44px);
+  }
+  .approval-decision {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+  }
+  .approval-decision:has(details[open]) {
+    position: static;
+  }
+  .approval-decision .connection-receipt {
+    border-top: 0;
+    padding-top: 0;
+    padding-bottom: 8px;
+  }
+}
+@container approval (width < 805px) {
+  .approval-decision {
+    display: contents;
+  }
+  .approval-decision .approval-actions {
+    align-self: start;
+    border-top: 1px solid var(--line);
+  }
+  .approval-actions .review-access {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .approval-actions .review-access span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .approval-decision .approval-actions {
+    padding-top: 0;
+    row-gap: 0;
+  }
+  .approval-options :is(input, button, summary, select) {
+    scroll-margin-bottom: 116px;
+  }
+}
+@media (max-height: 500px) {
+  .approval-decision .approval-actions {
+    position: static;
+  }
+}
+@container approval (max-width: 520px) {
+  .pairing-fields {
+    grid-template-columns: minmax(144px, 1fr) minmax(0, 1.08fr);
+    gap: 8px;
+  }
+  .approval-decision .approval-actions {
+    justify-content: stretch;
+  }
+  .approval-actions button {
+    padding-inline: 10px;
+    white-space: normal;
+  }
+  .connection-receipt .workout-coverage > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

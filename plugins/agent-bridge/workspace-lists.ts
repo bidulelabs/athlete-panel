@@ -1,5 +1,6 @@
 import { activeRaceGrant, raceFilter, raceRows, raceTargets } from './race-proposal-rows';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
+import { renewalFields, renewalOffer, verifiedPairing, type RenewalRow } from './renewal';
 import { sampleFlag, visibleGrant } from './demo';
 import { unexpired, revisionFields, type RevisionColumns } from './revisions';
 import type { Fragment, ISql } from 'postgres';
@@ -53,25 +54,24 @@ async function grantList(sql: ISql, sessionHash?: string, before?: string) {
     : sql`select id, null::int as "pageCount" from host.grants
     where not revoked and expires_at > now() ${visible} union all (${archive})`;
   const rows = await sql<
-    (ListedRow & {
-      label: string;
-      sample: boolean;
-      expiresAt: Date;
-      revoked: boolean;
-      scope: unknown;
-    })[]
-  >`select g.id, g.label, ${sampleFlag(sql, sql`g.id`)} as sample, g.expires_at as "expiresAt", g.revoked, g.scope, s."pageCount"
-    from (${selected}) s join host.grants g using (id) order by g.created_at desc, g.id desc`;
+    (ListedRow & RenewalRow & { sample: boolean })[]
+  >`select ${renewalFields(sql)}, ${sampleFlag(sql, sql`g.id`)} as sample, s."pageCount"
+    from (${selected}) s join host.grants g using (id) ${verifiedPairing(sql)} order by g.created_at desc, g.id desc`;
   return {
     ...pageInfo(rows.filter((row) => row.pageCount !== null)),
-    items: rows.map(({ id, label, expiresAt, revoked, scope, sample }) => ({
-      ...(sample && { demoSample: true as const }),
-      id,
-      label,
-      expiresAt: expiresAt.toISOString(),
-      revoked,
-      ...grantScopeSchema.parse(scope),
-    })),
+    items: rows.map((row) => {
+      const { id, label, expiresAt, revoked, scope, sample } = row;
+      const renewal = renewalOffer(row);
+      return {
+        ...(renewal !== undefined && { renewal }),
+        ...(sample && { demoSample: true as const }),
+        id,
+        label,
+        expiresAt: expiresAt.toISOString(),
+        revoked,
+        ...grantScopeSchema.parse(scope),
+      };
+    }),
   };
 }
 

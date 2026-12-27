@@ -11,6 +11,73 @@ import {
 } from '../../scripts/lib/agent-client';
 
 describe('agent CLI credential handling', () => {
+  it('rechecks the saved identity after local expiry and never pairs over a denial or mismatched response', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-reuse-'));
+    const config = join(directory, 'profile.json');
+    const url = 'https://training.example';
+    const token = 'X'.repeat(43);
+    const grantId = '848985aa-9b71-4923-86ed-30da3b4ebcf5';
+    const prior = JSON.stringify({ url, token, grantId, expiresAt: '2000-01-01T00:00:00Z' });
+    const grant = {
+      id: grantId,
+      label: 'Shared label',
+      from: '2026-10-01',
+      to: '2026-10-12',
+      includeNotes: false,
+      expiresAt: '2099-01-01T00:00:00Z',
+    };
+    const access = { grant, today: '2026-10-12' };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(access))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...access,
+          grant: { ...grant, id: 'c58c5a43-393d-476f-b1c4-78f7364f38ad' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ error: { code: 'forbidden', message: 'Denied' } }, { status: 403 }),
+      )
+      .mockRejectedValueOnce(new Error(token));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.stubEnv('ATHLETE_PANEL_AGENT_CONFIG', config);
+    vi.stubGlobal('fetch', fetch);
+    try {
+      await savePrivateFile(config, prior);
+      const args = [
+        'connect',
+        '--no-open',
+        '--label',
+        'Different name',
+        '--log-workout',
+        '2026-10-12',
+      ];
+      await runAgentCli(args);
+      expect(log.mock.calls.flat().join(' ')).toContain('Already connected');
+      expect(log.mock.calls.flat().join(' ')).toContain('excludes the requested workout');
+      expect(log.mock.calls.flat().join(' ')).not.toContain(token);
+      await expect(runAgentCli(args)).rejects.toThrow('Cannot verify');
+      await expect(runAgentCli(args)).rejects.toThrow('Denied');
+      await expect(runAgentCli(args)).rejects.toThrow('Cannot reach');
+      expect(fetch).toHaveBeenCalledTimes(4);
+      for (const [target, init] of fetch.mock.calls) {
+        expect(target).toBe(url + '/api/agent/access');
+        expect(init).toMatchObject({
+          method: 'GET',
+          redirect: 'error',
+          headers: { Authorization: 'Bearer ' + token },
+        });
+      }
+      expect(await readFile(config, 'utf8')).toBe(prior);
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('keys standalone credentials by normalized origin and leaves checkout settings alone', async () => {
     const home = '/synthetic';
     const privateProfile = instanceConfigPath('https://training.example', home);

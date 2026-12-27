@@ -9,6 +9,9 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
   planningWindowSchema,
+  agentAccessStatusSchema,
+  includesAgentDate,
+  workoutProposalDates,
   outcomeQuerySchema,
   weeklyReviewQuerySchema,
   fuelingQuerySchema,
@@ -207,6 +210,51 @@ async function openBrowser(url: string) {
   });
 }
 
+function describeLogAccess(
+  grant: z.infer<typeof agentAccessStatusSchema>['grant'],
+  requestedLog: RequestedWorkoutLog,
+) {
+  const scope = planningScope(grant);
+  if (
+    !scope ||
+    !(
+      scope.allowWorkoutLogs ||
+      (requestedLog.action === 'workout.logStrengthLoads' && scope.allowStrengthLogs)
+    ) ||
+    !includesAgentDate(workoutProposalDates(scope), requestedLog.performedDate)
+  ) {
+    console.log(
+      `The approved access excludes the requested workout log for ${requestedLog.performedDate}. Explain this to the athlete and wait for direction before requesting another connection.`,
+    );
+    return false;
+  }
+  return true;
+}
+
+async function reuse(config: AgentConfig, requestedLog?: RequestedWorkoutLog) {
+  // The local expiry is only a receipt. The owner may have renewed on this instance.
+  let response;
+  try {
+    response = await request(config.url, 'access', { token: config.token });
+  } catch (error) {
+    if (error instanceof RequestError && error.status === 401 && error.code === 'invalid_grant')
+      return false;
+    throw error;
+  }
+  const access = agentAccessStatusSchema.safeParse(response);
+  if (!access.success || (config.grantId && access.data.grant.id !== config.grantId))
+    throw new Error(
+      'Cannot verify the saved connection. Check Connected agents before trying again.',
+    );
+  const { grant, today } = access.data;
+  console.log(
+    `Already connected to ${config.url}.\n${describeAgentAccess(grant, {}, today).join('\n')}\nExpires: ${new Date(grant.expiresAt).toLocaleString()}.`,
+  );
+  if (requestedLog) describeLogAccess(grant, requestedLog);
+  console.log(`Use ${command} connect --new only if the athlete asks for a separate approval.`);
+  return true;
+}
+
 async function connect(
   origin: string,
   configPath: string,
@@ -339,23 +387,7 @@ async function connect(
         console.log(
           'Use race-history with a raceHistoryQuery JSON file for filtered results, totals.recorded, coverage and missingPaths for the owner. Compare only shared fields with race-comparison --file <query.json>. Set raceIds, baselineId and metric.',
         );
-      if (requestedLog) {
-        const scope = planningScope(status.grant);
-        const permitted =
-          scope &&
-          (scope.allowWorkoutLogs ||
-            (requestedLog.action === 'workout.logStrengthLoads' && scope.allowStrengthLogs));
-        if (
-          !permitted ||
-          requestedLog.performedDate < scope.from ||
-          (scope.to !== null && requestedLog.performedDate > scope.to)
-        ) {
-          console.log(
-            `The approved access excludes the requested workout log for ${requestedLog.performedDate}. Explain this to the athlete and wait for direction before requesting another connection.`,
-          );
-          return;
-        }
-      }
+      if (requestedLog && !describeLogAccess(status.grant, requestedLog)) return;
       if (historicalScope(status.grant)?.raceMatching)
         console.log(
           'Use race-matches to inspect approved past races, permissions and decisions. Follow nextBatch with --batch N. Use each batch’s contextDigest for a separate raceLink.set proposal. On stale_context, read the batch again and rebuild the proposal.',
@@ -423,7 +455,7 @@ function printHelp() {
     console.log(`Athlete Panel v${release}. Use the same instance origin for each command.`);
   console.log(
     [
-      `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
+      `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--new] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context [--from YYYY-MM-DD --to YYYY-MM-DD] --out <file>`,
       `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives with separately authorized outcomeEvidence, multisport true for sport load and the previous matching dates)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
@@ -468,6 +500,7 @@ function parseAgentArgs(args: string[]) {
     options: {
       url: { type: 'string' },
       label: { type: 'string' },
+      new: { type: 'boolean' },
       'no-open': { type: 'boolean' },
       'log-workout': { type: 'string' },
       'log-weights': { type: 'string' },
@@ -599,6 +632,7 @@ export async function runAgentCli(args: string[]) {
     (values['log-workout'] !== undefined || values['log-weights'] !== undefined)
   )
     throw new Error(`Use --log-workout or --log-weights with ${command} connect.`);
+  if (action !== 'connect' && values.new) throw new Error('Use --new only with connect.');
   if (action !== 'file-download' && (values.id !== undefined || values.revision !== undefined))
     throw new Error('Use --id and --revision only with file-download.');
   if (attach && action !== 'propose') throw new Error('Use --attach only with propose.');
@@ -631,24 +665,29 @@ export async function runAgentCli(args: string[]) {
     const origin = instanceOrigin(
       target ?? config?.url ?? process.env.APP_ORIGIN ?? 'http://127.0.0.1:3000',
     );
-    await connect(
-      origin,
-      configPath,
-      values.label ?? 'Local training agent',
-      values['no-open'] ?? false,
+    const log: RequestedWorkoutLog | undefined =
       date === undefined
         ? undefined
         : {
             action: workoutDate !== undefined ? 'workout.complete' : 'workout.logStrengthLoads',
             performedDate: date,
-          },
+          };
+    if (!values.new && config?.url === origin && (await reuse(config, log))) return;
+    if (values.new && config?.url === origin)
+      console.log(
+        'A new approval replaces this local profile. Disconnect any unused credentials in Connected agents.',
+      );
+    await connect(
+      origin,
+      configPath,
+      values.label ?? 'Local training agent',
+      values['no-open'] ?? false,
+      log,
     );
     return;
   }
   if (!config) throw new Error(`No agent connection is configured. Run ${command} connect first.`);
   if (action === 'disconnect') return disconnect(configPath, config);
-  if (config.expiresAt && Date.parse(config.expiresAt) <= Date.now())
-    throw new Error(`Agent access expired. Run ${command} connect to approve fresh access.`);
   if (action === 'file-download') {
     const ref = libraryRevisionSchema.safeParse({
       id: values.id,

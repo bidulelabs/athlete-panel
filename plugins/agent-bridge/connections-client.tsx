@@ -80,11 +80,12 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
         title="Connect your training assistant"
         description={pending ? 'Only approve a connection you requested.' : undefined}
       />
-      <section className="section-block" style={{ maxWidth: 680 }}>
+      <section className="section-block connection-approval">
         <ErrorMessage error={loadError} />
         {!connection && !loadError && <p role="status">Loading the connection request…</p>}
         {connection && pending && (
           <form
+            className="approval-form"
             onChange={() => setFieldErrors({})}
             onSubmit={(event) => {
               event.preventDefault();
@@ -105,6 +106,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                   code: `${typedCode.slice(0, 4)}-${typedCode.slice(4)}`,
                   label: String(form.get('label')),
                   ...checked.data,
+                  reviewedAt: connection.reviewedAt,
                   expiresInHours: Number(form.get('expiresInHours')),
                 });
                 setFocusReceipt(true);
@@ -119,29 +121,40 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                 data only.
               </Alert>
             )}
-            <Field
-              label="Approval code"
-              hint={
-                approvalCode
+            <div className="pairing-fields">
+              <Field label="Approval code">
+                <Input
+                  required
+                  name="code"
+                  aria-describedby="pairing-hint"
+                  defaultValue={approvalCode}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="XXXX-XXXX"
+                  className="pairing-code"
+                />
+              </Field>
+              <Field label="Agent name">
+                <Input required name="label" maxLength={100} defaultValue={connection.label} />
+              </Field>
+              <p id="pairing-hint" className="form-footnote">
+                {approvalCode
                   ? 'Check that this code matches the one in your AI conversation or terminal.'
-                  : 'Enter the code from your AI conversation or terminal.'
-              }
-            >
-              <Input
-                required
-                name="code"
-                defaultValue={approvalCode}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="XXXX-XXXX"
-                style={{ fontSize: 26, letterSpacing: '0.12em', textAlign: 'center' }}
-              />
-            </Field>
-            <div className="form-divider" />
-            <Field label="Agent name">
-              <Input required name="label" maxLength={100} defaultValue={connection.label} />
-            </Field>
+                  : 'Enter the code from your AI conversation or terminal.'}
+              </p>
+            </div>
             <ConnectionAccess
+              footer={
+                <>
+                  <p className="form-footnote">
+                    This connection request expires on {dateTimeLabel(connection.expiresAt)}. You
+                    can disconnect the agent at any time.
+                  </p>
+                  <ErrorMessage error={action.error} />
+                </>
+              }
+              timeZone={timeZone}
+              reviewedAt={connection.reviewedAt}
               recordings={data.activities}
               key={connection.id}
               publicDemo={publicDemo}
@@ -158,13 +171,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                       .sort((a, b) => b.date.localeCompare(a.date))
                   : []
               }
-            />
-            <p className="form-footnote">
-              This connection request expires on {dateTimeLabel(connection.expiresAt)}. You can
-              disconnect the agent at any time.
-            </p>
-            <ErrorMessage error={action.error} />
-            <div className="dialog-actions">
+            >
               <Button
                 variant="outline"
                 type="button"
@@ -187,7 +194,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                 <ShieldCheck size={16} />
                 {action.busy ? 'Approving…' : 'Connect assistant'}
               </Button>
-            </div>
+            </ConnectionAccess>
           </form>
         )}
         {connection && !pending && (

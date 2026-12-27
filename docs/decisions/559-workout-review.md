@@ -4,7 +4,7 @@
 
 Status: proposed
 Recorded on: 2026-12-27
-Status basis: [Issue #559](https://github.com/bidulelabs/athlete-panel/issues/559) calls for explicit owner choices and one atomic approval. The review storage design awaits integration review.
+Status basis: [Issue #559](https://github.com/bidulelabs/athlete-panel/issues/559) calls for explicit owner choices and one atomic approval. The proposed review cache keeps the latest owner choice valid across tabs. The [integration tests](../../tests/integration/workout-matches.test.ts) exercise invalidation and retry. The storage decision remains open for maintainer approval.
 
 ## Context
 

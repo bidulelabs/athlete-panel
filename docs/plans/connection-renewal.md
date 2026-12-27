@@ -12,7 +12,7 @@ The owner approved the [design](https://github.com/bidulelabs/athlete-panel/issu
 
 ## Synthetic review
 
-Use the [connection](../images/560-renewal/ui-review.json) and [receipt](../images/560-receipt/ui-review.json) recipes on separate isolated baseline and candidate builds. Start two synthetic general connection requests named Training notebook per build. In disposable browser storage only, set the two request IDs to the recipe fixtures ending in 001 and 002 before approving either one. Leave 001 pending. Approve 002 using that build’s private Full coaching profile with history notes off and 30 days selected. Preserve the generated credential, grant ID and verification code. Capture within the ten-minute window without a code or token in the URL. Keep images local.
+Use the shared [approval](../images/557-workout-dates/ui-review.json), [receipt](../images/557-receipt/ui-review.json) and [connected agents](../images/557-connected-agent/ui-review.json) recipes with the [synthetic requests](workout-dates.md) on both builds. Inspect the selected term, resulting expiry and renewal button. The browser cases also cover renewal with notes excluded. Capture the [combined owner decision](../images/560-mixed-review/ui-review.json) through the [browser scenario](../../tests/e2e/mixed-proposal.spec.ts), which enters the filter text and verifies the saved result.
 
 ## Integration
 

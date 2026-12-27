@@ -15,7 +15,7 @@
     "click": [
       "[role=tab]:has-text('Connected agents')"
     ],
-    "ready": ".agent-connection-row:has-text('Training notebook') .workout-coverage"
+    "ready": ".agent-connection-row:has-text('Training notebook'):has(.workout-coverage) .renew-access button"
   },
   "mockup": "https://github.com/bidulelabs/athlete-panel/issues/557",
   "interaction": {

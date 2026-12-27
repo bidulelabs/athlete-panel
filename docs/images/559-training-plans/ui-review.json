@@ -1,9 +1,0 @@
-{
-  "synthetic": true,
-  "change": "existing",
-  "interactive": false,
-  "major": false,
-  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/559",
-  "before": { "path": "/plans", "ready": "h1:visible:has-text('Training plans')" },
-  "after": { "path": "/plans", "ready": "h1:visible:has-text('Training plans')" }
-}

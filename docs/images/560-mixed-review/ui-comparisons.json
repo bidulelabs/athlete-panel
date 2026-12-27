@@ -1,18 +1,4 @@
 {
-  "interaction": {
-    "path": "/agent",
-    "click": [
-      ".proposal-row:has-text('Adjust my running week') [data-review] >> nth=0",
-      "button:text-is('Find changes')"
-    ],
-    "ready": ".proposal-filter-result:has-text('Showing 1 of 2 changes')"
-  },
-  "empty": {
-    "path": "/agent",
-    "click": [
-      ".proposal-row:has-text('Adjust my running week') [data-review] >> nth=0",
-      "button:text-is('Find changes')"
-    ],
-    "ready": ".proposal-no-results"
-  }
+  "interaction": "new",
+  "empty": "new"
 }

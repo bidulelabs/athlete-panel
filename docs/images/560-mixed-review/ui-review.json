@@ -1,16 +1,9 @@
 {
   "synthetic": true,
-  "change": "existing",
+  "change": "new",
   "interactive": true,
   "major": true,
   "mockup": "https://github.com/bidulelabs/athlete-panel/issues/560",
-  "before": {
-    "path": "/agent",
-    "click": [
-      ".proposal-row:has-text('Adjust my running week') [data-review] >> nth=0"
-    ],
-    "ready": ".proposal-correction"
-  },
   "after": {
     "path": "/agent",
     "click": [

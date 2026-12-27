@@ -1,9 +1,0 @@
-{
-  "synthetic": true,
-  "change": "existing",
-  "interactive": false,
-  "major": false,
-  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/557",
-  "before": { "path": "/plans", "ready": ".plans-page .plan-title:visible" },
-  "after": { "path": "/plans", "ready": ".plans-page .plan-title:visible" }
-}

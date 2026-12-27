@@ -557,15 +557,15 @@ A completion gains the optional `elevationGainMeters`, entered in **Log completi
 
 #### Connection renewal upgrade
 
-Upgrade Agent Bridge and Contracts together with web, worker, standalone CLI and planning instructions. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) and run `pnpm db:migrate` to refresh plugin versions. [Connection renewal](features/agent-training.md#renewing-a-connection) adds no SQL migration. Existing approvals keep their expiry and permissions. A previous client can still use its credential until its cached expiry. Refresh that client to pick up extensions. For rollback restore the matching pre-upgrade build and backup together.
+Follow the [combined upgrade](#garmin-workout-match-upgrade) for this release. Existing approvals keep their expiry and permissions. A previous client can still use its credential until its cached expiry. Refresh that client to pick up extensions.
 
 #### Garmin workout match upgrade
 
-Upgrade Agent Bridge 2.70, Training 2.65 with atomic workout link preview and contracts 2.89 together through the [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` for Agent Bridge migration `009-workout-review.sql` and the composition refresh. Rebuild and restart web and worker, reload open tabs and replace the CLI and skills. Reopen pending matches for a fresh preview. No new Garmin connection is required. Existing grants retain their permissions. Restore the matching backup if rolling back after saving a combined proposal.
+Back up first. Upgrade Agent Bridge 2.70, Training 2.65 and Contracts 2.89 together through the [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` for Agent Bridge migration `009-workout-review.sql` and the composition refresh. Rebuild and restart web, worker and any plugin manager. Reload open tabs and replace the CLI and skills. Reopen pending matches for a fresh preview. No new Garmin connection is required. Existing grants retain their permissions. For rollback, restore the matching pre-upgrade backup, composition and application build together.
 
 #### Workout date upgrade
 
-Use the [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) for Agent Bridge 2.68, Training 2.63 and contracts 2.87 together. Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker, reload open tabs and replace the standalone CLI and skills. No new SQL migration or grant rewrite is needed. After saving a new permission or snapshot, older parsers need the matching pre-upgrade backup for rollback. [Decision](decisions/557-workout-dates.md)
+Use the [combined upgrade](#garmin-workout-match-upgrade). Refresh dated planning and history reads after the upgrade. Existing grants keep their approved scope. See the [workout date decision](decisions/557-workout-dates.md).
 
 #### Open-ended agent dates
 

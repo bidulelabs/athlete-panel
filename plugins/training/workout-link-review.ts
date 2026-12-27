@@ -1,14 +1,18 @@
-import type {
-  Workout,
-  CommandInput,
-  WorkoutMatchPreview,
-  WorkoutMatchRequest,
-  WorkoutSportCorrection,
-  WorkspaceState,
+import {
+  workoutMatchPreviewSchema,
+  type StoredAgentCommand,
+  type Workout,
+  type WorkoutMatchPreview,
+  type WorkoutMatchRequest,
+  type WorkoutSportCorrection,
+  type WorkspaceState,
 } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
-import { applyCommands, DomainError } from './engine';
-import { completionChangeOnly } from './engine/finalize';
+import { DomainError, stageCommands, validateWorkspace } from './engine';
+import { matchingDate } from './activity-matching';
+import { createCommandContext } from './engine/context';
+import { handleCompletion } from './engine/handlers/completion';
+import { completionChangeOnly, finalize } from './engine/finalize';
 import { guardTrackedWorkouts } from './engine/handlers/benchmark';
 import { recordedSportConflict } from './recorded-sport';
 import type { GarminMatchTarget } from './garmin-matches';
@@ -51,52 +55,99 @@ export function workoutMatchTargets(
   });
 }
 
-// Synthesize only these owner-selected links. Do not pass agent payloads to
-// the owner command parser. The ordinary agent command allowlist stays closed.
-export function previewOwnerWorkoutLinks(
-  before: WorkspaceState,
-  actions: WorkoutMatchPreview['actions'],
+type Link = WorkoutMatchPreview['actions'][number];
+
+function reviewedEdits(commands: readonly StoredAgentCommand[]) {
+  const edits = new Map<string, 'workout.correctSport' | 'workout.update'>();
+  for (const command of commands) {
+    if (command.action !== 'workout.correctSport' && command.action !== 'workout.update')
+      throw new DomainError(
+        'FORBIDDEN',
+        'Only sport corrections and pending workout edits can accompany matches.',
+      );
+    if (edits.has(command.id))
+      throw new DomainError('HISTORY_CONFLICT', 'Review one edit per workout.');
+    edits.set(command.id, command.action);
+  }
+  return edits;
+}
+
+// The caller checks grant, date coverage, selection proof and out-of-window claims.
+// Only synthesize a link from an owner selection against the resulting sport.
+function appendLinks(
+  initial: WorkspaceState,
+  state: WorkspaceState,
+  actions: readonly Link[],
+  edits: ReturnType<typeof reviewedEdits>,
 ) {
-  if (!actions.length) return { state: before, changes: [] };
-  const commands: CommandInput[] = actions.map((a) => {
-    const w = before.workouts.find((w) => w.id === a.workoutId);
-    const activity = before.activities.find((r) => r.id === a.activityId);
+  const parsed = workoutMatchPreviewSchema.shape.actions.max(100).safeParse(actions);
+  if (!parsed.success) throw new DomainError('INVALID_LINK', 'Review the selected links again.');
+  const owner = createCommandContext(initial, state, { actor: 'owner' });
+  const selected = new Map<string, string>();
+  for (const a of parsed.data) {
+    const w = state.workouts.find((w) => w.id === a.workoutId);
+    const activity = state.activities.find((r) => r.id === a.activityId);
     if (
       !w ||
+      selected.has(w.id) ||
+      edits.get(w.id) === 'workout.update' ||
       w.completion?.activityId ||
       a.expectedActivityRevision !== null ||
       !activity ||
       activity.provider !== 'garmin' ||
       activity.revision !== a.activityRevision ||
+      matchingDate(w, state.plans) !== activity.localDate ||
       w.sport !== a.finalSport.sport ||
       (w.sportSubgroup ?? null) !== a.finalSport.sportSubgroup
     )
       throw new DomainError('INVALID_LINK', 'Review the workout and recording again.');
-    return {
+    // The regular handler verifies the initial workout revision, compatibility
+    // and occupancy, including recordings already selected earlier in this batch.
+    handleCompletion(owner, {
       action: 'workout.link',
       id: w.id,
       expectedRevision: a.expectedRevision,
       activityId: activity.id,
-    };
-  });
-  const result = applyCommands(before, commands, { actor: 'owner' });
-  const expected = new Map(actions.map((a) => [a.workoutId, a.activityId]));
+    });
+    selected.set(w.id, activity.id);
+  }
+  return selected;
+}
+
+export function previewOwnerWorkoutLinks(
+  before: WorkspaceState,
+  actions: readonly Link[],
+  commands: readonly StoredAgentCommand[] = [],
+) {
+  if (!actions.length && !commands.length) return { state: before, changes: [] };
+  const edits = reviewedEdits(commands);
+  const initial = commands.length ? undefined : validateWorkspace(before);
+  const draft = initial
+    ? { initial, state: structuredClone(initial) }
+    : stageCommands(before, commands, { actor: 'agent' });
+  const selected = appendLinks(draft.initial, draft.state, actions, edits);
+  const result = finalize(draft.initial, draft.state, new Set());
+  const expected = new Set([...edits.keys(), ...selected.keys()]);
   if (
-    result.changes.length !== actions.length ||
-    !result.changes.every(
-      (c) =>
-        c.entity === 'workout' &&
-        c.before &&
-        c.after &&
-        completionChangeOnly(c.before as Workout, c.after as Workout) &&
-        expected.has(c.id) &&
-        (c.after as Workout).completion?.activityId === expected.get(c.id),
-    )
+    result.changes.length !== expected.size ||
+    !result.changes.every((c) => {
+      if (c.entity !== 'workout' || !expected.has(c.id) || !c.before || !c.after) return false;
+      const after = c.after as Workout;
+      if (edits.get(c.id) === 'workout.update') return true;
+      const previous = c.before as Workout;
+      const baseline = edits.has(c.id)
+        ? { ...previous, sport: after.sport, sportSubgroup: after.sportSubgroup }
+        : previous;
+      return (
+        completionChangeOnly(baseline, after) &&
+        (!selected.has(c.id) || after.completion?.activityId === selected.get(c.id))
+      );
+    })
   )
     throw new DomainError(
       'HISTORY_CONFLICT',
-      'Only the selected links can change. Refresh the workout order first.',
+      'Only the reviewed workout edits and links can change. Refresh the workout order first.',
     );
-  guardTrackedWorkouts(before, result.state, result.changes);
+  guardTrackedWorkouts(draft.initial, result.state, result.changes);
   return result;
 }

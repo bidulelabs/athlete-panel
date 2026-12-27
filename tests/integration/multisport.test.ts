@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { profileSchema, type HistoryScope } from '@athlete-panel/contracts';
 import { connection, closeDatabase } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
@@ -313,8 +313,9 @@ it('counts one combined ride and never borrows a watch metric across the date bo
     await sql`delete from activity_records.trainer_rides where activity_id=${ride.id}`;
   }
 });
-it('displays the approved phase range to the owner without extending history access to targets', async () => {
-  const sql = connection();
+describe('multisport phase targets', () => {
+  const week = { from: loadWeek, to: '2026-02-22' };
+  const query = { week: 'current', planningWeek: 'current', multisport: true };
   const phase = {
     id: historyId(80400),
     revision: 1,
@@ -328,15 +329,70 @@ it('displays the approved phase range to the owner without extending history acc
     },
     editedWeeks: { [loadWeek]: { weeklyElevationGainMeters: { min: 1500, max: 1800 } } },
   };
-  await sql`insert into training.records(kind,id,revision,data) values('period',${phase.id},1,${sql.json(phase)})`;
-  const owner = await ownerMultisportLoad({ weekStart: loadWeek });
-  expect(owner.phase).toMatchObject({
-    name: 'Mountain build',
-    targets: {
-      weeklyDurationSeconds: phase.weeklyDurationSeconds.firstWeek,
-      weeklyElevationGainMeters: { min: 1500, max: 1800 },
-    },
+  beforeEach(async () => {
+    const sql = connection();
+    await sql`insert into training.records(kind,id,revision,data) values('period',${phase.id},1,${sql.json(phase)})`;
   });
-  const { token } = await connect();
-  expect((await read(token)).multisport).not.toHaveProperty('phase');
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  async function connectMidweek(plan: typeof planning | null) {
+    const { token } = await connect({}, plan);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-02-19T12:00:00Z'));
+    return token;
+  }
+  it('keeps owner targets out of history and denies planning without a grant', async () => {
+    const token = await connectMidweek(null);
+    const owner = await ownerMultisportLoad({ weekStart: loadWeek });
+    expect(owner.phase).toMatchObject({
+      name: phase.name,
+      targets: {
+        weeklyDurationSeconds: phase.weeklyDurationSeconds.firstWeek,
+        weeklyElevationGainMeters: { min: 1500, max: 1800 },
+      },
+    });
+    expect((await read(token)).multisport).not.toHaveProperty('phase');
+    await expect(weeklyReviewForToken(token, query)).rejects.toMatchObject({
+      status: 403,
+      code: 'forbidden',
+    });
+  });
+  it('shares owner targets for the requested full planning week while history stops today', async () => {
+    const token = await connectMidweek(week);
+    expect((await read(token)).multisport).not.toHaveProperty('phase');
+    const review = await weeklyReviewForToken(token, query);
+    const owner = await ownerMultisportLoad({ weekStart: loadWeek });
+    expect(review.basis).toMatchObject({
+      from: loadWeek,
+      to: '2026-02-19',
+      partial: true,
+      inProgress: true,
+    });
+    expect(review.planning).toMatchObject({
+      ...week,
+      partial: false,
+      phases: [{ id: phase.id, targets: owner.phase!.targets }],
+    });
+    expect(review.multisport?.phase).toEqual(owner.phase);
+  });
+  it.each([
+    { ...week, from: '2026-02-17' },
+    { ...week, to: '2026-02-20' },
+  ])('withholds targets when planning covers only $from through $to', async (window) => {
+    const token = await connectMidweek(window);
+    const review = await weeklyReviewForToken(token, query);
+    expect(review.planning).toMatchObject({
+      ...window,
+      partial: true,
+      phases: [{ id: phase.id, ...window, targets: null }],
+    });
+    expect(review.multisport).not.toHaveProperty('phase');
+  });
+  it('keeps next week’s targets out of the current multisport breakdown', async () => {
+    const token = await connectMidweek({ from: '2026-02-23', to: '2026-03-01' });
+    const review = await weeklyReviewForToken(token, { ...query, planningWeek: 'next' });
+    expect(review.planning?.phases[0]?.targets).toBeTruthy();
+    expect(review.multisport).not.toHaveProperty('phase');
+  });
 });

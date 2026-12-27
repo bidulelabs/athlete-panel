@@ -12,11 +12,13 @@ async function checkFooter(page: Page, device: string) {
     }, theme);
     await review.locator('.proposal-diff').scrollIntoViewIfNeeded();
     await expect(apply).toBeInViewport({ ratio: 1 });
+    if (device === 'mobile') expect((await apply.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(review.locator('.proposal-filter-scope')).toBeInViewport({ ratio: 1 });
     expect(await review.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({
       path: '.runtime/browser/three-changes-' + device + '-' + theme + '.png',
       animations: 'disabled',
+      scale: 'css',
     });
   }
 }
@@ -81,7 +83,9 @@ test('one owner decision covers three reviewed edits even when two are hidden', 
     await review.getByLabel('Search changes').fill('Steady run');
     await expect(row).toHaveCount(1);
     await row.locator('summary').first().click();
-    await expect(row.getByRole('columnheader')).toHaveText(['Field', 'Before', 'After']);
+    if (info.project.name === 'mobile') {
+      await expect(row.locator('.review-mobile-label:visible')).toHaveText(['Before:', 'After:']);
+    } else await expect(row.getByRole('columnheader')).toHaveText(['Field', 'Before', 'After']);
     await expect(row.getByRole('cell')).toHaveText([/50 min$/, /40 min$/]);
     await assertTimes('before');
     expect(requests).toHaveLength(0);

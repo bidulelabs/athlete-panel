@@ -398,6 +398,9 @@
   padding-top: 0;
   border: 0;
 }
+.proposal-review-footer .dialog-actions:first-child {
+  margin-top: 0;
+}
 .proposal-review-footer .checkbox-row {
   min-height: 44px;
   margin-block: 4px;

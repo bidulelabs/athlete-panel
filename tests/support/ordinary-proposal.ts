@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 const sessions = [
   { title: 'Recovery run', date: '2031-10-14', before: 45, after: 30 },
   { title: 'Steady run', date: '2031-10-16', before: 50, after: 40 },
-  { title: 'Long run', date: '2031-10-19', before: 90, after: 75 },
+  { title: 'Long run', date: '2031-10-18', before: 90, after: 75 },
 ];
 const from = '2031-10-13';
 const to = '2031-10-19';
@@ -64,7 +64,7 @@ export async function recoveryWeek(page: Page) {
           contextDigest,
           idempotencyKey: randomUUID(),
           title: 'Shorten three runs for recovery',
-          summary: 'Keep the same training days and take 40 minutes off the week.',
+          summary: 'Keep the same days and cut 40 minutes.',
           commands: workouts.map(({ id, after }) => ({
             action: 'workout.update',
             id,

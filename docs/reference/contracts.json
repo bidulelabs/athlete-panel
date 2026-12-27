@@ -10,6 +10,9 @@
         },
         "authenticated": {
           "type": "boolean"
+        },
+        "setupRequired": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -117311,6 +117314,50 @@
         "additionalProperties": false
       },
       "file": "One multipart file, maximum 10 MiB; GPX course or GPX/FIT reference effort."
+    }
+  },
+  "ownerPasswordInput": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "setupCode": {
+            "$ref": "#/$defs/__schema0"
+          },
+          "newPassword": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        "required": [
+          "setupCode",
+          "newPassword"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "$ref": "#/$defs/__schema0"
+          },
+          "newPassword": {
+            "$ref": "#/$defs/__schema0"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "additionalProperties": false
+      }
+    ],
+    "$defs": {
+      "__schema0": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      }
     }
   },
   "onboarding": {

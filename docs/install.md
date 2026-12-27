@@ -18,7 +18,7 @@ This route runs the web app and worker on your computer, with PostgreSQL in Dock
 
 #### 1. Install and set up
 
-Use a private terminal. **Both entries of your 12–256 character login password are visible** and may remain in scrollback. For automation use [protected stdin](development.md#local-development) with `pnpm run setup --password-stdin`.
+Use a private terminal. Keep the **one-time setup code** private until you’ve used it. For automation use [protected stdin](development.md#local-development) with `pnpm run setup --password-stdin`.
 
 Clone or download this repository, open a terminal in its root, and run these commands.
 
@@ -41,7 +41,11 @@ pnpm run local
 
 This loads the saved configuration, ensures PostgreSQL is running, and starts **the web app and background worker together in one terminal**. Administrative credentials are kept out of both application processes.
 
-Open the URL printed at startup (default `http://127.0.0.1:3000`) and sign in with your chosen password. `http://localhost:3000` also works locally; use the same address consistently because login cookies belong to that hostname. You can start planning immediately; Garmin and AI connections are optional.
+Open the URL printed at startup (default `http://127.0.0.1:3000`) and paste the setup code within 24 hours. Choose and confirm your password (12–256 characters). If you already have a password, sign in as usual. The [recovery instructions](development.md#restore-and-owner-recovery) cover a lost password or expired code.
+
+To change your password later, open **Settings → Change password** and enter your current password. This signs out your other devices.
+
+`http://localhost:3000` also works locally; use the same address consistently because login cookies belong to that hostname. You can start planning immediately; Garmin and AI connections are optional.
 
 Press **Ctrl+C** to stop the web app and worker. PostgreSQL stays running and its Docker volume retains your data. Run `pnpm run local` again next time; you do not need to repeat setup. The worker must stay running for imports and automatic synchronization; the browser tab can be closed.
 

@@ -4,7 +4,7 @@
 
 Help a newly created owner confirm three preferences, choose any combination of bundled activity sources or skip them all, and open the calendar. Use one dialog with three short steps. The calendar is ready while connections and imports are pending.
 
-Password creation belongs to the terminal setup described in [guided local setup](local-setup.md). This flow starts only inside the authenticated application; it does not create accounts, ask for the login password again, or configure infrastructure.
+For new private instances, onboarding starts on the sign-in page with **Create your password**. The installer reserves the single owner and displays a one-time code. The owner enters it and confirms a new password to sign in and open the three-step welcome dialog. [Password setup and changes](owner-sessions.md) describes validation, expiry and recovery. Existing owners, including those who set a password through the console, sign in as usual. Resuming the welcome dialog never requests another password.
 
 Outside scope: HR zones, FTP, goals, availability, agent grants, backup setup, a product tour and new sports functionality.
 
@@ -17,6 +17,8 @@ Requirement source: the owner's request on 2026-10-25 for a minimal three-step f
 The owner approved adding Activity sources to the welcome wizard and Settings on 2026-11-27. Existing deployments use their saved connections to identify selected providers. [Execution record](../plans/apple-health-workout-import.md#activity-source-setup)
 
 The browser accepts older workspace and onboarding responses that omit the activity-source list. In those responses a connected Garmin account supplies the Garmin shortcut. An explicitly empty list keeps both source shortcuts hidden.
+
+On 2026-12-27 the owner requested password setup during onboarding and later changes in Settings. This extends the original flow before the authenticated dialog.
 
 ### Dialog and navigation
 
@@ -185,7 +187,7 @@ The [athlete onboarding contribution](../../plugins/athlete/onboarding-client.ts
 
 The synthetic browser captures show the Activity sources step in both themes. [Desktop in light mode](../images/activity-sources-desktop-light.png) · [Narrow view in dark mode](../images/activity-sources-phone-dark.png)
 
-[Shared progress contracts](../../packages/contracts/src/onboarding.ts), [host lifecycle storage](../../packages/host/src/onboarding.ts) and the [application coordinator](../../instance/onboarding.ts) implement server-saved revisions, idempotency, atomic preference/audit/progress changes and terminal completion. The additive [athlete migration](../../plugins/athlete/migrations/003-onboarding.sql) marks upgraded owners as existing; owner bootstrap initializes new progress and password recovery preserves it. No browser password-creation step was added.
+[Shared progress contracts](../../packages/contracts/src/onboarding.ts), [host lifecycle storage](../../packages/host/src/onboarding.ts) and the [application coordinator](../../instance/onboarding.ts) implement server-saved revisions, idempotency, atomic preference/audit/progress changes and terminal completion. The additive [athlete migration](../../plugins/athlete/migrations/003-onboarding.sql) marks upgraded owners as existing; owner bootstrap initializes new progress and password recovery preserves it. The [sign-in page](../../apps/web/app/login/login-form.tsx) handles the password before mounting the authenticated workspace. [Browser coverage](../../tests/e2e/owner-password.spec.ts)
 
 The owner-only `POST /api/plugins/athlete/onboarding` accepts typed actions. `POST /api/plugins/athlete/choose-activity-source` saves a choice idempotently under the domain write lock. `GET /api/onboarding` returns progress, sanitized provider status and worker heartbeat. The workspace response includes the selected sources used by the chooser and navigation. [Activity source coordinator](../../instance/activity-sources.ts)
 

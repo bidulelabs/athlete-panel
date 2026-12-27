@@ -69,6 +69,7 @@ export async function provisionApplicationRole(
     await tx`revoke insert, update, delete on host.plugin_activation from ${tx(role)}`;
     await tx`grant update(target,operation_id,requested_at,phase) on host.plugin_activation to ${tx(role)}`;
     await tx`grant execute on function host.upgrade_password_hash(text,text) to ${tx(role)}`;
+    await tx`grant execute on function host.replace_owner_password(text,text,text) to ${tx(role)}`;
   });
 }
 

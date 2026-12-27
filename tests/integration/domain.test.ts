@@ -4,9 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { type CommandInput } from '@athlete-panel/contracts';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
-import { digest } from '../../packages/host/src/crypto';
+import { digest, randomToken } from '../../packages/host/src/crypto';
 import {
   bootstrapOwner,
+  prepareOwnerSetup,
+  setOwnerPassword,
   findActiveSession,
   login,
   logout,
@@ -70,6 +72,32 @@ describe('transactional training and external-agent workflow', () => {
     expect(JSON.stringify(await connection()`select * from host.sessions`)).not.toContain(token);
     await logout(token);
     await expect(requireSession(token)).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('preserves onboarding during password setup and keeps grants on a routine change', async () => {
+    const setupCode = randomToken();
+    const password = 'first synthetic password';
+    await prepareOwnerSetup(setupCode);
+    const sql = connection();
+    expect(JSON.stringify(await sql`select * from host.owner`)).not.toContain(setupCode);
+    await expect(prepareOwnerSetup(randomToken())).rejects.toMatchObject({ code: 'owner_exists' });
+    const token = await setOwnerPassword(
+      { setupCode, newPassword: password },
+      undefined,
+      'browser',
+    );
+    await requireSession(token);
+    expect(
+      (await sql`select value from host.settings where key='onboarding'`)[0].value,
+    ).toMatchObject({ status: 'pending', step: 1 });
+    const grant = await createGrant({ label: 'Kept', from: '2026-10-19', to: '2026-10-25' });
+    await setOwnerPassword(
+      { currentPassword: password, newPassword: 'second synthetic password' },
+      token,
+      'browser',
+    );
+    await expect(contextForToken(grant.token)).resolves.toBeDefined();
+    await expect(prepareOwnerSetup(randomToken())).rejects.toMatchObject({ code: 'owner_exists' });
   });
 
   it('signs out every other device and keeps the one that asked', async () => {

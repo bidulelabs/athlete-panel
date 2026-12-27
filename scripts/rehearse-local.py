@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import secrets
 import select
 import shutil
@@ -53,9 +54,9 @@ def main():
             sock.bind(('127.0.0.1', 0)); return sock.getsockname()[1]
     def sql(query):
         return run(compose + ['exec', '-T', 'db', 'psql', '-U', 'athlete_panel', '-d', 'athlete_panel', '-Atc', query]).stdout.strip()
-    def interactive_setup(cancel=False):
+    def interactive_setup(cancel=False, browser=False):
         master, slave = pty.openpty()
-        process = subprocess.Popen(['pnpm', 'run', 'setup'], cwd=stage, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+        process = subprocess.Popen(['pnpm', 'run', 'setup'] + ([] if browser else ['--password-prompt']), cwd=stage, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         processes.append(process); os.close(slave)
         output = ''; cursor = 0
         def until(message):
@@ -80,6 +81,12 @@ def main():
                     except OSError: break
             process.wait(timeout=5)
         try:
+            if browser:
+                until('Start Athlete Panel with: pnpm run local')
+                finish()
+                codes = re.findall(r'One-time setup code: ([A-Za-z0-9_-]{43})', output)
+                if process.returncode or len(codes) != 1: raise RuntimeError('Expected one private browser setup code.')
+                return codes[0]
             until('input visible): ')
             if cancel:
                 os.write(master, b'\x03'); until('Setup cancelled.'); finish()
@@ -134,12 +141,15 @@ def main():
         if sql('select count(*) from host.owner') != '0': raise RuntimeError('Cancellation created an owner.')
         invalid = run(['pnpm', 'run', 'setup', '--password-stdin'], data='short\n', ok=False)
         if invalid.returncode == 0: raise RuntimeError('Short stdin password was accepted.')
-        interactive_setup()
+        # Keep terminal password coverage on a fresh host and exercise browser
+        # setup in the normal isolated rehearsal.
+        code = interactive_setup(browser=not fresh)
         owner_hash = sql('select password_hash from host.owner')
         run(['pnpm', 'run', 'setup'])
         if (stage / '.env').read_bytes() != before or sql('select password_hash from host.owner') != owner_hash:
             raise RuntimeError('Repeated setup replaced credentials or the owner.')
-        print('Verified visible password confirmation, cancellation/resume, generated private credentials and repeated setup.', flush=True)
+        if code and (code in owner_hash or code.encode() in before): raise RuntimeError('Setup code leaked into stored settings.')
+        print('Verified cancellation/resume, generated private credentials and repeated setup.', flush=True)
 
         origin = f'http://127.0.0.1:{web_port}'
         cookie = ''
@@ -194,6 +204,14 @@ def main():
         if b'<!doctype html>' not in offline_html.lower():
             raise RuntimeError('Built offline calendar page did not contain HTML.')
         request('/api/workspace?from=2026-10-19&to=2026-10-25', expected=401)
+        if code:
+            if not request('/api/auth/status').get('setupRequired'): raise RuntimeError('Setup form unavailable.')
+            request('/api/auth/login', {'password': code}, expected=401)
+            request('/api/auth/password', {'setupCode': code, 'newPassword': password})
+            request('/api/auth/password', {'setupCode': code, 'newPassword': password}, expected=409)
+            request('/api/auth/logout', {})
+            owner_hash = sql('select password_hash from host.owner')
+            print('Verified browser password setup and one-time code consumption.', flush=True)
         request('/api/auth/login', {'password': password})
         request('/api/auth/logout', {})
         localhost_origin = f'http://localhost:{web_port}'

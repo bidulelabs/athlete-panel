@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { requiredRow } from './rows';
-import { connection } from './db';
+import { connection, transaction, type Transaction } from './db';
+import { loginPasswordIssue, type OwnerPasswordInput } from '../../contracts/src/owner-password';
 import { initialOnboarding, writeOnboarding } from './onboarding';
 import {
   digest,
@@ -40,8 +41,19 @@ export function sessionCookie(token: string) {
   };
 }
 
-export async function ownerConfigured() {
-  return (await connection()`select id from host.owner limit 1`).length > 0;
+const setupPrefix = 'setup$';
+
+export async function ownerLoginStatus() {
+  const [owner] =
+    await connection()`select starts_with(password_hash, ${setupPrefix}) as pending from host.owner where id='owner'`;
+  if (owner?.pending && !isPublicDemo()) return { configured: false, setupRequired: true };
+  return { configured: !!owner && !owner.pending };
+}
+
+/** Console only. A reserved owner cannot sign in until the code is exchanged. */
+export async function prepareOwnerSetup(code: string) {
+  assert(/^[A-Za-z0-9_-]{43}$/.test(code), 'invalid_code', 'Expected a generated setup code.');
+  await storeOwnerCredential(setupPrefix + (await passwordHashAsync(code)), false);
 }
 export async function bootstrapOwner(password: string, recover = false) {
   assert(
@@ -49,7 +61,10 @@ export async function bootstrapOwner(password: string, recover = false) {
     'invalid_password',
     'Use a password between 12 and 256 characters.',
   );
-  const encoded = await passwordHashAsync(password);
+  await storeOwnerCredential(await passwordHashAsync(password), recover);
+}
+
+async function storeOwnerCredential(encoded: string, recover: boolean) {
   await connection().begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(736147001)`;
     const owner = await tx`select id from host.owner`;
@@ -203,6 +218,10 @@ async function loginPublicDemo(password: string, client: string): Promise<string
 export async function login(password: string, client = 'local') {
   await checkSchema();
   if (isPublicDemo()) return loginPublicDemo(password, client);
+  return withPasswordCheck(client, (key) => createVerifiedSession(password, key));
+}
+
+async function withPasswordCheck(client: string, verify: (key: string) => Promise<string>) {
   const sql = connection();
   // Keep address-derived keys only for the current window, never the raw address.
   const key = `client:${digest(client)}`;
@@ -221,10 +240,85 @@ export async function login(password: string, client = 'local') {
   assert(passwordChecks < 2, 'login_busy', 'Sign-in is busy. Try again shortly.', 429);
   passwordChecks++;
   try {
-    return await createVerifiedSession(password, key);
+    return await verify(key);
   } finally {
     passwordChecks--;
   }
+}
+
+async function issuePrivateSession(tx: Transaction, attemptKey: string) {
+  const token = randomToken();
+  await tx`delete from host.login_attempts where key=${attemptKey}`;
+  await tx`delete from host.sessions where expires_at<now()`;
+  await tx`insert into host.sessions (token_hash,expires_at)
+    values (${digest(token)}, 'infinity'::timestamptz)`;
+  return token;
+}
+
+export async function setOwnerPassword(
+  input: OwnerPasswordInput,
+  token: string | undefined,
+  client: string,
+) {
+  assert(
+    !isPublicDemo(),
+    'public_demo_restricted',
+    'Password changes are disabled in the public demo.',
+    403,
+  );
+  const setup = 'setupCode' in input;
+  if (setup) await checkSchema();
+  else await requireSession(token);
+  const issue = loginPasswordIssue(input.newPassword);
+  if (issue) throw new AppError('invalid_password', issue);
+  const credential = setup ? input.setupCode : input.currentPassword;
+  return withPasswordCheck(client, async (key) => {
+    const [owner] = await connection()<
+      { password_hash: string }[]
+    >`select password_hash from host.owner where id='owner'`;
+    const encoded = owner?.password_hash;
+    assert(
+      encoded && encoded.startsWith(setupPrefix) === setup,
+      'owner_state_changed',
+      'Password setup is unavailable. Refresh the page to sign in.',
+      409,
+    );
+    const valid = await verifyPasswordAsync(
+      credential,
+      setup ? encoded.slice(setupPrefix.length) : encoded,
+    );
+    assert(
+      valid,
+      'invalid_credentials',
+      setup ? 'Incorrect setup code.' : 'Incorrect current password.',
+      401,
+    );
+    assert(
+      credential !== input.newPassword,
+      'invalid_password',
+      setup
+        ? 'Choose a password different from your setup code.'
+        : 'Choose a different password from your current one.',
+    );
+    const replacement = await passwordHashAsync(input.newPassword);
+    // Recheck the exact verified hash and the live session under the recovery lock.
+    // No earlier session (including a copy of the caller's cookie) survives.
+    return transaction(async (tx) => {
+      const caller = setup ? null : digest(token!);
+      const [result] =
+        await tx`select host.replace_owner_password(${encoded}, ${replacement}, ${caller}) as changed`;
+      assert(
+        result?.changed,
+        'owner_state_changed',
+        setup
+          ? 'This code has expired or was already used. Refresh to sign in or use console recovery.'
+          : 'Your sign-in changed. Sign in again before changing your password.',
+        409,
+      );
+      await tx`delete from host.sessions`;
+      return issuePrivateSession(tx, key);
+    });
+  });
 }
 
 async function createVerifiedSession(password: string, attemptKey: string): Promise<string> {
@@ -258,12 +352,7 @@ async function createVerifiedSession(password: string, attemptKey: string): Prom
         );
         if (!changed.upgraded) return null;
       }
-      const token = randomToken();
-      await tx`delete from host.login_attempts where key=${attemptKey}`;
-      await tx`delete from host.sessions where expires_at<now()`;
-      await tx`insert into host.sessions (token_hash,expires_at)
-        values (${digest(token)}, 'infinity'::timestamptz)`;
-      return token;
+      return issuePrivateSession(tx, attemptKey);
     });
     if (token) return token;
   }

@@ -6,4 +6,5 @@ export const hostMigrationFiles = [
   'packages/host/migrations/004-password-upgrade.sql',
   'packages/host/migrations/005-changes-created-at.sql',
   'packages/host/migrations/006-plugin-activation.sql',
+  'packages/host/migrations/007-owner-password.sql',
 ] as const;

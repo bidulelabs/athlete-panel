@@ -490,6 +490,7 @@ test('public demo does not offer to sign out other devices', async ({ page }) =>
   test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
   await login(page);
   await page.goto('/settings');
+  await expect(page.getByRole('button', { name: 'Change password' })).toHaveCount(0);
   await page.getByRole('link', { name: /^Athlete profile/ }).click();
   await expect(page.getByRole('button', { name: 'Save profile', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out other devices' })).toHaveCount(0);

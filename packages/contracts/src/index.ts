@@ -26,6 +26,7 @@ export * from './apple-health';
 export * from './coros';
 export * from './igpsport';
 export * from './responses';
+export * from './owner-password';
 export * from './application-version';
 export * from './operations';
 export * from './import-recovery';

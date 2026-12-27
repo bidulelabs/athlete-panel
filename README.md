@@ -89,7 +89,7 @@ In **Agent workspace**, inspect a read-only sample or [connect your own agent](d
 
 [Download](https://github.com/bidulelabs/athlete-panel/archive/refs/heads/main.zip) or clone the repo. Use [Node.js](https://nodejs.org) 22 (22.13+), [pnpm](https://pnpm.io) 11.28.8 and running [Docker](https://docs.docker.com/get-started/get-docker/) with Compose v2. Open a terminal in the repository root.
 
-**Setup displays both password entries in your terminal.** Choose 12–256 characters in a private terminal and keep scrollback private. For automation, pass a protected file or password-manager pipe to [`pnpm run setup --password-stdin`](docs/development.md#local-development).
+Use a private terminal. **Setup displays a one-time code** for creating your password in the browser. For automation, pass a protected file or password-manager pipe to [`pnpm run setup --password-stdin`](docs/development.md#local-development).
 
 ```sh
 pnpm install --frozen-lockfile
@@ -97,7 +97,7 @@ pnpm run setup
 pnpm run local
 ```
 
-Open the **printed URL** (default `http://127.0.0.1:3000`) and sign in. **Ctrl+C** stops the web app and worker. PostgreSQL keeps running and its Docker volume retains your data. Next time, run `pnpm run local`.
+Open the **printed URL** (default `http://127.0.0.1:3000`) and paste the code within 24 hours. Choose and confirm a password of 12–256 characters to continue to welcome setup. For an existing installation, sign in as usual. Change your password later in **Settings → Change password**. **Ctrl+C** stops the web app and worker. PostgreSQL keeps running and its Docker volume retains your data. Next time, run `pnpm run local`.
 
 Keep a separate private recovery copy of the generated `.env`. If storage exists and that file goes missing, restore the matching file including its encryption key. [Setup and troubleshooting](docs/development.md#local-setup-troubleshooting) · [Local updates](docs/development.md#updating-a-local-checkout)
 

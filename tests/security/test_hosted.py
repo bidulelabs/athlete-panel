@@ -14,6 +14,33 @@ hosted = importlib.util.module_from_spec(spec); spec.loader.exec_module(hosted)
 
 
 class HostedSafety(unittest.TestCase):
+    def test_browser_setup_issues_one_private_code_only_for_an_empty_supported_install(self):
+        with tempfile.TemporaryDirectory() as root:
+            instance = hosted.Hosted(root)
+            state = json.dumps({'owner': False, 'browserSetup': True})
+            with patch.object(instance, 'console', return_value=state) as console, patch('builtins.print') as output:
+                with patch.object(sys.stdout, 'isatty', return_value=False):
+                    with self.assertRaisesRegex(hosted.OperationError, 'private terminal'):
+                        instance.create_owner({}, None)
+                    self.assertEqual(console.call_count, 1)
+                    output.assert_not_called()
+                with patch.object(sys.stdout, 'isatty', return_value=True):
+                    instance.create_owner({}, None)
+                code = console.call_args.kwargs['data'].strip()
+                self.assertRegex(code, r'^[A-Za-z0-9_-]{43}$')
+                self.assertEqual(console.call_args.args, ({}, 'admin', 'scripts/owner.ts', 'setup', '--code-stdin'))
+                self.assertEqual(output.call_args_list[0].args[0], 'One-time setup code: ' + code)
+                output.reset_mock()
+                console.reset_mock()
+                console.return_value = json.dumps({'owner': True, 'browserSetup': True})
+                instance.create_owner({}, None)
+                self.assertEqual(console.call_count, 1)
+                output.assert_not_called()
+                console.return_value = json.dumps({'owner': False})
+                with patch.object(hosted, 'owner_password', return_value='synthetic-password'):
+                    instance.create_owner({}, None)
+                console.assert_called_with({}, 'admin', 'scripts/owner.ts', 'bootstrap', '--password-stdin', data='synthetic-password\n')
+
     def test_image_comparison_preserves_prerequisite_errors_instead_of_claiming_mismatch(self):
         with tempfile.TemporaryDirectory() as root:
             instance = hosted.Hosted(root)

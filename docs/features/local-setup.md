@@ -8,9 +8,9 @@ Outside scope: installing Node/pnpm/Docker, public-server provisioning, unattend
 
 ## Intended behavior
 
-Specification status: approved. The owner explicitly requested implementation of the proposed `pnpm run setup` and `pnpm run local` flow on 2026-10-25 in this conversation; no durable conversation link is available. The owner subsequently requested visible password entry in setup on the same date, superseding the original hidden-input behavior. The implementation details below preserve the agreed existing-data and credential boundaries.
+Specification status: approved. The owner explicitly requested implementation of the proposed `pnpm run setup` and `pnpm run local` flow on 2026-10-25 in this conversation; no durable conversation link is available. The owner subsequently requested visible password entry in setup on the same date, superseding the original hidden-input behavior. On 2026-12-27 the owner requested browser password creation during onboarding. The terminal prompt remains available explicitly. See [owner sessions](owner-sessions.md) for the setup code and password change policy.
 
-Setup validates prerequisites, generates independent administrator/runtime database passwords and an encryption key, constructs consistent loopback URLs, and saves a private Git-ignored configuration. Only the login password and its confirmation are requested. Both password entries are visible while typing and remain in terminal scrollback. The password is never included in arguments or configuration and is hashed through the existing owner service. The optional stdin workflow does not echo its input. Generated secrets are not printed.
+Setup validates prerequisites, generates independent administrator/runtime database passwords and an encryption key, constructs consistent loopback URLs, and saves a private Git-ignored configuration. For a new installation, the default command displays a one-time code in a private terminal. Paste it into the browser within 24 hours to create and confirm the password. Repeating setup preserves any pending code and never prints it again. The optional terminal prompt shows both password entries. The protected stdin workflow never echoes its input. All three paths keep passwords and codes out of arguments and configuration.
 
 Valid configuration and existing owner accounts are preserved. Interrupted fresh initialization is resumable. A database with an owner is verified without applying migrations or resetting credentials. Missing configuration with existing local storage, incompatible schema, unrecognized storage, or invalid configuration produces guidance instead of replacement/deletion. Console recovery and coordinated upgrades remain separate operations.
 
@@ -20,7 +20,7 @@ Local startup loads configuration automatically, ensures PostgreSQL is running, 
 
 | Situation | Expected observable result | Verification |
 | --- | --- | --- |
-| Fresh checkout | Independent generated secrets, private `.env`, initialized database, visible password and confirmation prompts, successful login | Configuration tests and isolated local rehearsal |
+| Fresh checkout | Independent generated secrets, private `.env`, initialized database, one-time code, successful browser password creation | Configuration tests and isolated local rehearsal |
 | Login via localhost or 127.0.0.1 | Both work on the configured local HTTP port; foreign origins still fail, and hosted checks stay exact | Origin unit tests and isolated local rehearsal |
 | Interrupted password entry | Existing generated secrets reused; prompt resumes without replacing data | Isolated local rehearsal |
 | Repeated setup | Existing password/hash and records unchanged; no new migrations | Isolated local rehearsal |
@@ -33,11 +33,11 @@ Local startup loads configuration automatically, ensures PostgreSQL is running, 
 
 ## Observed implementation
 
-The [setup entry point](../../scripts/setup.ts) and [local launcher](../../scripts/local.ts) share protected configuration, command execution and database checks under `scripts/lib/`. Configuration is parsed as data, created exclusively/atomically, and never sourced as shell code. A checkout lock and setup database advisory lock serialize initialization. Existing host migration and owner-bootstrap services remain authoritative; no database migration or feature permission change is added.
+The [setup entry point](../../scripts/setup.ts) and [local launcher](../../scripts/local.ts) share protected configuration, command execution and database checks under `scripts/lib/`. Configuration is parsed as data, created exclusively/atomically, and never sourced as shell code. A checkout lock and setup database advisory lock serialize initialization. Existing host migration and owner-bootstrap services remain authoritative; the [owner password migration](../../packages/host/migrations/007-owner-password.sql) supplies the restricted database function for completion in the browser.
 
 Local startup uses the Next development server and a separate TypeScript worker. It is a checkout workflow, not the production container launcher. macOS/Linux are supported; Windows requires WSL2. Generated `.env` permissions restrict local filesystem access but do not encrypt the file. The same OS account and trusted source code still have access to it.
 
-On an empty disposable Docker host, `scripts/rehearse-local.py --fresh` starts with no configuration. A busy web port must leave no `.env`. Cancelling at the password prompt leaves private settings and no owner. Resume must preserve those settings, allow the first login and retain a saved workout after restart. The default rehearsal uses a unique project to coexist with existing local storage.
+On an empty disposable Docker host, `scripts/rehearse-local.py --fresh` starts with no configuration. A busy web port must leave no `.env`. Cancelling at the password prompt leaves private settings and no owner. Resume must preserve those settings, allow the first login and retain a saved workout after restart. The default rehearsal uses a unique project and verifies code exchange and replay rejection.
 
 Evidence: [unit checks](../../tests/unit/local-setup.test.ts), [local rehearsal](../../scripts/rehearse-local.py), and the [execution record](../plans/mvp-execution.md). Individual results belong in the execution record. This workflow does not verify real Garmin data, public HTTPS or off-host recovery.
 

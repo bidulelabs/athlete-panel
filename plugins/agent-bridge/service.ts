@@ -1261,7 +1261,7 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       if (raceEffortCommands.length > 0)
         await applyRaceEffortsOrRefuse(
           raceEffortCommands,
-          grantScopeSchema.parse(proposal.scope),
+          await effectiveGrant(tx, proposal.scope),
           tx,
         );
       const confirmedFiles = input.confirmedFileDeletes ?? [];

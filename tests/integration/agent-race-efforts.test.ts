@@ -29,7 +29,11 @@ import { inboxPage } from '../../plugins/agent-bridge/workspace-lists';
 import { analysis, upload } from '../../plugins/race-analysis/service';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 
-const raceAnalysis = vi.hoisted(() => ({ enabled: true, garminEnabled: true }));
+const raceAnalysis = vi.hoisted(() => ({
+  enabled: true,
+  garminEnabled: true,
+  today: '2026-12-01',
+}));
 const garminRoute = vi.hoisted(() => ({
   read: vi.fn(),
 }));
@@ -51,7 +55,7 @@ vi.mock('../../plugins/garmin/public/server', async (importOriginal) => ({
 }));
 vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
-  todayInTimeZone: () => '2026-12-01',
+  todayInTimeZone: () => raceAnalysis.today,
 }));
 
 const range = { from: '2026-11-01', to: '2027-06-30' };
@@ -66,6 +70,7 @@ beforeAll(async () => {
   await seedProviders('garmin');
 });
 beforeEach(async () => {
+  raceAnalysis.today = '2026-12-01';
   raceAnalysis.enabled = true;
   raceAnalysis.garminEnabled = true;
   garminRoute.read.mockReset();
@@ -304,6 +309,11 @@ describe('context', () => {
     expect(first.context.routeActivities?.map((row) => row.id)).toEqual([recent]);
     const second = await contextForToken(token, { from: '2025-06-10', to: '2025-06-10' });
     expect(second.context.routeActivities?.map((row) => row.id)).toEqual([older]);
+    raceAnalysis.today = '2026-12-02';
+    const tomorrow = await importActivity({ localDate: raceAnalysis.today, gpx: runGpx('new') });
+    const proposal = await submit(token, [createEffort(tomorrow)]);
+    await applyReviewed(proposal);
+    expect(await effortRows()).toHaveLength(3);
   });
 
   it('lists running and hiking activities with a route inside the dates, newest first, and the id of each past effort', async () => {

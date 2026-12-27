@@ -30,6 +30,8 @@ Athletes record dated reports in Settings and review them in Calendar. The most 
 
 New private Full coaching connections include reading and proposing [phase objectives](phase-objectives.md#agent-workspace) within planning dates, including after profile selection and reset. The summary, receipt and Connected agents reflect both choices. Deselect proposal access for read only. Deselecting objective access removes both grants. Historical sources, phase changes and scheduling remain separate. Existing grants, the demo, Analyse, Plan defaults and logging-only requests gain no access.
 
+New private Full coaching approvals with phase objectives and training history also select [objective outcomes](training-outcomes.md). This includes reading objectives within shared history. Turning off outcomes leaves the planning permissions untouched. Reset or reselect Full coaching to restore the recommendation. Existing connections, narrower defaults, the demo and log-only requests gain no rights. Source access remains independent.
+
 ### On-demand weekly review
 
 [Issue #540 and approved examples](https://github.com/bidulelabs/athlete-panel/issues/540) ask whether upcoming training still fits. Follow the [weekly guide](../../.agents/skills/athlete-panel-training-coaching/references/weekly-review.md) in the external assistant on request. Lead with the decision and strongest evidence. Show the dated recorded and planned work by sport, important sessions, exceptions, comparable changes, reported limits, upcoming commitments and a cue for reassessment. Link permitted evidence near each claim. Offer calculations on request. Never assume a blank day was rest or prescribe catch-up solely for a miss.

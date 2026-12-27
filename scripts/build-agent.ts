@@ -1,3 +1,4 @@
+import { outcomeQuerySchema, trainingOutcomeSchema } from '@athlete-panel/contracts';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -180,6 +181,8 @@ async function generate() {
     pastRaceQuery: z.toJSONSchema(pastRaceQuerySchema, options),
     pastRaceResponse: z.toJSONSchema(pastRaceResponseSchema, options),
     objectiveQuery: z.toJSONSchema(objectiveQuerySchema, options),
+    outcomeQuery: z.toJSONSchema(outcomeQuerySchema, options),
+    trainingOutcome: z.toJSONSchema(trainingOutcomeSchema, options),
     objectivePage: z.toJSONSchema(objectivePageSchema, options),
     objectiveCommand: z.toJSONSchema(objectiveCommandSchema, options),
     phaseObjectiveView: z.toJSONSchema(phaseObjectiveViewSchema, options),

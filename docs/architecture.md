@@ -248,6 +248,8 @@ Activity Records also owns the reading. One owner-only operation lays a stored r
 
 ## Adaptive coaching
 
+Training owns [outcomes](features/training-outcomes.md), athlete answers, eligibility, attendance and signed changes. Activity Records intersects recording and sensor access before Training reads benchmark values. It supplies exact recorded comparisons through the public attempt resolver. Agent Bridge checks access, composes optional weekly evidence and replays immutable citations under the proposal lock. [Decision 539](decisions/539-training-outcomes.md)
+
 Training owns [reported limitations](features/reported-feedback.md), resolves linked workout and race references without copying notes and counts responses. Race analysis projects authorized reports into race history and translates one feedback patch into a revision-checked Training review command. Agent Bridge checks access before aggregation and verifies source revisions and owner confirmation on application. See [decision 070](decisions/070-reported-feedback.md).
 
 [Access profiles](features/adaptive-coaching.md) expand in contracts before approval. Agent Bridge validates each action against the saved scope. Training runs revision-checked commands through the shared audit transaction. Athlete stores injury timelines, Training stores feedback, and Calendar reads the public timeline view.

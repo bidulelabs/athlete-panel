@@ -1,3 +1,5 @@
+import { outcomeEvidenceSchema, outcomeQuerySchema } from './outcome-evidence';
+import { trainingOutcomeSchema } from './training-outcome';
 import {
   conditionContrastSchema,
   conditionTargetSchema,
@@ -159,6 +161,7 @@ export const operationContracts = {
   },
   training: {
     ...fileOperations,
+    'training-outcome': { ...operation(outcomeQuerySchema, trainingOutcomeSchema), readOnly: true },
     objectives: { ...operation(objectiveQuerySchema, objectivePageSchema), readOnly: true },
     benchmarks: { ...operation(benchmarkQuerySchema, benchmarkPageSchema), readOnly: true },
     'strength-history': {
@@ -169,6 +172,7 @@ export const operationContracts = {
       z
         .object({
           commands: commandsSchema,
+          outcomeEvidence: outcomeEvidenceSchema.optional(),
           idempotencyKey: z.uuid(),
           fileEdits: z.array(fileEditSchema).max(500).optional(),
         })
@@ -395,6 +399,10 @@ export const operationContracts = {
     },
   },
   'agent-bridge': {
+    'outcome-decisions': {
+      ...operation(outcomeEvidenceSchema, trainingOutcomeSchema.shape.priorDecisions.unwrap()),
+      readOnly: true,
+    },
     'coaching-history': {
       ...operation(z.object({}).strict(), z.array(coachingHistoryRowSchema)),
       readOnly: true,

@@ -23,6 +23,7 @@ export const collections = {
   rehearsal: 'rehearsals',
   raceScenario: 'raceScenarios',
   condition: 'conditions',
+  objectiveReport: 'objectiveReports',
   objective: 'objectives',
   benchmark: 'benchmarks',
   raceLink: 'raceLinks',
@@ -113,6 +114,16 @@ export function assertReferences(state: WorkspaceState, previous?: WorkspaceStat
       );
   });
   assertObjectivePhases(state);
+  const reportDays = new Set<string>();
+  for (const report of state.objectiveReports) {
+    const key = [report.objectiveId, report.objectiveRevision, report.date].join('/');
+    if (
+      !state.objectives.some((o) => o.id === report.objectiveId && o.phaseId === report.phaseId) ||
+      reportDays.has(key)
+    )
+      fail('INVALID_STATE', 'A later test depends on this objective or already uses this day.');
+    reportDays.add(key);
+  }
   const raceIdsWithPlan = new Set<string>();
   for (const racePlan of state.racePlans) {
     if (!state.events.some((event) => event.id === racePlan.eventId && event.kind === 'race'))

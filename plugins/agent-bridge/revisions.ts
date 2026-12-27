@@ -37,6 +37,7 @@ type StoredContent = RevisionColumns & {
     requirements?: unknown;
     activityEvidence?: unknown;
     weeklyEvidence?: unknown;
+    outcomeEvidence?: unknown;
     strengthEvidence?: unknown;
     athleteReported?: unknown;
     comparisonEvidence?: unknown;
@@ -66,6 +67,7 @@ export function verifyContent(row: StoredContent) {
         requirements: context.requirements,
         activityEvidence: context.activityEvidence,
         weeklyEvidence: context.weeklyEvidence,
+        outcomeEvidence: context.outcomeEvidence,
         strengthEvidence: context.strengthEvidence,
         athleteReported: context.athleteReported,
         comparisonEvidence: context.comparisonEvidence,
@@ -98,6 +100,7 @@ export async function revisionFor(
 (select decision from agent_bridge.coaching_decisions where proposal_id=host.proposals.id) as decision,
           jsonb_strip_nulls(jsonb_build_object('digest',context->'digest','requirements',context->'requirements','comparisonEvidence',context->'comparisonEvidence','splitEvidence',context->'splitEvidence','coachingDecisionDigest',context->'coachingDecisionDigest')) ||
           case when context ? 'activityEvidence' then jsonb_build_object('activityEvidence',context->'activityEvidence') else '{}'::jsonb end ||
+          case when context ? 'outcomeEvidence' then jsonb_build_object('outcomeEvidence',context->'outcomeEvidence') else '{}'::jsonb end ||
           case when context ? 'weeklyEvidence' then jsonb_build_object('weeklyEvidence',context->'weeklyEvidence') else '{}'::jsonb end ||
           case when context ? 'strengthEvidence' then jsonb_build_object('strengthEvidence',context->'strengthEvidence') else '{}'::jsonb end ||
           case when context ? 'athleteReported' then jsonb_build_object('athleteReported',context->'athleteReported') else '{}'::jsonb end ||

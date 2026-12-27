@@ -9,6 +9,7 @@ import {
   conditionsForToken,
   activityComparisonForToken,
   activityOptionsForToken,
+  outcomeForToken,
   objectivesForToken,
   benchmarksForToken,
   strengthHistoryForToken,
@@ -116,6 +117,7 @@ async function dispatch(request: Request, operation: string) {
           'effort-conditions',
           'activity-comparison',
           'activity-comparison-options',
+          'training-outcome',
           'objectives',
           'benchmarks',
           'strength-history',
@@ -171,6 +173,8 @@ async function dispatch(request: Request, operation: string) {
       return json(await activityComparisonForToken(token, await readJson(request)));
     if (operation === 'activity-comparison-options' && request.method === 'POST')
       return json(await activityOptionsForToken(token, await readJson(request)));
+    if (operation === 'training-outcome' && request.method === 'POST')
+      return json(await outcomeForToken(token, await readJson(request)));
     if (operation === 'objectives' && request.method === 'POST')
       return json(await objectivesForToken(token, await readJson(request)));
     if (operation === 'benchmarks' && request.method === 'POST')

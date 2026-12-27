@@ -31,6 +31,7 @@ import { sanitizeHistoryRecord } from './history-policy';
 import { scopedGrantRead } from './race-access';
 import { sharedDecisionDigest } from './coaching-memory';
 import { assertObjectiveAccess, readSharedObjectives } from './objectives';
+import { checkWeeklyOutcome, requireOutcomes } from './outcomes';
 import { unexpired } from './revisions';
 
 async function requireSources(tx: Transaction, access: GrantScope) {
@@ -192,6 +193,14 @@ export async function readWeeklyReview(
   const { workouts, activities } = await reviewedRows(tx, h, range);
   const facts = reviewTrainingWeek(range, today, h, workouts, activities);
   if (objective) facts.basis.objective = objective;
+  if (query.outcomeEvidence)
+    facts.basis.outcome = await checkWeeklyOutcome(
+      tx,
+      access,
+      grantId,
+      query.outcomeEvidence,
+      objective,
+    );
   if (
     facts.basis.training &&
     facts.basis.activities &&
@@ -249,7 +258,8 @@ export function weeklyReviewForToken(token: string, body: unknown) {
     },
     async (tx, access) => {
       await requireSources(tx, access);
-      if (query.objective) await assertObjectiveAccess(tx, access);
+      if (query.outcomeEvidence) await requireOutcomes(tx, access);
+      else if (query.objective) await assertObjectiveAccess(tx, access);
     },
   );
 }

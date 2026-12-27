@@ -39,7 +39,7 @@ With `planning.objectives.propose`, propose one create, revision or retirement. 
 
 The [weekly review](agent-training.md#weekly-review-protocol) can cite a shared objective and its accepted source without proposing any objective edit. The proposal shows the title and review dates and links to the phase. Changed or withheld evidence requires reassessment.
 
-For [outcome review #539](https://github.com/bidulelabs/athlete-panel/issues/539), re-read by phase and match objective ID and revision. Reject a retired objective, changed or withheld evidence and missing measurements for a numeric comparison. Qualitative checks require the athlete. For current benchmarks match `source.ref` and the accepted protocol against eligible follow-ups. Reported numbers need separate confirmation of comparable measurements. [Consumer fixture](../../tests/fixtures/phase-objectives.ts) · [Storage decision](../decisions/538-phase-objectives.md)
+The [training outcome read](training-outcomes.md) uses the accepted revision and review window. With separate outcome permission, the objective read also includes dated objectives in shared training history. Proposal dates remain unchanged. [Consumer fixture](../../tests/fixtures/phase-objectives.ts) · [Storage decision](../decisions/538-phase-objectives.md)
 
 ## Verification and release details
 

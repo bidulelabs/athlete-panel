@@ -942,7 +942,14 @@ it('separates historical condition observations from report proposals and other 
 it('separates phase, objective and scheduling grants on selection, opt-out and reset', () => {
   const full = options('Full coaching');
   const scope = assistantAccess(full);
-  expect(scope.planning?.objectives).toEqual({ read: true, propose: true });
+  expect(scope.planning?.objectives).toEqual({ read: true, propose: true, outcomes: true });
+  expect(describeAgentAccess(scope).join(' ')).toContain('outcomes in shared training history');
+  for (const entry of [
+    { ...full, history: null },
+    { ...full, categories: ['activities'] as ['activities'] },
+    { ...full, rights: { ...full.rights, outcomes: false } },
+  ])
+    expect(assistantAccess(entry).planning?.objectives?.outcomes).toBeUndefined();
   expect(describeAgentAccess(scope).join(' ')).toContain(
     'Propose creating, revising and retiring objectives',
   );

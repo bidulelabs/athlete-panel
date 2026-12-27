@@ -1,3 +1,4 @@
+import { readOutcome } from './outcome-read';
 import { checkObjective } from './objective-read';
 import { readBenchmarks } from './benchmark-read';
 import { z } from 'zod';
@@ -145,9 +146,27 @@ export async function mutate(body: unknown) {
       {
         operation: 'mutate',
         commands: input.commands,
+        ...(input.outcomeEvidence && { outcomeEvidence: input.outcomeEvidence }),
         ...(input.fileEdits ? { fileEdits: input.fileEdits } : {}),
       },
-      () => applyOwnerCommands(tx, input.commands, 'owner', input.fileEdits),
+      async () => {
+        if (input.outcomeEvidence) {
+          const current = await readOutcome(
+            tx,
+            await loadWorkspace(tx, undefined, { records: 'linked' }),
+            input.outcomeEvidence.query,
+          );
+          assert(
+            current.row.evidenceStatus !== 'changed' &&
+              current.phaseRevision === current.row.objective.phaseRevision &&
+              canonical(current.evidence) === canonical(input.outcomeEvidence),
+            'stale_outcome',
+            'Refresh this outcome before saving.',
+            409,
+          );
+        }
+        return applyOwnerCommands(tx, input.commands, 'owner', input.fileEdits);
+      },
     ),
   );
 }

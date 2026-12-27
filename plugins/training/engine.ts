@@ -1,3 +1,4 @@
+import { recordObjectiveReport } from './engine/handlers/objective-report';
 import { handleObjective } from './engine/handlers/objective';
 import { handleBenchmark, guardTrackedWorkouts } from './engine/handlers/benchmark';
 import {
@@ -63,6 +64,10 @@ export function applyCommands(
   const context = createCommandContext(initial, state, options);
   for (const command of commands) {
     switch (command.action) {
+      case 'objectiveReport.save':
+        if (commands.length !== 1) fail('FORBIDDEN', 'Save one test at a time.');
+        recordObjectiveReport(context, command);
+        break;
       case 'objective.create':
       case 'objective.revise':
       case 'objective.retire':

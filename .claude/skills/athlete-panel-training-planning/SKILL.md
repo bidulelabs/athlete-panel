@@ -19,6 +19,10 @@ For a weekly review or a conditional request to adjust next week, start with the
 
 For progress, strengths or priorities, start with the [coaching skill](../athlete-panel-training-coaching/SKILL.md) and its [performance assessment](../../../.agents/skills/athlete-panel-training-coaching/references/performance-assessment.md). Advice alone ends in chat. Skip planning context, draft validation and submission until the athlete requests an edit.
 
+## Review a block
+
+Use the [outcome workflow](../../../.agents/skills/athlete-panel-training-coaching/references/training-outcome.md) before advising on a follow-up. With planning.objectives.outcomes and the relevant history, use `pnpm agent training-outcome --file outcome.json`. Advice saves nothing. For an explicit request copy the returned evidence to outcomeEvidence alongside the fresh destination contextDigest. Use planning for exact upcoming workout changes or a permitted period.update, the matching benchmark read for benchmark.schedule, or the objective read for a permitted objective.revise. For a weekly edit keep the outcome inside weeklyEvidence.query instead. A retest needs a fresh proposal. Check and submit only the requested diff. On stale evidence refresh both reads. Never change the accepted decision.
+
 ## Phase objectives
 
 Use the [objective guide](../../../.agents/skills/athlete-panel-training-coaching/references/phase-objectives.md) to distinguish an outcome from planned volume. Check `planning.objectives.read` and select the dated period from planning context. Run `pnpm agent objectives --file query.json` with `{"phaseId":"…"}`. If needed add a single `candidate` containing `benchmarkId` and `attemptId` or `workoutId` and boolean `feedback`. Require the source permissions. Copy the complete returned candidate as source. Never construct measurement references. Use the profile timezone and returned today. Cite the accepted values, review window, eligibility, evidenceStatus and ownerPath. Withheld or changed evidence cannot establish progress.

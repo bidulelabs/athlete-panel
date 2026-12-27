@@ -30,6 +30,8 @@ Use the active row for that exact phase. Check the returned timezone, today and 
 
 To use the objective, add `objective` to week.json. Copy phaseId, phaseRevision and contextDigest from the objectives page, objectiveId and objectiveRevision from the row’s objective.id and objective.revision, and sourceRevision from source.sourceRevision (workout) or source.ref.sourceRevision (benchmark). Use null only when no source exists. Check the accepted protocol version and race reference where present. Never copy a hidden value or reuse a selection from another grant.
 
+When the review is due and separately authorized, follow the [outcome workflow](training-outcome.md). Add its outcomeEvidence only with that objective. Keep the optional result separate from totals.
+
 Recheck the selected objective with `objectives --file phase.json` if used. Recheck independent reads, including decisions and `weekly-review --file week.json`, then `history discover` on the same review. On history_changed discard findings and use `history discover --restart`. On other source changes restart the affected review. Stop and withhold affected results on expiry or revocation. Never replace a denied source with a broader one.
 
 ## Answer and stop

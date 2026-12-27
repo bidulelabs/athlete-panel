@@ -8,6 +8,9 @@ import { switchTheme } from './theme';
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
 
+// The narrow header can render before the last workspace response finishes.
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'wait' }));
+
 async function preview(page: Page, units: 'metric' | 'imperial') {
   const state = emptyWorkspace();
   state.profile = profileSchema.parse({

@@ -13,7 +13,7 @@ import {
   agentConnectionStartSchema,
   agentConnectionApprovalSchema,
   agentConnectionStatusSchema,
-  agentSourceInfoSchema,
+  agentAccessStatusSchema,
   weeklyReviewQuerySchema,
   fuelingQuerySchema,
   fuelingReviewSchema,
@@ -21,6 +21,7 @@ import {
   weeklyPreviewSchema,
   agentCoachingHistorySchema,
   historyQuerySchema,
+  planningWindowSchema,
   historyResponseSchema,
   agentRaceMatchesSchema,
   agentLibraryQuerySchema,
@@ -76,6 +77,7 @@ import {
   raceUploadInputSchema,
   raceMutationResultSchema,
 } from '../packages/contracts/src';
+import { agentSourceInfoSchema } from '../packages/contracts/src/agent-source-info';
 import { onboardingSchema, onboardingActionSchema } from '../packages/contracts/src/onboarding';
 import { manifestSchema } from '../packages/plugin-sdk/src';
 const toJsonSchema = (schema: z.ZodType, options: { unrepresentable?: 'any' } = {}) =>
@@ -183,6 +185,7 @@ const output =
       workspace: toJsonSchema(workspaceStateSchema, { unrepresentable: 'any' }),
       plugin: toJsonSchema(manifestSchema, { unrepresentable: 'any' }),
       agentGrant: toJsonSchema(agentGrantValuesSchema, { unrepresentable: 'any' }),
+      planningWindow: toJsonSchema(planningWindowSchema),
       history: {
         request: toJsonSchema(historyQuerySchema),
         response: toJsonSchema(historyResponseSchema, { unrepresentable: 'any' }),
@@ -190,6 +193,7 @@ const output =
       agentConnection: {
         start: toJsonSchema(agentConnectionStartSchema),
         approve: toJsonSchema(agentConnectionApprovalSchema, { unrepresentable: 'any' }),
+        access: toJsonSchema(agentAccessStatusSchema, { unrepresentable: 'any' }),
         status: toJsonSchema(agentConnectionStatusSchema, { unrepresentable: 'any' }),
       },
     },

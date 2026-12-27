@@ -188,10 +188,11 @@ for (const theme of ['light', 'dark']) {
       .first()
       .getByRole('button', { name: 'Undo', exact: true })
       .click();
+    const undo = page.waitForResponse('**/api/plugins/training/undo');
     await page.getByRole('alertdialog').getByRole('button', { name: /Undo/ }).click();
-    await expect(
-      page.locator('.training-history-entry').filter({ hasText: 'Undone' }).first(),
-    ).toBeVisible();
+    expect((await undo).ok()).toBe(true);
+    // Undo inserts a new audit entry above the move. Older moves can already be undone.
+    await expect(page.locator('.training-history-entry').nth(1)).toContainText('Undone');
     await page.goto('/calendar');
     await expect(card(day(page, start), run)).toBeVisible();
     await expect(day(page, destination).locator('[data-scheduled-workout] strong')).toHaveText([

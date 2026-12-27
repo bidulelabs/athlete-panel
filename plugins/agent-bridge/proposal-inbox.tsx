@@ -521,7 +521,7 @@ export function ProposalInbox({ onApplied }: { onApplied: (receipt: ProposalRece
           key={review.id}
           id={review.id}
           onClose={closeReview}
-          onReject={() => confirmRejection([review])}
+          onReject={(current) => confirmRejection([current ?? review])}
           onApplied={(receipt) => {
             onApplied(receipt);
             finish([review], '');

@@ -1,6 +1,8 @@
 import {
   benchmarkQuerySchema,
+  includesAgentDate,
   planningScope,
+  workoutProposalDates,
   type BenchmarkCommand,
   type ActivityComparisonEvidence,
   type GrantScope,
@@ -124,9 +126,15 @@ export async function checkBenchmark(
   if (c.action === 'benchmark.schedule') {
     const today = todayInTimeZone(state.profile?.timezone);
     assert(
-      p && c.tests.every((t) => t.date >= today && t.date >= p.from && (!p.to || t.date <= p.to)),
+      p &&
+        c.tests.every(
+          ({ date }) =>
+            date >= today &&
+            includesAgentDate(p, date) &&
+            includesAgentDate(workoutProposalDates(p), date),
+        ),
       'out_of_scope',
-      'Choose repeat dates inside the planning period.',
+      'Choose repeat dates within the approved workout dates and planning period.',
       403,
     );
   }

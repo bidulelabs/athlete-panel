@@ -18,7 +18,9 @@ Run the following command and keep it running while the athlete approves.
 node athlete-panel.mjs --url ORIGIN connect --no-open
 ```
 
-For a single completed workout, add `--log-workout YYYY-MM-DD` with its performed date. Share only the complete approval link (including `#code=…`) and the pairing code shown alongside it. Ask the athlete to check that the prefilled code matches, or enter it if the field is empty. The athlete reviews the data shared and chooses permissions and expiry, then approves or declines in the browser. Never sign in or approve on their behalf. Never ask for a password or pasted token. Wait for **Connected.** before reading data. A declined or expired request ends setup.
+**Already connected** confirms an existing credential on this instance. Check its reported scope and current expiry. If a date or permission is missing, explain what you need and wait for direction. Only the owner can renew unchanged access in **Connected agents**. Use `connect --new` for separate approval only when the athlete explicitly asks.
+
+For a new connection to log a single completed workout, add `--log-workout YYYY-MM-DD` with its performed date. Share only the complete approval link (including `#code=…`) and the pairing code shown alongside it. Ask the athlete to check that the prefilled code matches, or enter it if the field is empty. The athlete reviews the data shared and chooses permissions and expiry, then approves or declines in the browser. Never sign in or approve on their behalf. Never ask for a password or pasted token. Wait for **Connected.** before reading data. A declined or expired request ends setup.
 
 The CLI stores each instance's credential privately on this machine. Reuse an existing connection for the same instance while its grant is valid. For the shared demo, use fictional data only, stay in the approving browser session, and expect at most one hour of access. Applied edits are visible to other visitors.
 
@@ -44,6 +46,8 @@ node athlete-panel.mjs --url ORIGIN propose --file proposal.json
 ```
 
 For [fueling rehearsals](references/fueling.md), run `node athlete-panel.mjs --url ORIGIN fueling-review --file race.json`. Check shared dates, conditions, feedback and intake independently.
+
+Reuse an active connection for the workout dates it covers. With `scope.workoutDates`, use `context --from YYYY-MM-DD --to YYYY-MM-DD --out context.json` to cover all affected days in one read. Keep its `workoutWindow`, digest and revisions together. Page through history for earlier evidence. The owner must apply the proposal before access or the proposal expires.
 
 For temperature comparisons or a reported correction, check separate condition access and parent permissions. Use `node athlete-panel.mjs --url ORIGIN effort-conditions --file effort.json` and the [conditions guide](references/effort-conditions.md).
 

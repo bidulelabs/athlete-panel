@@ -32,7 +32,12 @@ export function recentHealthAndWeeklyAverages(
   context: { profile: Profile | null; health: HealthRecord[] },
   scope: { from: string; to: string },
   today: string,
+  originals?: HealthRecord[],
 ) {
+  // Keep account identity for deduplication only. Take the approved IDs from
+  // the redacted projection and never return original daily rows.
+  const byId = originals && new Map(originals.map((r) => [r.id, r]));
+  const weeklyRecords = byId ? context.health.map((r) => byId.get(r.id) ?? r) : context.health;
   const firstDailyDate = addDays(today, -6);
   const lastWeeklyDate = earlierDate(addDays(firstDailyDate, -1), scope.to);
   const weekStartsOn = resolveWeekStartsOn(context.profile?.weekStartsOnPreference);
@@ -44,7 +49,7 @@ export function recentHealthAndWeeklyAverages(
       to,
       days: daysInRange(from, to),
       metrics: weeklyAverages(
-        context.health.filter((r) => r.localDate >= from && r.localDate <= to),
+        weeklyRecords.filter((r) => r.localDate >= from && r.localDate <= to),
       ),
     });
     from = addDays(to, 1);

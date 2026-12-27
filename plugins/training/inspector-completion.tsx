@@ -1,6 +1,6 @@
 'use client';
 
-import { activityProviderLabel, type Workout } from '@athlete-panel/contracts';
+import { activityProviderLabel, sportSelectionLabel, type Workout } from '@athlete-panel/contracts';
 import {
   Button,
   ErrorMessage,
@@ -116,6 +116,7 @@ type Receipt = {
   text: string;
   auditId: string | null;
   firstLog?: boolean;
+  sportCorrection?: boolean;
 };
 
 export function useInspectorCompletion(workout: Workout, inspectorBusy: boolean) {
@@ -143,6 +144,16 @@ export function useInspectorCompletion(workout: Workout, inspectorBusy: boolean)
     });
   }
 
+  function onSportSaved(after: Workout, auditId: string | null) {
+    setSaved({
+      id: after.id,
+      revision: after.revision,
+      text: `Sport saved · ${sportSelectionLabel(after)}`,
+      auditId,
+      sportCorrection: true,
+    });
+  }
+
   function complete() {
     if (!command) return;
     write.run(async () => {
@@ -160,7 +171,9 @@ export function useInspectorCompletion(workout: Workout, inspectorBusy: boolean)
     if (
       !auditId ||
       !(await confirm(
-        `Undo the last log for “${workout.title}”? This restores the workout and its results before that save.`,
+        receipt.sportCorrection
+          ? `Restore the previous sport for “${workout.title}”? Your recorded results will stay the same.`
+          : `Undo the last log for “${workout.title}”? This restores the workout and its results before that save.`,
         'Undo change',
       ))
     )
@@ -193,6 +206,7 @@ export function useInspectorCompletion(workout: Workout, inspectorBusy: boolean)
     error: write.error,
     logButton: write.logButton,
     onSaved,
+    onSportSaved,
     startLog,
     complete,
     undo,

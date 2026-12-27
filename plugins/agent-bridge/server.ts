@@ -13,7 +13,13 @@ import {
   undoChange,
 } from './service';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
-import { inspectConnection, approveConnection, denyConnection } from './connections';
+import {
+  changeWorkoutDates,
+  inspectConnection,
+  approveConnection,
+  denyConnection,
+} from './connections';
+import { renewConnection } from './renewal';
 import { forgetExpiredReads } from './planning-reads';
 import {
   inboxPage,
@@ -38,6 +44,8 @@ export default {
     'pending-proposals': pendingProposalsPage,
     'past-proposals': pastProposalsPage,
     revoke: revokeGrant,
+    renew: renewConnection,
+    'workout-dates': changeWorkoutDates,
     apply: applyProposal,
     review: reviewProposal,
     reject: rejectProposal,

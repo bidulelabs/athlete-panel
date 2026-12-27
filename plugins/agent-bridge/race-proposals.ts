@@ -1,5 +1,5 @@
+import { effectiveGrant } from './workout-dates';
 import {
-  grantScopeSchema,
   historicalScope,
   includesAgentDate,
   planningScope,
@@ -208,7 +208,7 @@ async function project(
   if (command) {
     const current = await currentImport(
       tx,
-      grantScopeSchema.parse(row.scope),
+      await effectiveGrant(tx, row.scope),
       grantId,
       command,
       row.contextDigest,

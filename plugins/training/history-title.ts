@@ -20,6 +20,7 @@ export function auditTitle(summary: string, subject?: string, provider?: Activit
     autoLink: `Automatically linked ${provider ? activityProviderLabel(provider) : 'an'} activity to`,
     unlink: 'Unlinked an activity from',
     setSport: 'Corrected the sport for',
+    correctSport: 'Corrected the workout sport for',
     resetSport: 'Restored the imported sport for',
   };
   const verb = verbs[summary.split('.')[1] ?? ''];

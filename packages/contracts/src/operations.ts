@@ -84,6 +84,8 @@ import {
   revisionSchema,
   sportSchema,
   agentGrantValuesSchema,
+  changeWorkoutDatesSchema,
+  renewConnectionSchema,
   agentConnectionIdSchema,
   agentConnectionApprovalSchema,
   agentConnectionStatusSchema,
@@ -132,6 +134,8 @@ import {
   pendingRaceQuerySchema,
   rejectProposalsSchema,
   proposalDetailsSchema,
+  proposalReviewActionSchema,
+  contextChangeSchema,
   agentArchiveInputSchema,
   agentArchivePageInfoSchema,
   agentArchivePageSize,
@@ -448,6 +452,8 @@ export const operationContracts = {
       z.object({ grant: grantSummarySchema, token: z.string() }),
     ),
     revoke: operation(id, ok),
+    renew: operation(renewConnectionSchema, ok),
+    'workout-dates': operation(changeWorkoutDatesSchema, ok),
     reject: operation(id, ok),
     'reject-proposals': operation(rejectProposalsSchema, ok),
     'pending-races': {
@@ -459,7 +465,11 @@ export const operationContracts = {
     review: { ...operation(proposalReviewRequestSchema, proposalReviewSchema), readOnly: true },
     apply: operation(
       proposalApplyInputSchema,
-      mutationResponseSchema.extend({ proposalId: z.uuid() }),
+      mutationResponseSchema.extend({
+        proposalId: z.uuid(),
+        changes: z.array(contextChangeSchema),
+        reviewActions: z.array(proposalReviewActionSchema).optional(),
+      }),
     ),
     connection: {
       ...operation(agentConnectionIdSchema, agentConnectionStatusSchema),

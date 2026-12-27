@@ -17,7 +17,7 @@ import {
   useWorkspace,
   SportIcon,
 } from '@athlete-panel/ui';
-import type { Entity, PlannedLoad, ProposalDetails } from '@athlete-panel/contracts';
+import type { Entity, PlannedLoad, ProposalDetails, Workout } from '@athlete-panel/contracts';
 import { proposalRows, type ReviewRow } from './proposal-diff';
 import {
   changeType,
@@ -38,6 +38,8 @@ import {
   groupChangesByWeek,
   groupChangesByMonth,
 } from './proposal-weeks';
+import type { ProposalReviewItems } from './proposal-approval';
+import { SportCorrectionRow, CorrectionTotals } from './proposal-sport-correction';
 import { ProposalWeekLoad } from './proposal-week-load-view';
 
 type ReviewedLoad = PlannedLoad | null;
@@ -69,13 +71,7 @@ export function ProposalType({ type, record }: { type: string; record?: Entity |
   );
 }
 
-function GroupSummary({
-  changes,
-  movedOut,
-}: {
-  changes: ProposalDetails['changes'];
-  movedOut: number;
-}) {
+function GroupSummary({ changes, movedOut }: { changes: ProposalReviewItems; movedOut: number }) {
   if (changes.length === 0)
     return (
       <span className="proposal-group-counts">
@@ -103,7 +99,7 @@ export function ProposedEdits({
   collapsed,
   filtered,
 }: {
-  changes: ProposalDetails['changes'];
+  changes: ProposalReviewItems;
   namesById: ProposalNames;
   plannedLoad: ReviewedLoad;
   collapsed: boolean;
@@ -155,7 +151,7 @@ function ProposalMonth({
   plannedLoad,
   collapsed,
 }: {
-  month: { month: string | null; changes: ProposalDetails['changes']; datesLeft: string[] };
+  month: { month: string | null; changes: ProposalReviewItems; datesLeft: string[] };
   namesById: ProposalNames;
   plannedLoad: ReviewedLoad;
   collapsed: boolean;
@@ -193,7 +189,7 @@ function ProposedEditsByWeek({
   collapsed,
 }: {
   collapsed: boolean;
-  changes: ProposalDetails['changes'];
+  changes: ProposalReviewItems;
   datesLeft: string[];
   namesById: ProposalNames;
   plannedLoad: ReviewedLoad;
@@ -218,7 +214,7 @@ function ProposalWeek({
   plannedLoad,
   collapsed,
 }: {
-  week: { weekStart: string | null; changes: ProposalDetails['changes']; datesLeft: string[] };
+  week: { weekStart: string | null; changes: ProposalReviewItems; datesLeft: string[] };
   namesById: ProposalNames;
   plannedLoad: ReviewedLoad;
   collapsed: boolean;
@@ -242,14 +238,73 @@ function ProposalWeek({
         )}
         {expanded &&
           week.changes.map((change) => (
-            <ReviewChange
-              change={change}
-              namesById={namesById}
-              caption="Proposed field changes"
-              key={`${change.entity}:${change.id}`}
-            />
+            <ProposalEdit key={change.reviewIndex} change={change} namesById={namesById} />
           ))}
+        {expanded && <CorrectionTotals changes={week.changes} />}
       </details>
+    </section>
+  );
+}
+
+export function ProposalEdit({
+  change,
+  namesById,
+}: {
+  change: ProposalReviewItems[number];
+  namesById: ProposalNames;
+}) {
+  const { reviewAction } = change;
+  if (change.entity === 'workout' && change.before && change.after) {
+    if (reviewAction.kind === 'sportCorrection')
+      return (
+        <SportCorrectionRow
+          before={change.before}
+          after={change.after}
+          date={calendarDate(change)}
+          action={reviewAction}
+        />
+      );
+    if (reviewAction.kind === 'activityLink' && change.after.completion)
+      return (
+        <SavedRecording
+          before={change.before.completion}
+          after={change.after.completion}
+          title={change.after.title}
+        />
+      );
+  }
+  return <ReviewChange change={change} namesById={namesById} caption="Proposed field changes" />;
+}
+
+// The saved workout can contain both a correction and a link. Show the link's
+// own measurements here without repeating the sport edit or reading live data.
+function SavedRecording({
+  before,
+  after,
+  title,
+}: {
+  before: Workout['completion'];
+  after: NonNullable<Workout['completion']>;
+  title: string;
+}) {
+  const { data } = useWorkspace();
+  const values = (log: typeof after) =>
+    [
+      log.durationSeconds == null ? 'Duration unknown' : duration(log.durationSeconds),
+      log.distanceMeters == null
+        ? 'Distance unknown'
+        : distance(log.distanceMeters, data.profile?.units ?? 'metric'),
+    ].join(' · ');
+  return (
+    <section className="proposal-diff saved-recording" aria-label="Garmin link">
+      <strong>
+        {title} · {dateLabel(after.performedDate, proposalDateOptions)}
+      </strong>
+      <p>
+        {before ? 'Manual log · ' + values(before) : 'Planned'} →{' '}
+        <strong>Garmin · {values(after)}</strong>
+      </p>
+      <p>Garmin measurements are read-only.</p>
     </section>
   );
 }
@@ -278,7 +333,7 @@ export function ReviewChange({
   caption,
   context = false,
 }: {
-  change: ReviewEntityChange<ProposalDetails['changes'][number]>;
+  change: ReviewEntityChange<ProposalDetails['changes'][number]> & { previewFields?: boolean };
   namesById: ProposalNames;
   caption: string;
   context?: boolean;
@@ -347,9 +402,17 @@ export function ReviewChange({
       record.distanceMeters != null &&
       distance(record.distanceMeters, units),
   ].filter(Boolean);
-  const rows = expanded
-    ? proposalRows(change, units, namesById, data.profile ? undefined : 'Unknown product')
-    : [];
+  const rows =
+    expanded || change.previewFields
+      ? proposalRows(change, units, namesById, data.profile ? undefined : 'Unknown product')
+      : [];
+  // Keep long descriptions in the full table, never truncate a comparison.
+  const preview =
+    !expanded &&
+    change.previewFields &&
+    rows[0] &&
+    rows[0].before.length + rows[0].after.length <= 100 &&
+    rows[0];
   const single = !context && action !== 'update';
   const beforeLabel = context ? 'When the agent read it' : 'Before';
   const afterLabel = context ? 'Now' : 'After';
@@ -368,6 +431,21 @@ export function ReviewChange({
             <span className="proposal-diff-title">{changeTitle(change)}</span>
           </span>
           <span className="proposal-diff-facts">{summaryFacts.join(' · ')}</span>
+          {preview && (
+            <span className="proposal-field-preview">
+              <span>{preview.field}</span> <span className="sr-only">Before </span>
+              {preview.before}
+              <span aria-hidden="true"> → </span>
+              <span className="sr-only"> After </span>
+              <strong>{preview.after}</strong>
+              {rows.length > 1 && (
+                <span>
+                  {' '}
+                  · {rows.length - 1} more {rows.length === 2 ? 'field' : 'fields'}
+                </span>
+              )}
+            </span>
+          )}
           {warnings.length > 0 && (
             <span className="proposal-diff-facts">
               <strong>Equipment availability</strong> · {warnings.join(' · ')}

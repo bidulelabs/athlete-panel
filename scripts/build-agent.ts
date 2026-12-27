@@ -12,7 +12,6 @@ import {
   weeklyReviewSchema,
   weeklyPreviewSchema,
   agentCoachingHistorySchema,
-  agentSourceInfoSchema,
   historyQuerySchema,
   historyResponseSchema,
   agentRaceMatchesSchema,
@@ -65,6 +64,7 @@ import {
   agentProposalCommandsSchema,
   proposalSubmissionSchema,
 } from '../packages/contracts/src';
+import { agentSourceInfoSchema } from '../packages/contracts/src/agent-source-info';
 import { readPackageVersion } from './lib/release-data';
 
 const root = resolve(import.meta.dirname, '..');

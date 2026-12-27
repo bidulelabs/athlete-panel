@@ -1,5 +1,4 @@
 import {
-  grantScopeSchema,
   type EntityChange,
   type GrantScope,
   type ImportProjection,
@@ -15,6 +14,7 @@ import { canonical, digest } from '../../packages/host/src/crypto';
 import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { demoGrantFilter } from './demo';
 import { unexpired } from './revisions';
+import { effectiveGrant } from './workout-dates';
 
 export async function grantForToken(
   token: string,
@@ -36,6 +36,22 @@ export async function scopedRaceRead<T>(
   assert(isRaceAnalysisEnabled(), 'invalid_grant', 'Race analysis is disabled.', 401);
   return result;
 }
+export async function assertCurrentGrant(
+  tx: Transaction,
+  token: string,
+  grant: Awaited<ReturnType<typeof grantForToken>>,
+  access: GrantScope,
+) {
+  const current = await grantForToken(token, tx);
+  assert(
+    current.id === grant.id &&
+      canonical(current.scope) === canonical(grant.scope) &&
+      canonical(await effectiveGrant(tx, current.scope)) === canonical(access),
+    'invalid_grant',
+    'This agent grant expired or changed.',
+    401,
+  );
+}
 export async function scopedGrantRead<T>(
   token: string,
   read: (tx: Transaction, access: GrantScope, grantId: string) => Promise<T>,
@@ -45,20 +61,14 @@ export async function scopedGrantRead<T>(
   // revocation takes effect before delivery. Never hold two pooled connections.
   const liveGrant = () => readTransaction((tx) => grantForToken(token, tx));
   const grant = await liveGrant();
-  const result = await readSnapshot((tx) =>
-    read(tx, grantScopeSchema.parse(grant.scope), grant.id),
-  );
-  const current = await readTransaction(async (tx) => {
-    const current = await grantForToken(token, tx);
-    if (beforeDelivery) await beforeDelivery(tx, grantScopeSchema.parse(current.scope));
-    return current;
+  const { result, access } = await readSnapshot(async (tx) => {
+    const access = await effectiveGrant(tx, grant.scope);
+    return { result: await read(tx, access, grant.id), access };
   });
-  assert(
-    current.id === grant.id && canonical(current.scope) === canonical(grant.scope),
-    'invalid_grant',
-    'This agent grant expired or changed.',
-    401,
-  );
+  await readTransaction(async (tx) => {
+    await assertCurrentGrant(tx, token, grant, access);
+    if (beforeDelivery) await beforeDelivery(tx, access);
+  });
   return result;
 }
 
@@ -68,17 +78,21 @@ export async function activeRouteApproval(
 ) {
   // The full proposal and its scope were revalidated under the domain lock.
   // Check the grant clock once more after releasing that lock, at dispatch.
-  const sql = connection();
-  const [active] = await sql`select 1 from host.proposals p join host.grants g on g.id=p.grant_id
+  await readTransaction(async (tx) => {
+    const [active] = await tx`select g.scope,p.context->'scope' as submitted
+      from host.proposals p join host.grants g on g.id=p.grant_id
       where p.id=${input.id} and p.digest=${input.digest} and p.status='pending'
-        and ${unexpired(sql, true, true)} and not g.revoked and g.expires_at>clock_timestamp()
-        ${importOnly ? sql`and p.context->'scope'=g.scope` : sql``}`;
-  assert(
-    active,
-    'invalid_grant',
-    'Route import approval expired or was withdrawn. Request a new proposal.',
-    403,
-  );
+        and ${unexpired(tx, true, true)} and not g.revoked and g.expires_at>clock_timestamp()`;
+    // Import proposals store the effective grant, including any clipped race dates.
+    assert(
+      active &&
+        (!importOnly ||
+          canonical(active.submitted) === canonical(await effectiveGrant(tx, active.scope))),
+      'invalid_grant',
+      'Route import approval expired or was withdrawn. Request a new proposal.',
+      403,
+    );
+  });
 }
 export async function markApplied(
   tx: Transaction,

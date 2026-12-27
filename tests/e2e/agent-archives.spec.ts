@@ -96,7 +96,7 @@ for (const theme of ['light', 'dark']) {
       await proposal.getByRole('button', { name: /^Review .+ · / }).click();
       const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
       await expect(dialog).toContainText(summary);
-      await expect(dialog.getByRole('checkbox')).toBeEnabled();
+      await expect(dialog.getByRole('button', { name: 'Apply 1 change' })).toBeEnabled();
       await dialog.getByRole('button', { name: 'Reject proposal', exact: true }).click();
       await page
         .getByRole('alertdialog')

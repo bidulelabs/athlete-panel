@@ -29,7 +29,7 @@ function Comparison({
             {p.raceImport
               ? p.raceImport.rows.length +
                 (p.raceImport.rows.length === 1 ? ' race row' : ' race rows')
-              : p.changes.length + ' changes'}{' '}
+              : (p.reviewActions?.length ?? p.changes.length) + ' changes'}{' '}
             · {dateTimeLabel(p.createdAt)}
           </p>
           <p>{p.summary}</p>

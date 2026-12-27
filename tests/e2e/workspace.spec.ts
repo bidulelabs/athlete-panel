@@ -168,11 +168,20 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Reject selected' }).click();
       await page.getByRole('button', { name: 'Confirm rejection' }).click();
       await expect(page.getByRole('tab', { name: 'Proposals · 2' })).toBeVisible();
-      await page.getByRole('button', { name: /Review .*Demo ride/ }).click();
-      await dialog.getByRole('checkbox').check();
-      await dialog.getByRole('button', { name: /Apply all/ }).click();
+      // Inserting the ride can reorder another workout already on the same day.
+      const ride = page.locator('.agent-proposal-row').filter({ hasText: 'Demo ride' });
+      const count = await ride.locator('.agent-row-info span').first().innerText();
+      await ride.getByRole('button', { name: /Review .*Demo ride/ }).click();
+      const apply = dialog.getByRole('button', {
+        name: count === '1 change' ? 'Apply 1 change' : 'Apply all ' + count,
+        exact: true,
+      });
+      await expect(apply).toBeEnabled();
+      await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+      await apply.click();
       await expect(page.getByText('Proposal applied', { exact: true })).toBeVisible();
       await page.getByRole('tab', { name: 'Connected agents' }).click();
+      await expect(page.getByRole('button', { name: /^Renew for/ })).toHaveCount(0);
       await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
       await page.getByRole('button', { name: 'Disconnect agent', exact: true }).click();
       await expect(page.getByText(/Inactive connections/)).toBeVisible();

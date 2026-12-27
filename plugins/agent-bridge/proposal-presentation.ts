@@ -1,4 +1,10 @@
-import type { EntityChange, Period, Profile, RaceScenario } from '@athlete-panel/contracts';
+import type {
+  ProposalReviewAction,
+  EntityChange,
+  Period,
+  Profile,
+  RaceScenario,
+} from '@athlete-panel/contracts';
 import type { ReviewEntityChange } from './proposal-weeks';
 import { dateLabel, duration } from '@athlete-panel/ui';
 import { targetRangeLabel, weekTargets } from '../training/public/shared';
@@ -105,12 +111,27 @@ export function typeCounts(changes: readonly EntityChange[]) {
   return [...counts].map(([type, count]) => ({ type, count }));
 }
 
-export function describeTypes(changes: readonly EntityChange[]) {
-  return typeCounts(changes)
+export function describeTypes(
+  changes: readonly (EntityChange & { reviewAction?: ProposalReviewAction })[],
+) {
+  const corrections = changes.filter((c) => c.reviewAction?.kind === 'sportCorrection').length;
+  const links = changes.filter((c) => c.reviewAction?.kind === 'activityLink').length;
+  const others = typeCounts(
+    corrections || links
+      ? changes.filter((c) => !c.reviewAction || c.reviewAction.kind === 'change')
+      : changes,
+  )
     .map(
       ({ type, count }) =>
         `${count} ${(typeLabels[type] ?? type).toLowerCase()}${count === 1 ? '' : 's'}`,
     )
+    .join(' · ');
+  return [
+    corrections && String(corrections) + ' sport correction' + (corrections === 1 ? '' : 's'),
+    links && String(links) + ' activity link' + (links === 1 ? '' : 's'),
+    others,
+  ]
+    .filter(Boolean)
     .join(' · ');
 }
 
@@ -130,6 +151,7 @@ export function matchesChange(
         ? [
             'title' in record ? record.title : '',
             'sport' in record ? record.sport : '',
+            'sportSubgroup' in record ? record.sportSubgroup?.replaceAll('_', ' ') : '',
             'date' in record ? searchableDate(record.date) : '',
             'startDate' in record ? searchableDate(record.startDate) : '',
           ]

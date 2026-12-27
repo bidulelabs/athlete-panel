@@ -35,18 +35,28 @@ export { validateWorkspace } from './engine/state';
 const agentActions = new Set<string>(
   storedAgentCommandSchema.options.map((option) => option.shape.action.value),
 );
+type Batch =
+  | readonly CommandInput[]
+  | readonly Command[]
+  | readonly AgentCommand[]
+  | readonly StoredAgentCommand[];
 /** Commands use initial-snapshot revisions; newly created entities can be addressed at revision 1.
  * Finalization increments each changed entity once. Callers own transactions, audit and idempotency.
  */
 export function applyCommands(
   input: WorkspaceState,
-  inputs:
-    | readonly CommandInput[]
-    | readonly Command[]
-    | readonly AgentCommand[]
-    | readonly StoredAgentCommand[],
+  inputs: Batch,
   options: EngineOptions,
 ): MutationResult {
+  const { initial, state, workoutIdsCompletedByAgent } = stageCommands(input, inputs, options);
+  const result = finalize(initial, state, workoutIdsCompletedByAgent);
+  if (options.actor === 'agent') guardTrackedWorkouts(initial, result.state, result.changes);
+  return result;
+}
+
+// Internal only. The match preview appends validated owner choices to this draft
+// before the single normalization, revision increment and tracked-workout check.
+export function stageCommands(input: WorkspaceState, inputs: Batch, options: EngineOptions) {
   const initial = validateWorkspace(input);
   // Validate the narrower agent payload before owner defaults can fill missing fields.
   if (options.actor === 'agent')
@@ -167,7 +177,5 @@ export function applyCommands(
       ? commands.flatMap((command) => (command.action === 'workout.complete' ? [command.id] : []))
       : [],
   );
-  const result = finalize(initial, state, workoutIdsCompletedByAgent);
-  if (options.actor === 'agent') guardTrackedWorkouts(initial, result.state, result.changes);
-  return result;
+  return { initial, state, workoutIdsCompletedByAgent };
 }

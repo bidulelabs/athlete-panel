@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { raceWeatherSchema } from './race-weather';
 import { dateSchema, terrainLevelSchema, type RaceType } from './domain';
 import { criticalPowerModelSchema, powerConfidenceSchema } from './power';
 
@@ -30,6 +31,16 @@ export const defaultBikeSetup: BikeSetup = {
  * this stands in only where there is too little recorded descending to measure.
  */
 export const descentSpeedCapKmh = 55;
+/**
+ * The slowest speed the plan will state for a section, and the speed its time is taken at.
+ *
+ * A coasted descent into a headwind strong enough that drag beats gravity has no positive
+ * equilibrium speed: the solver converges on standing still. A rider does not stand still
+ * there — they pedal, which a descent carries no target for — and a zero is neither a speed
+ * a plan can be read from nor one `pacingSectionSchema` accepts. Such a section is planned
+ * at this speed and said to be held to it, rather than reported as stopped.
+ */
+export const minPlannedSpeedKmh = 1.8;
 export const descentGradePercent = -2;
 export const climbGradePercent = 2;
 
@@ -202,8 +213,25 @@ export const cyclingPacingSchema = z
     objective: z.enum(pacingObjectives),
     arriveBySeconds: seconds.nullable(),
     plan: cyclingPacingPlanSchema.nullable(),
+    /** The forecast read for this race and what it does to the plan, or null while none was read. */
+    weather: raceWeatherSchema.nullable(),
+    /**
+     * The one point a forecast would be read for, rounded to about a kilometre, or null
+     * without a course. The browser decides whether to ask for it; the server never does.
+     */
+    forecastPoint: z
+      .object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })
+      .strict()
+      .nullable(),
     /** Why no plan can be produced yet, in the athlete's own terms. */
     reasons: z.array(z.string()),
+    /**
+     * Why a stored forecast is not shaping the plan: read for a course since replaced, for a
+     * race with no start time, or covering none of the hours it is ridden in. These are a
+     * subset of `reasons`, carried separately because they must be read beside a plan that
+     * does exist — a plan in still air that the athlete expected the forecast to be in.
+     */
+    forecastReasons: z.array(z.string()),
   })
   .strict();
 export type CyclingPacing = z.infer<typeof cyclingPacingSchema>;

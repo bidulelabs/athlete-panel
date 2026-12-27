@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { demoDatabaseTarget } from '../../scripts/lib/demo-database';
+import { demoDatabaseTarget, localTestDatabaseTarget } from '../../scripts/lib/demo-database';
 import {
   buildDemoPlanWorkouts,
   DEMO_PROFILE_FTP_WATTS,
@@ -62,6 +62,30 @@ describe('demo database safety', () => {
       expect(() => demoDatabaseTarget('seed')).toThrow();
     },
   );
+
+  it('keeps a fixture out of the public demo and off every remote host', () => {
+    // The seed gate answers for athlete_panel_demo on any host once public demo mode is on,
+    // which a throwaway fixture must not inherit: synthetic rides belong on a local database
+    // nobody is reading.
+    optIn();
+    expect(demoDatabaseTarget('seed').name).toBe('athlete_panel_demo');
+    expect(() => localTestDatabaseTarget()).toThrow();
+    for (const url of [
+      'postgres://remote.example/athlete_panel_demo',
+      'postgres://remote.example/staging_test',
+      'postgres://host/project/sample_test',
+      'postgres://localhost/sample_test?database=private',
+      'invalid',
+    ]) {
+      optIn(url);
+      vi.stubEnv('ATHLETE_PANEL_DEMO', 'true');
+      expect(() => localTestDatabaseTarget()).toThrow();
+    }
+    optIn('postgres://127.0.0.1/sample_test');
+    expect(() => localTestDatabaseTarget()).toThrow();
+    vi.stubEnv('ATHLETE_PANEL_DEMO', 'true');
+    expect(localTestDatabaseTarget().name).toBe('sample_test');
+  });
 
   it('keeps the original local seed independent of the public switch', () => {
     optIn('postgres://localhost/sample_test');

@@ -148,7 +148,8 @@ describe('recorded activity streams', () => {
     const longRide = (seconds: number) => ({
       activityId: '11400000-0000-4000-8000-000000000002',
       startedAt: '2026-10-24T06:00:00.000Z',
-      sampleSeconds: 1,
+      // One of `powerSampleSecondsSteps`, which is all the store's thinning steps through.
+      sampleSeconds: 1 as const,
       watts: Array.from({ length: seconds }, () => 200),
       distanceMeters: Array.from({ length: seconds }, (_, second) => second * 10),
       heartRateBpm: Array.from({ length: seconds }, () => 150),

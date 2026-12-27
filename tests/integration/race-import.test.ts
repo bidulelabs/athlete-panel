@@ -202,7 +202,7 @@ beforeEach(async () => {
     name: 'original.gpx',
     bytes: Buffer.from(syntheticGpx({ km: 12, count: 125 })),
   });
-  await connection()`truncate activity_records.recording_data,activity_records.race_recordings,race_analysis.reference_efforts,race_analysis.pacing,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
+  await connection()`truncate activity_records.recording_data,activity_records.race_recordings,race_analysis.reference_efforts,race_analysis.race_weather,race_analysis.review_pacing,race_analysis.pacing,race_analysis.courses,race_analysis.assets,agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,activity_records.routes`;
 });
 
 it('links six recordings and freezes two first reviews from their intended recordings in one approval', async () => {

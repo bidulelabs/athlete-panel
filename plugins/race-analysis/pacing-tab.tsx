@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Bike } from 'lucide-react';
 import {
   Button,
@@ -26,6 +26,7 @@ import {
   type PacingObjective,
   type PacingSection,
 } from '@athlete-panel/contracts';
+import { ForecastControl, ForecastPanel, readForecast } from './forecast-view';
 import { PacingProfile, WorkCapacityTrace } from './pacing-figure';
 import { finishTime } from './presentation';
 import { useRaceAction } from './use-analysis';
@@ -65,14 +66,26 @@ const setupFields = [
   },
 ];
 
+/**
+ * Hours and minutes as a count of seconds, or null when the text is not a time to arrive by.
+ *
+ * `0:00` parsed as zero, which passed the client's own check and then failed the server's
+ * `positive()` — a saved plan refused with a schema error instead of a sentence.
+ */
 export function hoursFieldSeconds(text: string) {
   const match = /^(\d{1,2}):([0-5]\d)$/.exec(text.trim());
-  return match ? Number(match[1]) * 3600 + Number(match[2]) * 60 : null;
+  if (!match) return null;
+  const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60;
+  return seconds > 0 ? seconds : null;
 }
+/**
+ * The field's own text. The minutes are floored, not rounded: rounding turned 3590 seconds
+ * into `0:60`, which is not a time and which `hoursFieldSeconds` will not read back.
+ */
 export const hoursFieldText = (seconds: number | null) =>
   seconds === null
     ? ''
-    : `${Math.floor(seconds / 3600)}:${String(Math.round((seconds % 3600) / 60)).padStart(2, '0')}`;
+    : `${Math.floor(seconds / 3600)}:${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}`;
 
 export type Draft = { setup: BikeSetup; objective: PacingObjective; arriveBy: string };
 
@@ -313,6 +326,7 @@ export function PacingTab({
   raceId,
   request,
   units,
+  onEditorChange,
   onOpenCourse,
   pacing,
   reloadAll,
@@ -321,6 +335,12 @@ export function PacingTab({
   raceId: string;
   request: PluginPageProps['request'];
   units: string;
+  /**
+   * Reports unsaved entries upwards, so the race selector asks before dropping them. Without
+   * it, switching races discarded a typed mass, CdA or arrival time without a word, while the
+   * Course and Preparation tabs both asked.
+   */
+  onEditorChange: (dirty: boolean, busy: boolean) => void;
   onOpenCourse: () => void;
   /** Loaded by the race view, so every tab reads the same plan. */
   pacing: ReturnType<typeof useCyclingPacing>;
@@ -329,7 +349,7 @@ export function PacingTab({
    * the Course tab holds, so reloading only the plan left that tab a revision behind and
    * its next save refused as stale.
    */
-  reloadAll: () => Promise<unknown>;
+  reloadAll: (options?: { keepDraft?: boolean }) => Promise<unknown>;
   /**
    * The revision the course analysis is on. A plan is solved for one revision, and a failed
    * plan reload keeps the previous answer in the hook, so without this the tab would show
@@ -339,9 +359,16 @@ export function PacingTab({
 }) {
   const { value, loadError, loading, reload, clearDraftOnReload } = pacing;
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [reading, setReading] = useState(false);
   clearDraftOnReload(() => setDraft(null));
   const { busy, error, setError, run } = useRaceAction(reload);
   useDraftNavigation(() => draft !== null, busy);
+  const dirty = draft !== null;
+  const working = busy || reading;
+  useLayoutEffect(() => {
+    onEditorChange(dirty, working);
+    return () => onEditorChange(false, false);
+  }, [dirty, working, onEditorChange]);
   // A plan the course has moved past is worse than no plan: its watts and its finish read
   // as current. Saving against it would be refused anyway, so the tab says what happened
   // and asks for a reload rather than letting the athlete act on it.
@@ -363,6 +390,26 @@ export function PacingTab({
     setDraft({ ...current, ...next });
   };
   const problem = draftProblem(current, arriveBySeconds);
+  const readAndStore = async (point: { latitude: number; longitude: number }) => {
+    setReading(true);
+    try {
+      const forecast = await readForecast(point);
+      await request('race-analysis', 'race-weather', {
+        raceId,
+        expectedRevision: value.revision,
+        idempotencyKey: crypto.randomUUID(),
+        reading: forecast,
+      });
+      // Storing a forecast bumps the revision the course and the plan share, so both sides
+      // are reloaded: reloading the plan alone left the parent holding the revision before
+      // the reading, which reads as a replaced course — the tab then hid the very plan and
+      // warnings the reading had just produced, and refused to save until a manual reload.
+      // The entries stay as typed: this stored a forecast, it did not save them.
+      await reloadAll({ keepDraft: true });
+    } finally {
+      setReading(false);
+    }
+  };
   const save = () =>
     run(async () => {
       await request('race-analysis', 'pacing-settings', {
@@ -382,7 +429,7 @@ export function PacingTab({
         The power to hold on each climb and flat, the speed and time it produces, and what the
         effort costs against what you can actually sustain — computed from your own recorded power.
       </p>
-      <PacingControls current={current} busy={busy} onChange={change} />
+      <PacingControls current={current} busy={busy || reading} onChange={change} />
       <SetupNotice setupSource={value.setupSource} edited={draft !== null} />
       {stale && (
         <p className="pacing-problem" role="status">
@@ -396,11 +443,11 @@ export function PacingTab({
           said here and not only on the empty state, which this never reaches. */}
       <ErrorMessage error={stale ? loadError : null} />
       <div className="pacing-actions">
-        <Button onClick={save} disabled={busy || !!problem || stale}>
+        <Button onClick={save} disabled={busy || reading || !!problem || stale}>
           {busy ? 'Saving…' : 'Save pacing plan'}
         </Button>
         {draft && (
-          <Button variant="outline" disabled={busy} onClick={() => setDraft(null)}>
+          <Button variant="outline" disabled={busy || reading} onClick={() => setDraft(null)}>
             Discard changes
           </Button>
         )}
@@ -417,7 +464,30 @@ export function PacingTab({
           </Button>
         </div>
       ) : value.plan ? (
-        <PacingPlanView plan={value.plan} units={units} />
+        <>
+          <PacingPlanView plan={value.plan} units={units} />
+          <h3>Weather</h3>
+          {/* A stored forecast that is not shaping this plan says so here, beside the control
+              that would read it again — not only in the empty state, which a race with a plan
+              never shows. */}
+          {value.forecastReasons.length > 0 && (
+            <ul className="pacing-forecast-warnings">
+              {value.forecastReasons.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          <ForecastControl
+            value={value}
+            busy={busy}
+            reading={reading}
+            draftPending={draft !== null}
+            onRead={readAndStore}
+          />
+          {value.weather ? (
+            <ForecastPanel weather={value.weather} sections={value.plan.sections} units={units} />
+          ) : null}
+        </>
       ) : (
         <EmptyState
           icon={<Bike size={25} />}

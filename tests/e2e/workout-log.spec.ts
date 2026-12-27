@@ -136,6 +136,21 @@ for (const theme of ['light', 'dark']) {
         await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
           `${date} through ${date}`,
         );
+        await expect(page.getByRole('combobox', { name: 'Access duration' })).toHaveValue('168');
+        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
+          weightsOnly ? 'Weight logging only' : 'Workout logging only',
+        );
+        const scope = JSON.parse(await page.locator('input[name=scope]').inputValue());
+        expect(scope).toMatchObject({
+          history: null,
+          planning: {
+            from: date,
+            to: date,
+            logOnly: weightsOnly ? 'workout.logStrengthLoads' : 'workout.complete',
+            includeNotes: false,
+          },
+        });
+        expect(scope.planning).not.toHaveProperty('workoutFiles');
         await page.getByText('Adjust workout dates', { exact: true }).click();
         await expect(page.getByLabel('Proposals from', { exact: true })).toHaveValue(date);
         await expect(page.getByLabel('Proposals through', { exact: true })).toHaveValue(date);

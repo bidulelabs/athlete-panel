@@ -10,7 +10,7 @@ An athlete checking the next workout in another conversation needs to know wheth
 
 ## Decision and rationale
 
-Start general private approvals at 30 days. Show the selected term and the exact expiry at review. Keep shorter options, individual exclusions and single-workout logging. A saved credential on the same origin can check its current access after the pairing window closes.
+Start general private approvals at 30 days. Show the selected term and the exact expiry at review. Keep shorter options and individual exclusions. Offer one-day logging on an explicit log request. The owner simplified the general connection screen during [PR 562](https://github.com/bidulelabs/athlete-panel/pull/562) review to avoid a second way to select the same logging scope. A saved credential on the same origin can check its current access after the pairing window closes.
 
 Only the signed-in owner can add a term to an active verified pairing. Show the resulting time before the action and update only the expiry under lock. The implementation allows one advance term at a time. An owner review identifies the credential, scope, term and current expiry. A stale review cannot add a second term or renew a different grant. An expired or disconnected credential requires new pairing. A date change or a new access request requires a separate owner decision.
 

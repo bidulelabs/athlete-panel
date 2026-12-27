@@ -599,27 +599,16 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(
       page.getByRole('radio', { name: /Full coaching.*propose injury deletion/i }),
     ).toBeChecked();
-    const single = page.getByRole('checkbox', { name: 'Log a single workout' });
-    await single.check();
-    await expect(expiry).toHaveValue('168');
-    const workoutDay = page.getByLabel('Workout date', { exact: true });
-    await workoutDay.fill('');
-    await expect(summary).toContainText('Check workout dates');
-    await workoutDay.fill(today);
-    await expect(page.getByLabel('Workout date', { exact: true })).toHaveValue(today);
-    await expect(summary).toContainText('Workout logging only');
-    const singleScope = JSON.parse(await page.locator('input[name=scope]').inputValue());
-    expect(singleScope).toMatchObject({
-      history: null,
-      planning: { from: today, to: today, logOnly: 'workout.complete', includeNotes: false },
-    });
-    expect(singleScope.planning).not.toHaveProperty('workoutFiles');
-    await single.uncheck();
-    await expect(page.getByRole('radio', { name: /Full coaching/ })).toBeChecked();
+    await expect(page.getByText('Log a single workout', { exact: true })).toHaveCount(0);
+    const customize = page.getByText('Customize permissions', { exact: true });
+    await expect(page.locator('.approval-options > details')).toHaveCount(1);
+    await expect(page.locator('.approval-options > details[open]')).toHaveCount(0);
     await expiry.selectOption('168');
     await expect(summary).toContainText('1 week');
     await expiry.selectOption('720');
     const dates = page.locator('summary').filter({ hasText: 'Workout dates ·' });
+    await expect(dates).toBeHidden();
+    await customize.click();
     await dates.click();
     const limit = page.getByRole('checkbox', { name: 'Limit workout dates' });
     await limit.check();
@@ -632,6 +621,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(summary).not.toContainText('Check workout dates');
     await limit.uncheck();
     await dates.click();
+    await customize.click();
     await expect(summary).toContainText('All past and future workouts');
     await expect(summary).toContainText('Each deletion requires confirmation');
     await expect(summary).toContainText(
@@ -673,7 +663,6 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    const customize = page.getByText('Customize permissions', { exact: true });
     await customize.click();
     const shared = page.getByText('Shared data', { exact: true });
     await shared.click();

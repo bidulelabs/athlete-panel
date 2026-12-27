@@ -169,9 +169,7 @@ export function ConnectionAccess({
   const [benchmarkSport, setBenchmarkSport] = useState('');
   const [benchmarkActivity, setBenchmarkActivity] = useState('');
   const [shareHistory, setShareHistory] = useState(!requestedLog);
-  const [requestedOnly, setSpecial] = useState(!!requestedLog);
-  const [singleDay, setSingleDay] = useState<string | null>(null);
-  const special = requestedOnly || singleDay !== null;
+  const [requestedOnly, setRequestedOnly] = useState(!!requestedLog);
   const [profile, setProfile] = useState<AssistantProfile>(requestedLog ? 'Plan' : 'Full coaching');
   const draft = useWorkoutDateDraft(today);
   const { invalidRange, limited, range } = draft;
@@ -199,18 +197,15 @@ export function ConnectionAccess({
   const [duration, setDuration] = useState<number>();
   const expiryHours = publicDemo
     ? 1
-    : (duration ??
-      (requestedLog || special ? AGENT_GRANT_EXPIRY_HOURS.week : AGENT_GRANT_EXPIRY_HOURS.month));
+    : (duration ?? (requestedLog ? AGENT_GRANT_EXPIRY_HOURS.week : AGENT_GRANT_EXPIRY_HOURS.month));
   const previewExpiry =
     reviewedAt && new Date(Date.parse(reviewedAt) + expiryHours * 3600000).toISOString();
   const [selected, setSelected] = useState<Category[]>(Object.keys(categories) as Category[]);
-  const history = !special && (!planning || shareHistory);
+  const history = !requestedOnly && (!planning || shareHistory);
   // Race preparation needs future dates. Keep the workout selection for when races are cleared.
-  const workoutDates =
-    singleDay !== null ? { from: singleDay, to: singleDay } : chosenRaces.length ? null : logRange;
+  const workoutDates = chosenRaces.length ? null : logRange;
   function choose(next: AssistantProfile) {
-    setSpecial(false);
-    setSingleDay(null);
+    setRequestedOnly(false);
     setProfile(next);
     draft.reset();
     setBenchmarkSport('');
@@ -228,9 +223,9 @@ export function ConnectionAccess({
   const fileAccess = !publicDemo && (
     <FileAccess
       files={rights.workoutFiles ? files : undefined}
-      library={!special && rights.fileLibrary}
+      library={!requestedOnly && rights.fileLibrary}
       onLibrary={
-        special
+        requestedOnly
           ? undefined
           : (fileLibrary) => {
               setFiles([]);
@@ -241,8 +236,8 @@ export function ConnectionAccess({
               });
             }
       }
-      manage={!special && rights.manageFiles}
-      onManage={special ? undefined : (manageFiles) => setRights({ ...rights, manageFiles })}
+      manage={!requestedOnly && rights.manageFiles}
+      onManage={requestedOnly ? undefined : (manageFiles) => setRights({ ...rights, manageFiles })}
       onChange={(selection) => {
         setFiles(selection ?? []);
         setRights({
@@ -261,7 +256,6 @@ export function ConnectionAccess({
     profile,
     rights: {
       ...rights,
-      workoutFiles: singleDay === null && rights.workoutFiles,
       workoutDates: rights.workoutDates && !requestedLog,
       sportCorrections: rights.sportCorrections && !requestedLog,
       allPastRaces: canMatch && rights.allPastRaces,
@@ -277,7 +271,7 @@ export function ConnectionAccess({
     today,
     injuries,
     sharedFiles: files.map(({ id, revision }) => ({ id, revision })),
-    logOnly: special ? (requestedLog?.action ?? 'workout.complete') : undefined,
+    logOnly: requestedOnly ? requestedLog?.action : undefined,
     races: { raceIds: chosenRaces.map((race) => race.id) },
   });
   const historyRead = scope.history?.raceHistory;
@@ -504,39 +498,17 @@ export function ConnectionAccess({
                 type="radio"
                 name="profile"
                 value={name}
-                checked={!special && profile === name}
+                checked={profile === name}
                 onChange={() => choose(name)}
               />
               <span>
                 <strong>{name}</strong>
-                {!special && customized && name === profile && <> · Customized</>}
+                {customized && name === profile && <> · Customized</>}
                 <small>{assistantProfiles[name]}</small>
               </span>
             </label>
           ))}
         </fieldset>
-      )}
-      {!requestedLog && (
-        <label className="checkbox-row">
-          <Checkbox
-            checked={singleDay !== null}
-            onCheckedChange={(value) => setSingleDay(value === true ? today : null)}
-          />
-          Log a single workout
-        </label>
-      )}
-      {singleDay !== null && (
-        <Field
-          label="Workout date"
-          hint="Shares training and context on this date for workout and weight logs only."
-        >
-          <Input
-            required
-            type="date"
-            value={singleDay}
-            onChange={(event) => setSingleDay(event.target.value)}
-          />
-        </Field>
       )}
       {publicDemo ? (
         <input type="hidden" name="expiresInHours" value={expiryHours} />
@@ -572,91 +544,83 @@ export function ConnectionAccess({
           </div>
         </details>
       )}
-      {p?.workoutDates && (
-        <details className="connection-customize">
-          <summary>
-            <ChevronRight size={16} aria-hidden="true" />
-            Workout dates · {limited ? 'Limited range' : 'All dates'}
-          </summary>
-          <WorkoutDateFields draft={draft} />
-        </details>
-      )}
-      {!special && planning && racesToPrepare.length > 0 && (
-        <details className="connection-customize">
-          <summary>
-            <ChevronRight size={16} />
-            Prepare a race
-          </summary>
-          {racesToPrepare.length > 0 && (
-            <fieldset className="connection-races">
-              <legend>Races to prepare</legend>
-              <p className="form-footnote">
-                Shares the plan, fueling rehearsals and course summary of each race you choose, up
-                to {MAX_RACES_PER_CONNECTION}, and allows race plan proposals for them.
-              </p>
-              {racesToPrepare.map((race) => {
-                const chosen = raceIds.includes(race.id);
-                return (
-                  <label className="checkbox-row" key={race.id}>
-                    <Checkbox
-                      name="raceIds"
-                      value={race.id}
-                      checked={chosen}
-                      disabled={!chosen && raceIds.length >= MAX_RACES_PER_CONNECTION}
-                      onCheckedChange={(value) => {
-                        const next =
-                          value === true
-                            ? [...raceIds, race.id]
-                            : raceIds.filter((id) => id !== race.id);
-                        setRaceIds(next);
-                        if (!next.length && profile === 'Plan')
-                          setRights({
-                            ...rights,
-                            includeRaceLessons: false,
-                            allowNutritionChanges: false,
-                            allowRaceScenarios: false,
-                          });
-                      }}
-                    />
-                    <span>
-                      {race.title} · {dateLabel(race.date)}
-                      {race.priority && (
-                        <>
-                          {' '}
-                          <Badge variant="outline" title={racePriorityLabels[race.priority]}>
-                            <span aria-hidden="true">{race.priority}</span>
-                            <span className="sr-only">{racePriorityLabels[race.priority]}</span>
-                          </Badge>
-                        </>
-                      )}
-                    </span>
-                  </label>
-                );
-              })}
-            </fieldset>
-          )}
-          {chosenRaces.length > 0 && (
-            <details>
-              <summary>Advanced race options</summary>{' '}
-              {option('includeRaceLessons', 'Lessons from past race reviews')}
-              {option(
-                'allowNutritionChanges',
-                'Allow proposals to add or change nutrition settings: products, carry capacity, preferences and hourly amounts',
-              )}
-              {option(
-                'allowRaceScenarios',
-                'Share race scenarios (the effort, weather and weather note of the race plan, and your saved scenarios) and let the assistant propose new ones',
-              )}
-            </details>
-          )}
-        </details>
-      )}
-      {!special && (
+      {!requestedOnly && (
         <details className="connection-customize">
           <summary>
             <ChevronRight size={16} aria-hidden="true" />
             Customize permissions
           </summary>
+          {p?.workoutDates && (
+            <details>
+              <summary>Workout dates · {limited ? 'Limited range' : 'All dates'}</summary>
+              <WorkoutDateFields draft={draft} />
+            </details>
+          )}
+          {planning && racesToPrepare.length > 0 && (
+            <details>
+              <summary>Prepare a race</summary>
+              <fieldset className="connection-races">
+                <legend>Races to prepare</legend>
+                <p className="form-footnote">
+                  Shares the plan, fueling rehearsals and course summary of each race you choose, up
+                  to {MAX_RACES_PER_CONNECTION}, and allows race plan proposals for them.
+                </p>
+                {racesToPrepare.map((race) => {
+                  const chosen = raceIds.includes(race.id);
+                  return (
+                    <label className="checkbox-row" key={race.id}>
+                      <Checkbox
+                        name="raceIds"
+                        value={race.id}
+                        checked={chosen}
+                        disabled={!chosen && raceIds.length >= MAX_RACES_PER_CONNECTION}
+                        onCheckedChange={(value) => {
+                          const next =
+                            value === true
+                              ? [...raceIds, race.id]
+                              : raceIds.filter((id) => id !== race.id);
+                          setRaceIds(next);
+                          if (!next.length && profile === 'Plan')
+                            setRights({
+                              ...rights,
+                              includeRaceLessons: false,
+                              allowNutritionChanges: false,
+                              allowRaceScenarios: false,
+                            });
+                        }}
+                      />
+                      <span>
+                        {race.title} · {dateLabel(race.date)}
+                        {race.priority && (
+                          <>
+                            {' '}
+                            <Badge variant="outline" title={racePriorityLabels[race.priority]}>
+                              <span aria-hidden="true">{race.priority}</span>
+                              <span className="sr-only">{racePriorityLabels[race.priority]}</span>
+                            </Badge>
+                          </>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+              {chosenRaces.length > 0 && (
+                <details>
+                  <summary>Advanced race options</summary>{' '}
+                  {option('includeRaceLessons', 'Lessons from past race reviews')}
+                  {option(
+                    'allowNutritionChanges',
+                    'Allow proposals to add or change nutrition settings: products, carry capacity, preferences and hourly amounts',
+                  )}
+                  {option(
+                    'allowRaceScenarios',
+                    'Share race scenarios (the effort, weather and weather note of the race plan, and your saved scenarios) and let the assistant propose new ones',
+                  )}
+                </details>
+              )}
+            </details>
+          )}
           <details>
             <summary>Shared data</summary>
             {!publicDemo &&
@@ -1401,8 +1365,7 @@ export function ConnectionAccess({
           />
           {p?.raceIds && (
             <p className="selected-races">
-              Race preparation · {chosenRaces.map((r) => r.title).join(', ')} · Course, fueling
-              rehearsals, nutrition profile and race plan proposals.
+              Race preparation · {chosenRaces.map((r) => r.title).join(', ')}
             </p>
           )}
           <p>
@@ -1413,10 +1376,9 @@ export function ConnectionAccess({
           <details>
             <summary>Shared permissions</summary>
             {permissions}
-            {!special &&
-              profile === 'Full coaching' &&
-              racesToPrepare.length > 0 &&
-              !p?.raceIds && <p>Race preparation is off.</p>}
+            {profile === 'Full coaching' && racesToPrepare.length > 0 && !p?.raceIds && (
+              <p>Race preparation is off.</p>
+            )}
             {p?.raceIds && requestedLog && !includesAgentDate(p, requestedLog.performedDate) && (
               <p>
                 Race preparation starts today and excludes the requested workout. Deselect all races
@@ -1425,14 +1387,13 @@ export function ConnectionAccess({
             )}
             {p?.raceIds && (
               <p>
+                Shares the course, fueling rehearsals and nutrition profile for race plan proposals.{' '}
                 {p.includeRaceLessons && 'Past lessons shared. '}
                 {p.allowNutritionChanges && 'Nutrition changes can be proposed. '}
                 {p.allowRaceScenarios && 'Scenarios shared and proposals allowed.'}
               </p>
             )}
-          </details>
-          <details>
-            <summary>Access details</summary>
+            <h3>Access details</h3>
             {describeAgentAccess(
               scope,
               eventTitlesById([...racesToPrepare, ...pastRaces]),

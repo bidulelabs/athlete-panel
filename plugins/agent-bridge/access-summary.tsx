@@ -65,29 +65,15 @@ export function AccessExpiry({ value, timeZone }: { value: string; timeZone: str
   );
 }
 
-function draftSummary(planning: PlanningScope, history: HistoryScope | null) {
+function draftSummary(planning: PlanningScope) {
   if (planning.logOnly)
     return planning.allowWorkoutLogs ? 'Workout logging only' : 'Weight logging only';
-  const race = history?.raceHistory;
-  const races =
-    planning.raceIds ||
-    history?.raceMatching?.propose ||
-    race?.managePastRaces ||
-    race?.raceResults?.propose ||
-    race?.raceFeedback?.propose;
   return [
     'Training',
     planning.allowWorkoutLogs && 'workout logs',
     planning.allowWorkoutSportCorrections && 'sport corrections',
     planning.allowWorkoutActivityLinks && 'Garmin links',
-    planning.allowStrengthLogs && 'weights',
-    planning.allowEventCreation && 'events',
-    planning.allowProfileChanges && 'goals',
     planning.injuryManagement && 'injuries',
-    races && 'races',
-    planning.workoutFiles && 'files',
-    history?.conditions?.propose && 'effort reports',
-    (history?.benchmarks?.define || history?.benchmarks?.link) && 'benchmarks',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -185,7 +171,7 @@ export function AccessSummary({
               historyProposals || 'Off'
             )}{' '}
             {planning && (
-              <span className="permission-receipt-caption">{draftSummary(planning, history)}</span>
+              <span className="permission-receipt-caption">{draftSummary(planning)}</span>
             )}
           </dd>
         </div>

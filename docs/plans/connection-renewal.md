@@ -12,7 +12,7 @@ The owner approved the [design](https://github.com/bidulelabs/athlete-panel/issu
 
 ## Synthetic review
 
-Use the shared [approval](../images/557-workout-dates/ui-review.json), [receipt](../images/557-receipt/ui-review.json) and [connected agents](../images/557-connected-agent/ui-review.json) recipes with the [synthetic requests](workout-dates.md) on both builds. Inspect the selected term, resulting expiry and renewal button. The browser cases also cover renewal with notes excluded. Capture the [combined owner decision](../images/560-mixed-review/ui-review.json) through the [browser scenario](../../tests/e2e/mixed-proposal.spec.ts), which enters the filter text and verifies the saved result.
+Use the shared [approval](../images/557-workout-dates/ui-review.json) and [connected agents](../images/557-connected-agent/ui-review.json) recipes with the [synthetic requests](workout-dates.md) on both builds. Inspect the selected term, resulting expiry and renewal button. The [approval tests](../../tests/e2e/agent-history.spec.ts) verify the receipt and renewal with notes excluded. Capture the [combined owner decision](../images/560-mixed-review/ui-review.json) through the [browser scenario](../../tests/e2e/mixed-proposal.spec.ts), which enters the filter text and verifies the saved result.
 
 ## Integration
 

@@ -80,6 +80,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
     await page.reload();
 
     await page.getByRole('radio', { name: /^Plan/ }).check();
+    await page.getByText('Customize permissions', { exact: true }).click();
     await page.getByText('Prepare a race', { exact: true }).click();
     await expect(raceToPrepareBox(page, raceBeyondAYearTitle)).toBeEnabled();
     await raceToPrepareBox(page, raceTitle).check();
@@ -355,6 +356,7 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
     ]);
     await page.reload();
     await page.getByRole('radio', { name: /^Plan/ }).check();
+    await page.getByText('Customize permissions', { exact: true }).click();
     await page.getByText('Prepare a race', { exact: true }).click();
     await raceToPrepareBox(page, raceTitle).check();
     await page.getByText('Advanced race options', { exact: true }).click();
@@ -483,6 +485,7 @@ test('broadening a workout request covers the selected race without sharing less
     await expect(
       page.getByRole('checkbox', { name: 'Lessons from past race reviews' }),
     ).toHaveCount(0);
+    await page.getByText('Customize permissions', { exact: true }).click();
     await page.getByText('Prepare a race', { exact: true }).click();
     const race = raceToPrepareBox(
       page,
@@ -550,7 +553,6 @@ async function checkAndClearFullCoachingRaces(page: Page) {
   await expect(summary).toContainText('Customized');
   await expect(summary).not.toContainText('Past lessons shared.');
   await choices.first().uncheck();
-  await page.getByText('Customize permissions', { exact: true }).click();
   await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
   await expect(choices.first()).toBeChecked();
   await expect(lessons).toBeChecked();
@@ -594,6 +596,7 @@ test('connect an agent to several races, at most five, without shortening the pr
     expect(created.ok(), await created.text()).toBe(true);
     await page.goto(`/agent?connect=${pending.id}`);
     await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
+    await page.getByText('Customize permissions', { exact: true }).click();
     await page.getByText('Prepare a race', { exact: true }).click();
     const box = (index: number) => raceToPrepareBox(page, races[index]!.title);
     await checkAndClearFullCoachingRaces(page);

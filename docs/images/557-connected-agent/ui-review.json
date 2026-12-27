@@ -22,6 +22,7 @@
     "path": "/agent",
     "click": [
       "[role=tab]:has-text('Connected agents')",
+      ".agent-connection-row:has-text('Training notebook') button:has-text('Access details')",
       ".agent-connection-row:has-text('Training notebook') button:has-text('Edit workout dates')",
       "label:has-text('Limit workout dates')"
     ],
@@ -31,6 +32,7 @@
     "path": "/agent",
     "click": [
       "[role=tab]:has-text('Connected agents')",
+      ".agent-connection-row:has-text('Training notebook') button:has-text('Access details')",
       ".agent-connection-row:has-text('Training notebook') button:has-text('Edit workout dates')"
     ],
     "ready": ".agent-connection-row:has(.edit-workout-dates .workout-coverage)"

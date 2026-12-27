@@ -48,6 +48,10 @@ function EditWorkoutDates({
 }) {
   const { request } = useWorkspace();
   const action = useAction();
+  const editor = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    editor.current?.focus();
+  }, []);
   const draft = useWorkoutDateDraft(today, previous);
   if (!('version' in grant) || !grant.planning?.workoutDates) return null;
   const { dates, invalidRange } = draft;
@@ -55,6 +59,9 @@ function EditWorkoutDates({
   const preview = { ...grant, planning: { ...grant.planning, workoutDates: dates } };
   return (
     <form
+      ref={editor}
+      tabIndex={-1}
+      aria-label="Edit workout dates"
       className="connection-customize edit-workout-dates"
       onSubmit={(event) => {
         event.preventDefault();
@@ -123,12 +130,9 @@ function Renewal({
       : renewal.hours + (renewal.hours === 1 ? ' hour' : ' hours');
   return (
     <div className="renew-access">
-      <div>
-        <strong>Renew with the same permissions</strong>
-        <p>
-          Extends access to <AccessExpiry value={renewal.expiresAt} timeZone={timeZone} />
-        </p>
-      </div>
+      <p>
+        Same permissions until <AccessExpiry value={renewal.expiresAt} timeZone={timeZone} />
+      </p>
       <Button
         disabled={busy}
         onClick={() => {
@@ -178,7 +182,7 @@ function ConnectionRow({
   const expiry = dateTimeLabel(grant.expiresAt, timeZone);
   const verified = active && !publicDemo && grant.renewal !== undefined;
   const history = historicalScope(effectiveAgentAccess(grant, today));
-  const editable = active && !grant.demoSample && !publicDemo && !!planning?.workoutDates;
+  const editable = active && !grant.demoSample && !publicDemo ? planning?.workoutDates : undefined;
   const state = grant.revoked ? 'Disconnected' : expired ? 'Expired' : 'Active';
   const capability = effectiveProfile(
     grant,
@@ -263,21 +267,18 @@ function ConnectionRow({
     </p>
   );
   return (
-    <Collapsible className="agent-connection-row">
+    <Collapsible
+      className="agent-connection-row"
+      onOpenChange={(open) => {
+        if (!open) setEditing(null);
+      }}
+    >
       <div className="agent-connection-heading">
         <strong>{grant.label || 'Training agent'}</strong>
         <Badge className="badge">{grant.demoSample ? 'Sample' : state}</Badge>
       </div>
       <p className="agent-capability">{capability}</p>
-      {editing && editable ? (
-        <EditWorkoutDates
-          grant={grant}
-          previous={editing}
-          today={today}
-          expiry={expiry}
-          close={closeEditor}
-        />
-      ) : verified ? (
+      {verified ? (
         <AccessSummary
           grant={grant}
           today={today}
@@ -299,16 +300,6 @@ function ConnectionRow({
         />
       )}
       <div className="agent-row-actions">
-        {editable && !editing && (
-          <Button
-            variant="outline"
-            disabled={action.busy}
-            ref={editButton}
-            onClick={() => setEditing(planning!.workoutDates!)}
-          >
-            Edit workout dates
-          </Button>
-        )}
         <CollapsibleTrigger asChild>
           <Button variant="ghost" className="agent-access-trigger">
             Access details
@@ -323,6 +314,24 @@ function ConnectionRow({
       </div>
       <ErrorMessage error={action.error} />
       <CollapsibleContent className="agent-access-details">
+        {editing && editable ? (
+          <EditWorkoutDates
+            grant={grant}
+            previous={editing}
+            today={today}
+            expiry={expiry}
+            close={closeEditor}
+          />
+        ) : editable ? (
+          <Button
+            variant="outline"
+            disabled={action.busy}
+            ref={editButton}
+            onClick={() => setEditing(editable)}
+          >
+            Edit workout dates
+          </Button>
+        ) : null}
         {(verified || planning?.workoutDates) && metadata}
         {describeAgentAccess(grant, eventTitlesById(data.events), today).map((line) => (
           <p key={line}>{line}</p>

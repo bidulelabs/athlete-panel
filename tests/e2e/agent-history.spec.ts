@@ -492,6 +492,8 @@ test('limited workout dates survive race selection, approval and the receipt', a
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    await expect(page.getByText('Prepare a race', { exact: true })).toBeHidden();
+    await page.getByText('Customize permissions', { exact: true }).click();
     await page.locator('summary').filter({ hasText: 'Workout dates ·' }).click();
     await page.getByRole('checkbox', { name: 'Limit workout dates' }).check();
     await page.getByLabel('Workouts from').fill(from);
@@ -526,7 +528,12 @@ test('limited workout dates survive race selection, approval and the receipt', a
       page.locator('.agent-connection-row').filter({ hasText: label }).locator('dd').nth(1),
     ).toHaveText(range);
     const row = page.locator('.agent-connection-row').filter({ hasText: label });
-    await row.getByRole('button', { name: 'Edit workout dates' }).click();
+    const edit = row.getByRole('button', { name: 'Edit workout dates' });
+    await expect(edit).toBeHidden();
+    const details = row.getByRole('button', { name: 'Access details' });
+    await details.click();
+    await edit.click();
+    await expect(row.getByRole('form', { name: 'Edit workout dates' })).toBeFocused();
     await row.getByRole('checkbox', { name: 'Limit workout dates' }).uncheck();
     await expect(row).toContainText('All past and future workouts');
     await expect(row).toContainText('Current workout dates');
@@ -534,10 +541,11 @@ test('limited workout dates survive race selection, approval and the receipt', a
     await expect(row.getByRole('button', { name: /Renew/ })).toHaveCount(0);
     await row.getByRole('button', { name: 'Cancel' }).click();
     await expect(row.locator('dd').nth(1)).toHaveText(range);
-    await row.getByRole('button', { name: 'Edit workout dates' }).click();
+    await expect(edit).toBeFocused();
+    await edit.click();
     await row.getByLabel('Workouts from').fill(addDays(from, -1));
     await row.getByRole('button', { name: 'Save workout dates' }).click();
-    await expect(row.getByRole('button', { name: 'Edit workout dates' })).toBeFocused();
+    await expect(edit).toBeFocused();
     const included = await request.get('/api/agent/context', {
       headers,
       params: { from: addDays(from, -1), to },

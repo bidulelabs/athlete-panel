@@ -1,14 +1,8 @@
-import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
-import review from '../../docs/images/garmin-workout-matches/ui-review.json' with { type: 'json' };
-import {
-  captureRoot,
-  screenshot,
-  viewports,
-  themes,
-  type Device,
-} from '../../scripts/lib/ui-review';
+import { viewports, themes, type Device } from '../../scripts/lib/ui-review';
+
+const fixture = '/__fixtures/garmin-matches';
 
 // Like the inspector callback test, mount a real component on a Playwright-only
 // path. Use the isolated build's global CSS and the component's own bundled CSS.
@@ -27,7 +21,7 @@ async function install(page: Page, theme: string) {
   expect(styles).toContain('stylesheet');
   const css = bundle.outputFiles.find((f) => f.path.endsWith('.css'))!.text;
   const js = bundle.outputFiles.find((f) => f.path.endsWith('.js'))!.text;
-  await page.route('/__fixtures/garmin-matches*', (route) =>
+  await page.route(fixture + '*', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: `<!doctype html><html lang="en" data-theme="${theme}"><head><meta name="viewport" content="width=device-width, initial-scale=1">${styles}<style>${css}</style></head><body><div id="root"></div><script src="/__fixtures/match.js"></script></body></html>`,
@@ -49,7 +43,7 @@ for (const theme of themes) {
       if (req.method() !== 'GET' || new URL(req.url()).pathname.startsWith('/api/'))
         writes.push(req.url());
     });
-    await page.goto(review.after.path);
+    await page.goto(fixture);
     const correct = page.getByRole('checkbox', { name: 'Change workout sport to Running' });
     const river = page.getByRole('radio', { name: /River path/ });
     const town = page.getByRole('radio', { name: /Town loop/ });
@@ -67,6 +61,15 @@ for (const theme of themes) {
     await compare.focus();
     await page.keyboard.press('Enter');
     const table = page.getByRole('table');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    expect(
+      await dialog.evaluate(
+        (node) =>
+          node.scrollWidth <= node.clientWidth &&
+          node.getBoundingClientRect().bottom <= innerHeight + 1,
+      ),
+    ).toBe(true);
     await expect(table).toContainText('07:12');
     await expect(table).toContainText('18:06');
     await expect(table).toContainText('0 m');
@@ -89,42 +92,16 @@ for (const theme of themes) {
     await expect(page.locator('output')).toContainText('4h 4m → 4h 4m');
     await page.getByRole('button', { name: 'Revisit' }).click();
     await expect(correct).not.toBeChecked();
-    await page.goto(review.after.path + '?case=conflict');
+    await page.goto(fixture + '?case=conflict');
     await expect(page.getByRole('radio', { name: /Park loop/ })).toBeDisabled();
     await expect(page.getByText('Already linked to another workout')).toBeVisible();
     await expect(page.getByText('Ascent unknown')).toBeVisible();
-    await page.goto(review.after.path + '?case=single');
+    await page.goto(fixture + '?case=single');
     await expect(page.getByRole('radio')).toHaveCount(1);
     await page.getByRole('radio').check();
     await expect(page.locator('.garmin-replacement')).toContainText('45m → 46m');
+    await page.goto(fixture + '?case=empty');
+    await expect(page.getByText('No Garmin activities found', { exact: false })).toBeVisible();
     expect(writes).toEqual([]);
-
-    const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    for (const state of ['after', 'interaction', 'empty'] as const) {
-      const scene = review[state];
-      await page.goto(scene.path);
-      if ('click' in scene)
-        for (const selector of scene.click) await page.locator(selector).click();
-      const ready = page.locator(scene.ready);
-      await expect(ready).toBeVisible();
-      await ready.scrollIntoViewIfNeeded();
-      expect(
-        await page
-          .locator('[role="dialog"]:visible')
-          .evaluateAll((nodes) =>
-            nodes.every(
-              (node) =>
-                node.scrollWidth <= node.clientWidth &&
-                node.getBoundingClientRect().bottom <= innerHeight + 1,
-            ),
-          ),
-      ).toBe(true);
-      await page.screenshot({
-        path: `${captureRoot(head)}/docs/images/garmin-workout-matches/${screenshot(state, device, theme)}`,
-        animations: 'disabled',
-        scale: 'css',
-        caret: 'hide',
-      });
-    }
   });
 }

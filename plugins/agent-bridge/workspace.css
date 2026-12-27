@@ -136,6 +136,9 @@
   max-width: 70ch;
   overflow-wrap: anywhere;
 }
+.agent-access-details > button {
+  margin-top: 12px;
+}
 .agent-access-details p {
   font-size: 13px;
   margin-block: 12px;

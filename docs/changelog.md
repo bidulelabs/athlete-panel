@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-Apple Health can now recognize [Strava copies](features/apple-health-import.md#strava-copies) when apps count pauses differently, disagree on whether a run was indoors or save the same Strava summary several times. Athlete Panel keeps the original recording’s sport, duration and heart rate. Strava-only sessions and uncertain matches stay visible. After upgrading, keep both apps included under **Recording sources** and use **Resend the whole history** once in Sync for Health to recheck older sessions, even if you already resent them on v0.21.1.
+Apple Health can now recognize [Strava copies](features/apple-health-import.md#strava-copies) when apps count pauses differently, including long stops and runs where Strava omits some stopped time. It also checks repeated exports with small differences in start time or indoor classification. Athlete Panel keeps the original recording’s sport, duration and heart rate. Strava-only sessions and uncertain matches stay visible. After upgrading, keep both apps included under **Recording sources** and use **Resend the whole history** once in Sync for Health to recheck older sessions, even if you already resent them on v0.21.1.
 
 ## v0.21.1 (2026-12-27)
 

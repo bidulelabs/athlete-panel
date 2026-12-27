@@ -1380,6 +1380,57 @@ describe('Apple Health workout imports', () => {
 
     const repeats = [2, 4, 5].map((id) => ({ ...copy, uuid: appleUuid(id) }));
 
+    it('rechecks paused runs across batches without losing any independent Strava IDs', async () => {
+      const { token } = await issueToken();
+      const at = (seconds: number) =>
+        new Date(Date.parse(original.inizio) + seconds * 1000).toISOString();
+      const paused = (id: number, start: number, active: number, span: number) =>
+        appleWorkout(id, { inizio: at(start), fine: at(start + span), durata_s: active });
+      const exported = (id: number, start: number, span: number, indoor = false) => ({
+        ...paused(id, start, span, span),
+        fonte: 'Strava',
+        metadati: { HKIndoorWorkout: indoor ? '1' : '0' },
+        statistiche: {},
+      });
+      const runs = [
+        paused(10, 0, 2300, 3600),
+        paused(11, 3600, 2500, 3000),
+        paused(12, 10800, 3000, 14400),
+      ];
+      const exports = [
+        { ...exported(20, 0, 2700), distanza_m: 7612 },
+        { ...exported(21, 3601, 3000), distanza_m: 7594 },
+        exported(22, 3602, 3000, true),
+        exported(23, 10801, 14400, true),
+        exported(24, 10801, 14400, true),
+        exported(25, 10814, 14400, true),
+      ];
+      const independent = [solo, { ...exported(30, 3600, 3000), distanza_m: 9000 }];
+      const strava = [...exports, ...independent];
+      await upload(token, { allenamenti: strava });
+      const before = (await loadWorkspace()).activities;
+      expect(before).toHaveLength(strava.length);
+      await upload(token, { allenamenti: runs });
+      const kept = await loadWorkspace();
+      expect(kept.activities.map((a) => a.externalId).sort()).toEqual(
+        [...runs, ...independent].map((a) => `apple-health:${a.uuid}`).sort(),
+      );
+      expect(weeklySummary(kept, appleWorkoutDate).actual).toMatchObject({
+        sessions: 5,
+        durationSeconds: { value: 2300 + 2500 + 3000 + 2700 + 3000 },
+        distanceMeters: { running: { value: 4 * 7600 + 9000 } },
+      });
+      expect(await recentChanges()).toHaveLength(exports.length);
+      await upload(token, { allenamenti: [...runs, ...strava].reverse() });
+      expect((await loadWorkspace()).activities).toEqual(kept.activities);
+      expect(await recentChanges()).toHaveLength(exports.length);
+
+      await upload(token, { eliminati: runs.map((run) => run.uuid) });
+      expect((await loadWorkspace()).activities.map((a) => a.id).sort()).toEqual(
+        before.map((a) => a.id).sort(),
+      );
+    });
+
     it('keeps all Strava-only IDs, hides exact repeats only with an original and restores them on withdrawal', async () => {
       const { token } = await issueToken();
       await upload(token, { allenamenti: [...repeats, solo] });

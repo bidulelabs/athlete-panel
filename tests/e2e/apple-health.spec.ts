@@ -448,15 +448,17 @@ for (const theme of ['light', 'dark'] as const) {
       fonte: source,
       inizio: date + 'T09:00:00Z',
       fine: date + 'T09:45:00Z',
+      durata_s: theme === 'light' ? 1500 : 2700,
     });
-    const strava = { ...run, fonte: 'Strava' };
+    const strava = { ...run, fonte: 'Strava', durata_s: 2700 };
     const copies =
       theme === 'light'
-        ? Array.from({ length: 3 }, () => ({
+        ? ['01', '01', '13'].map((seconds) => ({
             ...strava,
             uuid: randomUUID(),
-            fine: date + 'T09:49:00Z',
-            durata_s: 2940,
+            inizio: date + 'T09:00:' + seconds + 'Z',
+            fine: date + 'T09:45:' + seconds + 'Z',
+            metadati: { HKIndoorWorkout: '1' },
           }))
         : [{ ...strava, uuid: randomUUID(), metadati: { HKIndoorWorkout: '1' } }];
     const solo = {

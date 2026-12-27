@@ -16,7 +16,9 @@ Keep the automatic link and the visibility change in one owner-reviewable histor
 
 The original timer limit missed copies even after a history resend when the writers counted pauses differently. Allow a bounded difference with stronger distance evidence and compatible elapsed or paused times. Apply the same uniqueness check across both rules so a close timer cannot win by hiding a competing candidate. The [feature specification](../features/apple-health-import.md#strava-copies) owns the thresholds.
 
-The owner also requested support for inconsistent indoor flags on runs and repeated Strava writes. Allow the indoor flag to differ only with stricter timing and distance evidence. Treat identical Strava summaries as a single candidate only in the presence of a unique original. Keep each copy independently reversible. A pair of competing plan links must never be reassigned to the same original, and a new repeat cannot make an earlier recording eligible for automatic linking again.
+The owner also requested support for inconsistent indoor flags, long stops, shortened exports and repeated Strava writes. Apply the extra allowance only to unedited runs when Strava’s timer covers its entire interval and the other app reports a pause. The original interval then bounds how much stopped time Strava could have included. A shorter export needs an identical start and the same indoor classification. These checks let the athlete review weekly volume using the original timer while keeping the ordinary limits for other activities.
+
+Evaluate repeated writes as a group around one unique original. Besides identical summaries, allow small start and indoor flag differences only when each Strava timer reproduces the original elapsed time and the distances closely agree. Compare the full spread so a series of small shifts cannot connect separate sessions. A competing original for one entry disqualifies the group. Keep each copy independently reversible. A pair of competing plan links must never be reassigned to the same original, and a new repeat cannot make an earlier recording eligible for automatic linking again.
 
 ## Consequences
 

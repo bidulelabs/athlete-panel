@@ -24,19 +24,50 @@ function sameWorkoutType(a: Activity, b: Activity) {
 }
 
 // Apple Health stores the indoor flag separately from the running workout type.
-// Only overlook that flag for unedited runs with nearly identical measurements.
-function sameRunAcrossIndoorFlags(a: Activity, b: Activity) {
-  if (a.sport !== 'running' || a.appleHealth?.workoutType !== 'running') return false;
-  if (a.importedSport || b.importedSport) return false;
-  const subgroups = [a.sportSubgroup, b.sportSubgroup];
+function uneditedRun(a: Activity) {
   return (
-    subgroups.includes(null) &&
-    subgroups.includes('indoor_running') &&
+    a.sport === 'running' &&
+    a.appleHealth?.workoutType === 'running' &&
+    !a.importedSport &&
+    (a.sportSubgroup === null || a.sportSubgroup === 'indoor_running')
+  );
+}
+
+function sameRunAcrossIndoorFlags(a: Activity, b: Activity) {
+  return (
+    uneditedRun(a) &&
+    uneditedRun(b) &&
     Math.abs(Date.parse(a.startedAt) - Date.parse(b.startedAt)) <= 5000 &&
     a.elapsedSeconds != null &&
     b.elapsedSeconds != null &&
     Math.abs(a.elapsedSeconds - b.elapsedSeconds) <= 2
   );
+}
+
+function closeRunDistance(a: Activity, b: Activity) {
+  if (!a.distanceMeters || !b.distanceMeters) return false;
+  const limit = a.sportSubgroup === b.sportSubgroup ? 20 : 1;
+  const shorter = Math.min(a.distanceMeters, b.distanceMeters);
+  return Math.abs(a.distanceMeters - b.distanceMeters) <= Math.min(limit, shorter * 0.002);
+}
+
+// Strava can use the whole exported interval as its timer. The original's
+// active and elapsed times then bound how much stopped time it could include.
+function pausedRunExport(original: Activity, copy: Activity) {
+  if (!uneditedRun(original) || !uneditedRun(copy) || !closeRunDistance(original, copy))
+    return false;
+  const { durationSeconds: active, elapsedSeconds: elapsed } = original;
+  const span = copy.elapsedSeconds;
+  if (!active || !elapsed || !span || span !== copy.durationSeconds) return false;
+  if (active >= Math.min(elapsed, span)) return false;
+
+  const start = Math.abs(Date.parse(original.startedAt) - Date.parse(copy.startedAt)) / 1000;
+  if (start > active * 0.05) return false;
+  const sameSpan = Math.abs(elapsed - span) <= 2;
+  if (original.sportSubgroup !== copy.sportSubgroup) return sameSpan && start <= 15;
+  if (sameSpan) return start <= 2;
+  // When the end also differs, require the exact start and a contained run.
+  return start === 0 && span < elapsed && elapsed - span <= Math.min(20 * 60, elapsed / 3);
 }
 
 function compareTiming(a: Activity, b: Activity) {
@@ -62,8 +93,7 @@ function compareTiming(a: Activity, b: Activity) {
   if (compatibleElapsed || Math.abs(pauseA - pauseB) <= 60) return 'paused';
 }
 
-function sameSession(a: Activity, b: Activity) {
-  if (!sameWorkoutType(a, b)) return false;
+function similarMeasurements(a: Activity, b: Activity) {
   const timing = compareTiming(a, b);
   if (!timing) return false;
   const sameSubgroup = a.sportSubgroup === b.sportSubgroup;
@@ -78,18 +108,53 @@ function sameSession(a: Activity, b: Activity) {
   return sameSubgroup || (timing !== 'paused' && gap <= 1 && sameRunAcrossIndoorFlags(a, b));
 }
 
-// Both candidates already match the same original. Similarity with that original
-// alone cannot establish that two different Strava IDs are repeats.
-function repeatedStravaCopy(a: Activity, b: Activity) {
+function sameSession(original: Activity, copy: Activity) {
   return (
-    a.sportSubgroup === b.sportSubgroup &&
-    a.startedAt === b.startedAt &&
-    a.durationSeconds === b.durationSeconds &&
-    a.elapsedSeconds != null &&
-    a.elapsedSeconds === b.elapsedSeconds &&
-    a.distanceMeters != null &&
-    a.distanceMeters > 0 &&
-    a.distanceMeters === b.distanceMeters
+    sameWorkoutType(original, copy) &&
+    (similarMeasurements(original, copy) || pausedRunExport(original, copy))
+  );
+}
+
+// Compare the entire set. A series of small start shifts must never chain
+// together into a match that depends on which ID arrived first.
+function repeatedStravaCopies(original: Activity, copies: Activity[]) {
+  const first = copies[0]!;
+  if (!first.distanceMeters || !first.elapsedSeconds) return false;
+  if (
+    !copies.every(
+      (c) =>
+        c.durationSeconds === first.durationSeconds && c.elapsedSeconds === first.elapsedSeconds,
+    )
+  )
+    return false;
+  if (
+    copies.every(
+      (c) =>
+        c.sportSubgroup === first.sportSubgroup &&
+        c.startedAt === first.startedAt &&
+        c.distanceMeters === first.distanceMeters,
+    )
+  )
+    return true;
+
+  // Only a full-span export of a paused run can account for variant writes.
+  if (
+    first.elapsedSeconds !== original.elapsedSeconds ||
+    !copies.every((c) => pausedRunExport(original, c))
+  )
+    return false;
+  const distances = new Map<Activity['sportSubgroup'], number>();
+  const starts = copies.map((c) => Date.parse(c.startedAt));
+  for (const copy of copies) {
+    const prior = distances.get(copy.sportSubgroup);
+    if (prior !== undefined && prior !== copy.distanceMeters) return false;
+    distances.set(copy.sportSubgroup, copy.distanceMeters!);
+  }
+  const spread = Math.max(...starts) - Math.min(...starts);
+  if (distances.size === 1) return spread <= 15_000;
+  const shortest = Math.min(...distances.values());
+  return (
+    spread <= 2000 && Math.max(...distances.values()) - shortest <= Math.min(10, shortest * 0.001)
   );
 }
 
@@ -106,22 +171,27 @@ function originalsByDay(activities: Activity[]) {
 
 /** Each copy needs one original. Each original needs one distinct Strava recording. */
 export function originalsForStravaCopies(activities: Activity[]) {
-  const candidates = new Map<string, Activity | null>();
-  const copies = new Map<string, Activity | null>();
+  const ambiguous = new Set<Activity>();
+  const copies = new Map<Activity, Activity[]>();
   const byDay = originalsByDay(activities);
   for (const copy of activities) {
     if (copySource(copy) !== 'strava') continue;
-    for (const original of byDay.get(copy.localDate) ?? []) {
-      if (!sameSession(original, copy)) continue;
-      candidates.set(copy.id, candidates.has(copy.id) ? null : original);
-      const first = copies.get(original.id);
-      if (first === undefined) copies.set(original.id, copy);
-      else if (first && !repeatedStravaCopy(first, copy)) copies.set(original.id, null);
+    const matches = byDay.get(copy.localDate)?.filter((original) => sameSession(original, copy));
+    if (!matches?.length) continue;
+    if (matches.length > 1) {
+      for (const candidate of matches) ambiguous.add(candidate);
+      continue;
     }
+    const original = matches[0]!;
+    const group = copies.get(original) ?? [];
+    group.push(copy);
+    copies.set(original, group);
   }
   const originals = new Map<string, Activity>();
-  for (const [id, original] of candidates) {
-    if (original && copies.get(original.id)) originals.set(id, original);
+  for (const [original, group] of copies) {
+    if (ambiguous.has(original)) continue;
+    if (group.length > 1 && !repeatedStravaCopies(original, group)) continue;
+    for (const copy of group) originals.set(copy.id, original);
   }
   return originals;
 }

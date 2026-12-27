@@ -263,3 +263,123 @@ describe('Strava copies with different timers', () => {
     expect(originalsForStravaCopies([watch, copy, other]).size).toBe(0);
   });
 });
+
+const runTime = (seconds: number) =>
+  new Date(Date.parse(start('08:00:00')) + seconds * 1000).toISOString();
+const pausedRun = (active: number, elapsed: number) =>
+  recording(1, 'Another recorder', {
+    inizio: runTime(0),
+    fine: runTime(elapsed),
+    durata_s: active,
+    distanza_m: 10_000,
+  });
+const stravaExport = (id: number, elapsed: number, offset = 0, metres = 0, indoor = false) =>
+  recording(id, 'Strava', {
+    inizio: runTime(offset),
+    fine: runTime(offset + elapsed),
+    durata_s: elapsed,
+    distanza_m: 10_000 + metres,
+    metadati: { HKIndoorWorkout: indoor ? '1' : '0' },
+  });
+
+function checkGroup(original: typeof watch, ...copies: (typeof copy)[]) {
+  const solo = stravaExport(9, 3600, 36000);
+  const expected = new Map(copies.map((item) => [item.id, original]));
+  for (const batch of [copies, [...copies].reverse()]) {
+    expect(originalsForStravaCopies([...batch, solo])).toEqual(new Map());
+    for (const recordingSource of ['Strava', 'Unknown source']) {
+      const other = { ...original, appleHealth: { ...original.appleHealth, recordingSource } };
+      expect(originalsForStravaCopies([other, ...batch, solo])).toEqual(new Map());
+    }
+    expect(originalsForStravaCopies([original, ...batch, solo])).toEqual(expected);
+    expect(originalsForStravaCopies([solo, ...batch, original])).toEqual(expected);
+    const competing = { ...original, id: 'another-original' };
+    expect(originalsForStravaCopies([original, ...batch, competing]).size).toBe(0);
+  }
+}
+
+describe('Strava counts pauses on a run', () => {
+  it.each([
+    ['part of a pause removed', 2700, 3600, 3000, 0, -9],
+    ['mostly stopped time removed', 2300, 3600, 2400, 0, 8],
+    ['long break with a shorter export', 1800, 4200, 3600, 0, 0],
+    ['different end and rounded distance', 3300, 4200, 3500, 0, -18],
+    ['over an hour of pauses', 6000, 10_800, 10_800, 0, 0.5],
+    ['pause longer than half the timer', 2100, 3600, 3600, 1, 15],
+  ] as const)('keeps the active timer with %s', (_, active, elapsed, span, offset, metres) => {
+    checkGroup(pausedRun(active, elapsed), stravaExport(2, span, offset, metres));
+  });
+
+  it.each([
+    ['a pause over a minute', 2800, 3000, 3],
+    ['a short session', 900, 950, 4],
+    ['a long session', 7200, 7290, 2],
+    ['a shifted start', 3000, 3030, 12],
+  ] as const)('accepts a different indoor flag with %s', (_, active, elapsed, offset) => {
+    checkGroup(pausedRun(active, elapsed), stravaExport(2, elapsed, offset, -0.02, true));
+  });
+
+  it.each([
+    ['simultaneous', 0, 0, 5],
+    ['slightly shifted', 1, 2, 8],
+  ] as const)('groups %s indoor and outdoor exports', (_, indoorStart, outdoorStart, metres) => {
+    checkGroup(
+      pausedRun(3200, 3600),
+      stravaExport(2, 3600, indoorStart, -0.05, true),
+      stravaExport(3, 3600, outdoorStart, -metres),
+    );
+  });
+
+  it('recognizes repeated indoor exports of a run with a very long stop', () => {
+    checkGroup(
+      pausedRun(3600, 18_000),
+      ...[1, 1, 15].map((s, i) => stravaExport(i + 2, 18_000, s, 0, true)),
+    );
+  });
+
+  it('keeps the whole group visible if only one variant also fits another original', () => {
+    const original = pausedRun(2400, 3600);
+    const second = { ...original, id: 'alternative', startedAt: runTime(-5) };
+    const a = stravaExport(2, 3600, 1, 0, true);
+    const b = stravaExport(3, 3600, 14, 0, true);
+    expect(originalsForStravaCopies([original, a, b]).size).toBe(2);
+    expect(originalsForStravaCopies([original, a, b, second]).size).toBe(0);
+    expect(originalsForStravaCopies([second, b, a, original]).size).toBe(0);
+  });
+
+  it.each([
+    ['unrelated distance', stravaExport(2, 3600, 0, 21)],
+    ['different start', stravaExport(2, 3600, 3)],
+    ['shifted and shortened', stravaExport(2, 3000, 2)],
+    ['ends before the active time', stravaExport(2, 1700)],
+    ['ends much earlier', stravaExport(2, 2399)],
+    ['ends later', stravaExport(2, 3610)],
+    ['indoor start too far away', stravaExport(2, 3600, 16, 0, true)],
+    ['indoor distance conflict', stravaExport(2, 3600, 0, 2, true)],
+    ['indoor elapsed conflict', stravaExport(2, 3500, 0, 0, true)],
+    ['Strava also paused', { ...stravaExport(2, 3600), durationSeconds: 3400 }],
+    ['missing elapsed', { ...stravaExport(2, 3600), elapsedSeconds: undefined }],
+    ['missing distance', { ...stravaExport(2, 3600), distanceMeters: null }],
+  ] as const)('keeps both recordings with %s', (_, other) => {
+    expect(originalsForStravaCopies([pausedRun(1800, 3600), other])).toEqual(new Map());
+  });
+
+  it('keeps competing exports when the whole group does not agree in every input order', () => {
+    const original = pausedRun(2400, 3600);
+    const a = stravaExport(2, 3600, -10, 0, true);
+    const b = stravaExport(3, 3600, 0, 0, true);
+    for (const c of [
+      stravaExport(4, 3600, 10, 0, true),
+      stravaExport(4, 3600, 0, 0.1, true),
+      stravaExport(4, 3600, 0, 15),
+      stravaExport(4, 3601, 0, 0, true),
+    ]) {
+      for (const batch of [
+        [a, b, c],
+        [b, c, a],
+        [c, a, b],
+      ])
+        expect(originalsForStravaCopies([original, ...batch])).toEqual(new Map());
+    }
+  });
+});

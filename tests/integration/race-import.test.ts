@@ -1,3 +1,4 @@
+import { todayInTimeZone } from '../../plugins/training/dates';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, expect, it, vi } from 'vitest';
 import { activitySchema, type RaceImportRow, type ImportChoice } from '@athlete-panel/contracts';
@@ -339,6 +340,32 @@ it('can reimport the same draft after undo without reclaiming tombstones or chan
     expect(state.raceReviews[0]?.eventId).toBe(race.id);
     if (attempt === 1) await undoChange({ id: saved.id, ...key() });
   }
+});
+
+it('rechecks the same clipped history at race route dispatch', async () => {
+  const today = todayInTimeZone();
+  const { token } = await createGrant({
+    label: 'Selected race history',
+    version: 2,
+    history: {
+      from: null,
+      to: today,
+      weekStartsOn: 1,
+      categories: ['activities', 'training'],
+      raceMatching: { raceIds: 'all', propose: true, importRoutes: true },
+      raceHistory: { ...period, read: true, raceIds: 'all' },
+    },
+    planning: {
+      from: today,
+      to: null,
+      workoutDates: { from: date(1), to: date(10) },
+    },
+  });
+  const row = await link(1, { download: true });
+  const { target } = await submit(token, [row]);
+  const { apply } = await selection(target, [approved(row.ref, { includeTrack: true })]);
+  expect((await applyImport(apply)).receipt.counts.links).toBe(1);
+  expect(provider).toHaveBeenCalledTimes(1);
 });
 
 it('reimports the same GPS request after undo, retaining both immutable assets and reusing cached bytes', async () => {

@@ -3,6 +3,7 @@ import {
   grantScopeSchema,
   includesAgentDate,
   planningScope,
+  readableActivityDates,
   type Command,
   type AgentCommand,
   type HistoryScope,
@@ -90,6 +91,17 @@ export function windowScope(
     includeNotes:
       scope.includeNotes && (!history || window.from > history.to || history.includeNotes),
   };
+}
+
+// Route candidates in a planning read use the same bounded evidence as other recordings.
+export function routeActivityDates(access: GrantScope, window?: PlanningWindow) {
+  const allowed = readableActivityDates(access);
+  if (!window) return allowed;
+  return allowed.flatMap((dates) => {
+    const from = dates.from && dates.from > window.from ? dates.from : window.from;
+    const to = dates.to && dates.to < window.to ? dates.to : window.to;
+    return from <= to ? [{ from, to }] : [];
+  });
 }
 
 export function affectedPlans(commands: readonly (Command | AgentCommand)[]) {

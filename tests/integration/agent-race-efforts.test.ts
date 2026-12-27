@@ -286,6 +286,26 @@ const effortRows = (id = raceId) =>
 const proposalCount = async () => (await connection()`select id from host.proposals`).length;
 
 describe('context', () => {
+  it('only reads route candidates in the requested workout window on a coaching grant', async () => {
+    const recent = await importActivity({ localDate: '2026-11-30' });
+    const older = await importActivity({ localDate: '2025-06-10' });
+    const { token } = await createGrant({
+      label: 'Coaching with a race',
+      version: 2,
+      history: historyUntil('2026-12-01', null, ['training', 'activities']),
+      planning: {
+        from: '2026-12-01',
+        to: null,
+        workoutDates: { from: null, to: null },
+        raceIds: [raceId],
+      },
+    });
+    const first = await contextForToken(token);
+    expect(first.context.routeActivities?.map((row) => row.id)).toEqual([recent]);
+    const second = await contextForToken(token, { from: '2025-06-10', to: '2025-06-10' });
+    expect(second.context.routeActivities?.map((row) => row.id)).toEqual([older]);
+  });
+
   it('lists running and hiking activities with a route inside the dates, newest first, and the id of each past effort', async () => {
     const newest = await importActivity({ localDate: '2026-12-02', title: 'Newest run' });
     const hike = await importActivity({ sport: 'hiking', localDate: '2026-11-25' });

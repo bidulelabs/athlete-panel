@@ -68,17 +68,21 @@ export async function activeRouteApproval(
 ) {
   // The full proposal and its scope were revalidated under the domain lock.
   // Check the grant clock once more after releasing that lock, at dispatch.
-  const sql = connection();
-  const [active] = await sql`select 1 from host.proposals p join host.grants g on g.id=p.grant_id
+  await readTransaction(async (tx) => {
+    const [active] = await tx`select g.scope,p.context->'scope' as submitted
+      from host.proposals p join host.grants g on g.id=p.grant_id
       where p.id=${input.id} and p.digest=${input.digest} and p.status='pending'
-        and ${unexpired(sql, true, true)} and not g.revoked and g.expires_at>clock_timestamp()
-        ${importOnly ? sql`and p.context->'scope'=g.scope` : sql``}`;
-  assert(
-    active,
-    'invalid_grant',
-    'Route import approval expired or was withdrawn. Request a new proposal.',
-    403,
-  );
+        and ${unexpired(tx, true, true)} and not g.revoked and g.expires_at>clock_timestamp()`;
+    // Import proposals store the effective grant, including any clipped race dates.
+    assert(
+      active &&
+        (!importOnly ||
+          canonical(active.submitted) === canonical(await effectiveGrant(tx, active.scope))),
+      'invalid_grant',
+      'Route import approval expired or was withdrawn. Request a new proposal.',
+      403,
+    );
+  });
 }
 export async function markApplied(
   tx: Transaction,

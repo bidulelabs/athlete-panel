@@ -61,7 +61,6 @@ import {
   proposalSubmissionSchema,
   rejectProposalsSchema,
   grantScopeSchema,
-  readableActivityDates,
   effectiveAgentAccess,
   type GrantScope,
   scopeFromGrant,
@@ -98,6 +97,7 @@ import { proposalBaseline, rememberPlanningRead, savedWorkoutWindow } from './pl
 import {
   effectiveGrant,
   resolveWorkoutWindow,
+  routeActivityDates,
   planningWorkspace,
   windowScope,
   affectedPlans,
@@ -379,7 +379,7 @@ export async function contextForToken(token: string, requested?: PlanningWindow)
         ...(raceCourses && isRaceAnalysisEnabled()
           ? {
               routeActivities: routeActivitiesOf(
-                await listActivitiesWithRoute(tx, readableActivityDates(access)),
+                await listActivitiesWithRoute(tx, routeActivityDates(access, workoutWindow)),
                 access,
               ),
             }

@@ -621,7 +621,7 @@ export async function evaluateProposal(
       );
       review.fueling = await checkFuelingSource(
         tx,
-        grantScopeSchema.parse(proposal.scope),
+        effectiveAccess,
         proposal.grant_id,
         context.fuelingEvidence,
         before,

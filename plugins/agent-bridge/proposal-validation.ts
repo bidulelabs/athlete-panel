@@ -20,6 +20,7 @@ import {
   type TrainingEvent,
 } from '../../packages/contracts/src';
 import { assert } from '../../packages/host/src/errors';
+import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { isDeployedPluginEnabled } from '../../packages/host/src/plugins';
 import { effectiveDate, sharedRehearsals, workoutInWindow } from '../training/public/shared';
 import { assertRaceScenarioChange, assertRaceScenarioDrafts } from './race-scenario-drafts';
@@ -40,7 +41,7 @@ export const hasStepNotes = (steps: WorkoutStep[]) =>
   steps.some((step) =>
     step.kind === 'repeat' ? step.steps.some((child) => Boolean(child.notes)) : Boolean(step.notes),
   );
-const withoutStepNotes = (steps: WorkoutStep[]): WorkoutStep[] =>
+export const withoutStepNotes = (steps: WorkoutStep[]): WorkoutStep[] =>
   steps.map((step) =>
     step.kind === 'repeat'
       ? { ...step, steps: step.steps.map((child) => ({ ...child, notes: '' })) }
@@ -554,6 +555,53 @@ export function assertReadableSources(
     if (command.action === 'nutrition.update') assertNutritionChange(scope);
     if (command.action === 'profile.set') assertProfileChange(scope);
     if (!('id' in command)) continue;
+    if (command.action === 'workout.correctSport') {
+      assert(
+        !isPublicDemo() &&
+          scope.allowWorkoutSportCorrections === true &&
+          history &&
+          history.categories.includes('training'),
+        'forbidden',
+        'This connection cannot correct recorded workout sports.',
+        403,
+      );
+      const workout = context.workouts.find((w) => w.id === command.id);
+      const completion = workout?.completion;
+      assert(
+        workout &&
+          completion &&
+          within(effectiveDate(workout, state.plans)) &&
+          within(completion.performedDate) &&
+          includesAgentDate(history, completion.performedDate),
+        'out_of_scope',
+        'The workout and its result must both be shared within the approved dates.',
+        403,
+      );
+      if (completion.activityId) {
+        const recording = context.activities.find((a) => a.id === completion.activityId);
+        assert(
+          recording &&
+            history.categories.includes('activities') &&
+            within(recording.localDate) &&
+            includesAgentDate(history, recording.localDate),
+          'out_of_scope',
+          'A linked workout requires shared access to its recording.',
+          403,
+        );
+      }
+      assert(
+        !commands.some(
+          (c) =>
+            'id' in c &&
+            c.id === command.id &&
+            (c.action === 'workout.complete' || c.action === 'workout.logStrengthLoads'),
+        ),
+        'forbidden',
+        'Keep recorded results intact when correcting a workout sport.',
+        403,
+      );
+      continue;
+    }
     if (command.action === 'workout.logStrengthLoads' || command.action === 'workout.complete') {
       const weightsOnly = command.action === 'workout.logStrengthLoads';
       assert(

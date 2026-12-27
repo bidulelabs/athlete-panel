@@ -78,6 +78,7 @@ function draftSummary(planning: PlanningScope, history: HistoryScope | null) {
   return [
     'Training',
     planning.allowWorkoutLogs && 'workout logs',
+    planning.allowWorkoutSportCorrections && 'sport corrections',
     planning.allowStrengthLogs && 'weights',
     planning.allowEventCreation && 'events',
     planning.allowProfileChanges && 'goals',

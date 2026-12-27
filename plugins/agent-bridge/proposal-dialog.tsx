@@ -259,8 +259,8 @@ export function ProposalDialog({
   const raceEffortCount =
     review?.raceEffortOutcomes?.reduce((total, outcome) => total + outcome.efforts.length, 0) ?? 0;
   const displayChanges = useMemo(
-    () => proposalReviewItems(proposal.changes, review?.readyForZwift),
-    [proposal.changes, review?.readyForZwift],
+    () => proposalReviewItems(proposal.changes, review?.readyForZwift, proposal.reviewActions),
+    [proposal.changes, review?.readyForZwift, proposal.reviewActions],
   );
   const changeCount = displayChanges.length + raceEffortCount + fileDeletes.length;
   const filter = useProposalFilter(displayChanges);

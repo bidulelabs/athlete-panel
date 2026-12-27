@@ -181,6 +181,13 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
   const planning = planningScope(scope);
+  if (planning?.allowWorkoutSportCorrections)
+    assert(
+      !isPublicDemo() && !planning.logOnly && h?.categories.includes('training'),
+      'invalid_scope',
+      'Sport corrections require shared training history on a private planning connection.',
+      400,
+    );
   if (planning?.workoutDates) {
     const dates = planning.workoutDates;
     const today = todayInTimeZone((await loadProfile(tx))?.timezone);
@@ -357,9 +364,11 @@ export async function approveConnection(body: unknown, context?: OperationContex
     const scope = scopeFromGrant(input),
       id = randomUUID();
     assert(
-      !row.requested_log || !planningScope(scope)?.workoutDates,
+      !row.requested_log ||
+        (!planningScope(scope)?.workoutDates &&
+          !planningScope(scope)?.allowWorkoutSportCorrections),
       'invalid_scope',
-      'Start a general connection to share past and future workout dates.',
+      'Start a general connection to share workout dates or propose sport corrections.',
       400,
     );
     await validateMatchGrant(scope, tx);

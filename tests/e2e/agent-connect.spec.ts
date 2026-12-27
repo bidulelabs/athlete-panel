@@ -1039,6 +1039,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(exported.scope.objectives).toEqual({ read: true, propose: true, outcomes: true });
     expect(exported.scope.allowStrengthLogs).toBe(true);
     expect(exported.scope.allowWorkoutLogs).toBe(true);
+    expect(exported.scope.allowWorkoutSportCorrections).toBe(true);
     expect(exported.scope).toMatchObject({
       includeEquipmentPreferences: true,
       allowEquipmentPreferences: true,

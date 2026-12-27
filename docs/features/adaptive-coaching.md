@@ -54,6 +54,8 @@ Reuse [authorized history](agent-training.md#historical-read-protocol), [reporte
 
 [Optional workout and race feedback](reported-feedback.md) adds athlete-reported factors and a short private note. New private Full coaching approvals with Race analysis include reading and proposing feedback for races in the selected history period. Switching back or resetting restores these defaults. Earlier grants and narrower presets keep their scope. Workout follow-up, private notes and race permissions are independent.
 
+New private Full coaching approvals with shared training history enable [recorded workout sport corrections](agent-training.md#correct-recorded-workout-sports) when opened, selected or reset. Under **Training and workout permissions**, the owner can turn this off independently of logging. Show the choice in the approval summary and receipt. Analyse, Plan, public demos and logging-only requests do not receive it by default. Existing or renewed grants without this explicit permission keep it off. See the [permission tests](../../tests/unit/coaching-access.test.ts).
+
 ### Coaching preferences and recorded strength
 
 [Comparable strength history](strength-history.md) uses the existing training and performed-exercise approvals. The owner can turn off reported strength corrections separately from workout logging. Full coaching and Plan retain their existing defaults, Analyse remains read only and older grants keep their explicit choices.

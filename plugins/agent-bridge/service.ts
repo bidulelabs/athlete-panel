@@ -48,13 +48,19 @@ import {
   activeLibraryPage,
 } from '../training/public/server';
 import { withMemory } from './coaching-memory';
-import { revisionFields, revisionFor, supersede, unexpired } from './revisions';
+import {
+  hasSportCorrection,
+  logicalReviewActions,
+  projectSportCorrections,
+} from './review-actions';
+import { revisionFields, revisionFor, supersede, unexpired, verifyContent } from './revisions';
 import { validateZwiftRequirements, zwiftValidator } from './zwift-requirements';
 import { withRecordedRoutes, type DownloadedRoutes } from '../../instance/recorded-route';
 import { persistAndAudit } from '../../instance/commit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
+  entityChangeSchema,
   historicalScope,
   isRouteImport,
   agentRaceMatchesSchema,
@@ -963,6 +969,7 @@ async function simulateProposal(
     fueling,
     outcome,
     weekly: weekly ? weeklyPreview(input, weekly, before, result) : undefined,
+    reviewActions: logicalReviewActions(commands, result.changes, snapshot),
     prepared,
     snapshot,
     commands: [...commands, ...raceEffortCommandsToStore],
@@ -1038,6 +1045,7 @@ async function withProposal<T>(
       input.comparisonEvidence ||
       input.splitEvidence;
     if (
+      hasSportCorrection(trainingCommands) ||
       scope?.workoutDates ||
       conditions.length ||
       !!input.outcomeEvidence ||
@@ -1113,9 +1121,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
       },
       async () => {
         const revision = await revisionFor(tx, grant.id, input);
-        const { result, snapshot, commands, prepared, raceContext } = await simulate(
-          revision.predecessors,
-        );
+        const simulation = await simulate(revision.predecessors);
+        const { result, snapshot, commands, prepared, raceContext } = simulation;
         const raceAction = await checkRaceDuplicates(
           tx,
           { id: grant.id, scope: grant.scope },
@@ -1124,7 +1131,9 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           commands,
           result.changes,
         );
+        const reviewActions = 'reviewActions' in simulation && simulation.reviewActions;
         const requirements = {
+          ...(reviewActions && { reviewActions }),
           ...(input.fuelingEvidence && { fuelingEvidence: input.fuelingEvidence }),
           ...(input.outcomeEvidence && { outcomeEvidence: input.outcomeEvidence }),
           ...(input.weeklyEvidence && { weeklyEvidence: input.weeklyEvidence }),
@@ -1159,7 +1168,8 @@ export async function submitProposal(token: string, body: unknown, uploads: Prop
           id,
           digest: proposalDigest,
           status: 'pending',
-          ...((input.fuelingEvidence ||
+          ...((reviewActions ||
+            input.fuelingEvidence ||
             input.outcomeEvidence ||
             input.weeklyEvidence ||
             commands[0]?.action === 'conditions.report' ||
@@ -1221,6 +1231,16 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       );
       assert(result, 'proposal_unavailable', 'This proposal cannot be applied.', 409);
       assertCurrentReview(review, input.reviewedContextDigest);
+      const { trainingCommands, raceEffortCommands, links, results, pastRaces } =
+        splitRaceEffortCommands(storedProposalCommands(proposal));
+      if (hasSportCorrection(trainingCommands))
+        assert(
+          input.reviewedContextDigest &&
+            input.reviewedContextDigest === review.currentContextDigest,
+          'stale_context',
+          'Review the recorded workouts before applying these changes.',
+          409,
+        );
       if (review.conditions)
         assert(
           input.confirmedConditions && input.reviewedContextDigest === review.currentContextDigest,
@@ -1279,8 +1299,6 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         'Confirm the deletion of each injury in the proposal.',
         400,
       );
-      const { trainingCommands, raceEffortCommands, links, results, pastRaces } =
-        splitRaceEffortCommands(storedProposalCommands(proposal));
       if (pastRaces.length)
         assert(
           input.confirmedPastRace &&
@@ -1350,7 +1368,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
       await markApplied(
         tx,
         output,
-        !!review.fueling ||
+        hasSportCorrection(trainingCommands) ||
+          !!review.fueling ||
           !!planningScope(grantScopeSchema.parse(proposal.scope))?.workoutDates ||
           !!review.outcome ||
           !!review.weeklyBasis ||
@@ -1412,7 +1431,9 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
   const sql = connection();
   const rows =
     await sql`select p.id,case when p.context->>'kind'='raceImport' then coalesce(p.result->'receipt',p.context->'projection') end as "raceImport",${sampleFlag(sql, sql`p.grant_id`)} as sample,(select decision from agent_bridge.coaching_decisions where proposal_id=p.id) as decision,p.context->>'coachingDecisionDigest' as checksum,p.context->'activityEvidence' as "activityEvidence",p.context->'strengthEvidence' as "strengthEvidence",p.context->'athleteReported' as "athleteReported",p.context->'comparisonEvidence' as "comparisonEvidence",p.context->'splitEvidence' as "splitEvidence",case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,p.digest,p.created_at,c.undone_at,p.summary,p.changes,
-      p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
+      case when p.context ? 'reviewActions' or p.commands @> '[{"action":"workout.correctSport"}]'::jsonb then p.context - 'snapshot' end as "actionContext",
+    case when p.context ? 'reviewActions' or p.commands @> '[{"action":"workout.correctSport"}]'::jsonb then p.commands end as "actionCommands",
+    p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at
       from host.proposals p left join host.changes c on c.id = (p.result->>'id')::uuid where p.id=${id}
       ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}`;
   const row = rows[0];
@@ -1424,6 +1445,23 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
       'This decision has changed.',
       409,
     );
+  let changes = row.raceImport ? [] : entityChangeSchema.array().parse(row.changes);
+  const reviewActions = row.actionContext?.reviewActions;
+  if (row.actionContext) {
+    assert(reviewActions, 'proposal_changed', 'This proposal needs a fresh review.', 409);
+    verifyContent({
+      title: row.title,
+      replaces: row.replaces,
+      predecessors: row.predecessors,
+      commands: row.actionCommands,
+      changes: row.changes,
+      summary: row.summary,
+      digest: row.digest,
+      context: row.actionContext,
+      decision: row.decision,
+    });
+    changes = projectSportCorrections(changes, reviewActions);
+  }
   const details = proposalDetailsSchema.parse({
     ...(row.activityEvidence && { activityEvidence: row.activityEvidence }),
     ...(row.strengthEvidence ? { strengthEvidence: row.strengthEvidence } : {}),
@@ -1436,7 +1474,8 @@ export async function proposalDetails(body: unknown, context?: OperationContext)
     status: row.status,
     digest: row.digest,
     summary: row.summary,
-    changes: row.raceImport ? [] : row.changes,
+    changes,
+    ...(reviewActions && { reviewActions }),
     ...(row.raceImport && { raceImport: row.raceImport }),
     ...revisionFields({ title: row.title, replaces: row.replaces, predecessors: row.predecessors }),
     ...(row.supersededBy && { supersededBy: row.supersededBy }),

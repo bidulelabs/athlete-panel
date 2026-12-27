@@ -1007,3 +1007,69 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.proposal-correction > .proposal-diff-summary {
+  grid-template-columns: minmax(0, 1fr) 16px;
+}
+.correction-sports,
+.correction-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  font-size: 13px;
+  margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.correction-sports svg {
+  color: var(--muted);
+}
+.correction-details,
+.correction-totals {
+  padding: 0 12px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.correction-details > * + * {
+  margin-top: 8px;
+}
+.correction-details h3 {
+  font-size: 14px;
+}
+.correction-totals {
+  padding-top: 12px;
+}
+.correction-totals table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.correction-totals caption {
+  text-align: left;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.correction-totals th {
+  font-weight: 500;
+  text-align: left;
+}
+.correction-totals thead,
+.correction-totals p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.correction-totals th,
+.correction-totals td {
+  padding: 5px 6px 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.correction-totals p {
+  margin-top: 8px;
+}
+@media (max-width: 560px) {
+  .correction-details,
+  .correction-totals {
+    padding-inline: 4px;
+  }
+}

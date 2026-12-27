@@ -67,6 +67,7 @@ import {
 } from './proposal-validation';
 
 import { checkStrengthSource, requiresLiveStrengthGrant } from './strength-history';
+import { hasSportCorrection, logicalReviewActions } from './review-actions';
 import { verifyContent, unexpired, type RevisionColumns } from './revisions';
 type ProposalRow = RevisionColumns & {
   grant_id: string;
@@ -215,6 +216,14 @@ export async function evaluateProposal(
     results,
     pastRaces,
   } = splitRaceEffortCommands(storedProposalCommands(proposal));
+  const correctingSport = hasSportCorrection(commands);
+  if (correctingSport && proposal.grantExpired)
+    return blocked(
+      'expired',
+      'invalid_grant',
+      'Workout access expired. Request a new proposal.',
+      403,
+    );
   const changes = entityChangeSchema.array().parse(proposal.changes);
   if (proposal.grantExpired && editsWorkoutFeedback(commands))
     return blocked(
@@ -525,14 +534,15 @@ export async function evaluateProposal(
   }
   const context = proposalContextSchema.parse(proposal.context);
   if (
-    'workoutDates' in context.scope &&
-    context.scope.workoutDates &&
+    (correctingSport || ('workoutDates' in context.scope && context.scope.workoutDates)) &&
     canonical(context.scope) !== canonical(planningScope(effectiveAccess))
   )
     return blocked(
       'conflict',
       'out_of_scope',
-      'Workout dates changed. Request a new proposal.',
+      correctingSport
+        ? 'Workout access changed. Request a new proposal.'
+        : 'Workout dates changed. Request a new proposal.',
       403,
     );
   assert(
@@ -730,6 +740,15 @@ export async function evaluateProposal(
     }
     markFileChanges(before, result.changes, commands, fileEdits(workoutFiles));
     assertBounded(result.changes, before, result.state, scope, commands);
+    if (correctingSport) {
+      const expected = logicalReviewActions(commands, result.changes, current);
+      assert(
+        'reviewActions' in context && canonical(expected) === canonical(context.reviewActions),
+        'proposal_changed',
+        'The recorded workouts changed.',
+        409,
+      );
+    }
     if (workoutFiles)
       Object.assign(
         review,
@@ -811,6 +830,21 @@ export async function evaluateProposal(
       'legacy_context_changed',
       'Context changed, but this older proposal has no saved context to compare. Request a replacement.',
     );
+  if (correctingSport) {
+    // Bind one owner review to this exact immutable proposal and this live context.
+    review.currentContextDigest = digest(
+      canonical({ proposal: proposal.digest, current: review.currentContextDigest }),
+    );
+    const [live] =
+      await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+    if (!live)
+      return blocked(
+        'expired',
+        'invalid_grant',
+        'Workout access expired. Request a new proposal.',
+        403,
+      );
+  }
   review.applicability = changed ? 'review-required' : 'ready';
   return {
     proposal,

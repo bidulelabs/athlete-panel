@@ -261,6 +261,7 @@ export function ConnectionAccess({
       ...rights,
       workoutFiles: singleDay === null && rights.workoutFiles,
       workoutDates: rights.workoutDates && !requestedLog,
+      sportCorrections: rights.sportCorrections && !requestedLog,
       allPastRaces: canMatch && rights.allPastRaces,
     },
     workoutDates: limited ? range : undefined,
@@ -431,6 +432,12 @@ export function ConnectionAccess({
       {h?.conditions && <p>{describeConditions(h.conditions)}</p>}
       {h?.activityComparisons && (
         <p>{describeActivityComparison(h.activityComparisons, activities)}</p>
+      )}
+      {p?.allowWorkoutSportCorrections && (
+        <p>
+          Can propose sport and subgroup corrections for completed and partial workouts. Recordings
+          stay linked and unchanged.
+        </p>
       )}
       {p?.objectives && (
         <p>
@@ -1264,6 +1271,11 @@ export function ConnectionAccess({
                     )}
                 </>
               )}
+              {!publicDemo &&
+                !requestedLog &&
+                history &&
+                selected.includes('training') &&
+                option('sportCorrections', 'Propose sport corrections for recorded workouts')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {option(
                 'loads',

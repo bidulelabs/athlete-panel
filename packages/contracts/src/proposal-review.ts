@@ -31,7 +31,7 @@ import {
   libraryFileSchema,
   libraryRevisionSchema,
 } from './workout-files';
-import { contextChangeSchema } from './responses';
+import { contextChangeSchema, proposalReviewActionSchema } from './responses';
 
 export const PROPOSAL_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 export const proposalExpiresAt = (createdAt: Date | string) =>
@@ -160,6 +160,7 @@ const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().len
 export const proposalContextSchema = z.union([
   z
     .object({
+      reviewActions: z.array(proposalReviewActionSchema).optional(),
       coachingDecisionDigest: z.string().length(64).optional(),
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(4),
@@ -172,6 +173,7 @@ export const proposalContextSchema = z.union([
     .strict(),
   z
     .object({
+      reviewActions: z.array(proposalReviewActionSchema).optional(),
       coachingDecisionDigest: z.string().length(64).optional(),
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(3),

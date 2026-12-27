@@ -50,13 +50,24 @@ export function isOrdinaryProposal(proposal: ProposalDetails, review: ProposalRe
 
 // Project the complete validated preview before grouping or filtering. Keep a row per
 // reviewed change, even when several concern one record. Never send display rows to Apply.
-export function proposalReviewItems(changes: ProposalDetails['changes'], readyForZwift?: string[]) {
+export function proposalReviewItems(
+  changes: ProposalDetails['changes'],
+  readyForZwift?: string[],
+  actions?: ProposalDetails['reviewActions'],
+) {
   const ready = new Set(readyForZwift);
-  return withPlanScheduleDates(changes).map((change, index) => ({
-    ...change,
-    reviewIndex: index,
-    readyForZwift: ready.has(change.id),
-    previewFields: changes.length <= 5 && !!change.before && !!change.after,
-  }));
+  const records = withPlanScheduleDates(changes);
+  const items =
+    actions ?? records.map((_, changeIndex) => ({ kind: 'change' as const, changeIndex }));
+  return items.map((reviewAction, index) => {
+    const change = records[reviewAction.changeIndex]!;
+    return {
+      ...change,
+      reviewAction,
+      reviewIndex: index,
+      readyForZwift: ready.has(change.id),
+      previewFields: items.length <= 5 && !!change.before && !!change.after,
+    };
+  });
 }
 export type ProposalReviewItems = ReturnType<typeof proposalReviewItems>;

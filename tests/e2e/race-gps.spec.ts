@@ -9,6 +9,9 @@ import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { signIn, ownerCommand } from './race-helpers';
 
+// Keep recording requests visible to Playwright after navigating to race history.
+test.use({ serviceWorkers: 'block' });
+
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
 test.afterAll(() => sql.end());
 
@@ -168,7 +171,8 @@ for (const replacement of ['none', 'manual', 'linked upload']) {
       const linked = replacement === 'linked upload';
       const day =
         (linked ? 24 : replacement === 'none' ? 20 : 22) + (info.project.name === 'mobile' ? 1 : 0);
-      const date = '2024-01-' + day;
+      // A failed attempt can leave a linked recording on the original race day.
+      const date = `${2024 - info.retry}-01-${day}`;
       const activity = await run(date, 18);
       const race = await fixture(page, baseURL!, date, 'Cooldown recovery');
       const modal = page.getByRole('dialog');

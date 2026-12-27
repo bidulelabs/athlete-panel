@@ -1,3 +1,4 @@
+import { outcomeEvidenceSchema } from './outcome-evidence';
 import { z } from 'zod';
 import { benchmarkAttemptRefSchema } from './benchmark-attempt';
 import { benchmarkProtocolSchema } from './benchmark';
@@ -165,7 +166,13 @@ export const objectivePageSchema = z
   })
   .strict();
 export type ObjectivePage = z.infer<typeof objectivePageSchema>;
-export const objectiveContextSchema = z.object({ kind: z.literal('objective'), digest }).strict();
+export const objectiveContextSchema = z
+  .object({
+    kind: z.literal('objective'),
+    outcomeEvidence: outcomeEvidenceSchema.optional(),
+    digest,
+  })
+  .strict();
 export const objectivePreviewSchema = z
   .object({
     phaseName: z.string(),

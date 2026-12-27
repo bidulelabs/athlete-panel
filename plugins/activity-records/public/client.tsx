@@ -179,3 +179,5 @@ export function ImportedActivityDetails({
     </Modal>
   );
 }
+
+export { recordingSourceHint } from '../power-sources';

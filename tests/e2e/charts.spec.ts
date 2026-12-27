@@ -91,6 +91,7 @@ for (const theme of ['dark', 'light'] as const)
     await expect(figureTitled(page, 'Resting heart rate')).toHaveCount(0);
     expect(selections.map((selection) => selection.template).sort()).toEqual([
       'estimated-training-load',
+      'power-curve',
       'resting-heart-rate-hrv',
       'volume-and-climbing',
       'weekly-heart-rate-zones',
@@ -601,7 +602,7 @@ test('enlarged Training labels fit the phone without splitting words or obscurin
   await openCharts(page, 'dark');
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   const bar = page.getByRole('navigation', { name: 'Chart sections' });
-  for (const name of ['Volume', 'Load', 'HR & HRV', 'Zones']) {
+  for (const name of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Power']) {
     const button = bar.getByRole('button', { name, exact: true });
     expect((await button.boundingBox())!.height).toBeLessThanOrEqual(46);
     await button.click();
@@ -618,7 +619,7 @@ test('enlarged Training labels fit the phone without splitting words or obscurin
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test('Training shortcuts keep four plots and all five full-year tables available', async ({
+test('Training shortcuts keep five sections and all five full-year tables available', async ({
   page,
 }) => {
   const data = heartRateZonesWorkspace();
@@ -629,7 +630,9 @@ test('Training shortcuts keep four plots and all five full-year tables available
   await page.getByRole('combobox', { name: 'Period' }).selectOption('52');
   const bar = page.getByRole('navigation', { name: 'Chart sections' });
   const sections = page.locator('.charts-section');
-  await expect(sections).toHaveCount(4);
+  await expect(sections).toHaveCount(5);
+  // The fifth section is the power curve, which has no table in a workspace with no
+  // cycling ride recorded with power: it shows what is missing instead of a figure.
   const tables = page.locator('.charts-section table');
   await expect(tables).toHaveCount(5);
   const sizes = [52, 364, 364, 364, 52];
@@ -637,7 +640,7 @@ test('Training shortcuts keep four plots and all five full-year tables available
     await expect(tables.nth(index).locator('tbody tr')).toHaveCount(rows);
   }
   const reads = selections.length;
-  for (const [index, name] of ['Volume', 'Load', 'HR & HRV', 'Zones'].entries()) {
+  for (const [index, name] of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Power'].entries()) {
     const button = bar.getByRole('button', { name, exact: true });
     await button.press('Enter');
     await expect(sections.nth(index)).toBeFocused();

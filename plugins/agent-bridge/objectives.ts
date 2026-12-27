@@ -1,5 +1,6 @@
 import {
   historicalScope,
+  includesAgentDate,
   planningScope,
   objectiveQuerySchema,
   type GrantScope,
@@ -12,6 +13,7 @@ import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { loadWorkspace } from '../../instance/services';
 import { checkObjective, readObjectives } from '../training/public/server';
 import { boundedContext } from './proposal-validation';
+import { allowedAttemptRecordings } from '../activity-records/public/server';
 import { scopedGrantRead } from './race-access';
 
 export async function assertObjectiveAccess(tx: Transaction, access: GrantScope, write = false) {
@@ -30,12 +32,31 @@ export async function assertObjectiveAccess(tx: Transaction, access: GrantScope,
   );
   return planning;
 }
-async function context(tx: Transaction, access: GrantScope, grantId: string, write: boolean) {
+export async function objectiveContext(
+  tx: Transaction,
+  access: GrantScope,
+  grantId: string,
+  write: boolean,
+) {
   const planning = await assertObjectiveAccess(tx, access, write);
   const history = historicalScope(access);
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const planIds = boundedContext(state, planning, history).plans.map((p) => p.id);
-  return { state, scope: { planning, history, grantId, planIds } };
+  // Proposals cite the complete authorized read. Training checks write dates separately.
+  const historicalPlans =
+    planning.objectives?.outcomes && history?.categories.includes('training')
+      ? state.plans.filter((p) => includesAgentDate(history, p.startDate)).map((p) => p.id)
+      : undefined;
+  const authorizeRecordings = planning.objectives?.outcomes
+    ? (ids: string[], power: boolean) =>
+        history?.activityComparisons
+          ? allowedAttemptRecordings(tx, access, ids, power)
+          : Promise.resolve([])
+    : undefined;
+  return {
+    state,
+    scope: { planning, history, grantId, planIds, historicalPlans, authorizeRecordings },
+  };
 }
 export async function readSharedObjectives(
   tx: Transaction,
@@ -43,7 +64,7 @@ export async function readSharedObjectives(
   id: string,
   query: unknown,
 ) {
-  const { state, scope } = await context(tx, access, id, false);
+  const { state, scope } = await objectiveContext(tx, access, id, false);
   return readObjectives(tx, state, objectiveQuerySchema.parse(query), scope);
 }
 export function objectivesForToken(token: string, body: unknown) {
@@ -60,7 +81,7 @@ export async function checkObjectiveProposal(
   c: ObjectiveCommand,
   contextDigest: string,
 ) {
-  const { state, scope } = await context(tx, access, grantId, true);
+  const { state, scope } = await objectiveContext(tx, access, grantId, true);
   assert(
     c.contextDigest === contextDigest,
     'stale_objective',

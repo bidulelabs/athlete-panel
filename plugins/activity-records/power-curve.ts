@@ -15,7 +15,22 @@ export type NormalizedPowerStream = {
   sampleSeconds: number;
   /** A coasting sample and a recording gap both read as zero watts; the share of gaps is reported. */
   watts: number[];
-  distanceMeters: number[] | null;
+  /**
+   * Whether power was recorded for each sample, parallel to `watts`. The curve wants a gap
+   * read as zero — dead time on the bike is dead time either way — but a reader comparing a
+   * plan with a ride must tell one from the other: a section the power meter never covered
+   * reads blank and stops the work-capacity replay, where a measured zero does not.
+   */
+  recorded: boolean[];
+  /**
+   * Distance from the start at each sample, parallel to `watts`, and null for a sample the
+   * recording gave no position for. A dropout is not the start line: filling it with zero
+   * placed those samples at the course's first metre, which lent their watts and their
+   * seconds to the opening section and replayed them out of the order they were ridden in.
+   * Null for the whole stream where no sample carries a position at all, which is what lets
+   * a reader say the recording cannot be placed on a course rather than place it wrongly.
+   */
+  distanceMeters: (number | null)[] | null;
   /**
    * The series recorded beside the watts, each one value per stored sample, or null where the
    * recording carried none. Unlike the watts, these keep their dropouts: a null stays null so a
@@ -32,6 +47,15 @@ export type NormalizedPowerStream = {
 
 const average = (values: readonly number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/** The last value of a window that was actually read, or null when none of it was. */
+export const lastKnown = (values: readonly (number | null)[]): number | null => {
+  for (let index = values.length - 1; index >= 0; index--) {
+    const value = values[index];
+    if (value !== null && value !== undefined) return value;
+  }
+  return null;
+};
 
 /**
  * One bucket of a series that keeps its dropouts: the mean of what was actually measured,
@@ -67,7 +91,9 @@ export function normalizePowerStream(stream: PowerStreamSubmission): NormalizedP
   let state: ThinningState = {
     sampleSeconds: stream.sampleSeconds,
     watts: stream.watts.map((value) => value ?? 0),
-    distanceMeters: stream.distanceMeters?.map((value) => value ?? 0) ?? null,
+    recorded: stream.watts.map((value) => value !== null),
+    // Kept nullable, never zero-filled: see `NormalizedPowerStream.distanceMeters`.
+    distanceMeters: stream.distanceMeters?.slice() ?? null,
     heartRateBpm: stream.heartRateBpm ? [...stream.heartRateBpm] : null,
     cadenceRpm: stream.cadenceRpm ? [...stream.cadenceRpm] : null,
     speedMps: stream.speedMps ? [...stream.speedMps] : null,
@@ -77,10 +103,15 @@ export function normalizePowerStream(stream: PowerStreamSubmission): NormalizedP
   while (state.watts.length > maxPowerSamples) state = thinOnce(state);
   const aligned = <T>(series: T[] | null) =>
     series && series.length === state.watts.length ? series : null;
+  const positions = aligned(state.distanceMeters);
   return {
     sampleSeconds: state.sampleSeconds,
     watts: state.watts,
-    distanceMeters: aligned(state.distanceMeters),
+    recorded: state.recorded,
+    // A distance array in which nothing was ever read is no distance at all. Kept as an
+    // array, it answered "does this recording carry distance?" with yes and then placed
+    // every sample at the start line.
+    distanceMeters: positions?.every((value) => value === null) ? null : positions,
     heartRateBpm: aligned(state.heartRateBpm),
     cadenceRpm: aligned(state.cadenceRpm),
     speedMps: aligned(state.speedMps),
@@ -93,7 +124,8 @@ export function normalizePowerStream(stream: PowerStreamSubmission): NormalizedP
 type ThinningState = {
   sampleSeconds: number;
   watts: number[];
-  distanceMeters: number[] | null;
+  recorded: boolean[];
+  distanceMeters: (number | null)[] | null;
   heartRateBpm: (number | null)[] | null;
   cadenceRpm: (number | null)[] | null;
   speedMps: (number | null)[] | null;
@@ -112,13 +144,30 @@ function thinOnce(state: ThinningState): ThinningState {
     watts: Array.from({ length: buckets }, (_, index) =>
       Math.round(average(state.watts.slice(index * factor, (index + 1) * factor))),
     ),
-    // Distance is cumulative, so a bucket keeps the distance reached at its last sample.
+    // A bucket counts as recorded only where **every** one of its samples was. The watts it
+    // carries are the average of a zero-filled window, which is what the mean-maximal
+    // derivation wants and exactly what a reader of single samples must not take for a
+    // reading: a bucket of 400 W and a gap averages to a measured 200 W, which would turn
+    // what a ride spent into recovery. A partly covered bucket is a gap to that reader, and
+    // the curve keeps using the same zero-filled watts it always has.
+    recorded: Array.from({ length: buckets }, (_, index) =>
+      state.recorded.slice(index * factor, (index + 1) * factor).every(Boolean),
+    ),
+    // Distance is cumulative, so a placed bucket keeps the distance reached at its last
+    // sample. It counts as placed only where **every** one of its samples was, by the same
+    // rule as `recorded` above and for the same reason: the watts it carries are the average
+    // of the whole window, so a window holding one reading from nowhere would put those watts
+    // on the course at a position they were never held at. Keeping the last known position
+    // instead placed a bucket of [100 m, nowhere] at 100 m and handed both readings, and both
+    // seconds, to whichever section that is.
     distanceMeters:
       distance &&
-      Array.from(
-        { length: buckets },
-        (_, index) => distance[Math.min((index + 1) * factor, distance.length) - 1]!,
-      ),
+      Array.from({ length: buckets }, (_, index) => {
+        const window = distance.slice(index * factor, (index + 1) * factor);
+        if (!window.length || window.some((value) => value === null || value === undefined))
+          return null;
+        return window[window.length - 1]!;
+      }),
     heartRateBpm: state.heartRateBpm && thinSeries(state.heartRateBpm, buckets, factor, 0),
     cadenceRpm: state.cadenceRpm && thinSeries(state.cadenceRpm, buckets, factor, 0),
     speedMps: state.speedMps && thinSeries(state.speedMps, buckets, factor, 2),
@@ -180,16 +229,26 @@ export function derivePowerCurve(stream: PowerStreamSubmission): DerivedPowerCur
   };
 }
 
-/** Power held between two distances of a recording, for comparing a plan with the ride. */
+/**
+ * Power held between two distances of a recording, for comparing a plan with the ride.
+ *
+ * Samples with no power recorded are left out, not averaged in as zero: a stretch the
+ * recording covered but the power meter did not would otherwise read as coasting. Samples
+ * with no position are left out too, for the same reason read the other way round: the
+ * course cannot say where they were ridden. Null where nothing was recorded between those
+ * distances, which is what lets a section read blank rather than as 0 W.
+ */
 export function heldPowerBetween(
-  stream: Pick<NormalizedPowerStream, 'watts' | 'distanceMeters' | 'sampleSeconds'>,
+  stream: Pick<NormalizedPowerStream, 'watts' | 'recorded' | 'distanceMeters' | 'sampleSeconds'>,
   fromMeters: number,
   toMeters: number,
 ): { watts: number; seconds: number } | null {
   if (!stream.distanceMeters) return null;
   const inside = stream.watts.filter((_, index) => {
-    const meters = stream.distanceMeters![index]!;
-    return meters >= fromMeters && meters < toMeters;
+    const meters = stream.distanceMeters![index];
+    // A sample with no position is nowhere on the course, so it belongs to no section.
+    if (meters === null || meters === undefined) return false;
+    return stream.recorded[index] !== false && meters >= fromMeters && meters < toMeters;
   });
   if (!inside.length) return null;
   return {

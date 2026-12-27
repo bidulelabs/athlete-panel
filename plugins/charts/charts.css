@@ -492,3 +492,293 @@
     }
   }
 }
+
+/* Power curve: the athlete's own engine, read before any watt is trusted. */
+.charts-key-power-measured {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.charts-key-power-extrapolated {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  border-top: 2px dashed var(--muted);
+  background: none;
+}
+.charts-key-critical-power {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  border-top: 1px dashed var(--accent);
+  background: none;
+}
+.charts-power {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.charts-power-built-on {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.charts-power-built-on > div {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  padding: 14px 18px;
+  min-height: 44px;
+}
+.charts-power-built-on strong {
+  display: block;
+  font-size: 1.9rem;
+  line-height: 1.05;
+  font-weight: 620;
+}
+.charts-power-built-on span {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+/* Confidence reads from the word first; the tint only seconds it. */
+.charts-power-built-on > div[data-confidence='good'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.charts-power-built-on > div[data-confidence='low'] strong::after {
+  content: ' ·';
+  color: var(--muted);
+}
+.charts-power-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+}
+.charts-power-scroll {
+  overflow-x: auto;
+}
+/* On a phone the drawing keeps its height and scrolls sideways, so the 11-unit labels and
+   the 2-unit curve stay legible instead of shrinking with the width. */
+@media (max-width: 760px) {
+  .charts-power-plot {
+    width: auto;
+    height: 240px;
+  }
+}
+.charts-power-grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.charts-power-grid text,
+.charts-power-ticks text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.charts-power-beyond {
+  fill: var(--muted);
+  fill-opacity: 0.07;
+}
+.charts-power-critical {
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+.charts-power-critical-label {
+  fill: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.charts-power-measured {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.charts-power-extrapolated {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  stroke-linecap: round;
+}
+.charts-power-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.charts-power-panel {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  padding: 18px 20px;
+}
+.charts-power-panel h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.charts-power-panel .charts-note {
+  display: block;
+  margin: 4px 0 0;
+}
+.charts-power-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+.charts-power-pills button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.charts-power-pills button:hover {
+  background: var(--hover);
+}
+.charts-power-pills button[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.charts-power-answer {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 16px 0 0;
+}
+.charts-power-answer strong {
+  font-size: 3rem;
+  line-height: 1;
+  font-weight: 620;
+}
+.charts-power-answer > span {
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+.charts-power-answer .charts-power-span {
+  font-size: 0.8rem;
+  padding-bottom: 6px;
+}
+.charts-power-basis {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-size: 0.78rem;
+}
+.charts-power-basis[data-basis='extrapolated'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.charts-power-badge {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.charts-power-basis[data-basis='extrapolated'] .charts-power-badge {
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+}
+.charts-power-honesty {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.charts-power-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.charts-power-figures > div {
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 12px 14px;
+}
+.charts-power-figures span {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.charts-power-figures strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.5rem;
+  line-height: 1.05;
+  font-weight: 620;
+}
+.charts-power-facts {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  font-size: 0.78rem;
+}
+.charts-power-facts > div {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 12px;
+}
+.charts-power-facts dt {
+  color: var(--muted);
+}
+.charts-power-facts dd {
+  margin: 0;
+}
+/* A reason the fit was refused, where figures are still shown: stated as a caution, in the
+   accent this theme already uses for one, so it reads ahead of the small print under it. */
+.charts-power-reasons {
+  margin: 16px 0 0;
+  padding: 12px 14px 12px 1.9rem;
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 35%, var(--line));
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 0.8rem;
+  color: var(--text);
+}
+.charts-power-reasons li + li {
+  margin-top: 6px;
+}
+.charts-power-explanations {
+  margin: 16px 0 0;
+  padding: 14px 0 0 1.1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.charts-power-explanations li + li {
+  margin-top: 6px;
+}
+@media (width < 60rem) {
+  .charts-power-built-on,
+  .charts-power-panels,
+  .charts-power-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .charts-power-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .charts-power-answer strong {
+    font-size: 2.4rem;
+  }
+}

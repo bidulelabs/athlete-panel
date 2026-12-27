@@ -1,0 +1,36 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": true,
+  "mockup": "https://github.com/bidulelabs/athlete-panel/issues/539",
+  "before": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Review the Pine Hill retest') [data-review]"
+    ],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load) .proposal-summary"
+  },
+  "after": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Review the Pine Hill retest') [data-review]"
+    ],
+    "ready": ".proposal-review-dialog:has([aria-label='Objective outcome']) .proposal-summary"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Review the Pine Hill retest') [data-review]",
+      "details.proposal-diff:has-text('Pine Hill repeats') > summary.proposal-diff-summary"
+    ],
+    "ready": "details.proposal-diff[open] .review-fields"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": [
+      ".proposal-row:has-text('Shorter recovery run') [data-review]"
+    ],
+    "ready": ".proposal-review-dialog:has(.proposal-week-load) .proposal-summary"
+  }
+}

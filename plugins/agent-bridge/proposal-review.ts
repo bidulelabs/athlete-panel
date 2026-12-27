@@ -1,3 +1,5 @@
+import { replayOutcome } from './outcomes';
+import { outcomeEvidenceSchema, outcomeSummarySchema } from '@athlete-panel/contracts';
 import { checkConditions } from './effort-conditions';
 import { conditionContextSchema } from '@athlete-panel/contracts';
 import { checkWeeklySource } from './weekly-proposal';
@@ -213,6 +215,26 @@ export async function evaluateProposal(
       'Workout feedback access expired. Request a new proposal.',
       403,
     );
+  const citation = (proposal.context as { outcomeEvidence?: unknown }).outcomeEvidence;
+  if (citation) {
+    if (proposal.grantExpired)
+      return blocked('expired', 'invalid_grant', 'Outcome access expired.', 403);
+    try {
+      const { result: current } = await replayOutcome(
+        tx,
+        grantScopeSchema.parse(proposal.scope),
+        proposal.grant_id,
+        outcomeEvidenceSchema.parse(citation),
+      );
+      const [live] =
+        await tx`select 1 from host.grants where id=${proposal.grant_id} and not revoked and expires_at>clock_timestamp()`;
+      assert(live, 'invalid_grant', 'Outcome access expired.', 403);
+      review.outcome = outcomeSummarySchema.parse(current);
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      return blocked('conflict', error.code, error.message, error.status);
+    }
+  }
   if (conditions.length) {
     if (proposal.grantExpired)
       return blocked('expired', 'invalid_grant', 'Condition access expired.', 403);
@@ -563,6 +585,13 @@ export async function evaluateProposal(
       changedLessonRaces.length > 0;
   }
   try {
+    if (review.outcome)
+      assert(
+        !review.coachingHistoryChanged,
+        'stale_outcome',
+        'Coaching history changed. Refresh the outcome.',
+        409,
+      );
     if (weekly) {
       const source = await checkWeeklySource(
         tx,

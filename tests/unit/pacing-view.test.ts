@@ -22,6 +22,7 @@ import {
   hoursFieldSeconds,
   hoursFieldText,
 } from '../../plugins/race-analysis/pacing-tab';
+import { forecastReadBlock } from '../../plugins/race-analysis/forecast-lines';
 import { pacingTrack, powerProfileFixture } from '../fixtures/power';
 
 const plan = (): CyclingPacingPlan =>
@@ -78,6 +79,29 @@ describe('a pacing plan on the screen', () => {
   it('shows the reserve left at its lowest point', () => {
     expect(html).toContain('Reserve at its lowest');
     expect(html).toContain('kJ left');
+  });
+});
+
+describe('reading a forecast while entries are unsaved', () => {
+  /**
+   * Reading a forecast replans the *saved* settings and rewrites the stored reading. With
+   * entries typed and not yet saved, it used to go ahead and the reload then discarded them
+   * without a word. The entries are now kept across the reload, and the read waits.
+   */
+  it('holds the read back while entries are unsaved, and says why', () => {
+    const block = forecastReadBlock({ hasPoint: true, draftPending: true });
+    expect(block).toContain('Save or discard the entries above first');
+  });
+
+  it('lets the read through once the entries are saved or discarded', () => {
+    expect(forecastReadBlock({ hasPoint: true, draftPending: false })).toBeNull();
+  });
+
+  it('asks for a course first, which is the older of the two reasons', () => {
+    expect(forecastReadBlock({ hasPoint: false, draftPending: false })).toContain(
+      'Upload a course',
+    );
+    expect(forecastReadBlock({ hasPoint: false, draftPending: true })).toContain('Upload a course');
   });
 });
 
@@ -209,6 +233,9 @@ describe('a plan against the course it was solved for', () => {
     arriveBySeconds: null,
     plan,
     reasons: [],
+    weather: null,
+    forecastPoint: null,
+    forecastReasons: [],
   });
 
   it('shows a plan solved for the revision the course is on', () => {
@@ -293,6 +320,7 @@ describe('the Pacing tab against a course that has moved on', () => {
         }) as never,
         units: 'metric',
         onOpenCourse: () => {},
+        onEditorChange: () => {},
         reloadAll: async () => null,
         courseRevision,
         pacing: {
@@ -309,6 +337,9 @@ describe('the Pacing tab against a course that has moved on', () => {
             arriveBySeconds: null,
             plan: plan(),
             reasons: [],
+            weather: null,
+            forecastPoint: null,
+            forecastReasons: [],
           } as CyclingPacing,
           loadError,
           loading: false,

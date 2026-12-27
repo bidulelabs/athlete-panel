@@ -29,6 +29,7 @@ const labels: Record<string, string> = {
   completion: 'Completion',
 };
 export const entityNames: Partial<Record<EntityChange['entity'], string>> = {
+  objectiveReport: 'objective follow-up',
   condition: 'effort conditions',
   racePlan: 'race plan',
   rehearsal: 'fueling rehearsal',

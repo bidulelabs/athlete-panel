@@ -1,3 +1,4 @@
+import { outcomeDecisions } from './outcomes';
 import { inspectImport, previewImport, applyImport } from './race-import';
 import { stagedDownload } from './proposal-files';
 import { coachingHistory, setDecisionVisibility } from './coaching-memory';
@@ -25,6 +26,7 @@ export default {
   schedule: forgetExpiredReads,
   downloads: { file: stagedDownload(false), thumbnail: stagedDownload(true) },
   operations: {
+    'outcome-decisions': outcomeDecisions,
     'coaching-history': coachingHistory,
     'decision-visibility': setDecisionVisibility,
     grant: createGrant,

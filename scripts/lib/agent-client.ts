@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import {
+  outcomeQuerySchema,
   weeklyReviewQuerySchema,
   workoutFileLimit,
   workoutFileTypes,
@@ -418,7 +419,7 @@ function printHelp() {
     [
       `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
       `${command} context --out <file>`,
-      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives, multisport true for sport load and the previous matching dates)`,
+      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives with separately authorized outcomeEvidence, multisport true for sport load and the previous matching dates)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
       `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
@@ -436,6 +437,7 @@ function printHelp() {
       `${command} effort-conditions --file <query.json> [--out <file>] (kind and id of a shared activity, workout or race)`,
       `${command} activity-comparison-options --file <query.json> [--out <file>] (shared recordings and revisions)`,
       `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources with bounds, or ordered benchmark attempts with the baseline first)`,
+      `${command} training-outcome --file <query.json> [--out <file>] (outcomeQuery version 1 with phaseId, objectiveId and objectiveRevision, read-only)`,
       `${command} objectives --file <query.json> [--out <file>] (objectiveQuery with phaseId and optional candidate)`,
       `${command} benchmarks --file <query.json> [--out <file>] (benchmarkQuery, use {} for protocols and benchmarkId for history)`,
       `${command} strength-history --file <query.json> [--out <file>] (strengthHistoryQuery, limit 1–10, pass next as after, requires training history and performed sets)`,
@@ -566,6 +568,7 @@ export async function runAgentCli(args: string[]) {
       'effort-conditions',
       'activity-comparison',
       'activity-comparison-options',
+      'training-outcome',
       'objectives',
       'benchmarks',
       'strength-history',
@@ -660,11 +663,13 @@ export async function runAgentCli(args: string[]) {
     return;
   }
   if (
-    action === 'weekly-review' &&
+    (action === 'weekly-review' || action === 'training-outcome') &&
     (!values.file || Object.keys(values).some((key) => !['url', 'out', 'file'].includes(key)))
   )
     throw new Error(
-      'Use weekly-review --file <week.json> with week and optional planningWeek, objective and multisport.',
+      action === 'training-outcome'
+        ? 'Use training-outcome --file <query.json> with an accepted objective revision.'
+        : 'Use weekly-review --file <week.json> with week and optional planningWeek, objective, outcomeEvidence and multisport.',
     );
   if (action === 'history') {
     await runHistoryCli(
@@ -720,11 +725,13 @@ export async function runAgentCli(args: string[]) {
           : {}
         : action === 'propose'
           ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
-          : action === 'weekly-review'
-            ? weeklyReviewQuerySchema.parse(
-                JSON.parse(await readFile(resolve(values.file!), 'utf8')),
-              )
-            : undefined;
+          : action === 'training-outcome'
+            ? outcomeQuerySchema.parse(JSON.parse(await readFile(resolve(values.file!), 'utf8')))
+            : action === 'weekly-review'
+              ? weeklyReviewQuerySchema.parse(
+                  JSON.parse(await readFile(resolve(values.file!), 'utf8')),
+                )
+              : undefined;
   const path = values.batch
     ? `race-matches?batch=${values.batch}`
     : values.check

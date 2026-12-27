@@ -1,3 +1,5 @@
+import { outcomeSummarySchema } from './training-outcome';
+import { outcomeEvidenceSchema } from './outcome-evidence';
 import { effortConditionsSchema } from './effort-conditions';
 import { objectivePreviewSchema } from './phase-objective';
 import { activityComparisonEvidenceSchema } from './activity-comparison';
@@ -133,6 +135,7 @@ export const proposalSubmissionSchema = z
     activityEvidence: activityComparisonEvidenceSchema.optional(),
     strengthEvidence: strengthEvidenceSchema.optional(),
     weeklyEvidence: weeklyEvidenceSchema.optional(),
+    outcomeEvidence: outcomeEvidenceSchema.optional(),
     athleteReported: z
       .literal(true)
       .optional()
@@ -170,6 +173,7 @@ export const proposalContextSchema = z.union([
       activityEvidence: activityComparisonEvidenceSchema.optional(),
       strengthEvidence: strengthEvidenceSchema.optional(),
       weeklyEvidence: weeklyEvidenceSchema.optional(),
+      outcomeEvidence: outcomeEvidenceSchema.optional(),
       athleteReported: z
         .literal(true)
         .optional()
@@ -322,6 +326,7 @@ export const proposalReviewSchema = z.object({
       sports: weeklyPreviewSchema.shape.sports,
     })
     .optional(),
+  outcome: outcomeSummarySchema.optional(),
   readyForZwift: z.array(z.uuid()).optional(),
   fileDeletes: z
     .array(libraryFileSchema.extend({ remainingUses: z.number().int().nonnegative() }))

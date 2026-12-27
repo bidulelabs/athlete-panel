@@ -176,6 +176,24 @@ export async function activityComparisonRevision(
   return (await selectedOption(tx, scope, id)).revision;
 }
 
+// Intersect a benchmark series with recording, race, date and sensor access
+// before Training resolves a single attempt. Do not return hidden counts.
+export async function allowedAttemptRecordings(
+  tx: Transaction,
+  access: GrantScope,
+  ids: string[],
+  power: boolean,
+) {
+  const scope = await scopeFor(tx, access);
+  const selected = [...new Set(ids)].filter((id) => !scope.ids || scope.ids.includes(id));
+  const allowed: string[] = [];
+  for (let i = 0; i < selected.length; i += 50) {
+    const rows = await available(tx, scope, { ids: selected.slice(i, i + 50) });
+    for (const r of rows) if (!power || r.allows('power')) allowed.push(r.option.id);
+  }
+  return allowed;
+}
+
 // Check the entire recording and sensor selection before Training reads attempt values.
 export async function assertAttemptAccess(
   tx: Transaction,

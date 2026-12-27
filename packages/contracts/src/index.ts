@@ -1,3 +1,5 @@
+export * from './outcome-evidence';
+export * from './training-outcome';
 export * from './effort-conditions';
 export * from './phase-objective';
 export * from './race-matching';
@@ -42,6 +44,8 @@ export * from './cycling-pacing';
 export * from './race-recording';
 export * from './race-intervals';
 export * from './race-splits';
+export * from './race-weather';
+export * from './race-power-review';
 export * from './performance-comparison';
 export * from './race-import';
 export * from './race-comparison';

@@ -220,7 +220,13 @@ function History({ benchmark: b, workoutId, activityId }: Props) {
     </section>
   );
 }
-function Repeat({ benchmark: b }: { benchmark: Benchmark }) {
+export function Repeat({
+  benchmark: b,
+  outcomeEvidence,
+}: {
+  benchmark: Benchmark;
+  outcomeEvidence?: import('@athlete-panel/contracts').OutcomeEvidence;
+}) {
   const { request, data } = useWorkspace();
   const today = todayInTimeZone(data.profile?.timezone);
   const [date, setDate] = useState(() => addDays(today, 7));
@@ -260,6 +266,7 @@ function Repeat({ benchmark: b }: { benchmark: Benchmark }) {
                   },
                 ],
                 idempotencyKey: requestId(),
+                outcomeEvidence,
               });
               setOpen(false);
             })

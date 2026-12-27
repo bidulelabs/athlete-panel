@@ -28,7 +28,7 @@ export function activityOptionsForToken(token: string, body: unknown) {
     activityComparisonOptions(tx, body, { grantId, access }),
   );
 }
-async function compare(tx: Transaction, access: GrantScope, grantId: string, body: unknown) {
+export async function compare(tx: Transaction, access: GrantScope, grantId: string, body: unknown) {
   const request = activityComparisonRequestSchema.parse(body);
   const agent = { access, grantId };
   if (!('attempts' in request)) return readActivityComparison(tx, request, agent);

@@ -6,6 +6,7 @@ import {
   historicalScope,
   includesAgentDate,
   planningScope,
+  type Activity,
   type FuelingQuery,
   type FuelingSession,
   type FuelingReview,
@@ -22,6 +23,7 @@ import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import { loadWorkspace } from '../../instance/services';
 import {
   visibleRaceActivities,
+  recordingMetadataById,
   readActivityComparison,
   activityComparisonRevision,
   readConditions,
@@ -103,20 +105,15 @@ async function select(
           h.activityComparisons.recordings === 'all' ||
           h.activityComparisons.recordings.some((r) => r.id === id))
       ));
-  const available = (date: string, activity: WorkspaceState['activities'][number]) => {
-    if (activity.localDate !== date) return false;
-    if (!agent) return true;
+  const dayOf = (stamp: number) => formatDateInTimeZone(new Date(stamp), zone);
+  const withinDates = (
+    activity: Pick<Activity, 'startedAt' | 'durationSeconds' | 'elapsedSeconds'>,
+    allowed: (day: string) => boolean,
+  ) => {
     const start = Date.parse(activity.startedAt);
-    return (
-      !!h &&
-      [
-        start,
-        start + 1000 * Math.max(activity.durationSeconds ?? 0, activity.elapsedSeconds ?? 0),
-      ].every((t) => {
-        const day = formatDateInTimeZone(new Date(t), zone);
-        return day <= today && includesAgentDate(h, day);
-      })
-    );
+    const end =
+      start + 1000 * Math.max(activity.durationSeconds ?? 0, activity.elapsedSeconds ?? 0);
+    return allowed(dayOf(start)) && allowed(dayOf(end));
   };
   const candidates: Candidate[] = [];
   function rehearsal(log: Rehearsal) {
@@ -130,10 +127,15 @@ async function select(
     const feedback = !agent || (training && (inPlan ? p?.includeFollowUp : h?.includeFollowUp));
     const activity = c.activityId ? state.activities.find((a) => a.id === c.activityId) : undefined;
     const watch =
-      !c.activityId || !!(canWatch(c.activityId) && activity && available(date, activity));
+      !c.activityId ||
+      !!(
+        canWatch(c.activityId) &&
+        activity?.localDate === date &&
+        (!agent || (h && withinDates(activity, (day) => day <= today && includesAgentDate(h, day))))
+      );
     const seconds = training && watch ? c.durationSeconds : null;
     candidates.push({
-      identity: (watch && c.activityId) || w.id,
+      identity: c.activityId ? 'activity:' + c.activityId : 'workout:' + w.id,
       recording: watch ? c.activityId : null,
       session: {
         source: 'rehearsal',
@@ -180,15 +182,39 @@ async function select(
       return [];
     const link = state.raceLinks.find((l) => l.eventId === race.id);
     const id = link ? link.activityId : review.activity?.id;
-    const recording = id && link?.provider !== 'manual' && canWatch(id) ? id : null;
-    return [{ review, race, link, id, recording }];
+    const recording = activities && link?.provider !== 'manual' ? id : null;
+    const sampleId = activities && agent ? (link?.sampleId ?? link?.route?.assetId) : undefined;
+    return [{ review, race, link, id, recording, sampleId }];
   });
-  const watches = await visibleRaceActivities(
-    tx,
-    history.flatMap((r) => (r.recording ? [r.recording] : [])),
+  // Only selected intake rows reach this lookup. Validate known bounds even
+  // when the recording itself cannot contribute a duration or be disclosed.
+  const watches = new Map(
+    (
+      await visibleRaceActivities(
+        tx,
+        history.flatMap((r) => (r.recording ? [r.recording] : [])),
+      )
+    ).map((a) => [a.id, a]),
   );
-  for (const { review, race, link, id, recording } of history) {
-    const watch = watches.find((a) => a.id === recording && available(race.date, a));
+  const samples = await recordingMetadataById(
+    tx,
+    history.flatMap((r) => (r.sampleId ? [r.sampleId] : [])),
+  );
+  for (const { review, race, link, id, recording, sampleId } of history) {
+    const activity = recording ? watches.get(recording) : undefined;
+    const bounds = activity ?? (!link ? review.activity : null);
+    const sample = sampleId && samples.get(sampleId);
+    if (
+      agent &&
+      ((activity && !inHistory(race, activity.localDate)) ||
+        (bounds && !withinDates(bounds, (day) => inHistory(race, day))) ||
+        (sample &&
+          [sample.first, sample.last].some((t) => t !== null && !inHistory(race, dayOf(t)))))
+    )
+      continue;
+    const watch = activity?.localDate === race.date && canWatch(activity.id) ? activity : undefined;
+    // As in Race History, manual race metrics require both categories.
+    // The link still identifies duplicate efforts when metrics are private.
     const manual =
       link?.provider === 'manual' &&
       id &&
@@ -204,28 +230,19 @@ async function select(
         : undefined;
     const manualSeconds = manual?.completion?.durationSeconds ?? null;
     const watchSeconds = watch?.elapsedSeconds ?? watch?.durationSeconds ?? null;
-    if (
-      watch &&
-      !inHistory(
-        race,
-        formatDateInTimeZone(
-          new Date(
-            Date.parse(watch.startedAt) +
-              1000 * Math.max(watchSeconds ?? 0, watch.durationSeconds ?? 0),
-          ),
-          zone,
-        ),
-      )
-    )
-      continue;
     const results = !agent || races?.raceResults?.read;
     const clocks = results ? reviewedRaceSeconds(review) : null;
-    const official = results && review.outcome === 'finished' ? review.officialSeconds : null;
+    const official =
+      (!agent || races?.raceResults?.structured) && review.outcome === 'finished'
+        ? review.officialSeconds
+        : null;
     const seconds = clocks ?? official ?? manualSeconds ?? watchSeconds;
     const values = reviewIntake(review, seconds);
     if (!values.reported && !values.planned && race.id !== q.raceId) continue;
     candidates.push({
-      identity: manual?.id ?? watch?.id ?? race.id,
+      identity: id
+        ? (link?.provider === 'manual' ? 'workout:' : 'activity:') + id
+        : 'race:' + race.id,
       recording: watch?.id,
       linkRevision: link?.revision,
       sourceRevision: manual?.revision ?? watch?.revision,

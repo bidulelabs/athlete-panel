@@ -25,7 +25,7 @@
       ".agent-connection-row:has-text('Training notebook') button:has-text('Edit workout dates')",
       "label:has-text('Limit workout dates')"
     ],
-    "ready": ".edit-workout-dates .form-grid"
+    "ready": ".edit-workout-dates:has(.form-grid)"
   },
   "empty": {
     "path": "/agent",
@@ -33,6 +33,6 @@
       "[role=tab]:has-text('Connected agents')",
       ".agent-connection-row:has-text('Training notebook') button:has-text('Edit workout dates')"
     ],
-    "ready": ".edit-workout-dates .workout-coverage"
+    "ready": ".agent-connection-row:has(.edit-workout-dates .workout-coverage)"
   }
 }

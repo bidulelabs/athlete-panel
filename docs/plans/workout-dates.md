@@ -10,6 +10,15 @@ Before choosing the next recovery day, record what happened on the previous run.
 
 Use `effectiveGrant(tx, saved)` for the current permitted history. Use `workoutProposalDates(planning)` for inclusive workout bounds and `describeAgentDates(grant, today, format)` for display. Missing `planning.workoutDates` preserves the old projection. The new grant field is independent of future correction or recording-match permissions. Those operations still require their own explicit capabilities, current evidence and domain validation. The owner-only `workout-dates` operation changes this selection on eligible active grants. The shared dialog and connection duration are separate work.
 
+| Consumer | Integration point |
+| --- | --- |
+| Correction and matching | Add each optional capability to the [contracts](../../packages/contracts/src/domain.ts) with its own [preset](../../packages/contracts/src/coaching-access.ts), opt-out, receipt and tests. Require the exact capability at read, submission and Apply. Preserve its absence on saved grants. |
+| Correction | Use the [planning window](../../plugins/agent-bridge/workout-dates.ts) from the saved `contextDigest`. Check the scheduled and performed days and any destination with the existing [source and date checks](../../plugins/agent-bridge/proposal-validation.ts). Bind the starting workout revision once across related operations. |
+| Recording match | Use [scopedGrantRead](../../plugins/agent-bridge/race-access.ts) and `readableActivityDates(access)` before candidate selection. Require activity history and the new operation permission. Revalidate the chosen recording ID, revision and local day against the effective grant and reviewed window. |
+| Renewal and review | Reuse [WorkoutCoverage and WorkoutDateFields](../../plugins/agent-bridge/workout-coverage.tsx). Preserve the saved permission including null endpoints, explicit exclusions and absent fields. Keep expiry separate from the seven-day proposal deadline and the date window. |
+
+Coordinate the [composition update](../development.md#workout-date-upgrade) before integrating the branches. This branch uses contracts 2.86.0, Agent Bridge 2.67.0 and Training 2.62.0. Training adds an optional argument to `calendarTrainingSelection` for dependencies of the selected plans and races. Resolve shared version pins, generated contracts, the registry and skill adapters together with `pnpm generate`. No new migration is needed for this change.
+
 ## Local verification
 
 The [permission suite](../../tests/unit/coaching-access.test.ts) covers presets and opt-outs. The [database cases](../../tests/integration/agent-workout-dates.test.ts) exercise the batch, expiry, stale revisions, a 1,600-row archive and local midnight through the Paris autumn clock change. The [CLI browser flow](../../tests/e2e/agent-connect.spec.ts) changes and resets date choices, approves the connection and reads a specific window.

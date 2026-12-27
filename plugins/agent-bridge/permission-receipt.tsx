@@ -172,6 +172,11 @@ export function PermissionReceipt({
                   : planning
                     ? periodLabel(planning)
                     : historyProposals || 'Off'}
+                {planning?.allowWorkoutActivityLinks && (
+                  <span className="permission-receipt-caption">
+                    Garmin link proposals · You choose the recording.
+                  </span>
+                )}
                 {planning && (
                   <span className="permission-receipt-caption">
                     {planning.logOnly

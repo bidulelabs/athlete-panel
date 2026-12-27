@@ -165,6 +165,7 @@ export const proposalSummarySchema = z.object({
 export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
 import { raceImportProjectionSchema } from './race-import';
 export const proposalDetailsSchema = z.object({
+  workoutMatches: z.literal(true).optional(),
   raceImport: raceImportProjectionSchema.optional(),
   withheldResultLinks: z
     .object({ before: z.literal(true).optional(), after: z.literal(true).optional() })

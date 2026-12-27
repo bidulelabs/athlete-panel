@@ -170,6 +170,18 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
   const planning = planningScope(scope);
+  if (planning?.allowWorkoutActivityLinks) {
+    assert(
+      !isPublicDemo() &&
+        !planning.logOnly &&
+        planning.workoutDates &&
+        h?.categories.includes('training') &&
+        h.categories.includes('activities'),
+      'invalid_scope',
+      'Garmin link proposals require private workout dates and shared training and recorded activities.',
+      400,
+    );
+  }
   if (planning?.workoutDates) {
     const dates = planning.workoutDates;
     const today = todayInTimeZone((await loadProfile(tx))?.timezone);

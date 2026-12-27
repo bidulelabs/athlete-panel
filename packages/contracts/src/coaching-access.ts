@@ -35,6 +35,7 @@ export function recommendedPermissions(
   const shareRaces = full && !publicDemo && raceAnalysis;
   return {
     workoutDates: full && !publicDemo,
+    workoutActivityLinks: full && !publicDemo,
     conditions: full && !publicDemo,
     proposeConditions: full && !publicDemo,
     activityComparisons: full && !publicDemo,
@@ -285,7 +286,11 @@ export function assistantAccess({
             history?.to === today &&
             planning.from === today &&
             categories.includes('training')
-              ? { workoutDates: workoutDates ?? { from: history.from, to: planning.to } }
+              ? {
+                  workoutDates: workoutDates ?? { from: history.from, to: planning.to },
+                  ...(r.workoutActivityLinks &&
+                    categories.includes('activities') && { allowWorkoutActivityLinks: true }),
+                }
               : {}),
             includeCoachingHistory: r.memory,
             allowCoachingDecision: r.remember,
@@ -423,6 +428,7 @@ export function effectiveProfile(scope: GrantScope, publicDemo = false, raceAnal
       : b?.define && b.link && b.schedule && b.results && !b.activityIds && !b.sports) &&
     (publicDemo ? !p.objectives : p.objectives?.propose && p.objectives.outcomes) &&
     fullRaceAccess &&
+    (!p.workoutDates || !!p.allowWorkoutActivityLinks) &&
     h.includeNotes &&
     p.includeNotes &&
     (publicDemo ? !p.workoutFiles : p.workoutFiles?.library && p.workoutFiles.manage) &&

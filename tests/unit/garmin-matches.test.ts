@@ -1,3 +1,4 @@
+import { workoutMatchTargets } from '../../plugins/training/workout-link-review';
 import { describe, expect, it } from 'vitest';
 import {
   garminMatchTime,
@@ -247,4 +248,49 @@ describe('Recording measurements and weekly totals', () => {
     expect(linked.activities).toEqual(before.activities);
     expect(state).toEqual(before);
   });
+});
+
+it('checks an independently authorized correction against the same starting revision and selected Garmin activity', () => {
+  const { state, steady, river, review, one, two, evidence, target } = fixture();
+  const request = { ...target(steady), expectedActivityRevision: null };
+  const correction = {
+    action: 'workout.correctSport' as const,
+    id: steady.id,
+    expectedRevision: steady.revision,
+    expectedActivityRevision: null,
+    values: running,
+  };
+  const [checked] = workoutMatchTargets(state, [request], [correction]);
+  expect(reviewGarminMatches(evidence, [checked], [two]).decisions).toEqual([two]);
+  expect(reviewGarminMatches(evidence, [target(steady)], [two]).stale).toBe(true);
+  expect(() =>
+    workoutMatchTargets(state, [request], [{ ...correction, expectedRevision: 4 }]),
+  ).toThrow();
+  expect(() =>
+    workoutMatchTargets(state, [request], [{ ...correction, expectedActivityRevision: 2 }]),
+  ).toThrow();
+  expect(review([one, two]).decisions).toHaveLength(2);
+  const link = {
+    action: 'workout.link' as const,
+    id: steady.id,
+    expectedRevision: steady.revision,
+    activityId: river.id,
+  };
+  for (const commands of [
+    [correction, link],
+    [link, correction],
+  ]) {
+    const saved = applyCommands(state, commands, { actor: 'owner' });
+    expect(saved.changes).toHaveLength(1);
+    expect(saved.state.workouts.find((w) => w.id === steady.id)).toMatchObject({
+      ...running,
+      revision: steady.revision + 1,
+      completion: {
+        status: 'partial',
+        reason: 'Shortened for a meeting',
+        activityId: river.id,
+        durationSeconds: 2520,
+      },
+    });
+  }
 });

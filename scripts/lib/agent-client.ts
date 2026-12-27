@@ -284,6 +284,10 @@ async function connect(
       console.log(
         `\nConnected. Your credential was saved privately.\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.`,
       );
+      if (planningScope(status.grant)?.allowWorkoutActivityLinks)
+        console.log(
+          'For Garmin workout matches use context with shared dates, then propose --check with workoutMatches and an empty commands list. Only the owner can choose and apply the links.',
+        );
       if (planningScope(status.grant)?.includeCoachingHistory)
         console.log('Use coaching-history to read shared decisions without starting a proposal.');
       if (planningScope(status.grant)?.workoutFiles?.library)

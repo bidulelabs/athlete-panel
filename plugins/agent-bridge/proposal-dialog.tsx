@@ -8,6 +8,7 @@ import { ProposalWeeklyBasis } from './proposal-weekly-basis';
 import { ProposalObjective } from './proposal-objective';
 import { ProposalBenchmark } from './proposal-benchmark';
 import { ProposalFooter, useProposalApply } from './proposal-apply';
+import { WorkoutMatchDialog } from './workout-match-dialog';
 import { ImportDialog } from './import-dialog';
 import './import.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -108,6 +109,15 @@ export function ProposalLoader({
       {details?.raceImport ? (
         <ImportDialog
           key={details.status}
+          proposal={details}
+          onDecision={setDetails}
+          onClose={onClose}
+          onApplied={onApplied}
+          onReject={onReject}
+        />
+      ) : details?.workoutMatches && details.status === 'pending' ? (
+        <WorkoutMatchDialog
+          key={details.id}
           proposal={details}
           onDecision={setDetails}
           onClose={onClose}

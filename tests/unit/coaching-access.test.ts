@@ -1073,3 +1073,30 @@ it('clips rolling history and race permissions, and validates inclusive requests
     }).success,
   ).toBe(false);
 });
+
+it('limits Garmin workout matching to new private Full coaching approvals with both evidence categories', () => {
+  const full = options('Full coaching');
+  const enabled = assistantAccess(full);
+  expect(enabled.planning?.allowWorkoutActivityLinks).toBe(true);
+  expect(describeAgentAccess(enabled).join(' ')).toContain('Propose Garmin links');
+  for (const config of [
+    options('Plan'),
+    options('Analyse'),
+    { ...full, rights: recommendedPermissions('Full coaching', true) },
+    { ...full, rights: { ...full.rights, workoutDates: false } },
+    { ...full, rights: { ...full.rights, workoutActivityLinks: false } },
+    { ...full, categories: ['training' as const] },
+    { ...full, categories: ['activities' as const] },
+    { ...full, history: null },
+    { ...full, logOnly: 'workout.complete' as const },
+  ]) {
+    const grant = assistantAccess(config);
+    expect(grant.planning?.allowWorkoutActivityLinks).toBeUndefined();
+    expect(describeAgentAccess(grant).join(' ')).not.toContain('Propose Garmin links');
+  }
+  const old = structuredClone(enabled);
+  delete old.planning!.allowWorkoutActivityLinks;
+  const parsed = agentAccessSchema.parse(old);
+  expect(parsed.planning).not.toHaveProperty('allowWorkoutActivityLinks');
+  expect(effectiveProfile(parsed)).toBe('Customized');
+});

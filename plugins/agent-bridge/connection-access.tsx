@@ -394,6 +394,11 @@ export function ConnectionAccess({
           )}
         </>
       )}
+      {p?.allowWorkoutActivityLinks && (
+        <p>
+          Can propose links to shared Garmin activities. You choose the recordings before applying.
+        </p>
+      )}
       {p?.workoutFiles && (
         <p>
           PDF and image proposals allowed.{' '}
@@ -1222,6 +1227,10 @@ export function ConnectionAccess({
                     )}
                 </>
               )}
+              {p?.workoutDates &&
+                selected.includes('activities') &&
+                !publicDemo &&
+                option('workoutActivityLinks', 'Propose links to imported Garmin activities')}
               {option('logs', 'Log workouts, including weights, sets and reps')}
               {option(
                 'loads',
@@ -1320,6 +1329,7 @@ export function ConnectionAccess({
         {p?.workoutDates && (
           <p>
             {h?.categories.map((key) => categories[key]).join(' · ')}.{' '}
+            {p.allowWorkoutActivityLinks && 'Can propose Garmin links. '}
             {p.workoutFiles?.library && 'Includes the full file library. '}You review every change.
           </p>
         )}

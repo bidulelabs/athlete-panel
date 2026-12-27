@@ -117,6 +117,26 @@ async function rejectFirstDraft(page: Page, runs: Awaited<ReturnType<typeof mixe
   await expect(dialog).toHaveCount(0);
 }
 
+async function reviewReceipt(page: Page) {
+  const { receipt, dialog, button, apply } = controls(page);
+  await expect(receipt).toContainText('Saved 3 changes');
+  await expect(receipt).toContainText('1 sport correction');
+  await expect(receipt).toContainText('1 Garmin activity linked');
+  await receipt.getByRole('button', { name: 'View changes' }).click();
+  await expect(dialog.locator('.proposal-diff')).toHaveCount(3);
+  await expect(dialog.locator('.proposal-correction')).toHaveCount(1);
+  await expect(dialog.locator('.saved-recording')).toContainText('Manual log · 40m');
+  await expect(dialog.locator('.saved-recording')).toContainText('Garmin · 42m');
+  await expect(dialog.locator('.saved-recording')).toContainText('read-only');
+  await button('Find changes').click();
+  await dialog.getByRole('combobox', { name: 'Action' }).selectOption('activityLink');
+  await expect(dialog).toContainText('Showing 1 of 3 changes.');
+  await expect(dialog.locator('.saved-recording')).toHaveCount(1);
+  await expect(dialog.locator('.proposal-correction')).toHaveCount(0);
+  await expect(apply).toHaveCount(0);
+  await button('Close').click();
+}
+
 function captureReview(page: Page, device: Device, theme: (typeof themes)[number]) {
   return async (state: 'after' | 'interaction' | 'empty') => {
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -137,7 +157,7 @@ for (const theme of themes) {
       await page.setViewportSize(viewports[device]);
       await signIn(page, theme);
       const runs = await mixedProposal(page);
-      const { dialog, button, apply, river, receipt, checkCount } = controls(page);
+      const { dialog, button, apply, river, checkCount } = controls(page);
       const capture = captureReview(page, device, theme);
       const requests: unknown[] = [];
       let reviews = 0;
@@ -185,9 +205,7 @@ for (const theme of themes) {
           el.click();
           el.click();
         });
-        await expect(receipt).toContainText('Saved 3 changes');
-        await expect(receipt).toContainText('1 sport correction');
-        await expect(receipt).toContainText('1 Garmin activity linked');
+        await reviewReceipt(page);
         expect(requests).toEqual([
           {
             id: next.id,
@@ -222,11 +240,6 @@ for (const theme of themes) {
         });
         expect(saved.recovery.durationSeconds).toBe(1800);
         expect(saved.recordings).toEqual(before.recordings);
-        await receipt.getByRole('button', { name: 'View changes' }).click();
-        await expect(dialog.locator('.proposal-diff')).toHaveCount(3);
-        await expect(dialog.locator('.saved-recording')).toContainText('42m');
-        await expect(apply).toHaveCount(0);
-        await button('Close').click();
         await undo(page);
         const restored = await runs.current();
         expect(restored.steady.completion).toEqual(before.steady.completion);

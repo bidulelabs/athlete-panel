@@ -451,7 +451,9 @@ class ExactImage(unittest.TestCase):
 
     def test_gates_and_publication_permissions_preserve_existing_ci_contract(self):
         workflow = (ROOT / '.github/workflows/verify.yml').read_text()
-        self.assertEqual(workflow.count("contains(needs.*.result, 'skipped')"), 2)
+        # A skipped upstream job must still reach each required release gate.
+        for gate in ('verify', 'publication-security', 'container-installation'):
+            self.assertIn(f'\n  {gate}:\n    if: always()', workflow)
         self.assertIn('github.event.pull_request.number || github.run_id', workflow)
         self.assertIn('cancel-in-progress: false', workflow)
         self.assertEqual(workflow.count('packages: write'), 1)

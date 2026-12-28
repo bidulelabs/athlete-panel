@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
-import { approvePairing, chooseUpcomingRaces, resetEnrollment } from './pair-agent';
+import { approvePairing, chooseUpcomingRaces, resetEnrollment, startPairing } from './pair-agent';
 import { openPreparationSection, raceToPrepareBox, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
@@ -22,11 +22,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
   const raceBeyondAYearTitle = `Far race ${raceId.slice(0, 8)}`;
   const raceBeyondAYearId = randomUUID();
   const raceDate = daysFromToday(120);
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic race preparation' },
-  });
-  expect(started.ok()).toBe(true);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic race preparation');
   await page.goto(`/agent?connect=${pending.id}`);
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -252,10 +248,7 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
   const raceId = randomUUID();
   const raceTitle = `Synthetic scenario race ${info.project.name} ${raceId.slice(0, 8)}`;
   const raceDate = daysFromToday(120);
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic race preparation' },
-  });
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic race preparation');
   await page.goto(`/agent?connect=${pending.id}`);
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -415,12 +408,7 @@ test('Plan can read upcoming events without access to race lessons or scenarios'
   baseURL,
 }, info) => {
   const raceId = randomUUID();
-  const started = await request.post('/api/agent/connect', {
-    data: {
-      label: 'Synthetic race preparation',
-    },
-  });
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic race preparation');
   await signIn(page, 'light');
   await page.goto(`/agent?connect=${pending.id}`);
   await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
@@ -479,10 +467,7 @@ test('connect an agent to several races, at most five, without shortening the pr
     date: daysFromToday(days),
     priority: (['A', 'B', 'C'] as const)[index % 3],
   }));
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic season preparation' },
-  });
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic season preparation');
   await signIn(page, 'light');
   const owner = (path: string, data: unknown) =>
     page.request.post(`/api/plugins/${path}`, { headers: { Origin: baseURL! }, data });

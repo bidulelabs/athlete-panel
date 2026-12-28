@@ -5,6 +5,10 @@ import {
   isAgentOperation,
 } from '../../../../../../packages/contracts/src/agent-operations';
 import { agentSchemas } from '../../../../../../packages/contracts/src/agent-schemas';
+import {
+  AGENT_PROTOCOL,
+  AGENT_PROTOCOL_HEADER,
+} from '../../../../../../packages/contracts/src/agent-roles';
 
 import { coachingHistoryForToken } from '../../../../../../plugins/agent-bridge/public/server';
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
@@ -37,6 +41,16 @@ import { agentSourceInfoSchema } from '../../../../../../packages/contracts/src/
 import { readProposal } from '../../../../../../plugins/agent-bridge/proposal-upload';
 import { runningApplicationVersion } from '../../application-version';
 
+// Older standalone clients display server errors but cannot parse the current grant.
+function requireAgentProtocol(request: Request) {
+  assert(
+    request.headers.get(AGENT_PROTOCOL_HEADER) === String(AGENT_PROTOCOL),
+    'agent_update_required',
+    'Update your Athlete Panel client. Open /agent-setup/start.md on this instance, download the matching CLI and run connect again.',
+    409,
+  );
+}
+
 async function dispatch(request: Request, operation: string) {
   try {
     assert(
@@ -63,6 +77,7 @@ async function dispatch(request: Request, operation: string) {
         'Start the connection from the local CLI.',
         403,
       );
+      requireAgentProtocol(request);
       return json(await startConnection(await readJson(request), loginClient(request)));
     }
     const auth = request.headers.get('authorization');
@@ -81,10 +96,17 @@ async function dispatch(request: Request, operation: string) {
     );
     if (operation === 'discover' && request.method === 'GET')
       return json(await discoverForToken(token));
-    if (operation === 'access' && request.method === 'GET')
-      return json(await accessForToken(token));
-    if (operation === 'connect' && request.method === 'GET')
-      return json(await pollConnection(token));
+    if (operation === 'access' && request.method === 'GET') {
+      // Check credentials first so revoked profiles still receive invalid_grant.
+      const access = await accessForToken(token);
+      requireAgentProtocol(request);
+      return json(access);
+    }
+    if (operation === 'connect' && request.method === 'GET') {
+      const pairing = await pollConnection(token);
+      if (pairing.status === 'approved') requireAgentProtocol(request);
+      return json(pairing);
+    }
     if (operation === 'connect-cancel' && request.method === 'POST')
       return json(await cancelConnection(token));
     const history =

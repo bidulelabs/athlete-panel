@@ -48,9 +48,12 @@ export const roleScopeSchema = z
   }, 'The selected boundaries do not match this role or its approved dates.');
 export type RoleScope = z.infer<typeof roleScopeSchema>;
 
+export const AGENT_PROTOCOL = 1;
+export const AGENT_PROTOCOL_HEADER = 'X-Athlete-Panel-Protocol';
+
 export const agentDiscoverySchema = z
   .object({
-    protocol: z.literal(1),
+    protocol: z.literal(AGENT_PROTOCOL),
     role: agentRoleSchema,
     terms: z.literal(1),
     revision: z.string().regex(/^[0-9a-f]{64}$/),

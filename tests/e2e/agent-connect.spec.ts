@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { yearBeforeInclusive } from '@athlete-panel/contracts';
-import { approvePairing } from './pair-agent';
+import { approvePairing, startPairing, agentProtocolHeaders } from './pair-agent';
 import { signIn } from './race-helpers';
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
@@ -796,7 +796,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(currentExpiry).toHaveAttribute('datetime', nextExpiry);
     await expect(row.locator('.workout-coverage')).toContainText('sport corrections');
     await expect(row.locator('.workout-coverage')).toContainText('Garmin links');
-    const renewedAccess = await page.request.get('/api/agent/access', { headers });
+    const renewedAccess = await page.request.get('/api/agent/access', {
+      headers: { ...headers, ...agentProtocolHeaders },
+    });
     expect(renewedAccess.ok()).toBe(true);
     expect((await renewedAccess.json()).grant.planning).toMatchObject({
       allowWorkoutSportCorrections: true,
@@ -883,11 +885,7 @@ function proposePeriod(
 }
 
 test('Analyse denies event and phase proposals', async ({ page, request, baseURL }) => {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic event analysis' },
-  });
-  expect(started.ok()).toBe(true);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic event analysis');
   let grantId: string | undefined;
   try {
     await page.goto(`/agent?connect=${pending.id}`);
@@ -955,10 +953,7 @@ test.describe('reopening a permission receipt', () => {
     page,
     request,
   }) => {
-    const started = await request.post('/api/agent/connect', {
-      data: { label: 'Paris assistant' },
-    });
-    const pending = await started.json();
+    const pending = await startPairing(request, 'Paris assistant');
     try {
       await page.goto(`/agent?connect=${pending.id}`);
       await page.getByLabel('Password', { exact: true }).fill(password!);
@@ -1064,11 +1059,7 @@ test('a malformed code is cleared and opening a complete link grants no access',
   request,
   baseURL,
 }) => {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic link check' },
-  });
-  expect(started.ok()).toBe(true);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic link check');
   const headers = { Authorization: `Bearer ${pending.token}` };
   const url = `/agent?connect=${pending.id}`;
   const codeField = page.getByLabel('Approval code', { exact: true });
@@ -1089,7 +1080,9 @@ test('a malformed code is cleared and opening a complete link grants no access',
     await page.goto(`${url}#code=${pending.code}`);
     await expect(codeField).toHaveValue(pending.code);
     await expect(page).toHaveURL(url);
-    const status = await request.get('/api/agent/connect', { headers });
+    const status = await request.get('/api/agent/connect', {
+      headers: { ...headers, ...agentProtocolHeaders },
+    });
     expect(await status.json()).toMatchObject({ status: 'pending', grant: null });
     await page.reload();
     await expect(codeField).toHaveValue('');
@@ -1103,11 +1096,7 @@ test('connection approval requires an owner session and the correct origin', asy
   request,
   baseURL,
 }) => {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic authorization check' },
-  });
-  expect(started.status()).toBe(200);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic authorization check');
   const body = {
     id: pending.id,
     code: pending.code,
@@ -1191,11 +1180,7 @@ test('Plan can propose training without logging or private data', async ({
   request,
   baseURL,
 }) => {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Benchmark reviewer' },
-  });
-  expect(started.ok()).toBe(true);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Benchmark reviewer');
   let grantId: string | undefined;
   try {
     await page.goto('/agent?connect=' + pending.id);

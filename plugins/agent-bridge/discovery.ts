@@ -1,4 +1,4 @@
-import { agentDiscoverySchema, type GrantScope } from '@athlete-panel/contracts';
+import { AGENT_PROTOCOL, agentDiscoverySchema, type GrantScope } from '@athlete-panel/contracts';
 import {
   agentCommandCatalog,
   type AgentCapability,
@@ -69,7 +69,7 @@ export async function discoverForToken(token: string) {
       .map((c) => c.id);
     const { role, terms } = grant.scope;
     const response = agentDiscoverySchema.parse({
-      protocol: 1,
+      protocol: AGENT_PROTOCOL,
       role,
       terms,
       revision: digest(

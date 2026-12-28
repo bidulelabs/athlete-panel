@@ -28,7 +28,7 @@ The [approval service](../plugins/agent-bridge/role-approval.ts) previews the se
 
 With Agent Bridge enabled, the [web build](../scripts/build-agent.ts) serves [standalone agent setup](features/agent-training.md#standalone-agent-setup) under `/agent-setup/`. These public files contain the CLI and its dependencies, the two training skills, linked coaching references, the optional troubleshooting skill and agent schemas. The agent runs the download on its own machine. Each origin has its own credential. Pairing, scoped requests, human review and revocation use the existing server operations. [ADR 042](decisions/042-standalone-agent.md)
 
-The [trusted launcher](decisions/agent-release-trust.md) is a separate release asset. The hosted controller retains the signed inventory alongside release controls. The web service receives public, read-only release metadata and serves it only when the build and inventory agree. Instance upgrades stay operator-initiated.
+The [trusted launcher](decisions/agent-release-trust.md) is a separate release asset. The hosted controller retains the signed inventory alongside release controls. The web service serves the public manifest only when Agent Bridge is enabled and the build and inventory agree. The launcher verifies the signature. The [pairing adapter](../apps/web/app/api/agent/[operation]/route.ts) checks client protocol compatibility before creating a request or returning a grant. Only the owner can approve access. Instance upgrades stay operator-initiated.
 
 The web build embeds its [application version](features/application-version.md) in server code. The authenticated workspace adapter adds it to the response independently of PostgreSQL, so restoring data cannot change which web version the owner sees.
 

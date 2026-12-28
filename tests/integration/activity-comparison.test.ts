@@ -1,7 +1,7 @@
 import { pairAgent } from '../support/agent-pair';
 import type { ComparisonSensor, RoleReviewInput } from '@athlete-panel/contracts';
 import { discoverForToken } from '../../plugins/agent-bridge/discovery';
-import { POST } from '../../apps/web/app/api/agent/[operation]/route';
+import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { ownerConditions, saveConditions } from '../../plugins/activity-records/effort-conditions';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
@@ -666,6 +666,25 @@ it('checks dates through midnight and fails closed on demo and expired grants', 
   await sql`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
   await expect(conditionsForToken(token, effort(0))).rejects.toMatchObject({ status: 401 });
   await expect(activityComparisonForToken(token, query)).rejects.toMatchObject({ status: 401 });
+});
+
+it('preserves a single selected recording through pairing and credential reuse', async () => {
+  const recordings = [{ id: ids[0]!, sensors: ['heartRate' as const] }];
+  const { token } = await connect({ recordings });
+  for (const operation of ['connect', 'access']) {
+    const response = await GET(
+      new Request('http://localhost/api/agent/' + operation, {
+        headers: { Authorization: 'Bearer ' + token, 'X-Athlete-Panel-Protocol': '1' },
+      }),
+      { params: Promise.resolve({ operation }) },
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).grant.history.activityComparisons).toMatchObject({
+      recordings,
+      heartRateReadings: true,
+      gpsCoordinates: true,
+    });
+  }
 });
 
 it('enforces recording and sensor choices before reading any samples and rechecks revisions', async () => {

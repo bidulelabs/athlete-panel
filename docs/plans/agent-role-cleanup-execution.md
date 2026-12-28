@@ -87,3 +87,9 @@ Compared with `608ff0e4` using Git line counts without rename detection and incl
 | **Total** | **8,775** | **15,059** | **−6,284** |
 
 The orchestrator approved Phase 6.6 and closed the local implementation review. Publication and a private VPS upgrade remain separate operator actions.
+
+## PR 569 review follow-up
+
+- The [connection tests](../../tests/integration/agent-connections.test.ts) cover incompatible clients, approved handoff and credential reuse. The v0.21.2 standalone client built from the PR base displayed the setup path against an isolated upgraded server. The pairing count stayed at zero. The [single-recording case](../../tests/integration/activity-comparison.test.ts) preserved the selected recording and heart rate and GPS permissions.
+- The [launcher tests](../../tests/unit/agent-launcher.test.ts) served an exact signed fixture and checked empty, uncached 404 responses for a disabled bridge, invalid metadata and release mismatches. The [upgrade instructions](../development.md#agent-roles-upgrade) distinguish the managed installer from a checkout composition refresh.
+- Local verification passed the production build, `pnpm check` with 3,241 unit tests and 286 documentation files, 84 targeted integration tests and 70 desktop and mobile cases without retries. The browser cases covered pairing, history, nutrition, race plans, coaching decisions and workout logging. No production deployment was involved.

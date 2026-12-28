@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { addDays } from '../../plugins/training/dates';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { annualId, seedAnnualReview } from '../fixtures/annual-review';
-import { pairBrowser } from './pair-agent';
+import { pairBrowser, startPairing, agentProtocolHeaders } from './pair-agent';
 
 const password = process.env.E2E_PASSWORD!;
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
@@ -311,11 +311,7 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
   page,
   request,
 }, info) => {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic combined approval' },
-  });
-  expect(started.ok()).toBe(true);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic combined approval');
   try {
     await page.goto(`/agent?connect=${pending.id}`);
     await page.getByLabel('Password', { exact: true }).fill(password);
@@ -409,7 +405,11 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
       });
     }
     const headers = { Authorization: 'Bearer ' + pending.token };
-    const before = (await (await request.get('/api/agent/access', { headers })).json()).grant;
+    const before = (
+      await (
+        await request.get('/api/agent/access', { headers: { ...headers, ...agentProtocolHeaders } })
+      ).json()
+    ).grant;
     await page.getByRole('button', { name: 'View connected agents' }).click();
     const row = page.locator('.agent-connection-row').filter({ hasText: 'Trail coach' }).first();
     const owner = await (await page.request.get(`/api/workspace?from=${today}&to=${today}`)).json();
@@ -428,7 +428,11 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     await expect(row).toContainText('Private notes included');
     await row.getByRole('button', { name: 'Renew for 4 hours' }).click();
     await expect(row.getByRole('status')).toContainText('Access renewed');
-    const after = (await (await request.get('/api/agent/access', { headers })).json()).grant;
+    const after = (
+      await (
+        await request.get('/api/agent/access', { headers: { ...headers, ...agentProtocolHeaders } })
+      ).json()
+    ).grant;
     expect(after).toEqual({
       ...before,
       expiresAt: new Date(Date.parse(before.expiresAt) + 4 * 3600000).toISOString(),
@@ -449,7 +453,7 @@ test('limited workout dates survive race selection, approval and the receipt', a
   const from = addDays(today, -4),
     to = addDays(today, 3);
   const label = 'Limited coaching ' + randomUUID().slice(0, 8);
-  const pending = await (await request.post('/api/agent/connect', { data: { label } })).json();
+  const pending = await startPairing(request, label);
   const headers = { Authorization: 'Bearer ' + pending.token };
   try {
     await page.goto('/agent?connect=' + pending.id);

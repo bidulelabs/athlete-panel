@@ -8,7 +8,9 @@ import { cp, mkdir, readFile, rm, writeFile, mkdtemp, symlink } from 'node:fs/pr
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { GET as manifest } from '../../apps/web/app/agent-setup/manifest.json/route';
+import * as plugins from '../../packages/host/src/plugins';
 import { verifiedCommands } from '../../scripts/lib/agent-catalog';
 import { agentCommandCatalog } from '../../packages/contracts/src/agent-operations';
 import { operationContracts } from '../../packages/contracts/src/operations';
@@ -228,6 +230,57 @@ async function fixture(home: string, initial: Release, token: string) {
   };
   return { server, state, requests, run, config, origin };
 }
+
+it('serves the exact matching manifest only for a deployed bridge and valid release metadata', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'panel-manifest-'));
+  const enabled = vi.spyOn(plugins, 'isDeployedPluginEnabled');
+  try {
+    await checkout(root);
+    const release = await build(root, 1, key());
+    const { signed, signature } = release.manifest;
+    const { commit, version } = signed.release;
+    const raw = JSON.stringify(release.manifest);
+    vi.stubGlobal(
+      'ATHLETE_PANEL_WEB_BUILD',
+      JSON.stringify({ kind: 'commit', revision: commit, version }),
+    );
+    vi.stubEnv('ATHLETE_PANEL_AGENT_INVENTORY', release.inventory);
+    async function unavailable(value?: string) {
+      vi.stubEnv('ATHLETE_PANEL_AGENT_MANIFEST', value);
+      const response = manifest();
+      expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toBe('');
+    }
+    enabled.mockReturnValue(false);
+    await unavailable(raw);
+    expect(enabled).toHaveBeenCalledWith('agent-bridge');
+    enabled.mockReturnValue(true);
+    const response = manifest();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).toBe(raw);
+    for (const invalid of [
+      undefined,
+      '{',
+      'null',
+      '{}',
+      JSON.stringify({ signed }),
+      JSON.stringify({ signed: { ...signed, release: null }, signature }),
+      JSON.stringify({ signed: { ...signed, inventory: null }, signature }),
+      raw.replace(commit, 'f'.repeat(40)),
+      raw.padEnd(65537),
+    ])
+      await unavailable(invalid);
+    vi.stubEnv('ATHLETE_PANEL_AGENT_INVENTORY', '0'.repeat(64));
+    await unavailable(raw);
+  } finally {
+    enabled.mockRestore();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 it('rehearses release A, a same-version catalog update B and a signed protocol update C', async () => {
   const root = await mkdtemp(join(tmpdir(), 'panel-client-'));

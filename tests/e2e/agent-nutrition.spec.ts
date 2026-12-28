@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { chooseUpcomingRaces, resetEnrollment } from './pair-agent';
+import { chooseUpcomingRaces, resetEnrollment, startPairing } from './pair-agent';
 import { setNutrition, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
@@ -82,9 +82,7 @@ test('Plan cannot change nutrition', async ({ page, request, baseURL }, info) =>
     id: randomUUID(),
     title: `Synthetic nutrition race ${info.project.name} ${randomUUID().slice(0, 8)}`,
   };
-  const pending = await (
-    await request.post('/api/agent/connect', { data: { label: 'Synthetic nutrition' } })
-  ).json();
+  const pending = await startPairing(request, 'Synthetic nutrition');
   const headers = { Authorization: `Bearer ${pending.token}` };
   const owner = (path: string, data: unknown) =>
     page.request.post(`/api/plugins/${path}`, { headers: { Origin: baseURL! }, data });
@@ -145,9 +143,7 @@ test('review nutrition settings, apply and undo with Full coaching', async ({
     source: 'estimate',
     tolerance: 'untested',
   });
-  const pending = await (
-    await request.post('/api/agent/connect', { data: { label: 'Synthetic nutrition' } })
-  ).json();
+  const pending = await startPairing(request, 'Synthetic nutrition');
   const headers = { Authorization: `Bearer ${pending.token}` };
   const owner = (path: string, data: unknown) =>
     page.request.post(`/api/plugins/${path}`, { headers: { Origin: baseURL! }, data });
@@ -275,9 +271,7 @@ test('review and approve a single untested fueling workout by keyboard without c
   baseURL,
 }, info) => {
   const race = { id: randomUUID(), title: 'Trail trial ' + randomUUID().slice(0, 8) };
-  const pending = await (
-    await request.post('/api/agent/connect', { data: { label: 'Fueling practice' } })
-  ).json();
+  const pending = await startPairing(request, 'Fueling practice');
   const headers = { Authorization: 'Bearer ' + pending.token };
   const owner = (path: string, data: unknown) =>
     page.request.post('/api/plugins/' + path, { headers: { Origin: baseURL! }, data });

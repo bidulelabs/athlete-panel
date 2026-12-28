@@ -89,6 +89,8 @@ it('replaces only the selected profile after approval of the matching request', 
         [a.url + '/api/agent/connect', 'POST'],
         [a.url + '/api/agent/connect', 'GET'],
       ]);
+      for (const [, options] of fetch.mock.calls.slice(0, 3))
+        expect(options.headers['X-Athlete-Panel-Protocol']).toBe('1');
       expect(log.mock.calls.flat().join(' ')).not.toContain(token);
       expect(await readFile(instanceConfigPath(b.url), 'utf8')).toBe(JSON.stringify(b));
       expect(await readFile(instanceConfigPath(b.url) + '.history-review.json', 'utf8')).toBe(

@@ -7,7 +7,11 @@ import {
 import { fuelingQuerySchema } from '../../packages/contracts/src/fueling';
 import { outcomeQuerySchema } from '../../packages/contracts/src/outcome-evidence';
 import { weeklyReviewQuerySchema } from '../../packages/contracts/src/weekly-review';
-import { agentDiscoverySchema } from '../../packages/contracts/src/agent-roles';
+import {
+  AGENT_PROTOCOL,
+  AGENT_PROTOCOL_HEADER,
+  agentDiscoverySchema,
+} from '../../packages/contracts/src/agent-roles';
 import { verifiedCommands, type CommandTable, type VerifiedSetup } from './agent-catalog';
 import { runHistoryCli } from './agent-history';
 import { spawn } from 'node:child_process';
@@ -154,6 +158,9 @@ async function request(
       method: options.body === undefined ? 'GET' : 'POST',
       redirect: 'error',
       headers: {
+        ...((path === 'connect' || path === 'access') && {
+          [AGENT_PROTOCOL_HEADER]: String(activeSetup?.protocol ?? AGENT_PROTOCOL),
+        }),
         ...(activeSetup && { 'X-Athlete-Panel-Inventory': activeSetup.inventory }),
         ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),

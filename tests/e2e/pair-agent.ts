@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import {
   agentConnectionStartedSchema,
   pairingRoleSchema,
@@ -61,13 +61,20 @@ export async function approvePairing(
   return result.grant!;
 }
 
-export async function pairBrowser(page: Page, selection: Selection & { label: string }) {
-  await resetEnrollment();
-  const response = await page.request.post('/api/agent/connect', {
-    data: { label: selection.label },
+export const agentProtocolHeaders = { 'X-Athlete-Panel-Protocol': '1' };
+
+export async function startPairing(request: APIRequestContext, label: string) {
+  const response = await request.post('/api/agent/connect', {
+    headers: agentProtocolHeaders,
+    data: { label },
   });
   await expect(response).toBeOK();
-  const pending = agentConnectionStartedSchema.parse(await response.json());
+  return agentConnectionStartedSchema.parse(await response.json());
+}
+
+export async function pairBrowser(page: Page, selection: Selection & { label: string }) {
+  await resetEnrollment();
+  const pending = await startPairing(page.request, selection.label);
   const grant = await approvePairing(page, pending, selection);
   return { grant, token: pending.token };
 }

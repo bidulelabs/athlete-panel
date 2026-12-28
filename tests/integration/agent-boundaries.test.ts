@@ -97,7 +97,7 @@ it.each(['true', undefined, 'false', 'TRUE'])(
       POST(
         new Request('http://localhost/api/agent/connect', {
           method: 'POST',
-          headers,
+          headers: { 'X-Athlete-Panel-Protocol': '1', ...headers },
           body: JSON.stringify({ label: 'Synthetic terminal' }),
         }),
         { params: Promise.resolve({ operation: 'connect' }) },

@@ -14,7 +14,8 @@ Hosted installation and recovery now recognize ARM64 images whose index omits th
 
 ### Upgrade steps
 
-Verify a backup and [install the GitHub release manually](development.md#agent-roles-upgrade). Agent Bridge runs migration 011 once. The [trusted launcher](ai-agents.md#keep-agent-tools-current) updates the client and skills. For a standalone copy, download the matching client from the instance. Run `node athlete-panel.mjs --url ORIGIN connect` and approve in the browser. Restoring a backup also closes pending pairing links.
+1. Verify a backup and follow the [coordinated upgrade](development.md#agent-roles-upgrade). On a managed VPS, install the GitHub release manually. The installer runs the migrations. For a source checkout, rebuild and run `pnpm db:migrate` in maintenance to refresh the installed plugin composition and apply Agent Bridge migration 010 if needed and 011 once. Restart web, worker and any plugin manager together. Reload open tabs.
+2. The [trusted launcher](ai-agents.md#keep-agent-tools-current) updates the client and skills. If an older standalone client asks for an update, follow `/agent-setup/start.md` on your instance to download the matching CLI. Run `node athlete-panel.mjs --url ORIGIN connect` and approve in the browser. Restoring a backup also closes pending pairing links.
 
 ## v0.21.2 (2026-12-27)
 

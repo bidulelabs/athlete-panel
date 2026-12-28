@@ -1,3 +1,4 @@
+import { startPairing } from './pair-agent';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { addDays } from '../../plugins/training/dates';
 import { randomUUID } from 'node:crypto';
@@ -131,13 +132,7 @@ for (const theme of ['light', 'dark']) {
             });
           }
         }
-        const started = await request.post('/api/agent/connect', {
-          data: {
-            label: 'Synthetic workout logger',
-          },
-        });
-        await expect(started).toBeOK();
-        const pending = await started.json();
+        const pending = await startPairing(request, 'Synthetic workout logger');
         await page.goto('/agent?connect=' + pending.id);
         await expect(page.getByRole('radio', { name: /^Full coaching/ })).toBeChecked();
         await page.getByText('Access boundaries').click();

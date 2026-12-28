@@ -1,4 +1,5 @@
 import { pairAgent } from '../support/agent-pair';
+import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { approveConnection, previewRole } from '../../plugins/agent-bridge/role-approval';
 import { savedRole } from '../fixtures/agent-roles';
 import { resolveProposalAccess } from '../../plugins/agent-bridge/role-policy';
@@ -53,6 +54,69 @@ describe('browser-approved agent connections', () => {
     await closeDatabase();
   });
   const start = () => startConnection({ label: 'Synthetic terminal' });
+  it.each([undefined, '0', '99'])(
+    'requires a matching client before enrollment for protocol %s',
+    async (protocol) => {
+      const response = await POST(
+        new Request('http://localhost/api/agent/connect', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(protocol && { 'X-Athlete-Panel-Protocol': protocol }),
+          },
+          body: JSON.stringify({ label: 'Standalone client' }),
+        }),
+        { params: Promise.resolve({ operation: 'connect' }) },
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        error: {
+          code: 'agent_update_required',
+          message: expect.stringContaining('/agent-setup/start.md'),
+        },
+      });
+      expect(await connection()`select id from agent_bridge.connections`).toHaveLength(0);
+      expect(await connection()`select id from host.grants`).toHaveLength(0);
+    },
+  );
+  it('only hands current Full coaching access to compatible clients', async () => {
+    const { token, grant } = await pairAgent();
+    const read = (operation: 'connect' | 'access', current: boolean) =>
+      GET(
+        new Request('http://localhost/api/agent/' + operation, {
+          headers: {
+            Authorization: 'Bearer ' + token,
+            ...(current && { 'X-Athlete-Panel-Protocol': '1' }),
+          },
+        }),
+        { params: Promise.resolve({ operation }) },
+      );
+    for (const operation of ['connect', 'access'] as const) {
+      const legacy = await read(operation, false);
+      expect(legacy.status).toBe(409);
+      expect(await legacy.json()).toEqual({
+        error: { code: 'agent_update_required', message: expect.any(String) },
+      });
+    }
+    // The handoff has a one-second polling interval.
+    await connection()`update agent_bridge.connections set last_polled_at=null where grant_id=${grant.id}`;
+    for (const operation of ['connect', 'access'] as const) {
+      const response = await read(operation, true);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        grant: {
+          id: grant.id,
+          history: {
+            activityComparisons: {
+              heartRateReadings: true,
+              gpsCoordinates: true,
+              recordings: 'all',
+            },
+          },
+        },
+      });
+    }
+  });
   it.each([
     { requestedLog: { action: 'workout.complete', performedDate: '2026-10-12' } },
     { requestedLog: { action: 'workout.logStrengthLoads', performedDate: '2026-10-12' } },
@@ -63,11 +127,10 @@ describe('browser-approved agent connections', () => {
   ])(
     'rejects retired or injected enrollment options %j before creating a pairing',
     async (options) => {
-      const { POST } = await import('../../apps/web/app/api/agent/[operation]/route');
       const response = await POST(
         new Request('http://localhost/api/agent/connect', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Athlete-Panel-Protocol': '1' },
           body: JSON.stringify({ label: 'Synthetic terminal', ...options }),
         }),
         { params: Promise.resolve({ operation: 'connect' }) },

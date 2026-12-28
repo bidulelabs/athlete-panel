@@ -472,7 +472,7 @@ The [printable training week example](../personal-plugins/printable-training-wee
 | Interface         | Current support                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------- |
 | CLI               | Browser approval, scoped history reads, planning context, read-only proposal preflight (`--check`) and proposal submission |
-| HTTP API          | Pairing uses `POST /api/agent/connect` (public CLI enrollment), `GET /api/agent/connect` (poll) and `POST /api/agent/connect-cancel` (cancel). All three roles can use `GET /api/agent/source-info` and `POST /api/agent/history-{discover,summary,records,context}`. Plan and Full coaching also allow `GET /api/agent/context`, `POST /api/agent/propose-check` and `POST /api/agent/propose`. |
+| HTTP API          | Send `X-Athlete-Panel-Protocol: 1` on `POST /api/agent/connect` (enroll), `GET /api/agent/connect` (poll) and `GET /api/agent/access` (reuse). See [client compatibility](features/agent-training.md#standalone-agent-setup). Cancel with `POST /api/agent/connect-cancel`. All three roles can use `GET /api/agent/source-info` and `POST /api/agent/history-{discover,summary,records,context}`. Plan and Full coaching also allow `GET /api/agent/context`, `POST /api/agent/propose-check` and `POST /api/agent/propose`. |
 | Repository skills | Canonical `.agents/skills/` instructions and generated `.claude/skills/` adapters      |
 | MCP               | Not implemented                                                                        |
 

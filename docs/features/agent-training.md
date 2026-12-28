@@ -83,13 +83,19 @@ Proposal checks, submission and owner review bind role-based drafts to the speci
 
 [Migration 011](../../plugins/agent-bridge/migrations/011-retire-previous-connections.sql) ends every earlier connection, including manual, demo, role-based and logging-only grants. It closes pending and approved handoffs and clears temporary reads, bindings, reviews and staged files. Owner accounts, integrations, training, applied files, original decisions and undo history remain. Do not copy previous permissions, opt-outs, dates or resource choices into a new approval. [Operators](../development.md#agent-roles-upgrade) install this release manually. Restore invalidates connections and handoffs even when migration 011 has already run.
 
+For the [coordinated upgrade](../development.md#agent-roles-upgrade), the managed release installer handles migration. For a source checkout, rebuild and run `pnpm db:migrate` in maintenance to refresh the installed plugin composition, apply migration 010 if needed and run 011 once. Restart web, worker and any plugin manager together, then reload open tabs.
+
 ### Signed launcher
 
 The [launcher](../../scripts/agent-launcher.mjs) uses the selected instance's public manifest and verified release files on every invocation. It shares the existing origin-specific credential. New supported JSON command IDs and guides are data. Only the publisher can sign replacement code. The [release procedure](../development.md#signed-agent-publication) describes the one-time trusted bootstrap, supported versions and rollback.
 
+`GET /agent-setup/manifest.json` serves the original signed bytes only when Agent Bridge is enabled and the release and inventory match the running commit build. Disabled deployments, missing or malformed metadata, oversized manifests and mismatches return an empty, uncached 404. The [launcher tests](../../tests/unit/agent-launcher.test.ts) exercise this with a signed synthetic release.
+
 Live discovery refreshes access independently of local tools. The managed client binds requests to the current inventory, separates review history by access and release, and reports uncertain writes without replay. Use the same idempotency key and check the owner inbox before considering another submission. No background job changes an agent host or VPS.
 
 ### Standalone agent setup
+
+The CLI sends `X-Athlete-Panel-Protocol: 1` when starting or polling `/api/agent/connect` and checking `/api/agent/access`. This declares which grant format the client can read. A missing or incompatible protocol returns `409 agent_update_required` before enrollment or disclosure of an approved grant. Follow `/agent-setup/start.md` on the instance to get the matching CLI. A revoked credential still fails the access check with `401 invalid_grant`. The [pairing tests](../../tests/integration/agent-connections.test.ts) and [single-recording test](../../tests/integration/activity-comparison.test.ts) cover both handoff and reuse.
 
 [Issue #373](https://github.com/bidulelabs/athlete-panel/issues/373) covers both private installations and the public demo. **Connect an agent** guides the visitor through **Copy**, **Paste** and **Approve**. The first step offers a preview of the message identifying the release and setup URL on the current origin. If clipboard access fails, the visitor can copy the message manually. The second step explains where to send it and offers another copy. The final step explains how to open the agent’s link, check the code and review access. Closing the guide grants no access. **Use a terminal** offers the CLI download and a copyable command that checks its SHA-256 with `shasum` before starting the CLI. The dialog loads the expected digest from `/agent-setup/cli.json` and withholds the command if metadata is unavailable, invalid or for another release. Before execution, the guide tells the agent to identify the origin and release, confirm the required runtime and network access, and check the downloaded file against the published SHA-256. Only run code supplied by a trusted instance.
 
@@ -170,7 +176,7 @@ One **Apply** rechecks the proposal, effective access, dates, source identities 
 
 ### Workout log proposals
 
-Use Full coaching to propose a workout or strength log. Pairing accepts a label only. It rejects the retired `requestedLog` option. Resolve the performed date within the new approval before requesting context.
+Use Full coaching to propose a workout or strength log. The enrollment request body accepts a label only. It rejects the retired `requestedLog` option. Resolve the performed date within the new approval before requesting context.
 
 New **Full coaching** approvals include `allowWorkoutLogs` and weight logging. Plan excludes both. A historical read grants no proposal capability. A general connection keeps the usual proposal dates. A full workout-log grant exposes exercise IDs for an in-range skipped workout so the agent can propose a correction with performed sets. When a workout is logged on a different day from its prescription, the review summary labels the performed date and the expanded review shows the completion change. When a proposal shifts a plan and logs one of its workouts, review shows the calendar move and the performed date.
 

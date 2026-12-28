@@ -8,13 +8,13 @@ import {
   type Workout,
 } from '@athlete-panel/contracts';
 import {
-  linkActivityCommand,
+  linkActivityCommands,
   scheduledWorkouts,
   scheduleOnDate,
   workoutMoveCommands,
 } from '../../plugins/calendar/workout-move';
 import { applyCommands } from '../../plugins/training/engine';
-import { addDays, weeklySummary } from '../../plugins/training/public/shared';
+import { addDays, effectiveDate, weeklySummary } from '../../plugins/training/public/shared';
 import { calendarId } from '../fixtures/calendar';
 
 const start = '2026-03-25';
@@ -210,14 +210,82 @@ it('links a dropped activity to a planned workout of the same sport on another d
   const { data, run } = scenario();
   const activity = runActivity();
   data.activities = [activity];
-  const linkCommand = linkActivityCommand(run, activity);
-  expect(linkCommand).toEqual(uncheckedLinkCommand(run, activity.id));
-  const linked = applyCommands(data, [linkCommand as CommandInput], { actor: 'owner' }).state;
-  expect(linked.workouts.find((item) => item.id === run.id)!.completion).toMatchObject({
+  const commands = linkActivityCommands(data, run, activity, false);
+  expect(commands).toEqual([uncheckedLinkCommand(run, activity.id)]);
+  const linked = applyCommands(data, commands as CommandInput[], { actor: 'owner' }).state;
+  const completed = linked.workouts.find((item) => item.id === run.id)!;
+  expect(completed.completion).toMatchObject({
     activityId: activity.id,
     linkMethod: 'manual',
     performedDate: '2026-03-24',
   });
+  // The planned day is kept, so the pair keeps its one card there.
+  expect(effectiveDate(completed, linked.plans)).toBe(start);
+});
+
+it('moves the workout onto the recorded day when it is dropped on the activity', () => {
+  const { data, run, ride, rest } = scenario();
+  const laterDay = '2026-03-27';
+  const activity = { ...runActivity(), localDate: laterDay, startedAt: '2026-03-27T07:00:00Z' };
+  data.activities = [activitySchema.parse(activity)];
+  const sameDayRun = workoutSchema.parse({
+    ...run,
+    id: calendarId(12),
+    revision: 2,
+    title: 'Neighbour run',
+    schedule: { kind: 'independent', date: laterDay },
+  });
+  data.workouts = [run, ride, rest, sameDayRun];
+  const commands = linkActivityCommands(data, run, data.activities[0], true);
+  expect(commands).toEqual([
+    {
+      action: 'workout.update',
+      id: run.id,
+      expectedRevision: run.revision,
+      values: { schedule: { ...run.schedule, day: 3 } },
+    },
+    {
+      action: 'workout.reorder',
+      date: laterDay,
+      workouts: [
+        { id: sameDayRun.id, expectedRevision: sameDayRun.revision },
+        { id: run.id, expectedRevision: run.revision },
+      ],
+    },
+    uncheckedLinkCommand(run, data.activities[0].id),
+  ]);
+  const saved = applyCommands(data, commands as CommandInput[], { actor: 'owner' }).state;
+  const moved = saved.workouts.find((item) => item.id === run.id)!;
+  expect(effectiveDate(moved, saved.plans)).toBe(laterDay);
+  expect(moved.completion).toMatchObject({
+    activityId: data.activities[0].id,
+    performedDate: laterDay,
+  });
+  expect(scheduledWorkouts(saved, laterDay).map((item) => item.id)).toEqual([
+    sameDayRun.id,
+    run.id,
+  ]);
+  expect(scheduledWorkouts(saved, start)).toEqual([]);
+});
+
+it('links without a move on the recorded day itself and refuses a day the plan cannot take', () => {
+  const { data, run } = scenario();
+  const sameDay = activitySchema.parse({
+    ...runActivity(),
+    id: calendarId(13),
+    externalId: '555:13',
+    localDate: start,
+    startedAt: '2026-03-25T07:00:00Z',
+  });
+  const beforePlan = activitySchema.parse(runActivity());
+  data.activities = [sameDay, beforePlan];
+  expect(linkActivityCommands(data, run, sameDay, true)).toEqual([
+    uncheckedLinkCommand(run, sameDay.id),
+  ]);
+  expect(linkActivityCommands(data, run, beforePlan, true)).toBe(`This plan starts on ${start}.`);
+  expect(linkActivityCommands(data, run, beforePlan, false)).toEqual([
+    uncheckedLinkCommand(run, beforePlan.id),
+  ]);
 });
 
 it.each([
@@ -244,7 +312,7 @@ it.each([
   fixture.data.workouts = fixture.data.workouts.map((item) =>
     item.id === workout.id ? workout : item,
   );
-  const refusal = linkActivityCommand(workout, activity);
+  const refusal = linkActivityCommands(fixture.data, workout, activity, false);
   expect(typeof refusal).toBe('string');
   expect(() =>
     applyCommands(fixture.data, [uncheckedLinkCommand(workout, activity.id)], { actor: 'owner' }),
@@ -265,7 +333,7 @@ function linkedRunScenario() {
 it('refuses a drop on a workout that already has an activity', () => {
   const { linked, run, other } = linkedRunScenario();
   const linkedRun = linked.workouts.find((item) => item.id === run.id)!;
-  const refusal = linkActivityCommand(linkedRun, other);
+  const refusal = linkActivityCommands(linked, linkedRun, other, false);
   expect(refusal).toBe('Unlink the current activity before linking another.');
   expect(() =>
     applyCommands(linked, [uncheckedLinkCommand(linkedRun, other.id)], { actor: 'owner' }),
@@ -276,9 +344,9 @@ it('lets the server refuse an activity already linked to another workout', () =>
   const { linked, run, activity } = linkedRunScenario();
   const secondRun = workoutSchema.parse({ ...run, id: calendarId(11), revision: 1 });
   linked.workouts.push(secondRun);
-  expect(linkActivityCommand(secondRun, activity)).toEqual(
+  expect(linkActivityCommands(linked, secondRun, activity, false)).toEqual([
     uncheckedLinkCommand(secondRun, activity.id),
-  );
+  ]);
   expect(() =>
     applyCommands(linked, [uncheckedLinkCommand(secondRun, activity.id)], { actor: 'owner' }),
   ).toThrow('This activity is already linked to another workout.');

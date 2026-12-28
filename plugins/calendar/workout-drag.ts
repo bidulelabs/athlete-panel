@@ -6,7 +6,7 @@ import { dateLabel, ReloadableRequestError, useWorkspace } from '@athlete-panel/
 import { mutate } from '../training/public/client';
 import { effectiveDate } from '../training/public/shared';
 import {
-  linkActivityCommand,
+  linkActivityCommands,
   isCurrentSlot,
   scheduledWorkouts,
   workoutMoveCommands,
@@ -21,9 +21,11 @@ export type LinkTarget = {
   workout: Workout;
   activity: Activity;
   hovered: 'workout' | 'activity';
-  command: CommandInput | string;
+  /** The link alone, or the move onto the recorded day followed by it, or the reason it is refused. */
+  commands: CommandInput[] | string;
 };
 
+/** A dragged workout keeps the pickup snapshot, so its move carries the revisions seen at pickup. */
 function linkTargetAt(
   event: DragEvent,
   date: string,
@@ -39,12 +41,13 @@ function linkTargetAt(
   const activity = draggedActivity ?? data.activities.find((item) => item.id === activityId);
   if (!workout || !activity || (draggedWorkout && !activityId) || (draggedActivity && !workoutId))
     return null;
+  const hovered = draggedWorkout ? 'activity' : 'workout';
   return {
     date,
     workout,
     activity,
-    hovered: draggedWorkout ? 'activity' : 'workout',
-    command: linkActivityCommand(workout, activity),
+    hovered,
+    commands: linkActivityCommands(data, workout, activity, hovered === 'activity'),
   };
 }
 
@@ -208,14 +211,20 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
         ? (activityPickup ?? undefined)
         : undefined;
     if (!draggedWorkout && !draggedActivity) return;
-    const nextLinkTarget = linkTargetAt(event, date, data, draggedWorkout, draggedActivity);
+    const nextLinkTarget = linkTargetAt(
+      event,
+      date,
+      draggedWorkout ? (active?.snapshot ?? data) : data,
+      draggedWorkout,
+      draggedActivity,
+    );
     setLinkTarget((last) =>
       last?.workout === nextLinkTarget?.workout && last?.activity === nextLinkTarget?.activity
         ? last
         : nextLinkTarget,
     );
     if (nextLinkTarget || draggedActivity) {
-      const linkable = nextLinkTarget && typeof nextLinkTarget.command !== 'string';
+      const linkable = nextLinkTarget && typeof nextLinkTarget.commands !== 'string';
       if (linkable) event.preventDefault();
       event.dataTransfer.dropEffect = linkable ? 'link' : 'none';
       setTarget(null);
@@ -248,19 +257,26 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
         ? activityPickup
         : undefined;
     if (!draggedActivity && !draggedWorkout) return false;
-    const nextLinkTarget = linkTargetAt(event, date, data, draggedWorkout, draggedActivity);
+    const nextLinkTarget = linkTargetAt(
+      event,
+      date,
+      draggedWorkout ? (active?.snapshot ?? data) : data,
+      draggedWorkout,
+      draggedActivity,
+    );
     if (!nextLinkTarget && !draggedActivity) return false;
     end();
-    if (!nextLinkTarget || typeof nextLinkTarget.command === 'string') return true;
+    if (!nextLinkTarget || typeof nextLinkTarget.commands === 'string') return true;
     event.preventDefault();
     if (nextLinkTarget.workout.completion) {
       setManualLogToReplace(nextLinkTarget);
       return true;
     }
-    const command = nextLinkTarget.command;
+    const { commands, activity, workout } = nextLinkTarget;
+    const movedTo = commands.length > 1 ? activity.localDate : null;
     void backgroundSave.run(async () => {
       try {
-        await mutate(request, [command]);
+        await mutate(request, commands);
       } catch (error) {
         const recovery = new ReloadableRequestError(
           error instanceof Error ? error.message : 'The activity could not be linked.',
@@ -272,7 +288,9 @@ export function useWorkoutDrag(calendar: RefObject<HTMLElement | null>) {
         throw recovery;
       }
       setAnnouncement(
-        `${nextLinkTarget.activity.title || 'Activity'} is now linked to ${nextLinkTarget.workout.title}.`,
+        `${activity.title || 'Activity'} is now linked to ${workout.title}.${
+          movedTo ? ` ${workout.title} is now on ${dateLabel(movedTo)}.` : ''
+        }`,
       );
     });
     return true;

@@ -4,6 +4,9 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+- A session you did on a different day than planned now appears once in Calendar, on its planned day, with the day you performed it written on the card. The day you trained no longer shows a second, identical card.
+- Dropping a planned workout onto an imported activity recorded on another day now also moves that workout onto the day you trained, so the pair keeps one card there. Dropping the activity onto the planned workout still keeps the planned day. A plan that cannot take the recorded day, such as a day before the plan starts, shows the reason and saves nothing.
+
 ## v0.21.2 (2026-12-27)
 
 Apple Health now recognizes more [Strava copies](https://github.com/bidulelabs/athlete-panel/blob/v0.21.2/docs/features/apple-health-import.md#strava-copies) when apps count pauses differently, including long stops and runs where Strava omits some stopped time. It also checks repeated exports with small differences in start time or indoor classification.

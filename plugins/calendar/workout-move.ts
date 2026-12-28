@@ -82,17 +82,43 @@ export function workoutMoveCommands(
   return commands;
 }
 
-export function linkActivityCommand(workout: Workout, activity: Activity): CommandInput | string {
+/**
+ * Dropping a workout on an activity also moves the workout to the recorded day, so the linked pair
+ * keeps one card. Dropping an activity on a workout links only and leaves the planned day in place.
+ */
+export function linkActivityCommands(
+  snapshot: WorkspaceState,
+  workout: Workout,
+  activity: Activity,
+  moveToRecordedDay: boolean,
+): CommandInput[] | string {
   if (isRest(workout)) return 'Rest days cannot have recorded completion.';
   if (workout.completion?.activityId) return 'Unlink the current activity before linking another.';
   if (workout.completion?.status === 'skipped')
     return 'Clear skipped completion before linking an actual activity.';
   if (!canLinkSport(workout, activity))
     return 'Link an activity with the same sport group and the prescribed subgroup.';
-  return {
+  const link: CommandInput = {
     action: 'workout.link',
     id: workout.id,
     expectedRevision: workout.revision,
     activityId: activity.id,
   };
+  if (
+    !moveToRecordedDay ||
+    workout.completion ||
+    effectiveDate(workout, snapshot.plans) === activity.localDate
+  )
+    return [link];
+  const schedule = scheduleOnDate(workout, snapshot.plans, activity.localDate);
+  if (typeof schedule === 'string') return schedule;
+  // The move precedes the link: every command checks the revision of the same pickup snapshot.
+  return [
+    ...workoutMoveCommands(snapshot, workout, {
+      date: activity.localDate,
+      anchorId: null,
+      edge: 'after',
+    }),
+    link,
+  ];
 }

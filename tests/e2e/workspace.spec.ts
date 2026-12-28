@@ -298,10 +298,12 @@ for (const theme of ['light', 'dark']) {
       expect(rect!.height).toBeGreaterThan(600);
     }
     await page.keyboard.press('Escape');
+    // The single card stays on the planned day and names the day it was performed.
+    const card = page.getByRole('button', { name: `Open ${title}`, exact: true });
+    await expect(card).toContainText('42m');
+    await expect(card).toContainText('Performed');
     await goToCalendarDate(page, recordedDate);
-    await expect(
-      page.getByRole('button', { name: `Open actual ${title}`, exact: true }),
-    ).toContainText('42m');
+    await expect(card).toHaveCount(0);
     await expect(await recordedSessionCount(page)).toHaveText(`${previousCount + 1} total`);
     if (process.env.E2E_PUBLIC_DEMO === 'true') {
       await page.goto('/garmin');

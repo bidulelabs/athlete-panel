@@ -135,11 +135,12 @@ test('workout buttons are named by title and described by status', async ({ page
     name: 'Open Long ride',
   });
   await expect(plannedLongRide).toHaveAccessibleDescription(/Completed/);
-  const recordedLongRide = dayCell(page, '2030-01-12').getByRole('button', {
-    name: 'Open actual Long ride',
-  });
-  await expect(recordedLongRide).toHaveAccessibleDescription(/Completed/);
-  for (const recorded of [hillRepeats, tempoRun, plannedLongRide, recordedLongRide]) {
+  // A session performed on another day keeps its single card on the planned day.
+  await expect(plannedLongRide).toHaveAccessibleDescription(/Performed 12 Jan/);
+  await expect(dayCell(page, '2030-01-12').getByRole('button', { name: /Long ride/ })).toHaveCount(
+    0,
+  );
+  for (const recorded of [hillRepeats, tempoRun, plannedLongRide]) {
     await expect(recorded).toHaveAttribute('draggable', 'false');
   }
 });

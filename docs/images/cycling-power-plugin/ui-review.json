@@ -17,7 +17,7 @@
       ".chart-shortcuts button:text-is(\"Cycling power\")",
       "#cycling-power-section .cycling-power-plot"
     ],
-    "ready": "#cycling-power-section .cycling-power-cursor text:visible"
+    "ready": "#cycling-power-section .cycling-power-readout[data-reading=\"yes\"]:visible"
   },
   "empty": {
     "path": "/charts?period=4",

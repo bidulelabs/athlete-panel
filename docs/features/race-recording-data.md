@@ -46,7 +46,7 @@ Drag horizontally across a chart, or move the cursor and use **Set start** and *
 
 ### Agent Workspace
 
-For “Did my watch record heart rate for this race?”, use [the recording command](../ai-agents.md#check-a-race-recording). The read requires a private instance with Race analysis, activity history, `raceHistory.read` and `raceHistory.raceAnalysis.read`. The selection and dates must cover the race and the recording. Linked manual workouts also require training history. `raceHistory.raceSensors.read` independently controls whether heart rate and cadence series names, units and counts are returned. Both options follow [Full coaching defaults](../decisions/050-full-coaching-defaults.md). Review the selections, dates and expiry at approval, on the receipt and in Connected agents. Existing grants and narrower presets gain no permissions.
+For “Did my watch record heart rate for this race?”, use [the recording command](../ai-agents.md#check-a-race-recording). The read requires a private instance with Race analysis, activity history, `raceHistory.read` and `raceHistory.raceAnalysis.read`. The selection and dates must cover the race and the recording. Linked manual workouts also require training history. `raceHistory.raceSensors.read` independently controls whether heart rate and cadence series names, units and counts are returned. Both options follow [role rules](adaptive-coaching.md#intended-behavior). Review the selections, dates and expiry at approval, on the receipt and in Connected agents. Existing grants and narrower roles gain no permissions.
 
 The query accepts one race ID. Its bounded result includes recording revision, source, provenance, status, processing version, timing basis and per-series coverage when available. Sensor fields are omitted without their grant. No samples, coordinates, absolute times, filenames, account keys or credentials are returned. These controls cover the new analysis read. Existing activity summaries and official result permissions retain their original scope.
 
@@ -70,7 +70,7 @@ The agent may explain available evidence. It cannot request a provider download,
 | Legacy Garmin original differs, followed by a matching retry | First attempt preserves the previous version. The retry saves the new data. Undo restores the previous association. |
 | Missing grant, expired or revoked token, excluded race or invalid query | Access fails before delivery. No provider request runs. |
 | Sensor opt-out and a long recording | The bounded response omits sensor fields and all raw data. |
-| New profile, reset, narrower preset or existing grant | Full coaching selects both available grants. Explicit opt-outs and existing narrower access remain effective. |
+| New role or existing grant | Full coaching includes both capabilities when available. Explicit opt-outs and existing narrower access remain effective. |
 | Switch axis at a recorded pause | The selected point stays selected. Arrow keys reach the next point at the same distance. |
 | A 30-second window advances 0.12 m between running sections | The pace line breaks and resumes. Other measurements continue, the full interval remains measurable and a slow climb still shows its pace. [Chart tests](../../tests/unit/trace-projection.test.ts) and [browser scenario](../../tests/e2e/race-matching.spec.ts) |
 | Missing position or sensor reading | No straight line bridges disconnected GPS fixes. Available measurements remain readable. |

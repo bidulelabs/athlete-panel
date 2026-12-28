@@ -1,7 +1,7 @@
 import type { ISql } from 'postgres';
 import { AGENT_GRANT_EXPIRY_HOURS, renewConnectionSchema } from '@athlete-panel/contracts';
 import { canonical, digest } from '../../packages/host/src/crypto';
-import { transaction } from '../../packages/host/src/db';
+import { transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 
@@ -26,6 +26,19 @@ export const renewalFields = (sql: ISql) => sql`g.id, g.label, g.scope, g.revoke
   g.expires_at as "expiresAt", g.token_hash as "tokenHash", c.id as pairing,
   c.approval->'expiresInHours' as hours`;
 
+export async function lockConnection(tx: Transaction, id: string) {
+  const [row] = await tx<RenewalRow[]>`select ${renewalFields(tx)}
+    from host.grants g ${verifiedPairing(tx)}
+    where g.id=${id} and not g.revoked and g.expires_at>clock_timestamp() for update of g`;
+  assert(
+    row?.pairing,
+    'invalid_grant',
+    'This connection is no longer available. Connect again.',
+    403,
+  );
+  return row;
+}
+
 export function renewalOffer(row: RenewalRow) {
   const { id, label, scope, pairing, tokenHash, hours } = row;
   const expiry = row.expiresAt.getTime();
@@ -34,6 +47,10 @@ export function renewalOffer(row: RenewalRow) {
   if (
     isPublicDemo() ||
     row.revoked ||
+    (typeof scope === 'object' &&
+      scope !== null &&
+      'planning' in scope &&
+      !!(scope.planning as { logOnly?: unknown } | null)?.logOnly) ||
     !pairing ||
     remaining <= 0 ||
     typeof hours !== 'number' ||
@@ -53,10 +70,7 @@ export async function renewConnection(body: unknown) {
   const { id, review } = renewConnectionSchema.parse(body);
   assert(!isPublicDemo(), 'forbidden', 'Demo connections cannot be renewed.', 403);
   return transaction(async (tx) => {
-    const [row] = await tx<RenewalRow[]>`select ${renewalFields(tx)}
-      from host.grants g ${verifiedPairing(tx)}
-      where g.id=${id} and not g.revoked and g.expires_at>clock_timestamp() for update of g`;
-    assert(row?.pairing, 'invalid_grant', 'This connection cannot be renewed. Connect again.', 403);
+    const row = await lockConnection(tx, id);
     const offer = renewalOffer(row);
     assert(
       offer?.review === review,

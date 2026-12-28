@@ -1,3 +1,10 @@
+import {
+  isRoleGrant,
+  scopeRevision,
+  requireRoleProposal,
+  bindProposal,
+  resolveGrant,
+} from './role-policy';
 import { checkFuelingSource } from './fueling';
 import { prepareOutcome } from './outcomes';
 import { checkConditions } from './effort-conditions';
@@ -75,8 +82,6 @@ import {
   pastRaceContextSchema,
   proposalSubmissionSchema,
   rejectProposalsSchema,
-  grantScopeSchema,
-  effectiveAgentAccess,
   type GrantScope,
   scopeFromGrant,
   planningScope,
@@ -91,7 +96,12 @@ import {
   raceEffortProposalActor,
   fileCleanupActor,
 } from '../../packages/contracts/src';
-import { connection, transaction, type Transaction } from '../../packages/host/src/db';
+import {
+  connection,
+  readTransaction,
+  transaction,
+  type Transaction,
+} from '../../packages/host/src/db';
 import { canonical, digest, randomToken } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { loadProfile } from '../../instance/services';
@@ -329,12 +339,19 @@ export async function raceMatchesForToken(token: string, batch = 1) {
   });
 }
 
+export async function checkUploadAccess(token: string) {
+  await readTransaction(async (tx) => {
+    const grant = await grantForToken(token, tx);
+    requireFileAccess(planningScope(await effectiveGrant(tx, grant.scope)));
+  });
+}
+
 export async function contextForToken(token: string, requested?: PlanningWindow) {
   const candidate = await grantForToken(token, connection());
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
       today = todayInTimeZone((await loadProfile(tx))?.timezone),
-      access = effectiveAgentAccess(grantScopeSchema.parse(grant.scope), today),
+      access = await resolveGrant(tx, grant.scope, today),
       scope = planningScope(access);
     assert(
       scope,
@@ -354,7 +371,10 @@ export async function contextForToken(token: string, requested?: PlanningWindow)
     const base = boundedContext(state, readScope, historicalScope(access));
     const { context, shared } = await withMemory(tx, scope, {
       ...base,
-      ...(workoutWindow && { workoutWindow, accessDigest: digest(canonical(grant.scope)) }),
+      ...(workoutWindow && { workoutWindow }),
+      ...((workoutWindow || isRoleGrant(grant.scope)) && {
+        accessDigest: await scopeRevision(tx, grant.scope),
+      }),
     });
     const raceCourses = scope.raceIds
       ? await readRaceCoursesInDateOrder(scope.raceIds, state.events, tx)
@@ -406,7 +426,8 @@ export async function contextForToken(token: string, requested?: PlanningWindow)
       ),
       expiresAt: grant.expires_at,
     };
-    if (workoutWindow) await assertCurrentGrant(tx, token, grant, access);
+    if (workoutWindow || isRoleGrant(grant.scope))
+      await assertCurrentGrant(tx, token, grant, access);
     return response;
   });
 }
@@ -458,7 +479,7 @@ function applyCommandsWithoutNamingOtherPhases(...args: Parameters<typeof applyC
 async function simulateProposal(
   tx: Transaction,
   grantId: string,
-  accessDigest: string,
+  accessDigest: string | undefined,
   approved: ReturnType<typeof planningScope>,
   access: GrantScope,
   input: Submission,
@@ -779,7 +800,8 @@ async function simulateProposal(
     ),
     { context } = await withMemory(tx, scope, {
       ...boundedContext(before, scope, historicalScope(access)),
-      ...(workoutWindow && { workoutWindow, accessDigest: accessDigest }),
+      ...(workoutWindow && { workoutWindow }),
+      ...(accessDigest && { accessDigest }),
     });
   assert(
     raceEffortCommands.length === 0 ||
@@ -964,19 +986,22 @@ async function withProposal<T>(
     input: Submission,
     simulate: (predecessors: string[]) => ReturnType<typeof simulateProposal>,
     fingerprints: UploadInspection['fingerprints'],
+    access: GrantScope,
   ) => Promise<T>,
 ) {
   const candidate = await grantForToken(token, connection());
   const input = proposalSubmissionSchema.parse(body);
   const { conditions, objectives, benchmarks, links, results, pastRaces, trainingCommands } =
     splitRaceEffortCommands(input.commands);
-  if (uploads.length) requireFileAccess(planningScope(grantScopeSchema.parse(candidate.scope)));
+  requireRoleProposal(candidate.scope, input);
+  if (uploads.length) await checkUploadAccess(token);
   // Decode files before taking the domain write lock. Recheck access and limits under the lock.
   const { inspected, fingerprints } = await inspectUploads(uploads, input.attachments);
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx),
       access = await effectiveGrant(tx, grant.scope),
       scope = planningScope(access);
+    requireRoleProposal(grant.scope, input);
     assert(
       scope ||
         (conditions.length && historicalScope(access)?.conditions?.propose) ||
@@ -1012,11 +1037,13 @@ async function withProposal<T>(
       grant,
       scope,
       input,
-      (predecessors) =>
+      async (predecessors) =>
         simulateProposal(
           tx,
           grant.id,
-          digest(canonical(grant.scope)),
+          scope?.workoutDates || isRoleGrant(grant.scope)
+            ? await scopeRevision(tx, grant.scope)
+            : undefined,
           scope,
           access,
           input,
@@ -1024,6 +1051,7 @@ async function withProposal<T>(
           inspected,
         ),
       fingerprints,
+      access,
     );
     // A grant can expire while simulating a review or preparing the proposal.
     const needsRaceAnalysis =
@@ -1032,6 +1060,7 @@ async function withProposal<T>(
       input.comparisonEvidence ||
       input.splitEvidence;
     if (
+      isRoleGrant(grant.scope) ||
       hasSportCorrection(trainingCommands) ||
       scope?.workoutDates ||
       conditions.length ||
@@ -1097,100 +1126,106 @@ export async function preflightProposal(
   });
 }
 export async function submitProposal(token: string, body: unknown, uploads: ProposalUpload[] = []) {
-  return withProposal(token, body, uploads, (tx, grant, scope, input, simulate, fingerprints) =>
-    idempotent(
-      tx,
-      input.idempotencyKey,
-      {
-        operation: 'propose',
-        grantId: grant.id,
-        ...(input.workoutMatches &&
-          input.commands.length && { accessDigest: digest(canonical(grant.scope)) }),
-        ...input,
-        ...(fingerprints.length ? { uploads: fingerprints } : {}),
-      },
-      async () => {
-        const revision = await revisionFor(tx, grant.id, input);
-        const simulation = await simulate(revision.predecessors);
-        const { result, snapshot, commands, prepared, raceContext } = simulation;
-        const raceAction = await checkRaceDuplicates(
-          tx,
-          { id: grant.id, scope: grant.scope },
-          input,
-          revision,
-          commands,
-          result.changes,
-        );
-        const reviewActions = 'reviewActions' in simulation && simulation.reviewActions;
-        const requirements = {
-          ...(reviewActions && { reviewActions }),
-          ...(input.workoutMatches && { workoutMatches: input.workoutMatches }),
-          ...(input.fuelingEvidence && { fuelingEvidence: input.fuelingEvidence }),
-          ...(input.outcomeEvidence && { outcomeEvidence: input.outcomeEvidence }),
-          ...(input.weeklyEvidence && { weeklyEvidence: input.weeklyEvidence }),
-          ...(input.activityEvidence && { activityEvidence: input.activityEvidence }),
-          ...(input.strengthEvidence ? { strengthEvidence: input.strengthEvidence } : {}),
-          ...(input.athleteReported ? { athleteReported: true } : {}),
-          ...(input.comparisonEvidence && { comparisonEvidence: input.comparisonEvidence }),
-          ...(input.splitEvidence ? { splitEvidence: input.splitEvidence } : {}),
-          ...(prepared ? { workoutFiles: prepared.files } : {}),
-          ...(input.requirements ? { requirements: input.requirements } : {}),
-          ...(input.coachingDecision
-            ? { coachingDecisionDigest: digest(canonical(input.coachingDecision)) }
-            : {}),
-        };
-        const id = randomUUID();
-        const proposalDigest = digest(
-          canonical({
-            ...requirements,
-            ...revisionFields(revision),
+  return withProposal(
+    token,
+    body,
+    uploads,
+    async (tx, grant, scope, input, simulate, fingerprints, access) =>
+      idempotent(
+        tx,
+        input.idempotencyKey,
+        {
+          operation: 'propose',
+          grantId: grant.id,
+          ...((isRoleGrant(grant.scope) || (input.workoutMatches && input.commands.length)) && {
+            accessDigest: await scopeRevision(tx, grant.scope),
+          }),
+          ...input,
+          ...(fingerprints.length ? { uploads: fingerprints } : {}),
+        },
+        async () => {
+          const revision = await revisionFor(tx, grant.id, input);
+          const simulation = await simulate(revision.predecessors);
+          const { result, snapshot, commands, prepared, raceContext } = simulation;
+          const raceAction = await checkRaceDuplicates(
+            tx,
+            { id: grant.id, scope: grant.scope },
+            input,
+            revision,
             commands,
-            changes: result.changes,
-            contextDigest: input.contextDigest,
-            summary: input.summary,
-          }),
-        );
-        await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json(raceContext ?? ({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never))},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
-        if (prepared) await stageFiles(tx, id, prepared.staged);
-        if (input.coachingDecision)
-          await tx`insert into agent_bridge.coaching_decisions(proposal_id,decision) values(${id},${tx.json(input.coachingDecision)})`;
-        await checkDemoAgentStorage(tx, grant.id);
-        return {
-          id,
-          digest: proposalDigest,
-          status: 'pending',
-          ...((reviewActions ||
-            input.workoutMatches ||
-            input.fuelingEvidence ||
-            input.outcomeEvidence ||
-            input.weeklyEvidence ||
-            commands[0]?.action === 'conditions.report' ||
-            commands[0]?.action.startsWith('objective.') ||
-            commands[0]?.action.startsWith('benchmark.') ||
-            commands[0]?.action === 'raceFeedback.patch' ||
-            commands[0]?.action === 'raceResult.patch' ||
-            (raceAction && sharesRaceStatus(grantScopeSchema.parse(grant.scope)))) && {
-            ownerPath: '/agent?proposal=' + id,
-          }),
-          ...(commands[0]?.action === 'pastRace.create'
-            ? {
-                draftRef: commands[0].values.draftRef,
-                ownerPath: '/agent?proposal=' + id,
-                affected: [{ entity: 'event' }],
-              }
-            : input.workoutMatches
+            result.changes,
+          );
+          const reviewActions = 'reviewActions' in simulation && simulation.reviewActions;
+          const requirements = {
+            ...(reviewActions && { reviewActions }),
+            ...(input.workoutMatches && { workoutMatches: input.workoutMatches }),
+            ...(input.fuelingEvidence && { fuelingEvidence: input.fuelingEvidence }),
+            ...(input.outcomeEvidence && { outcomeEvidence: input.outcomeEvidence }),
+            ...(input.weeklyEvidence && { weeklyEvidence: input.weeklyEvidence }),
+            ...(input.activityEvidence && { activityEvidence: input.activityEvidence }),
+            ...(input.strengthEvidence ? { strengthEvidence: input.strengthEvidence } : {}),
+            ...(input.athleteReported ? { athleteReported: true } : {}),
+            ...(input.comparisonEvidence && { comparisonEvidence: input.comparisonEvidence }),
+            ...(input.splitEvidence ? { splitEvidence: input.splitEvidence } : {}),
+            ...(prepared ? { workoutFiles: prepared.files } : {}),
+            ...(input.requirements ? { requirements: input.requirements } : {}),
+            ...(input.coachingDecision
+              ? { coachingDecisionDigest: digest(canonical(input.coachingDecision)) }
+              : {}),
+          };
+          const id = randomUUID();
+          const proposalDigest = digest(
+            canonical({
+              ...requirements,
+              ...revisionFields(revision),
+              commands,
+              changes: result.changes,
+              contextDigest: input.contextDigest,
+              summary: input.summary,
+            }),
+          );
+          await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors) values(${id},${grant.id},'pending',${input.summary},${tx.json(commands as never)},${tx.json(result.changes as never)},${tx.json(raceContext ?? ({ ...requirements, version: input.requirements ? 4 : 'version' in grant.scope ? 3 : 2, scope, digest: input.contextDigest, snapshot } as never))},${proposalDigest},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+          await bindProposal(tx, id, grant.scope);
+          if (prepared) await stageFiles(tx, id, prepared.staged);
+          if (input.coachingDecision)
+            await tx`insert into agent_bridge.coaching_decisions(proposal_id,decision) values(${id},${tx.json(input.coachingDecision)})`;
+          await checkDemoAgentStorage(tx, grant.id);
+          return {
+            id,
+            digest: proposalDigest,
+            status: 'pending',
+            ...((reviewActions ||
+              input.workoutMatches ||
+              input.fuelingEvidence ||
+              input.outcomeEvidence ||
+              input.weeklyEvidence ||
+              commands[0]?.action === 'conditions.report' ||
+              commands[0]?.action.startsWith('objective.') ||
+              commands[0]?.action.startsWith('benchmark.') ||
+              commands[0]?.action === 'raceFeedback.patch' ||
+              commands[0]?.action === 'raceResult.patch' ||
+              (raceAction && sharesRaceStatus(access))) && {
+              ownerPath: '/agent?proposal=' + id,
+            }),
+            ...(commands[0]?.action === 'pastRace.create'
               ? {
-                  affected: [
-                    ...new Set([
-                      ...input.workoutMatches.map((m) => m.workoutId),
-                      ...result.changes.map((c) => c.id),
-                    ]),
-                  ].map((id) => ({ entity: 'workout', id })),
+                  draftRef: commands[0].values.draftRef,
+                  ownerPath: '/agent?proposal=' + id,
+                  affected: [{ entity: 'event' }],
                 }
-              : { affected: result.changes.map((c) => ({ entity: c.entity, id: c.id })) }),
-        };
-      },
-    ),
+              : input.workoutMatches
+                ? {
+                    affected: [
+                      ...new Set([
+                        ...input.workoutMatches.map((m) => m.workoutId),
+                        ...result.changes.map((c) => c.id),
+                      ]),
+                    ].map((id) => ({ entity: 'workout', id })),
+                  }
+                : { affected: result.changes.map((c) => ({ entity: c.entity, id: c.id })) }),
+          };
+        },
+      ),
   );
 }
 function assertCurrentReview(review: ProposalReview, reviewedContextDigest: string | undefined) {
@@ -1390,7 +1425,8 @@ export async function applyProposal(body: unknown, context?: OperationContext) {
         output,
         hasSportCorrection(trainingCommands) ||
           !!review.fueling ||
-          !!planningScope(grantScopeSchema.parse(proposal.scope))?.workoutDates ||
+          isRoleGrant(proposal.scope) ||
+          !!planningScope(await effectiveGrant(tx, proposal.scope))?.workoutDates ||
           !!review.outcome ||
           !!review.weeklyBasis ||
           !!review.conditions ||

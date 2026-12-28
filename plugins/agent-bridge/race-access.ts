@@ -1,3 +1,4 @@
+import { currentProposal } from './role-policy';
 import {
   type EntityChange,
   type GrantScope,
@@ -83,11 +84,13 @@ export async function activeRouteApproval(
       from host.proposals p join host.grants g on g.id=p.grant_id
       where p.id=${input.id} and p.digest=${input.digest} and p.status='pending'
         and ${unexpired(tx, true, true)} and not g.revoked and g.expires_at>clock_timestamp()`;
+    const access = active && (await effectiveGrant(tx, active.scope));
     // Import proposals store the effective grant, including any clipped race dates.
     assert(
       active &&
-        (!importOnly ||
-          canonical(active.submitted) === canonical(await effectiveGrant(tx, active.scope))),
+        access &&
+        (await currentProposal(tx, input.id, active.scope)) &&
+        (!importOnly || canonical(active.submitted) === canonical(access)),
       'invalid_grant',
       'Route import approval expired or was withdrawn. Request a new proposal.',
       403,

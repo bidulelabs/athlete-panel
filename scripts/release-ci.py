@@ -203,7 +203,36 @@ Image: `{digest}`
 """
 
 
+def sign_agent(image, metadata, output, repository, tag, release, private_key):
+    # A resumed draft must reproduce the original bytes, including its first sequence.
+    sequence = os.environ.get('GITHUB_RUN_NUMBER')
+    if release and any(asset['name'] == 'agent-manifest.json' for asset in release['assets']):
+        previous = output / 'previous'; previous.mkdir()
+        run(['gh', 'release', 'download', tag, '--repo', repository, '--pattern', 'agent-manifest.json', '--dir', previous])
+        sequence = str(json.loads((previous / 'agent-manifest.json').read_text())['signed']['sequence'])
+    if not sequence or not sequence.isdecimal():
+        raise ValueError('Provide a monotonically increasing publication sequence.')
+    directory = output / 'tested-agent'
+    container = run(['docker', 'create', image])
+    try:
+        run(['docker', 'cp', container + ':/app/apps/web/.next/standalone/apps/web/public/agent-setup', directory])
+    finally:
+        run(['docker', 'rm', container])
+    source = output / 'metadata.json'
+    source.write_text(json.dumps(metadata))
+    # Never include the private key in a process argument, candidate, release or image.
+    env = {k: os.environ[k] for k in ('PATH', 'ATHLETE_PANEL_AGENT_NEXT_KEY') if k in os.environ}
+    release_id = run(['node', ROOT / 'scripts/sign-agent.mjs', directory, source, image, output, sequence],
+                     input=private_key, env=env)
+    if not re.fullmatch('[a-f0-9]{64}', release_id):
+        raise ValueError('Agent signing did not return a release ID.')
+    return release_id
+
+
 def publish(directory, commit, repository, tag, evidence_directory):
+    signing_key = os.environ.pop('ATHLETE_PANEL_AGENT_SIGNING_KEY', None)
+    if os.environ.get('ATHLETE_PANEL_REQUIRE_AGENT_SIGNING') == 'true' and not signing_key:
+        raise ValueError('Configure the protected publication signing key before publishing.')
     if not re.fullmatch('[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository): raise ValueError('Invalid repository.')
     record = verify_image(directory, commit)
     prerelease = verify_release_tag(tag, commit, record['metadata']['version'])
@@ -251,12 +280,15 @@ def publish(directory, commit, repository, tag, evidence_directory):
         spec = importlib.util.spec_from_file_location('package_release', ROOT / 'scripts/package-release.py')
         packager = importlib.util.module_from_spec(spec); spec.loader.exec_module(packager)
         bundle = output / 'athlete-panel-deploy.tgz'
-        packager.package_release(digest, bundle, commit, published_identity)
+        agent_id = sign_agent(digest, record['metadata'], output, repository, tag, release, signing_key) if signing_key else None
+        packager.package_release(digest, bundle, commit, published_identity, output / 'agent-manifest.json' if agent_id else None)
         identity = {'format': 2, 'commit': commit, 'image': digest, 'imageId': record['imageId'], 'identity': published_identity,
                     'sourceDigest': record['metadata']['sourceDigest'], 'bundleSha256': checksum(bundle)}
+        if agent_id: identity['agentReleaseId'] = agent_id
         (output / 'release-record.json').write_text(json.dumps(identity, indent=2) + '\n')
         (output / 'verification.json').write_text(json.dumps({'release': identity, 'rehearsals': evidence}, indent=2) + '\n')
         names = ['athlete-panel-deploy.tgz', 'athlete-panel-deploy.tgz.sha256', 'release-record.json', 'verification.json']
+        if agent_id: names += ['agent-manifest.json', 'athlete-panel.mjs']
         if release:
             present = {asset['name'] for asset in release['assets']}
             downloaded = output / 'existing'; downloaded.mkdir()
@@ -271,13 +303,19 @@ def publish(directory, commit, repository, tag, evidence_directory):
                 elif not release['isDraft']:
                     raise ValueError('Published release is missing an expected asset; repair it explicitly.')
             missing = [output / name for name in names if name not in present]
+            # Persist the sequence before any asset whose bytes depend on it.
+            if agent_id and 'agent-manifest.json' not in present:
+                missing.remove(output / 'agent-manifest.json')
+                run(['gh', 'release', 'upload', tag, '--repo', repository, output / 'agent-manifest.json'])
             if missing: run(['gh', 'release', 'upload', tag, '--repo', repository, *missing])
         if changes is not None:
             notes = output / 'notes.txt'
             notes.write_text(release_notes(repository, tag, commit, digest, prerelease, changes), encoding='utf-8')
             if not release:
                 run(['gh', 'release', 'create', tag, '--repo', repository, '--verify-tag', '--draft', '--title', tag,
-                     *release_flags, '--notes-file', notes, *(output / name for name in names)])
+                     *release_flags, '--notes-file', notes, *(output / name for name in (['agent-manifest.json'] if agent_id else names))])
+                if agent_id:
+                    run(['gh', 'release', 'upload', tag, '--repo', repository, *(output / name for name in names if name != 'agent-manifest.json')])
             # Refresh a resumed draft's notes as part of publishing it. Never edit a published release.
             draft_notes = ['--notes-file', notes] if release else []
             run(['gh', 'release', 'edit', tag, '--repo', repository, '--draft=false', *release_flags, *draft_notes])

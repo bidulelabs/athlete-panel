@@ -1,3 +1,8 @@
+import {
+  approveConnection as approveRole,
+  previewRole,
+} from '../../plugins/agent-bridge/role-approval';
+import { approveConnection } from '../support/legacy-connection';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -36,7 +41,6 @@ import {
   submitProposal,
 } from '../../plugins/agent-bridge/service';
 import {
-  approveConnection,
   denyConnection,
   inspectConnection,
   pollConnection,
@@ -201,22 +205,28 @@ async function checkDemoAgents(today: string) {
   const sample = await a.lists();
   const restricted = { status: 403, code: 'public_demo_restricted' };
   const request = await startConnection({ label: 'Visitor assistant' });
-  const approval = {
+  const start = Date.now();
+  const { reviewedAt } = await inspectConnection({ id: request.id }, a.owner);
+  const choice = {
+    kind: 'pair',
+    role: 'Full coaching',
+    terms: 1,
     id: request.id,
-    code: request.code,
     label: 'Visitor assistant',
-    version: 2,
-    history: null,
-    planning: { from: today, to: today, allowCoachingDecision: true },
+    weekStartsOn: 1,
+    reviewedAt,
     expiresInHours: 720,
   };
-  const start = Date.now();
-  const approved = await approveConnection(approval, a.owner);
+  const { review: roleReview } = await previewRole(choice, a.owner);
+  const approval = { choice, review: roleReview, code: request.code };
+  await expect(approveRole(approval, b.owner)).rejects.toMatchObject({ status: 409 });
+  const approved = await approveRole(approval, a.owner);
   expect(approved.status).toBe('approved');
   expect(Date.parse(approved.grant!.expiresAt)).toBeGreaterThanOrEqual(start + 3600000);
   expect(Date.parse(approved.grant!.expiresAt)).toBeLessThanOrEqual(Date.now() + 3600000);
-  expect(await approveConnection(approval, a.owner)).toEqual(approved);
-  await expect(approveConnection(approval, b.owner)).rejects.toMatchObject({ status: 409 });
+  expect(approved.grant).not.toHaveProperty('history.activityComparisons');
+  expect(approved.grant).not.toHaveProperty('planning.workoutFiles');
+  await expect(approveRole(approval, a.owner)).rejects.toMatchObject({ status: 409 });
   await expect(inspectConnection({ id: request.id }, b.owner)).rejects.toMatchObject({
     status: 404,
   });
@@ -338,6 +348,8 @@ async function checkHistoryBudget(token: string) {
     'history-summary',
     'history-records',
     'history-context',
+    'activity-samples',
+    'race-import',
   ]) {
     expect((await history(operation, 'X'.repeat(43))).status).toBe(401);
     const response = await history(operation);

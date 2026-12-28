@@ -1,11 +1,10 @@
 'use client';
 
-import { canMatchGarmin } from './access-summary';
 import { Alert, Button, Input } from '@athlete-panel/ui';
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useAgentApprovalCode } from '@athlete-panel/ui/hooks/use-agent-approval-code';
-import { agentAccessSchema, type AgentConnectionStatus } from '@athlete-panel/contracts';
+import { pairingRoleSchema, type AgentConnectionStatus } from '@athlete-panel/contracts';
 import {
   ErrorMessage,
   Field,
@@ -17,7 +16,6 @@ import {
 } from '@athlete-panel/ui';
 
 import { ConnectionAccess } from './connection-access';
-import { upcomingRaces } from './connection-periods';
 import { PermissionReceipt } from './permission-receipt';
 
 function useDeadlinePassed(expiresAt?: string) {
@@ -34,8 +32,8 @@ function useDeadlinePassed(expiresAt?: string) {
 }
 
 export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => void }) {
-  const { request, data, weekStartsOn, envelope, publicDemo } = useWorkspace();
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const { request, data, publicDemo } = useWorkspace();
+  const [name, setName] = useState<string>();
   const [connection, setConnection] = useState<AgentConnectionStatus | null>(null);
   const approvalCode = useAgentApprovalCode();
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -62,6 +60,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
     return (
       <PermissionReceipt
         grant={grant}
+        role={connection?.role}
         timeZone={timeZone}
         pairingClosed={pairingClosed}
         focusHeading={focusReceipt}
@@ -69,12 +68,12 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
       />
     );
   }
-  const pending = connection?.status === 'pending' && !pairingClosed;
+  const pending =
+    connection?.status === 'pending' &&
+    !pairingClosed &&
+    !connection.requestedLog &&
+    !!connection.reviewedAt;
   const today = pending ? localDate(new Date(), timeZone) : '';
-  const raceAnalysis = envelope.plugins.some(
-    (plugin) => plugin.id === 'race-analysis' && plugin.enabled,
-  );
-  const racesToPrepare = pending && raceAnalysis ? upcomingRaces(data.events, today) : [];
   return (
     <>
       <PageHeader
@@ -87,28 +86,20 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
         {connection && pending && (
           <form
             className="approval-form"
-            onChange={() => setFieldErrors({})}
+
             onSubmit={(event) => {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
               const typedCode = String(form.get('code'))
                 .replace(/[^0-9a-f]/gi, '')
                 .toUpperCase();
-              const errors: Record<string, string> = {};
-              const checked = agentAccessSchema.safeParse(JSON.parse(String(form.get('scope'))));
-              if (!checked.success) {
-                errors.capabilities = checked.error.issues.map((i) => i.message).join(' ');
-                setFieldErrors(errors);
-                return;
-              }
+              if (!form.has('review')) return;
+              const choice = pairingRoleSchema.parse(JSON.parse(String(form.get('choice'))));
               void action.run(async () => {
                 const result = await request('agent-bridge', 'approve-connection', {
-                  id,
+                  choice,
+                  review: String(form.get('review')),
                   code: `${typedCode.slice(0, 4)}-${typedCode.slice(4)}`,
-                  label: String(form.get('label')),
-                  ...checked.data,
-                  reviewedAt: connection.reviewedAt,
-                  expiresInHours: Number(form.get('expiresInHours')),
                 });
                 setFocusReceipt(true);
                 setConnection(result);
@@ -136,7 +127,13 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                 />
               </Field>
               <Field label="Agent name">
-                <Input required name="label" maxLength={100} defaultValue={connection.label} />
+                <Input
+                  required
+                  name="label"
+                  maxLength={100}
+                  value={name ?? connection.label}
+                  onChange={(event) => setName(event.target.value)}
+                />
               </Field>
               <p id="pairing-hint" className="form-footnote">
                 {approvalCode
@@ -154,48 +151,39 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
                   <ErrorMessage error={action.error} />
                 </>
               }
-              timeZone={timeZone}
-              reviewedAt={connection.reviewedAt}
-              recordings={data.activities}
+              id={id}
               key={connection.id}
-              publicDemo={publicDemo}
-              requestedLog={connection.requestedLog}
+              label={name ?? connection.label}
+              reviewedAt={connection.reviewedAt!}
               today={today}
-              weekStartsOn={weekStartsOn}
-              errors={fieldErrors}
-              racesToPrepare={racesToPrepare}
-              raceAnalysis={raceAnalysis}
-              garminMatching={canMatchGarmin(envelope.plugins)}
-              pastRaces={
-                !publicDemo && raceAnalysis
-                  ? data.events
-                      .filter((e) => e.kind === 'race' && e.date <= today)
-                      .sort((a, b) => b.date.localeCompare(a.date))
-                  : []
-              }
             >
-              <Button
-                variant="outline"
-                type="button"
-                className="button"
-                disabled={action.busy}
-                onClick={() => {
-                  void action.run(async () =>
-                    setConnection(await request('agent-bridge', 'deny-connection', { id })),
-                  );
-                }}
-              >
-                Decline
-              </Button>
-              <Button
-                variant="default"
-                type="submit"
-                className="button primary"
-                disabled={action.busy}
-              >
-                <ShieldCheck size={16} />
-                {action.busy ? 'Approving…' : 'Connect assistant'}
-              </Button>
+              {(ready) => (
+                <>
+                  {' '}
+                  <Button
+                    variant="outline"
+                    type="button"
+                    className="button"
+                    disabled={action.busy}
+                    onClick={() => {
+                      void action.run(async () =>
+                        setConnection(await request('agent-bridge', 'deny-connection', { id })),
+                      );
+                    }}
+                  >
+                    Decline
+                  </Button>
+                  <Button
+                    variant="default"
+                    type="submit"
+                    className="button primary"
+                    disabled={action.busy || !ready}
+                  >
+                    <ShieldCheck size={16} />
+                    {action.busy ? 'Approving…' : 'Connect assistant'}
+                  </Button>
+                </>
+              )}
             </ConnectionAccess>
           </form>
         )}
@@ -203,7 +191,9 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
           <div role="status">
             <h2>
               {connection.status === 'pending'
-                ? 'Connection request expired'
+                ? connection.requestedLog
+                  ? 'Update your agent and connect again with Full coaching to log workouts.'
+                  : 'Connection request expired'
                 : connection.status === 'denied'
                   ? 'Connection declined'
                   : 'This connection is no longer active'}

@@ -1,3 +1,4 @@
+import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type APIRequestContext } from '@playwright/test';
 import postgres from 'postgres';
@@ -12,33 +13,11 @@ async function connect(page: Page, request: APIRequestContext) {
   await expect(started).toBeOK();
   const pending = await started.json();
   await page.goto('/agent?connect=' + pending.id);
-  const check = page.getByLabel('Propose sport corrections for recorded workouts');
-  const summary = page.getByRole('region', { name: 'Access summary' }).locator('.workout-coverage');
-  await expect(check).toBeChecked();
-  await page.getByText('Customize permissions', { exact: true }).click();
-  await page.getByText('Training and workout permissions', { exact: true }).click();
-  await check.uncheck();
-  await expect(summary).not.toContainText('sport corrections');
-  await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
-  await expect(check).toBeChecked();
-  await page.getByRole('radio', { name: /^Plan\b/ }).check();
-  await expect(check).not.toBeChecked();
-  await page.getByRole('radio', { name: /^Full coaching/ }).check();
-  await expect(check).toBeChecked();
-  await expect(summary).toContainText('sport corrections');
-  await page.getByText('Private notes', { exact: true }).click();
-  await page.getByLabel('Include private notes in planning').uncheck();
-  await page.getByLabel('Include private notes in history').uncheck();
-  await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
-  const approval = page.waitForResponse((r) =>
-    r.url().endsWith('/agent-bridge/approve-connection'),
+  await legacyBrowserGrant(
+    page,
+    { categories: ['activities', 'training'] },
+    { allowWorkoutSportCorrections: true, workoutDates: { from: null, to: null } },
   );
-  await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
-  expect((await approval).ok()).toBe(true);
-  await page.getByText('Shared data details', { exact: true }).click();
-  await expect(
-    page.getByText(/Propose sport and subgroup corrections for completed and partial workouts/),
-  ).toBeVisible();
   return pending.token as string;
 }
 for (const theme of ['light', 'dark']) {

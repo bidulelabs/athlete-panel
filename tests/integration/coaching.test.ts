@@ -1,3 +1,4 @@
+import { approveConnection } from '../support/legacy-connection';
 import { seedProviders } from '../support/providers';
 import {
   coachingHistory,
@@ -12,7 +13,7 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { readHistory } from '../../plugins/agent-bridge/history';
-import { approveConnection, startConnection } from '../../plugins/agent-bridge/connections';
+import { startConnection } from '../../plugins/agent-bridge/connections';
 import { addDays, todayInTimeZone } from '../../plugins/training/dates';
 import { mutate } from '../../plugins/training/service';
 import { loadWorkspace } from '../../instance/services';

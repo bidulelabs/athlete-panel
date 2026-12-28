@@ -1,3 +1,4 @@
+import { bindProposal, currentProposal, scopeRevision, isRoleGrant } from './role-policy';
 import { effectiveGrant } from './workout-dates';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -85,7 +86,13 @@ export function submitImport(token: string, body: unknown) {
     const receipt = await idempotent(
       tx,
       input.idempotencyKey,
-      { operation: 'race-import', grantId, access, input },
+      {
+        operation: 'race-import',
+        grantId,
+        access,
+        input,
+        ...(isRoleGrant(grant.scope) && { revision: await scopeRevision(tx, grant.scope) }),
+      },
       async () => {
         const revision = await revisionFor(tx, grantId, input);
         const id = randomUUID();
@@ -137,6 +144,7 @@ export function submitImport(token: string, body: unknown) {
         const context = { kind: 'raceImport', scope: access, digest: contextDigest, projection };
         await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors)
        values(${id},${grantId},'pending',${summary},${tx.json(commands as never)},${tx.json(changes as never)},${tx.json(context as never)},${checksum},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
+        await bindProposal(tx, id, grant.scope);
         return raceImportReceiptSchema.parse({
           id,
           digest: checksum,
@@ -230,7 +238,7 @@ export function importStatusForToken(token: string, body: unknown) {
     const recovery = {
       pending:
         status === 'pending' &&
-        (await currentImport(tx, access, grantId, command, p.context.digest))
+        (await currentImport(tx, p.context.scope, grantId, command, p.context.digest, p.id))
           ? 'Ask the owner to review and preview the selection.'
           : 'Evidence changed. Ask the owner to refresh and preview again.',
       applied: 'Read saved races. Review skipped or unresolved rows separately.',
@@ -275,7 +283,9 @@ async function evaluate(
   );
   const access = await effectiveGrant(tx, p.scope);
   assert(
-    p.active && canonical(p.context.scope) === canonical(access),
+    p.active &&
+      (await currentProposal(tx, p.id, p.scope)) &&
+      canonical(p.context.scope) === canonical(access),
     'invalid_grant',
     'This connection expired or changed. Request a fresh proposal.',
     403,

@@ -7,6 +7,18 @@ import { connection, transaction, type Transaction } from '../packages/host/src/
 import { assert } from '../packages/host/src/errors';
 import { readRuntimePluginEnabled } from '../packages/host/src/plugins';
 
+// Apple retains irregular heart readings separately from Activity Records' recording grid.
+export async function appleActivityReadings(tx: Transaction, id: string) {
+  assert(
+    await readRuntimePluginEnabled('apple-health', tx),
+    'forbidden',
+    'Apple Health is disabled.',
+    403,
+  );
+  const { matchedWorkoutReadings } = await import('../plugins/apple-health/public/server');
+  return matchedWorkoutReadings(tx, id);
+}
+
 async function savedSourceChoices(sql: Transaction | ReturnType<typeof connection> = connection()) {
   const rows = await sql<
     { key: string; value: unknown }[]

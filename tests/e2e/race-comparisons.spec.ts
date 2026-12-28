@@ -1,3 +1,4 @@
+import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -220,30 +221,17 @@ test('standalone comparison uses the owner calculation with approved races and n
   try {
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]!);
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    const history = page.getByRole('group', { name: 'Race history', exact: true });
-    await history.getByRole('checkbox', { name: 'Read race history' }).check();
-    await history.getByLabel('First race date').fill('2025-06-14');
-    await history.getByLabel('Last race date').fill('2026-06-13');
-    await history.getByRole('checkbox', { name: /All races in these dates/ }).uncheck();
-    for (const race of await history.getByRole('checkbox', { name: new RegExp(title) }).all())
-      await race.check();
-    for (const name of [
-      /Read recording coverage/,
-      /Read recorded splits/,
-      /Read result metrics/,
-      /Share official results/,
-      /Allow result proposals/,
-      /Allow suggested lessons/,
-    ])
-      await history.getByRole('checkbox', { name }).check();
-    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(title);
-    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      'Compare selected races using only shared fields',
-    );
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    await legacyBrowserGrant(page, {
+      raceHistory: {
+        from: '2025-06-14',
+        to: '2026-06-13',
+        read: true,
+        raceIds: ids,
+        raceAnalysis: { read: true, splits: true },
+        raceResults: { read: true, structured: true, propose: true },
+        raceLessons: { propose: true },
+      },
+    });
     expect(await pairing.done).toBe(0);
     connected = true;
     await expect(page.locator('.permission-receipt')).toContainText(

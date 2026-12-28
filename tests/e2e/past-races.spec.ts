@@ -1,3 +1,4 @@
+import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -183,57 +184,19 @@ for (const allow of [false, true]) {
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-        await page.getByText('Customize permissions', { exact: true }).click();
-        await page.getByText('Shared data', { exact: true }).click();
-        const manage = page.getByRole('checkbox', { name: 'Manage past races', exact: true });
-        // January 1 has no earlier day in the preset. The owner can still share an older year.
-        const checkPreset = async () => {
-          if (demoProfileDate().endsWith('-01-01')) await expect(manage).toHaveCount(0);
-          else await expect(manage).toBeChecked();
-        };
-        await checkPreset();
-        if (await manage.count()) await manage.uncheck();
-        await btn(page, 'Reset to recommended permissions').click();
-        await checkPreset();
-        await page.getByRole('radio', { name: /^Analyse/ }).check();
-        await expect(manage).toHaveCount(0);
-        await page.getByRole('radio', { name: /^Full coaching/ }).check();
-        await checkPreset();
         const day = (await unusedDays())(),
           title = 'Tamarisk ' + randomUUID().slice(0, 6);
-        await page.getByLabel('First race date', { exact: true }).fill('2009-01-01');
-        await manage.uncheck();
-        if (allow) {
-          await manage.check();
-          const first = page.getByLabel('First date for new past races', { exact: true });
-          const last = page.getByLabel('Last date for new past races', { exact: true });
-          const scope = page.locator('input[name="scope"]');
-          for (const field of [first, last]) {
-            const previous = await field.inputValue();
-            await field.fill('');
-            await expect(field).toHaveValue('');
-            await expect(manage).toBeChecked();
-            expect(
-              JSON.parse(await scope.inputValue()).history.raceHistory.managePastRaces,
-            ).toBeUndefined();
-            await field.fill(previous);
-          }
-          await last.fill('2011-01-01');
-          await first.fill('2012-01-01');
-          await expect(manage).toBeChecked();
-          await expect(first).toHaveValue('2012-01-01');
-          await expect(last).toHaveValue('2011-01-01');
-          expect(
-            JSON.parse(await scope.inputValue()).history.raceHistory.managePastRaces,
-          ).toBeUndefined();
-          await first.fill('2010-01-01');
-          await page.getByLabel('First race date', { exact: true }).fill('2008-01-01');
-          await expect(
-            page.getByLabel('First date for new past races', { exact: true }),
-          ).toHaveValue('2010-01-01');
+        if (!allow)
+          await legacyBrowserGrant(page, {
+            raceHistory: { from: '2009-01-01', to: demoProfileDate(), read: true, raceIds: 'all' },
+          });
+        else {
+          await page.getByText('Access boundaries').click();
+          await page.getByLabel('First race date').fill('2010-01-01');
+          await page.getByLabel('Last race date').fill('2011-01-01');
           await shot(page, info.project.name + '-permission');
+          await btn(page, 'Connect assistant').click();
         }
-        await btn(page, 'Connect assistant').click();
         expect(await pairing.done, pairing.output()).toBe(0);
         connected = true;
         await expect(page.locator('.permission-receipt')).toContainText(
@@ -264,7 +227,7 @@ for (const allow of [false, true]) {
           expect(row.contextDigest).toBeUndefined();
           const denied = agent.invoke('propose', '--check', '--file', 'draft.json');
           expect(await denied.done).not.toBe(0);
-          expect(denied.output()).toMatch(/Manage past races|forbidden/);
+          expect(denied.output()).toMatch(/Manage past races|forbidden|no permission to submit/);
           return;
         }
         expect(check.windows.create.from).toBe('2010-01-01');

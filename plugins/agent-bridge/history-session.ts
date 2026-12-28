@@ -1,3 +1,4 @@
+import { isRoleGrant } from './role-policy';
 import { z } from 'zod';
 import { canonical, decrypt, encrypt, digest } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
@@ -69,7 +70,13 @@ function historyAccess(access: GrantScope, saved: unknown) {
   const history = historicalScope(access);
   const dated = !!planningScope(access)?.workoutDates;
   const scopeHash = digest(
-    canonical(dated ? { saved, history, identifiers: 'panel-v1' } : history),
+    canonical(
+      isRoleGrant(saved)
+        ? { saved, access }
+        : dated
+          ? { saved, history, identifiers: 'panel-v1' }
+          : history,
+    ),
   );
   return { scopeHash, dated };
 }

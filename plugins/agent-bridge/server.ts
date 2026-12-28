@@ -1,3 +1,4 @@
+import { previewRole, switchRole, approveConnection } from './role-approval';
 import { outcomeDecisions } from './outcomes';
 import { inspectImport, previewImport, applyImport } from './race-import';
 import { stagedDownload } from './proposal-files';
@@ -13,12 +14,7 @@ import {
   undoChange,
 } from './service';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
-import {
-  changeWorkoutDates,
-  inspectConnection,
-  approveConnection,
-  denyConnection,
-} from './connections';
+import { changeWorkoutDates, inspectConnection, denyConnection } from './connections';
 import { renewConnection } from './renewal';
 import { forgetExpiredReads } from './planning-reads';
 import {
@@ -54,6 +50,8 @@ export default {
     'pending-races': pendingRaces,
     undo: undoChange,
     connection: inspectConnection,
+    'preview-role': previewRole,
+    'switch-role': switchRole,
     'approve-connection': approveConnection,
     'deny-connection': denyConnection,
   },

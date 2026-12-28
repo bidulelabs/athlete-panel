@@ -1,3 +1,4 @@
+import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -30,21 +31,21 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]!);
-        await page.getByText('Customize permissions', { exact: true }).click();
-        await page.getByText('Shared data', { exact: true }).click();
-        await page.getByLabel('First race date', { exact: true }).fill('2004-01-01');
-        const manage = box('Manage past races');
-        await manage.uncheck();
-        const status = page.getByRole('checkbox', { name: /Share race proposal status/ });
-        await expect(status).toBeChecked();
-        if (theme === 'restricted') await status.uncheck();
+        if (theme === 'restricted')
+          await legacyBrowserGrant(page, {
+            raceHistory: {
+              from: '2004-01-01',
+              to: '2010-01-01',
+              read: true,
+              raceIds: 'all',
+              raceResults: { read: true, structured: true, propose: true },
+            },
+          });
         else {
-          await manage.check();
-          await page
-            .getByLabel('First date for new past races', { exact: true })
-            .fill('2005-01-01');
+          await page.getByText('Access boundaries').click();
+          await page.getByLabel('First race date').fill('2005-01-01');
+          await btn('Connect assistant').click();
         }
-        await btn('Connect assistant').click();
         expect(await pairing.done, pairing.output()).toBe(0);
         connected = true;
         const yr = 2006 + Number(theme === 'dark') + 2 * Number(info.project.name === 'mobile');

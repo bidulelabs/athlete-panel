@@ -507,7 +507,7 @@ def adopt(state, inputs, confirmation=None, execute=run, test=False, lock_root=N
 
 def deployment(instance, release):
     """Preserve the adopted topology; change only the shared release/database selection."""
-    from hosted import write_json
+    from hosted import write_json, agent_environment
     profile = instance.record['profile']; config = copy.deepcopy(profile['config'])
     db_name = profile['roles']['db']
     config['services'][db_name].update(image=profile['runtime'][db_name]['image'], pull_policy='never')
@@ -517,6 +517,7 @@ def deployment(instance, release):
         env = service['environment']; old = urlsplit(env['DATABASE_URL'])
         env['DATABASE_URL'] = urlunsplit(old._replace(path='/' + release['database']))
         env['ATHLETE_PANEL_RELEASE_IDENTITY'] = json.dumps(instance.release_identity(release))
+        if role == 'web': env.update(agent_environment(release))
         if role in {'backup', 'recovery'}: env['BACKUP_STORAGE_MODE'] = instance.backup_mode()
         if role == 'backup': env['ATHLETE_PANEL_BACKUP_RUN'] = release.get('backupRun', '')
     for service in config['services'].values():

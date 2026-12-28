@@ -1,3 +1,4 @@
+import { approveConnection } from '../support/legacy-connection';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
@@ -5,7 +6,6 @@ import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import {
   accessForToken,
-  approveConnection,
   changeWorkoutDates,
   startConnection,
 } from '../../plugins/agent-bridge/connections';

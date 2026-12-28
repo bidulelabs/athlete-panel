@@ -19,7 +19,7 @@ Keep measured values separate from estimates and profile values. No benchmark ac
 | Shared recording, different version or zero baseline | Count once, keep prior versions separate and omit a percentage over zero | [Domain comparisons](../../tests/unit/benchmarks.test.ts) |
 | Repeated climb, reps or timed hold | Use confirmed distance and elapsed time or the actual first set at matching load. After correction or undo the same sources give the same owner and agent result | [Protocol coverage](../../tests/integration/benchmarks.test.ts) |
 | Hidden baseline, missing rights, expired grant or changed source | No indirect delta, unapproved change or stale attachment. Owner can reject. A conflicting later edit blocks undo | [Access and review](../../tests/integration/benchmarks.test.ts) |
-| Customized permissions and profile reset | New eligible Full coaching connections include the five choices. Existing grants and narrower profiles keep their scope | [Presets](../../tests/unit/coaching-access.test.ts) and [approval](../../tests/e2e/agent-connect.spec.ts) |
+| Role approval and existing grants | New eligible Full coaching connections include the five capabilities. Existing grants and narrower roles keep their scope | [Role policy](../../tests/unit/coaching-access.test.ts) and [approval](../../tests/e2e/agent-connect.spec.ts) |
 
 ## Observed implementation
 

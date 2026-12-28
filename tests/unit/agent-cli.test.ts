@@ -45,17 +45,9 @@ describe('agent CLI credential handling', () => {
     vi.stubGlobal('fetch', fetch);
     try {
       await savePrivateFile(config, prior);
-      const args = [
-        'connect',
-        '--no-open',
-        '--label',
-        'Different name',
-        '--log-workout',
-        '2026-10-12',
-      ];
+      const args = ['connect', '--no-open', '--label', 'Different name'];
       await runAgentCli(args);
       expect(log.mock.calls.flat().join(' ')).toContain('Already connected');
-      expect(log.mock.calls.flat().join(' ')).toContain('excludes the requested workout');
       expect(log.mock.calls.flat().join(' ')).not.toContain(token);
       await expect(runAgentCli(args)).rejects.toThrow('Cannot verify');
       await expect(runAgentCli(args)).rejects.toThrow('Denied');
@@ -181,20 +173,20 @@ describe('agent CLI credential handling', () => {
 });
 
 describe('agent CLI server errors', () => {
-  it('rejects invalid or conflicting performed dates before starting a connection', async () => {
+  it('rejects retired enrollment flags before starting a connection', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-agent-'));
     vi.stubEnv('ATHLETE_PANEL_AGENT_CONFIG', join(directory, 'missing.json'));
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     try {
       await expect(runAgentCli(['connect', '--log-weights', '2026-02-30'])).rejects.toThrow(
-        /performed date/,
+        /unknown option/i,
       );
       await expect(
         runAgentCli(['connect', '--log-weights', '2026-12-02', '--log-workout', '2026-12-02']),
-      ).rejects.toThrow(/Choose either/);
+      ).rejects.toThrow(/unknown option/i);
       await expect(runAgentCli(['context', '--log-workout', '2026-12-02'])).rejects.toThrow(
-        /with pnpm agent connect/,
+        /unknown option/i,
       );
       expect(fetch).not.toHaveBeenCalled();
     } finally {

@@ -15,6 +15,8 @@ import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { findRaceEvent } from '../training/public/server';
 import { checkRaceImport } from '../../instance/race-context';
 import { z } from 'zod';
+import { currentProposal } from './role-policy';
+import { effectiveGrant } from './workout-dates';
 
 export const instructions = raceImportCheckSchema.extend({
   action: z.literal('raceImport.submit'),
@@ -127,12 +129,18 @@ export async function visibleImport(
 
 export async function currentImport(
   tx: Transaction,
-  access: GrantScope,
+  submitted: unknown,
   grantId: string,
   command: Instructions,
   expected: string,
+  proposalId: string,
 ) {
   try {
+    const [grant] =
+      await tx`select scope from host.grants where id=${grantId} and not revoked and expires_at>clock_timestamp()`;
+    if (!grant || !(await currentProposal(tx, proposalId, grant.scope))) return false;
+    const access = await effectiveGrant(tx, grant.scope);
+    if (canonical(submitted) !== canonical(access)) return false;
     const { projection } = await checkRaceImport(
       tx,
       command.rows,

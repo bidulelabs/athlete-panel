@@ -4,6 +4,18 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+Connect an agent with **Full coaching**, **Analyse** or **Plan**. Full coaching includes future coaching tools within your approved boundaries, workout and strength logs, private notes, library files, individual heart rate readings and exact GPS. Routes can reveal your home. Check **Access boundaries** before approving. Plan can propose training without logging. Analyse is read-only. You still review changes before they take effect.
+
+Existing grants keep their limits. In **Connected agents**, eligible legacy connections can **Switch role and renew** without reconnecting. Ordinary renewal preserves access. A logging-only grant lasts until expiry or disconnection. Use Full coaching for new logs.
+
+The [threshold test guide](ai-agents.md#check-a-threshold-test) covers Uphill Athlete aerobic and anaerobic tests. Apple Health retains matched heart readings for walks and hikes. To recover older tests, enable Heart and Workouts in Sync for Health and resend history. Restart any open history review.
+
+Hosted installation and recovery now recognize ARM64 images whose index omits the default v8 variant. The installer still verifies the exact image and rejects ambiguous matches.
+
+### Upgrade steps
+
+Back up the instance and install the GitHub release manually as usual. Agent Bridge applies migration 010. Retain the matching backup for rollback to an older reader. Install the [trusted launcher](ai-agents.md#keep-agent-tools-current) once on the agent machine to follow signed releases of the installed instance automatically. The launcher reuses saved credentials. It never deploys the VPS.
+
 ## v0.21.2 (2026-12-27)
 
 Apple Health now recognizes more [Strava copies](https://github.com/bidulelabs/athlete-panel/blob/v0.21.2/docs/features/apple-health-import.md#strava-copies) when apps count pauses differently, including long stops and runs where Strava omits some stopped time. It also checks repeated exports with small differences in start time or indoor classification.

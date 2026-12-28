@@ -40,7 +40,7 @@ A tied best eligible score, a nonpositive best score or no available candidate l
 
 With [proposal status](race-overview.md#proposal-status) enabled, matching rows include actionable pending hints. Use `race-proposals` to page through decisions beyond the recent 50, including older links. A multi-race draft stays hidden if any affected race is outside the grant. These hints never enter the matching digest. A changed batch requires a fresh read and a deliberate revision.
 
-New private Full coaching connections with Race analysis select all three rights on initial display, when switching back to this preset and on reset. Each read is limited by the approved history dates, the activity category and the chosen races. Manually logged workouts also require training history. Matching is unavailable in the public demo and workout-only connections.
+New private Full coaching connections with Race analysis include all three rights under the [role policy](adaptive-coaching.md#intended-behavior). Each read is limited by the approved history dates, the activity category and the chosen races. Manually logged workouts also require training history. Matching is unavailable in the public demo and workout-only connections.
 
 | Right | Stored under `history.raceMatching` | Effect |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ New private Full coaching connections with Race analysis select all three rights
 | `raceLinks.propose` | `propose` | Check and submit a standalone link, relink or unlink proposal for those races, independently of planning access |
 | `raceRoutes.import` | `importRoutes` | Include provider retrieval in a link proposal, requiring proposal rights and a separate owner Apply |
 
-Analyse and Plan start with matching off. Existing grants retain their exact permissions. Clearing **All past races** removes matching and resets proposal and route rights. Choosing individual races starts with read access. Disabling proposals also disables route imports.
+Analyse and Plan exclude matching. Existing grants retain their exact permissions. Under **Access boundaries → Race history**, selecting individual races restricts both history and matching. Sharing all races in a date range keeps matching available for past races in shared activity history.
 
 All-race access includes races added later inside the approved dates and excludes future events. Reads use `race-matches --batch N` (default 1), newest dates first with IDs breaking ties, and return `nextBatch` or `null`. Explicit selections preserve their approved order. Proposals use up to 20 races from one read and its digest.
 
@@ -73,7 +73,7 @@ Only the owner can approve a selected track. A cached track needs no remote requ
 | Missing list flag, positive and negative flags, indoor, paused and cached | Distinct explanations and choices, with deliberate opt-in for missing evidence and offline reuse after refresh | [Matching](../../tests/unit/race-matching.test.ts) and [Garmin](../../tests/integration/garmin.test.ts) |
 | Request waiting behind another archive, token exchange or 401 retry | Expiry, revocation or a paused connection prevents the pending download. Continued approval allows one retry | [Synthetic client tests](../../tests/integration/garmin.test.ts), [dispatch checks](../../tests/unit/garmin.test.ts) |
 | Concurrent confirmations, expired grant or replacement account | Coalesce identical concurrent requests, revalidate before each download and save nothing on changed evidence | [Recording integration](../../tests/integration/race-matching.test.ts) |
-| Default, opt-out, reset and approval | Full coaching includes all three rights while Analyse, Plan, demo and workout-only access keep their limits | [Preset tests](../../tests/unit/coaching-access.test.ts) and [approval workflow](../../tests/e2e/agent-connect.spec.ts) |
+| Role approval and legacy exclusions | Full coaching includes all three rights while Analyse, Plan, demo and workout-only access keep their limits | [Policy tests](../../tests/unit/coaching-access.test.ts) and [approval workflow](../../tests/e2e/agent-connect.spec.ts) |
 | More than 20 races and late entries | Only shared dates are read. Separate digests protect each batch and only owner application downloads a track | [Integration tests](../../tests/integration/race-matching.test.ts) |
 | Morning and evening starts, a warm-up, a duplicate and missing measurements | Separate rankings, no automatic tie selection and no invented zero values | [Scoring tests](../../tests/unit/race-matching.test.ts) and [integration tests](../../tests/integration/race-matching.test.ts) |
 | Two same-day reviews claim one watch recording | Creation, edits and undo reject new conflicts. Older duplicates can be repaired | [Recording tests](../../tests/integration/race-matching.test.ts) |

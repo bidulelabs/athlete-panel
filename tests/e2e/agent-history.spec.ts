@@ -45,7 +45,7 @@ test('historical browser approval explains read-only access, shares all prior hi
     await page.getByRole('radio', { name: /^Analyse/ }).check();
     const today = demoProfileDate();
     await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-      'All available history through today',
+      'All history through',
     );
     await expect(page.getByRole('combobox')).toHaveCount(1);
     await expect(page.getByText('Read only. No proposals.', { exact: false })).toBeVisible();
@@ -325,82 +325,41 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
     const planning = page.getByRole('radio', { name: /Full coaching/ });
     const receipt = page.getByRole('region', { name: 'Access summary' });
     await expect(planning).toBeChecked();
-    const access = page.locator('.connection-access');
-    await expect(access.getByRole('combobox')).toHaveCount(1);
-    await expect(access.getByRole('combobox')).toHaveAccessibleName('Access duration');
-    await expect(access.locator('input[type="date"]:visible')).toHaveCount(0);
     const today = demoProfileDate();
-    await page.getByRole('radio', { name: /^Plan/ }).check();
-    await expect(receipt).toContainText('Private notes are excluded.');
-    await expect(receipt).not.toContainText('PDF and image proposals allowed.');
-    await expect(receipt).not.toContainText('Race preparation ·');
-    await expect(receipt).toContainText('All available history through today');
-    await expect(receipt).toContainText('Today and all future dates');
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await expect(receipt).toContainText('Read only. No proposals.');
-    await expect(receipt).not.toContainText('future dates');
-    await planning.check();
-    await expect(receipt).toContainText('Private notes included in history and planning.');
-    await expect(receipt).toContainText('PDF and image proposals allowed.');
     const viewport = page.viewportSize()!;
-    await page.setViewportSize({ width: 320, height: 800 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-    await expect(receipt).toContainText('Includes new records while connected.');
-    await expect(receipt).toContainText('All past and future workouts');
-    await receipt.getByText('Shared permissions', { exact: true }).click();
-    const shared = receipt.locator('p').filter({ hasText: 'Shares training' });
-    await expect(shared).toBeVisible();
-    await expect(shared).toContainText('health, injuries, progress');
-    await expect(shared).toContainText('feedback');
-    await expect(shared).toContainText('recorded loads and reps');
-    await expect(shared).toContainText('preferences');
-    await expect(shared).toContainText('your last 10 visible coaching decisions');
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    await page.getByText('Private notes', { exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Health measurements', exact: true }).uncheck();
-    await expect(
-      page.getByRole('checkbox', { name: 'Include private notes in history' }),
-    ).toBeChecked();
-    await page.getByRole('checkbox', { name: 'Include private notes in planning' }).uncheck();
-    await page.getByRole('combobox', { name: 'Access duration', exact: true }).selectOption('4');
-    await expect(receipt).toContainText('Private notes included in history');
-    await expect(receipt).toContainText('private notes excluded');
-    await expect(receipt).toContainText('4 hours');
-    await expect(receipt).toContainText('Excluded from history · Health');
-    await expect(receipt.locator('time')).toHaveAttribute('datetime', /Z$/);
+    await page.getByRole('radio', { name: /^Plan/ }).check();
+    await expect(receipt).toContainText('Private notes are excluded');
+    await page.getByRole('radio', { name: /^Analyse/ }).check();
+    await expect(receipt).toContainText('Off');
+    await planning.check();
+    await page.getByLabel('Access duration').selectOption('4');
+    await expect(receipt).toContainText('Full file library');
     const approval = page.waitForRequest((r) => r.url().endsWith('/approve-connection'));
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const submitted = (await approval).postDataJSON();
-    expect(submitted).toMatchObject({
-      version: 2,
-      history: { from: null, to: today, includeNotes: true },
-      planning: {
-        from: today,
-        to: null,
-        workoutDates: { from: null, to: null },
-        includeNotes: false,
-      },
+    expect(submitted.choice).toMatchObject({
+      kind: 'pair',
+      terms: 1,
+      role: 'Full coaching',
+      workoutDates: { from: null, to: null },
       expiresInHours: 4,
     });
-    expect(submitted.history.categories).not.toContain('health');
+    expect(submitted).not.toHaveProperty('history');
     await expect(
       page.getByRole('heading', { level: 1, name: 'Access approved for Trail coach' }),
     ).toBeVisible();
     const permissions = page.getByRole('region', { name: 'Approved permissions' });
-    await expect(permissions.locator('dd').first()).not.toContainText('Health');
+    await expect(permissions.locator('dd').first()).toContainText('Health');
     await permissions.getByText('Shared data details').click();
     await expect(
       permissions.locator('details p').filter({ hasText: 'Historical review:' }),
     ).toContainText(
-      `All history through ${today}; ${submitted.history.categories.join(', ')}; private notes included`,
+      `All history through ${today}; activities, health, training, context; private notes included`,
     );
     await expect(
       permissions.locator('details p').filter({ hasText: 'Other planning:' }),
     ).toContainText(
-      `From ${today} onward; profile, training, events, injuries; private notes excluded`,
+      `From ${today} onward; profile, training, events, injuries; private notes included`,
     );
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -466,7 +425,7 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
         await page.request.post(renewPath, { headers: { Origin: 'https://another.example' }, data })
       ).status(),
     ).toBe(403);
-    await expect(row).toContainText('Excluded from history · Health');
+    await expect(row).toContainText('Private notes included');
     await row.getByRole('button', { name: 'Renew for 4 hours' }).click();
     await expect(row.getByRole('status')).toContainText('Access renewed');
     const after = (await (await request.get('/api/agent/access', { headers })).json()).grant;
@@ -497,13 +456,10 @@ test('limited workout dates survive race selection, approval and the receipt', a
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
-    await expect(page.getByText('Prepare a race', { exact: true })).toBeHidden();
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.locator('summary').filter({ hasText: 'Workout dates ·' }).click();
+    await page.getByText('Access boundaries').click();
     await page.getByRole('checkbox', { name: 'Limit workout dates' }).check();
     await page.getByLabel('Workouts from').fill(from);
     await page.getByLabel('Workouts through').fill(to);
-    await page.getByText('Prepare a race', { exact: true }).click();
     const race = page
       .getByRole('group', { name: 'Races to prepare' })
       .getByRole('checkbox')

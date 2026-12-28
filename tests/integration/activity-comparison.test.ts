@@ -1,3 +1,6 @@
+import { savedRole } from '../fixtures/agent-roles';
+import { discoverForToken } from '../../plugins/agent-bridge/discovery';
+import { POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { ownerConditions, saveConditions } from '../../plugins/activity-records/effort-conditions';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
@@ -16,6 +19,7 @@ import {
   conditionsForToken,
   activityComparisonForToken,
   activityOptionsForToken,
+  activitySamplesForToken,
 } from '../../plugins/agent-bridge/public/server';
 import {
   contextForToken,
@@ -313,7 +317,18 @@ it('requires race selection, intervals and race sensor rights on linked sides', 
  ('event',${otherRace},1,jsonb_build_object('id',${otherRace}::text,'title','Other','revision',1,'kind','race','date','2025-03-14')),
  ('raceLink',${link},1,jsonb_build_object('id',${link}::text,'revision',1,'title','Hill race','date','2025-03-10','recording','Synthetic climb','activityRevision',1,'route',null,'eventId',${race}::text,'activityId',${ids[0]}::text))`;
   const r = { read: true, from: history.from, to: history.to, raceIds: [race] };
-  const grant = (raceHistory: object) => connect({ history: { ...history, raceHistory } });
+  const grant = (raceHistory: object) =>
+    connect({
+      history: {
+        ...history,
+        raceHistory,
+        activityComparisons: {
+          ...history.activityComparisons,
+          gpsCoordinates: true,
+          heartRateReadings: true,
+        },
+      },
+    });
   for (const c of [
     ordinary,
     await grant(r),
@@ -329,11 +344,25 @@ it('requires race selection, intervals and race sensor rights on linked sides', 
       ids[0],
     );
     await expect(activityComparisonForToken(c.token, q)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      activitySamplesForToken(c.token, {
+        id: ids[0],
+        revision: q.sources[0]!.revision,
+        streams: ['gps'],
+      }),
+    ).rejects.toMatchObject({ status: 403 });
   }
   const allowed = { ...r, raceAnalysis: { read: true, intervals: true } };
   const { token } = await grant(allowed);
   const fresh = await selection(token);
   for (const restricted of [{ token }, await grant({ ...allowed, raceSensors: { read: true } })]) {
+    const sample = { id: ids[0], revision: fresh.sources[0]!.revision };
+    await expect(
+      activitySamplesForToken(restricted.token, { ...sample, streams: ['heartRate'] }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(
+      (await activitySamplesForToken(restricted.token, { ...sample, streams: ['gps'] })).gps?.total,
+    ).toBe(601);
     const view = await activityComparisonForToken(restricted.token, fresh);
     expect(view.evidence.query.sensors).toEqual([]);
     expect(JSON.stringify(view)).not.toMatch(/heartRate|cadence|power|watts/i);
@@ -671,4 +700,143 @@ it('checks dates through midnight and fails closed on demo and expired grants', 
   await sql`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
   await expect(conditionsForToken(token, effort(0))).rejects.toMatchObject({ status: 401 });
   await expect(activityComparisonForToken(token, query)).rejects.toMatchObject({ status: 401 });
+});
+
+it('enforces recording and sensor choices before reading any samples and rechecks revisions', async () => {
+  const legacy = await connect();
+  const selected = (await selection(legacy.token)).sources[0]!;
+  const { id, revision } = selected;
+  const hr = { id, revision, streams: ['heartRate'] },
+    gps = { id, revision, streams: ['gps'] };
+  const forbidden = { code: 'forbidden' };
+  await expect(activitySamplesForToken(legacy.token, hr)).rejects.toMatchObject(forbidden);
+  await expect(activitySamplesForToken(legacy.token, gps)).rejects.toMatchObject(forbidden);
+  const limited = await connect({
+    history: {
+      ...history,
+      activityComparisons: {
+        recordings: [{ id, sensors: [] }],
+        sensors,
+        gpsCoordinates: true,
+        heartRateReadings: true,
+      },
+    },
+  });
+  await expect(activitySamplesForToken(limited.token, hr)).rejects.toMatchObject(forbidden);
+  await expect(
+    activitySamplesForToken(limited.token, { ...gps, streams: ['heartRate', 'gps'] }),
+  ).rejects.toMatchObject(forbidden);
+  await expect(
+    activitySamplesForToken(limited.token, { ...gps, id: ids[1] }),
+  ).rejects.toMatchObject(forbidden);
+  const route = await activitySamplesForToken(limited.token, gps);
+  expect(route.gps?.points[0]).toMatchObject({
+    latitude: 45,
+    longitude: 6,
+    elapsedSeconds: 0,
+    newSegment: true,
+  });
+  expect(JSON.stringify(route)).not.toMatch(
+    /heartRate|bpm|externalId|device|watts|private-source/i,
+  );
+  const readings = await connect({
+    history: {
+      ...history,
+      activityComparisons: { recordings: 'all', sensors, heartRateReadings: true },
+    },
+  });
+  await expect(activitySamplesForToken(readings.token, gps)).rejects.toMatchObject(forbidden);
+  const sampled = await activitySamplesForToken(readings.token, {
+    ...hr,
+    window: { from: 2, to: 8 },
+  });
+  expect(sampled.heartRate).toMatchObject({ source: 'recording-grid', sampleSeconds: 1, total: 7 });
+  expect(sampled.heartRate?.readings[0]).toEqual({ elapsedSeconds: 2, bpm: null });
+  expect(sampled.summary?.whole.heartRate).toEqual({ averageBpm: 145, coveredSeconds: 3 });
+  expect(JSON.stringify(sampled)).not.toMatch(/latitude|longitude|gpx|"gps"|cadence|watts/i);
+  await connection()`update activity_records.routes set gpx=gpx||' ' where activity_id=${id}`;
+  await expect(activitySamplesForToken(limited.token, gps)).rejects.toMatchObject({
+    code: 'stale_context',
+  });
+  await revokeGrant({ id: limited.grant.id });
+  await expect(activitySamplesForToken(limited.token, gps)).rejects.toMatchObject({
+    code: 'invalid_grant',
+  });
+});
+
+it('checks GPS dates outside the requested window and refuses delivery if a grant expires during a read', async () => {
+  const { token, grant } = await connect({
+    history: {
+      ...history,
+      activityComparisons: {
+        recordings: 'all',
+        sensors,
+        gpsCoordinates: true,
+        heartRateReadings: true,
+      },
+    },
+  });
+  await connection()`update activity_records.routes set gpx=replace(gpx,'2025-03-10T09:00:00','2025-02-28T09:00:00') where activity_id=${ids[0]}`;
+  const { id, revision } = (await selection(token)).sources[0]!;
+  const window = { from: 30, to: 60 };
+  await expect(
+    activitySamplesForToken(token, { id, revision, streams: ['gps'], window }),
+  ).rejects.toMatchObject({ status: 403 });
+  const read = recordings.readComparisonGrid;
+  const spy = vi.spyOn(recordings, 'readComparisonGrid').mockImplementationOnce(async (...args) => {
+    const data = await read(...args);
+    await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
+    return data;
+  });
+  try {
+    await expect(
+      activitySamplesForToken(token, { id, revision, streams: ['heartRate'], window }),
+    ).rejects.toMatchObject({ status: 401 });
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it('discovers and reads a single selected recording without permitting a comparison or another recording', async () => {
+  const { grant, token } = await connect();
+  const [first, other] = (await selection(token)).sources;
+  const role = savedRole('Full coaching', '2025-03-31');
+  role.recordings = [{ id: first!.id, sensors: ['heartRate'] }];
+  const sql = connection();
+  await sql`update host.grants set scope=${sql.json(role)} where id=${grant.id}`;
+  const { commands } = await discoverForToken(token);
+  expect(commands).toContain('activity-comparison-options');
+  expect(commands).toContain('activity-samples');
+  expect(commands).not.toContain('activity-comparison');
+  const request = (operation: string, body: unknown) =>
+    POST(
+      new Request('http://localhost/api/agent/' + operation, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      { params: Promise.resolve({ operation }) },
+    );
+  const page = await (await request('activity-comparison-options', {})).json();
+  expect(page.options).toHaveLength(1);
+  const { id, revision } = page.options[0];
+  expect(id).toBe(first!.id);
+  const response = await request('activity-samples', {
+    id,
+    revision,
+    streams: ['heartRate', 'gps'],
+  });
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.gps.total).toBeGreaterThan(0);
+  expect(result.heartRate.total).toBeGreaterThan(0);
+  expect(
+    (
+      await request('activity-samples', {
+        id: other!.id,
+        revision: other!.revision,
+        streams: ['gps'],
+      })
+    ).status,
+  ).toBe(403);
 });

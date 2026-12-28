@@ -1,32 +1,17 @@
 import { comparisonSensorSchema, type ActivityComparisonGrant } from './activity-comparison';
 import {
   yearBeforeInclusive,
-  historicalScope,
-  planningScope,
   type GrantScope,
   type HistoryScope,
   type PlanningScope,
-  type RequestedWorkoutLog,
 } from './domain';
 
-export const assistantProfiles = {
-  Analyse: 'Review my training and answer questions.',
-  Plan: 'Analyse my training and propose workouts, programs and goals.',
-  'Full coaching':
-    'Share private notes, manage training, track injuries, propose injury deletion and remember my preferences.',
-};
-export type AssistantProfile = keyof typeof assistantProfiles;
-export const injuryActions = {
-  create: 'Create injuries',
-  progress: 'Add progress',
-  correct: 'Correct past updates',
-  resolve: 'Mark resolved',
-  delete: 'Delete injuries',
-};
-// Every available permission starts on for a new Full coaching approval.
-// Only the approved scope authorizes access, including for older connections.
+import type { AgentRole } from './agent-roles';
+
+// Resolve the approved role to the compatible v2 access representation.
+// Only the server chooses these flags. Approval payloads cannot override them.
 export function recommendedPermissions(
-  profile: AssistantProfile,
+  profile: AgentRole,
   publicDemo = false,
   raceAnalysis = true,
   garminMatching = true,
@@ -40,6 +25,8 @@ export function recommendedPermissions(
     conditions: full && !publicDemo,
     proposeConditions: full && !publicDemo,
     activityComparisons: full && !publicDemo,
+    heartRateReadings: full && !publicDemo,
+    gpsCoordinates: full && !publicDemo,
     comparePower: full && !publicDemo,
     compareHeartRate: full && !publicDemo,
     compareCadence: full && !publicDemo,
@@ -67,9 +54,9 @@ export function recommendedPermissions(
     objectives: full && !publicDemo,
     outcomes: full && !publicDemo,
     proposeObjectives: full && !publicDemo,
-    logs: planning,
+    logs: full,
     sportCorrections: full && !publicDemo,
-    loads: planning,
+    loads: full,
     historyNotes: full,
     planningNotes: full,
     workoutFiles: full && !publicDemo,
@@ -89,7 +76,7 @@ export function recommendedPermissions(
 }
 type Range = { from: string; to: string };
 export type AccessOptions = {
-  profile: AssistantProfile;
+  profile: AgentRole;
   rights: ReturnType<typeof recommendedPermissions>;
   history: Pick<HistoryScope, 'from' | 'to'> | null;
   categories: HistoryScope['categories'];
@@ -101,12 +88,11 @@ export type AccessOptions = {
   // Omitted uses the preset. An explicit null opts out, including on Full coaching.
   raceHistory?: HistoryScope['raceHistory'] | null;
   planning: Pick<PlanningScope, 'from' | 'to'>;
-  workoutDates?: Range;
+  workoutDates?: PlanningScope['workoutDates'];
   today: string;
   injuries?: Range;
   manageFiles?: boolean;
   sharedFiles?: NonNullable<PlanningScope['workoutFiles']>['shared'];
-  logOnly?: RequestedWorkoutLog['action'];
   races?: Pick<
     PlanningScope,
     | 'raceIds'
@@ -172,30 +158,20 @@ export function assistantAccess({
   injuries,
   sharedFiles,
   manageFiles = r.manageFiles,
-  logOnly,
   races,
 }: AccessOptions): Extract<GrantScope, { version: 2 }> {
-  if (logOnly)
-    return {
-      version: 2,
-      history: null,
-      planning: {
-        ...planning,
-        includeNotes: false,
-        logOnly,
-        allowWorkoutLogs: logOnly === 'workout.complete',
-        allowStrengthLogs: true,
-        ...(logOnly === 'workout.complete' && r.workoutFiles && sharedFiles
-          ? { workoutFiles: { shared: sharedFiles } }
-          : {}),
-      },
-    };
   const sensors = comparisonSensorSchema.options.filter(
     (k) => ({ power: r.comparePower, heartRate: r.compareHeartRate, cadence: r.compareCadence })[k],
   );
   const activityComparisons: ActivityComparisonGrant | undefined =
     categories.includes('activities') && r.activityComparisons
       ? {
+          ...(r.heartRateReadings &&
+            r.compareHeartRate &&
+            (recordings === 'all' || recordings.some((v) => v.sensors.includes('heartRate'))) && {
+              heartRateReadings: true as const,
+            }),
+          ...(r.gpsCoordinates && { gpsCoordinates: true as const }),
           recordings:
             recordings === 'all'
               ? 'all'
@@ -235,17 +211,8 @@ export function assistantAccess({
     (history && start && start <= today
       ? { from: start, to: history.to > today ? today : history.to }
       : null);
-  return {
+  const scope: Extract<GrantScope, { version: 2 }> = {
     version: 2,
-    ...(r.raceProposalStatus &&
-      ((history &&
-        (raceMatching?.propose ||
-          raceHistory?.raceFeedback?.propose ||
-          raceHistory?.raceResults?.propose ||
-          raceHistory?.managePastRaces)) ||
-        (profile !== 'Analyse' && races?.raceIds?.length)) && {
-        raceProposalStatus: true as const,
-      }),
     history: history
       ? {
           ...history,
@@ -356,115 +323,18 @@ export function assistantAccess({
               : {}),
           },
   };
+  if (r.raceProposalStatus && canShareRaceProposalStatus(scope.history, scope.planning))
+    scope.raceProposalStatus = true;
+  return scope;
 }
-export function effectiveProfile(
-  scope: GrantScope,
-  publicDemo = false,
-  raceAnalysis = true,
-  garminMatching = true,
-) {
-  const h = historicalScope(scope),
-    p = planningScope(scope);
-  if (p?.logOnly) return 'Workout logging';
-  if (!h || !h.includePerformedExercises || h.categories.length !== 4) return 'Customized';
-  if (!p)
-    return h.conditions ||
-      h.benchmarks ||
-      h.activityComparisons ||
-      h.raceHistory ||
-      h.raceMatching ||
-      h.includeFollowUp ||
-      h.includeNotes
-      ? 'Customized'
-      : 'Analyse';
-  if (!p.allowEventCreation || !p.allowPhaseChanges || !p.allowWorkoutLogs || !p.allowStrengthLogs)
-    return 'Customized';
-  if (
-    !h.conditions &&
-    !h.activityComparisons &&
-    !h.benchmarks &&
-    !h.raceHistory &&
-    !h.raceMatching &&
-    !h.includeNotes &&
-    !p.objectives &&
-    !p.includeNotes &&
-    !p.allowWorkoutSportCorrections &&
-    !p.workoutFiles &&
-    !p.raceIds &&
-    !p.includeCoachingHistory &&
-    !p.allowCoachingDecision &&
-    !p.allowProfileChanges &&
-    !p.includeEquipmentPreferences &&
-    !p.includeCoachingPreferences &&
-    !p.includeFollowUp &&
-    !h.includeFollowUp
-  )
-    return 'Plan';
-  const range = p.injuryManagement;
-  const matching = h.raceMatching;
-  const raceHistory = h.raceHistory;
-  const expectedRange = raceHistory && pastRaceRange(raceHistory, h.to);
-  const fullRaceAccess =
-    publicDemo || !raceAnalysis
-      ? !matching && !raceHistory
-      : 'version' in scope &&
-        scope.raceProposalStatus &&
-        matching?.raceIds === 'all' &&
-        matching.propose &&
-        matching.importRoutes &&
-        raceHistory?.raceIds === 'all' &&
-        raceHistory.from === raceHistoryStart(h) &&
-        raceHistory.to === h.to &&
-        raceHistory.read &&
-        raceHistory.managePastRaces?.from === expectedRange?.from &&
-        raceHistory.managePastRaces?.to === expectedRange?.to &&
-        raceHistory.raceIntake?.read &&
-        raceHistory.raceFeedback?.read &&
-        raceHistory.raceFeedback.propose &&
-        raceHistory.raceResults?.read &&
-        raceHistory.raceResults.structured &&
-        raceHistory.raceResults.published &&
-        raceHistory.raceResults.propose &&
-        raceHistory.raceLessons?.propose &&
-        raceHistory.raceAnalysis?.intervals &&
-        raceHistory.raceSensors?.intervals &&
-        raceHistory.raceAnalysis.splits &&
-        raceHistory.raceSensors.splits;
-  const b = h.benchmarks;
-  return (publicDemo ? !h.conditions : h.conditions?.propose) &&
-    (publicDemo
-      ? !h.activityComparisons
-      : h.activityComparisons?.recordings === 'all' &&
-        h.activityComparisons.sensors.length === 3) &&
-    (publicDemo
-      ? !b
-      : b?.define && b.link && b.schedule && b.results && !b.activityIds && !b.sports) &&
-    (publicDemo ? !p.objectives : p.objectives?.propose && p.objectives.outcomes) &&
-    (publicDemo ? !p.allowWorkoutSportCorrections : p.allowWorkoutSportCorrections) &&
-    fullRaceAccess &&
-    (!p.workoutDates || !garminMatching || !!p.allowWorkoutActivityLinks) &&
-    h.includeNotes &&
-    p.includeNotes &&
-    (publicDemo ? !p.workoutFiles : p.workoutFiles?.library && p.workoutFiles.manage) &&
-    (!p.raceIds ||
-      (p.includeRehearsals &&
-        p.includeRaceLessons &&
-        p.allowNutritionChanges &&
-        p.allowRaceScenarios)) &&
-    p.includeCoachingHistory &&
-    p.allowCoachingDecision &&
-    p.includeCoachingPreferences &&
-    p.includeEquipmentPreferences &&
-    p.allowEquipmentPreferences &&
-    p.allowCoachingPreferences &&
-    p.allowProfileChanges &&
-    h.includeFollowUp &&
-    p.includeFollowUp &&
-    p.allowFeedback &&
-    range &&
-    range.from === injuryStart(h) &&
-    range.to === h.to &&
-    Object.keys(injuryActions).every((key) => range[key as keyof typeof injuryActions])
-    ? 'Full coaching'
-    : 'Customized';
+
+export function canShareRaceProposalStatus(h: HistoryScope | null, p: PlanningScope | null) {
+  const race = h?.raceHistory;
+  return Boolean(
+    h?.raceMatching?.propose ||
+    race?.raceFeedback?.propose ||
+    race?.raceResults?.propose ||
+    race?.managePastRaces ||
+    p?.raceIds?.length,
+  );
 }

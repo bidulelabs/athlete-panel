@@ -196,6 +196,10 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `python3 scripts/release-ci.py export\|verify --commit FULL_COMMIT` | Export or verify the run-scoped AMD64 CI image artifact; never publish. |
 | `pnpm restore /backups/recovery.fgr --confirm-replace --source-dir /recovery/new-source` | Authenticates a backup, restores the target database and extracts matching source into a new directory. Destructive; follow the recovery procedure below. |
 
+### Adding a JSON agent command
+
+Declare the external operation in the [catalog](../packages/contracts/src/agent-operations.ts), reference its [public schemas](../packages/contracts/src/agent-schemas.ts) and bind the [server handler](../plugins/agent-bridge/operation-handlers.ts). The CLI, route and both schema outputs use these declarations. Update the independent [operation inventory test](../tests/unit/agent-operations.test.ts) and cover denied access, response scope, size limits and demo cost. See [special transports](features/agent-training.md#agent-operation-catalog).
+
 ### External-agent CLI
 
 **Agent workspace → Connect an agent** offers a [copyable instruction and a manual download](ai-agents.md#connect-an-agent) for the private instance and the [public demo](features/public-demo.md#agent-connections). The agent needs Node.js 22.13 or newer and access to that origin. Serve the generated `/agent-setup/` directory alongside the other web assets. The web build, dev server and local launcher generate the same files automatically. Rebuild and restart after changing the CLI, skills or contracts. No npm publication, operator configuration or database migration is needed.
@@ -225,7 +229,7 @@ The commands below use the original developer workflow. Run the connection comma
 pnpm agent connect
 ```
 
-The command reuses a saved credential after verifying it on the same origin. It opens the owner approval page for a new connection. Sign in if necessary and check that the prefilled code matches the terminal. If the field is empty, enter the code from the terminal. Choose Analyse for history alone, Plan to add training proposals, or Full coaching to include follow-up, preferences and decision history. New general private approvals default to Full coaching with [workout dates](features/agent-training.md#workout-dates) and 30 days of access. Select **Connect assistant** after reviewing the summary. **Customize permissions** includes historical categories, injury dates, memory, and independent history and planning notes. [Full coaching](features/adaptive-coaching.md#intended-behavior) includes both sets of private notes, a separate one-year injury period, full library reads and file proposals on private instances and the next five eligible races with all advanced options. Review future race selection under **Customize permissions → Prepare a race**. Under **Customize permissions → Shared data**, review all past race matching and the separate [race history and result permissions](features/agent-training.md#race-result-proposals). New private Full coaching connections with Race analysis preselect matching for all past races in shared history and all five result-related permissions for the current year through approval. A planning connection can opt out of history in **Shared data**. Injury management ends no later than today. Expanding existing access requires fresh approval. The CLI saves the credential automatically and reports success. No token is copied into the terminal or model conversation. Agent workspace → Connected agents shows access, expiration and Disconnect.
+The command verifies a saved credential for this origin or opens the owner approval page. Sign in if necessary and check that the code matches the terminal. Review the [roles and limits](features/adaptive-coaching.md#intended-behavior), duration and summary before **Connect assistant**. The CLI saves the credential privately and reports success. Keep tokens out of the conversation. Manage expiry and disconnection in **Connected agents**.
 
 The instance defaults to the previously configured URL, then `APP_ORIGIN`, then `http://127.0.0.1:3000`. For a different instance or a terminal without a browser:
 
@@ -234,7 +238,7 @@ pnpm agent connect --url https://your-instance.example --label "Training assista
 pnpm agent connect --no-open
 ```
 
-`--no-open` prints the approval link for you to open. Approval requests expire after ten minutes. Shorter options include 1 hour, 4 hours, 24 hours and 1 week. A specific log request starts at 1 week. **Connected agents → Renew** adds the same term once in advance without changing the saved scope. Use `pnpm agent connect --new` only for a separate approval at the owner's request. Declining, timing out or cancelling leaves an existing saved configuration unchanged. Ctrl+C attempts to cancel the request and revoke any newly approved but unsaved grant; if the server is unreachable, disconnect it in the app when connectivity returns. Run the connection command again when access expires or is disconnected; there is no silent renewal.
+`--no-open` prints the approval link for you to open. Approval requests expire after ten minutes. Shorter options include 1 hour, 4 hours, 24 hours and 1 week. **Connected agents → Renew** adds the same term once in advance without changing the saved scope. Use `pnpm agent connect --new` only for a separate approval at the owner's request. Declining, timing out or cancelling leaves an existing saved configuration unchanged. Ctrl+C attempts to cancel the request and revoke any newly approved but unsaved grant; if the server is unreachable, disconnect it in the app when connectivity returns. Run the connection command again when access expires or is disconnected; there is no silent renewal.
 
 Ask your agent to read the [training skill](../.agents/skills/athlete-panel-training-planning/SKILL.md) and describe the desired program or adjustment. Its linked [coaching workflow](../.agents/skills/athlete-panel-training-coaching/SKILL.md) reads context before asking only material clarification questions; sufficient context proceeds directly. After essential answers, the agent prepares the requested scope and refreshes context if clarification paused the task. Questions use the harness's available interface or ordinary chat; no special planning mode is required. The agent handles these commands and the intermediate files:
 
@@ -272,19 +276,19 @@ Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with 
 
 Upgrade Training 2.19, Activity Records 2.6.3, Agent Bridge 2.11 and Contracts 2.24 together with the agent CLI. Use the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) to apply the additive request metadata migration and restart web and worker. Older pairing requests open with the general defaults, and older grants keep their original capabilities. Existing weight-only proposals stay reviewable. Roll back with the matching pre-upgrade backup and artifact.
 
-For one session the CLI can request the exact performed date in the athlete’s timezone.
+Use Full coaching with the appropriate performed dates for workout and strength logs. Legacy logging-only credentials retain their limits until expiry or disconnection.
 
-```sh
-pnpm agent connect --log-workout 2026-12-02
-# For weights alone
-pnpm agent connect --log-weights 2026-12-02
-```
+#### Agent roles upgrade
 
-The browser starts with the requested day. Open **Adjust workout dates** to include another day. After **Connected.**, the agent reads the approved context with `pnpm agent context --out context.json` and submits the reported changes with `pnpm agent propose --file proposal.json`. [Workout log proposals](features/agent-training.md#workout-log-proposals)
+Keep the existing manual GitHub release installation on the VPS. Verify a backup first. Ship the matching contracts, Agent Bridge 2.71.0, web, worker and manager together. The normal migrator applies [010](../plugins/agent-bridge/migrations/010-role-access.sql) and refreshes composition. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) for a checkout. Restart services and refresh open tabs. No grant backfill. Test [discovery](features/agent-training.md#role-resolution-and-discovery) and check a legacy receipt before enrolling a role.
+
+Across all feature upgrades below, **Renew** preserves existing permission limits. Use [Switch role and renew](features/agent-training.md#renewing-a-connection) for eligible legacy credentials. New [role approvals](features/adaptive-coaching.md#intended-behavior) include future capabilities within their terms. Install the trusted launcher once from the publisher’s release assets for [signed agent updates](#signed-agent-publication). It checks the installed instance on use. Publishing a release alone changes neither server nor client.
+
+For rollback, keep the current reader running while blocking owner POSTs to `/api/plugins/agent-bridge/approve-connection`, `/api/plugins/agent-bridge/switch-role` and `/api/plugins/agent-bridge/workout-dates` at every ingress. Verify the block and drain in-flight requests. If direct access cannot be excluded, close ingress and stop the application services for maintenance. Preserve a recovery backup. Never run an older reader against a database containing version 3 grants. Restore the matching pre-upgrade backup and release controls together or use a compatible reader. Check legacy access and signed metadata before reopening. A deliberate client rollback needs the [verified release pin](#signed-agent-publication).
 
 #### Training outcomes upgrade
 
-Ship Contracts 2.84.0, Training 2.60.0, Activity Records 2.26.0 and Agent Bridge 2.65.0 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record composition, restart the web, worker and any manager together and refresh browser tabs and the agent bundle. No SQL change or backfill. Approve a new connection to share historical objectives and outcomes. After new reports, grants or proposals, roll back with the matching backup and artifact.
+Ship Contracts 2.84.0, Training 2.60.0, Activity Records 2.26.0 and Agent Bridge 2.65.0 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record composition, restart the web, worker and any manager together and refresh browser tabs and the agent bundle. No SQL change or backfill. After new reports, grants or proposals, roll back with the matching backup and artifact.
 
 Use the [objective read](#phase-objectives) first. Save version 1, phaseId, objectiveId and objectiveRevision from the selected active row in a private query file. See [training outcomes](features/training-outcomes.md) for permissions and evidence replay.
 
@@ -302,7 +306,7 @@ pnpm agent propose --check --file /secure/objective.json
 pnpm agent propose --file /secure/objective.json
 ```
 
-Upgrade Contracts 2.81.0, Training 2.57.0 and Agent Bridge 2.62.0 through the [coordinated procedure](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record the composition, restart web and worker together and refresh browser tabs and agent downloads. No SQL change or backfill. Existing grants need a new approval for objective access. After new records or approvals, roll back with the matching artifact and pre-upgrade backup.
+Upgrade Contracts 2.81.0, Training 2.57.0 and Agent Bridge 2.62.0 through the [coordinated procedure](#coordinated-upgrades-and-plugin-activation). Back up, rebuild, run `pnpm db:migrate` in maintenance to record the composition, restart web and worker together and refresh browser tabs and agent downloads. No SQL change or backfill. After new records or approvals, roll back with the matching artifact and pre-upgrade backup.
 
 #### Repeatable workout benchmarks
 
@@ -330,13 +334,13 @@ The v0.7.0 release introduced opt-in weight-only proposals on existing JSON reco
 
 #### Event proposal upgrade
 
-Agent Bridge 2.3 and Training 2.2 add reviewed race/goal creation. Upgrade the application and CLI checkout together, regenerate/build the matched composition, and reload browser tabs. Follow the complete [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) procedure, including composition activation; there is no new SQL migration. Existing grants and pending proposals keep their original scopes. New browser planning approvals enable event creation by default with an option to turn it off. Reconnect to grant it to an existing agent; historical-only access cannot create events.
+Agent Bridge 2.3 and Training 2.2 add reviewed race/goal creation. Upgrade the application and CLI checkout together, regenerate/build the matched composition, and reload browser tabs. Follow the complete [local update](#updating-a-local-checkout) or [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) procedure, including composition activation; there is no new SQL migration. Existing grants and pending proposals keep their original scopes. Plan and Full coaching can propose events. Analyse is read-only.
 
 Old strict scope parsers reject grants containing `allowEventCreation`, including explicit false, and old proposal parsers reject event commands. Do not roll older artifacts back over storage containing those records. Use the matching pre-upgrade backup and normal recovery procedure. Existing event records themselves retain their original storage format.
 
 #### Plan phase proposal upgrade
 
-Plan phase proposals add `allowPhaseChanges` to planning scopes and `period.*` commands to agent proposals, released with plan phases in Agent Bridge 2.4 and Training 2.3. Follow the [event proposal upgrade](#event-proposal-upgrade) steps: upgrade the application and CLI together, no SQL migration. Existing grants keep their scopes; reconnect to grant the permission. Older parsers reject these grants and proposals, so roll back only with the matching pre-upgrade backup.
+Plan phase proposals add `allowPhaseChanges` to planning scopes and `period.*` commands to agent proposals, released with plan phases in Agent Bridge 2.4 and Training 2.3. Follow the [event proposal upgrade](#event-proposal-upgrade) steps: upgrade the application and CLI together, no SQL migration. Existing grants keep their scopes. Older parsers reject these grants and proposals, so roll back only with the matching pre-upgrade backup.
 
 #### Race plan upgrade
 
@@ -360,7 +364,7 @@ Training gains the `raceReview` record (the post-race review of a race, with a f
 
 #### Race lessons upgrade
 
-A planning scope gains the optional `includeRaceLessons`, refused without a race (`raceId`, `raceIds` since Agent Bridge 2.17), and a context approved with it gains `raceLessons`, released in Agent Bridge 2.10.0 and Race analysis 1.15.0 with contracts 2.23. Upgrade the application and CLI together, no SQL migration. A grant approved before the upgrade has no flag, so its context and digest do not change and a proposal waiting before the upgrade stays valid; approve the connection again to share lessons. Older parsers reject a stored proposal or a scope holding the new fields, so roll back only with the matching pre-upgrade backup.
+A planning scope gains the optional `includeRaceLessons`, refused without a race (`raceId`, `raceIds` since Agent Bridge 2.17), and a context approved with it gains `raceLessons`, released in Agent Bridge 2.10.0 and Race analysis 1.15.0 with contracts 2.23. Upgrade the application and CLI together, no SQL migration. A grant approved before the upgrade has no flag, so its context and digest do not change and a proposal waiting before the upgrade stays valid. Older parsers reject a stored proposal or a scope holding the new fields, so roll back only with the matching pre-upgrade backup.
 
 #### Race priority upgrade
 
@@ -368,7 +372,7 @@ Events of kind race gain the optional `priority` (`A`, `B` or `C`), set by the o
 
 #### Race scenario sharing upgrade
 
-A planning scope gains the optional `allowRaceScenarios`, refused without `raceIds`, and a context approved with it keeps the effort, weather and weather note of each `racePlans` row and gains `raceScenarios`, released in Agent Bridge 2.18 with contracts 2.34. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin version in the stored composition. Sharing adds no SQL migration of its own: the same run applies Agent Bridge `004-race-ids.sql` of the [race ids upgrade](#race-ids-upgrade). A grant approved before the upgrade has no flag, so its context and digest do not change and a proposal waiting before the upgrade stays valid; approve the connection again to share scenarios. A grant with the flag also binds the course summary of its races to each read, so a terrain, course or estimate change between a read and a submission asks the assistant to read again. Older parsers reject a scope holding the new key, so roll back only with the matching pre-upgrade backup.
+A planning scope gains the optional `allowRaceScenarios`, refused without `raceIds`, and a context approved with it keeps the effort, weather and weather note of each `racePlans` row and gains `raceScenarios`, released in Agent Bridge 2.18 with contracts 2.34. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin version in the stored composition. Sharing adds no SQL migration of its own: the same run applies Agent Bridge `004-race-ids.sql` of the [race ids upgrade](#race-ids-upgrade). A grant approved before the upgrade has no flag, so its context and digest do not change and a proposal waiting before the upgrade stays valid. A grant with the flag also binds the course summary of its races to each read, so a terrain, course or estimate change between a read and a submission asks the assistant to read again. Older parsers reject a scope holding the new key, so roll back only with the matching pre-upgrade backup.
 
 #### Past efforts copy upgrade
 
@@ -380,7 +384,7 @@ An assistant can propose past efforts (`raceEffort.create`, `raceEffort.delete`)
 
 #### Agent profile update upgrade
 
-An assistant can propose `profile.set` for the goals text, heart rate zones, resting heart rate and maximum heart rate, released in Agent Bridge 2.33 with contracts 2.51. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin version in the stored composition; no new SQL migration. The command needs the new planning scope flag `allowProfileChanges`, set by **Full coaching** and by the new **Allow proposals to change goals and heart rate settings** permission. Grants approved before the upgrade do not have it, so they cannot propose the command, and a Full coaching grant without it reads as **Customized** until you approve a new connection. Nothing stored and no context digest changes. Older parsers reject a stored proposal holding the command, so roll back only with the matching pre-upgrade backup once one was submitted.
+An assistant can propose `profile.set` for the goals text, heart rate zones, resting heart rate and maximum heart rate, released in Agent Bridge 2.33 with contracts 2.51. Upgrade the application and CLI together through the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout) procedure, which runs `pnpm db:migrate` to record the new plugin version in the stored composition; no new SQL migration. The command requires `allowProfileChanges`, included in Full coaching. Earlier grants keep their scope. Nothing stored and no context digest changes. Older parsers reject a stored proposal holding the command, so roll back only with the matching pre-upgrade backup once one was submitted.
 
 #### Agent past efforts history upgrade
 
@@ -402,7 +406,7 @@ Garmin 2.9 introduced the optional `garminRouteAvailable` field. For activities 
 
 Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.86.0, Training 2.62.0, Race Analysis 1.52.0 and Agent Bridge 2.67.0 together with Activity Records 2.27.0. This release includes [multisport review](#multisport-review-upgrade), [objective outcomes](#training-outcomes-upgrade) and the [Power tab](features/power-curve.md). Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and update the standalone CLI and training skills. No new SQL or backfill is required. Restore a matched backup for rollback after saving new fields.
 
-Existing grants gain no rights. Reconnect for historical race intake. Re-read planning context because rehearsal dates, notes, feedback and conditions now follow separate scopes. Replace pending proposals that mix nutrition settings with other commands. Approve saved products separately before proposing a race plan that names them.
+Existing grants gain no rights. Re-read planning context because rehearsal dates, notes, feedback and conditions now follow separate scopes. Replace pending proposals that mix nutrition settings with other commands. Approve saved products separately before proposing a race plan that names them.
 
 For [fueling review](features/fueling-rehearsals.md), put a shared race UUID in a private file as `{"raceId":"…"}`. Add a shared rehearsal or review UUID as `focusId` to change the comparison. The optional `temperature` filter accepts `warm` or `mild`.
 
@@ -412,7 +416,7 @@ pnpm agent fueling-review --file race.json
 
 #### Effort conditions upgrade
 
-Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.83.0, Training 2.59.0, Activity Records 2.24.0, Race Analysis 1.50.0 and Agent Bridge 2.64.0 together. Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and refresh the standalone CLI and training skills. No new SQL or backfill is required. Existing grants retain their permissions. Reconnect for new access. Refresh pending weekly adjustments made before the upgrade and request a replacement if still needed. Their evidence now follows the selected records and revisions. Earlier imports may lack temperature. No weather provider or location configuration is needed. After saving observations or importing new sample data, restore a matched backup for rollback.
+Back up before the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Ship Contracts 2.83.0, Training 2.59.0, Activity Records 2.24.0, Race Analysis 1.50.0 and Agent Bridge 2.64.0 together. Refresh composition with `pnpm db:migrate`, rebuild, restart web, worker and any manager, reload tabs and refresh the standalone CLI and training skills. No new SQL or backfill is required. Existing grants retain their permissions. Refresh pending weekly adjustments made before the upgrade and request a replacement if still needed. Their evidence now follows the selected records and revisions. Earlier imports may lack temperature. No weather provider or location configuration is needed. After saving observations or importing new sample data, restore a matched backup for rollback.
 
 For [effort conditions](features/effort-conditions.md), put the shared parent kind and UUID in a private query file. Use the existing activity comparison command below for groups.
 
@@ -420,9 +424,21 @@ For [effort conditions](features/effort-conditions.md), put the shared parent ki
 pnpm agent effort-conditions --file effort.json
 ```
 
+#### Individual activity samples
+
+Update the server, worker and downloadable CLI together. No new migration or composition change. See [recording access](features/activity-samples.md) and the [test skill](../.agents/skills/athlete-panel-threshold-tests/SKILL.md), also served as `/agent-setup/threshold-tests.md`.
+
+Run `pnpm agent history discover` and check the recording and sensor grants. Run `pnpm agent activity-comparison-options --file options.json` with a sport or date filter for permitted IDs and revisions. Use `pnpm agent activity-samples --file query.json --out page.json` for one read. The standalone command uses the same arguments. For example, replace the placeholders in this treadmill query with the returned values.
+
+```json
+{"id":"<activity UUID>","revision":"<revision>","streams":["heartRate"],"window":{"from":900,"to":4500}}
+```
+
+The endpoint is `POST /api/agent/activity-samples`. Add `"gps"` to streams only for separately approved coordinates. Omit window for the entire recording. Follow each non-null next value as after. Keep the output private. Refresh options and restart from the first page after a stale read.
+
 #### Activity comparison upgrade
 
-For [activity comparisons](features/activity-comparisons.md), back up and ship Contracts 2.79, Training 2.56, Activity Records 2.23, Race analysis 1.49 and Agent Bridge 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload tabs. No SQL change or backfill is required. Existing grants stay unchanged. Approve a new connection to share comparisons. Older readers cannot validate the new grant and proposal fields. Restore a matching pre-upgrade backup and release for rollback.
+For [activity comparisons](features/activity-comparisons.md), back up and ship Contracts 2.79, Training 2.56, Activity Records 2.23, Race analysis 1.49 and Agent Bridge 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and any plugin manager, refresh the standalone CLI and reload tabs. No SQL change or backfill is required. Existing grants stay unchanged. Older readers cannot validate the new grant and proposal fields. Restore a matching pre-upgrade backup and release for rollback.
 
 Keep the provider and Calendar versions from the [benchmark upgrade](#repeatable-workout-benchmarks). Refresh the skills together with the CLI. Reimport a timer-only recording when elapsed evidence is unavailable. The upgrade never downloads a recording on read.
 
@@ -452,9 +468,9 @@ Use `pnpm agent race-import-check --file rows.json`, `pnpm agent race-import --f
 
 For [Garmin GPS discovery](features/race-matching.md#garmin-track-retention), upgrade Garmin 2.12, Race analysis 1.41, Agent Bridge 2.50 and contracts 2.69 together. Back up, run `pnpm db:migrate` to refresh composition, rebuild and restart web, worker and plugin manager together. See [managed integrations](#managed-integrations) for first-upgrade activation, on-demand provider migrations and recovery. No provider is enabled by discovery. Reload open tabs and refresh the standalone CLI. There is no new migration, permission or automatic backfill for discovery. Refresh stale searches and proposals before confirming. Roll back with the pre-upgrade backup if new `tryGarmin` commands have been stored.
 
-For [recorded splits](features/race-splits.md), upgrade Training 2.49, Race analysis 1.40, Agent Bridge 2.49 and contracts 2.68 together. Back up the database, run `pnpm db:migrate` to refresh the composition, then rebuild and restart web, worker and plugin manager together. Refresh the standalone CLI and reconnect to opt into split access. There is no new SQL migration or data backfill. Older interval links and proposed interval evidence must be refreshed for the updated projection. Saved lessons remain readable. Restore a matching pre-upgrade backup before reverting after storing new permissions or evidence.
+For [recorded splits](features/race-splits.md), upgrade Training 2.49, Race analysis 1.40, Agent Bridge 2.49 and contracts 2.68 together. Back up the database, run `pnpm db:migrate` to refresh the composition, then rebuild and restart web, worker and plugin manager together. Refresh the standalone CLI. There is no new SQL migration or data backfill. Older interval links and proposed interval evidence must be refreshed for the updated projection. Saved lessons remain readable. Restore a matching pre-upgrade backup before reverting after storing new permissions or evidence.
 
-For [recorded measurements](features/race-recording-data.md), upgrade Activity Records 2.17, Training 2.48, Race analysis 1.38, Agent Bridge 2.48 and contracts 2.67 together. Back up the database, run `pnpm db:migrate` to apply Activity Records migration 009 and refresh the composition, then rebuild and restart web, worker and plugin manager together. Refresh the standalone CLI and reconnect only to grant new permissions. No automatic download or data backfill runs. Include the recording tables in private backups. Restore the matching backup for rollback after storing new link fields or grants.
+For [recorded measurements](features/race-recording-data.md), upgrade Activity Records 2.17, Training 2.48, Race analysis 1.38, Agent Bridge 2.48 and contracts 2.67 together. Back up the database, run `pnpm db:migrate` to apply Activity Records migration 009 and refresh the composition, then rebuild and restart web, worker and plugin manager together. Refresh the standalone CLI. No automatic download or data backfill runs. Include the recording tables in private backups. Restore the matching backup for rollback after storing new link fields or grants.
 
 Run `pnpm agent race-recording <race-id>` to check available measurements under a [scoped grant](ai-agents.md#check-a-race-recording). Use [interval queries](ai-agents.md#compare-recorded-intervals) for section comparisons. If migration 009 is already installed, the composition refresh still applies. Back up before granting interval access or saving evidence. Older versions cannot validate these fields, so restore the matching pre-upgrade backup when reverting after a write.
 
@@ -473,7 +489,7 @@ pnpm agent race-matches --out /secure/decisions.json
 
 #### Race proposal status upgrade
 
-Upgrade Agent Bridge 2.54, Race analysis 1.45 and contracts 2.73 together. Back up the database, run `pnpm db:migrate` for Agent Bridge migration 008 and composition refresh, then rebuild and restart web, worker and plugin manager together. Refresh the browser and standalone CLI. The indexes cover existing proposal targets and creation order. Budget time to build them on large archives. No proposal or grant is rewritten. Reconnect only to opt into status access. For rollback restore the matching pre-upgrade backup and release before reopening writes.
+Upgrade Agent Bridge 2.54, Race analysis 1.45 and contracts 2.73 together. Back up the database, run `pnpm db:migrate` for Agent Bridge migration 008 and composition refresh, then rebuild and restart web, worker and plugin manager together. Refresh the browser and standalone CLI. The indexes cover existing proposal targets and creation order. Budget time to build them on large archives. No proposal or grant is rewritten. For rollback restore the matching pre-upgrade backup and release before reopening writes.
 
 Use `pnpm agent race-proposals --file filters.json` for [scoped status and retry guidance](ai-agents.md#track-race-proposals).
 
@@ -485,7 +501,7 @@ Use `pnpm agent race-overview <race-id>` to [check one shared race](ai-agents.md
 
 #### Multisport review upgrade
 
-Ship Contracts 2.85.0, Training 2.61.0, Activity Records 2.27.0, Calendar 2.14.0, Charts 2.11.0 and Agent Bridge 2.66.0 together. These versions also include [training outcomes](#training-outcomes-upgrade) and the [Power tab](features/power-curve.md). Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Back up and rebuild, run `pnpm db:migrate` in maintenance to refresh composition, then restart web, worker and any manager. Reload open tabs and update the CLI and skills. The sport breakdown adds no SQL, backfill or new permission. Existing grants and opt-outs still apply. Approve a new connection only to add access such as outcomes. Resolve pending substitutions before rollback and restore the matching backup and release.
+Ship Contracts 2.85.0, Training 2.61.0, Activity Records 2.27.0, Calendar 2.14.0, Charts 2.11.0 and Agent Bridge 2.66.0 together. These versions also include [training outcomes](#training-outcomes-upgrade) and the [Power tab](features/power-curve.md). Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Back up and rebuild, run `pnpm db:migrate` in maintenance to refresh composition, then restart web, worker and any manager. Reload open tabs and update the CLI and skills. The sport breakdown adds no SQL, backfill or new permission. Existing grants and opt-outs still apply. Resolve pending substitutions before rollback and restore the matching backup and release.
 
 For [weekly training by sport](features/multisport-load.md), run `pnpm agent history discover` then `pnpm agent weekly-review --file week.json` with `{"week":"last","multisport":true}`. Add a shared planning week only for a requested plan review. Use the [weekly protocol](features/agent-training.md#weekly-review-protocol) for requested edits.
 
@@ -503,27 +519,27 @@ For [read-only assessment](features/adaptive-coaching.md#on-demand-performance-a
 
 #### Reported feedback upgrade
 
-Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 with the standalone agent bundle together using the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh installed versions before restarting the web and worker processes. [Reported limitations](features/reported-feedback.md) use optional JSON fields with no SQL migration or backfill. Previous grants stay unchanged. Approve a new connection to share race feedback. Once new records or proposals exist, rollback requires the matching pre-upgrade backup and build.
+Upgrade Contracts 2.77, Training 2.54, Activity Records 2.21, Race analysis 1.48 and Agent Bridge 2.58 with the standalone agent bundle together using the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh installed versions before restarting the web and worker processes. [Reported limitations](features/reported-feedback.md) use optional JSON fields with no SQL migration or backfill. Previous grants stay unchanged. Once new records or proposals exist, rollback requires the matching pre-upgrade backup and build.
 
 #### Race results upgrade
 
-Upgrade Training 2.44, Race analysis 1.35, Charts 2.8 and Agent Bridge 2.43 with contracts 2.61. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no SQL migration or backfill. Existing permissions stay unchanged. Reconnect for [result drafts](ai-agents.md#draft-a-race-result). After saving new fields, grants or proposals, rollback needs the matching backup and release.
+Upgrade Training 2.44, Race analysis 1.35, Charts 2.8 and Agent Bridge 2.43 with contracts 2.61. Back up first and follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation). Run `pnpm db:migrate` to refresh composition, rebuild and restart web and worker together, then refresh the standalone CLI. There is no SQL migration or backfill. Existing permissions stay unchanged. After saving new fields, grants or proposals, rollback needs the matching backup and release.
 
 #### Published results upgrade
 
-Back up first. Upgrade contracts 2.72, Training 2.51, Race analysis 1.44 and Agent Bridge 2.53 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the composition, rebuild and restart web, worker and the manager when present. Refresh the standalone CLI and guides. The optional JSON fields require no SQL rewrite. Old category records keep their meaning. Existing connections never inherit the new evidence permission. Reconnect for published details. Refresh and resubmit older drafts whose exact replay now differs. For a blocked older result proposal with a private link, request a new proposal using a public link without parameters. The original proposal remains in private storage for audit and undo. Protect backups accordingly.
+Back up first. Upgrade contracts 2.72, Training 2.51, Race analysis 1.44 and Agent Bridge 2.53 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` to refresh the composition, rebuild and restart web, worker and the manager when present. Refresh the standalone CLI and guides. The optional JSON fields require no SQL rewrite. Old category records keep their meaning. Existing connections never inherit the new evidence permission. Refresh and resubmit older drafts whose exact replay now differs. For a blocked older result proposal with a private link, request a new proposal using a public link without parameters. The original proposal remains in private storage for audit and undo. Protect backups accordingly.
 
 Rollback requires a matching pre-upgrade backup and release after a new selection, grant, review or proposal is saved. Earlier strict parsers cannot read the new fields. Restore the matching composition and runtime grants before restarting services. See [published results](features/race-results.md#published-results).
 
 #### Past race import upgrade
 
-Back up first. Ship contracts 2.71, Training 2.50, Activity Records 2.20, Race analysis 1.43 and Agent Bridge 2.52 together. Run `pnpm db:migrate` to refresh composition, rebuild, restart web, worker and [plugin manager](#managed-integrations) together, refresh the browser and replace the standalone CLI. This feature adds no SQL migration or backfill. The [import](features/race-history.md#add-past-race) stores optional immutable source data on the event. Existing grants remain unchanged. Reconnect for the separate creation permission. Older readers cannot parse the new event fields, scopes or proposals. Restore the corresponding pre-upgrade backup before downgrading.
+Back up first. Ship contracts 2.71, Training 2.50, Activity Records 2.20, Race analysis 1.43 and Agent Bridge 2.52 together. Run `pnpm db:migrate` to refresh composition, rebuild, restart web, worker and [plugin manager](#managed-integrations) together, refresh the browser and replace the standalone CLI. This feature adds no SQL migration or backfill. The [import](features/race-history.md#add-past-race) stores optional immutable source data on the event. Existing grants remain unchanged. Older readers cannot parse the new event fields, scopes or proposals. Restore the corresponding pre-upgrade backup before downgrading.
 
 #### Race history upgrade
 
 For the coverage summary, install Race analysis 1.42 and Agent Bridge 2.51 with contracts 2.70. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation), run `pnpm db:migrate` for composition, rebuild, restart web, worker and plugin manager together, reload browser tabs and refresh the standalone CLI. This step adds no SQL migration or stored field. Existing approvals, proposals and audit entries stay intact. To roll back just this summary, restore the previous matched build and composition together and rerun the composition refresh. Earlier [managed integration](#managed-integrations), Garmin, split and recording upgrades still have their own [rollback requirements](#race-recording-upgrade).
 
-Upgrade Training 2.43, Activity Records 2.14, Race analysis 1.34, Charts 2.7 and Agent Bridge 2.42 with contracts 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout). Back up first. Refresh composition with `pnpm db:migrate`, rebuild, restart web and worker together and refresh the standalone CLI. No SQL migration or backfill is required. Existing grants are unchanged. Reconnect for the [optional history read](ai-agents.md#read-race-history). After storing edition metadata or new grants, a downgrade requires restoring the matching backup.
+Upgrade Training 2.43, Activity Records 2.14, Race analysis 1.34, Charts 2.7 and Agent Bridge 2.42 with contracts 2.60 together. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local update](#updating-a-local-checkout). Back up first. Refresh composition with `pnpm db:migrate`, rebuild, restart web and worker together and refresh the standalone CLI. No SQL migration or backfill is required. Existing grants are unchanged. After storing edition metadata or new grants, a downgrade requires restoring the matching backup.
 
 #### Race gear upgrade
 
@@ -551,13 +567,13 @@ Training gains the `rehearsal` record (a fueling rehearsal logged on a completed
 
 #### Race assistant upgrade
 
-An assistant connected for a race can write `startTime`, `finishCutoff`, `stations` and `nutrition` of that race's plan, and a planning context gains `rehearsals`, the race's fueling rehearsals, only for a grant approved with `includeRehearsals`, released in Training 2.9, Agent Bridge 2.6 and Race analysis 1.7.1 with contracts 2.10. Upgrade the application and CLI together, no SQL migration. Grants approved before the upgrade, with or without a race, keep their exact context and digest and do not receive rehearsals: approve the connection again to share them. A grant approved after the upgrade with a race reads rehearsals, and logging one asks that connection to read its context again. Stations written by an assistant start not confirmed; the agent schema has no `verified` or `source`. Older CLIs reject the new fields, so roll back only with the matching pre-upgrade backup.
+An assistant connected for a race can write `startTime`, `finishCutoff`, `stations` and `nutrition` of that race's plan, and a planning context gains `rehearsals`, the race's fueling rehearsals, only for a grant approved with `includeRehearsals`, released in Training 2.9, Agent Bridge 2.6 and Race analysis 1.7.1 with contracts 2.10. Upgrade the application and CLI together, no SQL migration. Grants approved before the upgrade, with or without a race, keep their exact context and digest and do not receive rehearsals. A grant approved after the upgrade with a race reads rehearsals, and logging one asks that connection to read its context again. Stations written by an assistant start not confirmed; the agent schema has no `verified` or `source`. Older CLIs reject the new fields, so roll back only with the matching pre-upgrade backup.
 
 #### Nutrition profile upgrade
 
 Athlete 1.8 and Agent Bridge 2.12 with contracts 2.28 add two optional sets to `nutrition`, `usualPerHour` and `goalPerHour` (carbohydrate, fluid and sodium per hour). Upgrade the application as usual; no SQL migration. Profiles, grants and context digests stay as they are until the owner saves an amount. A connection already approved for a race reads the amounts when they are saved, because they sit in the nutrition profile that connection already shares. Older parsers reject a profile that holds them, so roll back only with the matching pre-upgrade backup.
 
-Training 2.23 and Agent Bridge 2.15 with contracts 2.30 add the agent command `nutrition.update` and the optional planning scope key `allowNutritionChanges`, set by a new box on the approval screen when a race is chosen. Upgrade the application and CLI together; no SQL migration. Grants approved before the upgrade keep their scope without the key and cannot change nutrition, so approve the connection again with the box checked to allow it. Context digests do not change. Older parsers reject a stored proposal or scope that holds the command or the key, so roll back only with the matching pre-upgrade backup.
+Training 2.23 and Agent Bridge 2.15 with contracts 2.30 add the agent command `nutrition.update` and the optional planning scope key `allowNutritionChanges`, included in Full coaching with a selected race. Upgrade the application and CLI together; no SQL migration. Grants approved before the upgrade keep their scope without the key and cannot change nutrition. Context digests do not change. Older parsers reject a stored proposal or scope that holds the command or the key, so roll back only with the matching pre-upgrade backup.
 
 The athlete profile gains an optional `nutrition` key (products, carry capacity, preferences), released in Athlete 1.4 and Agent Bridge 2.5.1 with contracts 2.7. Upgrade the application as usual; no SQL migration. Existing profiles, grants and their context digests are unchanged until the owner saves nutrition. The profile is strict: older parsers reject a workspace whose profile holds `nutrition`, so roll back only with the matching pre-upgrade backup.
 
@@ -1010,7 +1026,7 @@ Before replacing a manual Compose release that ran backups as root, [create and 
 
 ### Workout files upgrade
 
-Full library access uses Training 2.45.0, Agent Bridge 2.44.0 and Contracts 2.62.0. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Rebuild, run `pnpm db:migrate` to refresh plugin versions, restart web and worker together and refresh the standalone CLI. This change adds no SQL migration. Approve a new connection to enable the permission. Older binaries may reject the new grant and proposal fields. Restore the matching build and pre-upgrade backup if a rollback is necessary.
+Full library access uses Training 2.45.0, Agent Bridge 2.44.0 and Contracts 2.62.0. Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a fresh verified backup. Rebuild, run `pnpm db:migrate` to refresh plugin versions, restart web and worker together and refresh the standalone CLI. This change adds no SQL migration. Older binaries may reject the new grant and proposal fields. Restore the matching build and pre-upgrade backup if a rollback is necessary.
 
 For installations predating file storage, run `pnpm db:migrate` during maintenance to apply Training migration `004-workout-files.sql` and, when Agent Bridge is enabled, `007-proposal-files.sql`. Those migrations originally shipped with Training 2.39.0, Calendar 2.11.0 and Agent Bridge 2.37.0. The migrations add three Training tables and one temporary upload store in Agent Bridge. There is no media directory to mount. For rollback, restore the matching backup and previous application build together.
 
@@ -1314,6 +1330,20 @@ Each job starts on its own clean runner. BuildKit can reuse dependencies there u
 For a recovery drill, manually dispatch **Verify application** on a branch under `ci/container-profile/` (also enabled on `codex/519-container-verification`). This builds both candidate stages with `--no-cache`, disables upgrade warming and runs all five rehearsals. Two separate runners also run the [Dockerfile benchmark](../scripts/profile-container-build.sh) on identical temporary archives of the branch head. One uses the Dockerfile from the merge base with the default branch. The other uses the proposed Dockerfile. Each measures a cold build, immediate repeat, app edit with a changed revision, and lockfile comment edit at the same revision to force a fresh frozen install without changing resolved packages. The benchmark excludes export and publishes no image or layers. Include its cost separately from ordinary runs. Tags never activate this drill.
 
 To disable overlap, remove `ATHLETE_PANEL_CI_WARM_UPGRADE` from the rehearsal step. To restore previous layer boundaries and timings, revert the container verification change. Neither action requires cache cleanup.
+
+### Signed agent publication
+
+Configure the protected `release` environment for trusted release tags. Store an Ed25519 PEM private key as the environment secret `ATHLETE_PANEL_AGENT_SIGNING_KEY`. Limit environment access to authorized publishers. The publication job requires the secret and fails closed if it is missing. Keep it out of builds, PR jobs, VPS configuration and local profiles. The separate public launcher is a GitHub release asset named `athlete-panel.mjs`.
+
+The verified image contains a deterministic inventory. The [publisher](../scripts/release-ci.py) checks the selected digest and [signs](../scripts/sign-agent.mjs) the extracted files with the release identity. The workflow run number is the sequence. Keep it increasing across workflow replacements and publish in order. A resumed draft uses the existing signed sequence. An official release includes `agent-manifest.json` in the deployment archive. The normal install, upgrade and recovery commands remain the same. Keep the private hosted state, including prior controls. Recovery to a new host requires the exact matching original bundle and controls to restore automatic updates.
+
+For planned rotation provision the next **public** PEM as `ATHLETE_PANEL_AGENT_NEXT_KEY` before switching signers. Distribute this overlapping launcher first. Retire the old key by replacing the launcher from the trusted channel. For compromise, revoke publisher access, replace the key and distribute a replacement launcher excluding the revoked key before resuming updates. Clients without that replacement still trust their pinned key. No private signing keys belong on the server.
+
+The current entry point requires Node 22.13 or later and launcher format 1. Increase the protocol with an incompatible client change and the client version for required fixes. Update the inventory runtime floor if needed. Clients refuse older sequences or changed bytes under an existing sequence. To accept an intentional rollback, independently verify `agentReleaseId` in the target release record, run `node athlete-panel.mjs --url ORIGIN --pin-release ID`, then use `--unpin-release` after the server returns to a current trusted release. Pinning keeps the previous high-water mark. If a launcher process dies while updating, verify no launcher for that origin is running before removing only its empty `updating` directory. Preserve the private state file.
+
+An ordinary server upgrade retains active grants. [Restoring a backup](#restore-and-owner-recovery) revokes all restored sessions and agent grants. After verifying the target release and pinning it if necessary, sign in and approve a fresh pairing. A release pin cannot reactivate a revoked credential.
+
+Unsigned custom builds retain manual matching downloads. Never replace a signed installation with a file fetched from the instance in response to a verification failure.
 
 ### Preparing a release image and bundle
 

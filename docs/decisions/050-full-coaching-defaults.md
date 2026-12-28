@@ -4,6 +4,8 @@
 
 Status: accepted for the Full coaching defaults. Recorded on 2026-12-21.
 
+Amended by [agent roles](agent-roles.md). New approvals use role terms and resource boundaries. This record explains the defaults on earlier grants.
+
 The [owner's request](../plans/full-coaching-defaults.md#scope) covers the previously unchecked options for new approvals. Race ordering and the initial injury dates are implementation choices.
 
 ## Context

@@ -1,3 +1,4 @@
+import { isRoleGrant, scopeRevision, currentProposal } from './role-policy';
 import { todayInTimeZone } from '../training/public/shared';
 import { assertMatchReview, matchIdentity, matchPreview, sealMatchReview } from './workout-matches';
 import { previewOwnerWorkoutLinks } from '../training/public/server';
@@ -231,6 +232,16 @@ export async function evaluateProposal(
   if (proposal.revoked)
     return blocked('revoked', 'invalid_grant', 'The proposal grant has been revoked.', 403);
   const effectiveAccess = await effectiveGrant(tx, proposal.scope);
+  if (
+    isRoleGrant(proposal.scope) &&
+    (proposal.grantExpired || !(await currentProposal(tx, proposal.id, proposal.scope)))
+  )
+    return blocked(
+      'conflict',
+      'invalid_grant',
+      'Approved access changed or expired. Request a fresh proposal.',
+      403,
+    );
   if (proposal.grantExpired && planningScope(effectiveAccess)?.workoutDates)
     return blocked(
       'expired',
@@ -611,8 +622,12 @@ export async function evaluateProposal(
       403,
     );
   const workoutWindow = 'snapshot' in context ? context.snapshot.workoutWindow : undefined;
-  const accessDigest = digest(canonical(proposal.scope));
-  if ('snapshot' in context && workoutWindow && context.snapshot.accessDigest !== accessDigest)
+  const accessDigest = await scopeRevision(tx, proposal.scope);
+  if (
+    'snapshot' in context &&
+    (workoutWindow || isRoleGrant(proposal.scope)) &&
+    context.snapshot.accessDigest !== accessDigest
+  )
     return blocked(
       'conflict',
       'invalid_grant',
@@ -623,7 +638,8 @@ export async function evaluateProposal(
   const before = await planningWorkspace(tx, context.scope, workoutWindow, affectedPlans(commands));
   const { context: current } = await withMemory(tx, scope, {
     ...boundedContext(before, scope, historicalScope(effectiveAccess)),
-    ...(workoutWindow && { workoutWindow, accessDigest }),
+    ...(workoutWindow && { workoutWindow }),
+    ...((workoutWindow || isRoleGrant(proposal.scope)) && { accessDigest }),
   });
   review.currentContextDigest = digest(canonical(current));
   let changed = review.currentContextDigest !== context.digest;

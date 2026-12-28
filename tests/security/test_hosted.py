@@ -212,6 +212,42 @@ class HostedSafety(unittest.TestCase):
             self.assertFalse(any(command[1]=='pull' for command in commands))
             self.assertEqual(instance.pending['candidate']['image'],image)
 
+    def test_signed_agent_is_bound_to_the_image_and_retained_for_recovery(self):
+        module_spec = importlib.util.spec_from_file_location('package_release', Path(__file__).resolve().parents[2] / 'scripts/package-release.py')
+        module = importlib.util.module_from_spec(module_spec)
+        with patch.dict(sys.modules, {'hosted': hosted}): module_spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as root:
+            instance = hosted.Hosted(root)
+            directory = hosted.private_directory(Path(root) / 'release-first-candidate')
+            metadata = {'commit': 'a' * 40, 'version': '1.2.3', 'sourceDigest': 'b' * 64}
+            reference = 'ghcr.io/example/app@sha256:' + 'd' * 64
+            inventory = {'version': '1.2.3', 'files': []}
+            manifest = {'signed': {'inventory': inventory, 'release': {**metadata, 'image': reference}}, 'signature': 'synthetic'}
+            source = Path(root) / 'agent-manifest.json'
+            source.write_text(json.dumps(manifest))
+            bundle = Path(root) / 'bundle.tgz'
+            module.package_release(reference, bundle, metadata['commit'], agent_manifest=source)
+            with tarfile.open(bundle) as archive:
+                self.assertEqual(json.load(archive.extractfile('agent-manifest.json')), manifest)
+                self.assertEqual(json.load(archive.extractfile('release.json'))['agentManifest'], hosted.hashlib.sha256(source.read_bytes()).hexdigest())
+            instance.pending = {'agentManifest': manifest, 'expectedAgentManifest': True}
+            def copy(args):
+                self.assertEqual(args[:2], ['docker', 'cp'])
+                Path(args[-1]).write_text(json.dumps(inventory, separators=(',', ':')) + '\n')
+            with patch.object(instance, 'run', side_effect=copy):
+                fields = instance.retain_agent('fixture', directory, metadata, reference, 'candidate')
+                release = {**fields, 'metadata': metadata, 'controls': str(directory)}
+                self.assertEqual(json.loads(hosted.agent_environment(release)['ATHLETE_PANEL_AGENT_MANIFEST']), manifest)
+                with self.assertRaises(hosted.OperationError):
+                    instance.retain_agent('fixture', directory, {**metadata, 'version': '1.2.4'}, reference, 'candidate')
+                instance.pending = {}
+                recovered = hosted.private_directory(Path(root) / 'release-recovery-candidate')
+                self.assertEqual(instance.retain_agent('fixture', recovered, metadata, reference, 'candidate'), fields)
+                self.assertEqual(instance.retain_agent('fixture', recovered, metadata, reference + 'other', 'candidate'), {})
+            with patch.object(instance, 'run', side_effect=lambda args: Path(args[-1]).write_text('{}')):
+                with self.assertRaises(hosted.OperationError):
+                    instance.retain_agent('fixture', directory, metadata, reference, 'candidate')
+
     def test_bundle_contains_only_controller_instructions_and_pinned_reference(self):
         module_spec=importlib.util.spec_from_file_location('package_release',Path(__file__).resolve().parents[2]/'scripts/package-release.py')
         module=importlib.util.module_from_spec(module_spec)

@@ -12,23 +12,24 @@ import {
   describeRaceMatching,
   describeRaceHistory,
   effectiveAgentAccess,
-  effectiveProfile,
   historicalScope,
   planningScope,
   type AgentConnectionStatus,
 } from '@athlete-panel/contracts';
-import { AccessExpiry, AccessSummary, canMatchGarmin } from './access-summary';
+import { AccessExpiry, AccessSummary, RoleNotice } from './access-summary';
 import { Button, localDate, useWorkspace } from '@athlete-panel/ui';
 import { eventTitlesById } from './connection-periods';
 import './permission-receipt.css';
 
 export function PermissionReceipt({
   grant,
+  role,
   timeZone,
   pairingClosed,
   focusHeading,
   onDone,
 }: {
+  role: AgentConnectionStatus['role'];
   grant: NonNullable<AgentConnectionStatus['grant']>;
   timeZone: string;
   pairingClosed: boolean;
@@ -36,7 +37,7 @@ export function PermissionReceipt({
   onDone: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const { data, publicDemo, envelope } = useWorkspace();
+  const { data, publicDemo } = useWorkspace();
   useEffect(() => {
     if (focusHeading) heading.current?.focus();
   }, [focusHeading]);
@@ -73,14 +74,8 @@ export function PermissionReceipt({
         </aside>
         <section className="permission-receipt-scope" aria-labelledby="approved-permissions-title">
           <h2 id="approved-permissions-title">Approved permissions</h2>
-          <strong>
-            {effectiveProfile(
-              grant,
-              publicDemo,
-              envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
-              canMatchGarmin(envelope.plugins),
-            )}
-          </strong>
+          <strong>{role ?? (publicDemo ? 'Demo access' : 'Legacy access')}</strong>
+          {role && !publicDemo && <RoleNotice />}
           <AccessSummary
             grant={grant}
             today={today}

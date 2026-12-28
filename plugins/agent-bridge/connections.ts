@@ -1,21 +1,21 @@
+import { approvedGrant, isRoleGrant, recordDecision } from './role-policy';
 import { assertConditionAccess } from '../activity-records/public/server';
 import { assertObjectiveAccess } from './objectives';
 import { assertBenchmarkAccess } from './benchmark-access';
-import { clearInactiveFiles, validateSelection } from './proposal-files';
+import { clearInactiveFiles } from './proposal-files';
 import { requiredRow } from '../../packages/host/src/rows';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  agentConnectionApprovalSchema,
   agentAccessStatusSchema,
   changeWorkoutDatesSchema,
+  canShareRaceProposalStatus,
   agentConnectionIdSchema,
   agentConnectionStartSchema,
+  requestedWorkoutLogSchema,
   agentConnectionStatusSchema,
   historicalScope,
   type GrantScope,
-  grantScopeSchema,
   planningScope,
-  scopeFromGrant,
   type AgentConnectionStatus,
   type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
@@ -39,7 +39,7 @@ import { todayInTimeZone } from '../training/public/shared';
 import { grantForToken } from './race-access';
 import { demoGrantFilter } from './demo';
 
-type ConnectionRow = {
+export type ConnectionRow = {
   id: string;
   token_hash: string;
   label: string;
@@ -58,7 +58,15 @@ export async function startConnection(body: unknown, client = 'local') {
     { namespace: 'agent-enrollment', windowSeconds: 600, clientLimit: 5, totalLimit: 30 },
     client,
   );
-  const { label, requestedLog } = agentConnectionStartSchema.parse(body);
+  const { label, requestedLog } = agentConnectionStartSchema
+    .extend({ requestedLog: requestedWorkoutLogSchema.optional() })
+    .parse(body);
+  assert(
+    !requestedLog,
+    'upgrade_required',
+    'Update the agent and use a normal Full coaching connection to log workouts or weights.',
+    410,
+  );
   return transaction(async (tx) => {
     await tx`delete from agent_bridge.connections c where c.created_at < now() - interval '1 day'
       and not exists (select 1 from host.grants g where g.id=c.grant_id and not g.revoked and g.expires_at > now())`;
@@ -69,7 +77,7 @@ export async function startConnection(body: unknown, client = 'local') {
     const row = requiredRow(
       await tx<
         { expires_at: Date }[]
-      >`insert into agent_bridge.connections(id,token_hash,label,code,requested_log) values(${id},${digest(token)},${label},${code},${requestedLog ? tx.json(requestedLog) : null}) returning expires_at`,
+      >`insert into agent_bridge.connections(id,token_hash,label,code) values(${id},${digest(token)},${label},${code}) returning expires_at`,
     );
     return {
       id,
@@ -81,7 +89,7 @@ export async function startConnection(body: unknown, client = 'local') {
   });
 }
 
-async function publicStatus(
+export async function publicStatus(
   row: ConnectionRow,
   tx: Transaction,
   view: 'handoff' | 'owner-receipt' = 'handoff',
@@ -89,6 +97,7 @@ async function publicStatus(
   let status: AgentConnectionStatus['status'] = row.status;
   const inspectGrant = view === 'owner-receipt' && status === 'approved';
   if (!inspectGrant && row.expires_at.getTime() <= Date.now()) status = 'expired';
+  let role: AgentConnectionStatus['role'];
   let grant: AgentConnectionStatus['grant'] = null;
   if (status === 'approved') {
     const [stored] =
@@ -96,23 +105,25 @@ async function publicStatus(
         ${demoGrantFilter(tx)}`;
     if (!stored || stored.revoked) status = 'cancelled';
     else if (stored.expires_at.getTime() <= Date.now()) status = 'expired';
-    else
+    else {
+      if (isRoleGrant(stored.scope)) role = stored.scope.role;
       grant = {
         id: stored.id,
         label: stored.label,
-        ...grantScopeSchema.parse(stored.scope),
+        ...(await approvedGrant(tx, stored.scope)),
         expiresAt: stored.expires_at.toISOString(),
       };
+    }
   }
   return agentConnectionStatusSchema.parse({
     ...(view === 'owner-receipt' &&
-      status === 'pending' &&
-      !isPublicDemo() && { reviewedAt: new Date().toISOString() }),
+      status === 'pending' && { reviewedAt: new Date().toISOString() }),
     id: row.id,
     label: row.label,
     ...(row.requested_log ? { requestedLog: row.requested_log } : {}),
     expiresAt: row.expires_at.toISOString(),
     status,
+    ...(role && { role }),
     grant,
   });
 }
@@ -145,7 +156,7 @@ export async function changeWorkoutDates(body: unknown) {
     const [row] =
       await tx`select scope from host.grants where id=${id} and not revoked and expires_at>clock_timestamp() for update`;
     assert(row, 'invalid_grant', 'This connection is no longer active.', 403);
-    const scope = grantScopeSchema.parse(row.scope);
+    const scope = await approvedGrant(tx, row.scope);
     const planning = planningScope(scope),
       history = historicalScope(scope);
     assert(
@@ -171,14 +182,22 @@ export async function changeWorkoutDates(body: unknown) {
       'Choose dates within the original history and planning limits.',
       403,
     );
+    const updated = isRoleGrant(row.scope)
+      ? {
+          ...row.scope,
+          decisionId: randomUUID(),
+          planning: { ...row.scope.planning!, workoutDates: dates },
+        }
+      : undefined;
+    if (updated) await recordDecision(tx, id, updated, 'workout-dates');
     const changed =
-      await tx`update host.grants set scope=jsonb_set(scope,'{planning,workoutDates}',${tx.json(dates)}) where id=${id} and not revoked and expires_at>clock_timestamp()`;
+      await tx`update host.grants set scope=${updated ? tx`${tx.json(updated)}::jsonb` : tx`jsonb_set(scope,'{planning,workoutDates}',${tx.json(dates)})`} where id=${id} and not revoked and expires_at>clock_timestamp()`;
     assert(changed.count === 1, 'invalid_grant', 'This connection is no longer active.', 403);
     return { ok: true };
   });
 }
 
-export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
+export async function validateMatchGrant(scope: GrantScope, tx: Transaction, approvedOn?: string) {
   const h = historicalScope(scope),
     rights = h?.raceMatching;
   const planning = planningScope(scope);
@@ -210,8 +229,8 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
       !isPublicDemo() &&
         !planning.logOnly &&
         h?.categories.includes('training') &&
-        planning.from === today &&
-        h.to === today &&
+        planning.from === (approvedOn ?? today) &&
+        h.to === (approvedOn ?? today) &&
         (!h.from || (dates.from && dates.from >= h.from)) &&
         (!planning.to || (dates.to && dates.to <= planning.to)),
       'invalid_scope',
@@ -231,7 +250,11 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
   if (h?.activityComparisons) {
     const today = todayInTimeZone((await loadProfile(tx))?.timezone);
     assert(
-      !isPublicDemo() && !planningScope(scope)?.logOnly && h.to <= today,
+      !isPublicDemo() &&
+        !planningScope(scope)?.logOnly &&
+        h.to <= today &&
+        (await readRuntimePluginEnabled('activity-records', tx)) &&
+        (await readRuntimePluginEnabled('agent-bridge', tx)),
       'invalid_scope',
       'Choose past activity history on a private connection.',
       400,
@@ -259,11 +282,7 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction) {
       !isPublicDemo() &&
         isRaceAnalysisEnabled() &&
         !plan?.logOnly &&
-        (rights?.propose ||
-          h?.raceHistory?.raceFeedback?.propose ||
-          h?.raceHistory?.raceResults?.propose ||
-          h?.raceHistory?.managePastRaces ||
-          plan?.raceIds?.length),
+        canShareRaceProposalStatus(h, plan),
       'invalid_scope',
       'Choose race proposal access in a private Race analysis connection first.',
       400,
@@ -342,74 +361,6 @@ export async function assertInjuryPeriod(scope: ReturnType<typeof planningScope>
   );
 }
 
-export async function approveConnection(body: unknown, context?: OperationContext) {
-  const input = agentConnectionApprovalSchema.parse(body);
-  const demo = isPublicDemo();
-  const demoSessionHash = context?.demoSessionHash;
-  assert(!demo || demoSessionHash, 'unauthorized', 'Sign in to the demo to approve access.', 401);
-  const approval = demo
-    ? { ...input, expiresInHours: Math.min(input.expiresInHours, 1), demoSessionHash }
-    : input;
-  return transaction(async (tx) => {
-    const [row] = await tx<
-      ConnectionRow[]
-    >`select * from agent_bridge.connections where id=${input.id} for update`;
-    assert(
-      row && row.expires_at.getTime() > Date.now(),
-      'connection_expired',
-      'This request expired. Start again from Connect an agent.',
-      410,
-    );
-    assert(row.code === input.code, 'code_mismatch', 'The connection code does not match.', 409);
-    if (row.status === 'approved') {
-      assert(
-        canonical(row.approval) === canonical(approval),
-        'connection_conflict',
-        'This connection was already approved with different access.',
-        409,
-      );
-      return publicStatus(row, tx);
-    }
-    assert(
-      row.status === 'pending',
-      'connection_unavailable',
-      'This connection request is no longer pending.',
-      409,
-    );
-    const scope = scopeFromGrant(input),
-      id = randomUUID();
-    assert(
-      !row.requested_log ||
-        (!planningScope(scope)?.workoutDates &&
-          !planningScope(scope)?.allowWorkoutSportCorrections),
-      'invalid_scope',
-      'Start a general connection to share workout dates or propose sport corrections.',
-      400,
-    );
-    await validateMatchGrant(scope, tx);
-    await assertInjuryPeriod(planningScope(scope), tx);
-    await validateSelection(tx, planningScope(scope));
-    const raceIds = planningScope(scope)?.raceIds;
-    if (raceIds) await assertUpcomingRaces(raceIds, tx);
-    // Anchor the exact expiry displayed in Connect to the server's review time.
-    // Older clients and demo sessions still start their duration at approval.
-    const now = Date.now();
-    const reviewed =
-      !demo && 'reviewedAt' in input && input.reviewedAt ? Date.parse(input.reviewedAt) : now;
-    assert(
-      reviewed >= row.created_at.getTime() && reviewed <= now,
-      'invalid_scope',
-      'Refresh the request to check the access expiry.',
-      400,
-    );
-    const expiresAt = new Date(reviewed + approval.expiresInHours * 3600000).toISOString();
-    assert(Date.parse(expiresAt) > now, 'connection_expired', 'Access has expired.', 410);
-    await tx`insert into host.grants(id,token_hash,label,scope,expires_at) values(${id},${row.token_hash},${input.label},${tx.json(scope)},${expiresAt})`;
-    await tx`update agent_bridge.connections set status='approved',grant_id=${id},approval=${tx.json(approval)} where id=${row.id}`;
-    return publicStatus({ ...row, status: 'approved', grant_id: id }, tx);
-  });
-}
-
 export async function denyConnection(body: unknown) {
   const { id } = agentConnectionIdSchema.parse(body);
   return transaction(async (tx) => {
@@ -436,7 +387,7 @@ export async function accessForToken(token: string) {
       grant: {
         id: row.id,
         label: row.label,
-        ...grantScopeSchema.parse(row.scope),
+        ...(await approvedGrant(tx, row.scope)),
         expiresAt: row.expires_at.toISOString(),
       },
       today: todayInTimeZone((await loadProfile(tx))?.timezone),

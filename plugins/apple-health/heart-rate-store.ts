@@ -115,7 +115,7 @@ async function matchSamples(tx: Transaction, uuids: string[], ranges: HeartRateR
       where s.started_at >= w.started_at and s.started_at < w.ended_at and s.ended_at <= w.ended_at
     ), matches as (
       select s.uuid,
-        case when count(w.workout_uuid)=1 and min(w.sport) in ('running','cycling')
+        case when count(w.workout_uuid)=1 and min(w.sport) in ('running','cycling','hiking','walking')
           then (array_agg(w.workout_uuid))[1] end as workout_uuid
       from affected join apple_health.heart_rate_samples s using (uuid)
       left join lateral (

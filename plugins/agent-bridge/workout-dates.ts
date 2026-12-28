@@ -1,6 +1,6 @@
+import { approvedGrant } from './role-policy';
 import {
   effectiveAgentAccess,
-  grantScopeSchema,
   includesAgentDate,
   planningScope,
   readableActivityDates,
@@ -22,7 +22,7 @@ import { calendarTrainingSelection } from '../training/public/server';
 import { planningSelection } from './connection-periods';
 
 export async function effectiveGrant(tx: Transaction, saved: unknown): Promise<GrantScope> {
-  const access = grantScopeSchema.parse(saved);
+  const access = await approvedGrant(tx, saved);
   if (!planningScope(access)?.workoutDates) return access;
   return effectiveAgentAccess(access, todayInTimeZone((await loadProfile(tx))?.timezone));
 }

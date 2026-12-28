@@ -30,6 +30,8 @@ If the app you record with and Strava both write workouts to Apple Health, leave
 
 Choose **Set up** beside Apple Health, then **Continue** to connect the free [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) iPhone app (requires **iOS 26+** and an **HTTPS** address the iPhone can reach). Apple Watch workouts appear in Calendar and Activities alongside Garmin rides. A new recording links automatically when there is one compatible workout and one compatible recording on that day. When a route is included, download its GPX from the activity details or pick it directly as a past effort in [Race analysis](features/race-analysis.md). [iPhone setup and import behavior](features/apple-health-import.md)
 
+For a [threshold test](ai-agents.md#check-a-threshold-test) turn on **Heart** and **Workouts**. Athlete Panel keeps matched heart rate readings for runs, rides, hikes and walks. **GPS workout routes** is optional for outdoor tests.
+
 ## iGPSPORT integration
 
 **The iGPSPORT account route keeps a provider password on your server.** iGPSPORT publishes no API a self-hosted instance can obtain: its official OpenAPI is granted to companies by email, Strava now requires a paid subscription to create an API application, and the iGPSPORT OAuth server requires a client secret that cannot be obtained legitimately. The remaining route is the account login the iGPSPORT web application itself uses, which returns an access token and no refresh token. Keeping sync running therefore needs the account password, encrypted on the server, to sign in again. Read the decision before connecting. [Why the password is stored](decisions/059-igpsport-stored-credential.md)

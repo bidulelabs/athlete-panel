@@ -11,12 +11,14 @@ import { Button, Checkbox, useWorkspace } from '@athlete-panel/ui';
 
 type Items = ActivityComparisonGrant['recordings'];
 export function RecordingSelection({
+  single,
   value,
   onChange,
   sensors,
   from,
   to,
 }: Pick<HistoryScope, 'from' | 'to'> & {
+  single: boolean;
   value: Items;
   onChange: (items: Items) => void;
   sensors: ActivityComparisonGrant['sensors'];
@@ -60,7 +62,9 @@ export function RecordingSelection({
       </label>
       {value !== 'all' && (
         <fieldset>
-          <legend>Choose 2–20 recordings · {value.length} selected</legend>
+          <legend>
+            Choose {single ? 1 : 2}–20 recordings · {value.length} selected
+          </legend>
           {failed ? (
             <p role="alert">Could not load recordings. Reopen the selection to retry.</p>
           ) : (

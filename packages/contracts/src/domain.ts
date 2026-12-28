@@ -2823,7 +2823,6 @@ export type RequestedWorkoutLog = z.infer<typeof requestedWorkoutLogSchema>;
 export const agentConnectionStartSchema = z
   .object({
     label: z.string().trim().min(1).max(100),
-    requestedLog: requestedWorkoutLogSchema.optional(),
   })
   .strict();
 export const renewConnectionSchema = z
@@ -2845,7 +2844,9 @@ export const agentConnectionStartedSchema = z.object({
   expiresAt: timestampSchema,
   pollIntervalSeconds: z.literal(2),
 });
+export const agentRoleSchema = z.enum(['Full coaching', 'Analyse', 'Plan']);
 export const agentConnectionStatusSchema = z.object({
+  role: agentRoleSchema.optional(),
   reviewedAt: timestampSchema.optional(),
   id: idSchema,
   label: z.string(),
@@ -2894,7 +2895,7 @@ export function describeRaceHistory(
   categories: HistoryScope['categories'],
   raceTitles: Readonly<Record<string, string>>,
 ) {
-  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Compare selected races using only shared fields. ${historyRead.managePastRaces ? 'Manage past races · ' + historyRead.managePastRaces.from + ' – ' + historyRead.managePastRaces.to + '. Propose missing race entries only. Each creation requires owner review. ' : 'Past race creation excluded. '}${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + (historyRead.raceAnalysis.splits ? ' Read recorded splits, terrain and pacing comparisons.' + (historyRead.raceSensors?.splits ? ' Split heart rate and cadence averages included.' : ' Split sensor averages excluded.') : ' Recorded splits excluded.') + ' No raw samples or GPS coordinates.' : 'Recording analysis excluded.'} ${historyRead.raceIntake ? 'Race intake shared (read only).' : 'Race intake excluded.'} ${historyRead.raceFeedback ? 'Race feedback shared. ' + (historyRead.raceFeedback.propose ? 'Race feedback proposals allowed.' : 'Read-only feedback.') : 'Race feedback excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.published ? 'Published classifications, statistics, source links and selected competitor references shared.' : 'Published evidence excluded.'} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'Result proposals excluded.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
+  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Compare selected races using only shared fields. ${historyRead.managePastRaces ? 'Manage past races · ' + historyRead.managePastRaces.from + ' – ' + historyRead.managePastRaces.to + '. Propose missing race entries only. Each creation requires owner review. ' : 'Past race creation excluded. '}${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + (historyRead.raceAnalysis.splits ? ' Read recorded splits, terrain and pacing comparisons.' + (historyRead.raceSensors?.splits ? ' Split heart rate and cadence averages included.' : ' Split sensor averages excluded.') : ' Recorded splits excluded.') + ' Race analysis alone excludes raw samples and GPS coordinates.' : 'Recording analysis excluded.'} ${historyRead.raceIntake ? 'Race intake shared (read only).' : 'Race intake excluded.'} ${historyRead.raceFeedback ? 'Race feedback shared. ' + (historyRead.raceFeedback.propose ? 'Race feedback proposals allowed.' : 'Read-only feedback.') : 'Race feedback excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.published ? 'Published classifications, statistics, source links and selected competitor references shared.' : 'Published evidence excluded.'} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'Result proposals excluded.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
 }
 /** Proposal scopes that can be approved without any planning period. */
 export function historyProposalLabel(history: HistoryScope | null) {

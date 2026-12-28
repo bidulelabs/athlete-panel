@@ -1,4 +1,3 @@
-import { effectiveGrant } from './workout-dates';
 import {
   historicalScope,
   includesAgentDate,
@@ -206,13 +205,7 @@ async function project(
     };
   const command = importDetails(row.commands);
   if (command) {
-    const current = await currentImport(
-      tx,
-      await effectiveGrant(tx, row.scope),
-      grantId,
-      command,
-      row.contextDigest,
-    );
+    const current = await currentImport(tx, row.scope, grantId, command, row.contextDigest, row.id);
     return {
       ...entry,
       evidence: current ? 'current' : 'stale',

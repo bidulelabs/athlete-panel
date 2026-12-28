@@ -2,6 +2,7 @@ import type { GrantScope, HistoryScope, PlanningScope } from '@athlete-panel/con
 import {
   agentDateLabel,
   dateSchema,
+  describeSampleAccess,
   effectiveAgentAccess,
   historicalScope,
   historyProposalLabel,
@@ -105,9 +106,9 @@ function ScopeLimits({
   );
 }
 
-export function canMatchGarmin(plugins: readonly { id: string; enabled: boolean }[]) {
-  return ['activity-records', 'garmin'].every((id) =>
-    plugins.some((plugin) => plugin.id === id && plugin.enabled),
+export function RoleNotice() {
+  return (
+    <p>Future features within this role are included automatically. Your limits still apply.</p>
   );
 }
 
@@ -128,6 +129,7 @@ export function AccessSummary({
   const planning = planningScope(grant);
   const coverage = planning?.workoutDates && workoutCoverage(grant, today);
   const historyProposals = historyProposalLabel(history);
+  const recordings = historicalScope(grant)?.activityComparisons;
   return (
     <>
       <dl className="workout-coverage">
@@ -194,6 +196,7 @@ export function AccessSummary({
         </div>
       </dl>
 
+      {recordings && <p className="sample-access">{describeSampleAccess(recordings)}</p>}
       <ScopeLimits history={history} planning={planning} />
     </>
   );

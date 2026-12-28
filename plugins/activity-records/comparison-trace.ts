@@ -7,6 +7,7 @@ import type {
   RaceInterval,
   TracePoint,
 } from '@athlete-panel/contracts';
+import { routeGap } from './sample-intervals';
 import { groundDistance } from './track-elevation';
 import type { TimedFix } from './track-points';
 import { intervalCalculator, fractions, sensorIntegral } from './interval-stats';
@@ -48,7 +49,7 @@ function timedRoute(fixes: TimedFix[]) {
     const prev = fixes[i - 1];
     if (p.time === null || (prev && p.time <= prev.time!)) return [];
     const edge = prev ? groundDistance(prev, p) : 0;
-    const gap = prev && (p.newSegment || p.time - prev.time! > 15000 || edge > 150);
+    const gap = prev && routeGap(p.newSegment, (p.time - prev.time!) / 1000, edge);
     if (!gap) meters += edge;
     const row = point((p.time - first) / 1000, meters, !gap);
     row.elevation = p.elevationMeters;

@@ -1,3 +1,4 @@
+import { legacyBrowserGrant, chooseUpcomingRaces } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -46,36 +47,18 @@ async function checkAccess(view: Locator, title: string) {
   await expect(view).toContainText('Lesson suggestions allowed');
 }
 
-async function approve(page: Page, title: string) {
-  await page.getByRole('radio', { name: /^Analyse/ }).check();
-  await page.getByText('Customize permissions', { exact: true }).click();
-  await page.getByText('Shared data', { exact: true }).click();
-  for (const name of [
-    'Health measurements',
-    'Plans, workouts and completion',
-    'Current profile, goals, events and injuries',
-  ])
-    await page.getByRole('checkbox', { name, exact: true }).uncheck();
-  const history = page.getByRole('group', { name: 'Race history', exact: true });
-  await history.getByRole('checkbox', { name: 'Read race history' }).check();
-  await history.getByLabel('First race date').fill(date);
-  await history.getByLabel('Last race date').fill(date);
-  await history.getByRole('checkbox', { name: /All races in these dates/ }).uncheck();
-  await history.getByRole('checkbox', { name: title }).check();
-  for (const name of [
-    /Read recording coverage/,
-    /Compare recording intervals/,
-    /Read recorded splits/,
-    /Read result metrics/,
-    /Share official results/,
-    /Allow result proposals/,
-    /Allow suggested lessons/,
-  ])
-    await history.getByRole('checkbox', { name }).check();
-  const summary = page.getByRole('region', { name: 'Access summary' });
-  await checkAccess(summary, title);
-  await expect(summary.locator('time')).toHaveAttribute('datetime', /Z$/);
-  await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+async function approve(page: Page, id: string) {
+  await legacyBrowserGrant(page, {
+    raceHistory: {
+      read: true,
+      raceIds: [id],
+      from: date,
+      to: date,
+      raceAnalysis: { read: true, intervals: true, splits: true },
+      raceResults: { read: true, structured: true, propose: true },
+      raceLessons: { propose: true },
+    },
+  });
 }
 
 async function checkConnection(page: Page, title: string) {
@@ -266,7 +249,7 @@ for (const theme of ['light', 'dark']) {
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-        await approve(page, title);
+        await approve(page, id);
         expect(await pairing.done).toBe(0);
         connected = true;
         await checkConnection(page, title);
@@ -384,12 +367,8 @@ test('confirm a standalone split-based pacing proposal for a named future race',
   try {
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    const history = page.getByRole('group', { name: 'Race history', exact: true });
-    await history.getByLabel('First race date').fill(date);
-    await expect(history.getByRole('checkbox', { name: /Read recorded splits/ })).toBeChecked();
-    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(target);
+    await chooseUpcomingRaces(page, [target]);
+    await page.getByLabel('First race date').fill(date);
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
     connected = true;

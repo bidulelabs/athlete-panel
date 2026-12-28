@@ -1,3 +1,4 @@
+import { approvedGrant, isRoleGrant } from './role-policy';
 import { activeRaceGrant, raceFilter, raceRows, raceTargets } from './race-proposal-rows';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { renewalFields, renewalOffer, verifiedPairing, type RenewalRow } from './renewal';
@@ -10,12 +11,11 @@ import {
   pendingRaceQuerySchema,
   type InboxQuery,
   agentArchivePageSize,
-  grantScopeSchema,
   proposalExpiresAt,
   type AgentArchivePageInfo,
   type ProposalSummary,
 } from '@athlete-panel/contracts';
-import { connection, type Transaction } from '../../packages/host/src/db';
+import { connection, readTransaction, type Transaction } from '../../packages/host/src/db';
 
 type ListedRow = { id: string; pageCount: number | null };
 
@@ -40,7 +40,7 @@ function pageInfo(rows: ListedRow[]): AgentArchivePageInfo {
   return { remaining, nextBefore: remaining > 0 ? rows.at(-1)!.id : null };
 }
 
-async function grantList(sql: ISql, sessionHash?: string, before?: string) {
+async function grantList(sql: Transaction, sessionHash?: string, before?: string) {
   const visible = visibleGrant(sql, sql`id`, sessionHash);
   const archive = selectPageIds(
     sql,
@@ -59,19 +59,22 @@ async function grantList(sql: ISql, sessionHash?: string, before?: string) {
     from (${selected}) s join host.grants g using (id) ${verifiedPairing(sql)} order by g.created_at desc, g.id desc`;
   return {
     ...pageInfo(rows.filter((row) => row.pageCount !== null)),
-    items: rows.map((row) => {
-      const { id, label, expiresAt, revoked, scope, sample } = row;
-      const renewal = renewalOffer(row);
-      return {
-        ...(renewal !== undefined && { renewal }),
-        ...(sample && { demoSample: true as const }),
-        id,
-        label,
-        expiresAt: expiresAt.toISOString(),
-        revoked,
-        ...grantScopeSchema.parse(scope),
-      };
-    }),
+    items: await Promise.all(
+      rows.map(async (row) => {
+        const { id, label, expiresAt, revoked, scope, sample } = row;
+        const renewal = renewalOffer(row);
+        return {
+          ...(renewal !== undefined && { renewal }),
+          ...(isRoleGrant(scope) && { role: scope.role }),
+          ...(sample && { demoSample: true as const }),
+          id,
+          label,
+          expiresAt: expiresAt.toISOString(),
+          revoked,
+          ...(await approvedGrant(sql, scope)),
+        };
+      }),
+    ),
   };
 }
 
@@ -235,10 +238,8 @@ export const noAgentWorkspaceLists: Awaited<ReturnType<typeof readAgentWorkspace
 };
 
 export function inactiveGrantsPage(body: unknown, context?: OperationContext) {
-  return grantList(
-    connection(),
-    context?.demoSessionHash,
-    agentArchiveInputSchema.parse(body).before,
+  return readTransaction((tx) =>
+    grantList(tx, context?.demoSessionHash, agentArchiveInputSchema.parse(body).before),
   );
 }
 

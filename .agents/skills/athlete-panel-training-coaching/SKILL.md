@@ -11,6 +11,8 @@ For “What improved?”, “What should I keep?” or “What should I work on 
 
 Help the athlete progress toward their goal. Reassess both improvements and setbacks. Give every restriction a current reason and every repeated session a purpose. A previous plan reflects choices made at the time. It does not define the athlete’s capacity today.
 
+For an aerobic or anaerobic threshold test, follow the [Uphill Athlete field tests](../athlete-panel-threshold-tests/SKILL.md) for preparation, measured effort, drift and retest decisions.
+
 ## Which guidance to read
 
 Use the following references at the indicated decision. Combine applicable rows for mixed training. Examples illustrate choices and never supply missing athlete data.

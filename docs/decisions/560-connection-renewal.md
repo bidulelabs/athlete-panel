@@ -4,6 +4,8 @@
 
 Status: accepted for new private connection defaults and owner-directed renewal of unchanged access. On 27 December 2026 the owner approved the [issue 560 design](https://github.com/bidulelabs/athlete-panel/issues/560) and requested Phase 2 implementation. [Execution record](../plans/connection-renewal.md)
 
+Amended by [agent roles](agent-roles.md). Ordinary renewal preserves scope. Switching a legacy connection to a role is a separate, explicitly confirmed decision. Legacy logging-only access expires without renewal.
+
 ## Context
 
 An athlete checking the next workout in another conversation needs to know whether a previous connection still covers the work. Pairing again for routine corrections can restore an excluded permission if the athlete assumes today's preset matches a previous choice.

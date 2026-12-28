@@ -1,3 +1,4 @@
+import { approveConnection } from '../support/legacy-connection';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -6,7 +7,7 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { mutate } from '../../plugins/training/service';
-import { approveConnection, startConnection } from '../../plugins/agent-bridge/connections';
+import { startConnection } from '../../plugins/agent-bridge/connections';
 import {
   applyProposal,
   contextForToken,

@@ -16,6 +16,7 @@ import {
   activityComparisonOptions,
   compareActivityAttempts,
   activityComparisonRevision,
+  readActivitySamples,
   readActivityComparison,
 } from '../activity-records/public/server';
 import { effectiveDate, todayInTimeZone } from '../training/public/shared';
@@ -23,6 +24,9 @@ import { assertBenchmarkAccess } from './benchmark-access';
 import { benchmarkAttemptResolver } from './benchmark-attempts';
 import { scopedGrantRead } from './race-access';
 
+export function activitySamplesForToken(token: string, body: unknown) {
+  return scopedGrantRead(token, (tx, access, id) => readActivitySamples(tx, access, id, body));
+}
 export function activityOptionsForToken(token: string, body: unknown) {
   return scopedGrantRead(token, (tx, access, grantId) =>
     activityComparisonOptions(tx, body, { grantId, access }),

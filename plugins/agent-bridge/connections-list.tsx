@@ -1,7 +1,8 @@
 'use client';
+import { RoleSwitch } from './connection-access';
 import { describeConditions } from '@athlete-panel/contracts';
 import { WorkoutCoverage, useWorkoutDateDraft, WorkoutDateFields } from './workout-coverage';
-import { AccessExpiry, AccessSummary, canMatchGarmin } from './access-summary';
+import { AccessExpiry, AccessSummary, RoleNotice } from './access-summary';
 import { ImportAccess } from './import-access';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound } from 'lucide-react';
@@ -24,7 +25,6 @@ import {
   describeActivityComparison,
   describeAgentAccess,
   effectiveAgentAccess,
-  effectiveProfile,
   historicalScope,
   planningScope,
   type GrantSummary,
@@ -121,7 +121,9 @@ function Renewal({
   if (renewal === null)
     return (
       <p className="renewed" tabIndex={-1} ref={status} role="status">
-        Access renewed. Permissions and exclusions are unchanged.
+        {started.current
+          ? 'Access renewed. Permissions and exclusions are unchanged.'
+          : 'Access renewed.'}
       </p>
     );
   const duration =
@@ -155,7 +157,7 @@ function ConnectionRow({
   now: number;
   onRevoked: (id: string) => void;
 }) {
-  const { request, data, publicDemo, envelope } = useWorkspace();
+  const { request, data, publicDemo } = useWorkspace();
   const action = useAction();
   const confirm = useConfirm();
   const [editing, setEditing] = useState<AgentDates | null>(null);
@@ -184,12 +186,7 @@ function ConnectionRow({
   const history = historicalScope(effectiveAgentAccess(grant, today));
   const editable = active && !grant.demoSample && !publicDemo ? planning?.workoutDates : undefined;
   const state = grant.revoked ? 'Disconnected' : expired ? 'Expired' : 'Active';
-  const capability = effectiveProfile(
-    grant,
-    publicDemo,
-    envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
-    canMatchGarmin(envelope.plugins),
-  );
+  const capability = grant.role ?? (publicDemo ? 'Demo access' : 'Legacy access');
   const revoke = async () => {
     if (grant.demoSample) return;
     if (
@@ -278,6 +275,7 @@ function ConnectionRow({
         <Badge className="badge">{grant.demoSample ? 'Sample' : state}</Badge>
       </div>
       <p className="agent-capability">{capability}</p>
+      {grant.role && !publicDemo && <RoleNotice />}
       {verified ? (
         <AccessSummary
           grant={grant}
@@ -297,6 +295,14 @@ function ConnectionRow({
           onRenew={(review) =>
             void action.run(() => request('agent-bridge', 'renew', { id: grant.id, review }))
           }
+        />
+      )}
+      {verified && !editing && !grant.role && grant.renewal && (
+        <RoleSwitch
+          grant={grant}
+          renewal={grant.renewal.review}
+          busy={action.busy}
+          submit={(body) => void action.run(() => request('agent-bridge', 'switch-role', body))}
         />
       )}
       <div className="agent-row-actions">

@@ -56,3 +56,5 @@ export * from './comparison-query';
 export * from './benchmark-attempt';
 export * from './benchmark';
 export * from './benchmark-read';
+export * from './activity-samples';
+export * from './agent-roles';

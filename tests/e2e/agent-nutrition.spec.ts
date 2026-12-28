@@ -1,8 +1,9 @@
+import { legacyBrowserGrant, chooseUpcomingRaces } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { isolatedDatabaseUrl } from '../support/test-database';
-import { raceToPrepareBox, setNutrition, signIn } from './race-helpers';
+import { setNutrition, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
@@ -15,8 +16,6 @@ test.afterAll(() => sql.end());
 
 const daysFromToday = (days: number) =>
   new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
-const nutritionBox = (page: Page) =>
-  page.getByRole('checkbox', { name: /Allow proposals to add or change nutrition settings/ });
 const product = (name: string, values: object = {}) => ({
   id: randomUUID(),
   name,
@@ -74,22 +73,9 @@ async function approveRaceConnection(
   expect(created.ok(), await created.text()).toBe(true);
   await page.goto(`/agent?connect=${pending.id}`);
   await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
-  const summary = page.getByRole('region', { name: 'Access summary' });
-  await page.getByRole('radio', { name: /^Plan/ }).check();
-  await expect(nutritionBox(page)).toHaveCount(0);
-  await expect(summary).toContainText('Change nutrition settings: not permitted');
-  await page.getByText('Customize permissions', { exact: true }).click();
-  await page.getByText('Prepare a race', { exact: true }).click();
-  await raceToPrepareBox(page, race.title).check();
-  await page.getByText('Advanced race options', { exact: true }).click();
-  await expect(nutritionBox(page)).not.toBeChecked();
-  await expect(summary).toContainText('Change nutrition settings: not permitted');
-  if (allowNutrition) {
-    await nutritionBox(page).check();
-    await expect(summary).toContainText(
-      'Change nutrition settings: permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)',
-    );
-  }
+  if (!allowNutrition)
+    return legacyBrowserGrant(page, null, { raceIds: [race.id], includeRehearsals: true });
+  await chooseUpcomingRaces(page, [race.title]);
   await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
   const approval = page.waitForResponse((r) =>
     r.url().endsWith('/agent-bridge/approve-connection'),
@@ -98,7 +84,7 @@ async function approveRaceConnection(
   return (await (await approval).json()).grant;
 }
 
-test('a race connection approved without the nutrition box cannot change nutrition', async ({
+test('a legacy race connection without nutrition access cannot change nutrition', async ({
   page,
   request,
   baseURL,
@@ -156,7 +142,7 @@ test('a race connection approved without the nutrition box cannot change nutriti
   }
 });
 
-test('approve nutrition settings separately, review the rows, apply and undo', async ({
+test('review nutrition settings, apply and undo with Full coaching', async ({
   page,
   request,
   baseURL,

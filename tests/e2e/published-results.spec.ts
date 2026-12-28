@@ -1,3 +1,4 @@
+import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -210,13 +211,21 @@ for (const allow of [false, true]) {
     try {
       await expect.poll(pairing.output).toContain('Approval code:');
       await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-      await page.getByText('Customize permissions', { exact: true }).click();
-      await page.getByText('Shared data', { exact: true }).click();
-      await page.getByLabel('First race date', { exact: true }).fill('2024-01-01');
-      const published = page.getByRole('checkbox', { name: /Share published classifications/ });
-      await expect(published).toBeChecked();
-      if (!allow) await published.uncheck();
-      await button(page, 'Connect assistant').click();
+      if (!allow)
+        await legacyBrowserGrant(page, {
+          raceHistory: {
+            read: true,
+            from: '2024-01-01',
+            to: date,
+            raceIds: [id],
+            raceResults: { read: true, structured: true, propose: true },
+          },
+        });
+      else {
+        await page.getByText('Access boundaries').click();
+        await page.getByLabel('First race date').fill('2024-01-01');
+        await button(page, 'Connect assistant').click();
+      }
       expect(await pairing.done, pairing.output()).toBe(0);
       connected = true;
       await expect(page.locator('.permission-receipt')).toContainText(

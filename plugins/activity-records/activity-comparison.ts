@@ -11,6 +11,7 @@ import {
   activityComparisonResultSchema,
   comparisonVersion,
   historicalScope,
+  type ActivitySamplesQuery,
   type ActivityComparisonOption,
   type ActivityComparisonQuery,
   type ComparisonSensor,
@@ -156,6 +157,41 @@ async function available(tx: Transaction, s: Scope, filter: Filter) {
     ];
   });
   return Object.assign(eligible, { more: rows.length === 50 });
+}
+
+// A single-activity read inherits comparison selection, including linked race restrictions.
+export async function sampleSelection(
+  tx: Transaction,
+  access: GrantScope,
+  q: ActivitySamplesQuery,
+) {
+  const scope = await scopeFor(tx, access);
+  const heart = q.streams.includes('heartRate');
+  authorized(
+    (!heart || scope.grant?.heartRateReadings) &&
+      (!q.streams.includes('gps') || scope.grant?.gpsCoordinates) &&
+      (!scope.ids || scope.ids.includes(q.id)),
+  );
+  const [recording] = await available(tx, scope, { ids: [q.id] });
+  authorized(recording && (!heart || recording.allows('heartRate')));
+  assert(
+    recording.option.revision === q.revision,
+    'stale_context',
+    'Refresh the recording selection.',
+    409,
+  );
+  return {
+    recording,
+    assertDates(first: number, last: number) {
+      const from = formatDateInTimeZone(new Date(first), scope.zone);
+      const to = formatDateInTimeZone(new Date(last), scope.zone);
+      authorized(
+        from >= scope.from &&
+          to <= scope.to &&
+          (!recording.linked || (from >= scope.races!.from && to <= scope.races!.to)),
+      );
+    },
+  };
 }
 
 async function selectedOption(tx: Transaction, scope: Scope, id: string) {

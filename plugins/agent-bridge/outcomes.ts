@@ -1,5 +1,5 @@
+import { approvedGrant } from './role-policy';
 import {
-  grantScopeSchema,
   historicalScope,
   outcomeEvidenceSchema,
   outcomeQuerySchema,
@@ -57,7 +57,7 @@ async function decisionsForOutcome(
       decisions.push({ proposalId, reassess: true });
       continue;
     }
-    const original = grantScopeSchema.parse(r.scope);
+    const original = await approvedGrant(tx, r.scope);
     if (current && canonical(historicalScope(current)) !== canonical(historicalScope(original))) {
       // An agent cannot inspect a different connection's sources to explain a mismatch.
       decisions.push({ proposalId, reassess: false, differentCoverage: true });

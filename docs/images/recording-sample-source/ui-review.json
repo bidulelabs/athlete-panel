@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": false,
+  "major": false,
+  "before": {
+    "path": "/activities?q=North%20ridge%20ride",
+    "click": [
+      "button[aria-label=\"View North ridge ride\"]"
+    ],
+    "ready": ".activity-track .track-controls"
+  },
+  "after": {
+    "path": "/activities?q=North%20ridge%20ride",
+    "click": [
+      "button[aria-label=\"View North ridge ride\"]"
+    ],
+    "ready": ".activity-track .track-controls"
+  }
+}

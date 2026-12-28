@@ -36,6 +36,7 @@ export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'igpsport/disconnect',
   'agent-bridge/grant',
   'agent-bridge/renew',
+  'agent-bridge/switch-role',
   'agent-bridge/workout-dates',
   'agent-bridge/decision-visibility',
 ]);

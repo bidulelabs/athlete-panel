@@ -1,3 +1,4 @@
+import { legacyBrowserGrant } from '../support/legacy-browser';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -277,43 +278,23 @@ for (const flow of ['read', 'review', 'back'] as const)
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-        await page.getByText('Customize permissions', { exact: true }).click();
-        await page.getByText('Shared data', { exact: true }).click();
-        const read = page.getByRole('checkbox', { name: 'Read race history', exact: true });
-        await expect(read).toBeChecked();
-        await page.getByRole('radio', { name: /^Analyse/ }).check();
-        await expect(read).not.toBeChecked();
-        await read.check();
-        for (const label of [
-          'Recorded activities',
-          'Health measurements',
-          'Plans, workouts and completion',
-          'Current profile, goals, events and injuries',
-        ])
-          await page.getByRole('checkbox', { name: label, exact: true }).uncheck();
-        await page.getByLabel('First race date').fill('2024-01-01');
-        await page.getByLabel('Last race date').fill('2024-12-31');
-        await page.getByRole('checkbox', { name: /All races in these dates/ }).uncheck();
-        await page
-          .getByRole('group', { name: 'Race history', exact: true })
-          .getByRole('checkbox', { name: title })
-          .check();
-        await page.getByRole('checkbox', { name: /Read result metrics/ }).check();
-        if (drafts) {
-          await page.getByRole('checkbox', { name: /Share official results/ }).check();
-          const propose = page.getByRole('checkbox', { name: /Allow result proposals/ });
-          await expect(propose).not.toBeChecked();
-          await propose.check();
-          const status = page.getByRole('checkbox', { name: /Share race proposal status/ });
-          await expect(status).not.toBeChecked();
-          await status.check();
-          await page.getByRole('checkbox', { name: 'Allow suggested lessons' }).check();
-          if (flow === 'review') {
-            await page.getByRole('checkbox', { name: /Read race feedback/ }).check();
-            await page.getByRole('checkbox', { name: /Propose race feedback/ }).check();
-          }
-        }
-        await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+        await legacyBrowserGrant(
+          page,
+          {
+            categories: [],
+            raceHistory: {
+              from: '2024-01-01',
+              to: '2024-12-31',
+              read: true,
+              raceIds: [id],
+              raceResults: { read: true, ...(drafts && { structured: true, propose: true }) },
+              ...(drafts && { raceLessons: { propose: true } }),
+              ...(flow === 'review' && { raceFeedback: { read: true, propose: true } }),
+            },
+          },
+          null,
+          drafts,
+        );
         expect(await pairing.done).toBe(0);
         connected = true;
         await expect(page.locator('.permission-receipt')).toContainText(title);
@@ -714,15 +695,16 @@ test('the standalone agent and owner count every recording across pages before a
   try {
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Read race history', exact: true }).check();
-    await page.getByLabel('First race date').fill('2023-04-01');
-    await page.getByLabel('Last race date').fill('2023-04-04');
-    await page.getByRole('checkbox', { name: /Read result metrics/ }).check();
-    await page.getByRole('checkbox', { name: /Share official results/ }).check();
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    await legacyBrowserGrant(page, {
+      categories: ['activities', 'training'],
+      raceHistory: {
+        from: '2023-04-01',
+        to: '2023-04-04',
+        read: true,
+        raceIds: 'all',
+        raceResults: { read: true, structured: true },
+      },
+    });
     expect(await pairing.done).toBe(0);
     connected = true;
     const query = { year: 2023, search, limit: 2, page: 2, sort: 'time', direction: 'asc' };

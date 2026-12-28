@@ -1,3 +1,4 @@
+import { agentRoleSchema } from './domain';
 import { objectiveReportSchema } from './training-outcome';
 import { conditionRecordSchema } from './effort-conditions';
 import { phaseObjectiveSchema } from './phase-objective';
@@ -213,6 +214,7 @@ export type ProposalDetails = z.infer<typeof proposalDetailsSchema>;
 export const grantSummarySchema = agentConnectionStatusSchema.shape.grant.unwrap().and(
   z.object({
     revoked: z.boolean(),
+    role: agentRoleSchema.optional(),
     demoSample: z.literal(true).optional(),
     renewal: z
       .object({ review: z.string(), hours: z.number(), expiresAt: timestampSchema })

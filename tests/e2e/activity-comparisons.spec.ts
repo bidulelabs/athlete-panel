@@ -113,48 +113,59 @@ test('standalone agent reopens owner evidence and respects sensor opt-outs acros
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]!);
     const summary = page.getByRole('region', { name: 'Access summary' });
     await expect(summary).toContainText('Power, Heart rate, Cadence');
+    await expect(summary.locator('.sample-access')).toContainText('Exact GPS coordinates shared');
+    await expect(summary.locator('.sample-access')).toBeVisible();
     await page.getByRole('radio', { name: /^Plan/ }).check();
     await expect(summary).not.toContainText('Activity comparisons');
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
     await expect(summary).toContainText('Power, Heart rate, Cadence');
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    await page.getByText('Recordings and sensor averages', { exact: true }).click();
+    await page.getByText('Access boundaries').click();
     const selection = page.waitForRequest((r) =>
       r.url().endsWith('/api/plugins/activity-records/activity-comparison-options'),
     );
     await page.getByRole('checkbox', { name: 'All recordings in shared dates' }).uncheck();
     expect((await selection).postDataJSON()).toEqual({ page: 1, to: demoProfileDate() });
     await expect(page.getByRole('checkbox', { name: /North ridge ride/ })).toBeVisible();
-    const power = page.getByRole('checkbox', { name: 'Compare power', exact: true });
-    await power.uncheck();
-    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
-    await expect(power).toBeChecked();
-    await page
-      .getByRole('checkbox', { name: 'Share recorded strength loads and repetitions' })
-      .uncheck();
-    await power.uncheck();
+    for (const title of [/North ridge ride/, /Saturday hills/]) {
+      await page.getByRole('checkbox', { name: title }).check();
+      await page
+        .getByRole('checkbox', { name: /^Power on/ })
+        .last()
+        .uncheck();
+    }
+    for (const power of await page.getByRole('checkbox', { name: /^Power on/ }).all())
+      await power.uncheck();
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
     connected = true;
     expect(pairing.output()).toContain('Use activity-comparison-options');
-    expect(pairing.output()).not.toContain('Use strength-history');
-    await expect(page.locator('.permission-receipt')).toContainText('Heart rate, Cadence');
+    expect(pairing.output()).toContain('Use strength-history');
+    await expect(page.locator('.permission-receipt')).toContainText('Exact GPS coordinates shared');
     await page.getByRole('button', { name: 'View connected agents' }).click();
     const connectionRow = page
       .locator('.agent-connection-row')
       .filter({ hasText: 'Compare recorded climbs' })
       .first();
     await connectionRow.getByRole('button', { name: 'Access details' }).click();
-    await expect(connectionRow).toContainText('Heart rate, Cadence');
+    await expect(connectionRow).toContainText('Exact GPS coordinates shared');
     const discovery = JSON.parse(await agent.success('history', 'discover'));
-    expect(discovery.scope.activityComparisons.sensors).not.toContain('power');
+    expect(discovery.scope.activityComparisons.recordings).toHaveLength(2);
+    for (const source of discovery.scope.activityComparisons.recordings)
+      expect(source.sensors).not.toContain('power');
     const file = join(agent.home, 'query.json');
     await writeFile(file, JSON.stringify({ sport: 'cycling' }));
     const options: ActivityComparisonOption[] = JSON.parse(
       await agent.success('activity-comparison-options', '--file', 'query.json'),
     ).options;
     const query = climbQuery([0, 1].map((i) => options.find((v) => v.id === climb(i).option.id)!));
+    const { id, revision } = query.sources[0]!;
+    await writeFile(
+      file,
+      JSON.stringify({ id, revision, streams: ['heartRate'], window: { from: 5, to: 35 } }),
+    );
+    const samples = JSON.parse(await agent.success('activity-samples', '--file', 'query.json'));
+    expect(samples.summary.whole.heartRate).toEqual({ averageBpm: 145, coveredSeconds: 30 });
+    expect(samples.gps).toBeUndefined();
     await writeFile(file, JSON.stringify(query));
     const view = activityComparisonResultSchema.parse(
       JSON.parse(await agent.success('activity-comparison', '--file', 'query.json')),
@@ -171,6 +182,14 @@ test('standalone agent reopens owner evidence and respects sensor opt-outs acros
     expect(JSON.parse(await agent.success('history', 'discover')).reviewToken).toBe(
       discovery.reviewToken,
     );
+    expect(await agent.success('connect', '--no-open')).toContain('Already connected');
+    await writeFile(file, JSON.stringify({ id: randomUUID(), revision, streams: ['gps'] }));
+    const denied = agent.invoke('activity-samples', '--file', 'query.json');
+    expect(await denied.done).not.toBe(0);
+    expect(denied.output()).toContain('approved history and comparison selection');
+    expect(denied.output()).not.toMatch(/latitude|longitude/i);
+    const refreshed = JSON.parse(await agent.success('history', 'discover', '--restart'));
+    expect(refreshed.scope.activityComparisons).toEqual(discovery.scope.activityComparisons);
     await page.goto(view.ownerPath);
     await expect(page.locator('.ac-dialog')).toContainText('30s faster');
   } finally {
@@ -180,7 +199,7 @@ test('standalone agent reopens owner evidence and respects sensor opt-outs acros
   }
 });
 
-test('strength history alone does not advertise activity comparisons in the standalone CLI', async ({
+test('Analyse does not advertise private recording comparisons in the standalone client', async ({
   page,
   baseURL,
 }) => {
@@ -198,9 +217,6 @@ test('strength history alone does not advertise activity comparisons in the stan
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]!);
     await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Recorded activities', exact: true }).uncheck();
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
     connected = true;

@@ -1,3 +1,4 @@
+import { approveConnection } from '../support/legacy-connection';
 import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,7 +25,7 @@ import {
   submitProposal,
   undoChange,
 } from '../../plugins/agent-bridge/service';
-import { startConnection, approveConnection } from '../../plugins/agent-bridge/connections';
+import { startConnection } from '../../plugins/agent-bridge/connections';
 import { summarizeProposal } from '../../plugins/agent-bridge/proposal-weeks';
 import { analysis, settings, upload } from '../../plugins/race-analysis/service';
 import { endsOf } from '../../plugins/race-analysis/section-layout';

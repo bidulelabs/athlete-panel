@@ -1,3 +1,4 @@
+import { savedRole } from '../fixtures/agent-roles';
 import { todayInTimeZone } from '../../plugins/training/dates';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, expect, it, vi } from 'vitest';
@@ -753,4 +754,27 @@ it('prevents write or download after an owner-visible version stamp or scope cha
   await expect(applyImport(approval.apply)).rejects.toMatchObject({ code: 'digest_mismatch' });
   expect(provider).not.toHaveBeenCalled();
   expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+});
+
+it('requires a new race review after an equivalent role is approved again', async () => {
+  const { token, grant } = await connect();
+  const role = savedRole('Full coaching', '2024-12-31');
+  const sql = connection();
+  await sql`update host.grants set scope=${sql.json(role)} where id=${grant.id}`;
+  const row = await link(1);
+  const { target } = await submit(token, [row]);
+  expect((await importStatusForToken(token, { proposalId: target.id })).recovery).toContain(
+    'Ask the owner to review',
+  );
+  await sql`update host.grants set scope=${sql.json({ ...role, decisionId: randomUUID() })} where id=${grant.id}`;
+  expect((await importStatusForToken(token, { proposalId: target.id })).recovery).toContain(
+    'Evidence changed',
+  );
+  expect((await raceProposalsForToken(token, { raceId: row.raceId })).items).toMatchObject([
+    { proposalId: target.id, evidence: 'stale' },
+  ]);
+  await expect(inspectImport(target)).rejects.toMatchObject({ code: 'invalid_grant' });
+  const next = await submit(token, [row], { replaces: [target.id] });
+  expect(next.target.id).not.toEqual(target.id);
+  expect(provider).not.toHaveBeenCalled();
 });

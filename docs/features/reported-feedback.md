@@ -19,7 +19,7 @@ A confirmed answer on the same record opens selected. A linked report appears as
 | Correct a linked answer or change the recording | Measurements survive, stale references disappear and private text stays at its source | [Domain tests](../../tests/unit/reported-feedback.test.ts) |
 | Record a manual finish without a watch and retry a failed save | Retain a zero rating, Legs and Fueling | [Race browser tests](../../tests/e2e/race-review.spec.ts) |
 | Review repeated reports or a missing answer | Count only permitted reports and show missing coverage | [Workout access](../../tests/integration/coaching.test.ts), [race access and undo](../../tests/integration/race-history.test.ts) |
-| Connect an assistant and review one feedback draft | Defaults reset and opt-outs work. Only the owner confirms the exact dated diff. Rejection, revocation and concurrent edits prevent application | [Approval](../../tests/e2e/agent-connect.spec.ts), [CLI and browser](../../tests/e2e/race-history.spec.ts), [race integration](../../tests/integration/race-history.test.ts) |
+| Connect an assistant and review one feedback draft | Check role boundaries and legacy exclusions. Only the owner confirms the exact dated diff. Rejection, revocation and concurrent edits prevent application | [Approval](../../tests/e2e/agent-connect.spec.ts), [CLI and browser](../../tests/e2e/race-history.spec.ts), [race integration](../../tests/integration/race-history.test.ts) |
 
 ## Observed implementation
 

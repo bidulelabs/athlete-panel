@@ -1,3 +1,4 @@
+import { legacyBrowserGrant } from '../support/legacy-browser';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { standaloneAgent } from '../support/agent-cli';
@@ -359,20 +360,16 @@ for (const theme of ['light', 'dark']) {
     try {
       await expect.poll(pairing.output).toContain('Approval code:');
       await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-      await page.getByRole('radio', { name: /^Analyse/ }).check();
-      await page.getByText('Customize permissions', { exact: true }).click();
-      await page.getByText('Shared data', { exact: true }).click();
-      await page.getByRole('checkbox', { name: 'Read race history', exact: true }).check();
-      await page.getByLabel('First race date').fill(date);
-      await page.getByRole('checkbox', { name: /Read recording coverage/ }).check();
-      await page.getByRole('checkbox', { name: /Compare recording intervals/ }).check();
-      const access = page.getByRole('group', { name: 'Match past races' });
-      await access.getByRole('checkbox', { name: title }).check();
-      await access.getByRole('checkbox', { name: /Allow link/ }).check();
-      await expect(
-        access.getByRole('checkbox', { name: /Allow recorded route/ }),
-      ).not.toBeChecked();
-      await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+      await legacyBrowserGrant(page, {
+        raceHistory: {
+          read: true,
+          from: date,
+          to: date,
+          raceIds: [id],
+          raceAnalysis: { read: true, intervals: true },
+        },
+        raceMatching: { raceIds: [id], propose: true, importRoutes: false },
+      });
       expect(await pairing.done).toBe(0);
       connected = true;
       expect(pairing.output()).toContain('race-matches');

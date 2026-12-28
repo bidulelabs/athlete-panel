@@ -1,3 +1,4 @@
+import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -277,14 +278,9 @@ async function propose(
   try {
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    const access = page.getByRole('group', { name: 'Match past races' });
-    await access.getByRole('checkbox', { name: race.title }).check();
-    await access.getByRole('checkbox', { name: /Allow link/ }).check();
-    if (allowed) await access.getByRole('checkbox', { name: /Allow recorded route/ }).check();
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    await legacyBrowserGrant(page, {
+      raceMatching: { raceIds: [race.id], propose: true, importRoutes: allowed },
+    });
     expect(await pairing.done).toBe(0);
     connected = true;
     const history = agent.invoke('race-history');

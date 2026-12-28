@@ -1,3 +1,9 @@
+import {
+  roleReviewInputSchema,
+  rolePreviewSchema,
+  roleSwitchSchema,
+  roleConfirmationSchema,
+} from './agent-roles';
 import { fuelingQuerySchema, fuelingReviewSchema } from './fueling';
 import { outcomeEvidenceSchema, outcomeQuerySchema } from './outcome-evidence';
 import { trainingOutcomeSchema } from './training-outcome';
@@ -87,7 +93,6 @@ import {
   changeWorkoutDatesSchema,
   renewConnectionSchema,
   agentConnectionIdSchema,
-  agentConnectionApprovalSchema,
   agentConnectionStatusSchema,
 } from './domain';
 import { validSportSelection } from './sports';
@@ -453,7 +458,10 @@ export const operationContracts = {
       readOnly: true,
     },
     grant: operation(
-      agentGrantValuesSchema,
+      agentGrantValuesSchema.refine(
+        (v) => !('planning' in v && v.planning?.logOnly),
+        'Use a Full coaching connection to log workouts.',
+      ),
       z.object({ grant: grantSummarySchema, token: z.string() }),
     ),
     revoke: operation(id, ok),
@@ -480,7 +488,9 @@ export const operationContracts = {
       ...operation(agentConnectionIdSchema, agentConnectionStatusSchema),
       readOnly: true,
     },
-    'approve-connection': operation(agentConnectionApprovalSchema, agentConnectionStatusSchema),
+    'preview-role': { ...operation(roleReviewInputSchema, rolePreviewSchema), readOnly: true },
+    'switch-role': operation(roleSwitchSchema, ok),
+    'approve-connection': operation(roleConfirmationSchema, agentConnectionStatusSchema),
     'deny-connection': operation(agentConnectionIdSchema, agentConnectionStatusSchema),
   },
   charts: {

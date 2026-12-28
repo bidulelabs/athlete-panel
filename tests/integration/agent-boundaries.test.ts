@@ -257,3 +257,35 @@ it('rechecks revoked credentials after preflight while waiting for the transacti
     expect(await pending!).toMatchObject({ code: 'invalid_grant', status: 401 });
   }
 });
+
+it('keeps owner operations out of agent dispatch and bounds JSON reads', async () => {
+  const { token } = await createGrant({
+    label: 'History only',
+    version: 2,
+    history: { from: null, to: '2026-01-01', categories: ['activities'], weekStartsOn: 1 },
+    planning: null,
+  });
+  const submit = (operation: string, body: string) =>
+    POST(
+      new Request('http://localhost/api/agent/' + operation, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body,
+      }),
+      { params: Promise.resolve({ operation }) },
+    );
+  for (const name of [
+    'grant',
+    'apply',
+    'approve-connection',
+    'renew',
+    'renew-connection',
+    'constructor',
+    'toString',
+  ]) {
+    expect((await submit(name, '{}')).status, name).toBe(403);
+  }
+  expect((await submit('activity-samples', ' '.repeat(4097))).status).toBe(413);
+  expect((await submit('activity-samples', '{}')).status).toBe(400);
+  expect((await submit('activity-comparison-options', '{}')).status).toBe(403);
+});

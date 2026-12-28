@@ -1,10 +1,10 @@
+import { approveConnection } from '../support/legacy-connection';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, connection, readSnapshot } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import {
-  approveConnection,
   accessForToken,
   changeWorkoutDates,
   cancelConnection,

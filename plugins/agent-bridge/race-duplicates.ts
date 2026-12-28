@@ -135,13 +135,7 @@ async function deliberateRevision(
   if (!equivalent) return true;
   const previous = importDetails(row.commands);
   if (previous)
-    return !(await currentImport(
-      tx,
-      await effectiveGrant(tx, row.scope),
-      grantId,
-      previous,
-      row.contextDigest,
-    ));
+    return !(await currentImport(tx, row.scope, grantId, previous, row.contextDigest, row.id));
   const creation = draft(commands);
   if (
     creation &&

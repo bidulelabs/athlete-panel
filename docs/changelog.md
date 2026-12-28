@@ -6,6 +6,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 The **Power** tab of Charts is now **Cycling power**, and the section behind it is a plugin of its own. An installation that wants power on the run and not on the bike can leave it out: turning Cycling power off removes the tab and its section and leaves Volume, Load, HR & HRV and Zones untouched.
 
+Every section of Charts now carries its own name above its content, so scrolling past **Load** or **Cycling power** tells you which chart you are reading even when it has nothing to draw yet.
+
 ### Upgrade steps
 
 1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.12.0 and the host API to 1.13.0. There is no new SQL migration and no permission change.

@@ -263,6 +263,7 @@ export default function ChartsPage({ data, refresh, request }: PluginPageProps) 
           <ChartSection
             key={template}
             template={template}
+            label={sections.find((section) => section.template === template)!.label}
             Figure={Figure}
             weekStart={selection.weekStart}
             weeks={selection.weeks}
@@ -276,8 +277,11 @@ export default function ChartsPage({ data, refresh, request }: PluginPageProps) 
             id={contributedSectionId(slot)}
             tabIndex={-1}
             className="charts-section"
-            aria-label={slot.title}
+            aria-labelledby={`${contributedSectionId(slot)}-heading`}
           >
+            <h2 className="charts-section-heading" id={`${contributedSectionId(slot)}-heading`}>
+              {slot.title}
+            </h2>
             <slot.component
               data={data}
               refresh={refresh}
@@ -303,12 +307,14 @@ export default function ChartsPage({ data, refresh, request }: PluginPageProps) 
 
 function ChartSection({
   template,
+  label,
   Figure,
   weekStart,
   weeks,
   today,
 }: {
   template: ChartsSummaryInput['template'];
+  label: string;
   Figure: SectionFigure;
   weekStart: string;
   weeks: number;
@@ -317,7 +323,20 @@ function ChartSection({
   const request = useMemo(() => ({ template, weekStart, weeks }), [template, weekStart, weeks]);
   const chart = useChartsSummary(request);
   return (
-    <section id={template} tabIndex={-1} className="charts-section">
+    <section
+      id={template}
+      tabIndex={-1}
+      className="charts-section"
+      aria-labelledby={`${template}-heading`}
+    >
+      {/*
+        The section says which one it is before it shows anything, so a reader who scrolled
+        here rather than clicking the shortcut above knows where they are. An empty state is
+        headed too: a bare "Set your resting heart rate" told nobody it was the load chart.
+      */}
+      <h2 className="charts-section-heading" id={`${template}-heading`}>
+        {label}
+      </h2>
       <ErrorMessage error={chart.error} />
       {chart.error && (
         <Button variant="outline" onClick={chart.retry}>

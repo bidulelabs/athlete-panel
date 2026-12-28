@@ -655,6 +655,11 @@ test('Training shortcuts keep five sections and all five full-year tables availa
     await expect(sections.nth(index)).toBeFocused();
     await expect(sections.nth(index)).toBeInViewport();
     await expect(button).toHaveAttribute('aria-current', 'location');
+    // Scrolling here without touching the shortcut bar has to say the same thing: the
+    // section names itself above its content, the power section's empty state included.
+    const heading = sections.nth(index).getByRole('heading', { name, exact: true, level: 2 });
+    await expect(heading).toBeVisible();
+    await expect(heading).toBeInViewport();
   }
   for (const summary of await page.getByText('View values', { exact: true }).all()) {
     await summary.click();

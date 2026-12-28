@@ -43,10 +43,17 @@
 .charts-filters input {
   min-height: 44px;
 }
+.charts-section-heading {
+  padding: 24px 0 10px;
+}
 .charts-figure {
   margin: 0;
-  padding: 24px 0;
+  padding: 0 0 24px;
   transition: opacity 180ms ease;
+}
+/* Two figures in one section — resting heart rate and HRV — keep the gap they had. */
+.charts-figure + .charts-figure {
+  padding-top: 24px;
 }
 .charts-figure[data-loading='true'] {
   opacity: 0.6;

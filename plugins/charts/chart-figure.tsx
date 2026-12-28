@@ -61,7 +61,7 @@ export function ChartFigure({
       onKeyDown={endMouseHoverOnArrowKey}
     >
       <figcaption>
-        <h2>{title}</h2>
+        <h3>{title}</h3>
         <p>{description}</p>
       </figcaption>
       <ul className="charts-legend" aria-label="Legend">

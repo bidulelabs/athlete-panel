@@ -8,6 +8,8 @@ The **Power** tab of Charts is now **Cycling power**, and the section behind it 
 
 Every section of Charts now carries its own name above its content, so scrolling past **Load** or **Cycling power** tells you which chart you are reading even when it has nothing to draw yet.
 
+The power curve itself now answers where you point at it: the watts and the duration appear on the drawing, with the planning range below it where the figure is extrapolated. The arrow keys read the same points once the plot has focus. The duration pills, the **How long at how many watts?** panel and the **View values** table under the curve are gone — the curve answers at every duration it draws, not at seven. **Your model** is larger and shorter, and says in plain words what critical power and work capacity are.
+
 ### Upgrade steps
 
 1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.12.0 and the host API to 1.13.0. There is no new SQL migration and no permission change.

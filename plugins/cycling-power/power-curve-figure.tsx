@@ -5,7 +5,7 @@ import {
   type PowerPrediction,
   type PowerProfile,
 } from '@athlete-panel/contracts';
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Zap } from 'lucide-react';
 import { EmptyState } from '@athlete-panel/ui';
 import { predictPower, sustainableWatts } from '../activity-records/public/shared';
@@ -16,8 +16,9 @@ import {
   curveGeometry,
   durationLabel,
   modelFacts,
-  predictionDurationsSeconds,
-  predictionRow,
+  modelTerms,
+  nearestReading,
+  readingText,
   type CurveGeometry,
 } from './power-curve';
 
@@ -45,13 +46,44 @@ function describeCurve(profile: PowerProfile) {
   }`;
 }
 
-function CurvePlot({ profile, geometry }: { profile: PowerProfile; geometry: CurveGeometry }) {
+function CurvePlot({
+  profile,
+  geometry,
+  reading,
+  onRead,
+}: {
+  profile: PowerProfile;
+  geometry: CurveGeometry;
+  reading: number | null;
+  onRead: (reading: number | null) => void;
+}) {
+  const svg = useRef<SVGSVGElement>(null);
+  /**
+   * Which point of the curve the pointer is asking about. The screen coordinates are mapped
+   * back through the drawing's own matrix rather than through the element's box: the plot is
+   * scaled on a desktop and scrolled sideways on a phone, and only the matrix knows both.
+   */
+  function read(event: PointerEvent<SVGSVGElement>) {
+    const element = svg.current;
+    const matrix = element?.getScreenCTM();
+    if (!element || !matrix) return;
+    const point = element.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    const { x } = point.matrixTransform(matrix.inverse());
+    onRead(nearestReading(geometry, (x - plot.left) / plotWidth));
+  }
+  const cursor = reading === null ? null : geometry.readings[reading];
   return (
     <svg
+      ref={svg}
       className="cycling-power-plot"
       viewBox={`0 0 ${plot.width} ${plot.height}`}
       role="img"
       aria-label={describeCurve(profile)}
+      onPointerMove={read}
+      onPointerDown={read}
+      onPointerLeave={() => onRead(null)}
     >
       <g className="cycling-power-grid">
         {geometry.wattLines.map((line) => (
@@ -103,6 +135,24 @@ function CurvePlot({ profile, geometry }: { profile: PowerProfile; geometry: Cur
           </text>
         ))}
       </g>
+      {cursor && (
+        <g className="cycling-power-cursor" data-basis={cursor.basis}>
+          <line
+            x1={toX(cursor.x)}
+            y1={plot.top}
+            x2={toX(cursor.x)}
+            y2={plot.height - plot.bottom}
+          />
+          <circle cx={toX(cursor.x)} cy={toY(cursor.y)} r={4.5} />
+          <text
+            x={toX(cursor.x) + (cursor.x > 0.78 ? -10 : 10)}
+            y={Math.max(plot.top + 12, toY(cursor.y) - 12)}
+            textAnchor={cursor.x > 0.78 ? 'end' : 'start'}
+          >
+            {`${Math.round(cursor.watts)} W · ${durationLabel(cursor.seconds)}`}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }
@@ -126,82 +176,33 @@ function BuiltOn({ profile }: { profile: PowerProfile }) {
   );
 }
 
-function PredictionPanel({
-  profile,
-  prediction,
-  selected,
-  onSelect,
-}: {
-  profile: PowerProfile;
-  prediction: PowerPrediction;
-  selected: number;
-  onSelect: (seconds: number) => void;
-}) {
-  return (
-    <section className="cycling-power-panel" aria-labelledby="power-prediction-title">
-      <h3 id="power-prediction-title">How long at how many watts?</h3>
-      <p className="charts-note">Pick a duration.</p>
-      <div className="cycling-power-pills" role="group" aria-label="Duration">
-        {predictionDurationsSeconds.map((seconds) => (
-          <button
-            key={seconds}
-            type="button"
-            aria-pressed={seconds === selected}
-            onClick={() => onSelect(seconds)}
-          >
-            {durationLabel(seconds)}
-          </button>
-        ))}
-      </div>
-      <p className="cycling-power-answer">
-        <strong>{Math.round(prediction.watts)}</strong> <span>W</span>
-        <span className="cycling-power-span">
-          between {Math.round(prediction.lowWatts)} and {Math.round(prediction.highWatts)} W
-        </span>
-      </p>
-      <p className="cycling-power-basis" data-basis={prediction.basis}>
-        <span className="cycling-power-badge">
-          {prediction.basis === 'measured' ? 'Measured' : 'Extrapolated'}
-        </span>
-        {prediction.note}
-      </p>
-      <p className="charts-note cycling-power-honesty">
-        This is a planning range, not a calibrated confidence interval. On a duration you have
-        already covered the answer is read from your own rides and the range tightens.
-      </p>
-      <p className="charts-note">
-        Built on cycling rides between {profile.from} and {profile.to}. Change the period above to
-        read another stretch of your history.
-      </p>
-    </section>
-  );
-}
-
 function ModelPanel({ profile }: { profile: PowerProfile }) {
   const model = profile.model!;
+  const terms = modelTerms(model);
   return (
     <section className="cycling-power-panel" aria-labelledby="power-model-title">
       <h3 id="power-model-title">
         {model.source === 'profile-ftp' ? 'Your model, from your profile FTP' : 'Your model'}
       </h3>
+      {/*
+        Each figure says what it means where it stands. "Work capacity above it" is not a
+        term an athlete arrives already knowing, and a number nobody can read is not a
+        figure: it is decoration.
+      */}
       <div className="cycling-power-figures">
-        <div>
-          <span>Critical power</span>
-          <strong>{Math.round(model.criticalPowerWatts)} W</strong>
-        </div>
-        <div>
-          <span>Work capacity above it</span>
-          <strong>{(model.workCapacityJoules / 1000).toFixed(1)} kJ</strong>
-        </div>
-      </div>
-      <dl className="cycling-power-facts">
-        {modelFacts(profile).map((fact) => (
-          <div key={fact.term}>
-            <dt>{fact.term}</dt>
-            <dd>{fact.value}</dd>
+        {[terms.criticalPower, terms.workCapacity].map((term) => (
+          <div key={term.label}>
+            <span>{term.label}</span>
+            <strong>{term.value}</strong>
+            <p>{term.meaning}</p>
           </div>
         ))}
-      </dl>
+      </div>
+      <div className="cycling-power-facts">
+        {modelFacts(profile).map((fact) => (
+          <p key={fact}>{fact}</p>
+        ))}
+      </div>
       {profile.reasons.length > 0 && (
         // A model can exist and still carry a reason: where the fit was refused, these two
         // numbers lean on the typed FTP. Showing the reason only in the empty state would
@@ -231,7 +232,7 @@ export function PowerCurveFigure({
   /** Which sources this instance records power with; the page reads it, not the server. */
   recordingHint?: string;
 }) {
-  const [selected, setSelected] = useState<number>(3600);
+  const [reading, setReading] = useState<number | null>(null);
   if (!profile || !profile.model)
     return (
       <EmptyState icon={<Zap size={25} />} title="No power curve for this period yet">
@@ -250,8 +251,26 @@ export function PowerCurveFigure({
       </EmptyState>
     );
   const geometry = curveGeometry(profile, (seconds) => sustainableWatts(profile.model!, seconds));
-  const predictions = predictionDurationsSeconds.map((seconds) => predictPower(profile, seconds)!);
-  const prediction = predictions.find((item) => item.durationSeconds === selected)!;
+  const at = reading === null ? null : (geometry?.readings[reading] ?? null);
+  /**
+   * The arrow keys walk the same points the pointer picks, so the exact watts at a duration
+   * are reachable without a pointer at all. The plot's scroller already takes focus for
+   * sideways scrolling on a phone; the keys read the curve from there.
+   */
+  function step(event: KeyboardEvent<HTMLDivElement>) {
+    if (!geometry) return;
+    const last = geometry.readings.length - 1;
+    const moves: Record<string, number> = {
+      ArrowRight: (reading ?? -1) + 1,
+      ArrowLeft: (reading ?? last + 1) - 1,
+      Home: 0,
+      End: last,
+    };
+    const next = moves[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setReading(Math.min(last, Math.max(0, next)));
+  }
   return (
     <div className="cycling-power">
       <BuiltOn profile={profile} />
@@ -287,25 +306,36 @@ export function PowerCurveFigure({
               tabIndex={0}
               role="group"
               aria-label="Power curve plot, scrollable sideways"
+              onKeyDown={step}
+              onBlur={() => setReading(null)}
             >
-              <CurvePlot profile={profile} geometry={geometry} />
+              <CurvePlot
+                profile={profile}
+                geometry={geometry}
+                reading={reading}
+                onRead={setReading}
+              />
             </div>
           ) : (
             <div className="charts-plot" />
           )
         }
-        headers={['Duration', 'Power', 'Range', 'Basis']}
-        rows={predictions.map(predictionRow)}
       />
-      <div className="cycling-power-panels">
-        <PredictionPanel
-          profile={profile}
-          prediction={prediction}
-          selected={selected}
-          onSelect={setSelected}
-        />
-        <ModelPanel profile={profile} />
-      </div>
+      {/*
+        The exact watts at a duration, which the drawing alone cannot give: the curve is read
+        where the pointer or the arrow keys rest on it. This line replaces the values table —
+        it answers the same question at every duration drawn, not at seven presets.
+      */}
+      <p className="cycling-power-readout" aria-live="polite" data-reading={at ? 'yes' : 'no'}>
+        {at
+          ? readingText(at, predictPower(profile, at.seconds))
+          : 'Point at the curve, or focus it and use the arrow keys, for the watts at a duration.'}
+      </p>
+      <p className="charts-note">
+        Built on cycling rides between {profile.from} and {profile.to}. Change the period above to
+        read another stretch of your history.
+      </p>
+      <ModelPanel profile={profile} />
     </div>
   );
 }

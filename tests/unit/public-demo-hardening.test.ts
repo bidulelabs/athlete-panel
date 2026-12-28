@@ -161,7 +161,6 @@ describe('public demo restricted & read-only operations', () => {
     'igpsport/sync',
     'igpsport/pause',
     'igpsport/disconnect',
-    'agent-bridge/grant',
     'agent-bridge/decision-visibility',
   ];
 
@@ -354,7 +353,7 @@ describe('plugin operation route demo mutation rate limiting', () => {
   it('rejects restricted operations before spending mutation budget', async () => {
     vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
     vi.stubEnv('APP_ORIGIN', 'https://demo.example');
-    const response = await postPlugin('agent-bridge', 'grant', {});
+    const response = await postPlugin('agent-bridge', 'renew', {});
     expect(response.status).toBe(403);
     expect(consumeRequestBudgetMock).not.toHaveBeenCalled();
     expect(pluginHandlerMock).not.toHaveBeenCalled();

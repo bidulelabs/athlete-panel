@@ -2,7 +2,7 @@ import {
   approveConnection as approveRole,
   previewRole,
 } from '../../plugins/agent-bridge/role-approval';
-import { approveConnection } from '../support/legacy-connection';
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -41,6 +41,7 @@ import {
   submitProposal,
 } from '../../plugins/agent-bridge/service';
 import {
+  accessForToken,
   denyConnection,
   inspectConnection,
   pollConnection,
@@ -231,6 +232,16 @@ async function checkDemoAgents(today: string) {
     status: 404,
   });
   const grantId = approved.grant!.id;
+  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'false');
+  try {
+    await expect(accessForToken(request.token)).rejects.toMatchObject({
+      status: 401,
+      code: 'invalid_grant',
+    });
+    expect((await sourceInfo(request.token)).status).toBe(401);
+  } finally {
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
+  }
   await expect(revokeGrant({ id: grantId }, b.owner)).rejects.toMatchObject(restricted);
   await expect(revokeGrant({ id: sample.grants[0]!.id }, a.owner)).rejects.toMatchObject(
     restricted,
@@ -299,6 +310,9 @@ async function checkDemoAgents(today: string) {
   const reject = { ids: [second.id], idempotencyKey: randomUUID() };
   await rejectProposals(reject, a.owner);
   await expect(rejectProposals(reject, b.owner)).rejects.toMatchObject(restricted);
+  // The visitor may still decide a previously submitted draft after the agent token expires.
+  await sql`update host.grants set expires_at=now()-interval '1 second' where id=${grantId}`;
+  await expect(contextForToken(request.token)).rejects.toMatchObject({ code: 'invalid_grant' });
   const result = await applyProposal(apply, a.owner);
   expect(await coachingHistory()).toMatchObject([
     { proposalId: first.id, decision: coachingDecision },
@@ -353,6 +367,10 @@ async function checkHistoryBudget(token: string) {
   ]) {
     expect((await history(operation, 'X'.repeat(43))).status).toBe(401);
     const response = await history(operation);
+    if (['activity-samples', 'race-import'].includes(operation)) {
+      expect(response.status).toBe(403);
+      continue;
+    }
     expect(response.status).toBe(429);
     expect(response.headers.has('Retry-After')).toBe(true);
   }
@@ -366,28 +384,8 @@ async function checkAgentSessionLimits(today: string) {
     b = await demoBrowser();
   const sample = await a.lists();
   const connect = async (visitor: typeof a) => {
-    const { id, code, token } = await startConnection(
-      { label: 'Demo assistant' },
-      'session-limits',
-    );
-    const approved = await approveConnection(
-      {
-        id,
-        code,
-        label: 'Demo assistant',
-        version: 2,
-        history: {
-          from: today,
-          to: today,
-          categories: ['training'],
-          includeNotes: false,
-          weekStartsOn: 1,
-        },
-        planning: { from: today, to: today },
-      },
-      visitor.owner,
-    );
-    return { token, grantId: approved.grant!.id };
+    const { token, grant } = await pairAgent({ label: 'Demo assistant' }, visitor.owner);
+    return { token, grantId: grant.id };
   };
   const first = await connect(a),
     second = await connect(a),
@@ -621,11 +619,7 @@ it('rebuilds the enriched public demo and invalidates the previous visitor sessi
 
     await checkRetainedByteLimitOnUndo();
     const owner = { actor: 'owner' as const, demoSessionHash: demoSessionHash(token) };
-    const agent = await startConnection({ label: 'Demo reset' });
-    await approveConnection(
-      { id: agent.id, code: agent.code, label: 'Demo reset', from: today, to: today },
-      owner,
-    );
+    const agent = await pairAgent({ label: 'Demo reset' }, owner);
     const { contextDigest } = await contextForToken(agent.token);
     const proposal = await submitProposal(agent.token, {
       contextDigest,

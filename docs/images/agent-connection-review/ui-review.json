@@ -8,13 +8,13 @@
     "click": [
       "[role=tab]:has-text('Connected agents')"
     ],
-    "ready": ".agent-connection-row:has-text('Uphill training coach') button:has-text('Renew for')"
+    "ready": ".agent-connection-row:has-text('Uphill training coach'):has(button:has-text('Renew for'))"
   },
   "after": {
     "path": "/agent",
     "click": [
       "[role=tab]:has-text('Connected agents')"
     ],
-    "ready": ".agent-connection-row:has-text('Uphill training coach') button:has-text('Switch role and renew')"
+    "ready": ".agent-connection-row:has-text('Uphill training coach'):has(button:has-text('Renew for'))"
   }
 }

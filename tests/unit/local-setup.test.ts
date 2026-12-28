@@ -457,6 +457,38 @@ describe('local process lifecycle', () => {
     expect(await readFile(marker, 'utf8')).toBe('stopped');
   });
 
+  describe.runIf(process.platform === 'darwin')('macOS process group cleanup', () => {
+    it.each(['ESRCH', 'EPERM'])('rechecks a post-exit EPERM and handles %s', async (second) => {
+      const root = await temporary();
+      const original = process.kill;
+      let attempts = 0;
+      const signal = vi.spyOn(process, 'kill').mockImplementation((pid, name) => {
+        if (pid >= 0 || name !== 'SIGKILL') return original(pid, name);
+        const code = ++attempts === 1 ? 'EPERM' : second;
+        throw Object.assign(new Error(code), { code });
+      });
+      try {
+        const run = supervise(
+          [
+            {
+              name: 'web',
+              command: process.execPath,
+              args: ['-e', 'process.exit(0)'],
+              cwd: root,
+              env: systemEnvironment(),
+            },
+          ],
+          new AbortController().signal,
+        );
+        if (second === 'EPERM') await expect(run).rejects.toMatchObject({ code: 'EPERM' });
+        else await expect(run).rejects.toThrow('web stopped unexpectedly');
+        expect(attempts).toBe(2);
+      } finally {
+        signal.mockRestore();
+      }
+    });
+  });
+
   it('stops complete descendant groups on cancellation', async () => {
     const root = await temporary(),
       pidFile = join(root, 'pid'),

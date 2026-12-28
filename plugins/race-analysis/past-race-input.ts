@@ -4,7 +4,7 @@ import {
   type PastRacePreview,
 } from '@athlete-panel/contracts';
 
-export const columns = [
+const columns = [
   'date',
   'title',
   'type',

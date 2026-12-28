@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { addDays } from '../../plugins/training/dates';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { annualId, seedAnnualReview } from '../fixtures/annual-review';
+import { pairBrowser } from './pair-agent';
+
 const password = process.env.E2E_PASSWORD!;
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
 test.beforeEach(async () => {
@@ -156,16 +158,14 @@ test('one annual proposal stays pending until owner acknowledgement and applies 
     page.request.post(`/api/plugins/${operation}`, { headers: { Origin: baseURL! }, data });
   const fixture = await sql.begin((tx) => seedAnnualReview(tx, '2027-11-01'));
   try {
-    const grantResponse = await owner('agent-bridge/grant', {
-      label: 'Annual browser',
-      version: 2,
-      history: null,
-      planning: { from: '2027-11-01', to: '2028-11-01', includeNotes: false },
-    });
-    expect(grantResponse.ok()).toBe(true);
-    const { token, grant } = await grantResponse.json();
+    const { token, grant } = await pairBrowser(page, { label: 'Annual browser' });
     const headers = { Authorization: `Bearer ${token}` },
-      context = await (await request.get('/api/agent/context', { headers })).json(),
+      context = await (
+        await request.get('/api/agent/context', {
+          headers,
+          params: { from: '2027-11-01', to: '2028-11-01' },
+        })
+      ).json(),
       summary = `Annual review ${info.project.name} ${randomUUID()}`;
     const proposed = await request.post('/api/agent/propose', {
       headers,

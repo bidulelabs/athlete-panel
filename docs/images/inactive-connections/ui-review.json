@@ -1,0 +1,26 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent",
+    "click": ["[role=tab]:has-text('Connected agents')", ".agent-archive:visible > summary"],
+    "ready": ".agent-archive .agent-connection-row:has-text('Trail coach') button:has-text('Access details')"
+  },
+  "after": {
+    "path": "/agent",
+    "click": ["[role=tab]:has-text('Connected agents')", ".agent-archive:visible > summary"],
+    "ready": ".agent-archive .agent-connection-row:has-text('Trail coach'):has-text('approve a new connection')"
+  },
+  "interaction": {
+    "path": "/agent",
+    "click": ["[role=tab]:has-text('Connected agents')", ".agent-archive:visible > summary", "button:text-is('Connect an agent')"],
+    "ready": "[role=dialog]:has-text('Connect your agent') button:has-text('Copy & continue')"
+  },
+  "empty": {
+    "path": "/agent",
+    "click": ["[role=tab]:has-text('Connected agents')"],
+    "ready": ".agent-archive:visible > summary:has-text('Inactive connections')"
+  }
+}

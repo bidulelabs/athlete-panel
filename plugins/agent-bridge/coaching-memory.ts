@@ -1,11 +1,10 @@
 import {
   agentCoachingHistorySchema,
   coachingHistoryRowSchema,
-  planningScope,
   decisionVisibilitySchema,
   type PlanningScope,
 } from '@athlete-panel/contracts';
-import { scopedGrantRead } from './race-access';
+import { scopedGrantRead } from './grant-access';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
@@ -72,7 +71,7 @@ export async function sharedDecisionDigest(tx: Transaction) {
 export function coachingHistoryForToken(token: string) {
   return scopedGrantRead(token, (tx, access) => {
     assert(
-      planningScope(access)?.includeCoachingHistory,
+      access.planning?.includeCoachingHistory,
       'forbidden',
       'Coaching history was not shared.',
       403,

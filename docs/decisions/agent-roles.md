@@ -2,6 +2,8 @@
 
 ## Record
 
+**Superseded in part by [the one-time connection reset](agent-connection-reset.md).** Earlier approval, compatibility and conversion rules below describe the previous model. All pre-upgrade credentials end. Fresh approvals use current role terms and renew expiry only.
+
 Status: accepted on 28 December 2026 for the role model in the [owner-approved implementation plan](../plans/agent-roles-and-updates.md#product-decisions). The [execution record](../plans/agent-roles-execution.md) distinguishes the reader from enrollment and deployment.
 
 ## Context

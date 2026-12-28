@@ -12,7 +12,7 @@ const prSchema = z.object({
   body: z.string().nullable(),
   body_html: z.string().nullable(),
 });
-export function parsePull(json: string) {
+function parsePull(json: string) {
   const pr = prSchema.parse(JSON.parse(json));
   return {
     number: pr.number,
@@ -44,7 +44,7 @@ export function currentPull(
 }
 
 type Pull = ReturnType<typeof parsePull>;
-export const github = (args: string[], input?: string) =>
+const github = (args: string[], input?: string) =>
   execFileSync('gh', args, {
     encoding: 'utf8',
     input,

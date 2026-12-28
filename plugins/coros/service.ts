@@ -512,7 +512,7 @@ async function fetchAnalyse(client: CorosReader, accountId: string, from: string
 
 // ---------- Persistence ----------
 
-export type ImportResult = { activityIds: string[]; created: string[] };
+type ImportResult = { activityIds: string[]; created: string[] };
 
 /** One record per day and metric: the MCP and the Training Hub both report some of them. */
 export function uniqueHealth(records: ImportedHealthRecord[]) {

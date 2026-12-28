@@ -1,19 +1,16 @@
-import { isRoleGrant } from './role-policy';
 import { z } from 'zod';
 import { canonical, decrypt, encrypt, digest } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import type { Transaction } from '../../packages/host/src/db';
 import { historicalAvailability, historyVersions } from '../../instance/history-services';
 import {
-  historicalScope,
-  planningScope,
   type GrantScope,
   type HistoryQuery,
   type HistoryScope,
   type HistoryResponse,
 } from '@athlete-panel/contracts';
 import { grantForToken } from './service';
-import { effectiveGrant } from './workout-dates';
+import { effectiveGrant } from './role-policy';
 import { historicalCategories } from './history-policy';
 import {
   FIRST_HISTORY_DATE,
@@ -64,21 +61,12 @@ export async function permittedAvailability(
   return rows;
 }
 
-// Keep old reviews on their original protocol. A dated review also binds the
-// approval (including future bounds) and the local identifier projection.
+// Bind the approved selection as well as today's effective dates.
 function historyAccess(access: GrantScope, saved: unknown) {
-  const history = historicalScope(access);
-  const dated = !!planningScope(access)?.workoutDates;
-  const scopeHash = digest(
-    canonical(
-      isRoleGrant(saved)
-        ? { saved, access }
-        : dated
-          ? { saved, history, identifiers: 'panel-v1' }
-          : history,
-    ),
-  );
-  return { scopeHash, dated };
+  return {
+    scopeHash: digest(canonical({ saved, access })),
+    dated: !!access.planning?.workoutDates,
+  };
 }
 export async function openHistorySession(
   tx: Transaction,
@@ -90,7 +78,7 @@ export async function openHistorySession(
   const grant = await grantForToken(token, tx);
   assert(grant.id === candidateId, 'invalid_grant', 'This connection is unavailable.', 401);
   const access = await effectiveGrant(tx, grant.scope);
-  const scope = historicalScope(access);
+  const scope = access.history;
   assert(
     scope,
     'forbidden',
@@ -172,7 +160,7 @@ export async function openHistorySession(
     scopeHash,
   };
 }
-export type HistorySession = Awaited<ReturnType<typeof openHistorySession>>;
+type HistorySession = Awaited<ReturnType<typeof openHistorySession>>;
 export async function validateHistorySession(
   tx: Transaction,
   token: string,

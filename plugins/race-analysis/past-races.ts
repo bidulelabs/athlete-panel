@@ -1,6 +1,5 @@
 import {
   createPastRaceSchema,
-  historicalScope,
   isRunningOrHiking,
   pastRaceQuerySchema,
   pastRaceResponseSchema,
@@ -38,7 +37,7 @@ function windows(today: string, agent?: Agent): Window {
     const past = { from: null, to: yesterday };
     return { activities: past, races: past, results: past, create: past, selection: 'all' };
   }
-  const h = historicalScope(agent.access),
+  const h = agent.access.history,
     race = h?.raceHistory;
   assert(h && race?.read, 'forbidden', 'Share Race history before checking past races.', 403);
   const from = h.from && h.from > race.from ? h.from : race.from;
@@ -229,7 +228,7 @@ export async function inspectPastRaces(tx: Transaction, body: unknown, agent?: A
       inside(a.localDate, access.activities) &&
       inside(formatDateInTimeZone(new Date(a.startedAt), timezone), access.activities),
   );
-  const history = agent && historicalScope(agent.access)?.raceHistory;
+  const history = agent && agent.access.history?.raceHistory;
   // Do not consult hidden events or import evidence in an agent read. Even a
   // changed disposition, reason or missing digest would disclose the match.
   const facts = access.races

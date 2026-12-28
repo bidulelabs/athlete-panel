@@ -16,13 +16,17 @@ Run `shasum -a 256 athlete-panel.mjs` to print the checksum. If `shasum` is unav
 
 ## Pair in the browser
 
+**Upgrading an existing connection** requires one new approval when the instance first installs Agent Bridge 3. Run `node athlete-panel.mjs --url ORIGIN connect` on the agent machine. Check the origin and wait for the owner to confirm in the browser. Discard previous reviews, cursors and drafts. Recheck access and read fresh evidence before submitting a replacement. Never retry a proposal automatically. For a network, release or signature error, resolve that error first.
+
+The signed launcher updates its client and skills when the operator installs a signed release. It cannot update the server or approve access. A standalone copy needs a fresh download from [this instance](start.md) or a one-time installation of the trusted release launcher.
+
 Run the following command and keep it running while the athlete approves.
 
 ```sh
 node athlete-panel.mjs --url ORIGIN connect --no-open
 ```
 
-**Already connected** confirms an existing credential on this instance. Check its reported scope and current expiry. If a date or permission is missing, explain what you need and wait for direction. Only the owner can renew unchanged access or choose **Switch role and renew** for an eligible legacy connection in **Connected agents**. Use `connect --new` for separate approval only when the athlete explicitly asks.
+**Already connected** confirms an existing credential on this instance. Check its reported scope and current expiry. If a date or permission is missing, explain what you need and wait for direction. Only the owner can renew unchanged access in **Connected agents**. To change roles, disconnect and pair again. Use `connect --new` for separate approval only when the athlete explicitly asks.
 
 Use Full coaching for workout and strength logs. Reuse an existing connection when its access and dates cover the request. Share only the complete approval link (including `#code=…`) and the pairing code shown alongside it. Ask the athlete to check that the prefilled code matches, or enter it if the field is empty. The athlete reviews the data shared and chooses a role, limits and expiry, then approves or declines in the browser. Never sign in or approve on their behalf. Never ask for a password or pasted token. Wait for **Connected.** before reading data. A declined or expired request ends setup.
 

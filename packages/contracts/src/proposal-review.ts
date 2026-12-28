@@ -20,7 +20,6 @@ import {
 import {
   coachingDecisionSchema,
   submissionCommandList,
-  agentScopeSchema,
   dateSchema,
   idSchema,
   planningScopeSchema,
@@ -57,7 +56,7 @@ const courseIdAndEstimateBaselineSchema = z
   .strict();
 const contextSnapshotSchema = workspaceStateSchema.extend({
   workoutWindow: planningWindowSchema.optional(),
-  accessDigest: z.string().length(64).optional(),
+  accessDigest: z.string().length(64),
   coachingHistoryDigest: z.string().length(64).optional(),
   injuries: z.array(sharedInjurySchema),
   workouts: z.array(sharedWorkoutSchema),
@@ -177,7 +176,6 @@ export const proposalSubmissionSchema = z
         : b.commands.length > 0 || !!b.deleteUnusedFileIds?.length,
     'Supply commands or a file cleanup. Garmin matches can accompany sport corrections and separate planned workout updates only.',
   );
-const legacyContext = z.object({ scope: agentScopeSchema, digest: z.string().length(64) }).strict();
 export const proposalContextSchema = z.union([
   z
     .object({
@@ -186,7 +184,7 @@ export const proposalContextSchema = z.union([
       workoutFiles: proposalFilesSchema.optional(),
       version: z.literal(4),
       athleteReported: z.literal(true).optional(),
-      scope: z.union([planningScopeSchema, agentScopeSchema]),
+      scope: planningScopeSchema,
       digest: z.string().length(64),
       snapshot: contextSnapshotSchema,
       requirements: proposalRequirementsSchema,
@@ -227,8 +225,6 @@ export const proposalContextSchema = z.union([
         ),
       'Unexpected evidence on a workout match request.',
     ),
-  legacyContext.extend({ version: z.literal(2), snapshot: contextSnapshotSchema }).strict(),
-  legacyContext,
 ]);
 export const proposalReviewInputSchema = z
   .object({ id: z.uuid(), digest: z.string().length(64) })
@@ -359,7 +355,6 @@ export const proposalReviewSchema = z.object({
     'expired',
     'revoked',
     'unavailable',
-    'replacement-required',
   ]),
   currentContextDigest: z.string().length(64).nullable(),
   contextChanges: z.array(contextChangeSchema),

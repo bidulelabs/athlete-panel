@@ -1,10 +1,4 @@
-import {
-  historicalScope,
-  planningScope,
-  raceOverviewSchema,
-  raceSelectionSchema,
-  type GrantScope,
-} from '@athlete-panel/contracts';
+import { raceOverviewSchema, raceSelectionSchema, type GrantScope } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { loadProfile } from '../../instance/services';
@@ -18,9 +12,9 @@ function selectedRace(
   tx: Transaction,
   raceId: string,
   today: string,
-  planning: ReturnType<typeof planningScope>,
+  planning: GrantScope['planning'],
 ) {
-  return planning?.raceIds?.includes(raceId) && !planning.logOnly
+  return planning?.raceIds?.includes(raceId)
     ? racePreparationInPeriod(
         tx,
         raceId,
@@ -33,8 +27,8 @@ function selectedRace(
 export async function readAgentOverview(tx: Transaction, body: unknown, access: GrantScope) {
   const { raceId } = raceSelectionSchema.parse(body);
   const today = todayInTimeZone((await loadProfile(tx))?.timezone);
-  const planning = planningScope(access);
-  const scope = historicalScope(access);
+  const planning = access.planning;
+  const scope = access.history;
   const selection = await selectedRace(tx, raceId, today, planning);
   const history =
     scope?.raceHistory?.read && (!selection || selection.race.date === today)

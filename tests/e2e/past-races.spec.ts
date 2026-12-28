@@ -1,10 +1,10 @@
-import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { demoProfileDate } from '../../scripts/lib/demo-plan';
+import { approveAgentLink } from './pair-agent';
+
 import { syntheticDay } from '../fixtures/historical';
 import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -169,7 +169,7 @@ for (const allow of [false, true]) {
   test(
     allow
       ? 'approved historical creation via standalone CLI and exact owner confirmation'
-      : 'read-only standalone CLI denies historical creation',
+      : 'selected race access denies historical creation via standalone CLI',
     async ({ page, baseURL }, info) => {
       await signIn(page, allow ? 'light' : 'dark');
       await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
@@ -186,11 +186,16 @@ for (const allow of [false, true]) {
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
         const day = (await unusedDays())(),
           title = 'Tamarisk ' + randomUUID().slice(0, 6);
-        if (!allow)
-          await legacyBrowserGrant(page, {
-            raceHistory: { from: '2009-01-01', to: demoProfileDate(), read: true, raceIds: 'all' },
+        if (!allow) {
+          const id = randomUUID();
+          await ownerCommand(page, baseURL!, {
+            action: 'event.create',
+            values: { id, date: '2009-01-01', title: 'Approved ' + title, kind: 'race' },
           });
-        else {
+          await approveAgentLink(page, {
+            pastRaces: { from: '2009-01-01', to: '2011-01-01', raceIds: [id] },
+          });
+        } else {
           await page.getByText('Access boundaries').click();
           await page.getByLabel('First race date').fill('2010-01-01');
           await page.getByLabel('Last race date').fill('2011-01-01');
@@ -214,7 +219,7 @@ for (const allow of [false, true]) {
         expect(await malformed.done).not.toBe(0);
         const check = await read();
         const row = check.rows[0];
-        expect(row.disposition).toBe('new');
+        expect(row.disposition).toBe(allow ? 'new' : 'blocked');
         const input = {
           idempotencyKey: randomUUID(),
           summary: 'Reconstruct ' + title,
@@ -227,7 +232,9 @@ for (const allow of [false, true]) {
           expect(row.contextDigest).toBeUndefined();
           const denied = agent.invoke('propose', '--check', '--file', 'draft.json');
           expect(await denied.done).not.toBe(0);
-          expect(denied.output()).toMatch(/Manage past races|forbidden|no permission to submit/);
+          expect(denied.output()).toMatch(
+            /Manage past races|forbidden|no permission to submit|outside the approved role/i,
+          );
           return;
         }
         expect(check.windows.create.from).toBe('2010-01-01');

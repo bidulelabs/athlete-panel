@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { matchesReview } from '../../plugins/agent-bridge/workout-match-review';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, expect, it } from 'vitest';
@@ -14,11 +15,10 @@ import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-li
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { mutate } from '../../plugins/training/service';
-import { todayInTimeZone } from '../../plugins/training/dates';
+import { changeWorkoutDates } from '../../plugins/agent-bridge/connections';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   preflightProposal,
   proposalDetails,
   rejectProposal,
@@ -38,7 +38,7 @@ beforeAll(async () => {
 });
 afterAll(closeDatabase);
 const window = { from: matchWeek, to: '2026-10-11' };
-const today = todayInTimeZone();
+const combinedWindow = { ...window, to: '2026-10-18' };
 const { easy, steady, jog, river, canal, park, town, state } = garminMatchFixture();
 const target = (w: Workout): WorkoutMatchRequest => ({
   workoutId: w.id,
@@ -54,23 +54,7 @@ const choose = (w: Workout, r: typeof river): WorkoutMatchChoice => ({
   finalSport: running,
 });
 const both = [choose(easy, canal), choose(steady, river)];
-const access = {
-  label: 'Shared runs',
-  version: 2,
-  planning: {
-    from: today,
-    to: null,
-    workoutDates: { from: null, to: null },
-    allowWorkoutActivityLinks: true,
-  },
-  history: {
-    from: null,
-    to: today,
-    categories: ['training', 'activities'],
-    includeNotes: false,
-    weekStartsOn: 1,
-  },
-};
+
 beforeEach(async () => {
   const sql = connection();
   await sql`truncate agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,athlete.records,training.records,activity_records.records`;
@@ -82,11 +66,11 @@ beforeEach(async () => {
   for (const r of state.activities)
     await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${r.id},${r.revision},${sql.json(r)})`;
 });
-async function request(grant = access) {
+async function request() {
   const {
     token,
     grant: { id },
-  } = await createGrant(grant);
+  } = await pairAgent({ label: 'Shared runs', workoutDates: window });
   const read = await contextForToken(token, window);
   const body = {
     commands: [],
@@ -130,9 +114,8 @@ it('projects only shared evidence, and reissues the preview for each selection w
   const { token, body } = await request();
   const checked = await preflightProposal(token, body);
   expect(checked.workoutMatches?.rows.map((r) => r.candidates.length)).toEqual([1, 2, 1]);
-  expect(JSON.stringify(checked)).not.toMatch(
-    /Shortened for a meeting|externalId|synthetic-run|Stayed on|HeartRate|feedback/,
-  );
+  expect(checked.workoutMatches?.rows[1]?.manual?.reason).toBe(steady.completion!.reason);
+  expect(JSON.stringify(checked)).not.toMatch(/externalId|synthetic-run|HeartRate/);
   const { review, ready, id, digest } = await draft();
   const first = await review();
   expect(first.workoutMatches).toMatchObject({ ready: false, actions: [] });
@@ -208,7 +191,11 @@ it.each(['revoked', 'expired', 'narrowed', 'occupied', 'activity', 'workout', 'i
     if (kind === 'revoked') await sql`update host.grants set revoked=true where id=${grantId}`;
     if (kind === 'expired') await sql`update host.grants set expires_at=now() where id=${grantId}`;
     if (kind === 'narrowed')
-      await sql`update host.grants set scope=jsonb_set(scope,'{history,categories}','["training"]') where id=${grantId}`;
+      await changeWorkoutDates({
+        id: grantId,
+        previous: window,
+        dates: { ...window, from: '2026-10-08' },
+      });
     if (kind === 'activity')
       await sql`update activity_records.records set revision=3,data=jsonb_set(data,'{revision}','3') where id=${river.id}`;
     if (kind === 'identity')
@@ -230,17 +217,21 @@ it.each(['revoked', 'expired', 'narrowed', 'occupied', 'activity', 'workout', 'i
     const prior = await saved();
     await expect(applyProposal(submission)).rejects.toThrow();
     expect(await saved()).toEqual(prior);
-    expect((await proposalDetails({ id: submission.id })).status).toBe('pending');
+    const details = await proposalDetails({ id: submission.id });
+    if (kind === 'revoked' || kind === 'expired') {
+      expect(details).toMatchObject({ status: 'expired', connectionEnded: true });
+      expect(
+        await sql`select status,decided_at from host.proposals where id=${submission.id}`,
+      ).toEqual([{ status: 'pending', decided_at: null }]);
+    } else expect(details.status).toBe('pending');
   },
 );
 
-it('refuses old grants, activity opt-outs, unrelated dates, duplicate targets and agent-selected writes', async () => {
-  for (const allowWorkoutActivityLinks of [false, undefined]) {
-    const { token } = await createGrant({
-      ...access,
-      planning: { ...access.planning, allowWorkoutActivityLinks },
-    });
-    const { contextDigest } = await contextForToken(token, window);
+it('refuses matches for limited roles, unrelated dates, duplicate targets and agent-selected writes', async () => {
+  for (const role of ['Plan', 'Analyse'] as const) {
+    const { token } = await pairAgent({ role });
+    const contextDigest =
+      role === 'Plan' ? (await contextForToken(token)).contextDigest : 'a'.repeat(64);
     await expect(
       submitProposal(token, {
         summary: 'Match',
@@ -251,9 +242,7 @@ it('refuses old grants, activity opt-outs, unrelated dates, duplicate targets an
       }),
     ).rejects.toMatchObject({ code: 'forbidden' });
   }
-  await expect(
-    createGrant({ ...access, history: { ...access.history, categories: ['training'] } }),
-  ).rejects.toMatchObject({ code: 'invalid_scope' });
+
   const { token, body } = await request();
   const narrow = await contextForToken(token, { from: matchWeek, to: matchWeek });
   await expect(
@@ -388,10 +377,11 @@ it('blocks review and Apply when Garmin is disabled after owner selection', asyn
   try {
     await sql`update host.plugin_activation set enabled=false where id='garmin'`;
     expect((await review(both)).conflicts).toContainEqual(
-      expect.objectContaining({ code: 'forbidden' }),
+      expect.objectContaining({ code: 'invalid_grant' }),
     );
     await expect(applyProposal(submission)).rejects.toThrow();
-    await expect(createGrant(access)).rejects.toMatchObject({ code: 'invalid_scope' });
+    const { token, body } = await request();
+    await expect(submitProposal(token, body)).rejects.toMatchObject({ code: 'forbidden' });
     expect(await saved()).toEqual(before);
   } finally {
     await sql`update host.plugin_activation set enabled=true where id='garmin'`;
@@ -404,17 +394,12 @@ const skipSteady: WorkoutMatchChoice = {
   workoutId: steady.id,
   expectedRevision: steady.revision,
 };
-async function combined(
-  permissions = { allowWorkoutSportCorrections: true, allowWorkoutActivityLinks: true },
-) {
+async function combined() {
   const sql = connection();
   await sql`update training.records set data=${sql.json(steady)} where id=${steady.id}`;
-  await sql`insert into training.records(kind,id,revision,data) values('workout',${recovery.id},${recovery.revision},${sql.json({ ...recovery, notes: 'Private recovery note' })})`;
-  const { token, grant } = await createGrant({
-    ...access,
-    planning: { ...access.planning, ...permissions },
-  });
-  const { contextDigest } = await contextForToken(token, { from: matchWeek, to: '2026-10-18' });
+  await sql`insert into training.records(kind,id,revision,data) values('workout',${recovery.id},${recovery.revision},${sql.json({ ...recovery, notes: 'Unchanged recovery note' })})`;
+  const { token, grant } = await pairAgent({ workoutDates: combinedWindow });
+  const { contextDigest } = await contextForToken(token, combinedWindow);
   const body = {
     contextDigest,
     commands: [correction, update],
@@ -455,7 +440,7 @@ it('reviews the correction and recovery first, then commits three logical action
     planned: { sportSubgroup: 'trail_running' },
     finalSport: running,
     status: 'choose',
-    manual: { reason: '' },
+    manual: { reason: steady.completion!.reason },
   });
   expect(preview.workoutMatches?.rows[0].candidates.map((c) => c.durationSeconds)).toEqual([
     2520, 2460,
@@ -465,7 +450,7 @@ it('reviews the correction and recovery first, then commits three logical action
   expect(pending.workoutMatches).toBe(true);
   expect(pending.changes).toHaveLength(2);
   expect(pending.reviewActions?.map((a) => a.kind).sort()).toEqual(['change', 'sportCorrection']);
-  expect(JSON.stringify(pending)).not.toContain('Private recovery note');
+  expect(JSON.stringify(pending)).not.toContain('Unchanged recovery note');
   const initial = await review();
   expect(initial.workoutMatches).toMatchObject({ actions: [], ready: false });
   const selected = await review([choose(steady, river)]);
@@ -496,7 +481,7 @@ it('reviews the correction and recovery first, then commits three logical action
   expect(operationContracts['agent-bridge'].apply.output.parse(applied).reviewActions).toEqual(
     receipt.reviewActions,
   );
-  expect(JSON.stringify(receipt)).not.toContain('Private recovery note');
+  expect(JSON.stringify(receipt)).not.toContain('Unchanged recovery note');
   expect(receipt.changes).toHaveLength(2);
   const index = receipt.changes.findIndex((c) => c.id === steady.id);
   expect(receipt.reviewActions).toHaveLength(3);
@@ -505,7 +490,7 @@ it('reviews the correction and recovery first, then commits three logical action
     'activityLink',
   ]);
   expect(JSON.stringify({ initial, pending, preview, receipt, applied })).not.toMatch(
-    /Shortened for a meeting|externalId|synthetic-run|Stayed on|as expected/,
+    /externalId|synthetic-run/,
   );
   const lists = await transaction((tx) => readAgentWorkspaceLists(tx));
   expect(lists.proposals.find((p) => p.id === id)?.affectedCount).toBe(3);
@@ -572,25 +557,23 @@ it('clears the reviewed selection on revisit and rejects every action without ch
   ).toHaveLength(0);
 });
 
-it.each(['allowWorkoutSportCorrections', 'allowWorkoutActivityLinks'] as const)(
-  'checks the independent %s permission before offering mixed matches',
-  async (permission) => {
-    const { token, body, submit } = await combined({
-      allowWorkoutSportCorrections: true,
-      allowWorkoutActivityLinks: true,
-      [permission]: false,
-    });
+it.each(['Plan', 'Analyse'] as const)(
+  'denies mixed matches for %s before preview or submission',
+  async (role) => {
+    const { body } = await combined();
+    const { token } = await pairAgent({ role });
+    if (role === 'Plan') body.contextDigest = (await contextForToken(token)).contextDigest;
+    const submit = () => submitProposal(token, body);
     await expect(preflightProposal(token, body)).rejects.toMatchObject({ code: 'forbidden' });
     await expect(submit()).rejects.toMatchObject({ code: 'forbidden' });
     expect(await connection()`select id from host.proposals`).toHaveLength(0);
   },
 );
 
-it('refuses unmatched revisions, hidden notes, raw links, unrelated workflows and out-of-window edits at submission', async () => {
+it('refuses unmatched revisions, raw links, unrelated workflows and out-of-window edits at submission', async () => {
   const { token, body } = await combined();
   const { contextDigest } = await contextForToken(token, window);
   const badCommands = [
-    [correction, { ...update, values: { notes: 'Replace private notes' } }],
     [correction, { ...update, values: { schedule: { kind: 'independent', date: '2026-11-02' } } }],
     [correction, { ...update, expectedRevision: 2 }],
     [{ ...correction, expectedActivityRevision: 2 }, update],
@@ -629,10 +612,8 @@ it('refuses unmatched revisions, hidden notes, raw links, unrelated workflows an
 });
 
 it.each([
-  'sport opt-out',
-  'link opt-out',
   'dates',
-  'activities',
+
   'revocation',
   'expired',
   'source',
@@ -648,17 +629,12 @@ it.each([
   const approval = await ready();
   const sql = connection();
   switch (kind) {
-    case 'sport opt-out':
-      await sql`update host.grants set scope=scope#-'{planning,allowWorkoutSportCorrections}' where id=${grant.id}`;
-      break;
-    case 'link opt-out':
-      await sql`update host.grants set scope=scope#-'{planning,allowWorkoutActivityLinks}' where id=${grant.id}`;
-      break;
     case 'dates':
-      await sql`update host.grants set scope=jsonb_set(scope,'{planning,workoutDates,to}','"2026-10-10"') where id=${grant.id}`;
-      break;
-    case 'activities':
-      await sql`update host.grants set scope=jsonb_set(scope,'{history,categories}','["training"]') where id=${grant.id}`;
+      await changeWorkoutDates({
+        id: grant.id,
+        previous: combinedWindow,
+        dates: { ...combinedWindow, to: '2026-10-10' },
+      });
       break;
     case 'revocation':
       await sql`update host.grants set revoked=true where id=${grant.id}`;
@@ -703,9 +679,7 @@ it.each([
   }
   const before = await saved();
   const audit = await sql`select id from host.changes order by id`;
-  if (
-    ['sport opt-out', 'link opt-out', 'dates', 'activities', 'revocation', 'expired'].includes(kind)
-  )
+  if (['dates', 'revocation', 'expired'].includes(kind))
     await expect(submitProposal(token, body)).rejects.toThrow();
   await expect(applyProposal(approval)).rejects.toThrow();
   expect(await saved()).toEqual(before);
@@ -734,10 +708,7 @@ it('allows exactly one competing approval and refuses a partial undo after a lat
 });
 
 it('keeps the normal planned edit when a separate standalone recording is chosen', async () => {
-  const { token, body } = await combined({
-    allowWorkoutActivityLinks: true,
-    allowWorkoutSportCorrections: false,
-  });
+  const { token, body } = await combined();
   const { id, digest } = await submitProposal(token, {
     ...body,
     commands: [update],

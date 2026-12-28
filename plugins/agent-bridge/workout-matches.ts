@@ -1,8 +1,6 @@
 import {
   emptyWorkspace,
-  historicalScope,
   includesAgentDate,
-  planningScope,
   type GrantScope,
   type Command,
   type StoredAgentCommand,
@@ -32,13 +30,12 @@ import {
 } from './workout-evidence';
 
 export function requireMatchAccess(access: GrantScope) {
-  const scope = planningScope(access);
-  const history = historicalScope(access);
+  const scope = access.planning;
+  const history = access.history;
   assert(
     !isPublicDemo() &&
       scope?.allowWorkoutActivityLinks &&
       scope.workoutDates &&
-      !scope.logOnly &&
       history &&
       history.categories.includes('training') &&
       history.categories.includes('activities'),

@@ -6,7 +6,8 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { standaloneAgent } from '../support/agent-cli';
 import { signIn } from '../support/browser-login';
 import { garminMatchFixture } from '../fixtures/garmin-matches';
-import { demoProfileDate } from '../../scripts/lib/demo-plan';
+import { pairBrowser } from './pair-agent';
+
 import {
   captureRoot,
   screenshot,
@@ -36,25 +37,7 @@ async function setupMatches(page: Page) {
     await expect(response).toBeOK();
     return response.json();
   };
-  const day = demoProfileDate();
-  const { grant, token } = await owner('grant', {
-    label: 'Run matching',
-    version: 2,
-    planning: {
-      from: day,
-      to: null,
-      workoutDates: { from: null, to: null },
-      allowWorkoutActivityLinks: true,
-      includeNotes: true,
-    },
-    history: {
-      from: null,
-      to: day,
-      weekStartsOn: 1,
-      includeNotes: true,
-      categories: ['training', 'activities'],
-    },
-  });
+  const { token, grant } = await pairBrowser(page, { label: 'Run matching' });
   for (const a of recordings)
     await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${a.id},${a.revision},${sql.json(a)})`;
   for (const w of sessions)

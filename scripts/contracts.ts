@@ -8,7 +8,6 @@ import {
   operationContracts,
   commandsSchema,
   workspaceStateSchema,
-  agentGrantValuesSchema,
   agentConnectionStartSchema,
   roleConfirmationSchema,
   agentConnectionStatusSchema,
@@ -70,7 +69,6 @@ const output =
       ...agentContracts,
       workspace: toJsonSchema(workspaceStateSchema, { unrepresentable: 'any' }),
       plugin: toJsonSchema(manifestSchema, { unrepresentable: 'any' }),
-      agentGrant: toJsonSchema(agentGrantValuesSchema, { unrepresentable: 'any' }),
       planningWindow: toJsonSchema(planningWindowSchema),
       history,
       agentConnection: {

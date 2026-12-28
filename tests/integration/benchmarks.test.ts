@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { todayInTimeZone } from '../../plugins/training/dates';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
@@ -14,14 +15,14 @@ import { ownerBenchmarks } from '../../plugins/training/benchmark-read';
 import { undoChange } from '../../plugins/training/service';
 import { parseFitActivity } from '../../plugins/coros/fit';
 import { rideFit } from '../fixtures/igpsport';
-import { grantScopeSchema, maxPowerSamples } from '@athlete-panel/contracts';
+import { scopedGrantRead } from '../../plugins/agent-bridge/grant-access';
+import { maxPowerSamples } from '@athlete-panel/contracts';
 import {
   activityComparisonForToken,
   benchmarkAttemptResolver,
   benchmarksForToken,
 } from '../../plugins/agent-bridge/public/server';
 import {
-  createGrant,
   proposalDetails,
   contextForToken,
   preflightProposal,
@@ -37,22 +38,8 @@ import { seedBenchmarks, owner, ride, benchmarkActivityId } from '../fixtures/be
 import { recordsRepository } from '../../plugins/activity-records/repository';
 const id = indoorPower.id,
   q = { benchmarkId: id };
-const rights = { define: true, results: true, link: true, schedule: true };
-const history = {
-  from: '2025-01-01',
-  to: '2025-12-31',
-  categories: ['training', 'activities'],
-  includePerformedExercises: true,
-  weekStartsOn: 1,
-  benchmarks: rights,
-};
-const connect = (patch = {}) =>
-  createGrant({
-    version: 2,
-    label: 'Synthetic benchmarks',
-    history: { ...history, ...patch },
-    planning: { from: '2098-01-01', to: '2098-12-31' },
-  });
+const connect = (from = '2025-01-01') =>
+  pairAgent({ label: 'Synthetic benchmarks', workoutDates: { from, to: '2098-12-31' } });
 const proposal = (contextDigest: string, c: unknown) => ({
   contextDigest,
   commands: [c],
@@ -87,10 +74,7 @@ async function replaceTestLapWithDropout(date: string) {
 }
 
 it('assesses a shared power test without writes and refreshes a dropout and missing elapsed clock', async () => {
-  const { token } = await connect({
-    from: '2025-12-01',
-    benchmarks: { ...rights, define: false, link: false },
-  });
+  const { token } = await connect('2025-12-01');
   const [before] = await connection()`select count(*) from host.changes`;
   const { scope, reviewToken } = await readHistory(token, 'discover');
   expect(scope.benchmarks?.results).toBe(true);
@@ -195,25 +179,14 @@ it('applies source and date limits before deriving deltas and never writes on re
   expect(page.results?.attempts[1]?.exclusion).toContain('01:28 short');
   expect(page.results?.attempts.at(-1)?.exclusion).toContain('v1');
   expect(JSON.stringify(page)).not.toMatch(/latitude|longitude|externalId|ftpWatts/);
-  for (const patch of [
-    { from: '2025-12-10' },
-    { benchmarks: { ...rights, activityIds: [benchmarkActivityId] } },
-  ]) {
-    const limited = await benchmarksForToken((await connect(patch)).token, q);
-    expect(limited.results?.change).toBeNull();
-    expect(limited.results?.attempts).toHaveLength(1);
-  }
-  for (const patch of [
-    { benchmarks: undefined },
-    { benchmarks: { ...rights, sports: ['running'] } },
-    { categories: ['training'] },
-  ]) {
-    await expect(benchmarksForToken((await connect(patch)).token, q)).rejects.toMatchObject({
+  const limited = await benchmarksForToken((await connect('2025-12-10')).token, q);
+  expect(limited.results?.change).toBeNull();
+  expect(limited.results?.attempts).toHaveLength(1);
+  for (const role of ['Analyse', 'Plan'] as const) {
+    await expect(benchmarksForToken((await pairAgent({ role })).token, q)).rejects.toMatchObject({
       status: 403,
     });
   }
-  const defs = await connect({ benchmarks: { ...rights, results: false, link: false } });
-  expect((await benchmarksForToken(defs.token, q)).results).toBeUndefined();
   expect((await connection()`select count(*) from host.changes`)[0]).toEqual(start);
 });
 it('replays a selected recording at review and apply, rejects stale, revoked and unapproved proposals', async () => {
@@ -231,8 +204,10 @@ it('replays a selected recording at review and apply, rejects stale, revoked and
       sourceRevision: read.source!.revision,
     });
   };
-  const denied = await connect({ benchmarks: { ...rights, link: false } });
-  await expect(submitProposal(denied.token, await attach(denied.token))).rejects.toMatchObject({
+  const denied = await pairAgent({ role: 'Plan' });
+  await expect(
+    submitProposal(denied.token, await attach((await connect()).token)),
+  ).rejects.toMatchObject({
     status: 403,
   });
   const { token, grant } = await connect();
@@ -489,7 +464,7 @@ it.each(['hold', 'reps'] as const)(
     expect((await read()).change?.delta).toBe(3);
     await undoChange({ id: saved.id, idempotencyKey: randomUUID() });
     expect((await read()).change?.delta).toBe(1);
-    const denied = await connect({ includePerformedExercises: false });
+    const denied = await pairAgent({ role: 'Analyse' });
     await expect(benchmarksForToken(denied.token, query)).rejects.toMatchObject({ status: 403 });
   },
 );
@@ -502,8 +477,8 @@ it('rechecks expiry, definition and schedule permission independently', async ()
       expectedRevision: 1,
       tests: [{ date: '2098-01-03', attemptId: randomUUID(), workoutId: randomUUID() }],
     });
-  const limited = await connect({ benchmarks: { ...rights, define: false, schedule: false } });
-  const page = await benchmarksForToken(limited.token, q);
+  const limited = await pairAgent({ role: 'Plan' });
+  const page = await benchmarksForToken(token, q);
   await expect(submitProposal(limited.token, draft(page.contextDigest))).rejects.toMatchObject({
     status: 403,
   });
@@ -517,9 +492,6 @@ it('rechecks expiry, definition and schedule permission independently', async ()
         protocol: indoorPower.protocols[0],
       }),
     ),
-  ).rejects.toMatchObject({ status: 403 });
-  await expect(
-    createGrant({ label: 'No plan', version: 2, history, planning: null }),
   ).rejects.toMatchObject({ status: 403 });
   const pending = ref(
     await submitProposal(token, draft((await benchmarksForToken(token, q)).contextDigest)),
@@ -658,13 +630,11 @@ it('counts two views of one recording once and forbids indirect moves of tracked
       { actor: 'agent' },
     ),
   ).toThrow(/tracked workout/);
-  const restricted = await connect({
-    benchmarks: { ...rights, activityIds: [benchmarkActivityId] },
-  });
+  const restricted = await pairAgent({ role: 'Plan' });
   await expect(
     benchmarksForToken(restricted.token, { ...q, workoutId: wid }),
   ).rejects.toMatchObject({ status: 403 });
-  const scoped = await benchmarksForToken(restricted.token, q);
+  const scoped = await benchmarksForToken(token, q);
   await expect(
     submitProposal(
       restricted.token,
@@ -679,12 +649,7 @@ it('counts two views of one recording once and forbids indirect moves of tracked
 });
 it('resolves ordered citations with the correct offsets before any interval read', async () => {
   const { token } = await connect();
-  const planning = { from: '2098-01-01', to: '2098-12-31' };
-  const access = grantScopeSchema.parse({
-    version: 2,
-    history: { ...history, activityComparisons: { recordings: 'all', sensors: ['power'] } },
-    planning,
-  });
+  const access = await scopedGrantRead(token, async (_tx, access) => access);
   const read = await benchmarksForToken(token, q);
   const [latest, short, previous, , old] = read.results!.attempts;
   const calls: string[] = [];
@@ -715,11 +680,8 @@ it('resolves ordered citations with the correct offsets before any interval read
   ]) {
     await expect(transaction((tx) => resolve(tx, access, [latest!.ref, other]))).rejects.toThrow();
   }
-  const restricted = grantScopeSchema.parse({
-    version: 2,
-    history: { ...history, from: '2025-12-10' },
-    planning,
-  });
+  const narrow = await connect('2025-12-10');
+  const restricted = await scopedGrantRead(narrow.token, async (_tx, access) => access);
   await expect(transaction((tx) => resolve(tx, restricted, refs))).rejects.toThrow();
   expect(calls).toEqual([]);
 });
@@ -790,7 +752,7 @@ it('compares a paused 600 timer / 660 elapsed COROS climb with 630 elapsed and e
     exclusion: 'Missing elapsed time',
   });
   expect((await benchmarksForToken(token, query)).results).toEqual(results);
-  const climbs = await connect({ activityComparisons: { recordings: 'all', sensors: [] } });
+  const climbs = await connect();
   const attempts = results!.attempts;
   const measured = await activityComparisonForToken(climbs.token, {
     attempts: [attempts[2]!.ref, attempts[1]!.ref],
@@ -939,7 +901,7 @@ it('validates first-set loads and source kinds before scheduling a reviewed weig
   await undoChange({ id: audit.id, idempotencyKey: randomUUID() });
   expect((await ownerBenchmarks(query)).results?.attempts).toEqual([]);
 });
-const comparisonRights = { recordings: 'all', sensors: ['power'] };
+
 async function selectedAttempts(token: string) {
   const page = await benchmarksForToken(token, q);
   const [last, short, previous] = page.results!.attempts;
@@ -947,7 +909,7 @@ async function selectedAttempts(token: string) {
   return { page, request, short: short!.ref };
 }
 it('compares a verified whole effort with a saved lap through the owner and grant resolver without manufacturing stops', async () => {
-  const { token } = await connect({ activityComparisons: comparisonRights });
+  const { token } = await connect();
   const { page, request, short } = await selectedAttempts(token);
   const agent = await activityComparisonForToken(token, request);
   const replay = JSON.parse(
@@ -978,32 +940,21 @@ it('compares a verified whole effort with a saved lap through the owner and gran
     await expect(
       activityComparisonForToken(token, { attempts: [other, request.attempts[1]] }),
     ).rejects.toThrow();
-  for (const patch of [
-    { activityComparisons: undefined },
-    { benchmarks: undefined },
-    { benchmarks: { ...rights, results: false, link: false } },
-    { benchmarks: { ...rights, activityIds: [benchmarkActivityId] } },
-    { activityComparisons: { recordings: 'all', sensors: [] } },
-    {
-      activityComparisons: {
-        ...comparisonRights,
-        recordings: request.attempts.map((ref, i) => ({
-          id: ref.activityId,
-          sensors: i === 1 ? [] : ['power'],
-        })),
-      },
-    },
-    {
-      activityComparisons: {
-        ...comparisonRights,
-        recordings: [
-          { id: short.activityId, sensors: ['power'] },
-          { id: benchmarkActivityId, sensors: ['power'] },
-        ],
-      },
-    },
+  for (const restricted of [
+    await pairAgent({ role: 'Analyse' }),
+    await pairAgent({
+      recordings: request.attempts.map((ref, i) => ({
+        id: ref.activityId!,
+        sensors: i === 1 ? [] : ['power'],
+      })),
+    }),
+    await pairAgent({
+      recordings: [
+        { id: short.activityId!, sensors: ['power'] },
+        { id: benchmarkActivityId, sensors: ['power'] },
+      ],
+    }),
   ]) {
-    const restricted = await connect({ activityComparisons: comparisonRights, ...patch });
     await expect(activityComparisonForToken(restricted.token, request)).rejects.toMatchObject({
       status: 403,
     });
@@ -1014,7 +965,7 @@ it('compares a verified whole effort with a saved lap through the owner and gran
   });
 });
 it('binds immutable attempt evidence to an independently authorized repeat, review, explicit confirmation and undo', async () => {
-  const { token } = await connect({ activityComparisons: comparisonRights });
+  const { token } = await connect();
   const { request, page } = await selectedAttempts(token);
   const { evidence } = await activityComparisonForToken(token, request);
   const schedule = {
@@ -1046,7 +997,7 @@ it('binds immutable attempt evidence to an independently authorized repeat, revi
   expect((await benchmarksForToken(token, q)).results).toEqual(page.results);
 });
 it('rejects mixed, unsupported, grant-swapped and stale benchmark citations and allows rejection', async () => {
-  const { token } = await connect({ activityComparisons: comparisonRights });
+  const { token } = await connect();
   const { page, request } = await selectedAttempts(token);
   const { evidence } = await activityComparisonForToken(token, request);
   const schedule = {
@@ -1072,12 +1023,10 @@ it('rejects mixed, unsupported, grant-swapped and stale benchmark citations and 
       ],
     }),
   ).rejects.toMatchObject({ code: 'invalid_comparison_target' });
-  for (const patch of [
-    {},
-    { benchmarks: { ...rights, schedule: false } },
-    { activityComparisons: undefined },
+  for (const other of [
+    await connect(),
+    await pairAgent({ recordings: [{ id: benchmarkActivityId, sensors: [] }] }),
   ]) {
-    const other = await connect({ activityComparisons: comparisonRights, ...patch });
     const contextDigest = (await benchmarksForToken(other.token, q)).contextDigest;
     await expect(
       submitProposal(other.token, { ...draft, contextDigest, idempotencyKey: randomUUID() }),
@@ -1102,7 +1051,7 @@ it('rejects mixed, unsupported, grant-swapped and stale benchmark citations and 
   await rejectProposal({ id: pending.id });
 });
 it('revalidates the protocol for a workout citation and accepts a separately requested benchmark definition', async () => {
-  const { token } = await connect({ activityComparisons: comparisonRights });
+  const { token } = await connect();
   const { page, request } = await selectedAttempts(token);
   const { evidence } = await activityComparisonForToken(token, request);
   const protocol = indoorPower.protocols[0]!;
@@ -1132,7 +1081,10 @@ it('revalidates the protocol for a workout citation and accepts a separately req
   };
   const pending = ref(
     await submitProposal(token, {
-      ...proposal((await contextForToken(token)).contextDigest, workout),
+      ...proposal(
+        (await contextForToken(token, { from: '2098-01-01', to: '2098-12-31' })).contextDigest,
+        workout,
+      ),
       activityEvidence: evidence,
     }),
   );
@@ -1161,11 +1113,9 @@ it('revalidates the protocol for a workout citation and accepts a separately req
 
 it('respects the workout date limit when scheduling a benchmark', async () => {
   const today = todayInTimeZone();
-  const { token } = await createGrant({
+  const { token } = await pairAgent({
     label: 'Limited repeats',
-    version: 2,
-    history: { ...history, to: today },
-    planning: { from: today, to: null, workoutDates: { from: today, to: '2098-01-02' } },
+    workoutDates: { from: today, to: '2098-01-02' },
   });
   const { contextDigest } = await benchmarksForToken(token, q);
   const draft = (date: string) =>

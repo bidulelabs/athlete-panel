@@ -6,7 +6,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 Connect an agent with **Full coaching**, **Analyse** or **Plan**. Full coaching includes future coaching tools within your approved boundaries, workout and strength logs, private notes, library files, individual heart rate readings and exact GPS. Routes can reveal your home. Check **Access boundaries** before approving. Plan can propose training without logging. Analyse is read-only. You still review changes before they take effect.
 
-Existing grants keep their limits. In **Connected agents**, eligible legacy connections can **Switch role and renew** without reconnecting. Ordinary renewal preserves access. A logging-only grant lasts until expiry or disconnection. Use Full coaching for new logs.
+**Reconnect each agent once after upgrading.** Previous approvals, logging-only access and unfinished connection links stop working. Each new approval starts with fresh defaults. Old pending proposals move to history. Ask for a new proposal after connecting. Applied changes, training records and decision history stay available. Renew extends the current connection’s expiry. To change roles, disconnect and pair again.
 
 The [threshold test guide](ai-agents.md#check-a-threshold-test) covers Uphill Athlete aerobic and anaerobic tests. Apple Health retains matched heart readings for walks and hikes. To recover older tests, enable Heart and Workouts in Sync for Health and resend history. Restart any open history review.
 
@@ -14,7 +14,7 @@ Hosted installation and recovery now recognize ARM64 images whose index omits th
 
 ### Upgrade steps
 
-Back up the instance and install the GitHub release manually as usual. Agent Bridge applies migration 010. Retain the matching backup for rollback to an older reader. Install the [trusted launcher](ai-agents.md#keep-agent-tools-current) once on the agent machine to follow signed releases of the installed instance automatically. The launcher reuses saved credentials. It never deploys the VPS.
+Verify a backup and [install the GitHub release manually](development.md#agent-roles-upgrade). Agent Bridge runs migration 011 once. The [trusted launcher](ai-agents.md#keep-agent-tools-current) updates the client and skills. For a standalone copy, download the matching client from the instance. Run `node athlete-panel.mjs --url ORIGIN connect` and approve in the browser. Restoring a backup also closes pending pairing links.
 
 ## v0.21.2 (2026-12-27)
 

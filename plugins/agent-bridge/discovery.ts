@@ -1,9 +1,4 @@
-import {
-  agentDiscoverySchema,
-  historicalScope,
-  planningScope,
-  type GrantScope,
-} from '@athlete-panel/contracts';
+import { agentDiscoverySchema, type GrantScope } from '@athlete-panel/contracts';
 import {
   agentCommandCatalog,
   type AgentCapability,
@@ -15,20 +10,19 @@ import { readTransaction } from '../../packages/host/src/db';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
-import { assertCurrentGrant, grantForToken } from './race-access';
-import { effectiveGrant } from './workout-dates';
-import { isRoleGrant } from './role-policy';
+import { assertCurrentGrant, grantForToken } from './grant-access';
+import { effectiveGrant } from './role-policy';
 import { importCapabilities } from './import-instructions';
 import { sharesRaceStatus } from './race-proposals';
 
 export function availableCapabilities(access: GrantScope): Record<AgentCapability, boolean> {
-  const h = historicalScope(access),
-    p = planningScope(access);
+  const h = access.history,
+    p = access.planning;
   const race = isRaceAnalysisEnabled();
   const r = race ? h?.raceHistory : undefined;
   const a = h?.activityComparisons;
   const training = !!h?.categories.includes('training');
-  const privateAccess = !isPublicDemo() && !p?.logOnly;
+  const privateAccess = !isPublicDemo();
   return {
     benchmarks: !!h?.benchmarks,
     comparisonOptions: !!a,
@@ -56,8 +50,6 @@ export function availableCapabilities(access: GrantScope): Record<AgentCapabilit
 export async function checkOperation(token: string, id: AgentOperationId) {
   await readTransaction(async (tx) => {
     const grant = await grantForToken(token, tx);
-    // Keep the original service's error contract for clients using saved permissions.
-    if (!isRoleGrant(grant.scope)) return;
     const access = await effectiveGrant(tx, grant.scope);
     assert(
       availableCapabilities(access)[agentOperations[id].capability] === true,
@@ -75,11 +67,11 @@ export async function discoverForToken(token: string) {
     const commands = agentCommandCatalog()
       .filter((c) => allowed[c.capability] === true)
       .map((c) => c.id);
-    const role = isRoleGrant(grant.scope) ? grant.scope : null;
+    const { role, terms } = grant.scope;
     const response = agentDiscoverySchema.parse({
       protocol: 1,
-      role: role?.role ?? null,
-      terms: role?.terms ?? null,
+      role,
+      terms,
       revision: digest(
         canonical({
           id: grant.id,
@@ -96,7 +88,7 @@ export async function discoverForToken(token: string) {
       schemas: 'contracts.json',
       skills: [
         ...(allowed.samples ? ['athlete-panel-threshold-tests'] : []),
-        ...(planningScope(access) && !planningScope(access)?.logOnly
+        ...(access.planning
           ? ['athlete-panel-training-planning', 'athlete-panel-training-coaching']
           : []),
       ],

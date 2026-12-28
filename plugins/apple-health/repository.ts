@@ -11,7 +11,7 @@ import {
 import { assert } from '../../packages/host/src/errors';
 import { recordsHistoryVersion } from '../activity-records/public/server';
 
-export const uploadPath = '/api/apple-health/workouts';
+const uploadPath = '/api/apple-health/workouts';
 export type BatchResult = NonNullable<AppleHealthStatus['lastBatch']>;
 type PairingRow = {
   connected: boolean;

@@ -4,29 +4,50 @@ import {
   grantSummarySchema,
   planSchema,
   proposalDetailsSchema,
+  type AgentRole,
   type GrantSummary,
   type ProposalSummary,
   type AuditSummary,
   type AgentArchivePageInfo,
 } from '../../packages/contracts/src';
 
+import { savedRole } from '../fixtures/agent-roles';
+import { projectRole } from '../../plugins/agent-bridge/role-policy';
+
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('E2E_PASSWORD is required for the isolated synthetic instance.');
-const dates = { from: '2026-11-01', to: '2026-11-30', includeNotes: false };
+const dates = { from: '2026-11-01', to: '2026-11-30' };
 const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
 const expiredAt = new Date(Date.now() - 60_000).toISOString();
-function grant(label: string, overrides: Record<string, unknown> = {}): GrantSummary {
+function grant(label: string, role: AgentRole = 'Plan', expiry = expiresAt): GrantSummary {
+  const saved = savedRole(role);
+  if (role === 'Full coaching') {
+    saved.weekStartsOn = 0;
+    saved.workoutDates = { from: '2025-11-01', to: dates.to };
+  }
   return grantSummarySchema.parse({
+    ...projectRole(saved, { race: true, garmin: true, activities: true }),
     id: randomUUID(),
     label,
-    expiresAt,
+    role,
+    expiresAt: expiry,
     revoked: false,
-    version: 2,
-    history: null,
-    planning: dates,
-    ...overrides,
+    renewal: {
+      review: 'a'.repeat(64),
+      hours: 24,
+      expiresAt: new Date(Date.parse(expiry) + 86_400_000).toISOString(),
+    },
   });
 }
+function inactive(
+  label: string,
+  revoked = true,
+  expiry = expiresAt,
+  id: string = randomUUID(),
+): GrantSummary {
+  return grantSummarySchema.parse({ id, label, revoked, expiresAt: expiry });
+}
+
 async function theme(page: Page, value: string) {
   await page.evaluate((value) => {
     document.documentElement.dataset.theme = value;
@@ -63,11 +84,13 @@ test('a connection expiring between archive pages appears once with the updated 
 }) => {
   const now = new Date();
   await page.clock.install({ time: now });
-  const expiring = grant('Expiring between pages', {
-    expiresAt: new Date(now.getTime() + 30_000).toISOString(),
-  });
-  const first = Array.from({ length: 50 }, (_, i) => grant(`Archived ${i + 1}`, { revoked: true }));
-  const oldest = grant('Oldest', { revoked: true });
+  const expiring = grant(
+    'Expiring between pages',
+    'Full coaching',
+    new Date(now.getTime() + 30_000).toISOString(),
+  );
+  const first = Array.from({ length: 50 }, (_, i) => inactive(`Archived ${i + 1}`));
+  const oldest = inactive('Oldest');
   await workspace(
     page,
     { grants: [expiring, ...first] },
@@ -77,10 +100,21 @@ test('a connection expiring between archive pages appears once with the updated 
   const archive = page.locator('.agent-archive:visible');
   await expect(archive.locator('summary')).toHaveText('Inactive connections · 51');
   await archive.locator('summary').click();
+  const live = page.locator('.agent-connection-row').filter({ hasText: expiring.label });
+  await live.getByRole('button', { name: 'Access details' }).click();
+  await expect(live.getByRole('button', { name: 'Edit workout dates' })).toBeVisible();
   await page.clock.fastForward(35_000);
-  // The server now includes this expired grant. The browser reclassifies its first page on the next minute tick.
+  await expect(live).toContainText('Access ended');
+  await expect(live.getByRole('button')).toHaveCount(0);
+  // A later archive page can now include the same expired connection.
   await page.route('**/api/plugins/agent-bridge/inactive-grants', (route) =>
-    route.fulfill({ json: { items: [expiring, oldest], remaining: 0, nextBefore: null } }),
+    route.fulfill({
+      json: {
+        items: [inactive(expiring.label, false, expiring.expiresAt, expiring.id), oldest],
+        remaining: 0,
+        nextBefore: null,
+      },
+    }),
   );
   await archive.getByRole('button', { name: 'Load older' }).click();
   await expect(archive.getByRole('status')).toHaveText('Showing 52 of 52');
@@ -207,35 +241,21 @@ test('terminal setup withholds the command if the checksum is unavailable, inval
 test('connection details retain exact scopes while inactive grants stay collapsed', async ({
   page,
 }, info) => {
-  const history = {
-    ...dates,
-    from: '2025-11-01',
-    categories: ['activities', 'health'],
-    weekStartsOn: 0,
-    includeNotes: true,
-  };
   const grants = [
-    grant('Combined reviewer', { history, planning: { ...dates, allowEventCreation: true } }),
-    grant('History reviewer', { history: { ...history, includeNotes: false }, planning: null }),
-    grant('Planning reviewer', { planning: { ...dates, includeNotes: true } }),
-    grantSummarySchema.parse({
-      id: randomUUID(),
-      label: 'Legacy reviewer',
-      ...dates,
-      expiresAt,
-      revoked: false,
-    }),
-    grant('Expired reviewer', { expiresAt: expiredAt }),
-    grant('Disconnected reviewer', { revoked: true }),
+    grant('Combined reviewer', 'Full coaching'),
+    grant('History reviewer', 'Analyse'),
+    grant('Planning reviewer'),
+    inactive('Expired reviewer', false, expiredAt),
+    inactive('Disconnected reviewer'),
   ];
   await workspace(page, { grants });
   await page.getByRole('tab', { name: 'Connected agents' }).click();
   const row = (name: string) => page.locator('.agent-connection-row').filter({ hasText: name });
-  await expect(page.locator('.agent-connection-row:visible')).toHaveCount(4);
+  await expect(page.locator('.agent-connection-row:visible')).toHaveCount(3);
   await expect(row('Expired reviewer')).toBeHidden();
   await expect(row('Disconnected reviewer')).toBeHidden();
-  await expect(row('Combined reviewer')).toContainText('Private notes shared');
-  await expect(row('History reviewer')).not.toContainText('Private notes shared');
+  await expect(row('Combined reviewer')).toContainText('Private notes included');
+  await expect(row('History reviewer')).not.toContainText('Private notes included');
   for (const color of ['light', 'dark']) {
     await theme(page, color);
     for (const width of [1440, 390, 320]) {
@@ -256,32 +276,24 @@ test('connection details retain exact scopes while inactive grants stay collapse
   await row('Combined reviewer').getByRole('button', { name: 'Access details' }).click();
   await expect(row('Combined reviewer')).toContainText('2025-11-01 through 2026-11-30');
   await expect(row('Combined reviewer')).toContainText('weeks start Sunday');
-  await expect(row('Combined reviewer')).toContainText('private notes excluded');
+  await expect(row('Combined reviewer')).toContainText('private notes included');
   await expect(row('Combined reviewer')).toContainText(
     'Create and change races and goals: permitted',
   );
   await row('History reviewer').getByRole('button', { name: 'Access details' }).click();
   await expect(row('History reviewer')).toContainText('Proposal submission is not permitted');
-  await row('Legacy reviewer').getByRole('button', { name: 'Access details' }).click();
-  await expect(row('Legacy reviewer')).toContainText(
-    'Create and change races and goals: not permitted',
+  await row('Planning reviewer').getByRole('button', { name: 'Access details' }).click();
+  await expect(row('Planning reviewer')).toContainText('private notes excluded');
+  await expect(row('Planning reviewer')).toContainText(
+    'Change goals and heart rate settings: not permitted',
   );
   await page.locator('.agent-archive > summary').click();
-  await expect(
-    row('Disconnected reviewer').getByRole('button', { name: 'Disconnect', exact: true }),
-  ).toHaveCount(0);
-  await row('Expired reviewer').getByRole('button', { name: 'Access details' }).click();
-  await expect(
-    row('Expired reviewer').getByRole('button', { name: 'Revoke access' }),
-  ).toBeVisible();
-  await expect(row('Expired reviewer')).toContainText(
-    'Revoking also prevents applying existing pending proposals',
-  );
-  await row('Expired reviewer').getByRole('button', { name: 'Revoke access' }).click();
-  await expect(page.getByRole('alertdialog')).toContainText(
-    'Revoke access for “Expired reviewer”?',
-  );
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  for (const name of ['Expired reviewer', 'Disconnected reviewer']) {
+    await expect(row(name)).toContainText('Use Connect an agent');
+    await expect(row(name).locator('time')).toBeVisible();
+    await expect(row(name).getByRole('button')).toHaveCount(0);
+    await expect(row(name)).not.toContainText('Private notes');
+  }
   grants.splice(0, grants.length, grants[1]!);
   await page.reload();
   await expect(page.getByRole('tabpanel', { name: 'Proposals' })).toContainText(
@@ -301,7 +313,9 @@ test('revocation supports cancellation, preserves errors, then moves the grant t
         status: 503,
         json: { error: { message: 'Synthetic revocation failure' } },
       });
-    state.grants = state.grants.map((item) => ({ ...item, revoked: true }));
+    state.grants = state.grants.map(({ id, label, expiresAt }) =>
+      inactive(label, true, expiresAt, id),
+    );
     await route.fulfill({ json: { ok: true } });
   });
   await workspace(page, state);
@@ -475,14 +489,14 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
   }
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /^Review .+ · / })).toBeFocused();
-  for (const state of ['expired', 'revoked', 'conflict', 'replacement-required', 'unavailable']) {
+  for (const state of ['expired', 'revoked', 'conflict', 'unavailable']) {
     reviewState = state;
     await page.getByRole('button', { name: /^Review .+ · / }).click();
     await expect(dialog.locator('.proposal-review-state')).toContainText(
       `Synthetic ${state} reason`,
     );
     await expect(apply).toBeDisabled();
-    if (state === 'expired' || state === 'unavailable')
+    if (state === 'expired' || state === 'revoked' || state === 'unavailable')
       await expect(dialog.getByRole('button', { name: 'Reject proposal' })).toBeDisabled();
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
     await page.keyboard.press('Escape');

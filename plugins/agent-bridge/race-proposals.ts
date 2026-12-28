@@ -1,7 +1,5 @@
 import {
-  historicalScope,
   includesAgentDate,
-  planningScope,
   proposalExpiresAt,
   raceProposalsPageSchema,
   raceProposalsQuerySchema,
@@ -21,20 +19,18 @@ import { evaluateProposal } from './proposal-review';
 import { raceFilter, raceRows, raceTargets, type RaceRow } from './race-proposal-rows';
 
 export function sharesRaceStatus(access: GrantScope) {
-  return (
-    'version' in access && access.raceProposalStatus && !access.planning?.logOnly && !isPublicDemo()
-  );
+  return access.raceProposalStatus && !isPublicDemo();
 }
 
 function inHistory(access: GrantScope, date?: string) {
-  const h = historicalScope(access);
+  const h = access.history;
   return (
     !!h && !!h.raceHistory && includesAgentDate(h, date) && includesAgentDate(h.raceHistory, date)
   );
 }
 
 function canReadResult(access: GrantScope, target: RaceProposalTarget) {
-  const races = historicalScope(access)?.raceHistory;
+  const races = access.history?.raceHistory;
   if (
     !races?.read ||
     !target.raceId ||
@@ -51,7 +47,7 @@ function canReadResult(access: GrantScope, target: RaceProposalTarget) {
 }
 
 function canReadLink(access: GrantScope, row: RaceRow, id: string) {
-  const history = historicalScope(access);
+  const history = access.history;
   const matching = history?.raceMatching;
   if (!history?.categories.includes('activities') || !matching?.propose) return false;
   if (!history.categories.includes('training') && row.changes.some((c) => c.manual)) return false;
@@ -67,25 +63,22 @@ function covers(access: GrantScope, row: RaceRow, target: RaceProposalTarget, da
   const { raceId, kind } = target;
   if (!raceId) return false;
   if (kind === 'racePlan') {
-    const plan = planningScope(access);
-    return !!plan?.raceIds?.includes(raceId) && !plan.logOnly && includesAgentDate(plan, date);
+    const plan = access.planning;
+    return !!plan?.raceIds?.includes(raceId) && includesAgentDate(plan, date);
   }
-  if (kind === 'raceLink') {
-    const h = historicalScope(access);
-    return !!h && includesAgentDate(h, date) && canReadLink(access, row, raceId);
-  }
+  if (kind === 'raceLink') return inHistory(access, date) && canReadLink(access, row, raceId);
   return inHistory(access, date) && canReadResult(access, target);
 }
 
 function scopeFor(access: GrantScope, kind: RaceProposalTarget['kind']) {
-  if (kind === 'racePlan') return planningScope(access);
-  const h = historicalScope(access);
+  if (kind === 'racePlan') return access.planning;
+  const h = access.history;
   return kind === 'raceLink' ? h?.raceMatching : h?.raceHistory;
 }
 
 async function canReadPacingSource(tx: Transaction, row: RaceRow, access: GrantScope) {
   for (const id of row.comparisonIds ?? []) {
-    const grant = historicalScope(access)?.raceHistory;
+    const grant = access.history?.raceHistory;
     if (
       !grant?.read ||
       (grant.raceIds !== 'all' && !grant.raceIds.includes(id)) ||
@@ -94,7 +87,7 @@ async function canReadPacingSource(tx: Transaction, row: RaceRow, access: GrantS
       return false;
   }
   if (!row.sourceRaceId) return true;
-  const h = historicalScope(access);
+  const h = access.history;
   const races = h?.raceHistory;
   if (!h?.categories.includes('activities') || !races?.raceAnalysis?.splits) return false;
   if (races.raceIds !== 'all' && !races.raceIds.includes(row.sourceRaceId)) return false;
@@ -102,7 +95,7 @@ async function canReadPacingSource(tx: Transaction, row: RaceRow, access: GrantS
 }
 
 function canReadCreation(access: GrantScope, date?: string) {
-  const races = historicalScope(access)?.raceHistory;
+  const races = access.history?.raceHistory;
   return (
     !!races?.managePastRaces &&
     races.raceIds === 'all' &&

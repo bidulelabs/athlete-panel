@@ -43,7 +43,7 @@ import { sectionsFromEnds } from './section-layout';
 import { bumpCourseRevision, requireRace, writeCourse } from './service';
 
 /** The recorded power the plan is allowed to read: one bounded year of cycling rides. */
-export async function powerProfileForPlanning(
+async function powerProfileForPlanning(
   tx: Transaction,
   lastDay: string,
   ftpWatts: number | null,
@@ -67,14 +67,14 @@ export async function powerProfileForPlanning(
  * time they have not entered, or a reading that covers none of the hours they will ride.
  * Returning a bare null for both left "Read the forecast" succeeding in silence.
  */
-export type WeatherUnapplied = 'no-start-time' | 'no-covered-hours';
-export const weatherUnappliedWords: Record<WeatherUnapplied, string> = {
+type WeatherUnapplied = 'no-start-time' | 'no-covered-hours';
+const weatherUnappliedWords: Record<WeatherUnapplied, string> = {
   'no-start-time':
     'The forecast is stored but not applied: this race has no start time, so there is no hour to read the weather at. Set the start time on the race, and the forecast applies itself.',
   'no-covered-hours':
     'The forecast is stored but not applied: it covers none of the hours this race is ridden in. A forecast reaches a limited number of days ahead — read it again nearer the race.',
 };
-export type WeatherOutcome =
+type WeatherOutcome =
   { weather: RaceWeather; unapplied: null } | { weather: null; unapplied: WeatherUnapplied };
 
 /**
@@ -82,7 +82,7 @@ export type WeatherOutcome =
  * plan without weather: a forecast is read once for the race, not re-read for a re-solve,
  * so the hour a section is met is the hour the plain plan says.
  */
-export function weatherEffect({
+function weatherEffect({
   plain,
   reading,
   track,

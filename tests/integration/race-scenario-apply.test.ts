@@ -1,5 +1,6 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -8,11 +9,16 @@ import { loadWorkspace } from '../../instance/services';
 import { mutate, undoChange } from '../../plugins/training/service';
 import {
   contextForToken,
-  createGrant,
   reviewProposal,
   submitProposal,
 } from '../../plugins/agent-bridge/service';
 import { applyScenarioCommand } from '../../plugins/race-analysis/scenario-form';
+
+// Fix the athlete's calendar independently of the real pairing and expiry clock.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2027-08-01',
+}));
 
 const url = isolatedDatabaseUrl();
 beforeAll(async () => {
@@ -82,13 +88,7 @@ const applyScenario = async () => {
   return run(applyScenarioCommand(plan, saved));
 };
 const changeRows = () => connection()`select id from host.changes`;
-const raceGrant = () =>
-  createGrant({
-    label: 'Synthetic race preparation',
-    version: 2,
-    history: null,
-    planning: { from: '2027-06-01', to: '2027-12-31', includeNotes: false, raceIds: [raceId] },
-  });
+const raceGrant = () => pairAgent({ races: [raceId] });
 
 it('applies a scenario as one change and gives the plan back on undo', async () => {
   await raceWithPlanAndScenario();
@@ -126,7 +126,7 @@ it('refuses to apply on a plan that changed since the dialog opened, and changes
   expect(await changeRows()).toEqual(changesBefore);
 });
 
-it('keeps effort and weather out of the context of a race grant when they are applied', async () => {
+it('shares applied effort and weather with Full coaching for the selected race', async () => {
   await raceWithPlanAndScenario({ stops: [{ stationId, stopSeconds: 300 }] });
   const { token } = await raceGrant();
   const contextBefore = await contextForToken(token);
@@ -135,7 +135,12 @@ it('keeps effort and weather out of the context of a race grant when they are ap
   const { revision: _revisionBefore, ...planBefore } = contextBefore.context.racePlans![0]!;
   const { revision: _revisionAfter, ...planAfter } = (await contextForToken(token)).context
     .racePlans![0]!;
-  expect(planAfter).toEqual(planBefore);
+  expect(planAfter).toEqual({
+    ...planBefore,
+    effortPercent: 5,
+    weatherNote: 'Hot valley',
+    weatherPercent: 3,
+  });
 });
 
 it('asks for a new review of an assistant proposal waiting on the plan', async () => {

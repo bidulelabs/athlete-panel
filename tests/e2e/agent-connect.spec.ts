@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { yearBeforeInclusive } from '@athlete-panel/contracts';
+import { approvePairing } from './pair-agent';
 import { signIn } from './race-helpers';
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
@@ -883,7 +884,7 @@ function proposePeriod(
 
 test('Analyse denies event and phase proposals', async ({ page, request, baseURL }) => {
   const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic event opt-out' },
+    data: { label: 'Synthetic event analysis' },
   });
   expect(started.ok()).toBe(true);
   const pending = await started.json();
@@ -950,12 +951,12 @@ test('Analyse denies event and phase proposals', async ({ page, request, baseURL
 test.describe('reopening a permission receipt', () => {
   test.use({ timezoneId: 'America/Los_Angeles' });
 
-  test('shows legacy access in the athlete’s time zone until the grant expires', async ({
+  test('shows approved access in the athlete’s time zone until the grant expires', async ({
     page,
     request,
   }) => {
     const started = await request.post('/api/agent/connect', {
-      data: { label: 'Legacy assistant' },
+      data: { label: 'Paris assistant' },
     });
     const pending = await started.json();
     try {
@@ -964,7 +965,10 @@ test.describe('reopening a permission receipt', () => {
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Connect assistant' })).toBeVisible();
       const label = 'A'.repeat(100);
-      const grant = await seedLegacy(pending, label);
+      const grant = await approvePairing(page, pending, {
+        label,
+        workoutDates: { from: '2026-02-02', to: '2026-02-02' },
+      });
       await page.clock.install();
       await page.setViewportSize({ width: 320, height: 800 });
       await page.reload();
@@ -974,7 +978,7 @@ test.describe('reopening a permission receipt', () => {
       const earlyHandoff = page.getByRole('complementary', { name: 'Continue where you started' });
       await expect(earlyHandoff).toBeVisible();
       const scope = page.getByRole('region', { name: 'Approved permissions' });
-      await expect(scope.locator('dd').nth(0)).toHaveText('Off');
+      await expect(scope).toContainText('Full coaching');
       await expect(scope.locator('dd').nth(1)).toContainText('2 Feb 2026');
       const instant = new Date(grant.expiresAt);
       const profileZone = 'Europe/Paris';
@@ -1221,57 +1225,5 @@ test('Plan can propose training without logging or private data', async ({
         headers: { Authorization: `Bearer ${pending.token}` },
         data: {},
       });
-  }
-});
-
-async function seedLegacy(pending: { id: string; code: string }, label: string) {
-  const id = randomUUID();
-  const scope = { from: '2026-02-02', to: '2026-02-02', includeNotes: false };
-  const original = { ...scope, id: pending.id, code: pending.code, label, expiresInHours: 720 };
-  const [row] = await sql`insert into host.grants(id,token_hash,label,scope,expires_at)
- select ${id},token_hash,${label},${sql.json(scope)},now()+interval '30 days' from agent_bridge.connections where id=${pending.id}
- returning expires_at`;
-  await sql`update agent_bridge.connections set grant_id=${id},status='approved',approval=${sql.json(original)} where id=${pending.id}`;
-  return { id, expiresAt: row!.expires_at.toISOString() };
-}
-
-test('legacy renewal can be cancelled or switched without replacing the credential', async ({
-  page,
-  request,
-  baseURL,
-}) => {
-  const label = 'Legacy coach ' + randomUUID().slice(-6);
-  const pending = await (await request.post('/api/agent/connect', { data: { label } })).json();
-  const grant = await seedLegacy(pending, label);
-  await signIn(page, 'light');
-  try {
-    await page.goto('/agent');
-    await page.getByRole('tab', { name: 'Connected agents' }).click();
-    const row = page.locator('.agent-connection-row').filter({ hasText: label });
-    await expect(row).toContainText('Legacy access');
-    const change = row.getByRole('button', { name: 'Switch role and renew' });
-    await change.click();
-    await expect(row).toContainText('Exact GPS coordinates shared');
-    await expect(row).toContainText('Full file library');
-    await row.getByRole('button', { name: 'Cancel', exact: true }).click();
-    const read = async () =>
-      (
-        await (
-          await request.get('/api/agent/discover', {
-            headers: { Authorization: 'Bearer ' + pending.token },
-          })
-        ).json()
-      ).role;
-    expect(await read()).toBeNull();
-    await change.click();
-    await row.getByRole('button', { name: 'Confirm switch and renewal' }).click();
-    await expect(row.locator('.agent-capability')).toHaveText('Full coaching');
-    expect(await read()).toBe('Full coaching');
-    await expect(row).not.toContainText('Permissions and exclusions are unchanged');
-  } finally {
-    await page.request.post('/api/plugins/agent-bridge/revoke', {
-      headers: { Origin: baseURL! },
-      data: { id: grant.id },
-    });
   }
 });

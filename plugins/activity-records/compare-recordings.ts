@@ -18,7 +18,7 @@ import { alignedSections, routeIndex } from './comparison-overlap';
 type Measured = ReturnType<typeof measureRecording>;
 type Status = ActivityComparison['matches'][number]['status'];
 type Query = ActivityComparisonQuery;
-export function activityBounds(q: Query, from: number) {
+function activityBounds(q: Query, from: number) {
   return {
     axis: q.method === 'equal time' ? ('seconds' as const) : ('meters' as const),
     from: from + (q.window?.from ?? 0),

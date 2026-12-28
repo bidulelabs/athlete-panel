@@ -1,4 +1,4 @@
-import { approveConnection } from '../support/legacy-connection';
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import {
   coachingHistory,
@@ -7,14 +7,13 @@ import {
 } from '../../plugins/agent-bridge/coaching-memory';
 import { randomUUID } from 'node:crypto';
 import { injurySchema } from '@athlete-panel/contracts';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { readHistory } from '../../plugins/agent-bridge/history';
-import { startConnection } from '../../plugins/agent-bridge/connections';
-import { addDays, todayInTimeZone } from '../../plugins/training/dates';
+import { addDays } from '../../plugins/training/dates';
 import { mutate } from '../../plugins/training/service';
 import { loadWorkspace } from '../../instance/services';
 
@@ -24,11 +23,16 @@ import {
   rejectProposal,
   revokeGrant,
   contextForToken,
-  createGrant,
   reviewProposal,
   submitProposal,
   undoChange,
 } from '../../plugins/agent-bridge/service';
+// Fix the athlete's calendar independently of the real pairing and expiry clock.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2026-11-01',
+}));
+
 const url = isolatedDatabaseUrl();
 const range = { from: '2026-11-01', to: '2027-01-31' };
 beforeAll(async () => {
@@ -45,21 +49,8 @@ beforeEach(async () => {
 afterAll(closeDatabase);
 
 const history = { from: '2025-01-01', to: '2025-02-01' };
-const manage = {
-  ...history,
-  create: true,
-  progress: true,
-  correct: true,
-  resolve: true,
-  delete: true,
-};
-const connect = (rights = {}) =>
-  createGrant({
-    version: 2,
-    label: 'Synthetic coach',
-    history: null,
-    planning: { ...range, includeFollowUp: true, injuryManagement: manage, ...rights },
-  });
+const connect = (injuries = history) => pairAgent({ injuries, workoutDates: range });
+const planning = () => pairAgent({ role: 'Plan' });
 async function draft(token: string, commands: unknown[]) {
   const { contextDigest } = await contextForToken(token);
   const { id, digest } = await submitProposal(token, {
@@ -90,12 +81,12 @@ it('reviews and applies a workout when the final injury report falls outside the
       },
     ],
   });
-  const { token } = await connect({ injuryManagement: { ...manage, to: '2025-01-31' } });
+  const { token } = await connect({ ...history, to: '2025-01-31' });
   const { context } = await contextForToken(token);
   const shared = context.injuries[0]!;
   expect(shared.endDate).toBe(history.to);
   expect(shared.progress).toEqual([
-    { id: expect.any(String), date: '2025-01-12', status: 'improving' },
+    { id: expect.any(String), date: '2025-01-12', status: 'improving', notes: 'Private' },
   ]);
   expect(injurySchema.safeParse(shared).success).toBe(false);
   const input = await draft(token, [
@@ -122,12 +113,12 @@ it('requires explicit notes access when proposing a new injury', async () => {
     action: 'injury.create',
     values: { bodyPart: 'Knee', startDate: history.from, notes: 'Private follow-up' },
   };
-  const withoutNotes = await connect({ includeNotes: false });
+  const withoutNotes = await planning();
   await expect(draft(withoutNotes.token, [injury])).rejects.toMatchObject({
     code: 'forbidden',
     status: 403,
   });
-  const withNotes = await connect({ includeNotes: true });
+  const withNotes = await connect();
   await applyProposal(await draft(withNotes.token, [injury]));
   expect((await loadWorkspace()).injuries[0]?.notes).toBe(injury.values.notes);
   expect((await contextForToken(withoutNotes.token)).context.injuries[0]?.notes).toBe('');
@@ -135,14 +126,14 @@ it('requires explicit notes access when proposing a new injury', async () => {
 
 it('guards progress, corrections and per-record deletion at submission and apply, then restores history', async () => {
   const { token } = await connect();
-  const old = await createGrant({ label: 'Older', ...range });
+  const restricted = await planning();
   const id = randomUUID(),
     progressId = randomUUID();
   const create = {
     action: 'injury.create',
     values: { id, bodyPart: 'Left knee', startDate: history.from },
   };
-  await expect(draft(old.token, [create])).rejects.toMatchObject({ status: 403 });
+  await expect(draft(restricted.token, [create])).rejects.toMatchObject({ status: 403 });
   await applyProposal(
     await draft(token, [
       create,
@@ -154,7 +145,7 @@ it('guards progress, corrections and per-record deletion at submission and apply
       },
     ]),
   );
-  expect((await contextForToken(old.token)).context.injuries[0]?.progress).toBeUndefined();
+  expect((await contextForToken(restricted.token)).context.injuries[0]?.progress).toBeUndefined();
   const correct = {
     action: 'injury.updateProgress',
     id,
@@ -162,7 +153,7 @@ it('guards progress, corrections and per-record deletion at submission and apply
     progressId,
     values: { date: '2025-01-16', limitations: 'Descents' },
   };
-  const narrow = await connect({ injuryManagement: { ...manage, from: '2025-01-15' } });
+  const narrow = await connect({ ...history, from: '2025-01-15' });
   await expect(draft(narrow.token, [correct])).rejects.toMatchObject({ status: 403 });
   await applyProposal(await draft(token, [correct]));
   await applyProposal(
@@ -255,29 +246,15 @@ it('separates historical and planning follow-up, private notes and changes to ex
       },
     ],
   });
-  const grant = (share: boolean) =>
-    createGrant({
-      version: 2,
-      label: 'Feedback',
-      history: {
-        ...history,
-        weekStartsOn: 1,
-        categories: ['context', 'training'],
-        includeFollowUp: share,
-      },
-      planning: {
-        ...history,
-        allowWorkoutLogs: true,
-        includeFollowUp: share,
-        allowFeedback: share,
-      },
-    });
   for (const share of [false, true]) {
-    const { token } = await grant(share);
+    const { token } = share
+      ? await pairAgent({ injuries: history, workoutDates: history })
+      : await planning();
     const context = (await contextForToken(token)).context;
     const injuries = await readHistory(token, 'records', { category: 'injuries' });
     const workouts = await readHistory(token, 'records', { category: 'workouts' });
-    expect(JSON.stringify({ context, injuries, workouts })).not.toContain('Private ');
+    if (share) expect(JSON.stringify({ context, injuries, workouts })).toContain('Private workout');
+    else expect(JSON.stringify({ context, injuries, workouts })).not.toContain('Private ');
     expect(injuries.records?.[0]?.data).toEqual(expect.objectContaining({ bodyPart: 'Knee' }));
     if (share) {
       expect(injuries.records?.[0]?.data).toMatchObject({ progress: [{ status: 'stable', date }] });
@@ -288,7 +265,9 @@ it('separates historical and planning follow-up, private notes and changes to ex
       });
       expect(earlier.records?.[0]?.data).toMatchObject({ progress: [] });
     }
-    expect(context.workouts[0]?.completion?.feedback).toEqual(share ? feedback : undefined);
+    expect(context.workouts[0]?.completion?.feedback).toEqual(
+      share ? { ...feedback, limiterNote: 'Private heat' } : undefined,
+    );
     const summary = await readHistory(token, 'summary', { category: 'workouts' });
     const reports = summary.summaries?.find((r) => r.category === 'feedback');
     expect(reports?.limitations).toEqual(
@@ -306,19 +285,6 @@ it('separates historical and planning follow-up, private notes and changes to ex
           limiters: feedback.limiters,
         },
       });
-      for (const change of [null, { limiterNote: 'Guess' }])
-        await expect(
-          draft(token, [
-            {
-              action: 'workout.complete',
-              id: workout,
-              expectedRevision: 1,
-              values: { performedDate: date, status: 'completed', feedback: change },
-            },
-          ]),
-        ).rejects.toMatchObject({ status: 403 });
-    }
-    if (share) {
       expect(workouts.records?.[0]?.data).toMatchObject({ feedback });
       await expect(
         draft(token, [
@@ -333,6 +299,17 @@ it('separates historical and planning follow-up, private notes and changes to ex
     } else {
       expect(workouts.records?.[0]?.data).not.toHaveProperty('feedback');
       expect(injuries.records?.[0]?.data).not.toHaveProperty('progress');
+      for (const change of [null, { limiterNote: 'Guess' }])
+        await expect(
+          draft(token, [
+            {
+              action: 'workout.complete',
+              id: workout,
+              expectedRevision: 1,
+              values: { performedDate: date, status: 'completed', feedback: change },
+            },
+          ]),
+        ).rejects.toMatchObject({ status: 403 });
       const log = { action: 'workout.complete', id: workout, expectedRevision: 1 };
       await expect(
         draft(token, [{ ...log, values: { performedDate: date, status: 'skipped' } }]),
@@ -344,35 +321,11 @@ it('separates historical and planning follow-up, private notes and changes to ex
   }
 });
 
-it('checks the injury period at both pairing and direct grant creation', async () => {
-  await connection()`delete from host.request_budgets where namespace='agent-enrollment'`;
-  const request = await startConnection({ label: 'Synthetic terminal' });
-  const today = todayInTimeZone();
-  const access = (to: string) => ({
-    version: 2,
-    label: 'Coach',
-    history: null,
-    expiresInHours: 24,
-    planning: {
-      from: today,
-      to: today,
-      includeNotes: false,
-      includeFollowUp: true,
-      injuryManagement: { from: today, to, create: true },
-    },
-  });
-  const approve = (to: string) =>
-    approveConnection({ ...access(to), id: request.id, code: request.code });
-  const tomorrow = addDays(today, 1);
-  const error = {
-    code: 'invalid_period',
-    status: 400,
-    message: expect.stringContaining(today + ' in UTC'),
-  };
-  await expect(approve(tomorrow)).rejects.toMatchObject(error);
-  await expect(createGrant(access(tomorrow))).rejects.toMatchObject(error);
-  await expect(approve(today)).resolves.toMatchObject({ status: 'approved' });
-  await expect(createGrant(access(today))).resolves.toHaveProperty('token');
+it('checks the injury period during role pairing', async () => {
+  const today = range.from;
+  const approve = (to: string) => pairAgent({ injuries: { from: today, to } });
+  await expect(approve(addDays(today, 1))).rejects.toMatchObject({ name: 'ZodError' });
+  await expect(approve(today)).resolves.toHaveProperty('token');
 });
 
 it('requires correction rights for the resolution date to reopen an injury via progress', async () => {
@@ -395,20 +348,17 @@ it('requires correction rights for the resolution date to reopen an injury via p
     expectedRevision: 1,
     values: { id: randomUUID(), date: history.to, status: 'active' },
   };
-  const progress = { ...history, progress: true };
-  const basic = await connect({ injuryManagement: progress });
+  const basic = await planning();
   await expect(draft(basic.token, [reopen])).rejects.toMatchObject({
     code: 'forbidden',
     status: 403,
   });
-  const edit = { ...progress, correct: true };
-  // Keep the injury readable through planning while withholding its original closure date from edits.
-  const narrow = await connect({ ...history, injuryManagement: { ...edit, from: '2025-01-13' } });
+  const narrow = await connect({ ...history, from: '2025-01-13' });
   await expect(draft(narrow.token, [reopen])).rejects.toMatchObject({
-    code: 'forbidden',
+    code: 'out_of_scope',
     status: 403,
   });
-  const allowed = await connect({ injuryManagement: edit });
+  const allowed = await connect();
   await applyProposal(await draft(allowed.token, [reopen]));
   expect((await loadWorkspace()).injuries[0]?.endDate).toBeNull();
   const close = {
@@ -418,33 +368,35 @@ it('requires correction rights for the resolution date to reopen an injury via p
     expectedRevision: 2,
     values: { status: 'resolved' },
   };
-  await expect(draft(allowed.token, [close])).rejects.toMatchObject({
+  await expect(draft(basic.token, [close])).rejects.toMatchObject({
     code: 'forbidden',
     status: 403,
   });
 });
 
-it('persists preferences across approved sessions without exposing them to older grants', async () => {
+it('persists preferences across approved sessions without exposing them to Plan', async () => {
   await mutate({
     idempotencyKey: randomUUID(),
     commands: [
       { action: 'profile.set', expectedRevision: null, values: { displayName: 'Synthetic owner' } },
     ],
   });
-  const write = await connect({ includeCoachingPreferences: true, allowCoachingPreferences: true });
-  const old = await connect();
+  const write = await connect();
+  const restricted = await planning();
   const cmd = {
     action: 'coachingPreferences.update',
     expectedRevision: 1,
     values: { ambition: 'ambitious' },
   };
-  await expect(draft(old.token, [cmd])).rejects.toMatchObject({ status: 403 });
+  await expect(draft(restricted.token, [cmd])).rejects.toMatchObject({ status: 403 });
   await applyProposal(await draft(write.token, [cmd]));
-  const read = await connect({ includeCoachingPreferences: true });
+  const read = await connect();
   const profile = (await contextForToken(read.token)).context.profile;
   expect(profile?.coachingPreferences).toEqual({ ambition: 'ambitious', variety: 'balanced' });
-  expect((await contextForToken(old.token)).context.profile?.coachingPreferences).toBeUndefined();
-  await expect(draft(read.token, [{ ...cmd, expectedRevision: 2 }])).rejects.toMatchObject({
+  expect(
+    (await contextForToken(restricted.token)).context.profile?.coachingPreferences,
+  ).toBeUndefined();
+  await expect(draft(restricted.token, [{ ...cmd, expectedRevision: 2 }])).rejects.toMatchObject({
     status: 403,
   });
 });
@@ -495,23 +447,8 @@ it('pages actual results by performed date independently of prescriptions', asyn
       },
     ],
   });
-  const grant = (approved: boolean) =>
-    createGrant({
-      label: 'Synthetic history',
-      version: 2,
-      history: {
-        ...history,
-        categories: ['training'],
-        weekStartsOn: 1,
-        ...(approved ? { includePerformedExercises: true } : {}),
-      },
-      planning: null,
-    });
-  const { token } = await grant(true);
+  const { token } = await pairAgent({ role: 'Analyse' });
   const query = { category: 'workouts', recordId: id, section: 'performedExercises', limit: 1 };
-  await expect(readHistory((await grant(false)).token, 'records', query)).rejects.toMatchObject({
-    status: 403,
-  });
   expect((await readHistory(token, 'records', { ...query, to: date })).records).toEqual([]);
   const first = await readHistory(token, 'records', { ...query, from: performedDate });
   expect(first.records?.[0]?.data).toMatchObject({
@@ -572,17 +509,7 @@ it('reports an unknown weight for recorded sets and no rows for an older complet
       },
     ]),
   });
-  const { token } = await createGrant({
-    version: 2,
-    label: 'Strength history',
-    history: {
-      ...history,
-      categories: ['training'],
-      weekStartsOn: 1,
-      includePerformedExercises: true,
-    },
-    planning: null,
-  });
+  const { token } = await pairAgent({ role: 'Analyse' });
   const actual = async (recordId: string) =>
     (
       await readHistory(token, 'records', {
@@ -634,20 +561,14 @@ async function program(token: string, index: number, extra = {}) {
   });
   return { id, digest, idempotencyKey: randomUUID() };
 }
-it('reads decisions for advice without creating a planning snapshot or acquiring write rights', async () => {
-  const author = await connect({ allowCoachingDecision: true });
+it('reads coaching decisions without creating a planning snapshot and restricts access to Full coaching', async () => {
+  const author = await connect();
   const applied = await program(author.token, 1);
   await applyProposal(applied);
-  const historyOnly = await createGrant({
-    version: 2,
-    label: 'History only',
-    history: { ...history, weekStartsOn: 1, categories: ['context'] },
-    planning: null,
-  });
-  for (const denied of [historyOnly, author])
+  for (const denied of [await pairAgent({ role: 'Analyse' }), await planning()])
     await expect(coachingHistoryForToken(denied.token)).rejects.toMatchObject({ status: 403 });
 
-  const { grant, token } = await connect({ includeCoachingHistory: true });
+  const { grant, token } = await connect();
   const rows = await coachingHistoryForToken(token);
   expect(rows).toEqual([
     {
@@ -660,20 +581,19 @@ it('reads decisions for advice without creating a planning snapshot or acquiring
     await connection()`select 1 from agent_bridge.planning_reads where grant_id=${grant.id}`,
   ).toHaveLength(0);
   expect(rows).toEqual((await contextForToken(token)).context.coachingHistory);
-  await expect(program(token, 2)).rejects.toMatchObject({ status: 403 });
   await setDecisionVisibility({ proposalId: applied.id, hidden: true });
   expect(await coachingHistoryForToken(token)).toEqual([]);
   await revokeGrant({ id: grant.id });
   await expect(coachingHistoryForToken(token)).rejects.toMatchObject({ status: 401 });
-  const expired = await connect({ includeCoachingHistory: true });
+  const expired = await connect();
   await connection()`update host.grants set expires_at=now() where id=${expired.grant.id}`;
   await expect(coachingHistoryForToken(expired.token)).rejects.toMatchObject({ status: 401 });
 });
 it('reviews and binds decisions to approved training, excludes rejected, undone, superseded and hidden records before limiting history', async () => {
-  const old = await connect();
-  const { token } = await connect({ includeCoachingHistory: true, allowCoachingDecision: true });
+  const restricted = await planning();
+  const { token } = await connect();
   const memory = async () => (await contextForToken(token)).context.coachingHistory!;
-  await expect(program(old.token, 1)).rejects.toMatchObject({ status: 403 });
+  await expect(program(restricted.token, 1)).rejects.toMatchObject({ status: 403 });
   const rejected = await program(token, 0);
   expect((await proposalDetails(rejected)).coachingDecision?.objective).toBe('Hill endurance 0');
   expect(await memory()).toEqual([]);
@@ -682,7 +602,7 @@ it('reviews and binds decisions to approved training, excludes rejected, undone,
   const revision = await program(token, 2, { replaces: [predecessor.id] });
   await applyProposal(revision);
   expect((await memory()).map((i) => i.proposalId)).toEqual([revision.id]);
-  expect((await contextForToken(old.token)).context).not.toHaveProperty('coachingHistory');
+  expect((await contextForToken(restricted.token)).context).not.toHaveProperty('coachingHistory');
   const applied = [];
   for (let n = 3; n <= 14; n++) applied.push(await applyProposal(await program(token, n)));
   expect((await memory()).map((i) => i.proposalId)).toEqual(
@@ -710,7 +630,7 @@ it('reviews and binds decisions to approved training, excludes rejected, undone,
   expect((await memory())[0]?.proposalId).toBe(proposalId);
 });
 it('requires a fresh review after a visibility change and makes undone decisions read-only', async () => {
-  const { token } = await connect({ includeCoachingHistory: true, allowCoachingDecision: true });
+  const { token } = await connect();
   const first = await applyProposal(await program(token, 1));
   const pending = await program(token, 2);
   const input = { id: pending.id, digest: pending.digest };
@@ -741,12 +661,12 @@ it('requires a fresh review after a visibility change and makes undone decisions
 });
 
 it('requires both decision permission and a programming command to save a decision', async () => {
-  const readOnly = await connect({ includeCoachingHistory: true, allowCoachingDecision: false });
+  const readOnly = await planning();
   await expect(program(readOnly.token, 1)).rejects.toMatchObject({
     code: 'forbidden',
     status: 403,
   });
-  const { token } = await connect({ allowCoachingDecision: true });
+  const { token } = await connect();
   const injury = { action: 'injury.create', values: { bodyPart: 'Knee', startDate: history.from } };
   await expect(program(token, 2, { commands: [injury] })).rejects.toMatchObject({
     code: 'invalid_decision',
@@ -758,7 +678,7 @@ it('requires both decision permission and a programming command to save a decisi
 });
 
 it('trims decision text and validates required and optional fields at submission', async () => {
-  const { token } = await connect({ allowCoachingDecision: true });
+  const { token } = await connect();
   for (const invalid of [
     { objective: 'x'.repeat(401) },
     { decision: '' },
@@ -783,7 +703,7 @@ async function changeSavedDecision(id: string) {
 }
 
 it('rejects altered pending decisions during review and application', async () => {
-  const { token } = await connect({ allowCoachingDecision: true });
+  const { token } = await connect();
   const input = await program(token, 2);
   await changeSavedDecision(input.id);
   const mismatch = { code: 'digest_mismatch', status: 409 };
@@ -793,7 +713,7 @@ it('rejects altered pending decisions during review and application', async () =
 });
 
 it('rejects altered applied decisions in owner history and assistant context', async () => {
-  const { token } = await connect({ allowCoachingDecision: true, includeCoachingHistory: true });
+  const { token } = await connect();
   const input = await program(token, 1);
   await applyProposal(input);
   expect(await coachingHistory()).toHaveLength(1);
@@ -805,17 +725,12 @@ it('rejects altered applied decisions in owner history and assistant context', a
   await expect(contextForToken(token)).rejects.toMatchObject(mismatch);
 });
 
-it('saves and undoes equipment without extending history or existing coaching access', async () => {
+it('saves and undoes equipment without extending Plan access', async () => {
   await mutate({
     idempotencyKey: randomUUID(),
     commands: [{ action: 'profile.set', expectedRevision: null, values: { goals: 'Trail' } }],
   });
-  const { token } = await createGrant({
-    version: 2,
-    label: 'Existing',
-    planning: { ...range, includeCoachingPreferences: true, allowCoachingPreferences: true },
-    history: { ...history, weekStartsOn: 1, categories: ['context'] },
-  });
+  const { token } = await planning();
   const location = randomUUID();
   const values = {
     defaultLocationId: location,
@@ -870,7 +785,7 @@ it('preserves equipment on duplication and archive, shares prescriptions without
     { action: 'equipmentPreferences.update', expectedRevision: 1, values: prefs },
     { action: 'workout.create', values },
   );
-  const { token } = await connect();
+  const { token } = await planning();
   const shared = (await contextForToken(token)).context.workouts[0]!;
   expect(shared).not.toHaveProperty('trainingLocationId');
   expect(shared.exercises![0]!.equipment).toEqual(equipment);
@@ -954,7 +869,7 @@ async function workoutAtPrivateLocation() {
       },
     ],
   });
-  const { token } = await connect();
+  const { token } = await planning();
   expect((await contextForToken(token)).context.workouts[0]).not.toHaveProperty(
     'trainingLocationId',
   );
@@ -1055,10 +970,7 @@ async function setupGearProposal() {
       exercises: [{ name: 'Press', equipment: [{ equipmentId: 'bench' }] }],
     },
   };
-  const full = await connect({
-    includeEquipmentPreferences: true,
-    allowEquipmentPreferences: true,
-  });
+  const full = await connect();
   return { location, update, workout, token: full.token };
 }
 it('reviews inventory changes with dependent workouts, rejects, applies and undoes both atomically', async () => {
@@ -1071,20 +983,21 @@ it('reviews inventory changes with dependent workouts, rejects, applies and undo
   expect((await proposalDetails(input)).changes).toHaveLength(2);
   expect((await loadWorkspace()).profile?.equipmentPreferences).toBeUndefined();
   const applied = await applyProposal(input);
-  const read = await connect({ includeEquipmentPreferences: true });
+  const read = await connect();
   const context = (await contextForToken(read.token)).context;
   expect(context.profile).toMatchObject({ goals: 'Strength', equipmentPreferences: update.values });
   expect(context.workouts[0]?.trainingLocationId).toBe(location);
-  const old = await connect({ includeCoachingPreferences: true, allowCoachingPreferences: true });
-  const legacy = (await contextForToken(old.token)).context;
-  expect(JSON.stringify(legacy)).not.toContain(location);
-  expect(legacy.profile).not.toHaveProperty('equipmentPreferences');
-  for (const grant of [old, read])
-    await expect(draft(grant.token, [{ ...update, expectedRevision: 2 }])).rejects.toMatchObject({
+  const restricted = await planning();
+  const limited = (await contextForToken(restricted.token)).context;
+  expect(JSON.stringify(limited)).not.toContain(location);
+  expect(limited.profile).not.toHaveProperty('equipmentPreferences');
+  await expect(draft(restricted.token, [{ ...update, expectedRevision: 2 }])).rejects.toMatchObject(
+    {
       status: 403,
-    });
+    },
+  );
   await expect(
-    draft(token, [
+    draft(restricted.token, [
       {
         action: 'coachingPreferences.update',
         expectedRevision: 2,
@@ -1110,7 +1023,7 @@ it('refuses to overwrite a newer owner inventory or apply a dependent session al
 });
 it('lets planning connections prescribe equipment without granting access to the saved inventory', async () => {
   const { workout, update } = await setupGearProposal();
-  const plan = await connect();
+  const plan = await planning();
   await expect(draft(plan.token, [update])).rejects.toMatchObject({ status: 403 });
   await expect(draft(plan.token, [workout])).rejects.toMatchObject({ status: 403 });
   const { trainingLocationId: _private, ...values } = workout.values;

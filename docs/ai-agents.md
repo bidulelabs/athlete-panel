@@ -11,13 +11,19 @@ Athlete Panel separates **training assistance** from **application development**
 
 The message points directly to `/agent-setup/start.md` on your instance. The guide links to the matching CLI, planning and coaching skills, and command schemas. No repository checkout, Git, pnpm or package installation is needed for this flow.
 
+### Reconnect after the Agent Bridge 3 upgrade
+
+This upgrade ends every previous connection, including role-based and logging-only connections. Previous restrictions and opt-outs do not carry over. [Connect again](#connect-an-agent) and check the new role, dates and selections before approving. Private **Full coaching** can share notes, workout files, individual heart rate readings and exact GPS routes. Choose **Analyse** or **Plan** for narrower access.
+
+If the current launcher reports that access expired or was disconnected, run `node athlete-panel.mjs --url ORIGIN connect` with your own instance address. For an older standalone download, fetch the matching CLI from your instance’s `/agent-setup/start.md` first. Confirm the new code in your browser. Ask the agent to read the current data and prepare fresh proposals. Earlier drafts cannot be applied through the new connection. Applied changes and their history remain available.
+
 ### Keep agent tools current
 
-For signed releases, obtain the trusted `athlete-panel.mjs` launcher from the publisher’s release assets once. Save it on the machine running the agent, in a private folder. Use `node athlete-panel.mjs --url ORIGIN discover` with your own instance address. The launcher reuses your saved connection. Give the agent the local guide and skill paths returned by discovery. Reload changed instructions in an open chat.
+For signed releases, obtain the trusted `athlete-panel.mjs` launcher from the publisher’s release assets once. Save it on the machine running the agent, in a private folder. Use `node athlete-panel.mjs --url ORIGIN discover` with your own instance address. The launcher reuses an active connection. Give the agent the local guide and skill paths returned by discovery. Reload changed instructions in an open chat.
 
-Your operator still updates the server manually. The launcher checks the installed version on use and updates Athlete Panel tools only. Your AI app can require permission to run local commands. If verification fails, keep the launcher, check the installed release with the operator and use Connected agents to disconnect when necessary. See [recovery](development.md#signed-agent-publication).
+Your operator still installs the server release manually, including on a VPS. The launcher checks the installed version on use and updates Athlete Panel tools only. Your AI app can require permission to run local commands. If verification fails, keep the launcher, check the installed release with the operator and use Connected agents to disconnect when necessary. See [recovery](development.md#signed-agent-publication).
 
-An ordinary release upgrade keeps your connection. If the operator restores a database backup, Athlete Panel revokes all restored connections. Sign in again and approve a fresh pairing. Verifying a rolled-back release only restores trust in its files.
+Future routine releases keep your new connection within its approved terms. Restoring a database backup revokes restored connections and cancels open pairing requests. Sign in again and approve a fresh pairing. Verifying a rolled-back release only restores trust in its files.
 
 ### Troubleshoot a problem
 
@@ -37,7 +43,7 @@ If you don’t have `shasum`, follow the setup guide to compare the checksum usi
 node athlete-panel.mjs --url http://127.0.0.1:3000 connect
 ```
 
-For remote access, use the HTTPS address of your instance. Add `--no-open` to print the link without opening a browser. Use the same `--url` for every subsequent command. Each origin has its own saved connection. To end access, use **Connected agents → Disconnect** or run the same command with `disconnect` in place of `connect`. After an upgrade, fetch the new download from the instance. Developers can still use the [checkout CLI](development.md#external-agent-cli).
+For remote access, use the HTTPS address of your instance. Add `--no-open` to print the link without opening a browser. Use the same `--url` for every subsequent command. Each origin has its own saved connection. To end access, use **Connected agents → Disconnect** or run the same command with `disconnect` in place of `connect`. When using the standalone download without the signed launcher, fetch a matching copy after each server upgrade. Developers can still use the [checkout CLI](development.md#external-agent-cli).
 
 ## Try the public demo
 
@@ -45,11 +51,11 @@ Use **Enter Demo** and follow [the same steps](#connect-an-agent). The download 
 
 Use made-up data only. Your agent can read records other visitors have edited. Only the browser session that approved the connection can see its drafts, apply or reject them, or disconnect the agent. Applied changes, their summaries and any saved coaching decisions become part of the shared workspace. Coaching history is read-only in the demo. The sample proposal is read-only.
 
-Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. All agents you approve in one session share 8 MiB for planning snapshots and proposals. History reads count toward demo request limits. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
+Agent access lasts up to one hour and ends sooner if you sign out or the demo resets. After the hour ends, the approving browser session can still review submitted drafts within seven days unless you disconnect or the demo resets. All agents you approve in one session share 8 MiB for planning snapshots and proposals. History reads count toward demo request limits. The next reset clears your connections and proposals. [Demo behavior](features/public-demo.md#agent-connections)
 
 ## Review a week on request
 
-Ask “How did last week go? Does the plan still fit my Saturday race?” Share training history for prescriptions and manual completions, activities for recordings or both for a fuller comparison. Share the relevant planning dates to check what’s coming up. If you share a [phase objective](#set-a-phase-objective), the review can check which sessions support it and when to reassess. A workout adjustment leaves the objective untouched. Reports, goals, coaching history and comparisons depend on your other choices. A basic review works without them.
+Ask “How did last week go? Does the plan still fit my Saturday race?” All three roles can review shared training, manual completions and available recordings. Choose Plan or Full coaching to check what’s coming up. With private Full coaching, a review can also check which sessions support a [phase objective](#set-a-phase-objective) and when to reassess. A workout adjustment leaves the objective untouched.
 
 You’ll get the main finding first. An hour run moved to Tuesday with 50 minutes on your watch counts as 50 minutes recorded against 60 minutes planned. A blank day could be missing data. Ask for the details or open Calendar and Charts from the review when available. The [weekly review](features/adaptive-coaching.md#on-demand-weekly-review) stays in your conversation. Keeping your plan takes no action.
 
@@ -59,7 +65,7 @@ Try “Show me only the sessions you’d change before Saturday and what that do
 
 ## Assess progress on request
 
-Ask “What improved in the past eight weeks? What should I keep and which two things should I work on for Ridge Trail?” Or ask “How have my split squats changed?” **Analyse** with relevant history is enough. For lifts share training and performed sets. For [benchmarks](#repeat-a-benchmark) share results and the supporting recordings or sets. Race comparisons, feedback, private notes and sensors each depend on what you chose to share.
+Ask “What improved in the past eight weeks? What should I keep and which two things should I work on for Ridge Trail?” Or ask “How have my split squats changed?” **Analyse** with relevant history is enough. Recorded sets are included. Use private **Full coaching** for [benchmarks](#repeat-a-benchmark), race comparisons, feedback, private notes and individual readings. Check that the selected dates and recordings cover the relevant efforts.
 
 The assistant can link to the sessions or sections behind up to three priorities and suggest how to check each one. A faster second half with more downhill can coexist with a slower climb. For [recorded intervals](#compare-recorded-activities), check how much of a time gain came from shorter stops. Ask for the two climbs to see how they were matched. Missing readings stay unknown.
 
@@ -69,15 +75,15 @@ The [assessment](features/adaptive-coaching.md#on-demand-performance-assessment)
 
 Choose **Analyse** to read training history, **Plan** to propose workouts, phases and goals, or **Full coaching** to include logging and follow-up. Review the summary and select **Connect assistant**. New private connections start with Full coaching for 30 days. Choose a shorter **Access duration** if needed.
 
-Full coaching can propose changes to past, current and future workouts. History includes new shared records through each local day. Under **Access boundaries**, limit workout dates or change injury dates, recordings, sensors, files and races. Choosing a race keeps your workout dates. To edit them later, open **Connected agents → Access details → Edit workout dates**. This leaves expiry unchanged. Analyse and Plan keep history through approval day. Plan allows proposals from that day onward.
+Full coaching can propose changes to past, current and future workouts. History includes new shared records through each local day. Under **Access boundaries**, limit workout dates or change injury dates, recordings, sensors, files and races. Choosing a race keeps your workout dates. To edit them later, open **Connected agents → Access details → Edit workout dates**. This leaves expiry unchanged. Ask the agent to refresh its evidence and replace affected drafts after an edit. Analyse and Plan keep history through approval day. Plan allows proposals from that day onward.
 
-**Full coaching** starts selected for general connections. It includes private notes in history and planning, a separate injury management period covering the past year, [full library downloads and file proposals](#workout-attachments) on private instances and [race preparation](#prepare-a-race-with-an-assistant) for up to five upcoming races. With Race analysis on a private instance it also includes [matching all past races in shared history](#match-past-races), recording link proposals and imports on approval. It also preselects [race history](#read-race-history), result metrics, official results, [result proposals](#draft-a-race-result) and lesson suggestions for the current year through the approval date. Review the summary before you connect.
+Private **Full coaching** includes notes in history and planning, an injury management period covering the past year, [workout file access](#workout-attachments) and [individual heart rate and GPS data](#check-a-threshold-test). With Race analysis it also includes [race preparation](#prepare-a-race-with-an-assistant) for up to five upcoming races, [race history](#read-race-history), official results, [result proposals](#draft-a-race-result) and lesson suggestions. [Matching](#match-past-races) and recording imports require eligible races and activity history. Race history starts on January 1 of the current year by default and ends on the approval date. Review the summary before you connect.
 
-New tools within the role and your approved limits become available automatically. Your assistant can propose changes. Only you can apply them. Review proposals within seven days and before the connection expires.
+New tools within the role and your approved limits become available automatically. With Plan or Full coaching your assistant can propose changes. Only you can apply them. On a private instance, review proposals within seven days and before the connection expires.
 
-In a later conversation, run the same connection command. **Already connected** means your saved credential still works. In **Connected agents**, **Renew** extends eligible access by the same duration with exclusions intact. You can renew once in advance. **Disconnect** ends access immediately. Expired and disconnected credentials require new pairing.
+In a later conversation, run the same connection command. **Already connected** means your saved credential still works. In **Connected agents**, **Renew** extends eligible access by the same duration, keeping the approved role and selections. You can renew once in advance. **Disconnect** ends access immediately. Expired and disconnected credentials require new pairing.
 
-**Legacy access** keeps its existing limits, including on renewal. To adopt a role, choose **Switch role and renew**, compare your current and proposed access, then **Confirm switch and renewal**. This keeps the same credential. Cancel to leave it unchanged. An older logging-only connection can run until it expires. For a separate approval use `connect --new` and disconnect unused credentials.
+To change roles, disconnect and [pair again](#connect-an-agent). For a separate approval use `connect --new` and disconnect unused credentials.
 
 After approval, the permission receipt shows what you shared and when access expires. When the command saves your credential, it prints **Connected.** in the AI conversation or terminal where you started. If the command timed out, run it again there. While access is active, you can reopen the receipt from the original approval link.
 
@@ -95,7 +101,7 @@ The coach compares your recent training with your usual routine. Tell it what ha
 
 > Stairs feel fine again and my clinician lifted that restriction. Steep descents still bother me. Plan two gym sessions to support my trail running. Keep the squat so I can track progress, and vary the other exercises.
 
-An open injury entry alone won't keep you on the same exercises. Completing a workout alone doesn't establish recovery either. The coach asks about remaining limits only when the answer affects the session. With permission you can ask for a new injury, a dated update, a correction, resolution or deletion. Review each proposal in Agent workspace. Confirm each deletion separately. Workouts and reported feedback remain available. You can also use **Settings → Injury constraints** and log discomfort in the workout form. All three profiles can share recorded strength loads and repetitions within the history period. Your coach should distinguish missing sets from completed sets.
+An open injury entry alone won't keep you on the same exercises. Completing a workout alone doesn't establish recovery either. The coach asks about remaining limits only when the answer affects the session. With permission you can ask for a new injury, a dated update, a correction, resolution or deletion. Review each proposal in Agent workspace. Confirm each deletion separately. Workouts and reported feedback remain available. You can also use **Settings → Injury constraints** and log discomfort in the workout form. All three roles share recorded strength loads and repetitions within the history period. Your coach should distinguish missing sets from completed sets.
 
 Set ambition and exercise variety in **Settings → Coaching**. Full coaching can read them and suggest changes. “Take it easy this week” applies once. “Remember that I prefer a cautious progression” asks for a lasting change that you can review before saving.
 
@@ -115,11 +121,11 @@ Ask “Set an objective to repeat a hill at a more even effort and check it agai
 
 ### Review a block
 
-Ask “I finished every workout. Did my climbing consistency improve?” Share phase objectives, outcomes and the supporting history. The [outcome review](features/training-outcomes.md) checks the latest comparable test against the baseline. A skipped test leaves performance unknown. You can ask what to keep, adapt or retest. Only a separate request starts a proposal. Review the evidence and exact dates before applying it.
+Ask “I finished every workout. Did my climbing consistency improve?” Use private Full coaching with dates covering the block and its supporting history. The [outcome review](features/training-outcomes.md) checks the latest comparable test against the baseline. A skipped test leaves performance unknown. You can ask what to keep, adapt or retest. Only a separate request starts a proposal. Review the evidence and exact dates before applying it.
 
 ### Repeat a benchmark
 
-Ask an assistant to compare eligible results or propose a monthly climb. Choose which [benchmark operations](features/workout-benchmarks.md#agent-workspace) to share. Check the source, protocol and recorded conditions before accepting an attempt. Review definition changes, attempt changes and dates separately. A measured power result leaves FTP unchanged.
+Ask an assistant to compare eligible results or propose a monthly climb. Private Full coaching includes [benchmark reads and proposals](features/workout-benchmarks.md#agent-workspace). Check the source, protocol and recorded conditions before accepting an attempt. Review definition changes, attempt changes and dates separately. A measured power result leaves FTP unchanged.
 
 ### Training equipment
 
@@ -139,13 +145,13 @@ Full coaching shares up to ten recent applied decisions across programs. In **Se
 
 ### Read and submit with the CLI
 
-With history access, the agent can read the approved period. These examples use a local instance. Substitute the address shown in your dialog.
+All three roles can read the approved history period. These examples use a local instance. Substitute the address shown in your dialog.
 
 ```sh
 node athlete-panel.mjs --url http://127.0.0.1:3000 history summary --period week --out private-exports/history.json
 ```
 
-With planning access, it can retrieve context, check a proposal file and submit it for review.
+With Plan or Full coaching, the agent can retrieve context, check a proposal file and submit it for review.
 
 ```sh
 node athlete-panel.mjs --url http://127.0.0.1:3000 context --out private-exports/context.json
@@ -173,7 +179,7 @@ Give the proposal a short `title` (up to 100 characters). When explicitly revisi
 
 ### Workout attachments
 
-On a private instance, new **Full coaching** connections can search and download all active workout PDFs and images. That includes files added during the connection and files outside the workout dates. Archived files and pending uploads are excluded. Restoring an archived file makes it available again under a new revision. Files can contain personal details. Your assistant may retain downloads or share them with its model provider.
+On a private instance, **Full coaching** includes search and download access to all active workout PDFs and images by default. That includes files added during the connection and files outside the workout dates. Archived files and pending uploads are excluded. Restoring an archived file makes it available again under a new revision. Files can contain personal details. Your assistant may retain downloads or share them with its model provider.
 
 Under **Access boundaries → Workout files**, choose specific files to share only their names, types, sizes and IDs. The assistant can link those files without downloading them. Archiving invalidates that selection even if you restore the file. With full library access the assistant can also check whether each file is unused. Analyse and Plan exclude file access.
 
@@ -264,7 +270,7 @@ Only on request and with `history.conditions.propose`, draft a single `condition
 
 Ask “I ran at constant speed and grade on the treadmill for an hour after 15 minutes of warm-up. Check my aerobic threshold test and tell me whether to repeat it.” For a hard uphill time trial, give the start and duration of the sustained climb and ask for an anaerobic threshold estimate. The [test skill](../.agents/skills/athlete-panel-threshold-tests/SKILL.md) checks signal quality, effort and timing. It leaves saved zones alone.
 
-Private **Full coaching** includes individual heart rate readings and exact GPS coordinates. Routes can reveal your home. To share individual data for one test, open **Access boundaries → Recordings**, clear **All recordings in shared dates** and select that workout. Include heart rate for the test. GPS follows the shared recording. Other activity summaries remain available within shared history. Renewal preserves existing exclusions.
+Private **Full coaching** includes individual heart rate readings and exact GPS coordinates. Routes can reveal your home. To share individual data for one test, open **Access boundaries → Recordings**, clear **All recordings in shared dates** and select that workout. Include heart rate for the test. GPS follows the shared recording. Other activity summaries remain available within shared history. Renewal keeps the recording selection.
 
 For Apple Watch, enable **Heart** and **Workouts** in Sync for Health and enable **GPS workout routes** for outdoor pacing if desired. See [Apple Health setup](features/apple-health-import.md#heart-rate-zones) and the [read contract](features/activity-samples.md#contracts-and-constraints).
 
@@ -376,7 +382,7 @@ Use `pnpm agent race-history --file filters.json` in a checkout or `node athlete
 
 ## Add missing past races
 
-Ask “Which races from my shared seasons are missing? Show the evidence and draft only the new entries.” Share race history for those dates, include activities if useful and choose **Manage past races** with explicit dates for proposals. Use **all races** in that period. Selecting individual IDs allows no creation. Even a new match is provisional. The assistant checks only shared evidence, and your review can catch a duplicate from a private source. A connection can read without proposing. Today and future dates belong in Calendar.
+Ask “Which races from my shared seasons are missing? Show the evidence and draft only the new entries.” In **Access boundaries → Race history**, share all races for those dates. Full coaching can propose missing entries for shared dates before the approval day. Selecting individual races excludes creation. Even a new match is provisional. The assistant checks only shared evidence, and your review can catch a duplicate from a private source. Today and future dates belong in Calendar.
 
 Run `pnpm agent past-races --file rows.json` or `node athlete-panel.mjs --url ORIGIN past-races --file rows.json` with up to 25 entries. For example, `{"rows":[{"draftRef":"8aa4727b-8214-43b4-9c46-06d3e2aa26b5","date":"2024-06-08","title":"River Trail","raceType":"trail","distanceMeters":21100}]}`. Preserve the UUID, use local dates and leave unknown fields out. Check windows and matching reasons. A null window means no access.
 
@@ -410,9 +416,9 @@ Omit unchanged fields. To confirm a different source for the same value or repla
 
 ## Match past races
 
-Ask your assistant to “Match last month's races, explain uncertain matches and prepare links for the clear ones.” New private **Full coaching** connections with Race analysis share all past races through the approval day. This includes races added later within that period. Your assistant can search for candidate activities and propose links, replacements, unlinks and recorded route imports. You decide whether to apply each batch.
+Ask your assistant to “Match last month's races, explain uncertain matches and prepare links for the clear ones.” By default, private **Full coaching** with Race analysis shares races from January 1 through the approval day. This includes races added later within that period. Your assistant can search for candidate activities and propose links, replacements, unlinks and recorded route imports. You decide whether to apply each batch.
 
-In **Access boundaries → Race history**, choose up to 20 specific races to limit history and matching together. Sharing all races in a date range leaves matching available for past races in shared activity history. Matching needs recorded activities. Manual runs and hikes also need training history. Analyse and Plan exclude matching.
+In **Access boundaries → Race history**, choose up to 20 specific races to limit history and matching together. For a date range, matching covers only past races inside both that range and your shared workout dates. Matching needs recorded activities. Manual runs and hikes also need training history. Analyse and Plan exclude matching.
 
 Searching, checking and submitting a proposal use local data. Only your approval of a route import can request a missing Garmin file. The server saves the track with the activity and reuses it for later matches. A [past effort proposal](features/agent-training.md#past-efforts) can use an existing track. If the track is missing, confirm the race import first and ask your assistant to refresh its context.
 
@@ -466,7 +472,7 @@ The [printable training week example](../personal-plugins/printable-training-wee
 | Interface         | Current support                                                                        |
 | ----------------- | -------------------------------------------------------------------------------------- |
 | CLI               | Browser approval, scoped history reads, planning context, read-only proposal preflight (`--check`) and proposal submission |
-| HTTP API          | Pairing uses `POST /api/agent/connect` (public CLI enrollment), `GET /api/agent/connect` (poll) and `POST /api/agent/connect-cancel` (cancel). Active connections can read `GET /api/agent/source-info`. History grants allow `POST /api/agent/history-{discover,summary,records,context}`. Planning grants allow `GET /api/agent/context`, `POST /api/agent/propose-check` and `POST /api/agent/propose`. |
+| HTTP API          | Pairing uses `POST /api/agent/connect` (public CLI enrollment), `GET /api/agent/connect` (poll) and `POST /api/agent/connect-cancel` (cancel). All three roles can use `GET /api/agent/source-info` and `POST /api/agent/history-{discover,summary,records,context}`. Plan and Full coaching also allow `GET /api/agent/context`, `POST /api/agent/propose-check` and `POST /api/agent/propose`. |
 | Repository skills | Canonical `.agents/skills/` instructions and generated `.claude/skills/` adapters      |
 | MCP               | Not implemented                                                                        |
 

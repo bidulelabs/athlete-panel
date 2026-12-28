@@ -12,8 +12,6 @@ import {
   describeRaceMatching,
   describeRaceHistory,
   effectiveAgentAccess,
-  historicalScope,
-  planningScope,
   type AgentConnectionStatus,
 } from '@athlete-panel/contracts';
 import { AccessExpiry, AccessSummary, RoleNotice } from './access-summary';
@@ -29,7 +27,7 @@ export function PermissionReceipt({
   focusHeading,
   onDone,
 }: {
-  role: AgentConnectionStatus['role'];
+  role: NonNullable<AgentConnectionStatus['role']>;
   grant: NonNullable<AgentConnectionStatus['grant']>;
   timeZone: string;
   pairingClosed: boolean;
@@ -42,8 +40,8 @@ export function PermissionReceipt({
     if (focusHeading) heading.current?.focus();
   }, [focusHeading]);
   const today = localDate(new Date(), timeZone);
-  const history = historicalScope(effectiveAgentAccess(grant, today));
-  const planning = planningScope(grant);
+  const { history, raceProposalStatus } = effectiveAgentAccess(grant, today);
+  const planning = grant.planning;
   const historyProposals = historyProposalLabel(history);
   return (
     <article className="permission-receipt" aria-labelledby="permission-receipt-title">
@@ -74,8 +72,8 @@ export function PermissionReceipt({
         </aside>
         <section className="permission-receipt-scope" aria-labelledby="approved-permissions-title">
           <h2 id="approved-permissions-title">Approved permissions</h2>
-          <strong>{role ?? (publicDemo ? 'Demo access' : 'Legacy access')}</strong>
-          {role && !publicDemo && <RoleNotice />}
+          <strong>{role}</strong>
+          {!publicDemo && <RoleNotice />}
           <AccessSummary
             grant={grant}
             today={today}
@@ -88,7 +86,7 @@ export function PermissionReceipt({
               Shared data details
             </summary>
             <ImportAccess history={history} />
-            {'version' in grant && grant.raceProposalStatus && (
+            {raceProposalStatus && (
               <p>Race proposal status and review links shared for this connection only.</p>
             )}
             {history?.conditions && <p>{describeConditions(history.conditions)}</p>}

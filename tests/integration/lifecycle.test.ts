@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { createHash, randomUUID } from 'node:crypto';
@@ -13,7 +14,7 @@ import { canonical, digest } from '../../packages/host/src/crypto';
 import { boundedContext } from '../../plugins/agent-bridge/proposal-validation';
 import { applyCommands } from '../../plugins/training/public/server';
 import { agentCommandsSchema } from '../../packages/contracts/src';
-import { closeDatabase, connection } from '../../packages/host/src/db';
+import { closeDatabase, connection, readSnapshot } from '../../packages/host/src/db';
 import { claimJob } from '../../packages/host/src/jobs';
 import { migrate } from '../../packages/host/src/migrations';
 import { checkSchema } from '../../packages/host/src/schema';
@@ -23,7 +24,13 @@ import {
   setPluginActivation,
 } from '../../packages/host/src/plugins';
 import { hostMigrationFiles } from '../../packages/host/src/migration-files';
-import { createGrant, contextForToken, reviewProposal } from '../../plugins/agent-bridge/service';
+import {
+  applyProposal,
+  contextForToken,
+  proposalDetails,
+  reviewProposal,
+} from '../../plugins/agent-bridge/service';
+import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import { syntheticDay } from '../fixtures/historical';
 import { provisionApplicationRole } from '../../packages/host/src/database-access';
@@ -323,14 +330,16 @@ describe('transactional migration and source lifecycle', () => {
     ]);
   });
 
-  it('upgrades the main schema without rewriting its records, grants or proposal snapshots', async () => {
+  it('upgrades the main schema and retires credentials without rewriting records or proposal snapshots', async () => {
     process.env.ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
     const sql = connection();
     await sql`create schema host`;
     await sql`create table host.migrations(plugin_id text not null,name text not null,checksum text not null,applied_at timestamptz not null default now(),primary key(plugin_id,name))`;
     const baseline = mainMigrations.files;
 
-    expect(baseline).toHaveLength(mainMigrations.files.length);
+    const retirement = 'plugins/agent-bridge/migrations/011-retire-previous-connections.sql';
+    expect(baseline).toContain('plugins/agent-bridge/migrations/001-connections.sql');
+    expect(baseline).not.toContain(retirement);
     for (const file of baseline) {
       const body = await readFile(file, 'utf8');
       await sql.unsafe(body);
@@ -348,13 +357,11 @@ describe('transactional migration and source lifecycle', () => {
     const activity = syntheticDay('2024-01-02', 0).activities[0]!;
     await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${activity.id},1,${sql.json(activity)})`;
     await sql`insert into garmin.coverage(stream,start_date,end_date,status,scan_state,scanned_at) values('activities','2024-01-01','2024-01-31','complete','scanned',now())`;
-    const access = await createGrant({
-      label: 'Pre-upgrade access',
-      from: '2024-01-01',
-      to: '2024-03-31',
-    });
+    const access = { token: randomUUID(), grant: { id: randomUUID() } };
     // Seed the pre-upgrade v2 proposal on its own schema, before planning_reads exists.
     const scope = { from: '2024-01-01', to: '2024-03-31', includeNotes: false };
+    await sql`insert into host.grants(id,label,token_hash,scope,expires_at)
+      values(${access.grant.id},'Pre-upgrade access',${digest(access.token)},${sql.json(scope)},now()+interval '1 hour')`;
     // The historical schema predates the activity projection. Build its snapshot
     // from the single seeded record, then exercise the real reader after migration.
     const state = emptyWorkspace();
@@ -382,15 +389,18 @@ describe('transactional migration and source lifecycle', () => {
     await sql`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest)
       select ${legacyId},grant_id,status,summary,commands,changes,context-'version'-'snapshot',digest
       from host.proposals where id=${proposal.id}`;
+    const journal = () => sql`select * from host.migrations order by name`;
     const before = {
       records: await sql`select * from activity_records.records`,
       grants: await sql`select * from host.grants`,
       proposals: await sql`select * from host.proposals order by id`,
-      migrations: await sql`select name,checksum from host.migrations order by name`,
+      migrations: await journal(),
     };
     await migrate(root);
     expect(await sql`select * from activity_records.records`).toEqual(before.records);
-    expect(await sql`select * from host.grants`).toEqual(before.grants);
+    expect(await sql`select * from host.grants`).toEqual(
+      before.grants.map((g) => ({ ...g, revoked: true })),
+    );
     expect(await sql`select * from host.proposals order by id`).toEqual(
       before.proposals.map((row) => ({
         ...row,
@@ -401,29 +411,55 @@ describe('transactional migration and source lifecycle', () => {
         decided_at: null,
       })),
     );
-    expect(
-      await sql`select name,checksum from host.migrations where name=any(${baseline}) order by name`,
-    ).toEqual(before.migrations);
-    expect((await contextForToken(access.token)).scope).toEqual({
-      from: '2024-01-01',
-      to: '2024-03-31',
-      includeNotes: false,
+    const upgraded = await journal();
+    expect(upgraded.filter((row) => baseline.includes(row.name))).toEqual(before.migrations);
+    expect(upgraded.filter((row) => row.name === retirement)).toHaveLength(1);
+    await expect(contextForToken(access.token)).rejects.toMatchObject({
+      code: 'invalid_grant',
+      status: 401,
     });
-    for (const id of [proposal.id, legacyId])
-      expect((await reviewProposal({ id, digest: proposal.digest })).applicability).toBe('ready');
-    await expect(readHistory(access.token, 'discover')).rejects.toMatchObject({ status: 403 });
-    const historyAccess = await createGrant({
-      label: 'Fresh history',
-      version: 2,
-      planning: null,
-      history: {
-        from: '2024-01-01',
-        to: '2024-12-31',
-        categories: ['activities'],
-        weekStartsOn: 1,
+    await expect(readHistory(access.token, 'discover')).rejects.toMatchObject({ status: 401 });
+
+    // Reusing the label and replaying startup must preserve only the fresh connection.
+    const historyAccess = await pairAgent({ label: 'Pre-upgrade access', role: 'Analyse' });
+    await migrate(root);
+    expect(await journal()).toEqual(upgraded);
+    const lists = await readSnapshot((tx) => readAgentWorkspaceLists(tx));
+    expect(lists.grants.filter((g) => 'role' in g)).toMatchObject([
+      { id: historyAccess.grant.id, role: 'Analyse', revoked: false },
+    ]);
+    expect(lists.grants.filter((g) => g.revoked)).toEqual([
+      {
+        id: access.grant.id,
+        label: 'Pre-upgrade access',
+        revoked: true,
+        expiresAt: expect.any(String),
       },
-    });
+    ]);
+    expect(lists.proposals).toEqual([]);
+    expect(lists.proposalInbox).toMatchObject({ expired: 2, nextExpiry: null });
+    for (const id of [proposal.id, legacyId]) {
+      const review = { id, digest: proposal.digest };
+      expect(await proposalDetails({ id })).toMatchObject({
+        status: 'expired',
+        connectionEnded: true,
+        summary,
+        changes,
+      });
+      expect(await reviewProposal(review)).toMatchObject({
+        applicability: 'revoked',
+        conflicts: [{ code: 'invalid_grant', status: 403 }],
+      });
+      await expect(
+        applyProposal({ ...review, idempotencyKey: randomUUID() }),
+      ).rejects.toMatchObject({ code: 'invalid_grant', status: 403 });
+    }
+    expect(
+      await sql`select id from host.proposals where status='pending' and decided_at is null`,
+    ).toHaveLength(2);
+    expect(await sql`select id from training.records where not deleted`).toEqual([]);
     const restarted = await readHistory(historyAccess.token, 'records', { category: 'activities' });
+    expect(restarted.records).toMatchObject([{ date: '2024-01-02' }]);
     const currentVersion = (await sql`select revision from activity_records.history_version`)[0]!
       .revision;
     const role = `history_runtime_${randomUUID().replaceAll('-', '')}`;

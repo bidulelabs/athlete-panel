@@ -26,7 +26,7 @@ import {
   type ImportedHealthRecord,
 } from './normalize';
 
-export type SyncPhase =
+type SyncPhase =
   | 'identity'
   | 'recent-activities'
   | 'recent-health'
@@ -103,14 +103,14 @@ export function parseSyncCursor(input: unknown): GarminSyncCursor {
   validateCursor(parsed.data);
   return parsed.data;
 }
-export type GarminSyncStep = {
+type GarminSyncStep = {
   activities: ImportedActivity[];
   healthRecords: ImportedHealthRecord[];
   nextCursor: GarminSyncCursor;
   coverage: SyncCoverage;
   accountId: string | null;
 };
-export const ACTIVITY_PAGE_SIZE = 99;
+const ACTIVITY_PAGE_SIZE = 99;
 
 export function currentGarminDate(timeZone = 'UTC', now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {

@@ -56,11 +56,11 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
   const pairingClosed = useDeadlinePassed(connection?.expiresAt);
   const grantExpired = useDeadlinePassed(grant?.expiresAt);
   const timeZone = data.profile?.timezone ?? 'UTC';
-  if (grant && !grantExpired) {
+  if (grant && connection?.role && !grantExpired) {
     return (
       <PermissionReceipt
         grant={grant}
-        role={connection?.role}
+        role={connection.role}
         timeZone={timeZone}
         pairingClosed={pairingClosed}
         focusHeading={focusReceipt}
@@ -68,11 +68,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
       />
     );
   }
-  const pending =
-    connection?.status === 'pending' &&
-    !pairingClosed &&
-    !connection.requestedLog &&
-    !!connection.reviewedAt;
+  const pending = connection?.status === 'pending' && !pairingClosed && !!connection.reviewedAt;
   const today = pending ? localDate(new Date(), timeZone) : '';
   return (
     <>
@@ -191,9 +187,7 @@ export function ConnectionApproval({ id, onDone }: { id: string; onDone: () => v
           <div role="status">
             <h2>
               {connection.status === 'pending'
-                ? connection.requestedLog
-                  ? 'Update your agent and connect again with Full coaching to log workouts.'
-                  : 'Connection request expired'
+                ? 'Connection request expired'
                 : connection.status === 'denied'
                   ? 'Connection declined'
                   : 'This connection is no longer active'}

@@ -1,3 +1,4 @@
+import { pairBrowser } from './pair-agent';
 import { openPlanDetails } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { XMLParser } from 'fast-xml-parser';
@@ -433,9 +434,10 @@ test.describe('installed live ZWO export', () => {
           headers: { Origin: new URL(page.url()).origin },
           data,
         });
-      const access = await owner('grant', { label: 'Zwift browser fixture', from: date, to: date });
-      expect(access.ok()).toBe(true);
-      const { token, grant } = await access.json();
+      const { token, grant } = await pairBrowser(page, {
+        label: 'Zwift browser fixture',
+        workoutDates: { from: date, to: date },
+      });
       try {
         const headers = { Authorization: 'Bearer ' + token };
         const ctx = await (await request.get('/api/agent/context', { headers })).json();

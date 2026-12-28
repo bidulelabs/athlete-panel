@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readWorkspaceResponse } from '../../instance/workspace-response';
@@ -18,15 +19,23 @@ vi.mock('../../packages/host/src/plugins', async (importOriginal) => {
 const url = isolatedDatabaseUrl();
 const week = { from: '2030-01-07', to: '2030-01-13' };
 const sql = () => connection();
-const insertGrant = async (scope: unknown, { revoked }: { revoked: boolean }) => {
+// Old receipts may still hold a single raceId. They are archive metadata only.
+const archivedGrant = async (unknown = false) => {
   const id = randomUUID();
-  await sql()`insert into host.grants(id,token_hash,label,scope,revoked,expires_at) values(${id},${id},'Synthetic agent',${sql().json(scope as never)},${revoked},now() + interval '1 day')`;
+  const scope = unknown
+    ? { version: 909, privatePayload: 'never share' }
+    : {
+        version: 2,
+        history: null,
+        planning: {
+          from: '2030-01-07',
+          to: '2030-06-30',
+          includeNotes: false,
+          raceId: randomUUID(),
+        },
+      };
+  await sql()`insert into host.grants(id,token_hash,label,scope,revoked,expires_at) values(${id},${id},'Synthetic agent',${sql().json(scope)},true,now()+interval '1 day')`;
 };
-const planningScope = (planning: Record<string, unknown>) => ({
-  version: 2,
-  history: null,
-  planning: { from: '2030-01-07', to: '2030-06-30', includeNotes: false, ...planning },
-});
 
 beforeAll(async () => {
   await closeDatabase();
@@ -40,11 +49,8 @@ beforeEach(async () => {
 afterAll(closeDatabase);
 
 describe('the owner workspace when Agent Bridge is not deployed', () => {
-  const legacyRaceGrant = () =>
-    insertGrant(planningScope({ raceId: randomUUID() }), { revoked: true });
-
   it('loads with empty agent lists although a grant from before the upgrade still holds raceId', async () => {
-    await legacyRaceGrant();
+    await archivedGrant();
     agentBridge.enabled = false;
     const { grants, proposals, agentArchives } = await readWorkspaceResponse(week);
     expect(grants).toEqual([]);
@@ -52,13 +58,25 @@ describe('the owner workspace when Agent Bridge is not deployed', () => {
     expect(agentArchives.inactiveGrants).toEqual({ remaining: 0, nextBefore: null });
   });
 
-  it('refuses to read a grant that still holds raceId once Agent Bridge is deployed', async () => {
-    await legacyRaceGrant();
-    await expect(readWorkspaceResponse(week)).rejects.toThrow();
+  it('can show an inactive grant without replaying its obsolete race access', async () => {
+    await archivedGrant();
+    await archivedGrant(true);
+    await pairAgent({ role: 'Plan' });
+    const { grants } = await readWorkspaceResponse(week);
+    expect(grants.filter((g) => 'role' in g)).toMatchObject([{ role: 'Plan' }]);
+    const archived = grants.filter((g) => g.revoked);
+    expect(archived).toHaveLength(2);
+    for (const grant of archived)
+      expect(grant).toEqual({
+        id: expect.any(String),
+        label: 'Synthetic agent',
+        revoked: true,
+        expiresAt: expect.any(String),
+      });
   });
 
   it('lists a current grant once Agent Bridge is deployed', async () => {
-    await insertGrant(planningScope({ raceIds: [randomUUID()] }), { revoked: false });
+    await pairAgent({ role: 'Plan' });
     const { grants } = await readWorkspaceResponse(week);
     expect(grants).toHaveLength(1);
   });

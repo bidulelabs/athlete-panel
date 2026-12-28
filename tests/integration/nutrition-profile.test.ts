@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { type CommandInput } from '@athlete-panel/contracts';
@@ -5,7 +7,7 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { mutate } from '../../plugins/training/service';
-import { contextForToken, createGrant, submitProposal } from '../../plugins/agent-bridge/service';
+import { contextForToken, submitProposal } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
 
 const url = isolatedDatabaseUrl();
@@ -49,13 +51,8 @@ afterAll(closeDatabase);
 const owner = (commands: CommandInput[]) => mutate({ commands, idempotencyKey: randomUUID() });
 const saveNutrition = () =>
   owner([{ action: 'profile.set', expectedRevision: 1, values: { nutrition } } as CommandInput]);
-const planningGrant = (planning: Record<string, unknown>) =>
-  createGrant({
-    label: 'Synthetic planning',
-    version: 2,
-    history: null,
-    planning: { ...range, includeNotes: true, ...planning },
-  });
+const planningGrant = (planning: { raceIds?: string[] }) =>
+  pairAgent({ label: 'Synthetic planning', workoutDates: range, races: planning.raceIds });
 const propose = (token: string, contextDigest: string) =>
   submitProposal(token, {
     commands: [{ action: 'plan.create', values: { title: 'Base', startDate: '2026-11-02' } }],
@@ -92,19 +89,14 @@ it('shares nutrition with a race grant and asks for a new read once it changes',
 
 it('leaves nutrition out of the history profile', async () => {
   await saveNutrition();
-  const { token } = await createGrant({
-    label: 'Synthetic history',
-    version: 2,
-    history: {
-      from: '2021-10-31',
-      to: '2026-10-31',
-      categories: ['context'],
-      includeNotes: true,
-      weekStartsOn: 1,
-    },
-    planning: null,
-  });
+  const { token } = await pairAgent({ label: 'Synthetic history', role: 'Analyse' });
   const history = await readHistory(token, 'context');
   expect(history.profile?.displayName).toBe('Synthetic owner');
   expect(history.profile).not.toHaveProperty('nutrition');
 });
+
+// Keep the athlete's calendar independent of the database clock used for pairing.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2026-11-01',
+}));

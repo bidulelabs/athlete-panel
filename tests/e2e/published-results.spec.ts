@@ -1,9 +1,9 @@
-import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { test, expect, type Page } from '@playwright/test';
+import { approveAgentLink } from './pair-agent';
 import { ownerCommand, signIn } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -211,16 +211,7 @@ for (const allow of [false, true]) {
     try {
       await expect.poll(pairing.output).toContain('Approval code:');
       await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-      if (!allow)
-        await legacyBrowserGrant(page, {
-          raceHistory: {
-            read: true,
-            from: '2024-01-01',
-            to: date,
-            raceIds: [id],
-            raceResults: { read: true, structured: true, propose: true },
-          },
-        });
+      if (!allow) await approveAgentLink(page, { role: 'Analyse' });
       else {
         await page.getByText('Access boundaries').click();
         await page.getByLabel('First race date').fill('2024-01-01');
@@ -229,18 +220,26 @@ for (const allow of [false, true]) {
       expect(await pairing.done, pairing.output()).toBe(0);
       connected = true;
       await expect(page.locator('.permission-receipt')).toContainText(
-        allow ? 'selected competitor references shared' : 'Published evidence excluded',
+        allow ? 'selected competitor references shared' : 'Analyse',
       );
       await writeFile(join(agent.home, 'read.json'), JSON.stringify({ raceIds: [id] }));
       const read = async () =>
         JSON.parse(await agent.success('race-history', '--file', 'read.json'));
-      const before = await read();
-      const row = before.rows[0];
-      expect(row.result.designation).toEqual(allow ? selection : undefined);
+      let digest = '0'.repeat(64);
+      if (allow) {
+        const row = (await read()).rows[0];
+        expect(row.result.designation).toEqual(selection);
+        digest = row.result.contextDigest;
+      } else {
+        const denied = agent.invoke('race-history', '--file', 'read.json');
+        expect(await denied.done).not.toBe(0);
+        expect(denied.output()).not.toContain(title);
+        expect(denied.output()).not.toContain(selection.url);
+      }
       const input = {
         idempotencyKey: randomUUID(),
         summary: 'Review published standings',
-        contextDigest: row.result.contextDigest,
+        contextDigest: digest,
         commands: [
           {
             action: 'raceResult.patch',
@@ -261,7 +260,9 @@ for (const allow of [false, true]) {
         for (const flags of [['--check'], []]) {
           const denied = agent.invoke('propose', ...flags, '--file', 'draft.json');
           expect(await denied.done).not.toBe(0);
-          expect(denied.output()).toMatch(/Share published details|forbidden/);
+          expect(denied.output()).toMatch(
+            /outside the approved role|forbidden|no permission to submit/i,
+          );
         }
         return;
       }

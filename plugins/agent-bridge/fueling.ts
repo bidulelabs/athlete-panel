@@ -1,7 +1,6 @@
 import {
   fuelingQuerySchema,
   includesAgentDate,
-  planningScope,
   type FuelingEvidence,
   type GrantScope,
   type WorkspaceState,
@@ -12,7 +11,7 @@ import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import { queryFueling, checkFuelingAccess } from '../../instance/race-context';
 import { effectiveDate, todayInTimeZone } from '../training/public/shared';
-import { scopedGrantRead } from './race-access';
+import { scopedGrantRead } from './grant-access';
 
 export function fuelingForToken(token: string, body: unknown) {
   const query = fuelingQuerySchema.parse(body);
@@ -31,14 +30,13 @@ export async function checkFuelingSource(
   state: WorkspaceState,
   commands: readonly (AgentCommand | Command)[],
 ) {
-  const p = planningScope(access),
+  const p = access.planning,
     { raceId, trial } = evidence.query,
     c = commands[0];
   const race = state.events.find((e) => e.id === raceId && e.kind === 'race');
   const today = todayInTimeZone(state.profile?.timezone);
   assert(
     p &&
-      !p.logOnly &&
       p.raceIds?.includes(raceId) &&
       p.includeRehearsals &&
       race &&

@@ -147,6 +147,7 @@ export const garminStatusSchema = garminConnectionSchema.extend({
   coverage: z.array(coverageRowSchema),
 });
 const proposalFields = {
+  connectionEnded: z.literal(true).optional(),
   demoSample: z.literal(true).optional(),
   expiresAt: z.iso.datetime().optional(),
   id: z.uuid(),
@@ -211,17 +212,30 @@ export const proposalDetailsSchema = z.object({
   changes: z.array(contextChangeSchema),
 });
 export type ProposalDetails = z.infer<typeof proposalDetailsSchema>;
-export const grantSummarySchema = agentConnectionStatusSchema.shape.grant.unwrap().and(
-  z.object({
+const inactiveGrantSummarySchema = z
+  .object({
+    id: z.uuid(),
+    label: z.string(),
+    expiresAt: timestampSchema,
     revoked: z.boolean(),
-    role: agentRoleSchema.optional(),
+    demoSample: z.literal(true).optional(),
+  })
+  .strict();
+const activeGrantSummarySchema = agentConnectionStatusSchema.shape.grant
+  .unwrap()
+  .extend({
+    role: agentRoleSchema,
+    revoked: z.literal(false),
     demoSample: z.literal(true).optional(),
     renewal: z
       .object({ review: z.string(), hours: z.number(), expiresAt: timestampSchema })
       .nullable()
       .optional(),
-  }),
-);
+  })
+  .strict();
+export const grantSummarySchema = z.union([activeGrantSummarySchema, inactiveGrantSummarySchema]);
+export type ActiveGrantSummary = z.infer<typeof activeGrantSummarySchema>;
+export type InactiveGrantSummary = z.infer<typeof inactiveGrantSummarySchema>;
 export type GrantSummary = z.infer<typeof grantSummarySchema>;
 export const pendingRaceQuerySchema = z
   .object({ raceIds: z.array(z.uuid()).min(1).max(50) })

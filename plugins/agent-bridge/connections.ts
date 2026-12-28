@@ -1,4 +1,4 @@
-import { approvedGrant, isRoleGrant, recordDecision } from './role-policy';
+import { approvedGrant, approvedRole, recordDecision } from './role-policy';
 import { assertConditionAccess } from '../activity-records/public/server';
 import { assertObjectiveAccess } from './objectives';
 import { assertBenchmarkAccess } from './benchmark-access';
@@ -8,16 +8,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import {
   agentAccessStatusSchema,
   changeWorkoutDatesSchema,
-  canShareRaceProposalStatus,
   agentConnectionIdSchema,
   agentConnectionStartSchema,
-  requestedWorkoutLogSchema,
   agentConnectionStatusSchema,
-  historicalScope,
   type GrantScope,
-  planningScope,
   type AgentConnectionStatus,
-  type RequestedWorkoutLog,
 } from '../../packages/contracts/src';
 import {
   connection,
@@ -32,11 +27,9 @@ import type { OperationContext } from '../../packages/plugin-sdk/src';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
 import { visibleRaceActivities } from '../activity-records/public/server';
 import { loadProfile } from '../../instance/services';
-import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
-import { isRaceAnalysisEnabled } from '../../instance/race-context';
 import { findRaceEvent } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
-import { grantForToken } from './race-access';
+import { grantForToken } from './grant-access';
 import { demoGrantFilter } from './demo';
 
 export type ConnectionRow = {
@@ -47,7 +40,6 @@ export type ConnectionRow = {
   status: 'pending' | 'approved' | 'denied' | 'cancelled';
   grant_id: string | null;
   approval: unknown;
-  requested_log: RequestedWorkoutLog | null;
   created_at: Date;
   expires_at: Date;
 };
@@ -58,15 +50,7 @@ export async function startConnection(body: unknown, client = 'local') {
     { namespace: 'agent-enrollment', windowSeconds: 600, clientLimit: 5, totalLimit: 30 },
     client,
   );
-  const { label, requestedLog } = agentConnectionStartSchema
-    .extend({ requestedLog: requestedWorkoutLogSchema.optional() })
-    .parse(body);
-  assert(
-    !requestedLog,
-    'upgrade_required',
-    'Update the agent and use a normal Full coaching connection to log workouts or weights.',
-    410,
-  );
+  const { label } = agentConnectionStartSchema.parse(body);
   return transaction(async (tx) => {
     await tx`delete from agent_bridge.connections c where c.created_at < now() - interval '1 day'
       and not exists (select 1 from host.grants g where g.id=c.grant_id and not g.revoked and g.expires_at > now())`;
@@ -106,7 +90,7 @@ export async function publicStatus(
     if (!stored || stored.revoked) status = 'cancelled';
     else if (stored.expires_at.getTime() <= Date.now()) status = 'expired';
     else {
-      if (isRoleGrant(stored.scope)) role = stored.scope.role;
+      role = approvedRole(stored.scope).role;
       grant = {
         id: stored.id,
         label: stored.label,
@@ -120,7 +104,6 @@ export async function publicStatus(
       status === 'pending' && { reviewedAt: new Date().toISOString() }),
     id: row.id,
     label: row.label,
-    ...(row.requested_log ? { requestedLog: row.requested_log } : {}),
     expiresAt: row.expires_at.toISOString(),
     status,
     ...(role && { role }),
@@ -157,13 +140,10 @@ export async function changeWorkoutDates(body: unknown) {
       await tx`select scope from host.grants where id=${id} and not revoked and expires_at>clock_timestamp() for update`;
     assert(row, 'invalid_grant', 'This connection is no longer active.', 403);
     const scope = await approvedGrant(tx, row.scope);
-    const planning = planningScope(scope),
-      history = historicalScope(scope);
+    const planning = scope.planning,
+      history = scope.history;
     assert(
-      planning?.workoutDates &&
-        !planning.logOnly &&
-        history &&
-        history.categories.includes('training'),
+      planning?.workoutDates && history && history.categories.includes('training'),
       'forbidden',
       'This approval keeps its original workout dates.',
       403,
@@ -182,83 +162,21 @@ export async function changeWorkoutDates(body: unknown) {
       'Choose dates within the original history and planning limits.',
       403,
     );
-    const updated = isRoleGrant(row.scope)
-      ? {
-          ...row.scope,
-          decisionId: randomUUID(),
-          planning: { ...row.scope.planning!, workoutDates: dates },
-        }
-      : undefined;
-    if (updated) await recordDecision(tx, id, updated, 'workout-dates');
+    const updated = { ...approvedRole(row.scope), decisionId: randomUUID(), workoutDates: dates };
+    await recordDecision(tx, id, updated, 'workout-dates');
     const changed =
-      await tx`update host.grants set scope=${updated ? tx`${tx.json(updated)}::jsonb` : tx`jsonb_set(scope,'{planning,workoutDates}',${tx.json(dates)})`} where id=${id} and not revoked and expires_at>clock_timestamp()`;
+      await tx`update host.grants set scope=${tx.json(updated)} where id=${id} and not revoked and expires_at>clock_timestamp()`;
     assert(changed.count === 1, 'invalid_grant', 'This connection is no longer active.', 403);
     return { ok: true };
   });
 }
 
-export async function validateMatchGrant(scope: GrantScope, tx: Transaction, approvedOn?: string) {
-  const h = historicalScope(scope),
-    rights = h?.raceMatching;
-  const planning = planningScope(scope);
-  if (planning?.allowWorkoutSportCorrections)
-    assert(
-      !isPublicDemo() && !planning.logOnly && h?.categories.includes('training'),
-      'invalid_scope',
-      'Sport corrections require shared training history on a private planning connection.',
-      400,
-    );
-  if (planning?.allowWorkoutActivityLinks) {
-    assert(
-      !isPublicDemo() &&
-        !planning.logOnly &&
-        planning.workoutDates &&
-        h?.categories.includes('training') &&
-        h.categories.includes('activities') &&
-        (await readRuntimePluginEnabled('garmin', tx)) &&
-        (await readRuntimePluginEnabled('activity-records', tx)),
-      'invalid_scope',
-      'Enable Garmin and share workout dates, training and recorded activities to propose links.',
-      400,
-    );
-  }
-  if (planning?.workoutDates) {
-    const dates = planning.workoutDates;
-    const today = todayInTimeZone((await loadProfile(tx))?.timezone);
-    assert(
-      !isPublicDemo() &&
-        !planning.logOnly &&
-        h?.categories.includes('training') &&
-        planning.from === (approvedOn ?? today) &&
-        h.to === (approvedOn ?? today) &&
-        (!h.from || (dates.from && dates.from >= h.from)) &&
-        (!planning.to || (dates.to && dates.to <= planning.to)),
-      'invalid_scope',
-      'Choose shared workout history and current planning dates on a private connection.',
-      400,
-    );
-  }
-  if (h?.conditions) {
-    await assertConditionAccess(tx, scope);
-    assert(
-      h.to <= todayInTimeZone((await loadProfile(tx))?.timezone),
-      'invalid_scope',
-      'Choose historical effort dates.',
-      400,
-    );
-  }
+// Projection determines capabilities. Validate the selected resources against
+// current records both at preview and under the approval lock.
+export async function validateRoleResources(scope: GrantScope, tx: Transaction, today: string) {
+  const h = scope.history;
+  if (h?.conditions) await assertConditionAccess(tx, scope);
   if (h?.activityComparisons) {
-    const today = todayInTimeZone((await loadProfile(tx))?.timezone);
-    assert(
-      !isPublicDemo() &&
-        !planningScope(scope)?.logOnly &&
-        h.to <= today &&
-        (await readRuntimePluginEnabled('activity-records', tx)) &&
-        (await readRuntimePluginEnabled('agent-bridge', tx)),
-      'invalid_scope',
-      'Choose past activity history on a private connection.',
-      400,
-    );
     const selection = h.activityComparisons.recordings;
     if (selection !== 'all') {
       const rows = await visibleRaceActivities(
@@ -274,35 +192,10 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction, app
       );
     }
   }
-  if (planningScope(scope)?.objectives) await assertObjectiveAccess(tx, scope);
+  if (scope.planning?.objectives) await assertObjectiveAccess(tx, scope);
   if (h?.benchmarks) await assertBenchmarkAccess(tx, scope);
-  if ('version' in scope && scope.raceProposalStatus) {
-    const plan = planningScope(scope);
-    assert(
-      !isPublicDemo() &&
-        isRaceAnalysisEnabled() &&
-        !plan?.logOnly &&
-        canShareRaceProposalStatus(h, plan),
-      'invalid_scope',
-      'Choose race proposal access in a private Race analysis connection first.',
-      400,
-    );
-  }
   if (h?.raceHistory) {
     const read = h.raceHistory;
-    const today = todayInTimeZone((await loadProfile(tx))?.timezone);
-    assert(
-      !isPublicDemo() &&
-        isRaceAnalysisEnabled() &&
-        !planningScope(scope)?.logOnly &&
-        (!h.from || read.from >= h.from) &&
-        read.to <= h.to &&
-        read.to <= today &&
-        (!read.managePastRaces || read.managePastRaces.to < today),
-      'invalid_scope',
-      'Choose dates within the shared past in a private Race analysis connection.',
-      400,
-    );
     if (read.raceIds !== 'all')
       for (const id of read.raceIds) {
         const event = await findRaceEvent(id, tx);
@@ -314,49 +207,13 @@ export async function validateMatchGrant(scope: GrantScope, tx: Transaction, app
         );
       }
   }
-  if (!h || !rights) return;
-  assert(
-    h.categories.includes('activities') &&
-      !planningScope(scope)?.logOnly &&
-      !isPublicDemo() &&
-      isRaceAnalysisEnabled(),
-    'invalid_scope',
-    'Enable Race analysis and choose activity history in a private connection outside workout logging.',
-    400,
-  );
-  if (rights.raceIds === 'all') return;
-  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
-  for (const id of rights.raceIds) {
-    const race = await findRaceEvent(id, tx);
-    assert(
-      race && race.date <= today && race.date <= h.to && (!h.from || race.date >= h.from),
-      'invalid_race',
-      'Select past races covered by activity history.',
-      400,
-    );
-  }
-}
-
-export async function assertUpcomingRaces(raceIds: readonly string[], tx: Transaction) {
-  const today = todayInTimeZone((await loadProfile(tx))?.timezone);
+  const raceIds = scope.planning?.raceIds;
+  if (!raceIds) return;
   const races = await Promise.all(raceIds.map((raceId) => findRaceEvent(raceId, tx)));
   assert(
     races.every((race) => race && race.date >= today),
     'invalid_race',
     'Choose races that take place today or later.',
-    400,
-  );
-}
-
-export async function assertInjuryPeriod(scope: ReturnType<typeof planningScope>, tx: Transaction) {
-  const range = scope?.injuryManagement;
-  if (!range) return;
-  const timeZone = (await loadProfile(tx))?.timezone ?? 'UTC';
-  const today = todayInTimeZone(timeZone);
-  assert(
-    range.to <= today,
-    'invalid_period',
-    `Injury management must end on or before today (${today} in ${timeZone}).`,
     400,
   );
 }
@@ -418,8 +275,7 @@ export async function pollConnection(token: string) {
 
 export async function cancelConnection(token: string) {
   const tokenHash = digest(token);
-  // Keep unknown tokens off the domain lock. A grant can outlive its pairing
-  // and still authorize pending proposals after it expires.
+  // Keep unknown tokens off the domain lock. Pairing and grant lifetimes differ.
   const [candidate] = await connection()`
     select 1 from agent_bridge.connections where token_hash=${tokenHash} and status in ('pending','approved')
     union all

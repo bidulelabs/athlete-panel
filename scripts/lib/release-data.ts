@@ -37,7 +37,7 @@ export async function readImageMetadata(root: string) {
 }
 
 /** Portable content identity; the local Docker identifier is recorded separately. */
-export const portableImageIdentitySchema = z
+const portableImageIdentitySchema = z
   .object({
     format: z.literal(1),
     os: z.literal('linux'),

@@ -138,7 +138,7 @@ function makeEnvelope(overrides: Partial<WorkspaceEnvelope> = {}): TestEnvelope 
       grantSummarySchema.parse({
         id: grantId,
         label: 'Sample Coach Agent',
-        createdAt: '2026-10-20T10:00:00.000Z',
+        role: 'Full coaching',
         expiresAt: '2099-10-30T10:00:00.000Z',
         revoked: false,
         version: 2,

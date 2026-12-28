@@ -18,7 +18,7 @@ import {
   type TrainerTargetCommand,
 } from './timeline';
 
-export type SessionStatus = 'idle' | 'waitingForPower' | 'running' | 'paused' | 'completed';
+type SessionStatus = 'idle' | 'waitingForPower' | 'running' | 'paused' | 'completed';
 export type AudioCue = '3' | '2' | '1' | 'change' | 'complete';
 
 export type TrainerSessionState = {
@@ -45,12 +45,12 @@ export type TrainerSessionState = {
   lastCountdownSecond: number | null;
 };
 
-export const MIN_BIAS_PERCENT = 50;
-export const MAX_BIAS_PERCENT = 150;
-export const MIN_SLOPE_PERCENT = -10;
-export const MAX_SLOPE_PERCENT = 20;
-export const MIN_QUICK_WATTS = 20;
-export const MAX_QUICK_WATTS = 2000;
+const MIN_BIAS_PERCENT = 50;
+const MAX_BIAS_PERCENT = 150;
+const MIN_SLOPE_PERCENT = -10;
+const MAX_SLOPE_PERCENT = 20;
+const MIN_QUICK_WATTS = 20;
+const MAX_QUICK_WATTS = 2000;
 
 export function createSessionState(
   plan: TrainerPlan,
@@ -98,10 +98,6 @@ function clampSlope(value: number): number {
 
 export function currentSegment(state: TrainerSessionState): TrainerSegment | null {
   return state.plan.segments[state.segmentIndex] ?? null;
-}
-
-export function nextUpcomingSegment(state: TrainerSessionState): TrainerSegment | null {
-  return state.plan.segments[state.segmentIndex + 1] ?? null;
 }
 
 export function isSessionActive(state: TrainerSessionState): boolean {
@@ -471,17 +467,6 @@ export function resolveActiveCommand(state: TrainerSessionState): RideCommand | 
     bandUseErg: state.bandUseErg,
     slopePercent: state.slopePercent,
   });
-}
-
-/** Compute the effective timeline cursor in seconds across timed segments for SVG rendering. */
-export function plannedCursorSeconds(state: TrainerSessionState): number {
-  const seg = currentSegment(state);
-  if (!seg) return state.plan.timedTotalSeconds;
-  if (seg.durationSeconds === null) return seg.startSeconds;
-  return Math.min(
-    state.plan.timedTotalSeconds,
-    seg.startSeconds + Math.min(seg.durationSeconds, state.segmentElapsedMs / 1000),
-  );
 }
 
 /** Rolling 3-second power smoother for calm, readable live ERG telemetry. */

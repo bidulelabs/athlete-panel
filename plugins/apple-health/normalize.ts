@@ -70,7 +70,7 @@ function elevationMeters(value: unknown): number | null {
   );
 }
 
-export type AppleWorkout = Omit<Activity, 'id' | 'revision'> & {
+type AppleWorkout = Omit<Activity, 'id' | 'revision'> & {
   appleHealth: NonNullable<Activity['appleHealth']>;
 };
 

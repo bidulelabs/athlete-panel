@@ -15,7 +15,7 @@ import {
 
 const routeActivityLimit = 200;
 
-export const isRaceEffortCommand = (command: { action: string }): command is RaceEffortCommand =>
+const isRaceEffortCommand = (command: { action: string }): command is RaceEffortCommand =>
   command.action.startsWith('raceEffort.');
 
 export function splitRaceEffortCommands<TrainingCommand extends { action: string }>(

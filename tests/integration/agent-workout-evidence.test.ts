@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { libraryFileSchema } from '@athlete-panel/contracts';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -5,11 +6,10 @@ import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { changeWorkoutDates } from '../../plugins/agent-bridge/connections';
 import { readHistory } from '../../plugins/agent-bridge/history';
-import { scopedGrantRead } from '../../plugins/agent-bridge/race-access';
+import { scopedGrantRead } from '../../plugins/agent-bridge/grant-access';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   libraryForToken,
   reviewProposal,
   submitProposal,
@@ -20,40 +20,22 @@ import {
 } from '../../plugins/agent-bridge/workout-evidence';
 import { libraryUpload } from '../../plugins/training/file-library';
 import { reviewGarminMatches } from '../../plugins/training/garmin-matches';
-import {
-  addDays,
-  todayInTimeZone,
-  recordedSportConflict,
-} from '../../plugins/training/public/shared';
+import { addDays, recordedSportConflict } from '../../plugins/training/public/shared';
 import { garminMatchFixture, running } from '../fixtures/garmin-matches';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { seedProviders } from '../support/providers';
 
 const { state, easy, steady, river, park, linked, jog, target } = garminMatchFixture();
-const today = [todayInTimeZone('UTC'), '2026-10-12'].sort()[1]!;
+const calendar = vi.hoisted(() => ({ today: '2026-10-12' }));
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => calendar.today,
+}));
+const today = '2026-10-12';
 const week = { from: '2026-10-05', to: '2026-10-11' };
 const open = { from: null, to: null };
 const choice = { ...target(steady), activityId: river.id, activityRevision: river.revision };
-const connect = (activities = true, dated = true) =>
-  createGrant({
-    version: 2,
-    label: 'Weekly review',
-    planning: {
-      from: dated ? today : week.from,
-      to: null,
-      ...(dated && { workoutDates: open }),
-      ...(dated && activities && { allowWorkoutActivityLinks: true }),
-      includeNotes: true,
-      includeFollowUp: true,
-      allowWorkoutLogs: true,
-    },
-    history: {
-      from: null,
-      to: today,
-      weekStartsOn: 1,
-      categories: activities ? ['training', 'activities'] : ['training'],
-    },
-  });
+const connect = () => pairAgent({ label: 'Weekly review' });
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
@@ -63,8 +45,7 @@ beforeAll(async () => {
 });
 afterAll(closeDatabase);
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date(today + 'T12:00:00Z'));
+  calendar.today = today;
   const sql = connection();
   await sql`truncate agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,athlete.records,training.records,training.files,training.file_history,training.workout_files,activity_records.records,garmin.coverage`;
   await sql`delete from host.settings where key='maintenance'`;
@@ -80,7 +61,6 @@ beforeEach(async () => {
   }
 });
 afterEach(() => {
-  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -125,12 +105,7 @@ it('keeps health accounts separate in weekly totals without disclosing provider 
     };
     await sql`insert into activity_records.records(kind,id,revision,data) values('health',${data.id},1,${sql.json(data)})`;
   }
-  const { token } = await createGrant({
-    version: 2,
-    label: 'Weekly totals',
-    planning: { from: today, to: null, workoutDates: open },
-    history: { from: null, to: today, weekStartsOn: 1, categories: ['training', 'health'] },
-  });
+  const { token } = await pairAgent({ label: 'Weekly totals' });
   const page = await contextForToken(token, { from: day, to: today });
   expect(page.context.health).toMatchObject([{ value: 8000 }]);
   expect(page.context.healthWeeks[0]?.metrics.steps).toMatchObject({ days: 0, average: null });
@@ -144,8 +119,13 @@ it('passes only the shared workout and recordings to correction and candidate ch
   const { token } = await connect();
   const page = await read(token);
   const shared = page.context.workouts.find((w) => w.id === steady.id)!;
-  expect(shared.completion).toMatchObject({ status: 'partial', reason: '', notes: '', rpe: null });
-  expect(shared.completion).not.toHaveProperty('feedback');
+  expect(shared.completion).toMatchObject({
+    status: 'partial',
+    reason: steady.completion!.reason,
+    notes: steady.completion!.notes,
+    rpe: 4,
+    feedback: steady.completion!.feedback,
+  });
   expect(recordedSportConflict(shared, running)).toBeNull();
   const comparison = reviewGarminMatches(
     {
@@ -158,13 +138,7 @@ it('passes only the shared workout and recordings to correction and candidate ch
     [],
   );
   expect(comparison.rows[0]?.candidates.map((c) => c.durationSeconds)).toEqual([2520, 2460]);
-  for (const privateText of [
-    'Shortened for a meeting',
-    'river path',
-    'private-account',
-    'synthetic-run-',
-    'garminRouteAvailable',
-  ])
+  for (const privateText of ['private-account', 'synthetic-run-', 'garminRouteAvailable'])
     expect(JSON.stringify(page)).not.toContain(privateText);
   const history = await readHistory(token, 'records', { ...week, category: 'activities' });
   expect(JSON.stringify(history)).not.toMatch(/private-account|synthetic-run-/);
@@ -211,17 +185,13 @@ it('keeps scheduled, performed and linked recording days inside the same evidenc
   });
 });
 
-it('rejects opt-outs, unavailable Garmin and unmarked access without rejecting manual evidence', async () => {
-  const { token } = await connect(false);
-  const page = await read(token);
-  expect(page.context.activities).toEqual([]);
-  expect(page.context.workouts.map((w) => w.id)).not.toContain(linked.id);
-  await check(token, page, page, [target(steady)]);
-  await expect(check(token, page, page)).rejects.toMatchObject({ status: 403 });
+it('denies unavailable Garmin and role-limited access without rejecting manual evidence', async () => {
   const full = await connect();
   const shared = await read(full.token);
-  const old = await connect(true, false);
-  await expect(check(old.token, shared, shared)).rejects.toMatchObject({ status: 403 });
+  for (const role of ['Plan', 'Analyse'] as const) {
+    const restricted = await pairAgent({ role });
+    await expect(check(restricted.token, shared, shared)).rejects.toMatchObject({ status: 403 });
+  }
   try {
     await connection()`update host.plugin_activation set enabled=false where id='garmin'`;
     await expect(check(full.token, shared, shared)).rejects.toMatchObject({ status: 403 });
@@ -244,20 +214,13 @@ it('does not disclose a hidden linked workout through either file listing', asyn
   );
   for (const w of [easy, linked])
     await connection()`insert into training.workout_files(workout_id,file_id,usage) values(${w.id},${file.id},'preparation')`;
-  const { token } = await createGrant({
-    version: 2,
+  const { token } = await pairAgent({
     label: 'Files',
-    planning: {
-      from: today,
-      to: null,
-      workoutDates: open,
-      workoutFiles: { shared: [], library: true, manage: true },
-    },
-    history: { from: null, to: today, weekStartsOn: 1, categories: ['training'] },
+    workoutDates: { from: week.from, to: week.from },
   });
   const page = await libraryForToken(token, { includeLinks: true });
   expect(page.links?.map((l) => l.workoutId)).toEqual([easy.id]);
-  expect(JSON.stringify(await contextForToken(token, week))).not.toContain(linked.id);
+  expect(JSON.stringify(await contextForToken(token))).not.toContain(linked.id);
 });
 
 it('blocks demo access and rechecks provider availability before returning candidates', async () => {
@@ -280,7 +243,7 @@ it('blocks demo access and rechecks provider availability before returning candi
         },
         (tx, access) => requireWorkoutHistory(tx, access, 'garmin'),
       ),
-    ).rejects.toMatchObject({ status: 403 });
+    ).rejects.toMatchObject({ code: 'invalid_grant', status: 401 });
   } finally {
     await connection()`update host.plugin_activation set enabled=true where id='garmin'`;
   }
@@ -314,7 +277,7 @@ it('requires a new read of a recording on the next local day without requiring a
   expect(earlier.context.workouts).toMatchObject([{ id: jog.id }]);
   expect(earlier.context.activities).toEqual([]);
   await expect(check(token, earlier, earlier, next)).rejects.toMatchObject({ status: 403 });
-  vi.setSystemTime(new Date(day + 'T00:00:00Z'));
+  calendar.today = day;
   const fresh = await read(token, window);
   expect(fresh.context.activities).toMatchObject([{ id: river.id }]);
   await expect(check(token, earlier, fresh, next)).rejects.toMatchObject({ status: 403 });
@@ -336,7 +299,7 @@ it('rechecks the effective scope outside the read snapshot at narrowing and loca
   const rolling = await connect();
   await expect(
     scopedGrantRead(rolling.token, async () => {
-      vi.setSystemTime(new Date(addDays(today, 1) + 'T00:00:00Z'));
+      calendar.today = addDays(today, 1);
       return page;
     }),
   ).rejects.toMatchObject({ code: 'invalid_grant' });

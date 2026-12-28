@@ -1,5 +1,4 @@
-import { bindProposal, currentProposal, scopeRevision, isRoleGrant } from './role-policy';
-import { effectiveGrant } from './workout-dates';
+import { bindProposal, currentProposal, resolveProposalAccess } from './role-policy';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -39,11 +38,17 @@ import {
   visibleImport,
   currentImport,
 } from './import-instructions';
-import { grantForToken, scopedRaceRead, markApplied, activeRouteApproval } from './race-access';
+import {
+  assertCurrentGrant,
+  grantForToken,
+  scopedRaceRead,
+  markApplied,
+  activeRouteApproval,
+} from './grant-access';
 import {
   revisionFields,
   revisionFor,
-  unexpired,
+  pendingAvailable,
   verifyContent,
   supersede,
   type RevisionColumns,
@@ -80,7 +85,7 @@ export function submitImport(token: string, body: unknown) {
   const input = raceImportSubmitSchema.parse(body);
   return transaction(async (tx) => {
     const grant = await grantForToken(token, tx);
-    const access = await effectiveGrant(tx, grant.scope);
+    const { access, accessDigest } = await resolveProposalAccess(tx, grant.scope);
     const grantId: string = grant.id;
     assert(importCapabilities(access), 'forbidden', 'Share Race history for this import.', 403);
     const receipt = await idempotent(
@@ -91,7 +96,7 @@ export function submitImport(token: string, body: unknown) {
         grantId,
         access,
         input,
-        ...(isRoleGrant(grant.scope) && { revision: await scopeRevision(tx, grant.scope) }),
+        revision: accessDigest,
       },
       async () => {
         const revision = await revisionFor(tx, grantId, input);
@@ -126,14 +131,7 @@ export function submitImport(token: string, body: unknown) {
             dates: projection.rows.map((r) => r.date),
           },
         ];
-        await checkRaceDuplicates(
-          tx,
-          { id: grantId, scope: access },
-          input,
-          revision,
-          commands,
-          changes,
-        );
+        await checkRaceDuplicates(tx, { id: grantId, access }, input, revision, commands, changes);
         const checksum = hash({
           ...revisionFields(revision),
           commands,
@@ -144,7 +142,7 @@ export function submitImport(token: string, body: unknown) {
         const context = { kind: 'raceImport', scope: access, digest: contextDigest, projection };
         await tx`insert into host.proposals(id,grant_id,status,summary,commands,changes,context,digest,proposal_title,replaces,predecessors)
        values(${id},${grantId},'pending',${summary},${tx.json(commands as never)},${tx.json(changes as never)},${tx.json(context as never)},${checksum},${revision.title},${revision.replaces}::uuid[],${revision.predecessors}::uuid[])`;
-        await bindProposal(tx, id, grant.scope);
+        await bindProposal(tx, id, accessDigest);
         return raceImportReceiptSchema.parse({
           id,
           digest: checksum,
@@ -153,13 +151,7 @@ export function submitImport(token: string, body: unknown) {
         });
       },
     );
-    const live = await grantForToken(token, tx);
-    assert(
-      live.id === grantId && canonical(live.scope) === canonical(grant.scope),
-      'invalid_grant',
-      'Refresh your connection.',
-      401,
-    );
+    await assertCurrentGrant(tx, token, grant, access);
     return receipt;
   });
 }
@@ -180,7 +172,7 @@ type Stored = RevisionColumns & {
 async function stored(tx: Transaction, id: string, grantId?: string, writing = false) {
   const [p] = await tx<Stored[]>`
    select p.id,p.grant_id,p.proposal_title as title,p.replaces,p.predecessors,p.summary,p.commands,p.changes,p.digest,p.context,p.result,
-    case when p.status='pending' and not (${unexpired(tx, writing, true)}) then 'expired'
+    case when p.status='pending' and not (${pendingAvailable(tx, writing, true)}) then 'expired'
      when p.status='applied' and exists(select 1 from host.changes where id=(p.result->>'id')::uuid and undone_at is not null) then 'undone'
      else p.status end as status,
     g.scope,not g.revoked and g.expires_at>clock_timestamp() as active
@@ -267,6 +259,12 @@ async function evaluate(
   writing = false,
 ) {
   const p = await stored(tx, input.id, undefined, writing);
+  assert(
+    p.active,
+    'invalid_grant',
+    'This connection ended. Reconnect and request a fresh proposal.',
+    403,
+  );
   const command = importDetails(p.commands);
   assert(
     command && p.digest === input.digest && p.status === 'pending',
@@ -281,10 +279,9 @@ async function evaluate(
     'The saved race import evidence changed. Request a fresh proposal.',
     409,
   );
-  const access = await effectiveGrant(tx, p.scope);
+  const { access, accessDigest } = await resolveProposalAccess(tx, p.scope);
   assert(
-    p.active &&
-      (await currentProposal(tx, p.id, p.scope)) &&
+    (await currentProposal(tx, p.id, accessDigest)) &&
       canonical(p.context.scope) === canonical(access),
     'invalid_grant',
     'This connection expired or changed. Request a fresh proposal.',

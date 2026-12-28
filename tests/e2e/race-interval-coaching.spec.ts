@@ -1,25 +1,19 @@
-import { legacyBrowserGrant, chooseUpcomingRaces } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { RaceIntervalsResult } from '@athlete-panel/contracts';
-import postgres from 'postgres';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { addDays } from '../../plugins/training/dates';
 import { comparisonFit } from '../fixtures/race-recording';
 import { standaloneAgent } from '../support/agent-cli';
-import { isolatedDatabaseUrl } from '../support/test-database';
+import { approveAgentLink, chooseUpcomingRaces, resetEnrollment } from './pair-agent';
 import { ownerCommand, signIn } from './race-helpers';
 
 type Agent = Awaited<ReturnType<typeof standaloneAgent>>;
 const date = '2024-07-14';
 const lesson = 'Allow time for a stop and check my pace again at 12 km.';
-const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-test.beforeEach(async () => {
-  await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-});
-test.afterAll(() => sql.end());
+test.beforeEach(resetEnrollment);
 
 async function upload(page: Page, id: string, withStop: boolean) {
   await page.goto('/races?race=' + id);
@@ -42,23 +36,13 @@ async function checkAccess(view: Locator, title: string) {
   await expect(view).toContainText(title);
   await expect(view).toContainText('Read bounded intervals');
   await expect(view).toContainText('Read recorded splits');
-  await expect(view).toContainText('Split sensor averages excluded');
-  await expect(view).toContainText('Interval sensor averages excluded');
+  await expect(view).toContainText('Split heart rate and cadence averages included');
+  await expect(view).toContainText('Interval heart rate and cadence averages included');
   await expect(view).toContainText('Lesson suggestions allowed');
 }
 
 async function approve(page: Page, id: string) {
-  await legacyBrowserGrant(page, {
-    raceHistory: {
-      read: true,
-      raceIds: [id],
-      from: date,
-      to: date,
-      raceAnalysis: { read: true, intervals: true, splits: true },
-      raceResults: { read: true, structured: true, propose: true },
-      raceLessons: { propose: true },
-    },
-  });
+  await approveAgentLink(page, { pastRaces: { from: date, to: date, raceIds: [id] } });
 }
 
 async function checkConnection(page: Page, title: string) {
@@ -69,20 +53,20 @@ async function checkConnection(page: Page, title: string) {
   const row = page.locator('.agent-connection-row').filter({ hasText: 'Coach for ' + title });
   await row.getByRole('button', { name: 'Access details' }).click();
   await checkAccess(row.locator('.agent-access-details'), title);
-  await expect(row).toContainText('Expires');
+  await expect(row).toContainText('Access expires');
 }
 
 async function compare(agent: Agent, raceId: string) {
   const recording = JSON.parse(await agent.success('race-recording', raceId));
-  expect(recording.intervalAccess.sensors).toBe(false);
-  expect(recording.coverage.series).not.toHaveProperty('heartRate');
+  expect(recording.intervalAccess.sensors).toBe(true);
+  expect(recording.coverage.series).toHaveProperty('heartRate');
   const intervals = [
     { axis: 'meters', from: 2000, to: 5000 },
     { axis: 'meters', from: 12000, to: 15000 },
     { axis: 'meters', from: 7000, to: 10000 },
   ];
   const stamp = recording.intervalAccess.stamp;
-  expect(recording.splitAccess).toEqual({ stamp, sensors: false });
+  expect(recording.splitAccess).toEqual({ stamp, sensors: true });
   await writeFile(
     join(agent.home, 'splits.json'),
     JSON.stringify({ raceId, stamp, preset: '5km' }),

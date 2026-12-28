@@ -1,5 +1,9 @@
 import type { ISql } from 'postgres';
-import { AGENT_GRANT_EXPIRY_HOURS, renewConnectionSchema } from '@athlete-panel/contracts';
+import {
+  AGENT_GRANT_EXPIRY_HOURS,
+  renewConnectionSchema,
+  roleScopeSchema,
+} from '@athlete-panel/contracts';
 import { canonical, digest } from '../../packages/host/src/crypto';
 import { transaction, type Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
@@ -22,11 +26,11 @@ export const verifiedPairing = (sql: ISql) => sql`left join agent_bridge.connect
   on c.token_hash=g.token_hash and c.grant_id=g.id and c.status='approved'
   and c.approval->>'id'=c.id::text and c.approval->>'code'=c.code
   and not (c.approval ? 'demoSessionHash')`;
-export const renewalFields = (sql: ISql) => sql`g.id, g.label, g.scope, g.revoked,
+const renewalFields = (sql: ISql) => sql`g.id, g.label, g.scope, g.revoked,
   g.expires_at as "expiresAt", g.token_hash as "tokenHash", c.id as pairing,
   c.approval->'expiresInHours' as hours`;
 
-export async function lockConnection(tx: Transaction, id: string) {
+async function lockConnection(tx: Transaction, id: string) {
   const [row] = await tx<RenewalRow[]>`select ${renewalFields(tx)}
     from host.grants g ${verifiedPairing(tx)}
     where g.id=${id} and not g.revoked and g.expires_at>clock_timestamp() for update of g`;
@@ -41,16 +45,15 @@ export async function lockConnection(tx: Transaction, id: string) {
 
 export function renewalOffer(row: RenewalRow) {
   const { id, label, scope, pairing, tokenHash, hours } = row;
+  const role = roleScopeSchema.safeParse(scope);
   const expiry = row.expiresAt.getTime();
   const remaining = expiry - Date.now();
   // At most one extra term in advance. A retry or stale tab cannot stack extensions.
   if (
     isPublicDemo() ||
     row.revoked ||
-    (typeof scope === 'object' &&
-      scope !== null &&
-      'planning' in scope &&
-      !!(scope.planning as { logOnly?: unknown } | null)?.logOnly) ||
+    !role.success ||
+    role.data.demo ||
     !pairing ||
     remaining <= 0 ||
     typeof hours !== 'number' ||
@@ -78,7 +81,7 @@ export async function renewConnection(body: unknown) {
       'The connection changed. Refresh Connected agents to check the current access and expiry.',
       409,
     );
-    // Never reconstruct the grant from a preset, even for an old scope.
+    // Renewal never changes the approved boundaries.
     const changed = await tx`update host.grants set expires_at=${offer.expiresAt}
       where id=${id} and not revoked and expires_at>clock_timestamp()`;
     assert(changed.count === 1, 'invalid_grant', 'This connection is no longer active.', 403);

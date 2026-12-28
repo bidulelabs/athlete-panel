@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { InboxQuery, ProposalSummary, AgentArchivePageInfo } from '@athlete-panel/contracts';
 import { useWorkspace } from '@athlete-panel/ui';
 
-export type ProposalPage = AgentArchivePageInfo & { items: ProposalSummary[] };
+type ProposalPage = AgentArchivePageInfo & { items: ProposalSummary[] };
 export type InboxSection = InboxQuery['section'];
 export type ProposalFeed = NonNullable<ReturnType<typeof useWorkspace>['proposalFeed']>;
 export function firstPage(feed: ProposalFeed, section: InboxSection): ProposalPage | undefined {

@@ -1,34 +1,19 @@
-import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page, type APIRequestContext } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { recordedRuns } from '../fixtures/recorded-sport';
 import { signIn } from '../support/browser-login';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { pairBrowser } from './pair-agent';
 
-async function connect(page: Page, request: APIRequestContext) {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Recorded sport review' },
-  });
-  await expect(started).toBeOK();
-  const pending = await started.json();
-  await page.goto('/agent?connect=' + pending.id);
-  await legacyBrowserGrant(
-    page,
-    { categories: ['activities', 'training'] },
-    { allowWorkoutSportCorrections: true, workoutDates: { from: null, to: null } },
-  );
-  return pending.token as string;
-}
 for (const theme of ['light', 'dark']) {
   test(
-    'review two recorded sport corrections without sharing private text in ' + theme,
+    'review two recorded sport corrections with shared completion notes in ' + theme,
     async ({ page, request, baseURL }, info) => {
       await signIn(page, theme);
       const runs = recordedRuns(() => randomUUID());
       const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
       try {
-        await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
         const a = runs.activity;
         await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${a.id},1,${sql.json(a)})`;
       } finally {
@@ -39,7 +24,7 @@ for (const theme of ['light', 'dark']) {
         data: { idempotencyKey: randomUUID(), commands: [...runs.commands, runs.link] },
       });
       await expect(created).toBeOK();
-      const token = await connect(page, request);
+      const { token } = await pairBrowser(page, { label: 'Recorded sport review' });
       const headers = { Authorization: 'Bearer ' + token };
       const read = await request.get('/api/agent/context?from=2026-10-05&to=2026-10-18', {
         headers,
@@ -65,7 +50,7 @@ for (const theme of ['light', 'dark']) {
         await expect(apply).toBeEnabled();
         await expect(review.getByRole('checkbox')).toHaveCount(0);
         await expect(review.locator('.proposal-correction')).toHaveCount(2);
-        await expect(review).not.toContainText(runs.reason);
+        await expect(review).toContainText(runs.reason);
       };
       await open();
       await review.getByRole('button', { name: 'Reject proposal' }).click();
@@ -78,7 +63,7 @@ for (const theme of ['light', 'dark']) {
       const linked = review
         .locator('.proposal-correction')
         .filter({ hasText: 'Canal path intervals' });
-      await expect(linked).toContainText('Private, unchanged');
+      await expect(linked).toContainText(runs.reason);
       await expect(linked).toContainText('Garmin linked');
       await expect(linked).toContainText('42m');
       await linked.locator('summary').first().press('Enter');

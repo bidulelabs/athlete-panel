@@ -1,19 +1,13 @@
-import { legacyBrowserGrant, chooseUpcomingRaces } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import postgres from 'postgres';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
-import { isolatedDatabaseUrl } from '../support/test-database';
+import { approvePairing, chooseUpcomingRaces, resetEnrollment } from './pair-agent';
 import { openPreparationSection, raceToPrepareBox, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
-const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-test.beforeEach(async () => {
-  await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-});
-test.afterAll(() => sql.end());
+test.beforeEach(resetEnrollment);
 
 const daysFromToday = (days: number) =>
   new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
@@ -415,7 +409,7 @@ test('review a drafted race scenario next to the plan, apply it and undo it', as
   }
 });
 
-test('legacy race preparation without lessons retains its original limits', async ({
+test('Plan can read upcoming events without access to race lessons or scenarios', async ({
   page,
   request,
   baseURL,
@@ -450,18 +444,12 @@ test('legacy race preparation without lessons retains its original limits', asyn
     });
     expect(created.ok(), await created.text()).toBe(true);
     await page.reload();
-    const approved = {
-      grant: await legacyBrowserGrant(page, null, { raceIds: [raceId], includeRehearsals: true }),
-    };
-    grantId = approved.grant.id;
-    expect(approved.grant.planning).toMatchObject({
-      from: demoProfileDate(),
-      to: null,
-      raceIds: [raceId],
-      includeRehearsals: true,
-    });
-    expect(approved.grant.planning).not.toHaveProperty('includeRaceLessons');
-    expect(approved.grant.planning).not.toHaveProperty('allowRaceScenarios');
+    const grant = await approvePairing(page, pending, { role: 'Plan' });
+    grantId = grant.id;
+    expect(grant.planning).toMatchObject({ from: demoProfileDate(), to: null });
+    expect(grant.planning).not.toHaveProperty('raceIds');
+    expect(grant.planning).not.toHaveProperty('includeRaceLessons');
+    expect(grant.planning).not.toHaveProperty('allowRaceScenarios');
     const read = await request.get('/api/agent/context', {
       headers: { Authorization: `Bearer ${pending.token}` },
     });

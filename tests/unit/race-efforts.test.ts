@@ -1,3 +1,5 @@
+import { projectRole } from '../../plugins/agent-bridge/role-policy';
+import { savedRole } from '../fixtures/agent-roles';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -7,7 +9,7 @@ import {
   agentCommandsSchema,
   canReadActivityDate,
   readableActivityDates,
-  grantScopeSchema,
+  effectiveAgentAccess,
   agentProposalCommandsSchema,
   hasRunningOrHikingGarminRoute,
   hasRunningOrHikingRoute,
@@ -208,19 +210,18 @@ describe('activities a past effort can come from', () => {
     expect(listed.sort()).toEqual(['a1', 'a2', 'a4', 'a5']);
   });
 
-  const access = (planning: { from: string; to: string | null }, history: unknown = null) =>
-    grantScopeSchema.parse({
-      version: 2,
-      history,
-      planning: { ...planning, includeNotes: false },
-    });
-  const historyUntil = (to: string, from: string | null = null, categories = ['activities']) => ({
-    from,
-    to,
-    categories,
-    weekStartsOn: 1,
-    includeNotes: false,
-  });
+  const access = (
+    workoutDates: { from: string | null; to: string | null },
+    today = '2027-01-15',
+    activities = true,
+  ) =>
+    effectiveAgentAccess(
+      projectRole(
+        { ...savedRole('Full coaching', '2026-11-01'), workoutDates },
+        { race: true, garmin: activities, activities },
+      ),
+      today,
+    );
   const window = access({ from: '2026-11-01', to: '2026-12-31' });
   it('keeps the dates of the connection, both ends included', () => {
     const inside = [
@@ -236,80 +237,41 @@ describe('activities a past effort can come from', () => {
     ).toEqual(['2026-12-31', '2026-11-01']);
   });
 
-  it('has no last date when the connection has no end date', () => {
-    const activities = [
-      activity({ localDate: '2031-01-01', startedAt: '2031-01-01T07:00:00Z' }),
-      activity({ localDate: '2026-10-31', startedAt: '2026-10-31T07:00:00Z' }),
-    ];
-    expect(
-      routeActivitiesOf(activities, access({ from: '2026-11-01', to: null })).map(
-        (listed) => listed.localDate,
-      ),
-    ).toEqual(['2031-01-01']);
-  });
-
   const dated = (localDate: string) => activity({ localDate, startedAt: `${localDate}T07:00:00Z` });
-  const olderRun = dated('2025-06-10');
-  const recentRun = dated('2026-11-20');
-  const datesOf = (...args: Parameters<typeof routeActivitiesOf>) =>
-    routeActivitiesOf(...args).map((listed) => listed.localDate);
-
-  it('lists the runs of the history before the connection starts when activities are shared', () => {
-    const shared = access({ from: '2026-11-01', to: null }, historyUntil('2026-10-31'));
-    expect(datesOf([olderRun, recentRun], shared)).toEqual(['2026-11-20', '2025-06-10']);
-    expect(datesOf([olderRun, recentRun], window)).toEqual(['2026-11-20']);
+  it('rolls an open workout period forward only through the athlete’s local day', () => {
+    const dates = { from: '2026-11-01', to: null };
+    const runs = [dated('2026-10-31'), dated('2026-11-20'), dated('2026-11-21')];
+    const visible = (today: string) =>
+      routeActivitiesOf(runs, access(dates, today)).map((run) => run.localDate);
+    expect(visible('2026-11-20')).toEqual(['2026-11-20']);
+    expect(visible('2026-11-21')).toEqual(['2026-11-21', '2026-11-20']);
   });
-
-  it('keeps the first and last dates of a dated history', () => {
-    const shared = access(
-      { from: '2026-11-01', to: null },
-      historyUntil('2026-10-31', '2025-06-10'),
-    );
-    expect(datesOf([dated('2025-06-09'), olderRun, dated('2026-10-31')], shared)).toEqual([
-      '2026-10-31',
-      '2025-06-10',
+  it('shares past activities only on approved days and when the provider is available', () => {
+    const older = dated('2025-06-10'),
+      recent = dated('2026-11-20');
+    const all = access({ from: null, to: null });
+    expect(routeActivitiesOf([older, recent], all)).toHaveLength(2);
+    expect(routeActivitiesOf([older, recent], window).map((row) => row.localDate)).toEqual([
+      recent.localDate,
     ]);
+    for (const hidden of [
+      access({ from: null, to: null }, '2027-01-15', false),
+      access({ from: '2027-02-01', to: null }),
+    ]) {
+      expect(readableActivityDates(hidden)).toEqual([]);
+      expect(routeActivitiesOf([older, recent], hidden)).toEqual([]);
+      expect(canReadActivityDate(hidden, recent.localDate)).toBe(false);
+    }
   });
-
-  it('leaves out the history when activities are not shared', () => {
-    const withoutActivities = access(
-      { from: '2026-11-01', to: null },
-      historyUntil('2026-10-31', null, ['health', 'training']),
-    );
-    expect(datesOf([olderRun, recentRun], withoutActivities)).toEqual(['2026-11-20']);
-  });
-
-  it('leaves out the dates between a dated history and the connection', () => {
-    const gap = access({ from: '2026-11-01', to: null }, historyUntil('2026-01-31', '2025-01-01'));
-    expect(datesOf([dated('2026-06-01'), olderRun], gap)).toEqual(['2025-06-10']);
-  });
-
   it('answers the date question the same way for both reads and proposals', () => {
-    const shared = access({ from: '2026-11-01', to: '2026-12-31' }, historyUntil('2026-10-31'));
-    expect(canReadActivityDate(shared, '2020-01-01')).toBe(true);
-    expect(canReadActivityDate(shared, '2026-12-31')).toBe(true);
-    expect(canReadActivityDate(shared, '2027-01-01')).toBe(false);
-    expect(canReadActivityDate(window, '2026-10-31')).toBe(false);
-    expect(
-      canReadActivityDate(
-        grantScopeSchema.parse({ from: '2026-11-01', to: '2026-12-31' }),
-        '2026-12-01',
-      ),
-    ).toBe(true);
-  });
-
-  it('names the date ranges a connection can read activities from', () => {
-    const planningDates = { from: '2026-11-01', to: '2026-12-31' };
-    expect(readableActivityDates(access(planningDates, historyUntil('2026-10-31')))).toEqual([
-      expect.objectContaining(planningDates),
-      expect.objectContaining({ from: null, to: '2026-10-31' }),
+    expect(readableActivityDates(window)).toEqual([
+      expect.objectContaining({ from: '2026-11-01', to: '2026-12-31' }),
     ]);
-    expect(
-      readableActivityDates(
-        access(planningDates, historyUntil('2026-10-31', null, ['health', 'training'])),
-      ),
-    ).toEqual([expect.objectContaining(planningDates)]);
-    expect(readableActivityDates(window)).toEqual([expect.objectContaining(planningDates)]);
+    for (const date of ['2026-10-31', '2026-11-01', '2026-12-31', '2027-01-01']) {
+      expect(canReadActivityDate(window, date)).toBe(
+        routeActivitiesOf([dated(date)], window).length === 1,
+      );
+    }
   });
 
   it('lists the 200 newest and nothing but the facts an agent needs', () => {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import type { Workout } from '@athlete-panel/contracts';
+import { pairBrowser } from './pair-agent';
 import { goToCalendarDate } from './calendar-picker';
 
 for (const theme of ['light', 'dark']) {
@@ -49,11 +50,9 @@ for (const theme of ['light', 'dark']) {
         },
       ],
     });
-    const { token, grant } = await owner('agent-bridge/grant', {
+    const { token, grant } = await pairBrowser(page, {
       label: 'Synthetic strength logging',
-      version: 2,
-      history: null,
-      planning: { from: date, to: date, allowStrengthLogs: true },
+      workoutDates: { from: date, to: date },
     });
     try {
       const headers = { Authorization: `Bearer ${token}` };

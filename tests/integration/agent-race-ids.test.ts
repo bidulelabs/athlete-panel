@@ -1,4 +1,5 @@
-import { approveConnection } from '../support/legacy-connection';
+import { pairAgent } from '../support/agent-pair';
+import { approveConnection, previewRole } from '../../plugins/agent-bridge/role-approval';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -7,15 +8,7 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { mutate } from '../../plugins/training/service';
-import { startConnection } from '../../plugins/agent-bridge/connections';
-import {
-  applyProposal,
-  contextForToken,
-  createGrant,
-  reviewProposal,
-  submitProposal,
-} from '../../plugins/agent-bridge/service';
-
+import { startConnection, inspectConnection } from '../../plugins/agent-bridge/connections';
 const url = isolatedDatabaseUrl();
 const raceIdsMigration = readFileSync('plugins/agent-bridge/migrations/004-race-ids.sql', 'utf8');
 const sql = () => connection();
@@ -192,58 +185,6 @@ describe('migration 004 rewrites raceId into raceIds', () => {
       modern({ ...planning, raceId, raceIds: [otherRaceId] }),
     );
   });
-
-  it('keeps the context digest of a grant, so a proposal waiting before the upgrade stays ready and applies', async () => {
-    const eventId = randomUUID();
-    await owner([
-      race(eventId, 'Synthetic mountain race', '2027-06-20'),
-      {
-        action: 'racePlan.create',
-        values: { id: randomUUID(), eventId, target: 'Finish comfortably' },
-      },
-    ]);
-    const { token, grant } = await createGrant({
-      label: 'Synthetic race preparation',
-      version: 2,
-      history: null,
-      planning: {
-        ...planning,
-        raceIds: [eventId],
-        includeRehearsals: true,
-        includeRaceLessons: true,
-      },
-    });
-    const read = await contextForToken(token);
-    const waiting = await submitProposal(token, {
-      commands: [
-        {
-          action: 'workout.create',
-          values: {
-            title: 'Synthetic long run',
-            sport: 'running',
-            schedule: { kind: 'independent', date: '2026-12-05' },
-          },
-        },
-      ],
-      summary: 'Add a long run',
-      contextDigest: read.contextDigest,
-      idempotencyKey: randomUUID(),
-    });
-    await sql()`update host.grants set scope = jsonb_set(scope #- '{planning,raceIds}', '{planning,raceId}', scope->'planning'->'raceIds'->0) where id=${grant.id}`;
-    await sql()`update host.proposals set context = jsonb_set(context #- '{scope,raceIds}', '{scope,raceId}', context->'scope'->'raceIds'->0) where id=${waiting.id}`;
-    expect((await scopeOf(grant.id)).planning.raceId).toBe(eventId);
-    await expect(contextForToken(token)).rejects.toThrow();
-
-    await runRaceIdsMigration();
-
-    expect((await contextForToken(token)).contextDigest).toBe(read.contextDigest);
-    expect(await reviewProposal({ id: waiting.id, digest: waiting.digest })).toMatchObject({
-      applicability: 'ready',
-    });
-    await expect(
-      applyProposal({ id: waiting.id, digest: waiting.digest, idempotencyKey: randomUUID() }),
-    ).resolves.toMatchObject({ proposalId: waiting.id, changes: [{ entity: 'workout' }] });
-  });
 });
 
 describe('approval of a connection for several races', () => {
@@ -273,28 +214,13 @@ describe('approval of a connection for several races', () => {
       race(lastDayRaceId!, 'Synthetic race on the last day', addCalendarYears(today, 1)),
     ]);
   });
-  const approve = async (raceIds: string[]) => {
-    const request = await startConnection({ label: 'Synthetic terminal' });
-    const body = {
-      id: request.id,
-      code: request.code,
-      label: 'Approved agent',
-      version: 2,
-      history: null,
-      planning: { from: today, to: inDays(200), includeNotes: false, raceIds },
-      expiresInHours: 24,
-    };
-    return { body, result: approveConnection(body) };
-  };
+  const approve = (races: string[]) => pairAgent({ races });
   const grants = () => sql()`select scope from host.grants`;
 
   it('stores the chosen races in the order given', async () => {
     const raceIds = [firstRace!, secondRace!, thirdRace!, fourthRace!, fifthRace!];
-    const { result } = await approve(raceIds);
-    await expect(result).resolves.toMatchObject({
-      status: 'approved',
-      grant: { planning: { raceIds } },
-    });
+    await expect(approve(raceIds)).resolves.toMatchObject({ grant: { planning: { raceIds } } });
+    expect(await grants()).toMatchObject([{ scope: { version: 4, races: raceIds } }]);
   });
 
   it.each([
@@ -302,8 +228,7 @@ describe('approval of a connection for several races', () => {
     ['a race more than a year ahead', () => [farRaceId!]],
     ['a race on the last day of the year', () => [lastDayRaceId!]],
   ])('approves %s', async (_name, raceIds) => {
-    const { result } = await approve(raceIds());
-    await expect(result).resolves.toMatchObject({ status: 'approved' });
+    await expect(approve(raceIds())).resolves.toHaveProperty('token');
   });
 
   it.each([
@@ -312,28 +237,44 @@ describe('approval of a connection for several races', () => {
     ['a race that took place', () => [pastRaceId!]],
     ['a valid race with an invalid one', () => [firstRace!, goalId!]],
   ])('refuses %s and creates no grant', async (_name, raceIds) => {
-    const { result } = await approve(raceIds());
-    await expect(result).rejects.toMatchObject({ code: 'invalid_race', status: 400 });
+    await expect(approve(raceIds())).rejects.toMatchObject({ code: 'invalid_race', status: 400 });
     expect(await grants()).toHaveLength(0);
   });
 
   it('refuses six races and the same race twice before looking at any race', async () => {
     const six = [firstRace!, secondRace!, thirdRace!, fourthRace!, fifthRace!, sixthRace!];
-    await expect((await approve(six)).result).rejects.toMatchObject({ name: 'ZodError' });
-    await expect((await approve([firstRace!, firstRace!])).result).rejects.toMatchObject({
+    await expect(approve(six)).rejects.toMatchObject({ name: 'ZodError' });
+    await expect(approve([firstRace!, firstRace!])).rejects.toMatchObject({
       name: 'ZodError',
     });
     expect(await grants()).toHaveLength(0);
   });
 
-  it('returns the same grant when the approval is sent again after the race became a goal', async () => {
-    const { body, result } = await approve([firstRace!]);
-    const approved = await result;
+  it('refuses to replay an approval after the race became a goal', async () => {
+    const label = 'Synthetic coach';
+    const { id, code } = await startConnection({ label });
+    const { reviewedAt } = await inspectConnection({ id });
+    const choice = {
+      kind: 'pair',
+      id,
+      terms: 1,
+      label,
+      role: 'Full coaching',
+      expiresInHours: 24,
+      weekStartsOn: 1,
+      reviewedAt: reviewedAt!,
+      races: [firstRace!],
+    } as const;
+    const { review } = await previewRole(choice);
+    const body = { choice, code, review };
+    const approved = await approveConnection(body);
     await sql()`update training.records set data = jsonb_set(data,'{kind}','"goal"') where id=${firstRace!}`;
-    await expect(approveConnection(body)).resolves.toMatchObject({
-      status: 'approved',
-      grant: { id: approved.grant!.id },
+    await expect(approveConnection(body)).rejects.toMatchObject({
+      code: 'connection_unavailable',
+      status: 409,
     });
+    expect(await grants()).toMatchObject([{ scope: { races: [firstRace!] } }]);
+    expect(approved.grant).toHaveProperty('id');
     expect(await grants()).toHaveLength(1);
   });
 });

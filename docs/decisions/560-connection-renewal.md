@@ -2,9 +2,9 @@
 
 ## Record
 
-Status: accepted for new private connection defaults and owner-directed renewal of unchanged access. On 27 December 2026 the owner approved the [issue 560 design](https://github.com/bidulelabs/athlete-panel/issues/560) and requested Phase 2 implementation. [Execution record](../plans/connection-renewal.md)
+**Superseded in part by [the one-time connection reset](agent-connection-reset.md).** Earlier approval, compatibility and conversion rules below describe the previous model. All pre-upgrade credentials end. Fresh approvals use current role terms and renew expiry only.
 
-Amended by [agent roles](agent-roles.md). Ordinary renewal preserves scope. Switching a legacy connection to a role is a separate, explicitly confirmed decision. Legacy logging-only access expires without renewal.
+Status: accepted for new private connection defaults and owner-directed renewal of unchanged access. On 27 December 2026 the owner approved the [issue 560 design](https://github.com/bidulelabs/athlete-panel/issues/560) and requested Phase 2 implementation. [Execution record](../plans/connection-renewal.md)
 
 ## Context
 

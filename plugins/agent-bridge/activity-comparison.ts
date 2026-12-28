@@ -1,5 +1,4 @@
 import {
-  planningScope,
   activityComparisonRequestSchema,
   activityEvidenceRequest,
   type GrantScope,
@@ -22,7 +21,7 @@ import {
 import { effectiveDate, todayInTimeZone } from '../training/public/shared';
 import { assertBenchmarkAccess } from './benchmark-access';
 import { benchmarkAttemptResolver } from './benchmark-attempts';
-import { scopedGrantRead } from './race-access';
+import { scopedGrantRead } from './grant-access';
 
 export function activitySamplesForToken(token: string, body: unknown) {
   return scopedGrantRead(token, (tx, access, id) => readActivitySamples(tx, access, id, body));
@@ -64,7 +63,7 @@ export async function checkActivitySource(
   before: WorkspaceState,
   commands: readonly (AgentCommand | Command)[],
 ) {
-  const p = planningScope(access),
+  const p = access.planning,
     c = commands[0];
   assert(
     commands.length === 1 && (c?.action === 'workout.update' || c?.action === 'workout.create'),
@@ -77,7 +76,6 @@ export async function checkActivitySource(
   const date = workout && effectiveDate(workout, before.plans);
   assert(
     p &&
-      !p.logOnly &&
       workout &&
       workout.sport === evidence.query.sport &&
       !('completion' in workout && workout.completion) &&

@@ -20,7 +20,7 @@ export const MAX_RIDE_ATTEMPTS = 3;
 /** Hours to wait before the next automatic run, by consecutive failures. */
 export const SYNC_WAIT_HOURS_BY_FAILURES = [1, 2, 6, 24, 24] as const;
 
-export const cursorSchema = z
+const cursorSchema = z
   .object({
     page: z.number().int().min(1).max(10_000).default(1),
     /** A first pass walks all history; later runs only look at the newest pages. */
@@ -33,7 +33,7 @@ export const cursorSchema = z
     pass: z.string().uuid().optional(),
   })
   .strict();
-export type SyncCursor = z.infer<typeof cursorSchema>;
+type SyncCursor = z.infer<typeof cursorSchema>;
 
 export function parseSyncCursor(value: unknown): SyncCursor {
   const parsed = cursorSchema.safeParse(value);
@@ -71,7 +71,7 @@ export function rideDay(value: unknown): string | null {
 }
 
 export type RideRow = { rideId: string; title: string | null; startedOn: string | null };
-export type RideListPage = { rides: RideRow[]; total: number | null };
+type RideListPage = { rides: RideRow[]; total: number | null };
 
 /** Names a ride in owner-facing text without leaning on an opaque provider id alone. */
 export function rideLabel(ride: RideRow): string {

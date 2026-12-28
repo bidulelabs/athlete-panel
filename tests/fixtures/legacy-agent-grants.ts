@@ -61,3 +61,21 @@ export const legacyAgentGrants = {
     },
   },
 };
+
+// A development build of the roles PR could already have issued this approval.
+export const previousRole = {
+  version: 3,
+  terms: 1,
+  role: 'Full coaching',
+  decisionId: '00000000-0000-4000-8000-000000000aaa',
+  approvedOn: '2026-10-31',
+  history: {
+    from: null,
+    to: '2026-10-31',
+    weekStartsOn: 1,
+    categories: ['activities', 'health', 'training', 'context'],
+  },
+  planning: { from: '2026-10-31', to: null, workoutDates: { from: null, to: null } },
+  files: 'all',
+  recordings: 'all',
+};

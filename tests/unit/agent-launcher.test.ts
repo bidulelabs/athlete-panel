@@ -1,3 +1,5 @@
+import { projectRole } from '../../plugins/agent-bridge/role-policy';
+import { savedRole } from '../fixtures/agent-roles';
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -163,6 +165,10 @@ async function fixture(home: string, initial: Release, token: string) {
       return;
     }
     if (path === '/api/agent/discover') {
+      if (state.fault === 'retired') {
+        res.writeHead(401).end(JSON.stringify({ error: { code: 'invalid_grant' } }));
+        return;
+      }
       res.end(
         JSON.stringify({
           protocol: 1,
@@ -170,7 +176,11 @@ async function fixture(home: string, initial: Release, token: string) {
           terms: 1,
           revision: state.revision,
           expiresAt: '2030-01-01T00:00:00.000Z',
-          access: { from: '2026-01-01', to: '2026-01-31', includeNotes: false },
+          access: projectRole(savedRole('Full coaching'), {
+            race: true,
+            garmin: true,
+            activities: true,
+          }),
           commands: state.commands,
           skills: ['athlete-panel-threshold-tests'],
           catalog: 'catalog.json',
@@ -216,7 +226,7 @@ async function fixture(home: string, initial: Release, token: string) {
     expect(result.text).not.toContain(token);
     return result;
   };
-  return { server, state, requests, run, config };
+  return { server, state, requests, run, config, origin };
 }
 
 it('rehearses release A, a same-version catalog update B and a signed protocol update C', async () => {
@@ -297,9 +307,12 @@ it('rehearses release A, a same-version catalog update B and a signed protocol u
     state.release = c;
     for (const fault of ['client.mjs', 'signature', 'unsigned', 'redirect']) {
       state.fault = fault;
-      expect((await run('discover')).ok, fault).toBe(false);
+      const failed = await run('discover');
+      expect(failed.ok, fault).toBe(false);
+      expect(failed.text).not.toContain('--url ' + local.origin + ' connect');
     }
     expect(requests).not.toContain('/redirected');
+    expect(requests).not.toContain('/api/agent/connect');
     state.fault = '';
     requests.length = 0;
     const updated = await run('discover');
@@ -328,6 +341,16 @@ it('rehearses release A, a same-version catalog update B and a signed protocol u
     expect((await run('--unpin-release')).ok).toBe(false);
     state.release = c;
     expect((await run('--unpin-release')).ok).toBe(true);
+    state.fault = 'retired';
+    requests.length = 0;
+    const retired = await run('propose', '--file', query);
+    expect(retired.ok).toBe(false);
+    expect(retired.text).toContain(`node athlete-panel.mjs --url ${local.origin} connect`);
+    expect(requests.filter((path) => path.startsWith('/api/agent/'))).toEqual([
+      '/api/agent/discover',
+    ]);
+    expect(state.writes).toBe(2);
+    expect((await other.run('discover')).ok).toBe(true);
     expect(await readFile(local.config, 'utf8')).toEqual(initial);
   } finally {
     for (const server of servers) server.close();

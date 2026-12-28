@@ -21,7 +21,7 @@ Full coaching covers future capabilities within the disclosed terms. A new class
 - The private library includes PDF and image downloads and management proposals. Selecting specific file revisions restricts sharing to their metadata.
 - With Race analysis, select up to five upcoming races, initially the nearest five. Selected races include preparation, nutrition, scenarios and past lessons. History initially covers this year through today and includes result, feedback and lesson proposals. [Matching](race-matching.md#agent-workspace) covers past races within shared activity history unless restricted to named races. Proposal status covers the same connection only.
 
-[Renewal](agent-training.md#renewing-a-connection) preserves the saved scope. Legacy grants retain all choices, including exclusions and prior logging rights. Only an explicit switch adopts role terms. Logging-only grants can expire or be disconnected.
+[Renewal](agent-training.md#renewing-a-connection) extends only an active private approval. The [one-time reset](../decisions/agent-connection-reset.md) ends every previous connection. Start each pairing with fresh defaults and the owner's new selections. Change roles by disconnecting and pairing again. Use Full coaching for completion and strength loads.
 
 Athletes record dated reports in Settings and review them in Calendar. The most recent report sets the current state. Corrections can reorder the history. Equal dates keep entry order, including after a backdated report is corrected. The owner record keeps the original order when it differs from date order. This metadata stays out of assistant reads. Resolution requires a reported date. Each injury supports up to 200 progress updates, including resolution. At the limit an existing update can still be corrected. A proposal that reopens a resolved injury needs correction rights covering the original resolution date as well as permission for the command. The management window ends no later than today in the athlete’s time zone, with UTC as the fallback when there is no profile. A workout may carry optional feeling, discomfort and an injury reference or free area. Missing answers stay unknown. Linking a supported activity retains annotations.
 
@@ -45,13 +45,13 @@ Reuse [authorized history](agent-training.md#historical-read-protocol), [reporte
 
 ### Reported limitations
 
-[Optional workout and race feedback](reported-feedback.md) adds athlete-reported factors and a short private note. New private Full coaching approvals with Race analysis include reading and proposing feedback for races in the selected history period. Earlier grants keep their independent choices for workout follow-up, private notes and race permissions.
+[Optional workout and race feedback](reported-feedback.md) adds athlete-reported factors and a short private note. New private Full coaching approvals with Race analysis include reading and proposing feedback for races in the selected history period.
 
-New private Full coaching approvals with shared training history enable [recorded workout sport corrections](agent-training.md#correct-recorded-workout-sports). Analyse, Plan, public demos and logging-only grants exclude this access. Renewal preserves legacy limits.
+New private Full coaching approvals with shared training history enable [recorded workout sport corrections](agent-training.md#correct-recorded-workout-sports). Analyse, Plan and public demos exclude this access.
 
 ### Coaching preferences and recorded strength
 
-[Comparable strength history](strength-history.md) requires approved training and performed-exercise history. New connections need Full coaching to propose corrections to reported results. Older grants keep their explicit choices.
+[Comparable strength history](strength-history.md) requires approved training and performed-exercise history. New connections need Full coaching to propose corrections to reported results.
 
 Switching Settings tabs preserves unsaved selections. Proposal review labels changes confined to one section as **Coaching preferences**, **Equipment and training locations** or **Nutrition settings**. Mixed and unrelated edits use **Profile**.
 
@@ -59,13 +59,13 @@ If the profile changes during an edit, **Reload saved data** refreshes the works
 
 Settings → Coaching applies across sports. Ambition starts at Ask me when needed and variety at balanced, retaining benchmarks while varying accessories. The current request takes precedence for one program. Saving a lasting preference requires explicit intent and owner approval of a revision-checked `coachingPreferences.update`. Only Full coaching shares and proposes preference changes by default.
 
-All new roles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Sets without a logged load show a null weight. A completion with no recorded sets or loads returns no performed exercises. Older connections missing these permissions appear as **Legacy access**. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
+All new roles share actual strength results when training history is enabled. Historical `performedExercises` is an independently authorized, paginated section keyed by workout and performed date. It preserves saved IDs, names, equipment, per-side flags, zero weight and unknown repetitions. Sets without a logged load show a null weight. A completion with no recorded sets or loads returns no performed exercises. Scheduled exercise details remain prescriptions. A missing scope flag grants nothing.
 
 ### Training equipment
 
 The owner approved location-specific inventories for strength and street workouts on 16 December 2026. **Settings → Coaching** saves equipment independently of ambition and variety. Built-in IDs and custom UUIDs identify equipment. A single optional default selects a location. Its local preferences override the general preferred, neutral or avoid choice. Liking equipment does not imply access. A partial list leaves absent items unknown. A complete list excludes unlisted items. Bodyweight only rules out equipment including pull-up bars.
 
-Quantities are optional. Fixed loads have quantities per weight. Adjustable loads have per-item bounds and an optional increment. Values are stored in kilograms and shown in profile units. Only an unsaved location can be discarded. Archiving retains the saved ID and falls back to the saved name if the draft name is blank. Saving a normalized, unchanged name keeps the server revision. Duplicating it creates an independent inventory. A stale revision must be reloaded before saving. Existing grants and historical profile exports exclude the new settings.
+Quantities are optional. Fixed loads have quantities per weight. Adjustable loads have per-item bounds and an optional increment. Values are stored in kilograms and shown in profile units. Only an unsaved location can be discarded. Archiving retains the saved ID and falls back to the saved name if the draft name is blank. Saving a normalized, unchanged name keeps the server revision. Duplicating it creates an independent inventory. A stale revision must be reloaded before saving. Historical profile exports exclude the new settings.
 
 New Full coaching approvals share locations and inventories and allow proposed changes. Separate read and propose controls are available under **Coaching preferences and memory**. An unambiguous change such as buying a pair of dumbbells for the home gym can trigger a proposal. A week away from home changes only its sessions. An actual load is never a lasting preference. Use the athlete's current instructions, actual availability and performance before local and general preferences. Keep useful benchmarks while varying accessories.
 
@@ -77,11 +77,11 @@ A programming proposal can carry a short `coachingDecision` with objective, deci
 
 Only applied decisions join Coaching history in Settings. Owners can open the original proposal and change visibility. An authorized assistant receives at most ten decisions ordered by application time and proposal ID, after excluding hidden and undone records. Rejected, expired, pending and superseded proposals are ineligible. Context reads never recover prior conversations. Current reports, permissions and actual performance take precedence over a past intention. When the shared history changes after review, the athlete must review the new context before applying. Undone decisions remain in the owner's history. Their visibility can no longer be changed. The public demo allows history reads and denies visibility changes. A decision that fails its integrity check is rejected on proposal inspection, application and history reads.
 
-Eligible new private Full coaching approvals include [benchmark definitions, results, protocol proposals, attempt proposals and repeat scheduling](workout-benchmarks.md#agent-workspace). Earlier grants keep their original access.
+Eligible new private Full coaching approvals include [benchmark definitions, results, protocol proposals, attempt proposals and repeat scheduling](workout-benchmarks.md#agent-workspace).
 
-For [fueling](fueling-rehearsals.md), eligible new private Full coaching approvals include read-only historical race intake (`history.raceHistory.raceIntake.read`). Keep the selected races, dates, plugin availability, legacy opt-outs and confirmation rules. Race results alone do not share intake or symptoms. Rehearsals require their own selected planning races and `includeRehearsals`. Saved products always need independent permission and review.
+For [fueling](fueling-rehearsals.md), eligible new private Full coaching approvals include read-only historical race intake (`history.raceHistory.raceIntake.read`). Keep the selected races, dates, plugin availability and confirmation rules. Race results alone do not share intake or symptoms. Rehearsals require their own selected planning races and `includeRehearsals`. Saved products always need independent permission and review.
 
-For [effort conditions](effort-conditions.md), eligible new private Full coaching approvals include reading observations and proposing athlete reports separately. Preserve opt-outs and existing grants. Apply parent selections before reporting any counts. Subjective feedback and recorded comparisons each require their own permissions.
+For [effort conditions](effort-conditions.md), eligible new private Full coaching approvals include reading observations and proposing athlete reports separately. Apply the current approval’s limits. Apply parent selections before reporting any counts. Subjective feedback and recorded comparisons each require their own permissions.
 
 ## Acceptance scenarios
 
@@ -93,11 +93,11 @@ For [effort conditions](effort-conditions.md), eligible new private Full coachin
 | Repeated power test | Compare eligible attempts on one protocol. Recheck source revisions and exclude missing clocks or power | [Benchmark assessment](../../tests/integration/benchmarks.test.ts) |
 | Mixed sports, no race or sensors | Keep a linked effort distinct from its plan, flag possible duplicates and limit advice to measured work | [History](../../tests/integration/agent-history.test.ts) |
 | Prior decisions unshared, hidden or revoked | Withhold them. A permitted read creates no planning baseline | [Memory](../../tests/integration/coaching.test.ts) |
-| Different planned and performed days, missing reps, or legacy approval | Return only actuals on approved performance dates with unknowns intact | [Database](../../tests/integration/coaching.test.ts) |
+| Different planned and performed days or missing reps | Return only actuals on approved performance dates with unknowns intact | [Database](../../tests/integration/coaching.test.ts) |
 | Save preferences and return in another session | Only authorized readers see them | [Browser](../../tests/e2e/completion-details.spec.ts) and database cases |
 | Hidden, undone, pending or rejected decisions | Filter before the ten-entry limit. Reject changed decision content | [Database](../../tests/integration/coaching.test.ts) |
 | Review and hide a decision | Preview, apply, hide, reopen original and verify the next assistant read | [Browser](../../tests/e2e/coaching-memory.spec.ts) |
-| Pair, change roles or limit resources | Preview and receipt agree with the confirmed scope. No logging-only option. | [Browser](../../tests/e2e/agent-connect.spec.ts) |
+| Pair, reconnect or limit resources | Preview and receipt agree with the confirmed scope. No logging-only option. | [Browser](../../tests/e2e/agent-connect.spec.ts) |
 | New private Full coaching connection | Summary discloses private notes, recordings, library downloads and management proposals. | [Browser](../../tests/e2e/agent-connect.spec.ts) |
 | All prerequisites available | Full coaching includes eligible coaching capabilities. Narrower roles deny logging. | [Policy tests](../../tests/unit/coaching-access.test.ts) |
 | More than five races or a race opt-out | The first five are checked. The owner can replace or clear them. Advanced permissions require a race. | [Race approvals](../../tests/e2e/agent-race-plans.spec.ts) |

@@ -3,7 +3,6 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import {
   yearBeforeInclusive,
   type AgentRole,
-  type GrantSummary,
   type RolePreview,
   type RoleReviewInput,
   type LibraryFile,
@@ -14,7 +13,6 @@ import {
   describeAgentAccess,
 } from '@athlete-panel/contracts';
 import {
-  Button,
   Checkbox,
   Input,
   ErrorMessage,
@@ -88,12 +86,11 @@ function useRolePreview(choice: RoleReviewInput | null) {
   return state?.key === key ? state : { preview: undefined, error: undefined };
 }
 
-function Preview({ result, previous }: { result: RolePreview; previous?: GrantSummary }) {
+function Preview({ result }: { result: RolePreview }) {
   const { data, publicDemo } = useWorkspace();
   const timeZone = data.profile?.timezone ?? 'UTC',
     today = localDate(new Date(), timeZone);
   const titles = eventTitlesById(data.events);
-  const current = previous ? describeAgentAccess(previous, titles, today) : [];
   const next = describeAgentAccess(result.access, titles, today);
   return (
     <>
@@ -106,84 +103,13 @@ function Preview({ result, previous }: { result: RolePreview; previous?: GrantSu
       />
       {!publicDemo && <RoleNotice />}
       {result.role !== 'Analyse' && <p>You approve changes before they take effect.</p>}
-      {previous ? (
-        <>
-          <h4>Access added or changed</h4>
-          {next
-            .filter((x) => !current.includes(x))
-            .map((x) => (
-              <p key={x}>{x}</p>
-            ))}
-          <h4>Access removed or replaced</h4>
-          {current
-            .filter((x) => !next.includes(x))
-            .map((x) => (
-              <p key={x}>{x}</p>
-            ))}
-        </>
-      ) : (
-        <details>
-          <summary>All access details</summary>
-          {next.map((x) => (
-            <p key={x}>{x}</p>
-          ))}
-        </details>
-      )}
+      <details>
+        <summary>All access details</summary>
+        {next.map((x) => (
+          <p key={x}>{x}</p>
+        ))}
+      </details>
     </>
-  );
-}
-
-export function RoleSwitch({
-  grant,
-  renewal,
-  busy,
-  submit,
-}: {
-  grant: GrantSummary;
-  renewal: string;
-  busy: boolean;
-  submit: (value: { choice: Extract<RoleReviewInput, { kind: 'switch' }>; review: string }) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [role, setRole] = useState<AgentRole>('Full coaching');
-  const { data } = useWorkspace();
-  const choice = { kind: 'switch', role, id: grant.id, terms: 1, renewal } as const;
-  const { preview, error } = useRolePreview(open ? choice : null);
-  if (!open)
-    return (
-      <Button variant="outline" disabled={busy} onClick={() => setOpen(true)}>
-        Switch role and renew
-      </Button>
-    );
-  return (
-    <section className="approval-options">
-      <h3>Current legacy access</h3>
-      {describeAgentAccess(
-        grant,
-        eventTitlesById(data.events),
-        localDate(new Date(), data.profile?.timezone ?? 'UTC'),
-      ).map((line) => (
-        <p key={line}>{line}</p>
-      ))}
-      <RolePicker role={role} choose={setRole} />
-      <h3>Proposed access</h3>
-      {preview ? (
-        <Preview result={preview} previous={grant} />
-      ) : error ? (
-        <ErrorMessage error={error} />
-      ) : (
-        <p role="status">Checking access…</p>
-      )}
-      <Button disabled={busy} variant="outline" onClick={() => setOpen(false)}>
-        Cancel
-      </Button>
-      <Button
-        disabled={busy || !preview}
-        onClick={() => preview && submit({ choice, review: preview.review })}
-      >
-        Confirm switch and renewal
-      </Button>
-    </section>
   );
 }
 

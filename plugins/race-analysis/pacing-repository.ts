@@ -11,7 +11,7 @@ import type { Transaction } from '../../packages/host/src/db';
 
 const storedObjective = z.enum(pacingObjectives);
 
-export type StoredPacing = {
+type StoredPacing = {
   setup: BikeSetup;
   setupSource: CyclingPacing['setupSource'];
   objective: PacingObjective;

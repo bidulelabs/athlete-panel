@@ -1,10 +1,9 @@
-import { previewRole, switchRole, approveConnection } from './role-approval';
+import { previewRole, approveConnection } from './role-approval';
 import { outcomeDecisions } from './outcomes';
 import { inspectImport, previewImport, applyImport } from './race-import';
 import { stagedDownload } from './proposal-files';
 import { coachingHistory, setDecisionVisibility } from './coaching-memory';
 import {
-  createGrant,
   proposalDetails,
   revokeGrant,
   applyProposal,
@@ -31,7 +30,6 @@ export default {
     'outcome-decisions': outcomeDecisions,
     'coaching-history': coachingHistory,
     'decision-visibility': setDecisionVisibility,
-    grant: createGrant,
     details: proposalDetails,
     'import-inspect': inspectImport,
     'import-preview': previewImport,
@@ -51,7 +49,6 @@ export default {
     undo: undoChange,
     connection: inspectConnection,
     'preview-role': previewRole,
-    'switch-role': switchRole,
     'approve-connection': approveConnection,
     'deny-connection': denyConnection,
   },

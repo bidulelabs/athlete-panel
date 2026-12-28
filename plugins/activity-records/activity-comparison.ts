@@ -10,7 +10,6 @@ import {
   activityComparisonQuerySchema,
   activityComparisonResultSchema,
   comparisonVersion,
-  historicalScope,
   type ActivitySamplesQuery,
   type ActivityComparisonOption,
   type ActivityComparisonQuery,
@@ -45,7 +44,7 @@ type Metadata = ActivityComparisonOption & {
   streamStart: string | null;
 };
 async function scopeFor(tx: Transaction, access: GrantScope | null) {
-  const history = access ? historicalScope(access) : null;
+  const history = access ? access.history : null;
   if (access)
     authorized(
       !isPublicDemo() &&

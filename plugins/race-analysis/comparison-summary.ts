@@ -16,7 +16,7 @@ export type RaceFacts = Pick<
   reportedPartial: number | null;
   revision: string;
 };
-export function courseDistance(r: RaceFacts) {
+function courseDistance(r: RaceFacts) {
   return (
     r.edition?.distanceMeters ??
     (r.status === 'finished' ? r.recording?.distanceMeters : null) ??

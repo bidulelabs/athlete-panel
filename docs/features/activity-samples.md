@@ -8,13 +8,13 @@ Decide whether a steady hour supports an aerobic threshold estimate, or a hard s
 
 The owner requested generic individual heart rate and GPS access, default permissions and an Uphill Athlete test skill on 2026-12-28. This scope is approved. The selection rules, sample format, window statistics and Apple walking and hiking support below are implementation choices.
 
-Use the existing recording selection. Private [Full coaching](adaptive-coaching.md#intended-behavior) includes individual heart rate readings for permitted sensors and exact GPS for shared recordings. Show both before approval and on the receipt. Preserve existing grants and opt-outs on renewal. A read neither fetches provider files nor changes training or thresholds.
+Use the existing recording selection. Private [Full coaching](adaptive-coaching.md#intended-behavior) includes individual heart rate readings for permitted sensors and exact GPS for shared recordings. Show both before approval and on the receipt. Use only the current approval. Renewal keeps its selections. After the [connection reset](../decisions/agent-connection-reset.md), refresh discovery and select the recording again. A read neither fetches provider files nor changes training or thresholds.
 
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |
 | --- | --- | --- |
-| Full coaching, narrower roles and legacy GPS exclusion | Shared recordings include eligible heart rate and GPS under Full coaching. Plan and Analyse exclude both. Renewal preserves legacy limits. | [Permission tests](../../tests/unit/coaching-access.test.ts) |
+| Full coaching, narrower roles and restricted sensors | Shared recordings include eligible heart rate and GPS under Full coaching. Plan and Analyse exclude both. An excluded recording or sensor remains unavailable after renewal. | [Permission tests](../../tests/unit/coaching-access.test.ts) |
 | One Apple run with a warm-up and a steady hour, half averages 140 and 146 bpm | At 900–4500 elapsed seconds return 4.29% HR increase, both averages and coverage. Confirm stable starting HR and pace before estimating AeT. | [Import and read](../../tests/integration/apple-health.test.ts) |
 | One consented climb, no GPS shared | A 45-minute sustained trial uses its entire interval mean with coverage. No coordinates appear. | [Window tests](../../tests/unit/activity-samples.test.ts) and [protocol](../../.agents/skills/athlete-panel-threshold-tests/SKILL.md) |
 | Old grant, wrong recording, withheld sensor, missing race permission or revoked access | Refuse the requested read. Ordinary history and comparisons remain separate. | [Access tests](../../tests/integration/activity-comparison.test.ts) |

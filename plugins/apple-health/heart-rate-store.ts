@@ -17,7 +17,7 @@ const sampleSchema = z.object({
 });
 
 type WorkoutWindow = NonNullable<ReturnType<typeof normalizeWorkout>>['window'];
-export type HeartRateRange = { recording_source: string; started_at: Date; ended_at: Date };
+type HeartRateRange = { recording_source: string; started_at: Date; ended_at: Date };
 
 export async function saveWorkoutWindows(tx: Transaction, windows: WorkoutWindow[]) {
   if (!windows.length) return [];

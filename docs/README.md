@@ -65,7 +65,8 @@
 | [Reported limitations](features/reported-feedback.md) | Optional workout and race answers, linked references, coverage and owner-approved corrections |
 | [Adaptive coaching](features/adaptive-coaching.md) | Connection profiles, injury progress and workout feedback |
 | [Reviewed agent training](features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
-| [Proposed agent roles and automatic client updates](plans/agent-roles-and-updates.md) | Technical plan for three roles, existing connections and signed client updates after manual VPS upgrades |
+| [Agent roles and automatic client updates](plans/agent-roles-and-updates.md) | Technical plan for three roles, existing connections and signed client updates after manual VPS upgrades |
+| [Phase 6 cleanup plan](plans/agent-role-cleanup.md) and [unused code audit](plans/agent-role-cleanup-audit.md) | [One-time reconnection decision](decisions/agent-connection-reset.md), removal of old grant paths and [verification record](plans/agent-role-cleanup-execution.md) |
 | [Printable training week](features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |
 | [Cycling ZWO export](features/cycling-zwo-export.md) | Zwift ride preview, download and proposal checks for fixed power, FTP ramps and rider-controlled watt ranges |
 | [Smart trainer control](features/trainer-control.md) | Live power profile, Bluetooth heart rate, ride recording and watch matching on compatible computers and Android |

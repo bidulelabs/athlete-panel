@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,10 +22,15 @@ import { mutate, undoChange } from '../../plugins/training/service';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   revokeGrant,
   submitProposal,
 } from '../../plugins/agent-bridge/service';
+
+// Pairing uses real expiry times while the athlete's calendar follows the fixture dates.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => (vi.isFakeTimers() ? new Date().toISOString().slice(0, 10) : '2026-10-24'),
+}));
 
 const suppliedUrl = isolatedDatabaseUrl();
 const id = (value: number) => `00000000-0000-4000-8000-${value.toString().padStart(12, '0')}`;
@@ -90,7 +96,10 @@ describe('transactional training and external-agent workflow', () => {
     expect(
       (await sql`select value from host.settings where key='onboarding'`)[0].value,
     ).toMatchObject({ status: 'pending', step: 1 });
-    const grant = await createGrant({ label: 'Kept', from: '2026-10-19', to: '2026-10-25' });
+    const grant = await pairAgent({
+      label: 'Kept',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
+    });
     await setOwnerPassword(
       { currentPassword: password, newPassword: 'second synthetic password' },
       token,
@@ -106,7 +115,10 @@ describe('transactional training and external-agent workflow', () => {
     const thisDevice = await login(password);
     const phone = await login(password);
     const laptop = await login(password);
-    const grant = await createGrant({ label: 'Kept', from: '2026-10-19', to: '2026-10-25' });
+    const grant = await pairAgent({
+      label: 'Kept',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
+    });
     await expect(logoutOtherDevices(undefined)).rejects.toMatchObject({ code: 'unauthorized' });
     await logoutOtherDevices(thisDevice);
     await expect(requireSession(thisDevice)).resolves.toBeUndefined();
@@ -162,10 +174,9 @@ describe('transactional training and external-agent workflow', () => {
   it('console recovery invalidates every owner session and agent grant', async () => {
     await bootstrapOwner('synthetic-original-password');
     const session = await login('synthetic-original-password');
-    const grant = await createGrant({
+    const grant = await pairAgent({
       label: 'Before recovery',
-      from: '2026-10-19',
-      to: '2026-10-25',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
     });
     await expect(requireSession(grant.token)).rejects.toMatchObject({ code: 'unauthorized' });
     await expect(contextForToken(session)).rejects.toMatchObject({ code: 'invalid_grant' });
@@ -747,7 +758,7 @@ describe('transactional training and external-agent workflow', () => {
         action: 'workout.create',
         values: workout({
           id: id(3),
-          schedule: { kind: 'independent', date: '2026-12-01' },
+          schedule: { kind: 'independent', date: '2026-10-18' },
         }) as never,
       },
       {
@@ -760,12 +771,7 @@ describe('transactional training and external-agent workflow', () => {
         },
       },
     ]);
-    const grant = await createGrant({
-      label: 'Test',
-      from: '2026-10-19',
-      to: '2026-10-25',
-      includeNotes: false,
-    });
+    const grant = await pairAgent({ label: 'Test', role: 'Plan' });
     const result = await contextForToken(grant.token);
     expect(result.context.workouts).toHaveLength(1);
     expect(result.context.workouts[0].notes).toBe('');
@@ -777,7 +783,10 @@ describe('transactional training and external-agent workflow', () => {
 
   it('requires exact in-app proposal approval, applies once, and allows conflict-free undo', async () => {
     await save([{ action: 'workout.create', values: workout() as never }]);
-    const grant = await createGrant({ label: 'Week edit', from: '2026-10-19', to: '2026-10-25' });
+    const grant = await pairAgent({
+      label: 'Week edit',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
+    });
     const context = await contextForToken(grant.token);
     const proposal = await submitProposal(grant.token, {
       commands: [
@@ -846,18 +855,12 @@ describe('transactional training and external-agent workflow', () => {
         },
       },
     ]);
-    const grant = await createGrant({
-      label: 'No narrative notes',
-      from: '2026-10-19',
-      to: '2026-10-25',
-    });
+    const grant = await pairAgent({ label: 'No narrative notes', role: 'Plan' });
     const context = await contextForToken(grant.token);
     expect(JSON.stringify(context)).not.toContain('PRIVATE_');
-    const included = await createGrant({
+    const included = await pairAgent({
       label: 'Include notes',
-      from: '2026-10-19',
-      to: '2026-10-25',
-      includeNotes: true,
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
     });
     for (const value of [
       'PRIVATE_WARMUP',
@@ -922,7 +925,10 @@ describe('transactional training and external-agent workflow', () => {
 
   it('rejects stale safety context after an injury changes and leaves training intact', async () => {
     await save([{ action: 'workout.create', values: workout() as never }]);
-    const grant = await createGrant({ label: 'Week', from: '2026-10-19', to: '2026-10-25' });
+    const grant = await pairAgent({
+      label: 'Week',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
+    });
     const context = await contextForToken(grant.token);
     const proposal = await submitProposal(grant.token, {
       commands: [
@@ -953,10 +959,9 @@ describe('transactional training and external-agent workflow', () => {
     'invalidates only relevant health imports ($importedDate)',
     async ({ importedDate, relevant }) => {
       await save([{ action: 'workout.create', values: workout() as never }]);
-      const grant = await createGrant({
+      const grant = await pairAgent({
         label: 'Health freshness',
-        from: '2026-10-19',
-        to: '2026-10-25',
+        workoutDates: { from: '2026-10-19', to: '2026-10-25' },
       });
       const context = await contextForToken(grant.token);
       const proposal = await submitProposal(grant.token, {
@@ -1013,7 +1018,10 @@ describe('transactional training and external-agent workflow', () => {
       };
       await connection()`insert into activity_records.records(kind,id,revision,data) values('health',${health.id},1,${connection().json(health)})`;
     }
-    const grant = await createGrant({ label: 'Two weeks', from: '2026-10-12', to: '2026-10-25' });
+    const grant = await pairAgent({
+      label: 'Two weeks',
+      workoutDates: { from: '2026-10-12', to: '2026-10-25' },
+    });
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(new Date('2026-10-24T12:00:00Z'));
@@ -1056,11 +1064,7 @@ describe('transactional training and external-agent workflow', () => {
   it('does not disclose excluded notes in proposal submission responses or erase them on apply', async () => {
     const secret = 'Synthetic private note excluded from the grant';
     await save([{ action: 'workout.create', values: workout({ notes: secret }) as never }]);
-    const grant = await createGrant({
-      label: 'Prescription only',
-      from: '2026-10-19',
-      to: '2026-10-25',
-    });
+    const grant = await pairAgent({ label: 'Prescription only', role: 'Plan' });
     const context = await contextForToken(grant.token);
     const proposal = await submitProposal(grant.token, {
       commands: [
@@ -1083,7 +1087,10 @@ describe('transactional training and external-agent workflow', () => {
 
   it('rejects revoked/expired tokens and out-of-scope changes before proposal persistence', async () => {
     await save([{ action: 'workout.create', values: workout() as never }]);
-    const grant = await createGrant({ label: 'Week', from: '2026-10-19', to: '2026-10-25' });
+    const grant = await pairAgent({
+      label: 'Week',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
+    });
     const context = await contextForToken(grant.token);
     await expect(
       submitProposal(grant.token, {
@@ -1103,14 +1110,20 @@ describe('transactional training and external-agent workflow', () => {
     expect(await connection()`select id from host.proposals`).toHaveLength(0);
     await revokeGrant({ id: grant.grant.id });
     await expect(contextForToken(grant.token)).rejects.toMatchObject({ code: 'invalid_grant' });
-    const expired = await createGrant({ label: 'Expired', from: '2026-10-19', to: '2026-10-25' });
+    const expired = await pairAgent({
+      label: 'Expired',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
+    });
     await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${expired.grant.id}`;
     await expect(contextForToken(expired.token)).rejects.toMatchObject({ code: 'invalid_grant' });
   });
 
   it('refuses owner-only actions before storing a proposal', async () => {
     await save([{ action: 'workout.create', values: workout() as never }]);
-    const grant = await createGrant({ label: 'Week', from: '2026-10-19', to: '2026-10-25' });
+    const grant = await pairAgent({
+      label: 'Week',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
+    });
     const context = await contextForToken(grant.token);
     const ownerOnlyCommands = [
       {
@@ -1135,7 +1148,7 @@ describe('transactional training and external-agent workflow', () => {
   });
 
   it('permits note-free workout creation with a grant that excludes private notes', async () => {
-    const grant = await createGrant({ label: 'New workout', from: '2026-10-19', to: '2026-10-25' });
+    const grant = await pairAgent({ label: 'New workout', role: 'Plan' });
     const context = await contextForToken(grant.token);
     const proposal = await submitProposal(grant.token, {
       commands: [{ action: 'workout.create', values: workout() }],
@@ -1151,13 +1164,12 @@ describe('transactional training and external-agent workflow', () => {
     await save([
       {
         action: 'plan.create',
-        values: { id: id(1), title: 'New training block', startDate: '2026-10-19' },
+        values: { id: id(1), title: 'New training block', startDate: '2026-10-24' },
       },
     ]);
-    const grant = await createGrant({
+    const grant = await pairAgent({
       label: 'Populate block',
-      from: '2026-10-19',
-      to: '2026-10-25',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
     });
     const context = await contextForToken(grant.token);
     expect(context.context.plans.map((plan) => plan.id)).toContain(id(1));
@@ -1184,11 +1196,7 @@ describe('transactional training and external-agent workflow', () => {
     await save([
       { action: 'workout.create', values: workout({ notes: 'Private narrative' }) as never },
     ]);
-    const grant = await createGrant({
-      label: 'No private notes',
-      from: '2026-10-19',
-      to: '2026-10-25',
-    });
+    const grant = await pairAgent({ label: 'No private notes', role: 'Plan' });
     const context = await contextForToken(grant.token);
     await expect(
       submitProposal(grant.token, {
@@ -1213,10 +1221,9 @@ describe('transactional training and external-agent workflow', () => {
         }) as never,
       },
     ]);
-    const grant = await createGrant({
+    const grant = await pairAgent({
       label: 'October only',
-      from: '2026-10-19',
-      to: '2026-10-25',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
     });
     const context = await contextForToken(grant.token);
     expect(context.context.workouts).toHaveLength(0);
@@ -1250,7 +1257,10 @@ describe('transactional training and external-agent workflow', () => {
         values: workout({ id: id(3), schedule: { kind: 'plan', planId: id(1), day: 5 } }) as never,
       },
     ]);
-    const grant = await createGrant({ label: 'One week', from: '2026-10-19', to: '2026-10-25' });
+    const grant = await pairAgent({
+      label: 'One week',
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
+    });
     const context = await contextForToken(grant.token);
     const proposal = await submitProposal(grant.token, {
       commands: [
@@ -1275,18 +1285,16 @@ describe('transactional training and external-agent workflow', () => {
     await save([
       {
         action: 'plan.create',
-        values: { id: id(1), title: 'Short plan', startDate: '2026-10-19' },
+        values: { id: id(1), title: 'Short plan', startDate: '2026-10-24' },
       },
       {
         action: 'workout.create',
         values: workout({ schedule: { kind: 'plan', planId: id(1), day: 1 } }) as never,
       },
     ]);
-    const grant = await createGrant({
+    const grant = await pairAgent({
       label: 'Repeat',
-      from: '2026-10-19',
-      to: '2026-10-25',
-      includeNotes: true,
+      workoutDates: { from: '2026-10-19', to: '2026-10-25' },
     });
     const context = await contextForToken(grant.token);
     const proposal = await submitProposal(grant.token, {
@@ -1295,7 +1303,7 @@ describe('transactional training and external-agent workflow', () => {
           action: 'plan.duplicate',
           id: id(1),
           expectedRevision: 1,
-          values: { title: 'Repeated', startDate: '2026-10-21' },
+          values: { title: 'Repeated', startDate: '2026-10-25' },
         },
       ],
       summary: 'Repeat a short plan',

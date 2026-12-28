@@ -175,6 +175,10 @@ it('automatically discovers, saves a private review and uses it for later querie
       { ...session, identity: 'connection-b' },
     );
     expect(discoveries).toBe(3);
+    expect(calls.at(-1)).toMatchObject({
+      path: 'history-summary',
+      body: { reviewToken: 'review-3' },
+    });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

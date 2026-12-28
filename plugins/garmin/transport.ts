@@ -11,7 +11,7 @@ const json = JSONBigInt({
   constructorAction: 'error',
 });
 
-export type GarminErrorCode =
+type GarminErrorCode =
   | 'invalid_configuration'
   | 'invalid_payload'
   | 'credentials_rejected'
@@ -45,7 +45,7 @@ export type CachedGarminToken = {
   accessToken: string;
   expiresAt: number;
 };
-export type GarminTokenCache = {
+type GarminTokenCache = {
   load(generation: string): Promise<CachedGarminToken | null>;
   save(token: CachedGarminToken): Promise<void>;
   clear?(generation: string): Promise<void>;
@@ -53,7 +53,7 @@ export type GarminTokenCache = {
 type DispatchGuard = () => Promise<void>;
 export type GarminQuery = Record<string, string | number | boolean>;
 export type GarminReader = { get(path: string, query?: GarminQuery): Promise<unknown> };
-export type GarminClientOptions = {
+type GarminClientOptions = {
   apiKey: string;
   credentialGeneration: string | number;
   fetch?: typeof globalThis.fetch;

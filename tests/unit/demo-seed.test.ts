@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
-  agentGrantValuesSchema,
   commandSchema,
   emptyWorkspace,
   nutritionProfileSchema,
@@ -53,10 +52,7 @@ import {
   DEMO_COURSE_FILENAME,
   DEMO_RACE_TITLE,
 } from '../../scripts/lib/demo-race';
-import {
-  buildDemoAgentGrantInput,
-  buildDemoProposalSubmission,
-} from '../../scripts/lib/demo-proposal';
+import { buildDemoProposalSubmission } from '../../scripts/lib/demo-proposal';
 
 const FIXED_TODAY = '2026-10-21'; // Wednesday
 const FIXED_MONDAY = '2026-10-19';
@@ -411,12 +407,8 @@ describe('demo race card, scenarios and charts', () => {
 });
 
 describe('demo sample agent proposal', () => {
-  it('validates and simulates the sample agent grant and pending proposal cleanly', () => {
+  it('validates and simulates the sample pending proposal cleanly', () => {
     const { state, proposalTargetId } = buildSimulatedDemoWorkspace();
-    expect(() =>
-      agentGrantValuesSchema.parse(buildDemoAgentGrantInput({ today: FIXED_TODAY, day })),
-    ).not.toThrow();
-
     const submission = buildDemoProposalSubmission({
       targetWorkout: { id: proposalTargetId, revision: 1 },
       noteDate: day(7),

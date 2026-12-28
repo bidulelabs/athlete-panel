@@ -1,3 +1,4 @@
+import { isPublicDemo } from '../../packages/host/src/public-demo';
 import type { ISql } from 'postgres';
 import { PROPOSAL_LIFETIME_MS } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
@@ -10,6 +11,24 @@ export function unexpired(sql: ISql, writing = false, joined = false) {
   const now = writing ? sql`statement_timestamp()` : sql`now()`;
   const created = joined ? sql`p.created_at` : sql`created_at`;
   return sql`date_trunc('milliseconds', ${created}) + ${PROPOSAL_LIFETIME_MS} * interval '1 millisecond' > ${now}`;
+}
+
+// Ending a connection archives pending work without changing its stored decision.
+// Demo visitors retain their own drafts for the normal seven-day review period.
+export function connectionActive(sql: ISql, joined = true, writing = false) {
+  const id = joined ? sql`p.grant_id` : sql`grant_id`;
+  const clock = writing ? sql`statement_timestamp()` : sql`now()`;
+  return sql`exists(select 1 from host.grants g where g.id=${id} and not g.revoked
+   ${isPublicDemo() ? sql`` : sql`and g.expires_at>${clock}`})`;
+}
+export function pendingAvailable(sql: ISql, writing = false, joined = false) {
+  return sql`(${unexpired(sql, writing, joined)} and ${connectionActive(sql, joined, writing)})`;
+}
+export function proposalDeadline(sql: ISql) {
+  const age = sql`date_trunc('milliseconds', p.created_at)+${PROPOSAL_LIFETIME_MS}*interval '1 millisecond'`;
+  return isPublicDemo()
+    ? age
+    : sql`least(${age},(select g.expires_at from host.grants g where g.id=p.grant_id))`;
 }
 
 export type RevisionColumns = {
@@ -115,7 +134,9 @@ export async function revisionFor(
           case when context ? 'workoutMatches' then jsonb_build_object('workoutMatches',context->'workoutMatches') else '{}'::jsonb end ||
           case when context ? 'workoutFiles' then jsonb_build_object('workoutFiles',context->'workoutFiles') else '{}'::jsonb end as context
         from host.proposals where grant_id=${grantId} and id=${id}
-          and status='pending' and ${unexpired(tx, true)} for update`;
+          and status='pending' and ${pendingAvailable(tx, true)}
+          and exists(select 1 from agent_bridge.proposal_access a where a.proposal_id=host.proposals.id
+            and a.expires_at>clock_timestamp()) for update`;
       assert(
         parent,
         'invalid_predecessor',
@@ -144,7 +165,7 @@ export async function supersede(
   // records of this grant can change, under the same lock as the training write.
   await tx`update host.proposals set status='superseded', superseded_by=${proposal.id},decided_at=statement_timestamp()
    where grant_id=${proposal.grant_id} and id=any(${proposal.predecessors}::uuid[])
-   and status='pending' and ${unexpired(tx, true)}`;
+   and status='pending' and ${pendingAvailable(tx, true)}`;
   await tx`delete from agent_bridge.proposal_files f using host.proposals p
     where p.id=f.proposal_id and p.superseded_by=${proposal.id}`;
 }

@@ -1,14 +1,11 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, readSnapshot } from '../../packages/host/src/db';
 import { digest, randomToken } from '../../packages/host/src/crypto';
 import { migrate } from '../../packages/host/src/migrations';
-import {
-  agentAccessStatusSchema,
-  grantScopeSchema,
-  type StoredGrantScope,
-} from '@athlete-panel/contracts';
+import { agentAccessStatusSchema } from '@athlete-panel/contracts';
 import {
   accessForToken,
   changeWorkoutDates,
@@ -16,13 +13,8 @@ import {
   inspectConnection,
   pollConnection,
 } from '../../plugins/agent-bridge/connections';
-import {
-  approveConnection,
-  previewRole,
-  switchRole,
-} from '../../plugins/agent-bridge/role-approval';
+import { approveConnection, previewRole } from '../../plugins/agent-bridge/role-approval';
 import { renewConnection } from '../../plugins/agent-bridge/renewal';
-import { approveConnection as legacyPair } from '../support/legacy-connection';
 import {
   checkUploadAccess,
   applyProposal,
@@ -34,8 +26,8 @@ import {
 import { discoverForToken } from '../../plugins/agent-bridge/discovery';
 import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
 import { readHistory } from '../../plugins/agent-bridge/history';
-import { legacyAgentGrants } from '../fixtures/legacy-agent-grants';
-import { savedRole } from '../fixtures/agent-roles';
+import { legacyAgentGrants, previousRole } from '../fixtures/legacy-agent-grants';
+import { todayInTimeZone, addDays } from '../../plugins/training/public/shared';
 import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
 
 const url = isolatedDatabaseUrl();
@@ -49,22 +41,10 @@ beforeEach(async () => {
   await connection()`truncate agent_bridge.connections, agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals, agent_bridge.planning_reads,host.grants, host.request_budgets,agent_bridge.proposal_access,agent_bridge.role_approvals`;
 });
 afterAll(closeDatabase);
-async function install(scope: StoredGrantScope) {
-  const token = randomToken(),
-    id = randomUUID(),
-    sql = connection();
-  await sql`insert into host.grants(id,label,token_hash,scope,expires_at) values(${id},'Synthetic coach',${digest(token)},${sql.json(scope)},now()+interval '1 hour')`;
-  return {
-    token,
-    id,
-    replace: async (next: StoredGrantScope) => {
-      await sql`update host.grants set scope=${sql.json(next)} where id=${id}`;
-    },
-  };
-}
+const today = todayInTimeZone();
 const plan = {
   action: 'plan.create',
-  values: { title: 'Synthetic week', startDate: '2026-10-31' },
+  values: { title: 'Synthetic week', startDate: today },
 };
 const draft = (contextDigest: string) => ({
   commands: [plan],
@@ -72,19 +52,33 @@ const draft = (contextDigest: string) => ({
   idempotencyKey: randomUUID(),
   summary: 'Plan one week',
 });
-it.each(Object.entries(legacyAgentGrants))(
-  'preserves %s without inferring a role',
+it.each(Object.entries({ ...legacyAgentGrants, previousRole }))(
+  'refuses a leftover %s credential even if its revoked flag is cleared',
   async (_, scope) => {
-    const { token } = await install(grantScopeSchema.parse(scope));
-    const result = await discoverForToken(token);
-    expect(result.role).toBeNull();
-    expect(result.access).toEqual(scope);
-    expect((await accessForToken(token)).grant).toMatchObject(scope);
+    const sql = connection(),
+      token = randomToken();
+    await sql`insert into host.grants(id,label,token_hash,scope,expires_at) values(${randomUUID()},'Obsolete',${digest(token)},${sql.json(scope)},now()+interval '1 hour')`;
+    for (const operation of ['access', 'source-info', 'discover', 'context']) {
+      const response = await GET(
+        new Request('http://localhost/api/agent/' + operation, {
+          headers: { authorization: 'Bearer ' + token },
+        }),
+        { params: Promise.resolve({ operation }) },
+      );
+      expect(response.status, operation).toBe(401);
+      expect(await response.json()).toMatchObject({ error: { code: 'invalid_grant' } });
+    }
   },
 );
-it('serves old clients, owner receipts and live discovery from the same credential', async () => {
-  const saved = savedRole('Full coaching'),
-    { id, token } = await install(saved);
+it('serves owner receipts and live discovery from the same credential', async () => {
+  const {
+    grant: { id },
+    token,
+  } = await pairAgent();
+  const [stored] = await connection()`select scope from host.grants where id=${id}`;
+  expect(stored.scope).toMatchObject({ version: 4, terms: 1, role: 'Full coaching', demo: false });
+  expect(stored.scope).not.toHaveProperty('planning');
+  expect(stored.scope).not.toHaveProperty('history');
   const request = () =>
     GET(
       new Request('http://localhost/api/agent/discover', {
@@ -112,9 +106,9 @@ it('serves old clients, owner receipts and live discovery from the same credenti
   });
   expect((await discoverForToken(token)).revision).not.toBe(result.revision);
   expect((await connection()`select scope from host.grants where id=${id}`)[0]?.scope).toEqual({
-    ...saved,
+    ...stored.scope,
     decisionId: expect.any(String),
-    planning: { ...saved.planning, workoutDates: { from: '2026-10-01', to: '2026-10-31' } },
+    workoutDates: { from: '2026-10-01', to: '2026-10-31' },
   });
   await changeWorkoutDates({
     id,
@@ -124,14 +118,14 @@ it('serves old clients, owner receipts and live discovery from the same credenti
   expect((await discoverForToken(token)).revision).not.toBe(result.revision);
   expect(
     await connection()`select id from agent_bridge.role_approvals where grant_id=${id}`,
-  ).toHaveLength(2);
+  ).toHaveLength(3);
   await revokeGrant({ id });
   expect((await request()).status).toBe(401);
 });
 it.each(['Plan', 'Analyse'] as const)(
   'rejects unauthorized and mixed %s writes before simulation',
   async (role) => {
-    const { token } = await install(savedRole(role));
+    const { token } = await pairAgent({ role });
     const result = await discoverForToken(token);
     expect(result.commands.sort()).toEqual(['strength-history', 'weekly-review']);
     if (role === 'Analyse')
@@ -164,14 +158,15 @@ it.each(['Plan', 'Analyse'] as const)(
     expect(await connection()`select * from host.proposals`).toHaveLength(0);
   },
 );
-it('invalidates planning, history, owner review and Apply on a role change', async () => {
-  const { token, replace } = await install(savedRole('Plan'));
+it('invalidates planning, history, owner review and Apply when approved dates change', async () => {
+  const dates = { from: today, to: addDays(today, 5) };
+  const { token, grant } = await pairAgent({ workoutDates: dates });
   const { contextDigest } = await contextForToken(token);
   const { reviewToken } = await readHistory(token, 'discover');
   const proposal = await submitProposal(token, draft(contextDigest));
   const review = { id: proposal.id, digest: proposal.digest };
   expect((await reviewProposal(review)).applicability).toBe('ready');
-  await replace(savedRole('Full coaching'));
+  await changeWorkoutDates({ id: grant.id, previous: dates, dates: { from: null, to: null } });
   await expect(readHistory(token, 'context', { reviewToken })).rejects.toMatchObject({
     code: 'history_changed',
   });
@@ -185,9 +180,12 @@ it('invalidates planning, history, owner review and Apply on a role change', asy
 });
 
 it('refreshes rolling history at midnight while keeping a future workout proposal reviewable', async () => {
-  const { token, id } = await install(savedRole('Full coaching'));
+  const {
+    token,
+    grant: { id },
+  } = await pairAgent();
   try {
-    vi.setSystemTime(new Date('2026-10-31T12:00:00Z'));
+    vi.setSystemTime(new Date(today + 'T12:00:00Z'));
     const { reviewToken } = await readHistory(token, 'discover');
     const { contextDigest } = await contextForToken(token);
     const proposal = await submitProposal(token, {
@@ -199,14 +197,14 @@ it('refreshes rolling history at midnight while keeping a future workout proposa
             title: 'Easy run',
             sport: 'running',
             durationSeconds: 1200,
-            schedule: { kind: 'independent', date: '2026-11-03' },
+            schedule: { kind: 'independent', date: addDays(today, 3) },
           },
         },
       ],
     });
     const review = { id: proposal.id, digest: proposal.digest };
     expect((await reviewProposal(review)).applicability).toBe('ready');
-    vi.setSystemTime(new Date('2026-11-01T12:00:00Z'));
+    vi.setSystemTime(new Date(addDays(today, 1) + 'T12:00:00Z'));
     await expect(readHistory(token, 'context', { reviewToken })).rejects.toMatchObject({
       code: 'history_changed',
     });
@@ -214,7 +212,7 @@ it('refreshes rolling history at midnight while keeping a future workout proposa
     await changeWorkoutDates({
       id,
       previous: { from: null, to: null },
-      dates: { from: '2026-10-01', to: '2026-11-30' },
+      dates: { from: today, to: addDays(today, 30) },
     });
     expect((await reviewProposal(review)).applicability).toBe('conflict');
   } finally {
@@ -222,7 +220,8 @@ it('refreshes rolling history at midnight while keeping a future workout proposa
   }
 });
 
-const currentList = async () => (await readSnapshot((tx) => readAgentWorkspaceLists(tx))).grants;
+const currentList = async () =>
+  (await readSnapshot((tx) => readAgentWorkspaceLists(tx))).grants.filter((g) => 'role' in g);
 it.each(['Full coaching', 'Analyse', 'Plan'] as const)(
   'binds %s pairing to the reviewed limits, credential, terms and expiry',
   async (role) => {
@@ -276,88 +275,17 @@ it.each(['Full coaching', 'Analyse', 'Plan'] as const)(
   },
 );
 
-it('previews sensitive additions without changing a legacy pairing and switches exactly once with the original credential', async () => {
-  const label = 'Synthetic legacy',
-    pair = await startConnection({ label });
-  const old = await legacyPair({
-    label,
-    id: pair.id,
-    code: pair.code,
-    ...legacyAgentGrants.planWithLogs,
-  });
+it('requires a new pairing to change roles', async () => {
+  const { grant, token } = await pairAgent({ role: 'Plan' });
   const [entry] = await currentList();
-  const choice = {
-    kind: 'switch',
-    role: 'Full coaching',
-    terms: 1,
-    id: entry!.id,
-    renewal: entry!.renewal!.review,
-  };
-  const { review, access, expiresAt } = await previewRole(choice);
-  expect(access.planning?.workoutFiles?.library).toBe(true);
-  expect(access.history?.activityComparisons?.recordings).toBe('all');
-  expect((await accessForToken(pair.token)).grant).toEqual(old.grant);
-  await expect(switchRole({ choice: { ...choice, role: 'Analyse' }, review })).rejects.toThrow();
-  const result = await Promise.allSettled([
-    switchRole({ choice, review }),
-    switchRole({ choice, review }),
-  ]);
-  expect(result.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
-  expect((await accessForToken(pair.token)).grant).toMatchObject({
-    ...access,
-    id: entry!.id,
-    expiresAt,
-  });
-  expect((await discoverForToken(pair.token)).role).toBe('Full coaching');
-  await expect(renewConnection({ id: entry!.id, review: choice.renewal })).rejects.toThrow();
-});
-
-it('retires logging enrollment without changing or renewing a logging-only token', async () => {
-  const label = 'Logging fixture';
-  await expect(
-    startConnection({
-      label,
-      requestedLog: { action: 'workout.complete', performedDate: '2026-10-12' },
-    }),
-  ).rejects.toMatchObject({ code: 'upgrade_required' });
-  const pair = await startConnection({ label });
-  await legacyPair({ label, id: pair.id, code: pair.code, ...legacyAgentGrants.loggingOnly });
-  const [entry] = await currentList();
-  expect(entry!.renewal).toBeUndefined();
-  expect((await discoverForToken(pair.token)).access).toMatchObject(legacyAgentGrants.loggingOnly);
   await expect(
     previewRole({
       kind: 'switch',
-      id: entry!.id,
-      role: 'Full coaching',
+      id: grant.id,
       terms: 1,
-      renewal: '0'.repeat(64),
+      role: 'Full coaching',
+      renewal: entry!.renewal!.review,
     }),
   ).rejects.toThrow();
-});
-
-it('rejects stale role changes after unchanged renewal or disconnection', async () => {
-  for (const cause of ['renew', 'revoke']) {
-    const label = 'Prior coach',
-      pair = await startConnection({ label });
-    const approved = await legacyPair({
-      label,
-      id: pair.id,
-      code: pair.code,
-      ...legacyAgentGrants.planWithLogs,
-    });
-    const id = approved.grant!.id,
-      current = (await currentList()).find((item) => item.id === id)!;
-    const renewal = current.renewal!.review;
-    const choice = { kind: 'switch', role: 'Analyse', id, terms: 1, renewal };
-    const { review } = await previewRole(choice);
-    if (cause === 'renew') await renewConnection({ id, review: renewal });
-    else await revokeGrant({ id });
-    await expect(switchRole({ choice, review })).rejects.toThrow();
-    const saved = await connection()`select scope,revoked from host.grants where id=${id}`;
-    expect(saved[0]).toMatchObject({
-      scope: legacyAgentGrants.planWithLogs,
-      revoked: cause === 'revoke',
-    });
-  }
+  expect((await discoverForToken(token)).role).toBe('Plan');
 });

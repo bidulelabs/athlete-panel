@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { activityZip, outdoorFit } from '../fixtures/garmin-archive';
 import {
@@ -56,7 +57,6 @@ import { GARMIN_ORIGIN, GARMIN_TOKEN_PATH } from '../../plugins/garmin/transport
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   raceMatchesForToken,
   reviewProposal,
   revokeGrant,
@@ -332,11 +332,9 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     await takeStep();
     await connection()`update host.jobs set status='completed',lease_owner=null,lease_until=null where plugin_id='garmin'`;
     await connection()`update garmin.coverage set scanned_at='2024-01-01T00:00:00Z' where scanned_at is not null`;
-    const { token: grantToken } = await createGrant({
+    const { token: grantToken } = await pairAgent({
       label: 'Unchanged sync review',
-      version: 2,
-      planning: null,
-      history: { from: '2026-10-01', to: day, categories: ['activities'], weekStartsOn: 1 },
+      role: 'Analyse',
     });
     const first = await readHistory(grantToken, 'records', { category: 'activities', limit: 1 });
     expect(first.nextCursor).not.toBeNull();
@@ -935,7 +933,10 @@ describe('durable Garmin worker with synthetic Personal API', () => {
         { action: 'workout.link', id: workoutId, expectedRevision: 1, activityId: before.id },
       ],
     });
-    const { token } = await createGrant({ label: 'Plan around ride', from: day, to: day });
+    const { token } = await pairAgent({
+      label: 'Plan around ride',
+      workoutDates: { from: day, to: day },
+    });
     const { contextDigest } = await contextForToken(token);
     activities = [
       activityRow({
@@ -2297,17 +2298,9 @@ describe('durable Garmin worker with synthetic Personal API', () => {
       ];
       await bootstrap();
       await takeStep();
-      const { token, grant } = await createGrant({
-        version: 2,
+      const { token, grant } = await pairAgent({
         label: 'Synthetic race archive',
-        planning: null,
-        history: {
-          from: date,
-          to: date,
-          categories: ['activities'],
-          weekStartsOn: 1,
-          raceMatching: { raceIds: [raceId], propose: true, importRoutes: true },
-        },
+        pastRaces: { from: date, to: date, raceIds: [raceId] },
       });
       const { races, contextDigest } = await raceMatchesForToken(token);
       const row = races[0]!;

@@ -3,9 +3,7 @@ import {
   conditionTargetSchema,
   fuelingQuerySchema,
   fuelingReviewSchema,
-  historicalScope,
   includesAgentDate,
-  planningScope,
   type Activity,
   type FuelingQuery,
   type FuelingSession,
@@ -63,7 +61,7 @@ function requireAccess(ok: unknown): asserts ok {
 export async function assertFuelingAccess(tx: Transaction, access: GrantScope) {
   requireAccess(
     !isPublicDemo() &&
-      !planningScope(access)?.logOnly &&
+      (access.history?.raceHistory?.raceIntake?.read || access.planning?.includeRehearsals) &&
       (await readRuntimePluginEnabled('agent-bridge', tx)) &&
       (await readRuntimePluginEnabled('race-analysis', tx)) &&
       (await readRuntimePluginEnabled('training', tx)),
@@ -77,8 +75,8 @@ async function select(
   q: FuelingQuery,
   activities: boolean,
 ) {
-  const h = agent ? historicalScope(agent.access) : null,
-    p = agent ? planningScope(agent.access) : null;
+  const h = agent ? agent.access.history : null,
+    p = agent ? agent.access.planning : null;
   const races = h?.raceHistory;
   const zone = state.profile?.timezone ?? 'UTC',
     today = todayInTimeZone(zone);
@@ -374,8 +372,8 @@ export async function readFueling(tx: Transaction, body: unknown, agent: Agent) 
   const query = fuelingQuerySchema.parse(body);
   if (agent) {
     await assertFuelingAccess(tx, agent.access);
-    const p = planningScope(agent.access),
-      r = historicalScope(agent.access)?.raceHistory;
+    const p = agent.access.planning,
+      r = agent.access.history?.raceHistory;
     requireAccess(
       (p?.raceIds?.includes(query.raceId) && p.includeRehearsals) ||
         (r?.raceIntake?.read && (r.raceIds === 'all' || r.raceIds.includes(query.raceId))),
@@ -383,13 +381,13 @@ export async function readFueling(tx: Transaction, body: unknown, agent: Agent) 
   }
   const activities = await readRuntimePluginEnabled('activity-records', tx);
   const privateAnalysis = activities && !isPublicDemo();
-  const planning = agent && planningScope(agent.access);
+  const planning = agent && agent.access.planning;
   const state = await loadWorkspace(tx, undefined, {
     trainingSelection:
       agent && planning?.workoutDates
         ? await fuelingTrainingSelection(
             tx,
-            historicalScope(agent.access),
+            agent.access.history,
             planning.includeRehearsals && planning.raceIds?.includes(query.raceId)
               ? query.raceId
               : undefined,

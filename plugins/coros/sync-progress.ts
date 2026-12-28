@@ -1,6 +1,6 @@
 import type { CorosStatus } from '@athlete-panel/contracts';
 
-export type SyncProgress =
+type SyncProgress =
   | { state: 'idle' }
   | { state: 'waiting' | 'importing' | 'retrying'; text: string }
   | { state: 'done'; text: string };

@@ -1,11 +1,8 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  assistantAccess,
-  recommendedPermissions,
-  type CommandInput,
-} from '@athlete-panel/contracts';
+import { type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
@@ -14,7 +11,6 @@ import { mutate } from '../../plugins/training/service';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   proposalDetails,
   reviewProposal,
   submitProposal,
@@ -23,7 +19,6 @@ import {
 import { proposalRows } from '../../plugins/agent-bridge/proposal-diff';
 
 const url = isolatedDatabaseUrl();
-const range = { from: '2026-11-01', to: '2027-01-31' };
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = url;
@@ -51,13 +46,6 @@ async function saveProfile() {
   await owner([{ action: 'profile.set', expectedRevision: null, values: savedProfileValues }]);
   return (await loadWorkspace()).profile!;
 }
-const access = (permission = true) =>
-  createGrant({
-    label: 'Synthetic profile planning',
-    version: 2,
-    history: null,
-    planning: { ...range, includeNotes: false, allowProfileChanges: permission },
-  });
 const profileChange = (expectedRevision: number, values: Record<string, unknown>) => ({
   action: 'profile.set',
   expectedRevision,
@@ -73,24 +61,9 @@ async function draft(token: string, commands: unknown[]) {
   });
   return { id: result.id, digest: result.digest };
 }
-const today = '2026-12-01';
-const accessOf = (preset: 'Plan' | 'Full coaching') =>
-  createGrant({
-    label: preset,
-    ...assistantAccess({
-      profile: preset,
-      rights: recommendedPermissions(preset),
-      today,
-      planning: { from: today, to: null },
-      history: null,
-      categories: ['activities', 'health', 'training', 'context'],
-      weekStartsOn: 1,
-    }),
-  });
-
 it('reviews, applies and undoes a change of goals, zones and heart rates, and shows them to the assistant', async () => {
   const saved = await saveProfile();
-  const { token } = await access();
+  const { token } = await pairAgent();
   expect((await contextForToken(token)).context.profile).toMatchObject({
     goals: savedProfileValues.goals,
     revision: saved.revision,
@@ -152,7 +125,7 @@ describe('the source of a threshold', () => {
   };
 
   it('is read by the assistant, and absent from a profile that has none', async () => {
-    const { token } = await access();
+    const { token } = await pairAgent();
     const bare = await saveProfile();
     expect((await contextForToken(token)).context.profile).not.toHaveProperty('thresholdSources');
     await owner([
@@ -167,7 +140,7 @@ describe('the source of a threshold', () => {
 
   it('is proposed with its value, reviewed as a before and after row, applied and undone', async () => {
     const saved = await saveProfile();
-    const { token } = await access();
+    const { token } = await pairAgent();
     const submitted = await draft(token, [
       profileChange(saved.revision, {
         maxHeartRateBpm: 178,
@@ -195,7 +168,7 @@ describe('the source of a threshold', () => {
 
   it('drops the source of a value the assistant changes without it', async () => {
     const saved = await saveSources();
-    const { token } = await access();
+    const { token } = await pairAgent();
     const submitted = await draft(token, [profileChange(saved.revision, { maxHeartRateBpm: 181 })]);
     await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
     expect((await loadWorkspace()).profile?.thresholdSources).toEqual({
@@ -215,86 +188,32 @@ describe('the source of a threshold', () => {
     ],
   ])('refuses %s', async (_label, values) => {
     const saved = await saveProfile();
-    const { token } = await access();
+    const { token } = await pairAgent();
     await expect(draft(token, [profileChange(saved.revision, values)])).rejects.toBeDefined();
     expect(await connection()`select id from host.proposals`).toHaveLength(0);
   });
 });
 
-it('changes the goals alone without the nutrition permission, and refuses nutrition in the same proposal', async () => {
+it.each(['Analyse', 'Plan'] as const)('denies a change of goals with %s access', async (role) => {
   const saved = await saveProfile();
-  const { token } = await access();
-  const submitted = await draft(token, [profileChange(saved.revision, { goals: 'New goal.' })]);
-  await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
-  expect((await loadWorkspace()).profile?.goals).toBe('New goal.');
-  const next = (await loadWorkspace()).profile!;
+  const { token } = await pairAgent({ role });
+  const contextDigest =
+    role === 'Analyse' ? 'a'.repeat(64) : (await contextForToken(token)).contextDigest;
   await expect(
-    draft(token, [
-      profileChange(next.revision, { goals: 'Another goal.' }),
-      {
-        action: 'nutrition.update',
-        expectedRevision: next.revision,
-        values: { carryCapacityMillilitres: 1000 },
-      },
-    ]),
+    submitProposal(token, {
+      commands: [profileChange(saved.revision, { goals: 'Denied.' })],
+      summary: 'Denied',
+      contextDigest,
+      idempotencyKey: randomUUID(),
+    }),
   ).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+  expect((await loadWorkspace()).profile?.goals).toBe(savedProfileValues.goals);
 });
-
-it.each([false, 'absent', 'legacy', 'history', 'logging', 'Plan'])(
-  'denies a change of goals with %s permission',
-  async (permission) => {
-    const saved = await saveProfile();
-    const { token } =
-      permission === 'legacy'
-        ? await createGrant({ label: 'Legacy', ...range })
-        : permission === 'history'
-          ? await createGrant({
-              label: 'History',
-              version: 2,
-              planning: null,
-              history: { ...range, categories: ['context'], weekStartsOn: 1 },
-            })
-          : permission === 'logging'
-            ? await createGrant({
-                label: 'Logging',
-                version: 2,
-                history: null,
-                planning: {
-                  ...range,
-                  includeNotes: false,
-                  logOnly: 'workout.complete',
-                  allowWorkoutLogs: true,
-                  allowStrengthLogs: true,
-                },
-              })
-            : permission === 'Plan'
-              ? await accessOf('Plan')
-              : permission === 'absent'
-                ? await createGrant({
-                    label: 'Old modern',
-                    version: 2,
-                    history: null,
-                    planning: { ...range, includeNotes: false },
-                  })
-                : await access(false);
-    const contextDigest =
-      permission === 'history' ? 'a'.repeat(64) : (await contextForToken(token)).contextDigest;
-    await expect(
-      submitProposal(token, {
-        commands: [profileChange(saved.revision, { goals: 'Denied.' })],
-        summary: 'Denied',
-        contextDigest,
-        idempotencyKey: randomUUID(),
-      }),
-    ).rejects.toMatchObject({ code: 'forbidden' });
-    expect(await connection()`select id from host.proposals`).toHaveLength(0);
-    expect((await loadWorkspace()).profile?.goals).toBe(savedProfileValues.goals);
-  },
-);
 
 it('allows a change of goals with Full coaching', async () => {
   const saved = await saveProfile();
-  const { token } = await accessOf('Full coaching');
+  const { token } = await pairAgent();
   const submitted = await draft(token, [profileChange(saved.revision, { goals: 'Coached.' })]);
   await applyProposal({ ...submitted, idempotencyKey: randomUUID() });
   expect((await loadWorkspace()).profile?.goals).toBe('Coached.');
@@ -302,7 +221,7 @@ it('allows a change of goals with Full coaching', async () => {
 
 it('rejects other profile fields, an empty patch and a profile that was never saved before storing a proposal', async () => {
   const saved = await saveProfile();
-  const { token } = await access();
+  const { token } = await pairAgent();
   for (const values of [
     {},
     { displayName: 'Renamed' },
@@ -326,14 +245,14 @@ it('rejects other profile fields, an empty patch and a profile that was never sa
 });
 
 it('refuses a profile change when no profile was saved yet', async () => {
-  const { token } = await access();
+  const { token } = await pairAgent();
   await expect(draft(token, [profileChange(1, { goals: 'No profile.' })])).rejects.toThrow();
   expect((await loadWorkspace()).profile).toBeNull();
 });
 
 it('asks for a new proposal when the owner changed the profile after the assistant read it', async () => {
   const saved = await saveProfile();
-  const { token } = await access();
+  const { token } = await pairAgent();
   const submitted = await draft(token, [
     profileChange(saved.revision, { goals: 'Assistant goal.' }),
   ]);

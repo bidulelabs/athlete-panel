@@ -1,14 +1,12 @@
-import { legacyBrowserGrant } from '../support/legacy-browser';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import type { HistoryResponse, RaceComparison, RaceHistoryResult } from '@athlete-panel/contracts';
 import { editions } from '../support/race-comparisons';
+import { approveAgentLink, resetEnrollment } from './pair-agent';
 import { signIn } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
-import { isolatedDatabaseUrl } from '../support/test-database';
-import postgres from 'postgres';
 
 for (const theme of ['light', 'dark']) {
   test(
@@ -82,7 +80,7 @@ async function assessPacing(agent: Agent, ids: string[]) {
     expect(help).toContain(command);
   const discovery: HistoryResponse = JSON.parse(await agent.success('history', 'discover'));
   expect(discovery.scope.raceHistory?.raceAnalysis?.splits).toBe(true);
-  expect(discovery.scope.raceHistory?.raceSensors).toBeUndefined();
+  expect(discovery.scope.raceHistory?.raceSensors?.splits).toBe(true);
   const week: HistoryResponse = JSON.parse(
     await agent.success(
       'history',
@@ -108,8 +106,8 @@ async function assessPacing(agent: Agent, ids: string[]) {
     await agent.success('race-history', '--file', 'races.json'),
   );
   expect(races.rows.map((r) => r.id).sort()).toEqual([...ids].sort());
-  expect(races.access.feedback).toBeUndefined();
-  expect(races.totals.limitations).toBeUndefined();
+  expect(races.access.feedback).toBe(true);
+  expect(races.totals.limitations).toBeDefined();
   const query = { raceIds: ids, baselineId: ids[0], metric: 'official', detail: 'splits' };
   await writeFile(join(agent.home, 'comparison.json'), JSON.stringify(query));
   const view: RaceComparison = JSON.parse(
@@ -149,14 +147,14 @@ async function assessPacing(agent: Agent, ids: string[]) {
   });
   expect(view.result.sources.map((s) => s.date)).toEqual(['2025-06-14', '2026-06-13']);
   expect(view.result.trend).toEqual([]);
-  // Also challenge the server with an unauthorized sensor request.
+  // Only include aggregate sensor data when explicitly requested.
   await writeFile(
     join(agent.home, 'sensor-request.json'),
     JSON.stringify({ ...query, includeSensors: true }),
   );
   const output = await agent.success('race-comparison', '--file', 'sensor-request.json');
-  expect(output).not.toMatch(/sensors|heartRate|cadence|latitude|longitude|sample|assetId/i);
-  expect(JSON.parse(output).result).toEqual(view.result);
+  expect(output).not.toMatch(/latitude|longitude|sample|assetId/i);
+  expect(output).toMatch(/heartRate|cadence/);
   expect(JSON.parse(await agent.success('history', 'discover')).reviewToken).toBe(
     discovery.reviewToken,
   );
@@ -201,16 +199,11 @@ async function requestLesson(agent: Agent, page: Page, ids: string[], view: Race
   await expect(dialog.getByRole('button', { name: 'Apply lesson', exact: true })).toBeEnabled();
 }
 
-test('standalone comparison uses the owner calculation with approved races and no sensor access', async ({
+test('standalone comparison uses the owner calculation with approved races and aggregate sensor data', async ({
   page,
   baseURL,
 }) => {
-  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-  try {
-    await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-  } finally {
-    await sql.end();
-  }
+  await resetEnrollment();
   const ids = [randomUUID(), randomUUID()],
     title = 'Falls ' + randomUUID().slice(-6);
   await signIn(page, 'light');
@@ -221,21 +214,13 @@ test('standalone comparison uses the owner calculation with approved races and n
   try {
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]!);
-    await legacyBrowserGrant(page, {
-      raceHistory: {
-        from: '2025-06-14',
-        to: '2026-06-13',
-        read: true,
-        raceIds: ids,
-        raceAnalysis: { read: true, splits: true },
-        raceResults: { read: true, structured: true, propose: true },
-        raceLessons: { propose: true },
-      },
+    await approveAgentLink(page, {
+      pastRaces: { from: '2025-06-14', to: '2026-06-13', raceIds: ids },
     });
     expect(await pairing.done).toBe(0);
     connected = true;
     await expect(page.locator('.permission-receipt')).toContainText(
-      'Split sensor averages excluded',
+      'Split heart rate and cadence averages included',
     );
     await expect(page.locator('.permission-receipt')).toContainText(
       'Compare selected races using only shared fields',
@@ -247,7 +232,7 @@ test('standalone comparison uses the owner calculation with approved races and n
       .first();
     await connection.getByRole('button', { name: 'Access details' }).click();
     await expect(connection).toContainText('Compare selected races using only shared fields');
-    await expect(connection).toContainText('Expires');
+    await expect(connection).toContainText('Access expires');
     const { view, query } = await assessPacing(agent, ids);
     const owner = await page.request.post('/api/plugins/race-analysis/race-comparison', {
       headers: { Origin: baseURL! },

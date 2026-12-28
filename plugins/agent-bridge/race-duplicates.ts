@@ -1,4 +1,3 @@
-import { effectiveGrant } from './workout-dates';
 import { type EntityChange, type PastRaceDraft, type GrantScope } from '@athlete-panel/contracts';
 import { matchingIdentity } from '../../instance/race-context';
 import { canonical } from '../../packages/host/src/crypto';
@@ -7,15 +6,9 @@ import { assert } from '../../packages/host/src/errors';
 import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { currentImport, importDetails } from './import-instructions';
 import { evaluateProposal } from './proposal-review';
-import {
-  activeRaceGrant,
-  raceFilter,
-  raceRows,
-  raceTargets,
-  type RaceRow,
-} from './race-proposal-rows';
+import { raceFilter, raceRows, raceTargets, type RaceRow } from './race-proposal-rows';
 import { coversCollision, visibleRaceTargets } from './race-proposals';
-import type { RevisionColumns } from './revisions';
+import { connectionActive, type RevisionColumns } from './revisions';
 
 function affected(changes: EntityChange[], commands: unknown[]) {
   return raceTargets(
@@ -213,13 +206,13 @@ function equivalentPart(first: unknown[], second: unknown[]) {
 // idempotency replay. Checking and inserting share the same writer lock.
 export async function checkRaceDuplicates(
   tx: Transaction,
-  grant: { id: string; scope: unknown },
+  grant: { id: string; access: GrantScope },
   input: { retryRejected?: string; contextDigest: string },
   revision: RevisionColumns,
   commands: unknown[],
   changes: EntityChange[],
 ) {
-  const access = await effectiveGrant(tx, grant.scope);
+  const { access } = grant;
   await validateParents(tx, grant.id, access, revision);
   const targets = affected(changes, commands);
   const sources = drafts(commands);
@@ -233,7 +226,7 @@ export async function checkRaceDuplicates(
   const filter = sources.length ? raceFilter(tx) : raceFilter(tx, keys);
   const candidates = await raceRows(
     tx,
-    tx`${filter} and (p.grant_id=${grant.id} or (not ${isPublicDemo()} and ${activeRaceGrant(tx)}))
+    tx`${filter} and (p.grant_id=${grant.id} or (not ${isPublicDemo()} and ${connectionActive(tx)}))
    and (p.status='pending' or (p.grant_id=${grant.id} and p.status='rejected'))`,
   );
   const currentIntent = intent(commands, priorPlans(changes));

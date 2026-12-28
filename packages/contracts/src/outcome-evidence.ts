@@ -16,6 +16,8 @@ export const outcomeEvidenceSchema = z
   .object({
     query: outcomeQuerySchema,
     basisDigest: digest,
+    // Older decisions have no coverage fingerprint. Current reads and replay always bind it.
+    coverageDigest: digest.optional(),
     digest,
   })
   .strict();

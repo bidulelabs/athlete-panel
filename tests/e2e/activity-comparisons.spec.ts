@@ -16,6 +16,7 @@ import { signIn } from '../support/browser-login';
 import { cli, standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import postgres from 'postgres';
+import { pairBrowser, resetEnrollment } from './pair-agent';
 
 test.beforeAll(seedActivityComparisons);
 for (const theme of ['light', 'dark']) {
@@ -94,16 +95,11 @@ for (const theme of ['light', 'dark']) {
     },
   );
 }
-test('standalone agent reopens owner evidence and respects sensor opt-outs across profiles and resets', async ({
+test('standalone agent reopens owner evidence and respects the selected recordings and sensor fields', async ({
   page,
   baseURL,
 }) => {
-  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-  try {
-    await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-  } finally {
-    await sql.end();
-  }
+  await resetEnrollment();
   await signIn(page, 'light');
   const agent = await standaloneAgent(baseURL!);
   const pairing = agent.invoke('connect', '--no-open', '--label', 'Compare recorded climbs');
@@ -203,12 +199,7 @@ test('Analyse does not advertise private recording comparisons in the standalone
   page,
   baseURL,
 }) => {
-  const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-  try {
-    await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-  } finally {
-    await sql.end();
-  }
+  await resetEnrollment();
   await signIn(page, 'light');
   const agent = await standaloneAgent(baseURL!);
   const pairing = agent.invoke('connect', '--no-open', '--label', 'Strength without recordings');
@@ -315,19 +306,7 @@ for (const theme of ['light', 'dark']) {
         });
       }
       await owner('training/mutate', { commands, idempotencyKey: randomUUID() });
-      const { token, grant } = await owner('agent-bridge/grant', {
-        label: 'Benchmark intervals',
-        version: 2,
-        history: {
-          from: '2020-01-01',
-          to: demoProfileDate(),
-          weekStartsOn: 1,
-          categories: ['training', 'activities'],
-          activityComparisons: { recordings: 'all', sensors: [] },
-          benchmarks: { results: true, define: false, link: false, schedule: true },
-        },
-        planning: { from: '2096-08-01', to: '2096-08-31' },
-      });
+      const { token, grant } = await pairBrowser(page, { label: 'Benchmark intervals' });
       const dir = await mkdtemp(join(tmpdir(), 'compare-protocol-'));
       try {
         await page.goto('/activities?q=North%20ridge%20ride');

@@ -16,7 +16,7 @@ export function convertTemperature(t: Temperature, unit: Temperature['unit']) {
       : (t.value * 9) / 5 + 32;
 }
 
-export type DeviceSample = { time: number; value: number | null; breakBefore?: boolean };
+type DeviceSample = { time: number; value: number | null; breakBefore?: boolean };
 // Credit at most one observed sampling period, never interpolate through a dropout.
 export function temperatureSeries(
   samples: DeviceSample[],
@@ -95,7 +95,7 @@ function compactPlot(plot: NonNullable<OwnerConditions['plot']>) {
   return rows;
 }
 
-export function coverageText(v: EffortConditions['observations'][number]['values']['coverage']) {
+function coverageText(v: EffortConditions['observations'][number]['values']['coverage']) {
   switch (v.kind) {
     case 'effort':
       return 'Whole effort';

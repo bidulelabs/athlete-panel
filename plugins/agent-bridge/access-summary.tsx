@@ -4,9 +4,7 @@ import {
   dateSchema,
   describeSampleAccess,
   effectiveAgentAccess,
-  historicalScope,
   historyProposalLabel,
-  planningScope,
 } from '@athlete-panel/contracts';
 import { CalendarDays, Clock, History } from 'lucide-react';
 import { workoutCoverage } from './workout-coverage';
@@ -67,8 +65,6 @@ export function AccessExpiry({ value, timeZone }: { value: string; timeZone: str
 }
 
 function draftSummary(planning: PlanningScope) {
-  if (planning.logOnly)
-    return planning.allowWorkoutLogs ? 'Workout logging only' : 'Weight logging only';
   return [
     'Training',
     planning.allowWorkoutLogs && 'workout logs',
@@ -125,11 +121,11 @@ export function AccessSummary({
   invalid?: boolean;
   publicDemo?: boolean;
 }) {
-  const history = historicalScope(effectiveAgentAccess(grant, today));
-  const planning = planningScope(grant);
+  const history = effectiveAgentAccess(grant, today).history;
+  const planning = grant.planning;
   const coverage = planning?.workoutDates && workoutCoverage(grant, today);
   const historyProposals = historyProposalLabel(history);
-  const recordings = historicalScope(grant)?.activityComparisons;
+  const recordings = grant.history?.activityComparisons;
   return (
     <>
       <dl className="workout-coverage">

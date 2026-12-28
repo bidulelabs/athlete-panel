@@ -259,7 +259,11 @@ test('interrupted Apply reads the saved decision and never repeats the write', a
   await signIn(page, 'light');
   // Exercise an actual future edit as well as a past correction on a lost response.
   const runs = await mixedProposal(page, { day: addDays(demoProfileDate(), -4) });
-  const { dialog, river, button, apply, checkCount } = controls(page);
+  const { dialog, button, apply, checkCount } = controls(page);
+  // The seeded calendar may contain another River path run on this same day.
+  const river = dialog
+    .getByRole('radio', { name: /River path/ })
+    .and(page.locator(`[value="${runs.river.id}"]`));
   const sent: unknown[] = [];
   try {
     const before = await runs.current();
@@ -373,22 +377,21 @@ test('explicit skip saves the correction and recovery edit without a link', asyn
   }
 });
 
-test('a later owner edit blocks whole-proposal Undo and excluded text stays private', async ({
+test('a later owner edit blocks whole-proposal Undo while preserving the shared completion reason', async ({
   page,
 }) => {
   await signIn(page, 'dark');
-  const runs = await mixedProposal(page, { includeNotes: false });
+  const runs = await mixedProposal(page);
   const { dialog, river, checkCount, button, apply, receipt } = controls(page);
   try {
     await page.goto((await runs.propose()).ownerPath);
     await river.click();
     await checkCount(3);
-    await expect(dialog).toContainText('Private, unchanged');
-    await expect(dialog).not.toContainText('Shortened for a meeting');
+    await expect(dialog).toContainText('Shortened for a meeting');
     await apply.click();
     await receipt.getByRole('button', { name: 'View changes' }).click();
     await expect(dialog.locator('.saved-recording')).toContainText('42m');
-    await expect(dialog).not.toContainText('Shortened for a meeting');
+    await expect(dialog).toContainText('Shortened for a meeting');
     await button('Close').click();
     await runs.changeRecovery((await runs.current()).recovery.revision);
     const changed = await runs.current();

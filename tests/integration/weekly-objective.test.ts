@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import type { ObjectivePage, ObjectiveValues } from '@athlete-panel/contracts';
@@ -14,7 +15,6 @@ import {
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   preflightProposal,
   reviewProposal,
   submitProposal,
@@ -34,21 +34,9 @@ const phase = { phaseId };
 const from = '2031-03-31',
   to = '2031-04-27';
 const dates = { week: '2025-12-16', planningWeek: '2031-04-24' };
-const planning = { from, to, objectives: { read: true, propose: false } };
-const history = {
-  from: '2025-01-01',
-  to: '2025-12-31',
-  weekStartsOn: 1,
-  categories: ['training', 'activities'],
-  benchmarks: { results: true, define: false, link: false, schedule: false },
-};
-const connect = (p = {}, h = {}) =>
-  createGrant({
-    version: 2,
-    label: 'Weekly objective',
-    planning: { ...planning, ...p },
-    history: { ...history, ...h },
-  });
+const planning = { from, to };
+const connect = (historyFrom = '2025-01-01') =>
+  pairAgent({ label: 'Weekly objective', workoutDates: { from: historyFrom, to } });
 const edit = {
   action: 'workout.update',
   id: sessionId,
@@ -102,7 +90,7 @@ async function setObjective(benchmark = false) {
 }
 async function request(token: string, page: ObjectivePage) {
   const week = await weeklyReviewForToken(token, { ...dates, objective: reference(page) });
-  const { contextDigest } = await contextForToken(token);
+  const { contextDigest } = await contextForToken(token, { from: planning.from, to: planning.to });
   return {
     summary: 'Keep the ride short before the trainer test. Check cadence in the warm-up.',
     commands: [edit],
@@ -184,7 +172,7 @@ it('reads an authorized phase and benchmark without a snapshot and keeps objecti
   const objectiveOnly = { ...body, contextDigest: page.contextDigest, commands: [retire] };
   await expect(
     preflightProposal(token, { ...objectiveOnly, weeklyEvidence: undefined }),
-  ).rejects.toMatchObject({ status: 403 });
+  ).resolves.toMatchObject({ status: 'checked' });
   for (const commands of [[retire], [edit, retire]]) {
     await expect(preflightProposal(token, { ...objectiveOnly, commands })).rejects.toMatchObject({
       code: 'mixed_objective',
@@ -214,7 +202,7 @@ it('reads an authorized phase and benchmark without a snapshot and keeps objecti
 
 it('refuses weekly evidence on a permitted objective-only edit', async () => {
   await setObjective();
-  const { token } = await connect({ objectives: { read: true, propose: true } });
+  const { token } = await connect();
   const page = await objectivesForToken(token, phase);
   const { weeklyEvidence } = await request(token, page);
   const { contextDigest } = page;
@@ -247,19 +235,14 @@ it('omits unsupported objectives without broadening access or substituting a sim
   await setObjective(true);
   const { token } = await connect();
   const objective = reference(await objectivesForToken(token, phase));
-  for (const grant of [
-    await connect({ objectives: undefined }),
-    await connect({ from: '2031-04-21' }),
-    await connect({}, { benchmarks: undefined }),
-  ]) {
-    const basic = await weeklyReviewForToken(grant.token, dates);
-    expect(basic.basis.objective).toBeUndefined();
-    expect(JSON.stringify(basic)).not.toContain('Repeatable effort');
-    await expect(weeklyReviewForToken(grant.token, { ...dates, objective })).rejects.toMatchObject({
-      status: 403,
-    });
-  }
-  const limited = await connect({}, { benchmarks: undefined });
+  const plan = await pairAgent({ role: 'Plan' });
+  const basic = await weeklyReviewForToken(plan.token, dates);
+  expect(basic.basis.objective).toBeUndefined();
+  expect(JSON.stringify(basic)).not.toContain('Repeatable effort');
+  await expect(weeklyReviewForToken(plan.token, { ...dates, objective })).rejects.toMatchObject({
+    status: 403,
+  });
+  const limited = await connect('2025-12-17');
   const withheld = await objectivesForToken(limited.token, phase);
   expect(withheld.objectives[0]!.evidenceStatus).toBe('withheld');
   await expect(
@@ -354,12 +337,11 @@ const report = {
   target: recording,
   values: { temperature: { value: 32.75, unit: 'C' }, coverage: { kind: 'point', fromSeconds: 0 } },
 };
-const shareReports = { conditions: { read: true, propose: true } };
 
 it('keeps uncited objectives and separate observations out of a basic weekly edit through apply', async () => {
-  const { token } = await connect({ objectives: undefined });
+  const { token } = await connect();
   const basic = await weeklyReviewForToken(token, dates);
-  const { contextDigest } = await contextForToken(token);
+  const { contextDigest } = await contextForToken(token, { from: planning.from, to: planning.to });
   const { id, digest } = await submitProposal(token, {
     summary: 'Shorten the upcoming ride.',
     commands: [edit],
@@ -384,7 +366,9 @@ it('keeps uncited objectives and separate observations out of a basic weekly edi
     },
     actor,
   );
-  await expect(conditionsForToken(token, recording)).rejects.toMatchObject({ status: 403 });
+  expect((await conditionsForToken(token, recording)).observations[0]?.values).toEqual(
+    report.values,
+  );
   expect(await weeklyReviewForToken(token, dates)).toEqual(pending);
   const current = await reviewProposal({ id, digest });
   expect(current.currentContextDigest).toBe(first.currentContextDigest);
@@ -403,9 +387,8 @@ it('keeps uncited objectives and separate observations out of a basic weekly edi
 
 it('rejects mixed, wrong and cross-grant evidence even with all three proposal rights', async () => {
   await setObjective(true);
-  const permit = { objectives: { read: true, propose: true } };
-  const { token, grant } = await connect(permit, shareReports);
-  const foreign = await connect(permit, shareReports);
+  const { token, grant } = await connect();
+  const foreign = await connect();
   const page = await objectivesForToken(token, phase);
   const week = await request(token, page);
   const { contextDigest } = await conditionsForToken(token, recording);
@@ -469,7 +452,7 @@ it('rejects mixed, wrong and cross-grant evidence even with all three proposal r
 it('still invalidates a weekly proposal when prescribed rest changes in its planning window', async () => {
   const { token } = await connect();
   const { weeklyEvidence } = await weeklyReviewForToken(token, dates);
-  const { contextDigest } = await contextForToken(token);
+  const { contextDigest } = await contextForToken(token, { from: planning.from, to: planning.to });
   const { id, digest } = await submitProposal(token, {
     summary: 'Shorten the upcoming ride.',
     commands: [edit],

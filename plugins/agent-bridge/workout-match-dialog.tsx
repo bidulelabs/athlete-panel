@@ -61,6 +61,11 @@ function useMatches({ id, digest, expiresAt }: ProposalDetails) {
     void request('agent-bridge', 'review', { id, digest, workoutChoices: choices })
       .then((review) => {
         if (!active) return;
+        if (['revoked', 'expired', 'unavailable'].includes(review.applicability)) {
+          setExpired(true);
+          setChecked(undefined);
+          return;
+        }
         if (!matchesReview(id, review, choices)) {
           throw new Error(review.conflicts[0]?.message ?? 'These matches are no longer available.');
         }
@@ -135,7 +140,8 @@ type Filter = ReturnType<typeof useProposalFilter>;
 
 function MatchStatus({ matches, mixed }: { matches: Matches; mixed: boolean }) {
   const { checking, error, checked } = matches;
-  if (matches.expired) return 'This proposal expired after seven days. Request a replacement.';
+  if (matches.expired)
+    return 'This proposal expired. Reconnect if needed and request a fresh proposal.';
   if (checking) return 'Checking matches…';
   const preview = checked?.review.workoutMatches;
   if (error || !preview) return 'Review unavailable';

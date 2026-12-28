@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -37,7 +38,6 @@ import { readHistory } from '../../plugins/agent-bridge/history';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   reviewProposal,
   submitProposal,
 } from '../../plugins/agent-bridge/service';
@@ -813,23 +813,7 @@ describe('Apple Health workout imports', () => {
         }),
       ],
     });
-    const { token: agent } = await createGrant({
-      version: 2,
-      label: 'Synthetic field test',
-      planning: null,
-      history: {
-        from: appleWorkoutDate,
-        to: appleWorkoutDate,
-        categories: ['activities'],
-        weekStartsOn: 1,
-        activityComparisons: {
-          recordings: 'all',
-          sensors: ['heartRate'],
-          heartRateReadings: true,
-          gpsCoordinates: true,
-        },
-      },
-    });
+    const { token: agent } = await pairAgent({ label: 'Synthetic field test' });
     const [option] = (await activityOptionsForToken(agent, {})).options;
     const q = { id: option!.id, revision: option!.revision, streams: ['heartRate', 'gps'] };
     const initial = await activitySamplesForToken(agent, q);
@@ -883,22 +867,7 @@ describe('Apple Health workout imports', () => {
         allenamenti: [appleWorkout(1, { attivita })],
         campioni: [appleHeartRate(701, 0, 155), appleHeartRate(702, 10, 160)],
       });
-      const { token: agent } = await createGrant({
-        version: 2,
-        label: 'Ascent test',
-        planning: null,
-        history: {
-          from: appleWorkoutDate,
-          to: appleWorkoutDate,
-          categories: ['activities'],
-          weekStartsOn: 1,
-          activityComparisons: {
-            recordings: 'all',
-            sensors: ['heartRate'],
-            heartRateReadings: true,
-          },
-        },
-      });
+      const { token: agent } = await pairAgent({ label: 'Ascent test' });
       const [option] = (await activityOptionsForToken(agent, {})).options;
       const result = await activitySamplesForToken(agent, {
         id: option!.id,
@@ -1083,11 +1052,9 @@ describe('Apple Health workout imports', () => {
     ).toEqual(kept.map(({ uuid }) => ({ uuid })));
     expect(await heartRateZones(copyId)).toEqual({ status: 'unavailable' });
     const range = { from: appleWorkoutDate, to: appleWorkoutDate };
-    const { token: agentToken } = await createGrant({
+    const { token: agentToken } = await pairAgent({
       label: 'Synthetic Apple activity reader',
-      version: 2,
-      planning: { ...range, includeNotes: false },
-      history: { ...range, categories: ['activities'], weekStartsOn: 1 },
+      workoutDates: range,
     });
     const { context } = await contextForToken(agentToken);
     expect(context.activities.map(({ id }) => id)).toEqual([runId]);
@@ -1106,7 +1073,7 @@ describe('Apple Health workout imports', () => {
 
   it('shares the panel activity ID with existing and new planning grants and keeps phone identifiers private', async () => {
     const range = { from: appleWorkoutDate, to: appleWorkoutDate };
-    const existing = await createGrant({ label: 'Existing coach', ...range });
+    const existing = await pairAgent({ label: 'Before import', workoutDates: range });
     const phone = await issueToken();
     const run = appleWorkout(1, { fonte: 'Camille’s personal watch' });
     await upload(phone.token, { allenamenti: [run] });
@@ -1115,12 +1082,7 @@ describe('Apple Health workout imports', () => {
       externalId: `apple-health:${run.uuid}`,
       appleHealth: { recordingSource: run.fonte },
     });
-    const modern = await createGrant({
-      label: 'New coach',
-      version: 2,
-      planning: range,
-      history: { ...range, categories: ['activities'], weekStartsOn: 1 },
-    });
+    const modern = await pairAgent({ label: 'After import', workoutDates: range });
     const history = await readHistory(modern.token, 'records', { category: 'activities' });
     expect(history.records).toMatchObject([
       { id: activity!.id, data: { externalId: activity!.id } },
@@ -1144,7 +1106,7 @@ describe('Apple Health workout imports', () => {
         commands: [
           {
             action: 'plan.create',
-            values: { title: 'Recovery week', startDate: appleWorkoutDate },
+            values: { title: 'Recovery week', startDate: '2098-01-01' },
           },
         ],
         summary: 'Plan after this run',

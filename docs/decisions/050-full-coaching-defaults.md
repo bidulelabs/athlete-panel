@@ -2,9 +2,9 @@
 
 ## Record
 
-Status: accepted for the Full coaching defaults. Recorded on 2026-12-21.
+**Superseded in part by [the one-time connection reset](agent-connection-reset.md).** Earlier approval, compatibility and conversion rules below describe the previous model. All pre-upgrade credentials end. Fresh approvals use current role terms and renew expiry only.
 
-Amended by [agent roles](agent-roles.md). New approvals use role terms and resource boundaries. This record explains the defaults on earlier grants.
+Status: accepted for the Full coaching defaults. Recorded on 2026-12-21.
 
 The [owner's request](../plans/full-coaching-defaults.md#scope) covers the previously unchecked options for new approvals. Race ordering and the initial injury dates are implementation choices.
 

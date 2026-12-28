@@ -259,7 +259,11 @@ test('interrupted Apply reads the saved decision and never repeats the write', a
   await signIn(page, 'light');
   // Exercise an actual future edit as well as a past correction on a lost response.
   const runs = await mixedProposal(page, { day: addDays(demoProfileDate(), -4) });
-  const { dialog, river, button, apply, checkCount } = controls(page);
+  const { dialog, button, apply, checkCount } = controls(page);
+  // The seeded calendar may contain another River path run on this same day.
+  const river = dialog
+    .getByRole('radio', { name: /River path/ })
+    .and(page.locator(`[value="${runs.river.id}"]`));
   const sent: unknown[] = [];
   try {
     const before = await runs.current();

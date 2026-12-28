@@ -111,8 +111,6 @@ function heartRateZoneWeek(
 export function chartsSummary(
   state: WorkspaceState,
   { template, weekStart, weeks }: ChartsSummaryInput,
-  /** Read by the server from Activity Records; Charts never fits a model of its own. */
-  powerProfile: ChartsSummary['powerProfile'] = null,
 ): ChartsSummary {
   const lastDay = addDays(weekStart, weeks * 7 - 1);
   const activitiesById = new Map(state.activities.map((activity) => [activity.id, activity]));
@@ -171,7 +169,6 @@ export function chartsSummary(
     };
   };
   return {
-    powerProfile: template === 'power-curve' ? powerProfile : null,
     weeks: calendarWeeks.map((week) => ({ weekStart: week.startDate })),
     volume:
       template === 'volume-and-climbing'

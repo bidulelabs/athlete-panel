@@ -507,16 +507,15 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.11.0",
+    "version": "2.12.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.11.0",
-      "hostApi": "^1.6.0",
+      "version": "2.12.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "activity-records": "^2.27.0",
-        "athlete": "^1.15.0",
         "training": "^2.61.0"
       },
       "optionalDependencies": {},
@@ -524,7 +523,9 @@ export const registry = [
       "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
-      "public": {},
+      "public": {
+        "client": "public/client.ts"
+      },
       "routes": [
         {
           "path": "/charts",
@@ -537,6 +538,43 @@ export const registry = [
           "id": "year-recap",
           "kind": "calendar-header",
           "title": "Your year"
+        }
+      ],
+      "migrations": [],
+      "services": [],
+      "jobs": [],
+      "capabilities": [],
+      "configuration": {}
+    }
+  },
+  {
+    "path": "plugins/cycling-power",
+    "enabled": true,
+    "version": "1.0.0",
+    "manifest": {
+      "id": "cycling-power",
+      "name": "Cycling power",
+      "description": "The mean-maximal cycling power curve, its critical-power model and what you can hold",
+      "version": "1.0.0",
+      "hostApi": "^1.13.0",
+      "dependencies": {
+        "activity-records": "^2.27.0",
+        "athlete": "^1.15.0",
+        "charts": "^2.12.0",
+        "training": "^2.66.0"
+      },
+      "optionalDependencies": {},
+      "required": false,
+      "activation": "deployment",
+      "client": "client.tsx",
+      "server": "server.ts",
+      "public": {},
+      "routes": [],
+      "slots": [
+        {
+          "id": "section",
+          "kind": "charts-section",
+          "title": "Cycling power"
         }
       ],
       "migrations": [],
@@ -1036,4 +1074,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="a028ca880e0eb1cdc66a24c91abaa00ccd7158d34af7c3337d9a8b13afc72678";
+export const schemaSignature="1a521a5b4af16ff5e1a97b7f5668ab6d458682b3ab638559a393c5d608cece03";

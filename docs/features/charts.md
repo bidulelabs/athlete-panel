@@ -2,9 +2,9 @@
 
 ## Purpose and scope
 
-The athlete answers five questions about training over one period, on one page: how much volume and climbing was done against the plan (**Volume and climbing**), how the load builds up (**Estimated training load**), how the nights look against the usual range (**Resting heart rate** and **Heart rate variability (HRV)**) how much time each week held in each heart rate zone (**Time in heart rate zones**) and what the athlete can hold on a bike over each duration (**Power**, specified in [Power curve](power-curve.md)). Each question has one chart, one sentence or caption above it and a **View values** table below it.
+The athlete answers five questions about training over one period, on one page: how much volume and climbing was done against the plan (**Volume and climbing**), how the load builds up (**Estimated training load**), how the nights look against the usual range (**Resting heart rate** and **Heart rate variability (HRV)**) how much time each week held in each heart rate zone (**Time in heart rate zones**) and what the athlete can hold on a bike over each duration (**Cycling power**, a plugin of its own specified in [Cycling power](cycling-power.md)). Each question has one chart, one sentence or caption above it and a **View values** table below it.
 
-Outside scope: a chart builder, an **Add metric** control, readiness scores, workload ratios, a pace curve, a template picker, a choice of sports and a choice of day or month buckets. The cycling power curve is on this page but has [its own specification](power-curve.md), and the model behind it belongs to Activity Records. Selecting a chart never grants an agent access or sends data anywhere.
+Outside scope: a chart builder, an **Add metric** control, readiness scores, workload ratios, a pace curve, a template picker, a choice of sports and a choice of day or month buckets. The cycling power curve renders on this page but belongs to [its own plugin](cycling-power.md), and the model behind it belongs to Activity Records; this page owns the period control, the shortcut bar and the frame a contributed section draws in, not what it draws. Selecting a chart never grants an agent access or sends data anywhere.
 
 ## Intended behavior
 

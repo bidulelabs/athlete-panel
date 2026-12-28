@@ -4,6 +4,12 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+The **Power** tab of Charts is now **Cycling power**, and the section behind it is a plugin of its own. An installation that wants power on the run and not on the bike can leave it out: turning Cycling power off removes the tab and its section and leaves Volume, Load, HR & HRV and Zones untouched.
+
+### Upgrade steps
+
+1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.12.0 and the host API to 1.13.0. There is no new SQL migration and no permission change.
+
 ## v0.21.2 (2026-12-27)
 
 Apple Health now recognizes more [Strava copies](https://github.com/bidulelabs/athlete-panel/blob/v0.21.2/docs/features/apple-health-import.md#strava-copies) when apps count pauses differently, including long stops and runs where Strava omits some stopped time. It also checks repeated exports with small differences in start time or indoor classification.

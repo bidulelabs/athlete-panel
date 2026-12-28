@@ -2,7 +2,6 @@
 
 import {
   meteredRidesForCurve,
-  type ChartsSummary,
   type PowerPrediction,
   type PowerProfile,
 } from '@athlete-panel/contracts';
@@ -10,7 +9,7 @@ import { useState } from 'react';
 import { Zap } from 'lucide-react';
 import { EmptyState } from '@athlete-panel/ui';
 import { predictPower, sustainableWatts } from '../activity-records/public/shared';
-import { ChartFigure } from './chart-figure';
+import { ChartFigure } from '../charts/public/client';
 import {
   builtOnHeadline,
   confidenceWords,
@@ -49,12 +48,12 @@ function describeCurve(profile: PowerProfile) {
 function CurvePlot({ profile, geometry }: { profile: PowerProfile; geometry: CurveGeometry }) {
   return (
     <svg
-      className="charts-power-plot"
+      className="cycling-power-plot"
       viewBox={`0 0 ${plot.width} ${plot.height}`}
       role="img"
       aria-label={describeCurve(profile)}
     >
-      <g className="charts-power-grid">
+      <g className="cycling-power-grid">
         {geometry.wattLines.map((line) => (
           <g key={line.label}>
             <line x1={plot.left} y1={toY(line.y)} x2={plot.width - plot.right} y2={toY(line.y)} />
@@ -66,7 +65,7 @@ function CurvePlot({ profile, geometry }: { profile: PowerProfile; geometry: Cur
       </g>
       {geometry.extrapolated.length > 1 && (
         <rect
-          className="charts-power-beyond"
+          className="cycling-power-beyond"
           x={toX(geometry.extrapolated[0]!.x)}
           y={plot.top}
           width={plot.width - plot.right - toX(geometry.extrapolated[0]!.x)}
@@ -76,14 +75,14 @@ function CurvePlot({ profile, geometry }: { profile: PowerProfile; geometry: Cur
       {geometry.criticalPowerY !== null && (
         <>
           <line
-            className="charts-power-critical"
+            className="cycling-power-critical"
             x1={plot.left}
             y1={toY(geometry.criticalPowerY)}
             x2={plot.width - plot.right}
             y2={toY(geometry.criticalPowerY)}
           />
           <text
-            className="charts-power-critical-label"
+            className="cycling-power-critical-label"
             x={plot.width - plot.right}
             y={toY(geometry.criticalPowerY) - 6}
             textAnchor="end"
@@ -93,11 +92,11 @@ function CurvePlot({ profile, geometry }: { profile: PowerProfile; geometry: Cur
           </text>
         </>
       )}
-      <path className="charts-power-measured" d={`M ${path(geometry.measured)}`} />
+      <path className="cycling-power-measured" d={`M ${path(geometry.measured)}`} />
       {geometry.extrapolated.length > 1 && (
-        <path className="charts-power-extrapolated" d={`M ${path(geometry.extrapolated)}`} />
+        <path className="cycling-power-extrapolated" d={`M ${path(geometry.extrapolated)}`} />
       )}
-      <g className="charts-power-ticks">
+      <g className="cycling-power-ticks">
         {geometry.ticks.map((tick) => (
           <text key={tick.label} x={toX(tick.x)} y={plot.height - 8} textAnchor="middle">
             {tick.label}
@@ -110,7 +109,7 @@ function CurvePlot({ profile, geometry }: { profile: PowerProfile; geometry: Cur
 
 function BuiltOn({ profile }: { profile: PowerProfile }) {
   return (
-    <div className="charts-power-built-on">
+    <div className="cycling-power-built-on">
       <div>
         <strong>{profile.rideCount}</strong>
         <span>cycling rides analysed</span>
@@ -139,10 +138,10 @@ function PredictionPanel({
   onSelect: (seconds: number) => void;
 }) {
   return (
-    <section className="charts-power-panel" aria-labelledby="power-prediction-title">
+    <section className="cycling-power-panel" aria-labelledby="power-prediction-title">
       <h3 id="power-prediction-title">How long at how many watts?</h3>
       <p className="charts-note">Pick a duration.</p>
-      <div className="charts-power-pills" role="group" aria-label="Duration">
+      <div className="cycling-power-pills" role="group" aria-label="Duration">
         {predictionDurationsSeconds.map((seconds) => (
           <button
             key={seconds}
@@ -154,19 +153,19 @@ function PredictionPanel({
           </button>
         ))}
       </div>
-      <p className="charts-power-answer">
+      <p className="cycling-power-answer">
         <strong>{Math.round(prediction.watts)}</strong> <span>W</span>
-        <span className="charts-power-span">
+        <span className="cycling-power-span">
           between {Math.round(prediction.lowWatts)} and {Math.round(prediction.highWatts)} W
         </span>
       </p>
-      <p className="charts-power-basis" data-basis={prediction.basis}>
-        <span className="charts-power-badge">
+      <p className="cycling-power-basis" data-basis={prediction.basis}>
+        <span className="cycling-power-badge">
           {prediction.basis === 'measured' ? 'Measured' : 'Extrapolated'}
         </span>
         {prediction.note}
       </p>
-      <p className="charts-note charts-power-honesty">
+      <p className="charts-note cycling-power-honesty">
         This is a planning range, not a calibrated confidence interval. On a duration you have
         already covered the answer is read from your own rides and the range tightens.
       </p>
@@ -181,11 +180,11 @@ function PredictionPanel({
 function ModelPanel({ profile }: { profile: PowerProfile }) {
   const model = profile.model!;
   return (
-    <section className="charts-power-panel" aria-labelledby="power-model-title">
+    <section className="cycling-power-panel" aria-labelledby="power-model-title">
       <h3 id="power-model-title">
         {model.source === 'profile-ftp' ? 'Your model, from your profile FTP' : 'Your model'}
       </h3>
-      <div className="charts-power-figures">
+      <div className="cycling-power-figures">
         <div>
           <span>Critical power</span>
           <strong>{Math.round(model.criticalPowerWatts)} W</strong>
@@ -195,7 +194,7 @@ function ModelPanel({ profile }: { profile: PowerProfile }) {
           <strong>{(model.workCapacityJoules / 1000).toFixed(1)} kJ</strong>
         </div>
       </div>
-      <dl className="charts-power-facts">
+      <dl className="cycling-power-facts">
         {modelFacts(profile).map((fact) => (
           <div key={fact.term}>
             <dt>{fact.term}</dt>
@@ -207,13 +206,13 @@ function ModelPanel({ profile }: { profile: PowerProfile }) {
         // A model can exist and still carry a reason: where the fit was refused, these two
         // numbers lean on the typed FTP. Showing the reason only in the empty state would
         // leave the page at its most confident exactly where it is least measured.
-        <ul className="charts-power-reasons">
+        <ul className="cycling-power-reasons">
           {profile.reasons.map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
       )}
-      <ul className="charts-power-explanations">
+      <ul className="cycling-power-explanations">
         {profile.explanations.map((line) => (
           <li key={line}>{line}</li>
         ))}
@@ -223,18 +222,16 @@ function ModelPanel({ profile }: { profile: PowerProfile }) {
 }
 
 export function PowerCurveFigure({
-  summary,
+  profile,
   loading,
   recordingHint,
 }: {
-  summary: ChartsSummary;
-  today: string;
+  profile: PowerProfile | null;
   loading: boolean;
   /** Which sources this instance records power with; the page reads it, not the server. */
   recordingHint?: string;
 }) {
   const [selected, setSelected] = useState<number>(3600);
-  const profile = summary.powerProfile;
   if (!profile || !profile.model)
     return (
       <EmptyState icon={<Zap size={25} />} title="No power curve for this period yet">
@@ -256,7 +253,7 @@ export function PowerCurveFigure({
   const predictions = predictionDurationsSeconds.map((seconds) => predictPower(profile, seconds)!);
   const prediction = predictions.find((item) => item.durationSeconds === selected)!;
   return (
-    <div className="charts-power">
+    <div className="cycling-power">
       <BuiltOn profile={profile} />
       <ChartFigure
         title="Mean-maximal curve"
@@ -270,13 +267,13 @@ export function PowerCurveFigure({
           </>
         }
         legend={[
-          { label: 'Measured, your best efforts', keyClass: 'charts-key-power-measured' },
-          { label: 'Extrapolated by the model', keyClass: 'charts-key-power-extrapolated' },
+          { label: 'Measured, your best efforts', keyClass: 'cycling-power-key-measured' },
+          { label: 'Extrapolated by the model', keyClass: 'cycling-power-key-extrapolated' },
           {
             // The drawn line names itself 'Profile FTP' when no fit was possible, so the key
             // has to say the same thing: one reference line cannot be two different terms.
             label: profile.model.source === 'profile-ftp' ? 'Profile FTP' : 'Critical power',
-            keyClass: 'charts-key-critical-power',
+            keyClass: 'cycling-power-key-critical',
           },
         ]}
         loading={loading}
@@ -286,7 +283,7 @@ export function PowerCurveFigure({
             // a 1000-by-240 drawing into a 350-pixel column would leave the labels at four
             // pixels and the curve under one pixel thick.
             <div
-              className="charts-power-scroll"
+              className="cycling-power-scroll"
               tabIndex={0}
               role="group"
               aria-label="Power curve plot, scrollable sideways"
@@ -300,7 +297,7 @@ export function PowerCurveFigure({
         headers={['Duration', 'Power', 'Range', 'Basis']}
         rows={predictions.map(predictionRow)}
       />
-      <div className="charts-power-panels">
+      <div className="cycling-power-panels">
         <PredictionPanel
           profile={profile}
           prediction={prediction}

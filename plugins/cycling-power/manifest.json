@@ -1,0 +1,28 @@
+{
+  "id": "cycling-power",
+  "name": "Cycling power",
+  "description": "The mean-maximal cycling power curve, its critical-power model and what you can hold",
+  "version": "1.0.0",
+  "hostApi": "^1.13.0",
+  "dependencies": {
+    "activity-records": "^2.27.0",
+    "athlete": "^1.15.0",
+    "charts": "^2.12.0",
+    "training": "^2.66.0"
+  },
+  "required": false,
+  "routes": [],
+  "migrations": [],
+  "services": [],
+  "jobs": [],
+  "capabilities": [],
+  "client": "client.tsx",
+  "server": "server.ts",
+  "slots": [
+    {
+      "id": "section",
+      "kind": "charts-section",
+      "title": "Cycling power"
+    }
+  ]
+}

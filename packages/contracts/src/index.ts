@@ -37,6 +37,7 @@ export * from './history';
 export * from './weekly-review';
 export * from './multisport';
 export * from './charts';
+export * from './cycling-power';
 export * from './race-analysis';
 export * from './workout-validator';
 export * from './power';

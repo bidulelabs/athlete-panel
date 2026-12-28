@@ -139,6 +139,7 @@ export type WorkspaceSlot = {
       kind:
         | 'calendar'
         | 'calendar-header'
+        | 'charts-section'
         | 'inspector'
         | 'workout-actions'
         | 'workout-badge'

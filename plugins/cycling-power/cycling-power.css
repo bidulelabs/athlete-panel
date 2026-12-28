@@ -1,0 +1,289 @@
+/* Cycling power: the athlete's own engine, read before any watt is trusted. */
+.cycling-power-key-measured {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.cycling-power-key-extrapolated {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  border-top: 2px dashed var(--muted);
+  background: none;
+}
+.cycling-power-key-critical {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  border-top: 1px dashed var(--accent);
+  background: none;
+}
+.cycling-power {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cycling-power-built-on {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.cycling-power-built-on > div {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  padding: 14px 18px;
+  min-height: 44px;
+}
+.cycling-power-built-on strong {
+  display: block;
+  font-size: 1.9rem;
+  line-height: 1.05;
+  font-weight: 620;
+}
+.cycling-power-built-on span {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+/* Confidence reads from the word first; the tint only seconds it. */
+.cycling-power-built-on > div[data-confidence='good'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.cycling-power-built-on > div[data-confidence='low'] strong::after {
+  content: ' ·';
+  color: var(--muted);
+}
+.cycling-power-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+}
+.cycling-power-scroll {
+  overflow-x: auto;
+}
+/* On a phone the drawing keeps its height and scrolls sideways, so the 11-unit labels and
+   the 2-unit curve stay legible instead of shrinking with the width. */
+@media (max-width: 760px) {
+  .cycling-power-plot {
+    width: auto;
+    height: 240px;
+  }
+}
+.cycling-power-grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.cycling-power-grid text,
+.cycling-power-ticks text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.cycling-power-beyond {
+  fill: var(--muted);
+  fill-opacity: 0.07;
+}
+.cycling-power-critical {
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+.cycling-power-critical-label {
+  fill: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.cycling-power-measured {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.cycling-power-extrapolated {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  stroke-linecap: round;
+}
+.cycling-power-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.cycling-power-panel {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  padding: 18px 20px;
+}
+.cycling-power-panel h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.cycling-power-panel .charts-note {
+  display: block;
+  margin: 4px 0 0;
+}
+.cycling-power-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+.cycling-power-pills button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.cycling-power-pills button:hover {
+  background: var(--hover);
+}
+.cycling-power-pills button[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.cycling-power-answer {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 16px 0 0;
+}
+.cycling-power-answer strong {
+  font-size: 3rem;
+  line-height: 1;
+  font-weight: 620;
+}
+.cycling-power-answer > span {
+  font-size: 1.2rem;
+  color: var(--muted);
+}
+.cycling-power-answer .cycling-power-span {
+  font-size: 0.8rem;
+  padding-bottom: 6px;
+}
+.cycling-power-basis {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-size: 0.78rem;
+}
+.cycling-power-basis[data-basis='extrapolated'] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.cycling-power-badge {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cycling-power-basis[data-basis='extrapolated'] .cycling-power-badge {
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+}
+.cycling-power-honesty {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.cycling-power-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.cycling-power-figures > div {
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 12px 14px;
+}
+.cycling-power-figures span {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.cycling-power-figures strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.5rem;
+  line-height: 1.05;
+  font-weight: 620;
+}
+.cycling-power-facts {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  font-size: 0.78rem;
+}
+.cycling-power-facts > div {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 12px;
+}
+.cycling-power-facts dt {
+  color: var(--muted);
+}
+.cycling-power-facts dd {
+  margin: 0;
+}
+/* A reason the fit was refused, where figures are still shown: stated as a caution, in the
+   accent this theme already uses for one, so it reads ahead of the small print under it. */
+.cycling-power-reasons {
+  margin: 16px 0 0;
+  padding: 12px 14px 12px 1.9rem;
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 35%, var(--line));
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 0.8rem;
+  color: var(--text);
+}
+.cycling-power-reasons li + li {
+  margin-top: 6px;
+}
+.cycling-power-explanations {
+  margin: 16px 0 0;
+  padding: 14px 0 0 1.1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.cycling-power-explanations li + li {
+  margin-top: 6px;
+}
+@media (width < 60rem) {
+  .cycling-power-built-on,
+  .cycling-power-panels,
+  .cycling-power-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cycling-power-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .cycling-power-answer strong {
+    font-size: 2.4rem;
+  }
+}

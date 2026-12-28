@@ -2,15 +2,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
-  chartsSummarySchema,
-  emptyWorkspace,
+  cyclingPowerSummarySchema,
   meanMaxDurationsSeconds,
-  type ChartsSummaryInput,
   type PowerProfile,
 } from '@athlete-panel/contracts';
 import { powerProfileFrom, sustainableWatts } from '../../plugins/activity-records/power-model';
-import { chartsSummary } from '../../plugins/charts/summary';
-import { PowerCurveFigure } from '../../plugins/charts/power-curve-figure';
+import { PowerCurveFigure } from '../../plugins/cycling-power/power-curve-figure';
 import {
   builtOnHeadline,
   curveGeometry,
@@ -18,9 +15,8 @@ import {
   logPosition,
   modelFacts,
   predictionDurationsSeconds,
-} from '../../plugins/charts/power-curve';
+} from '../../plugins/cycling-power/power-curve';
 import { powerProfileFixture } from '../fixtures/power';
-import { chartsFirstWeek } from '../fixtures/charts';
 
 /** The curve a fixture profile does not carry: one point per duration of the table. */
 function profileWithCurve(overrides: Parameters<typeof powerProfileFixture>[0] = {}) {
@@ -42,25 +38,14 @@ function profileWithCurve(overrides: Parameters<typeof powerProfileFixture>[0] =
   } satisfies PowerProfile;
 }
 
-const selection = (template: ChartsSummaryInput['template']): ChartsSummaryInput => ({
-  template,
-  weekStart: chartsFirstWeek,
-  weeks: 4,
-});
-
-describe('the power profile in a charts summary', () => {
-  it('is carried only by the power template', () => {
+describe('the summary this plugin answers with', () => {
+  it('carries the profile and nothing else', () => {
     const profile = profileWithCurve();
-    const made = chartsSummary(emptyWorkspace(), selection('power-curve'), profile);
-    expect(chartsSummarySchema.parse(made)).toEqual(made);
-    expect(made.powerProfile).toEqual(profile);
-    expect(
-      chartsSummary(emptyWorkspace(), selection('volume-and-climbing'), profile).powerProfile,
-    ).toBeNull();
+    expect(cyclingPowerSummarySchema.parse({ profile })).toEqual({ profile });
   });
 
-  it('is null when nothing was read', () => {
-    expect(chartsSummary(emptyWorkspace(), selection('power-curve')).powerProfile).toBeNull();
+  it('carries null when nothing was read', () => {
+    expect(cyclingPowerSummarySchema.parse({ profile: null })).toEqual({ profile: null });
   });
 });
 
@@ -167,13 +152,7 @@ describe('what the page says before a watt is read', () => {
 
 describe('the page itself', () => {
   const render = (profile: PowerProfile | null) =>
-    renderToStaticMarkup(
-      createElement(PowerCurveFigure, {
-        summary: { ...chartsSummary(emptyWorkspace(), selection('power-curve'), profile) },
-        today: '2027-04-02',
-        loading: false,
-      }),
-    );
+    renderToStaticMarkup(createElement(PowerCurveFigure, { profile, loading: false }));
 
   it('says what is missing instead of drawing a curve it cannot support', () => {
     const html = render(
@@ -232,10 +211,10 @@ describe('the page itself', () => {
   it('keeps the reason the fit was refused on screen beside the figures it produced', () => {
     const reason = 'Your 2 to 20 minute efforts read as steady riding.';
     const html = render(profileWithCurve({ source: 'profile-ftp', reasons: [reason] }));
-    expect(html).toContain('charts-power-reasons');
+    expect(html).toContain('cycling-power-reasons');
     expect(html).toContain(reason);
     // A measured fit carries no reason, so the block is absent rather than empty.
-    expect(render(profileWithCurve())).not.toContain('charts-power-reasons');
+    expect(render(profileWithCurve())).not.toContain('cycling-power-reasons');
   });
 
   it('shows the model and prints every sentence the model side attaches to it', () => {
@@ -258,15 +237,9 @@ describe('the page itself', () => {
 describe('the plot on a phone', () => {
   it('sits in a scroller that a keyboard can reach', () => {
     const markup = renderToStaticMarkup(
-      createElement(PowerCurveFigure, {
-        summary: {
-          ...chartsSummary(emptyWorkspace(), selection('power-curve'), profileWithCurve()),
-        },
-        today: '2027-04-02',
-        loading: false,
-      }),
+      createElement(PowerCurveFigure, { profile: profileWithCurve(), loading: false }),
     );
-    expect(markup).toContain('charts-power-scroll');
+    expect(markup).toContain('cycling-power-scroll');
     expect(markup).toContain('scrollable sideways');
   });
 });

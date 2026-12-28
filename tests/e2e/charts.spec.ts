@@ -1,6 +1,10 @@
 import { expectAxisContrast } from './chart-contrast';
 import { test, expect, type Page } from '@playwright/test';
-import { chartsSummaryInputSchema, emptyWorkspace } from '@athlete-panel/contracts';
+import {
+  chartsSummaryInputSchema,
+  cyclingPowerSummaryInputSchema,
+  emptyWorkspace,
+} from '@athlete-panel/contracts';
 import { chartsSummary } from '../../plugins/charts/summary';
 import {
   chartsWorkspace,
@@ -42,6 +46,12 @@ async function openCharts(
     const selection = chartsSummaryInputSchema.parse(route.request().postDataJSON());
     selections.push(selection);
     await route.fulfill({ json: chartsSummary(state, selection) });
+  });
+  // Cycling power is a plugin of its own now, with its own operation. These fixtures carry no
+  // ride recorded with power, so the section answers with what is missing, as it did before.
+  await page.route('**/api/plugins/cycling-power/summary', async (route) => {
+    cyclingPowerSummaryInputSchema.parse(route.request().postDataJSON());
+    await route.fulfill({ json: { profile: null } });
   });
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
@@ -91,7 +101,6 @@ for (const theme of ['dark', 'light'] as const)
     await expect(figureTitled(page, 'Resting heart rate')).toHaveCount(0);
     expect(selections.map((selection) => selection.template).sort()).toEqual([
       'estimated-training-load',
-      'power-curve',
       'resting-heart-rate-hrv',
       'volume-and-climbing',
       'weekly-heart-rate-zones',
@@ -602,7 +611,7 @@ test('enlarged Training labels fit the phone without splitting words or obscurin
   await openCharts(page, 'dark');
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   const bar = page.getByRole('navigation', { name: 'Chart sections' });
-  for (const name of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Power']) {
+  for (const name of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Cycling power']) {
     const button = bar.getByRole('button', { name, exact: true });
     expect((await button.boundingBox())!.height).toBeLessThanOrEqual(46);
     await button.click();
@@ -640,7 +649,7 @@ test('Training shortcuts keep five sections and all five full-year tables availa
     await expect(tables.nth(index).locator('tbody tr')).toHaveCount(rows);
   }
   const reads = selections.length;
-  for (const [index, name] of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Power'].entries()) {
+  for (const [index, name] of ['Volume', 'Load', 'HR & HRV', 'Zones', 'Cycling power'].entries()) {
     const button = bar.getByRole('button', { name, exact: true });
     await button.press('Enter');
     await expect(sections.nth(index)).toBeFocused();

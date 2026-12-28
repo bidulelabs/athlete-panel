@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import semver from 'semver';
 
-export const HOST_API_VERSION = '1.12.0';
+export const HOST_API_VERSION = '1.13.0';
 const liveSlotKinds = new Set(['workout-actions', 'plugin-settings']);
 const localPath = z
   .string()
@@ -55,6 +55,7 @@ export const manifestSchema = z
             'workspace',
             'onboarding',
             'activity-detail',
+            'charts-section',
             'plugin-settings',
             'navigation-fact',
           ]),

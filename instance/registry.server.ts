@@ -7,8 +7,9 @@ import Server4 from '../plugins/apple-health/server';
 import Server5 from '../plugins/coros/server';
 import Server6 from '../plugins/race-analysis/server';
 import Server7 from '../plugins/charts/server';
-import Server8 from '../plugins/agent-bridge/server';
-import Server9 from '../plugins/igpsport/server';
+import Server8 from '../plugins/cycling-power/server';
+import Server9 from '../plugins/agent-bridge/server';
+import Server10 from '../plugins/igpsport/server';
 export const servers = {
 "training":Server0,
 "athlete":Server1,
@@ -18,6 +19,7 @@ export const servers = {
 "coros":Server5,
 "race-analysis":Server6,
 "charts":Server7,
-"agent-bridge":Server8,
-"igpsport":Server9
+"cycling-power":Server8,
+"agent-bridge":Server9,
+"igpsport":Server10
 };

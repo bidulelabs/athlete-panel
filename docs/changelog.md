@@ -4,23 +4,27 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-The [Apple Health page](features/apple-health-import.md#connect-the-iphone) shows the last workout upload, imported dates and latest batch together. **View activities** opens your activity history. **Missing workouts?** explains how to retry or recover an older workout from your iPhone.
-
-In [Settings → Activity sources](features/first-time-onboarding.md#settings-and-existing-installations), **Manage** now highlights **Open Apple Health** and the equivalent button for each source. Connection settings come before the options to disconnect or disable a source.
-
-[Garmin, COROS and iGPSPORT](integrations.md) now show when data last arrived separately from connection status. Check Garmin key verification, review COROS activity and sleep imports independently, or recover missing iGPSPORT rides from FIT files. COROS asks before reconnecting sleep because that can reset tracking for workouts sent to the watch. No reconnection or database change is required for this update.
-
-Apple Health now asks before you [exclude a recording source](features/apple-health-import.md#review-and-link-workouts). The confirmation explains how workouts, plan links and saved readings are affected. To restore available workouts after exclusion, choose **Include** and then **Resend the whole history** in Sync for Health.
-
-The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
-
-Apple Health now [matches heart rate recorded by another app](features/apple-health-import.md#heart-rate-from-another-source) automatically when one continuous series agrees with the workout. The worker checks pending readings on startup. If they have expired, resend history with Heart and Workouts enabled. No new SQL migration is required.
-
-**Plugins** now groups integrations and training tools by sport. Search by name and filter by sport or status. Agent workspace is now required. If you disabled it, [re-enable it on the previous release](features/plugins.md#contracts-and-constraints) before upgrading. For source upgrades, run `pnpm db:migrate` before restarting web and worker.
-
-**Review proposed changes** now groups edits by week. Multi-week proposals open with each week collapsed so you can compare planned times at a glance. Open any week to see its training summary, daily chart and edits. See both workouts in a sport change, or open a strength session to check exercises, sets, reps, equipment and load. On a phone, tap **Daily chart** for the day-by-day comparison. Filters only change what you see. Approval still covers the whole proposal.
-
 The public demo’s sample proposal now shows weekly running and cycling distances before and after the proposed ride change.
+
+## v0.23.0 (2026-12-29)
+
+**Agent workspace is now required.** If you disabled it, follow the upgrade steps below before installing v0.23.0. You still decide whether to connect an agent and which changes to approve.
+
+[Review proposed changes](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/agent-training.md#proposal-review-presentation) groups edits by week. Compare current and proposed training time across weeks, then open a week to inspect the daily chart and individual edits. You can compare both workouts when a sport changes and check sets, reps, equipment and load for strength sessions. On a phone, tap **Daily chart** for the day-by-day comparison. Filters only change what you see. Approval covers the whole proposal.
+
+**Plugins** groups tools and integrations by sport. Search by name or filter by sport or status. In Calendar and Charts, sport details stay open when the same week refreshes and show the latest recordings.
+
+### Activity sources
+
+- In [Settings → Activity sources](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/first-time-onboarding.md#settings-and-existing-installations), choose **Manage** to open a source or review connection settings. Disconnect and disable options appear below those settings.
+- [Garmin, COROS and iGPSPORT](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/integrations.md) show when data last arrived separately from connection status. Check Garmin key verification, review COROS activity and sleep imports independently, or recover missing iGPSPORT rides from FIT files. COROS asks before reconnecting sleep because that can reset tracking for workouts sent to the watch.
+- [Apple Health](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/apple-health-import.md#connect-the-iphone) shows the last workout upload, imported dates and latest batch together. Choose **View activities** to open your history or **Missing workouts?** for recovery steps. Before you [exclude a recording source](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/apple-health-import.md#review-and-link-workouts), you can review the impact on workouts, plan links and saved readings. To restore available workouts, choose **Include** and then **Resend the whole history** in Sync for Health.
+- Apple Health can now [match heart rate recorded by another app](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/apple-health-import.md#heart-rate-from-another-source) when one continuous series agrees with the workout. The worker checks pending readings on its first enabled pass. If readings have expired, enable **Heart** and **Workouts** in Sync for Health, grant full history access and choose **Resend the whole history**.
+
+### Upgrade steps
+
+1. **Before upgrading from v0.22.0**, check **Plugins → Agent workspace**. If it is disabled, [re-enable it on the previous release](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/plugins.md#contracts-and-constraints). The operator must stage and redeploy that release. Confirm **On now** before continuing.
+2. Keep a verified backup and its matching release. For a managed server, follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/development.md#coordinated-upgrades-and-plugin-activation) with the [v0.23.0 bundle](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.23.0). The installer refreshes the plugin composition. For a [source checkout](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/development.md#updating-a-local-checkout), rebuild and run `pnpm db:migrate` in maintenance before restarting web, worker and any plugin manager together. Reload open tabs. This upgrade adds no SQL migrations.
 
 ## v0.22.0 (2026-12-29)
 

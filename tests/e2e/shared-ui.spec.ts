@@ -14,10 +14,10 @@ test('shared controls and all app pages retain usable themes, navigation and key
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    await page.screenshot({
-      path: `.runtime/shadcn-review/login-${theme}-${info.project.name}.png`,
-      animations: 'disabled',
-    });
+    await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   }
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -45,11 +45,6 @@ test('shared controls and all app pages retain usable themes, navigation and key
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        path: `.runtime/shadcn-review/screen-${path.slice(1)}-${theme}-${info.project.name}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
     }
   }
   await page.goto('/settings?tab=profile');

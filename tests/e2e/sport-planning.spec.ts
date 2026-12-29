@@ -12,7 +12,7 @@ test.afterEach(async ({ page }) => {
 });
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`sport planning, strength, rest and linking in ${theme}`, async ({ page }, info) => {
+  test(`sport planning, strength, rest and linking in ${theme}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     let data = emptyWorkspace();
     data.profile = calendarFixture().profile;
@@ -152,9 +152,7 @@ for (const theme of ['dark', 'light'] as const) {
     await weight.fill('16');
     await step.getByLabel('Equipment used').fill('Two kettlebells');
     await step.scrollIntoViewIfNeeded();
-    await page.screenshot({
-      path: `.runtime/sport-review/${info.project.name}-${theme}-logged-weights.png`,
-    });
+
     const saveCompletion = log.getByRole('button', { name: 'Save completion' });
     const context = page.context();
     await context.setOffline(true);
@@ -172,10 +170,7 @@ for (const theme of ['dark', 'light'] as const) {
     await inspector.evaluate((element) => {
       element.scrollTop = 0;
     });
-    await page.screenshot({
-      animations: 'disabled',
-      path: `.runtime/sport-review/${info.project.name}-${theme}-inspector.png`,
-    });
+
     await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Edit workout', exact: true });
     await expect(editor.getByRole('combobox', { name: 'Sport group', exact: true })).toHaveValue(
@@ -189,10 +184,7 @@ for (const theme of ['dark', 'light'] as const) {
     await editor
       .getByLabel(theme === 'light' ? 'Weight · lb' : 'Weight · kg', { exact: true })
       .fill(theme === 'light' ? '22' : '10');
-    await page.screenshot({
-      animations: 'disabled',
-      path: `.runtime/sport-review/${info.project.name}-${theme}-exercises.png`,
-    });
+
     await editor.getByRole('button', { name: 'Save workout', exact: true }).click();
     await expect(editor).not.toBeVisible();
     await expect(inspector).toContainText('Updated');
@@ -202,10 +194,7 @@ for (const theme of ['dark', 'light'] as const) {
     );
     await unlink.click();
     await expect(confirmation).toHaveAccessibleDescription(/recorded weights.*will be cleared/);
-    await confirmation.screenshot({
-      path: `.runtime/sport-review/${info.project.name}-${theme}-unlink-weights.png`,
-      scale: 'css',
-    });
+    await expect(confirmation).toBeVisible();
     await confirmation.getByRole('button', { name: 'Unlink activity', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Log workout', exact: true })).toBeVisible();
     expect(data.workouts[0]!.completion).toBeNull();
@@ -222,19 +211,14 @@ for (const theme of ['dark', 'light'] as const) {
     const breakdown = week.getByRole('region', { name: 'Sport group and subgroup summary' });
     await expect(breakdown).toContainText('Hiking');
     await expect(breakdown).toContainText('Other · Mountaineering');
-    await breakdown.screenshot({
-      path: `.runtime/sport-review/${info.project.name}-${theme}-summary.png`,
-    });
+    await expect(breakdown).toBeVisible();
     await page.getByRole('button', { name: 'Add workout', exact: true }).click();
     const create = page.getByRole('dialog', { name: 'Add workout', exact: true });
     await create.getByRole('combobox', { name: 'Sport group', exact: true }).selectOption('hiking');
     await expect(
       create.getByRole('combobox', { name: 'Sport subgroup', exact: true }),
     ).not.toContainText('Mountaineering');
-    await page.screenshot({
-      animations: 'disabled',
-      path: `.runtime/sport-review/${info.project.name}-${theme}-editor.png`,
-    });
+
     await create.getByRole('combobox', { name: 'Planning kind', exact: true }).selectOption('rest');
     await expect(create.getByRole('combobox', { name: 'Sport group', exact: true })).toHaveCount(0);
     await expect(create.getByLabel('Duration · minutes', { exact: true })).toHaveCount(0);
@@ -249,10 +233,7 @@ for (const theme of ['dark', 'light'] as const) {
       .selectOption('mountaineering');
     await expect(page.getByText('Mountain record', { exact: true })).toBeVisible();
     await expect(page.getByText('Hiking record', { exact: true })).toHaveCount(0);
-    await page.screenshot({
-      animations: 'disabled',
-      path: `.runtime/sport-review/${info.project.name}-${theme}-activities.png`,
-    });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );

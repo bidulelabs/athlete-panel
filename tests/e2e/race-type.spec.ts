@@ -22,7 +22,7 @@ for (const theme of ['light', 'dark']) {
   test(`a road race added from Races opens on Overview with road preparation (${theme})`, async ({
     page,
     baseURL,
-  }, info) => {
+  }) => {
     await signIn(page, theme);
     const title = `Lakeside 10K ${randomUUID().slice(0, 8)}`;
     const date = '2031-03-14';
@@ -40,9 +40,7 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByLabel('Title').fill(title);
       await dialog.getByLabel('Date').fill(date);
       await raceType.selectOption('road');
-      await dialog.screenshot({
-        path: `.runtime/browser/race-type-form-${theme}-${info.project.name}.png`,
-      });
+      await expect(dialog).toBeVisible();
       await dialog.getByRole('button', { name: 'Add event', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -63,9 +61,6 @@ for (const theme of ['light', 'dark']) {
       await expect(
         page.getByText('No pace or passing times yet. Your agent writes them.'),
       ).toBeVisible();
-      await page.screenshot({
-        path: `.runtime/browser/race-type-road-${theme}-${info.project.name}.png`,
-      });
 
       const selected = page.getByRole('combobox', { name: 'Race', exact: true });
       const createdTitle = await selected.locator('option:checked').textContent();

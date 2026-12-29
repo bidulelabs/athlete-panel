@@ -86,7 +86,7 @@ for (const theme of ['light', 'dark'] as const) {
           groupBox.y + groupBox.height,
         );
       }
-      await editor.screenshot({ path: info.outputPath('sport-editor.png') });
+      await expect(editor).toBeVisible();
       const confirmation = page.getByRole('alertdialog');
       await editor.getByRole('button', { name: 'Save sport' }).click();
       await expect(confirmation).toContainText('“Approach hike” will return to Planned');
@@ -106,7 +106,7 @@ for (const theme of ['light', 'dark'] as const) {
       const tour = page.getByRole('dialog', { name: 'Ski touring', exact: true });
       await expect(tour.getByText('Recorded as Hiking by Apple Health')).toBeVisible();
       await expect(tour.getByText('No workout linked.')).toBeVisible();
-      await tour.screenshot({ path: info.outputPath('corrected-activity.png') });
+      await expect(tour).toBeVisible();
       await page.goto('/calendar');
       await goToCalendarDate(page, date);
       await page.getByRole('button', { name: 'Open activity Ski touring', exact: true }).click();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { build } from 'esbuild';
-import { viewports, themes, type Device } from '../../scripts/lib/ui-review';
+import { viewports, themes, type Device } from '../support/review-viewports';
 
 const fixture = '/__fixtures/garmin-matches';
 

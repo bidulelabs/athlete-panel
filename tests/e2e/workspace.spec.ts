@@ -120,7 +120,7 @@ for (const theme of ['light', 'dark']) {
   test(`public demo connects an agent, rejects and applies its proposals, and disconnects in ${theme}`, async ({
     page,
     baseURL,
-  }, info) => {
+  }) => {
     test.skip(process.env.E2E_PUBLIC_DEMO !== 'true');
     await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
     await login(page);
@@ -129,7 +129,7 @@ for (const theme of ['light', 'dark']) {
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('Access lasts up to 1 hour');
     await expect(dialog).toContainText('Use made-up data only.');
-    await checkSetupDialog(page, baseURL!, `demo-connect-${info.project.name}-${theme}`);
+    await checkSetupDialog(page, baseURL!);
     const label = 'Demo coach ' + randomUUID().slice(0, 8);
     const agent = await standaloneAgent(baseURL!);
     const command = agent.invoke('connect', '--no-open', '--label', label);
@@ -167,10 +167,7 @@ for (const theme of ['light', 'dark']) {
       await agent.propose('Alternative ride');
       await page.goto('/agent');
       await expect(page.getByRole('tab', { name: 'Proposals · 3' })).toBeVisible();
-      await page.screenshot({
-        path: `.runtime/browser/demo-inbox-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
+
       const sample = page.locator('.agent-proposal-row').filter({ hasText: 'Sample' });
       await expect(sample.getByRole('checkbox')).toHaveCount(0);
       await sample.getByRole('button', { name: /Review/ }).click();

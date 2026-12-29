@@ -9,7 +9,7 @@ import { pairBrowser } from './pair-agent';
 for (const theme of ['light', 'dark']) {
   test(
     'review two recorded sport corrections with shared completion notes in ' + theme,
-    async ({ page, request, baseURL }, info) => {
+    async ({ page, request, baseURL }) => {
       await signIn(page, theme);
       const runs = recordedRuns(() => randomUUID());
       const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
@@ -73,7 +73,7 @@ for (const theme of ['light', 'dark']) {
       await linked.scrollIntoViewIfNeeded();
       await expect(apply).toBeInViewport({ ratio: 1 });
       expect(await review.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await page.screenshot({ path: info.outputPath('sport-correction.png') });
+
       await review.getByRole('button', { name: 'Find changes' }).click();
       await review.getByLabel('Search changes').fill('Canal path');
       await expect(review.locator('.proposal-filter-scope')).toContainText(

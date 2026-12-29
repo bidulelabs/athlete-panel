@@ -250,10 +250,7 @@ test('WD-02/03/05/06: log a strength draft from the last exercise, edit it, then
     await expect(steps).toContainText('3 × 30 s each side');
     await expect(steps).toContainText('0 kg added');
     await expect(steps).not.toContainText('Weight used');
-    await page.screenshot({
-      path: `.runtime/workout-review/strength-${info.project.name}.png`,
-      scale: 'css',
-    });
+
     await sheet.getByRole('button', { name: 'Delete workout' }).scrollIntoViewIfNeeded();
     const position = await page.evaluate(() => scrollY);
     await expect(log).toBeInViewport({ ratio: 1 });
@@ -272,10 +269,7 @@ test('WD-02/03/05/06: log a strength draft from the last exercise, edit it, then
     await expect(edit).toBeFocused();
     await expect(steps).toContainText('8, 8, 6 reps per side');
     await expect(steps).toContainText('Unlogged');
-    await page.screenshot({
-      path: `.runtime/workout-review/saved-${info.project.name}.png`,
-      scale: 'css',
-    });
+
     expect(await page.evaluate(() => scrollY)).toBeCloseTo(position, 0);
     await page.reload();
     await expect(steps).toContainText('16 kg · Dumbbells');

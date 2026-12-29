@@ -132,9 +132,7 @@ test('each entry says one plain fact from its own page', async ({ page }) => {
     await expect(destination).not.toHaveAccessibleDescription(/.+/);
     await expect(destination).not.toHaveAttribute('aria-describedby', /.+/);
   }
-  await page.locator('.sidebar, .account-menu').screenshot({
-    path: test.info().outputPath('sidebar-facts.png'),
-  });
+  await expect(page.locator('.sidebar, .account-menu')).toBeVisible();
 });
 
 function recordTodayReads(page: Page) {

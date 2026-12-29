@@ -93,9 +93,7 @@ for (const theme of ['light', 'dark']) {
           .getByRole('button', { name: 'Save preparation', exact: true })
           .click({ trial: true });
       }
-      await page.locator('.race-countdown').screenshot({
-        path: `.runtime/browser/races-on-the-way-${theme}-${info.project.name}.png`,
-      });
+      await expect(page.locator('.race-countdown')).toBeVisible();
     } finally {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await deleteEvents(page, baseURL!, ids);

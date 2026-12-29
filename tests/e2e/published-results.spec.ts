@@ -26,7 +26,7 @@ async function create(page: Page, baseURL: string) {
 for (const theme of ['light', 'dark']) {
   test(
     'owner selects a source, verifies three standings, retries and corrects one field · ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const { id } = await create(page, baseURL!);
       const watch = {
@@ -113,9 +113,7 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByRole('radio', { name: /Keep 1:39:50/ }).check();
       await expect(dialog.getByText('Watch minus official · +10 s')).toBeVisible();
       await dialog.getByRole('radio', { name: /Use Masters/ }).check();
-      await page.screenshot({
-        path: '.runtime/browser/published-conflict-' + info.project.name + '-' + theme + '.png',
-      });
+
       await button(page, 'Confirm result').click();
       await expect(dialog).toHaveCount(0);
       await expect(result).toContainText('Masters');
@@ -282,9 +280,7 @@ for (const allow of [false, true]) {
         exact: true,
       });
       await ack.check();
-      await page.screenshot({
-        path: '.runtime/browser/published-proposal-' + info.project.name + '.png',
-      });
+
       await modal.getByRole('button', { name: 'Apply result', exact: true }).click();
       await expect(modal).toHaveCount(0);
       const result = (await read()).rows[0].result;

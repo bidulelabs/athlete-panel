@@ -249,7 +249,7 @@ for (const theme of ['dark', 'light'] as const) {
       await page.getByRole('button', { name: 'Save profile', exact: true }).click();
       await expect(page.getByText('Profile saved.', { exact: true })).toBeVisible();
       const activitiesChart = await expectRunningZones(await openActivities());
-      await activitiesChart.screenshot({ path: info.outputPath('activities-zones.png') });
+      await expect(activitiesChart).toBeVisible();
 
       await page.goto('/calendar');
       await goToCalendarDate(page, appleWorkoutDate);
@@ -263,7 +263,7 @@ for (const theme of ['dark', 'light'] as const) {
         await calendarDetails.getByRole('button', { name: 'Retry', exact: true }).click();
       }
       const calendarChart = await expectRunningZones(calendarDetails);
-      await calendarChart.screenshot({ path: info.outputPath('calendar-zones.png') });
+      await expect(calendarChart).toBeVisible();
 
       const zoneRequests: string[] = [];
       page.on('request', (req) => {

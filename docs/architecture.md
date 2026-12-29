@@ -149,6 +149,10 @@ Accepted decisions cover [private PostgreSQL](decisions/001-private-instance.md)
 
 Provider tests cannot establish an owner's actual permission, retention, or throttling behavior. Account-specific conformance is a release gate. Public HTTPS, off-host backup delivery, measured production restore time, and exact private-server sizing require the deployment environment. Track these separately from local implementation in the [execution record](plans/mvp-execution.md).
 
+## Verification and release gates
+
+[Verify application](../.github/workflows/verify.yml) owns the three required checks on main. The route chooses browser scheduling and determines whether containers must run. The gates reject missing or unsuccessful required jobs. Publication uses a full-history checkout. Its advisory comparison reads the PR base policy and cannot change job selection. [ADR 075](decisions/075-ci-verification.md) records the transition from required screenshot publication to direct review and failure diagnostics.
+
 ## Release access boundaries
 
 Production web/worker/backup processes use a dedicated restricted PostgreSQL role; administration is confined to console `admin`/`recovery` services. Migrations remain checksummed and immutable. Browser mutations require the configured origin. The only alias allowance is local HTTP between `localhost` and `127.0.0.1` at the same port, with secure cookies and trusted proxy mode disabled; hosted/HTTPS instances remain exact. Login attempts are limited by a hashed source identity supplied by the trusted Caddy ingress, with IPv6 /64 grouping; raw web ports must stay private. Password verification uses asynchronous scrypt with bounded concurrent checks. Docker builds copy declared source roots instead of the entire checkout. Operational status is sanitized host-owned settings data and does not expose provider secrets. See [security policy](../SECURITY.md) and [release checks](release-readiness.md).

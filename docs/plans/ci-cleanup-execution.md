@@ -14,7 +14,7 @@ On 28 December 2026 the checkout matched [PR #569](https://github.com/bidulelabs
 
 ## Phase 1 — Independent verification
 
-The verification workflow no longer reads branch rules, PR bodies or previous runs to decide whether to test. The screenshot workflow and its required context remain in place. Every PR event gets fresh results under all three code check names. Only an explicit pull request deferral can skip both container jobs.
+The verification workflow no longer reads branch rules, PR bodies or previous runs to decide whether to test. The first change retained the independent screenshot requirement. Every PR event gets fresh results under all three code check names. Only an explicit pull request deferral can skip both container jobs.
 
 [PR #523](https://github.com/bidulelabs/athlete-panel/pull/523) recorded a blocked merge when the latest edit lacked the three required names. Until a hosted test proves a lighter method, full checks cover all edits. This avoids waiting for another run but can increase runner time per edit. New edits supersede older edits independently of pushes.
 
@@ -31,4 +31,30 @@ A separate checkout exercised the removal patch without changing the live workfl
 3. Before retiring the gallery, land the decoupled verification workflow on main. Save the current rules again, remove only the screenshot requirement, then verify the effective three checks on a fresh revision before removing its workflow. Keep every other rule and the checks' GitHub Actions source intact.
 4. If verification regresses, restore the previous workflow with its matching tests. If the gallery must return later, restore the workflow and all its dependencies first. Verify a successful fresh run before restoring the required context.
 
-Hosted rehearsal, merging and changing the ruleset are pending.
+## Phase 2 — Transition the required checks
+
+[PR #570](https://github.com/bidulelabs/athlete-panel/pull/570) merged on 29 December 2026 at `7cd37b81` after [all 19 browser jobs and the three verification gates passed](https://github.com/bidulelabs/athlete-panel/actions/runs/52394024550). An edit started a separate run without cancelling the original. Two cases on the earlier revision found multiple synthetic recordings sharing a name. The new test selects the fixture by its ID and still checks the accessible name. The next push superseded the previous code run. The merge tree matched the local rehearsal including the signing changes from #569.
+
+With the independent verification workflow on main, the maintainer authorized removing `ui-evidence` from `Protect main`. A comparison of both the individual ruleset and all effective main rules confirmed a single context removal. The remaining requirements are `verify`, `publication-security` and `container-installation`, all from GitHub Actions (15368). The approval and update rules are unchanged. On [the first commit of #573](https://github.com/bidulelabs/athlete-panel/actions/runs/52459224830), all three required names passed along with all 19 browser jobs while both workflows were still present. The separate gallery check also passed and was no longer required. The same three contexts appeared on existing PRs, including [a failed route](https://github.com/bidulelabs/athlete-panel/actions/runs/52418713905) with three failing gates. No older branch was rewritten.
+
+The next patch removes the gallery workflow, 153 JSON recipes, generated and canonical screenshot skills, receipt tools and gallery-only tests. The three consumers of shared viewport definitions now use test support. Protected images are unchanged. The five retained skill adapters validate and all seven test lists match the baseline.
+
+## Phase 3 — Retain behavior and diagnostics
+
+Removed routine publication captures. Kept the print and PDF checks, the explicit inbox capture option and Playwright's failure diagnostics. A production build and focused desktop and phone runs covered planning, logging, approval, print, theme and layout behavior. The Garmin key dialog initially measured a moving control. Waiting for the dialog animation kept the 44-pixel assertion intact. All four device and theme combinations passed on rerun. A separate offline iPhone run passed 25 cases without retries.
+
+## Phases 4 and 5 — Compare test selection
+
+The full-history publication job reads the scope policy from the pinned base revision. It reports full verification when that policy is absent, including on the introducing PR. No job consumes its result. The decision uses the complete merge-base diff. Tests exercise unknown paths, file modes, moves, additions, deletions, partial data, ambiguous history, forks and edits.
+
+- All 48 sampled historical PR heads selected full verification. Of 17 individual documentation edits, 15 were prose candidates and two release plans stayed full. Individual commits within a mixed PR are not independent controls.
+- The initial documentation-only revision of #573 supplied one matching full run. There were no comparable stylesheet-only PRs. The [trial commands](../development.md#browser-shard-benchmarks) collected the expected five recap and two workout tests per device. All 14 browser cases and seven integration cases passed.
+- A deliberately narrow tile in a disposable build clipped the annual totals. Both devices failed the new assertion and produced a PNG and trace. The original build output was restored. The production stylesheet was unchanged.
+
+**Activation remains on hold.** Keep full verification until at least ten eligible PRs or equivalent full replays demonstrate matching coverage, no missed relevant failures, reliable gates and a measured improvement. A stylesheet path alone cannot establish selector isolation. No backend group has been validated.
+
+## Phase 6 — Retire completed experiments
+
+Removed the unused four- and five-way balanced dispatches and the one-off container branch exception. The [remaining schedules](../development.md#browser-shard-benchmarks) collected identical IDs across native four, balanced eight and native eight, including separate checks for demo, omitted plugins and offline iPhone. The offline job also ran with the PR strategy and correctly used native 1/1. All 188 security tests completed with two skips. Actionlint accepted the verification workflow. The release publisher, required gate dependencies, signing and demo deployment configuration are unchanged.
+
+[ADR 075](../decisions/075-ci-verification.md) records the review policy. The final [PR checks](https://github.com/bidulelabs/athlete-panel/pull/573/checks) are the hosted verification record. No release, live deployment or additional ruleset change is part of the follow-up.

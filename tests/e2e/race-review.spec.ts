@@ -1378,7 +1378,7 @@ test('result-only review shows entered times without a fictional comparison', as
 for (const theme of ['light', 'dark']) {
   test(
     'quick race result · ' + theme + ' · validation, retry, watch clocks and history',
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const id = await pastRace(page, baseURL!);
       const server = await serveRaceDay(page);
@@ -1398,10 +1398,7 @@ for (const theme of ['light', 'dark']) {
       await expect
         .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
         .toBeLessThanOrEqual(1);
-      await page.screenshot({
-        path: '.runtime/browser/result-' + info.project.name + '-' + theme + '.png',
-        scale: 'css',
-      });
+
       await dialog.getByText('Results link and lessons').click();
       await dialog.getByLabel('Satisfaction').fill('0');
       const factors = dialog.getByRole('group', { name: 'What limited you?' });

@@ -109,7 +109,7 @@ for (const theme of ['light', 'dark']) {
     },
   );
 
-  test('review a FIT without GPS in ' + theme, async ({ page, baseURL }, info) => {
+  test('review a FIT without GPS in ' + theme, async ({ page, baseURL }) => {
     await signIn(page, theme);
     const id = randomUUID(),
       date = '2024-06-02';
@@ -138,9 +138,7 @@ for (const theme of ['light', 'dark']) {
     await expect
       .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(1);
-    await summary.screenshot({
-      path: '.runtime/browser/race-fit-' + info.project.name + '-' + theme + '.png',
-    });
+    await expect(summary).toBeVisible();
     await page.route('**/api/plugins/race-analysis/recording-traces', (route) => route.abort(), {
       times: 1,
     });
@@ -224,9 +222,7 @@ for (const theme of ['light', 'dark']) {
       .poll(() => modal.evaluate((e) => e.scrollWidth - e.clientWidth))
       .toBeLessThanOrEqual(1);
     await modal.getByRole('button', { name: 'Review changes (1)' }).click();
-    await page.screenshot({
-      path: '.runtime/browser/race-matching-' + info.project.name + '-' + theme + '.png',
-    });
+
     await modal.getByRole('button', { name: 'Confirm changes' }).click();
     await expect(modal).toHaveCount(0);
     await page.route(
@@ -419,10 +415,7 @@ for (const theme of ['light', 'dark']) {
       await expect
         .poll(() => modal.evaluate((e) => e.scrollWidth - e.clientWidth))
         .toBeLessThanOrEqual(1);
-      await page.screenshot({
-        path:
-          '.runtime/browser/race-agent-' + format + '-' + info.project.name + '-' + theme + '.png',
-      });
+
       const apply = modal.getByRole('button', { name: 'Apply change' });
       await expect(apply).toBeDisabled();
       await modal.getByRole('checkbox').check();

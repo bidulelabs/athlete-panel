@@ -154,6 +154,5 @@ for (const theme of ['dark', 'light'] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.screenshot({ path: info.outputPath(`activities-log-${theme}.png`), fullPage: true });
   });
 }

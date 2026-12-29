@@ -135,7 +135,7 @@ test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'wait' }));
 
 test('empty page keeps the next action visible, with two accessible tabs and secondary history', async ({
   page,
-}, info) => {
+}) => {
   await workspace(page, { grants: [] });
   await expect(page.getByRole('tab')).toHaveCount(2);
   for (const color of ['light', 'dark']) {
@@ -163,10 +163,7 @@ test('empty page keeps the next action visible, with two accessible tabs and sec
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        animations: 'disabled',
-        path: `.runtime/browser/agent-empty-${info.project.name}-${width}-${color}.png`,
-      });
+
       await page.getByRole('tab', { name: 'Proposals', exact: true }).click();
     }
   }
@@ -240,7 +237,7 @@ test('terminal setup withholds the command if the checksum is unavailable, inval
 
 test('connection details retain exact scopes while inactive grants stay collapsed', async ({
   page,
-}, info) => {
+}) => {
   const grants = [
     grant('Combined reviewer', 'Full coaching'),
     grant('History reviewer', 'Analyse'),
@@ -267,10 +264,6 @@ test('connection details retain exact scopes while inactive grants stay collapse
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        animations: 'disabled',
-        path: `.runtime/browser/agent-connections-${info.project.name}-${width}-${color}.png`,
-      });
     }
   }
   await row('Combined reviewer').getByRole('button', { name: 'Access details' }).click();
@@ -362,7 +355,7 @@ test('revocation supports cancellation, preserves errors, then moves the grant t
 
 test('review keeps the full summary, retries details and lazily opens medium-sized proposals', async ({
   page,
-}, info) => {
+}) => {
   const changes = Array.from({ length: 21 }, (_, index) => {
     const id = randomUUID();
     return {
@@ -434,10 +427,6 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
       .locator('.agent-summary-preview')
       .evaluate((e) => e.getBoundingClientRect().height);
     expect(height).toBeLessThanOrEqual(43);
-    await page.screenshot({
-      animations: 'disabled',
-      path: `.runtime/browser/agent-proposals-${info.project.name}-${color}.png`,
-    });
   }
   await page.getByRole('button', { name: /^Review .+ · / }).click();
   const dialog = page.getByRole('dialog');
@@ -481,10 +470,6 @@ test('review keeps the full summary, retries details and lazily opens medium-siz
         dialog.getByRole('button', { name: 'Close dialog', exact: true }),
       ).toBeInViewport();
       expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-      await page.screenshot({
-        animations: 'disabled',
-        path: `.runtime/browser/agent-review-${info.project.name}-${width}-${color}.png`,
-      });
     }
   }
   await page.keyboard.press('Escape');
@@ -614,7 +599,7 @@ test('history keeps its Sheet open through undo confirmation, failure and succes
   await expect(page.getByRole('button', { name: 'Change history', exact: true })).toBeFocused();
 });
 
-test('long connection names and enlarged text reflow on a narrow phone', async ({ page }, info) => {
+test('long connection names and enlarged text reflow on a narrow phone', async ({ page }) => {
   await workspace(page, { grants: [grant('Synthetic reviewer with a long name '.repeat(3))] });
   await page.getByRole('tab', { name: 'Connected agents' }).click();
   await page.setViewportSize({ width: 320, height: 844 });
@@ -637,10 +622,5 @@ test('long connection names and enlarged text reflow on a narrow phone', async (
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(320);
     }
-    await page.screenshot({
-      path: `.runtime/browser/agent-text-scale-${info.project.name}-${color}.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
   }
 });

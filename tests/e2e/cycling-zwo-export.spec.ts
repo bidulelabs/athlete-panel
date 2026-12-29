@@ -144,7 +144,7 @@ test.describe('installed live ZWO export', () => {
   for (const theme of ['light', 'dark']) {
     test(`activates live from Plugins, jumps to a ride, previews and verifies downloaded ZWO XML in ${theme}`, async ({
       page,
-    }, info) => {
+    }) => {
       await page.addInitScript(
         (value) => localStorage.setItem('athlete-panel-theme', value),
         theme,
@@ -199,11 +199,7 @@ test.describe('installed live ZWO export', () => {
         );
         await expect(list.getByRole('listitem').nth(6)).toContainText('21:00–23:00');
         await expect(list.getByRole('listitem').nth(6)).toContainText('Recovery · Easy spin.');
-        await page.screenshot({
-          path: `.runtime/zwo-review/preview-${info.project.name}-${theme}.png`,
-          animations: 'disabled',
-          scale: 'css',
-        });
+
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: 'Preview ride' })).toBeFocused();
       }
@@ -234,11 +230,7 @@ test.describe('installed live ZWO export', () => {
       expect(await download(page, filename)).toBe(first);
       await expect(page.getByRole('button', { name: 'Log workout' })).toBeEnabled();
       await expect(page.getByRole('button', { name: 'Complete as planned' })).toBeEnabled();
-      await page.screenshot({
-        animations: 'disabled',
-        scale: 'css',
-        path: `.runtime/zwo-review/calendar-${info.project.name}-${theme}.png`,
-      });
+
       await page.goto('/plans');
       await openPlanDetails(page, planTitle);
       await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();
@@ -250,11 +242,7 @@ test.describe('installed live ZWO export', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        animations: 'disabled',
-        scale: 'css',
-        path: `.runtime/zwo-review/plan-${info.project.name}-${theme}.png`,
-      });
+
       expect(writes).toEqual([]);
       const after = await saved(page, date);
       expect(after.workouts).toEqual(before.workouts);

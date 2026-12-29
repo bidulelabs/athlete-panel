@@ -20,7 +20,7 @@ test.afterAll(() => sql.end());
 test('historical browser approval explains read-only access, shares all prior history and supports CLI review in both themes', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const directory = await mkdtemp(join(tmpdir(), 'history-browser-')),
     config = join(directory, 'agent.json');
   const terminal = spawn(
@@ -57,11 +57,7 @@ test('historical browser approval explains read-only access, shares all prior hi
         document.documentElement.dataset.theme = value;
         document.documentElement.classList.toggle('dark', value === 'dark');
       }, theme);
-      await page.screenshot({
-        path: `.runtime/browser/history-approval-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
+
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -214,11 +210,7 @@ test('one annual proposal stays pending until owner acknowledgement and applies 
         document.documentElement.dataset.theme = value;
         document.documentElement.classList.toggle('dark', value === 'dark');
       }, theme);
-      await page.screenshot({
-        path: `.runtime/browser/annual-review-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
+
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -252,11 +244,6 @@ test('one annual proposal stays pending until owner acknowledgement and applies 
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
-        await page.screenshot({
-          path: `.runtime/browser/annual-broad-filter-${info.project.name}-${width}-${theme}.png`,
-          fullPage: true,
-          animations: 'disabled',
-        });
       }
     }
     await dialog.getByLabel('Search changes').fill('Synthetic new 1');
@@ -396,13 +383,9 @@ test('one assistant approval keeps the receipt, categories, notes and submitted 
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
         document.documentElement.classList.toggle('dark', value === 'dark');
-        window.scrollTo(0, 0);
       }, theme);
-      await page.screenshot({
-        path: `.runtime/browser/permission-receipt-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
+      await expect(handoff).toBeVisible();
+      await expect(permissions).toBeVisible();
     }
     const headers = { Authorization: 'Bearer ' + pending.token };
     const before = (

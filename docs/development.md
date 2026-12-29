@@ -165,9 +165,6 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm test:unit` | Synthetic contract, domain-engine, transport and plugin-tool tests; no provider credentials. |
 | `pnpm test:integration` | Destructive isolated database tests; requires explicit loopback `_test` storage. Includes actual PostgreSQL dump/restore and failure cases. |
 | `pnpm test:e2e` | Desktop/mobile Chromium checks against an already running synthetic loopback instance. |
-| `pnpm ui:capture docs/images/<slug>/ui-review.json <side>` | Capture one side of the [visual review](#visual-review) from the selected synthetic server under the ignored `.runtime/ui-review/` directory. |
-| `pnpm ui:check [base] [head] [--focus folder1,folder2]` | Check the committed recipes against the merge base, verify local captures and preview the gallery. The workflow adds `--ci` to verify published attachments. |
-| `pnpm ui:publish <pr-number> [--focus folder1,folder2] [--dry-run]` | Check the current PR head and upload reviewed screenshots to its description. A dry run only reads the PR and previews the update. |
 | `pnpm test` | All Vitest tests, including integration prerequisites; not a database-free shortcut. |
 | `pnpm docs:check` | Checks active document sections, placeholders, local file links and links to headings on the same page or in another document. |
 | `pnpm pr:preflight [--base REF] [--full]` | [Check publication before pushing](#local-pr-preflight) in disposable copies of committed and staged files. Requires Python 3 and installed dependencies. |
@@ -701,6 +698,12 @@ pnpm build
 
 After password-policy changes, run `pnpm exec tsx scripts/benchmark-passwords.ts` to record synthetic single/concurrent-check latency and peak process memory; it reads no owner data and is not a timing-sensitive CI gate. Scrypt uses N=65536, r=8, p=2 and a 96 MiB allocation limit, with two concurrent login checks per web process. Legacy hashes upgrade on successful login. The coordinated migration/permission-refresh procedure installs the restricted upgrade function; previous artifacts require matched-backup rollback after a hash upgrade.
 
+### GitHub verification
+
+Main requires `verify`, `publication-security` and `container-installation`. A PR edit runs fresh checks independently of pushes, including when retargeted. Add `verify-containers` before pushing to exercise the full image and installation checks. Otherwise the container gate validates the explicit PR deferral. Main and release builds always exercise packaging and installation.
+
+The **publication-scan** job summary reports the actual scope and an advisory candidate from the [base revision's policy](../scripts/ci_scope.py). Only existing allowlisted prose and the year recap stylesheet are candidates. A fork, edit, mixed change, missing history or unavailable policy stays full. `verify-full` requests full scope on the next PR event. No label reduces coverage. All PRs still run the full suite while we [compare results](plans/ci-cleanup-execution.md).
+
 ### Local PR preflight
 
 After `pnpm install --frozen-lockfile`, stage the files you intend to publish and run `pnpm pr:preflight` from the repository root. Run it again after committing. Use a trusted checkout and a clean shell. No database or provider credentials are needed. The command runs repository code and creates temporary copies with offline, frozen installs, so keep the local pnpm store available. It leaves the working tree, index, history and Git settings alone.
@@ -775,24 +778,24 @@ The offline iPhone project exercises the saved calendar in mobile WebKit. Playwr
 
 #### Browser shard benchmarks
 
-Full PR checks and pushes to main use `balanced-8` (eight balanced Playwright shards per device), which halves the slowest browser job without dropping a single test. Release tags always use four native shards, including manual tag runs. The [Verify application workflow](../.github/workflows/verify.yml) selects both the matrix and planner in **Select browser shards**. Only branch dispatches honor the manual `browser_strategy` choice.
+Full PR checks and pushes to main use `balanced-8` (eight balanced Playwright shards per device). Release tags always use four native shards, including manual tag runs. The [Verify application workflow](../.github/workflows/verify.yml) selects both the matrix and planner in **Select browser shards**. Only branch dispatches honor the manual `browser_strategy` choice.
 
 | Choice | Desktop and mobile, each | Expected default report |
 | --- | --- | --- |
 | `current` | Four native shards | `current`, 1/4 through 4/4 |
-| `balanced` | Four balanced shards | `balanced`, 1/4 through 4/4 |
-| `balanced-5` | Five balanced shards | `balanced`, 1/5 through 5/5 |
 | `balanced-8` | Eight balanced shards | `balanced`, 1/8 through 8/8 |
 
 Each job has its own synthetic service, one worker and the usual failure traces. Shard one also runs the public demo on separate storage for each device. The two omitted-plugin jobs and offline iPhone run individually. All these special runs use native 1/1.
 
-Run `pnpm exec tsx scripts/browser-shards.ts check` without a server to compare real collected test IDs for all splits, the offline iPhone project and each special composition. To replay a job, use the [isolated browser setup](#isolated-browser-checks) and replace its final command with `pnpm exec tsx scripts/browser-shards.ts mobile default 2/4 balanced`. Substitute `desktop`, the desired shard (including `2/5` for five jobs) or `current` as needed. Use fresh storage for each run. Set `CI=true` to match the workflow's one visible retry.
+Run `pnpm exec tsx scripts/browser-shards.ts check` without a server to compare real collected test IDs for all splits, the offline iPhone project and each special composition. To replay a job, use the [isolated browser setup](#isolated-browser-checks) and replace its final command with `pnpm exec tsx scripts/browser-shards.ts mobile default 2/8 balanced`. Substitute `desktop`, the desired shard or `current` for native scheduling as needed. Use fresh storage for each run. Set `CI=true` to match the workflow's one visible retry.
+
+The ID check also compares the proposed recap tests against full discovery on each device. To reproduce this trial on isolated storage, use `pnpm exec vitest run tests/integration/charts-year-recap.test.ts` with the disposable integration database. On the separate synthetic browser instance run `pnpm test:e2e --project=desktop --project=mobile tests/e2e/year-recap.spec.ts tests/e2e/workspace.spec.ts --grep 'year-recap\.spec\.ts|create, edit, log completion'`.
 
 The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing or invalid [history](../scripts/browser-timings.json), including a missing device or empty timing map, disables balancing. A device with no matching files or an empty planned shard also falls back. Expect a warning and `current` in the report. The selected shard count stays fixed, so an eight-way run falls back to native eight: a stale history costs balance, never coverage. To change the split for PRs and main, set `ORDINARY` in **Select browser shards** to another choice in the table, then check every default shard on the resulting PR.
 
 To refresh, download the seven-day `browser-timings-*` artifacts for several successful, comparable runs. Check each run's commit, strategy and complete shard set. For each device and default file, sum passed attempt durations in milliseconds per run, excluding skipped tests and failed attempts. Store the rounded median of positive samples in `projects.<device>.files`. Set `demoMs` to the median duration of the entire public demo workflow step, including startup, and update `runs` with the source run IDs. Review the diff, rerun the ID check and benchmark before changing defaults.
 
-For a five-pair comparison, dispatch **Verify application** on one pinned branch revision with `current` then `balanced-5`. Alternate the order each pair. Finish each run before starting the next, including any failures. Confirm the SHA, resolved job names, per-device strategy and shard numbers in the timing artifacts. Compare the first-attempt IDs and skips per project and composition. Count retries and first failures per non-skipped first attempt, including recovered failures. Investigate missing reports and fallback separately.
+For a five-pair comparison, dispatch **Verify application** on one pinned branch revision with `current` then `balanced-8`. Alternate the order each pair. Finish each run before starting the next, including any failures. Confirm the SHA, resolved job names, per-device strategy and shard numbers in the timing artifacts. Compare the first-attempt IDs and skips per project and composition. Count retries and first failures per non-skipped first attempt, including recovered failures. Investigate missing reports and fallback separately.
 
 From the jobs API, record the longest browser duration, longest browser queue (creation to start), time from workflow creation to the last browser finish, last job and total workflow wall time. Sum active job seconds for runner consumption, excluding queues. Setup and Playwright timing overlap. Compare paired changes, medians and nearest-rank p90 (maximum for five runs). After rollout track the same metrics for the next 30 comparable full PR runs. Investigate queue growth, retries or coverage drift. Revisit the split if median browser gains fall below 20%, workflow gains below 10% or median runner minutes grow by more than 5%.
 
@@ -807,98 +810,13 @@ Each browser job lists failed attempts and retries first. Expand **All attempts*
 
 ### Visual review
 
-Every PR that changes the interface needs screenshots of the running application, whoever authored it. For a major feature (a new screen or substantially changed workflow), first share synthetic desktop and phone mockups in an issue or design PR and get them reviewed. Link that discussion in the implementation review file. Every new page needs a major review with its own matching after path.
+Get feedback on mockups before major UI changes. Use [isolated browser checks](#verification) and synthetic data for every visual change. Compare the affected task on desktop and phone in light and dark themes. Check desktop planning and phone review and logging. Include keyboard navigation, narrow layouts and relevant empty or error states. Confirm the athlete can complete the task and see the expected result after reloading.
 
-Run `pnpm ui:check origin/main HEAD` after committing the change to see missing recipes. For a stacked PR, use its own base branch. Backend, documentation and test changes with no visible effect require no gallery. Add a recipe explicitly if a server change affects the rendered interface.
+Briefly record the flows, themes and any gaps under Verification in the PR. Add an image only if it clarifies a change. Check for private details before sharing. Keep local captures in the ignored `.runtime/` directory. Playwright still records screenshots and traces when tests fail.
 
-1. Choose representative workflows using [Review scope](#review-scope). Commit only the small capture instructions under `docs/images/<slug>/`. Use a new lowercase slug per review. The example below is `ui-review.json` for an existing calendar. For interactive changes, also commit [ui-comparisons.json](#comparing-interactions-and-empty-states).
-2. Follow [Isolated browser checks](#isolated-browser-checks) on the merge base and proposed commit with matching synthetic fixtures and separate disposable databases. Enable any relevant optional plugin. From the proposed checkout, point `PLAYWRIGHT_BASE_URL` and `E2E_PASSWORD` at each build in turn. Use a selector that identifies the **finished** state on both desktop and mobile.
-3. Inspect each image under `.runtime/ui-review/<head>/docs/images/<slug>/` for layout, relevance and private information. The capture tool checks the committed recipe and isolated loopback server. The checker refuses generated PR screenshots added to Git. Keep permanent documentation images in their existing locations.
-4. Push the branch, open the PR with the template markers and publish the checked gallery. An initial missing-evidence check can fail until the PR description is updated. Repeat capture and publication after pushing a new head.
+### Pull request checks
 
-```json
-{
-  "synthetic": true,
-  "change": "existing",
-  "interactive": false,
-  "major": false,
-  "before": { "path": "/calendar", "ready": "h1" },
-  "after": { "path": "/calendar", "ready": "h1" }
-}
-```
-
-```sh
-# Point PLAYWRIGHT_BASE_URL at the base build for this command.
-pnpm ui:capture docs/images/calendar-layout/ui-review.json before
-# Switch PLAYWRIGHT_BASE_URL to the proposed build for this command.
-pnpm ui:capture docs/images/calendar-layout/ui-review.json after
-# Check locally, then preview and publish to the open PR using its actual number.
-pnpm ui:check origin/main HEAD
-pnpm ui:publish 123 --dry-run
-pnpm ui:publish 123
-# Optional for a race PR with two main workflows. Use actual folder names.
-pnpm ui:publish 123 --focus race-history,agent-review
-```
-
-#### Review scope
-
-Capture the directly changed screen, dialog and relevant states. For instance, a change to the race picker needs the race workflow. Calendar also needs its own review when its control changes. For a control contributed by a plugin, include its host page as well as the plugin page. A Garmin onboarding change, for example, needs both Settings and Garmin. The check follows the registered component and its local dependencies on both builds. If it cannot resolve the registration, the associated host remains required. A shared import alone can reach many unrelated pages.
-
-The check traces runtime imports and plugin contributions in both committed trees. It keeps directly owned routes, route registration or removal, and narrow changes affecting up to two screens mandatory. A dependency shared by three or more existing screens needs one representative consumer. Global styles and layout require two distinct examples where available. Direct reviews can satisfy these requirements. Inspect other affected states and include additional examples when they show a distinct change. Reviewers assess whether the examples are representative.
-
-| Change | Required views |
-| --- | --- |
-| New page | Set `change` to `new` and capture `after`. |
-| Existing page, including a new component | Set `change` to `existing`. Include `before` and `after` on the same route in one review. Queries and fragments may differ. |
-| Removed or renamed page | Capture `before` on the old path and `after` on the replacement or a surviving page. A new replacement path also needs its major review. |
-| New or changed interaction | Set `interactive` to true and add `interaction` and `empty` scenes. Declare their comparisons in `ui-comparisons.json` alongside the review. |
-| Major feature | Set `major` to true and add `mockup` with the full GitHub issue, PR or review comment URL in this repository. |
-
-Each scene opens its relative `path` in a fresh browser context, clicks the optional `click` array of Playwright selectors in order, then waits for the `ready` selector. For example, use `"click": ["button:has-text('Add a race')"]` and `"ready": "[role=dialog]"` on the races page. For flows requiring additional setup, use the existing synthetic browser fixtures and Playwright tests to produce the same PNGs. Each state needs `<state>-<desktop|mobile>-<light|dark>.png` at 1440 × 1000 and 390 × 844 CSS pixels respectively. Capture PNGs at CSS scale. Taller pages are supported up to eight megapixels and 8 MiB per file.
-
-#### Comparing interactions and empty states
-
-For each `interaction` or `empty` scene, put a matching key in `ui-comparisons.json`. This file keeps the base instructions separate so earlier capture tools can still read `ui-review.json`. Here the existing dialog used a different button on the base build and the empty state did not change.
-
-```json
-{
-  "interaction": {
-    "path": "/races?history=1",
-    "click": ["button:text-is('Add route') >> nth=0"],
-    "ready": "[role=dialog]"
-  },
-  "empty": "unchanged"
-}
-```
-
-| What existed on the base build | Value in the comparison file | Gallery |
-| --- | --- | --- |
-| The same steps open the previous version | `"same"` | Compare the two builds using the same selectors. |
-| The steps or controls changed | A base scene with `path`, optional `click` and `ready` | Compare the equivalent states. Use the same synthetic example. |
-| The action or empty state is new | `"new"` | Show the proposed view alone under **New feature**. |
-| An empty state has the same design and behavior | `"unchanged"` for `empty` only | Check its proposed captures and leave them out of the gallery. |
-
-Run the before command for every comparison, even if the primary page is new. It produces `before-interaction-…` and `before-empty-…` PNGs where required. If every scene is new, run only the after command. It still captures every declared interaction and empty state. A renamed button, a relocated action or a new control inside an existing dialog needs a comparison of the existing workflow. Reserve `"new"` for a state the reviewer could not reach before. Reviewers verify these choices against the base build.
-
-#### Compact screenshot review
-
-Check both themes on desktop and phone locally. Each comparison uses decoded pixels and treats changed heights as layout changes. The gallery shows one theme per device for the main screen and a representative example per supplemental state. Inspect warnings below 0.5% changed pixels for meaningful labels or controls. Use `--focus` to select one or two workflow folders in order and include even small changes. Automatic selection prioritizes major, new and interactive workflows. Exact pairs drop out. When the entire selection is identical, a single labeled example represents both builds.
-
-Up to six images appear initially. Other examples of the selected workflows are folded. The checklist covers every declared local capture, including those omitted from the preview. Only selected images are uploaded. There is no remote archive of omitted images.
-
-#### Publishing and verification
-
-Use an authenticated [GitHub CLI with attachment support](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli) and push access to the target repository. Check that `gh pr edit --help` lists `--attach`. Fetch the PR base locally before publishing. The command replaces only the block between `<!-- athlete-panel-ui -->` and `<!-- /athlete-panel-ui -->`. For an older description, surround its existing Visual review section with these markers first. If upload fails, inspect the live PR for a partial edit before retrying. Keep discussion and verification notes outside this block. Images in this public repository are public.
-
-[Review screenshots](../.github/workflows/ui-evidence.yml) runs on every PR update, including description edits. A read-only step fetches the open PR and GitHub’s rendered image sources before checkout. The checker matches the PR number, head and base branch and tip to the event, even when it reports no UI changes. For a UI change it reconstructs the gallery from committed instructions and the local comparison summary, checks the receipt against the head and Git merge base, and downloads each rendered image without the workflow token. Missing, stale, hidden or substituted attachments fail the check. The author supplies the receipt. Reviewers still check the product states, synthetic data and major design review links.
-
-A new edit supersedes screenshot validation for the same PR. The final `ui-evidence` job uses a fresh runner to confirm that the PR state, commits, target branch and description still match. If it reports a race, check the newest run. If a base change left no applicable run, refresh the PR against the target and republish.
-
-#### Enforcing screenshot checks
-
-[Verify application](../.github/workflows/verify.yml) runs fresh verification on each PR update, including title and description edits. An edit may also change the base branch. GitHub previously [blocked a merge after an edit](https://github.com/bidulelabs/athlete-panel/pull/523) even though earlier checks appeared green. The newest edit can replace an older edit run without cancelling verification of a push. Group changes to the description into one edit when possible.
-
-The standalone [Review screenshots](../.github/workflows/ui-evidence.yml) workflow owns gallery validation. Keep all four GitHub Actions checks required on main during this transition. The [CI execution record](plans/ci-cleanup-execution.md) lists the merge checks, the hosted rehearsal and the rollback sequence. Removing a workflow while its check is still required can block merging.
+[Verify application](../.github/workflows/verify.yml) runs fresh verification on each PR update, including edits and retargets. A newer edit supersedes an older edit without cancelling verification of a push. Group description changes into one edit when possible. Keep `verify`, `publication-security` and `container-installation` required on main. See the [CI execution record](plans/ci-cleanup-execution.md) for the rollout and rollback sequence.
 
 ### Additional operational checks
 
@@ -1327,7 +1245,7 @@ In **Verify application**, open the `container-installation` summary. It uses re
 
 Each job starts on its own clean runner. BuildKit can reuse dependencies there until a manifest, lockfile, workspace configuration or earlier layer changes. The revision enters at the web build. During initial setup, the two hosted rehearsals prepare layers for the synthetic upgrade from the same filtered source used by the required build. A miss or warm-up failure falls back to that build. No layer cache is shared across jobs or trust boundaries. Credentials, private exports, operator state and databases stay outside this context. All rehearsals still load and verify the single run-scoped candidate.
 
-For a recovery drill, manually dispatch **Verify application** on a branch under `ci/container-profile/` (also enabled on `codex/519-container-verification`). This builds both candidate stages with `--no-cache`, disables upgrade warming and runs all five rehearsals. Two separate runners also run the [Dockerfile benchmark](../scripts/profile-container-build.sh) on identical temporary archives of the branch head. One uses the Dockerfile from the merge base with the default branch. The other uses the proposed Dockerfile. Each measures a cold build, immediate repeat, app edit with a changed revision, and lockfile comment edit at the same revision to force a fresh frozen install without changing resolved packages. The benchmark excludes export and publishes no image or layers. Include its cost separately from ordinary runs. Tags never activate this drill.
+For a recovery drill, manually dispatch **Verify application** on a branch under `ci/container-profile/`. This builds both candidate stages with `--no-cache`, disables upgrade warming and runs all five rehearsals. Two separate runners also run the [Dockerfile benchmark](../scripts/profile-container-build.sh) on identical temporary archives of the branch head. One uses the Dockerfile from the merge base with the default branch. The other uses the proposed Dockerfile. Each measures a cold build, immediate repeat, app edit with a changed revision, and lockfile comment edit at the same revision to force a fresh frozen install without changing resolved packages. The benchmark excludes export and publishes no image or layers. Include its cost separately from ordinary runs. Tags never activate this drill.
 
 To disable overlap, remove `ATHLETE_PANEL_CI_WARM_UPGRADE` from the rehearsal step. To restore previous layer boundaries and timings, revert the container verification change. Neither action requires cache cleanup.
 

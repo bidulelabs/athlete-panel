@@ -577,21 +577,18 @@ export function buildDemoWorkoutCommands({
   today,
   publicDemo,
   planId,
-  proposalTargetWorkoutId,
   rehearsalWorkoutId,
 }: {
   day: (offset: number) => string;
   today: string;
   publicDemo: boolean;
   planId: string;
-  proposalTargetWorkoutId: string;
   rehearsalWorkoutId: string;
 }): CommandInput[] {
   const thresholdId = randomUUID();
   const commands: CommandInput[] = buildDemoPlanWorkouts().map(({ day: planDay, ...workout }) => ({
     action: 'workout.create',
     values: {
-      ...(planDay === 9 ? { id: proposalTargetWorkoutId } : {}),
       ...(publicDemo && planDay === 2 ? { id: thresholdId } : {}),
       ...workout,
       distanceMeters: publicDemo ? workout.distanceMeters : null,

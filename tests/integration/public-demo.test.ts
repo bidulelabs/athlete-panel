@@ -143,6 +143,17 @@ async function assertEnrichedPublicDemo() {
   expect(raceAnalysis.estimate).not.toBeNull();
   expect(raceAnalysis.estimateReasons).toEqual([]);
 
+  await assertSampleProposal();
+
+  const [{ count: trainingCount }] = await connection()<
+    { count: number }[]
+  >`select count(*)::int as count from training.records where not deleted`;
+  expect(trainingCount).toBeLessThan(120);
+  expect(Buffer.byteLength(JSON.stringify(state), 'utf8')).toBeLessThan(500_000);
+  return state;
+}
+
+async function assertSampleProposal() {
   const lists = await transaction(readAgentWorkspaceLists);
   expect(lists.grants).toHaveLength(1);
   expect(lists.grants[0]).toMatchObject({
@@ -156,7 +167,7 @@ async function assertEnrichedPublicDemo() {
   expect(pending[0]!.demoSample).toBe(true);
   const details = await proposalDetails({ id: pending[0]!.id });
   expect(details.demoSample).toBe(true);
-  expect(details.changes).toHaveLength(2);
+  expect(details.changes).toHaveLength(3);
   const review = await reviewProposal({
     id: pending[0]!.id,
     digest: pending[0]!.digest,
@@ -164,23 +175,19 @@ async function assertEnrichedPublicDemo() {
   });
   expect(review.applicability).toBe('ready');
   expect(review.conflicts).toEqual([]);
-  const distances = (cyclingMeters: number) => ({
-    running: { value: 7_500, missingCount: 0 },
-    cycling: { value: cyclingMeters, missingCount: 0 },
-  });
+  const complete = (value: number) => ({ value, missingCount: 0 });
   expect(review.plannedLoad?.weeks).toMatchObject([
     {
-      now: { distanceMeters: distances(140_000) },
-      afterProposal: { distanceMeters: distances(134_000) },
+      now: {
+        durationSeconds: complete(21_600),
+        distanceMeters: { running: complete(7_500), cycling: complete(140_000) },
+      },
+      afterProposal: {
+        durationSeconds: complete(19_500),
+        distanceMeters: { running: complete(5_000), cycling: complete(133_000) },
+      },
     },
   ]);
-
-  const [{ count: trainingCount }] = await connection()<
-    { count: number }[]
-  >`select count(*)::int as count from training.records where not deleted`;
-  expect(trainingCount).toBeLessThan(120);
-  expect(Buffer.byteLength(JSON.stringify(state), 'utf8')).toBeLessThan(500_000);
-  return state;
 }
 
 async function withFullAgentStorage(

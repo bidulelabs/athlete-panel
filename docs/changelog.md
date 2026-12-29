@@ -4,7 +4,7 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-The public demo’s sample proposal now shows weekly running and cycling distances before and after the proposed ride change.
+The public demo’s read-only proposal now matches the README. See how a shorter Thursday run, a Friday rest-day note and a shorter Saturday ride affect weekly training time and distances.
 
 ## v0.23.0 (2026-12-29)
 

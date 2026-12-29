@@ -117,11 +117,7 @@ function FilterControls({
   return (
     <>
       <div className="proposal-edits-heading">
-        <h3
-          ref={filter.heading}
-          tabIndex={-1}
-          aria-label={weekCount > 1 ? undefined : 'Proposed edits'}
-        >
+        <h3 ref={filter.heading} tabIndex={-1}>
           {quickScan || weekCount > 1
             ? `${filter.total} ${filter.total === 1 ? 'change' : 'changes'}`
             : 'Proposed edits'}

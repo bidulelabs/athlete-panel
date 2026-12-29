@@ -277,6 +277,9 @@ export function ProposalDialog({
     return () => clearTimeout(timer);
   }, [proposal.expiresAt, review?.expiresAt]);
   const pending = proposal.status === 'pending';
+  // The review determines the week layout. Replacing a provisional list would
+  // discard any row the owner opened while the request was in flight.
+  const checking = pending && !review && !reviewError && !apply.uncertain;
   const canCorrect =
     pending && !proposal.demoSample && !unavailable && !expired && !applying && !apply.uncertain;
   const raceEffortCount =
@@ -813,7 +816,7 @@ export function ProposalDialog({
                 </p>
               )}
             </section>
-          ) : (
+          ) : checking ? null : (
             <ProposalBrowser
               filter={filter}
               namesById={namesById}

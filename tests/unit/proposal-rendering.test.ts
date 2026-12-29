@@ -15,7 +15,8 @@ import {
 } from '../../plugins/agent-bridge/proposal-approval';
 import { ProposedEdits } from '../../plugins/agent-bridge/proposal-changes';
 import { quickScanWeek } from '../../plugins/agent-bridge/proposal-browser';
-import { workoutScan } from '../../plugins/agent-bridge/proposal-workout';
+import { durationDelta } from '../../plugins/agent-bridge/proposal-week-load';
+import { workoutIcon, workoutScan } from '../../plugins/agent-bridge/proposal-workout';
 import {
   chartPeakSeconds,
   weekTimeChange,
@@ -110,6 +111,7 @@ describe('whole proposal review', () => {
         { name: 'Row', repetitions: '8–10' },
       ],
     };
+    expect(workoutIcon(strength)).toBe('strength_training');
     const scan = workoutScan(null, strength, 'imperial', []);
     const detail = renderToStaticMarkup(scan?.detail);
     expect(detail).toMatch(
@@ -249,6 +251,9 @@ describe('proposal review rendering budget', () => {
 
   it('omits a time difference for partial, unknown and unchanged planned time', () => {
     const week = plannedLoadOf(weeksOfTen).weeks[0]!;
+    expect(durationDelta(null, 600)).toBeNull();
+    expect(durationDelta(0, 600)).toBe(600);
+    expect(durationDelta(600, 0)).toBe(-600);
     week.now.durationSeconds = { value: 900, knownCount: 1, missingCount: 1 };
     expect(weekTimeChange(week)).toBeNull();
     week.now.durationSeconds = { value: null, knownCount: 0, missingCount: 1 };

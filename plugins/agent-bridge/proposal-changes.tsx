@@ -34,7 +34,7 @@ import {
 } from '@athlete-panel/ui';
 import type { PlannedLoad, ProposalDetails, Workout } from '@athlete-panel/contracts';
 import { proposalRows, type ReviewRow } from './proposal-diff';
-import { workoutScan, workoutSport } from './proposal-workout';
+import { changedMeasures, workoutIcon, workoutScan, workoutSport } from './proposal-workout';
 import {
   changeType,
   changeTitle,
@@ -96,14 +96,7 @@ function ProposalType({
     <span className={`proposal-type proposal-type-${type}`}>
       <span aria-hidden="true">
         {type === 'workout' ? (
-          <SportIcon
-            sport={
-              workout?.sportSubgroup === 'strength_training'
-                ? workout.sportSubgroup
-                : workout?.sport
-            }
-            size={compact ? 20 : 15}
-          />
+          <SportIcon sport={workoutIcon(workout)} size={compact ? 20 : 15} />
         ) : (
           <Icon size={compact ? 19 : 15} />
         )}
@@ -498,7 +491,9 @@ export function ReviewChange({
   const dateText =
     date && `${performedDateChanged ? 'Performed ' : ''}${dateLabel(date, proposalDateOptions)}`;
   const rows =
-    expanded || change.previewFields
+    expanded ||
+    change.previewFields ||
+    (disclosure && change.entity === 'workout' && changedMeasures(change.before, change.after))
       ? proposalRows(change, units, namesById, data.profile ? undefined : 'Unknown product')
       : [];
   const scan =
@@ -662,7 +657,10 @@ export function ReviewChange({
       {expanded && (
         <>
           {scan?.detail}
-          <ReviewFields compact={!!scan?.detail && (single || !!scan.title)} count={rows.length}>
+          <ReviewFields
+            compact={!!scan?.detail && !workout?.completion && (single || !!scan.title)}
+            count={rows.length}
+          >
             <Table className={`review-fields ${single ? 'review-single' : ''}`}>
               <caption className="sr-only">{caption}</caption>
               <TableHeader>

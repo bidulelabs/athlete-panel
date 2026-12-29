@@ -17,10 +17,23 @@ import {
 import { ArrowRight } from 'lucide-react';
 import { equipmentName, strengthTarget, weightText } from '../training/public/shared';
 import { reviewDistance, reviewDuration, type ReviewRow } from './proposal-diff';
+import { durationDelta } from './proposal-week-load';
 import { compactDistance, compactTime } from './proposal-presentation';
 
 type Units = 'metric' | 'imperial';
 type WorkoutPair = { before: Workout; after: Workout; units: Units };
+
+export const workoutIcon = (workout: Workout | null) =>
+  workout?.sportSubgroup === 'strength_training' ? workout.sportSubgroup : workout?.sport;
+
+export function changedMeasures(before: Workout | null, after: Workout | null) {
+  return (
+    before &&
+    after &&
+    (before.durationSeconds !== after.durationSeconds ||
+      before.distanceMeters !== after.distanceMeters)
+  );
+}
 
 export const workoutSport = (workout: Workout) =>
   workout.sportSubgroup === 'strength_training'
@@ -44,17 +57,14 @@ function SportChange({ before, after, units }: WorkoutPair) {
     <div>
       <span>{label}</span>
       <span>
-        <SportIcon sport={workout.sport} size={18} />
+        <SportIcon sport={workoutIcon(workout)} size={18} />
         {workoutSport(workout)}
       </span>
       <strong>{workout.title}</strong>
       <span>{measured(workout, units)}</span>
     </div>
   );
-  const delta =
-    before.durationSeconds != null && after.durationSeconds != null
-      ? after.durationSeconds - before.durationSeconds
-      : null;
+  const delta = durationDelta(before.durationSeconds, after.durationSeconds);
   const effect = (workout: Workout, sign: string) =>
     workout.distanceMeters != null &&
     workout.distanceMeters > 0 && (
@@ -271,13 +281,13 @@ export function workoutScan(
           <span className="proposal-field-preview proposal-sport-preview">
             <span>
               <span className="sr-only">Current </span>
-              <SportIcon sport={before.sport} size={15} />
+              <SportIcon sport={workoutIcon(before)} size={15} />
               {measured(before, units)}
             </span>
             <ArrowRight size={15} aria-hidden="true" />
             <strong>
               <span className="sr-only">Proposed </span>
-              <SportIcon sport={after.sport} size={15} />
+              <SportIcon sport={workoutIcon(after)} size={15} />
               {measured(after, units)}
             </strong>
           </span>
@@ -290,10 +300,7 @@ export function workoutScan(
         ),
       };
 
-    if (
-      before.durationSeconds !== after.durationSeconds ||
-      before.distanceMeters !== after.distanceMeters
-    )
+    if (changedMeasures(before, after))
       return measuredChange({ before, after, units }, rows, prescription);
   }
   if (exercises)

@@ -5,8 +5,27 @@ import {
   type WorkspaceState,
 } from '@athlete-panel/contracts';
 import type { WeekStartsOn } from '../../packages/ui/src/calendar-dates';
-import { addDays, scheduleDate, sessionVolume, total } from '../training/public/shared';
+import {
+  addDays,
+  scheduleDate,
+  sessionVolume,
+  total,
+  type MetricTotal,
+} from '../training/public/shared';
 import { groupChangesByWeek, withPlanScheduleDates } from './proposal-weeks';
+
+type Duration = number | null | undefined | MetricTotal;
+
+function knownSeconds(duration: Duration) {
+  if (duration == null || typeof duration === 'number') return duration;
+  return duration.missingCount ? null : duration.value;
+}
+
+export function durationDelta(now: Duration, proposed: Duration) {
+  const before = knownSeconds(now);
+  const after = knownSeconds(proposed);
+  return before == null || after == null ? null : after - before;
+}
 
 const lastSupportedDate = '9999-12-31';
 const daysBetween = (from: string, to: string) =>

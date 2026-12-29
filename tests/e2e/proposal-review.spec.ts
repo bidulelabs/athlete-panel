@@ -799,13 +799,27 @@ test('a week of a pending proposal shows its planned load now and after the prop
     expect(proposed.ok(), await proposed.text()).toBe(true);
     proposalId = (await proposed.json()).id;
     await page.goto('/agent');
-    await page
-      .locator('.proposal-row')
-      .filter({ hasText: summary })
-      .getByRole('button', { name: /^Review .+ · / })
-      .click();
+    // A row opened before the review selects its layout would lose the user's click.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/plugins/agent-bridge/review', async (route) => {
+      await gate;
+      await route.continue();
+    });
     const dialog = page.getByRole('dialog');
+    try {
+      await page
+        .locator('.proposal-row')
+        .filter({ hasText: summary })
+        .getByRole('button', { name: /^Review .+ · / })
+        .click();
+      await expect(dialog.getByText('Checking proposal and current context…')).toBeVisible();
+      await expect(dialog.locator('.proposal-diff')).toHaveCount(0);
+    } finally {
+      release();
+    }
     const load = dialog.locator('.proposal-week-load');
+    await expect(dialog.getByRole('heading', { name: '2 changes', exact: true })).toBeVisible();
     const preview = dialog.locator('.proposal-measures');
     await expect(preview).toContainText('Before 1 h');
     await expect(preview).toContainText('After 1 h 30 min');

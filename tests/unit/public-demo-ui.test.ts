@@ -477,7 +477,9 @@ describe('Public demo UI restrictions for agent-bridge', () => {
       }),
     );
     expect(dialogHtml).toContain('Ease mid-week threshold intervals after high load.');
-    expect(dialogHtml).toContain('Aerobic tempo ride');
+    // Static rendering covers the state before the client receives its review.
+    expect(dialogHtml).toContain('Checking proposal and current context…');
+    expect(dialogHtml).not.toContain('Aerobic tempo ride');
     expect(dialogHtml).toContain('This sample proposal is read-only');
     expect(dialogHtml).toMatch(/<button[^>]*\bdisabled=""[^>]*>Reject proposal<\/button>/);
     expect(dialogHtml).toMatch(

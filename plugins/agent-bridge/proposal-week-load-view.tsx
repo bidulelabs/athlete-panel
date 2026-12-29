@@ -4,6 +4,8 @@ import { Button, dateLabel, distance, duration } from '@athlete-panel/ui';
 import type { PlannedLoad } from '@athlete-panel/contracts';
 import type { MetricTotal } from '../training/public/shared';
 
+import { durationDelta } from './proposal-week-load';
+
 export type WeekLoad = PlannedLoad['weeks'][number];
 
 const isSame = (a: MetricTotal, b: MetricTotal) =>
@@ -59,11 +61,7 @@ export function WeekDuration({ load }: { load: WeekLoad }) {
 }
 
 export function weekTimeChange(load: WeekLoad) {
-  const now = load.now.durationSeconds;
-  const after = load.afterProposal.durationSeconds;
-  if (now.missingCount || after.missingCount || now.value === null || after.value === null)
-    return null;
-  const delta = after.value - now.value;
+  const delta = durationDelta(load.now.durationSeconds, load.afterProposal.durationSeconds);
   if (!delta) return null;
   const amount = Math.abs(delta) < 60 ? 'Under 1 min' : duration(Math.abs(delta));
   return `${amount} ${delta > 0 ? 'more' : 'less'} training`;

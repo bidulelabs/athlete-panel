@@ -20,6 +20,7 @@ export function attempt(test: TestCase, result: AttemptResult) {
 export default class Timings implements Reporter {
   private attempts: ReturnType<typeof attempt>[] = [];
   private firstTest?: number;
+  private skippedSmoke: string[] = [];
 
   onTestBegin(_test: TestCase, result: TestResult) {
     this.firstTest ??= result.startTime.getTime();
@@ -27,18 +28,24 @@ export default class Timings implements Reporter {
 
   onTestEnd(test: TestCase, result: TestResult) {
     this.attempts.push(attempt(test, result));
+    if (result.status === 'skipped' && test.tags.includes('@smoke'))
+      this.skippedSmoke.push(test.id);
   }
 
-  onEnd(result: FullResult) {
+  async onEnd(result: FullResult) {
     const composition = z
       .enum(['default', 'public-demo', 'without-printable-week'])
       .parse(process.env.BROWSER_COMPOSITION);
-    const queue = Number(process.env.BROWSER_QUEUE_MS);
+    // Special builds intentionally omit capabilities exercised by the default projects.
+    const missingSmoke = composition === 'default' && this.skippedSmoke.length > 0;
+    if (missingSmoke) console.error('Skipped smoke IDs:', this.skippedSmoke.join(', '));
     const start = Number(process.env.BROWSER_START_MS);
     const files: Record<string, number> = {};
     for (const row of this.attempts) {
       files[row.file] = (files[row.file] ?? 0) + row.durationMs;
     }
+    const status: FullResult['status'] =
+      missingSmoke && result.status === 'passed' ? 'failed' : result.status;
     const report = {
       version: 1,
       project: process.env.BROWSER_PROJECT,
@@ -46,11 +53,11 @@ export default class Timings implements Reporter {
       commit: process.env.GITHUB_SHA ?? null,
       shard: process.env.BROWSER_SHARD,
       strategy: process.env.BROWSER_STRATEGY,
-      queueMs: Number.isFinite(queue) && queue >= 0 ? queue : null,
+      queueMs: null, // Version 1 allows unknown queue time. Use completed job metadata.
       startupMs:
         this.firstTest && start > 0 && start <= this.firstTest ? this.firstTest - start : null,
       durationMs: result.duration,
-      status: result.status,
+      status,
       retries: this.attempts.filter((row) => row.attempt > 1).length,
       files,
       attempts: this.attempts,
@@ -64,5 +71,6 @@ export default class Timings implements Reporter {
     console.log(
       `Browser ${report.project} ${composition} ${report.shard} ${report.strategy}: ${report.durationMs}ms, ${report.retries} retries`,
     );
+    return { status };
   }
 }

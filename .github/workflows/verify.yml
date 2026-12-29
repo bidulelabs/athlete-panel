@@ -141,9 +141,6 @@ jobs:
     needs: route
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: read
-      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -164,21 +161,8 @@ jobs:
       postgres: *test-postgres
     env: *test-env
     steps:
-      - name: Record browser queue time before checking out the code
-        env:
-          GH_TOKEN: ${{ github.token }}
-          JOB_NAME: e2e (${{ matrix.project }}, ${{ matrix.composition }}, ${{ matrix.shard }})
-        run: |
-          echo "BROWSER_START_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
-          if ! timeout 10 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
-            jq -er --arg name "$JOB_NAME" '
-              .jobs[] | select(.name == $name) |
-              (.started_at | fromdateiso8601) as $start |
-              "BROWSER_QUEUE_MS=\(($start - (.created_at | fromdateiso8601)) * 1000)",
-              "BROWSER_START_MS=\($start * 1000)"' >> "$GITHUB_ENV"
-          then
-            echo "::warning::Runner timestamps unavailable. Measuring setup from the first step."
-          fi
+      - name: Start measuring browser setup
+        run: echo "BROWSER_START_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -270,6 +254,7 @@ jobs:
         with:
           name: browser-timings-${{ matrix.composition }}-${{ matrix.project }}-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: .runtime/browser-timings/*.json
+          if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: diagnostics
@@ -287,6 +272,7 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
           COMPOSITION: ${{ matrix.composition }}
+          JOB_STATUS: ${{ job.status }}
           DEMO_OUTCOME: ${{ steps.demo.outcome }}
           SHARD: ${{ matrix.shard }}
           PROVIDER_FAILURE: ${{ steps.seed.outputs.provider_failure == 'true' || steps.demo.outputs.provider_failure == 'true' }}
@@ -312,6 +298,20 @@ jobs:
             if [[ -n "$DIAGNOSTICS" ]]; then echo "[Playwright report and traces]($DIAGNOSTICS)"; fi
             echo "[Workflow logs]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT)"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$JOB_STATUS" == success ]]; then
+            test -n "$TIMINGS"
+            reports=("$COMPOSITION")
+            if [[ "$PROJECT" != offline-iphone && "$COMPOSITION" == default && "$SHARD" == 1/* ]]; then
+              reports+=(public-demo)
+            fi
+            for report in "${reports[@]}"; do
+              jq -e --arg report "$report" '
+                .commit == env.GITHUB_SHA and .project == env.PROJECT and .composition == $report
+                and .shard == (if $report == "public-demo" then "1/1" else env.SHARD end)
+                and .status == "passed" and any(.attempts[]; .status == "passed")
+              ' ".runtime/browser-timings/$report.json" > /dev/null
+            done
+          fi
 
   verify:
     if: always()
@@ -345,16 +345,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Report PR scope without changing verification
-        if: github.event_name == 'pull_request'
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if ! summary=$(git show "$BASE_SHA:scripts/ci_scope.py" 2>/dev/null | python3 -I -) || [[ -z "$summary" ]]; then
-            summary='**Verification: full.** Scope policy unavailable on base revision.'
-          fi
-          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
       - run: python3 -m unittest discover -s tests/security
       - name: Inspect exact release tree
         run: python3 scripts/publication-check.py --ref HEAD

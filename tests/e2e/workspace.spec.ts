@@ -8,7 +8,7 @@ import { test, expect, type Page, type APIRequestContext } from '@playwright/tes
 import { goToCalendarDate } from './calendar-picker';
 import { addDays, startOfWeek } from '../../packages/ui/src/calendar-dates';
 import { syntheticGpx } from '../fixtures/race-analysis';
-import { switchTheme } from './theme';
+import { openAccountMenu, switchTheme } from './theme';
 import type { LibraryFile } from '@athlete-panel/contracts';
 
 const password = process.env.E2E_PASSWORD;
@@ -43,19 +43,20 @@ async function recordedSessionCount(page: Page) {
     .locator('.week-section-heading span');
 }
 
-test('private pages and workspace data reject unauthenticated access', async ({
-  page,
-  request,
-}) => {
-  const response = await request.get('/api/workspace?from=2026-10-19&to=2026-11-08');
-  expect(response.status()).toBe(401);
-  expect(await response.text()).not.toContain('workouts');
-  await page.goto('/calendar');
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Enter Demo' })).toHaveCount(0);
-  await expect(page.getByText('Please use made-up data.', { exact: false })).toHaveCount(0);
-});
+test(
+  'private pages and workspace data reject unauthenticated access',
+  { tag: '@smoke' },
+  async ({ page, request }) => {
+    const response = await request.get('/api/workspace?from=2026-10-19&to=2026-11-08');
+    expect(response.status()).toBe(401);
+    expect(await response.text()).not.toContain('workouts');
+    await page.goto('/calendar');
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enter Demo' })).toHaveCount(0);
+    await expect(page.getByText('Please use made-up data.', { exact: false })).toHaveCount(0);
+  },
+);
 
 test('the private login page shows a password field and keeps recovery help in a closed fold', async ({
   page,
@@ -83,29 +84,36 @@ test('the private login page shows a password field and keeps recovery help in a
   await expect(recoveryText).toBeVisible();
 });
 
-test('a private login persists and refreshes its browser cookie when the workspace opens', async ({
-  context,
-  page,
-}) => {
-  test.skip(process.env.E2E_PUBLIC_DEMO === 'true');
-  const origin = process.env.PLAYWRIGHT_BASE_URL!;
-  const result = await context.request.post('/api/auth/login', {
-    headers: { Origin: origin },
-    data: { password },
-  });
-  expect(result.ok()).toBe(true);
-  const sessionCookie = async () =>
-    (await context.cookies(origin)).find((cookie) => cookie.name === 'athlete_panel_session');
-  const cookie = (await sessionCookie())!;
-  const yearFromNow = Date.now() / 1000 + 365 * 86400;
-  expect(cookie.expires).toBeGreaterThan(yearFromNow);
-  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/' });
+test(
+  'a private login persists and refreshes its browser cookie when the workspace opens',
+  { tag: '@smoke' },
+  async ({ context, page }) => {
+    test.skip(process.env.E2E_PUBLIC_DEMO === 'true');
+    const origin = process.env.PLAYWRIGHT_BASE_URL!;
+    const result = await context.request.post('/api/auth/login', {
+      headers: { Origin: origin },
+      data: { password },
+    });
+    expect(result.ok()).toBe(true);
+    const sessionCookie = async () =>
+      (await context.cookies(origin)).find((cookie) => cookie.name === 'athlete_panel_session');
+    const cookie = (await sessionCookie())!;
+    const yearFromNow = Date.now() / 1000 + 365 * 86400;
+    expect(cookie.expires).toBeGreaterThan(yearFromNow);
+    expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/' });
 
-  await context.addCookies([{ ...cookie, expires: Math.floor(Date.now() / 1000) + 3600 }]);
-  await page.goto('/calendar');
-  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
-  await expect.poll(async () => (await sessionCookie())?.expires).toBeGreaterThan(yearFromNow);
-});
+    await context.addCookies([{ ...cookie, expires: Math.floor(Date.now() / 1000) + 3600 }]);
+    await page.goto('/calendar');
+    await expect(
+      page.getByRole('heading', { name: 'Training calendar', exact: true }),
+    ).toBeVisible();
+    await expect.poll(async () => (await sessionCookie())?.expires).toBeGreaterThan(yearFromNow);
+    await openAccountMenu(page);
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect(Boolean(await sessionCookie())).toBe(false);
+  },
+);
 
 test('a private login opens the workspace without Web Locks and skips cookie renewal', async ({
   page,
@@ -236,100 +244,108 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('dialog', { name: 'Threshold trainer session' })).toBeVisible();
   });
 
-  test(`create, edit, log completion and reload a manual workout in ${theme}`, async ({
-    page,
-  }, info) => {
-    await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
-    const title = `E2E ${info.project.name} ride ${Date.now()}`;
-    await login(page);
-    const recordedDate = `${info.project.name === 'mobile' ? '2013' : '2014'}-${theme === 'light' ? '03' : '09'}-12`;
-    await goToCalendarDate(page, recordedDate);
-    const previousCount = Number.parseInt(await (await recordedSessionCount(page)).innerText(), 10);
-    const scheduledDate = addDays(recordedDate, 28);
-    await goToCalendarDate(page, scheduledDate);
-    await page.getByRole('button', { name: 'Add workout', exact: true }).click();
-    const create = page.getByRole('dialog');
-    await create.getByLabel('Workout title').fill(title);
-    await create
-      .getByRole('combobox', { name: 'Sport group', exact: true })
-      .selectOption('running');
-    await create.getByLabel('Duration · minutes', { exact: true }).fill('45');
-    await create.getByLabel('Distance · km', { exact: true }).fill('8');
-    await create.getByLabel('Scheduled date').fill(scheduledDate);
-    await create.getByRole('button', { name: 'Add workout', exact: true }).click();
-    await expect(create).not.toBeVisible();
-    const trigger = page.getByRole('button', { name: title });
-    await expect(trigger).toBeVisible();
-    await trigger.scrollIntoViewIfNeeded();
-    const position = await page.evaluate(() => scrollY);
-    await trigger.click();
-    const inspector = page.getByRole('complementary', { name: 'Workout details' });
-    await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
-    const edit = page.getByRole('dialog', { name: 'Edit workout', exact: true });
-    await edit.getByLabel('Workout description').fill('Keep the effort conversational.');
-    await edit.getByRole('button', { name: 'Save workout', exact: true }).click();
-    await expect(edit).not.toBeVisible();
-    await expect(inspector.getByText('Keep the effort conversational.')).toBeVisible();
-    await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
-    const completion = page.getByRole('dialog', { name: 'Log completion', exact: true });
-    await completion.getByLabel('Performed date').fill(recordedDate);
-    await completion.getByLabel('Actual duration · minutes').fill('42');
-    await completion.getByLabel('Actual distance · km').fill('7.5');
-    await completion.getByLabel('Perceived effort · RPE 1–10').fill('4');
-    await completion.getByRole('button', { name: 'Save completion' }).click();
-    await expect(completion).not.toBeVisible();
-    await expect(inspector.getByText('Completed', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Close workout details' }).click();
-    if (info.project.name === 'mobile') {
-      await expect(trigger).toBeFocused();
-      await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(position, 0);
-    }
-    const workoutId = await trigger.getAttribute('data-scheduled-workout');
-    await page.goto(`/calendar?date=${scheduledDate}&workout=${workoutId}`);
-    await expect(inspector.getByRole('heading', { name: title, exact: true })).toBeVisible();
-    await page.reload();
-    await expect(inspector.getByText('Completed', { exact: true })).toBeVisible();
-    await expect(inspector.getByText('42m', { exact: true })).toBeVisible();
-    await expect(inspector.getByText('7.5 km', { exact: true })).toBeVisible();
-    await expect(inspector.getByText('4 / 10', { exact: true })).toBeVisible();
-    if (info.project.name === 'mobile') {
-      const rect = await inspector.boundingBox();
-      expect(rect!.y).toBeGreaterThanOrEqual(50);
-      expect(rect!.y).toBeLessThan(70);
-      expect(rect!.height).toBeGreaterThan(600);
-    }
-    await page.keyboard.press('Escape');
-    // The single card stays on the planned day and names the day it was performed.
-    const card = page.getByRole('button', { name: `Open ${title}`, exact: true });
-    await expect(card).toContainText('42m');
-    await expect(card).toContainText('Performed');
-    await goToCalendarDate(page, recordedDate);
-    await expect(card).toHaveCount(0);
-    await expect(await recordedSessionCount(page)).toHaveText(`${previousCount + 1} total`);
-    if (process.env.E2E_PUBLIC_DEMO === 'true') {
-      await page.goto('/garmin');
-      await expect(
-        page.getByText(
-          'Garmin imports, background worker syncs and credential changes are disabled in the shared public demo.',
-          { exact: false },
-        ),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('button', { name: 'Connect Garmin', exact: true }),
-      ).toBeDisabled();
-      const configureResponse = await page.request.post('/api/plugins/garmin/configure', {
-        headers: { Origin: new URL(page.url()).origin },
-        data: { apiKey: 'synthetic-demo-browser-fixture' },
-      });
-      expect(configureResponse.status()).toBe(403);
-      expect(await configureResponse.json()).toMatchObject({
-        error: {
-          code: 'public_demo_restricted',
-          message: 'This action is unavailable in the public demo.',
-        },
-      });
-    }
-  });
+  test(
+    `create, edit, log completion and reload a manual workout in ${theme}`,
+    { tag: '@smoke' },
+    async ({ page }, info) => {
+      await page.addInitScript(
+        (value) => localStorage.setItem('athlete-panel-theme', value),
+        theme,
+      );
+      const title = `E2E ${info.project.name} ride ${Date.now()}`;
+      await login(page);
+      const recordedDate = `${info.project.name === 'mobile' ? '2013' : '2014'}-${theme === 'light' ? '03' : '09'}-12`;
+      await goToCalendarDate(page, recordedDate);
+      const previousCount = Number.parseInt(
+        await (await recordedSessionCount(page)).innerText(),
+        10,
+      );
+      const scheduledDate = addDays(recordedDate, 28);
+      await goToCalendarDate(page, scheduledDate);
+      await page.getByRole('button', { name: 'Add workout', exact: true }).click();
+      const create = page.getByRole('dialog');
+      await create.getByLabel('Workout title').fill(title);
+      await create
+        .getByRole('combobox', { name: 'Sport group', exact: true })
+        .selectOption('running');
+      await create.getByLabel('Duration · minutes', { exact: true }).fill('45');
+      await create.getByLabel('Distance · km', { exact: true }).fill('8');
+      await create.getByLabel('Scheduled date').fill(scheduledDate);
+      await create.getByRole('button', { name: 'Add workout', exact: true }).click();
+      await expect(create).not.toBeVisible();
+      const trigger = page.getByRole('button', { name: title });
+      await expect(trigger).toBeVisible();
+      await trigger.scrollIntoViewIfNeeded();
+      const position = await page.evaluate(() => scrollY);
+      await trigger.click();
+      const inspector = page.getByRole('complementary', { name: 'Workout details' });
+      await inspector.getByRole('button', { name: 'Edit', exact: true }).click();
+      const edit = page.getByRole('dialog', { name: 'Edit workout', exact: true });
+      await edit.getByLabel('Workout description').fill('Keep the effort conversational.');
+      await edit.getByRole('button', { name: 'Save workout', exact: true }).click();
+      await expect(edit).not.toBeVisible();
+      await expect(inspector.getByText('Keep the effort conversational.')).toBeVisible();
+      await inspector.getByRole('button', { name: 'Log workout', exact: true }).click();
+      const completion = page.getByRole('dialog', { name: 'Log completion', exact: true });
+      await completion.getByLabel('Performed date').fill(recordedDate);
+      await completion.getByLabel('Actual duration · minutes').fill('42');
+      await completion.getByLabel('Actual distance · km').fill('7.5');
+      await completion.getByLabel('Perceived effort · RPE 1–10').fill('4');
+      await completion.getByRole('button', { name: 'Save completion' }).click();
+      await expect(completion).not.toBeVisible();
+      await expect(inspector.getByText('Completed', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Close workout details' }).click();
+      if (info.project.name === 'mobile') {
+        await expect(trigger).toBeFocused();
+        await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(position, 0);
+      }
+      const workoutId = await trigger.getAttribute('data-scheduled-workout');
+      await page.goto(`/calendar?date=${scheduledDate}&workout=${workoutId}`);
+      await expect(inspector.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      await page.reload();
+      await expect(inspector.getByText('Completed', { exact: true })).toBeVisible();
+      await expect(inspector.getByText('42m', { exact: true })).toBeVisible();
+      await expect(inspector.getByText('7.5 km', { exact: true })).toBeVisible();
+      await expect(inspector.getByText('4 / 10', { exact: true })).toBeVisible();
+      if (info.project.name === 'mobile') {
+        const rect = await inspector.boundingBox();
+        expect(rect!.y).toBeGreaterThanOrEqual(50);
+        expect(rect!.y).toBeLessThan(70);
+        expect(rect!.height).toBeGreaterThan(600);
+      }
+      await page.keyboard.press('Escape');
+      // The single card stays on the planned day and names the day it was performed.
+      const card = page.getByRole('button', { name: `Open ${title}`, exact: true });
+      await expect(card).toContainText('42m');
+      await expect(card).toContainText('Performed');
+      await goToCalendarDate(page, recordedDate);
+      await expect(card).toHaveCount(0);
+      await expect(await recordedSessionCount(page)).toHaveText(`${previousCount + 1} total`);
+      if (process.env.E2E_PUBLIC_DEMO === 'true') {
+        await page.goto('/garmin');
+        await expect(
+          page.getByText(
+            'Garmin imports, background worker syncs and credential changes are disabled in the shared public demo.',
+            { exact: false },
+          ),
+        ).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: 'Connect Garmin', exact: true }),
+        ).toBeDisabled();
+        const configureResponse = await page.request.post('/api/plugins/garmin/configure', {
+          headers: { Origin: new URL(page.url()).origin },
+          data: { apiKey: 'synthetic-demo-browser-fixture' },
+        });
+        expect(configureResponse.status()).toBe(403);
+        expect(await configureResponse.json()).toMatchObject({
+          error: {
+            code: 'public_demo_restricted',
+            message: 'This action is unavailable in the public demo.',
+          },
+        });
+      }
+    },
+  );
 }
 
 test('a plan opens with sessions beyond the displayed calendar dates', async ({ page }, info) => {
@@ -366,43 +382,47 @@ test('a plan opens with sessions beyond the displayed calendar dates', async ({ 
   await expect(plan.getByRole('heading', { name: /Day 42/ })).toBeVisible();
 });
 
-test('keyboard dialog controls, theme persistence and failed-save recovery', async ({
-  page,
-}, info) => {
-  await login(page);
-  await switchTheme(page, info.project.name, 'light');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  const add = page.getByRole('button', { name: 'Add workout', exact: true });
-  await add.focus();
-  await page.keyboard.press('Enter');
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Workout title')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(dialog).not.toBeVisible();
-  await add.click();
-  const title = `E2E retry ${info.project.name} ${Date.now()}`;
-  await dialog.getByLabel('Workout title').fill(title);
-  let failed = false;
-  await page.route('**/api/plugins/training/mutate', async (route) => {
-    if (!failed) {
-      failed = true;
-      await route.fulfill({
-        status: 503,
-        contentType: 'application/json',
-        body: JSON.stringify({ error: { message: 'Synthetic outage. Please retry.' } }),
-      });
-    } else await route.continue();
-  });
-  await dialog.getByRole('button', { name: 'Add workout', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('Synthetic outage');
-  await expect(dialog.getByLabel('Workout title')).toHaveValue(title);
-  await dialog.getByRole('button', { name: 'Add workout', exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole('button', { name: title })).toHaveCount(1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
+test(
+  'keyboard dialog controls, theme persistence and failed-save recovery',
+  { tag: '@smoke' },
+  async ({ page }, info) => {
+    await login(page);
+    await switchTheme(page, info.project.name, 'light');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    const add = page.getByRole('button', { name: 'Add workout', exact: true });
+    await add.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Workout title')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+    await add.click();
+    const title = `E2E retry ${info.project.name} ${Date.now()}`;
+    await dialog.getByLabel('Workout title').fill(title);
+    let failed = false;
+    await page.route('**/api/plugins/training/mutate', async (route) => {
+      if (!failed) {
+        failed = true;
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { message: 'Synthetic outage. Please retry.' } }),
+        });
+      } else await route.continue();
+    });
+    await dialog.getByRole('button', { name: 'Add workout', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Synthetic outage');
+    await expect(dialog.getByLabel('Workout title')).toHaveValue(title);
+    await dialog.getByRole('button', { name: 'Add workout', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByRole('button', { name: title })).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  },
+);
 
 test('agent grants cannot apply changes and owner mutations reject foreign origins', async ({
   page,

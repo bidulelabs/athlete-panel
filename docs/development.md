@@ -688,7 +688,7 @@ The owner explicitly authorized replacing intermediate, unreleased PR migrations
 
 ### Unit checks and build
 
-Use a clean shell at the repository root with Node 22.13+ in the 22 line and pnpm 11.28.8. Leave owner settings and database URLs out of test shells. `pnpm check` includes unit tests. For just the unit suite run `pnpm test:unit`. Neither step needs guided setup.
+Use a clean shell at the repository root with Node 22.13+ in the 22 line and pnpm 11.28.8. The workflow tests also use Bash and jq. Leave owner settings and database URLs out of test shells. `pnpm check` includes unit tests. For just the unit suite run `pnpm test:unit`. Neither step needs guided setup.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -702,7 +702,7 @@ After password-policy changes, run `pnpm exec tsx scripts/benchmark-passwords.ts
 
 Main requires `verify`, `publication-security` and `container-installation`. A PR edit runs fresh checks independently of pushes, including when retargeted. Add `verify-containers` before pushing to exercise the full image and installation checks. Otherwise the container gate validates the explicit PR deferral. Main and release builds always exercise packaging and installation.
 
-The **publication-scan** job summary reports the actual scope and an advisory candidate from the [base revision's policy](../scripts/ci_scope.py). Only existing allowlisted prose and the year recap stylesheet are candidates. A fork, edit, mixed change, missing history or unavailable policy stays full. `verify-full` requests full scope on the next PR event. No label reduces coverage. All PRs still run the full suite while we [compare results](plans/ci-cleanup-execution.md).
+Every PR runs full verification, including forks, edits and documentation changes. The [comparison](plans/ci-cleanup-execution.md) explains why the local smoke selection does not change the required jobs.
 
 ### Local PR preflight
 
@@ -735,6 +735,10 @@ The service uses temporary storage. Keep it running for browser checks. Run `pnp
 After installing dependencies, use Python 3, Docker Compose, the PostgreSQL tools and cached pnpm dependencies. Run `python3 scripts/rehearse-local.py` for a disposable checkout with a unique project and ports. It never loads your `.env`. On a **disposable Docker host** with no local installation and port 55440 free, CI runs `python3 scripts/rehearse-local.py --fresh` to exercise port conflict and initial configuration through the actual CLI. Both modes check cancellation, resume, first sign-in, save, restart and upgrade safeguards.
 
 ### Isolated browser checks
+
+For quick feedback, replace the final test command below with `pnpm test:e2e --project=desktop --project=mobile --grep @smoke --retries=0`. Use the default build and fresh synthetic storage. This selection covers private sessions, setup, planning and logging, agent decisions, imported activities, race review, weekly charts and keyboard and phone interaction. Run the affected feature as well. Keep offline WebKit, demo and omitted-plugin checks separate.
+
+Mark existing critical journeys with Playwright's `{ tag: '@smoke' }` option. Keep each case independent. Both projects must run the marked cases without skips. Prefer a focused assertion in the owning unit, component or service suite for rules and copy. Add browser cases for failures that need a real session, interaction, browser API or layout.
 
 Use the production build above, a fresh test service and free loopback port 3000. In a dedicated shell run the following from the repository root. Stop on any error, including an existing database. These values are exclusively for disposable synthetic fixtures.
 
@@ -789,7 +793,7 @@ Each job has its own synthetic service, one worker and the usual failure traces.
 
 Run `pnpm exec tsx scripts/browser-shards.ts check` without a server to compare real collected test IDs for all splits, the offline iPhone project and each special composition. To replay a job, use the [isolated browser setup](#isolated-browser-checks) and replace its final command with `pnpm exec tsx scripts/browser-shards.ts mobile default 2/8 balanced`. Substitute `desktop`, the desired shard or `current` for native scheduling as needed. Use fresh storage for each run. Set `CI=true` to match the workflow's one visible retry.
 
-The ID check also compares the proposed recap tests against full discovery on each device. To reproduce this trial on isolated storage, use `pnpm exec vitest run tests/integration/charts-year-recap.test.ts` with the disposable integration database. On the separate synthetic browser instance run `pnpm test:e2e --project=desktop --project=mobile tests/e2e/year-recap.spec.ts tests/e2e/workspace.spec.ts --grep 'year-recap\.spec\.ts|create, edit, log completion'`.
+The same check compares smoke selection with the marked tests in each full project. Run individual features directly against the isolated server, for example `pnpm test:e2e --project=desktop --project=mobile tests/e2e/year-recap.spec.ts`.
 
 The [planner](../scripts/lib/browser-shards.ts) schedules whole files longest first, reserving the measured demo time on shard one. New or renamed files use the middle known cost of the live files. Deleted files are ignored. Missing or invalid [history](../scripts/browser-timings.json), including a missing device or empty timing map, disables balancing. A device with no matching files or an empty planned shard also falls back. Expect a warning and `current` in the report. The selected shard count stays fixed, so an eight-way run falls back to native eight: a stale history costs balance, never coverage. To change the split for PRs and main, set `ORDINARY` in **Select browser shards** to another choice in the table, then check every default shard on the resulting PR.
 
@@ -801,7 +805,7 @@ From the jobs API, record the longest browser duration, longest browser queue (c
 
 #### Investigating a browser failure
 
-Each browser job lists failed attempts and retries first. Expand **All attempts** for the test IDs and durations. Download **Attempt data** within seven days. Each composition has a JSON file mapping IDs to test files. On the first default desktop or mobile shard, check for `public-demo.json` as well as `default.json`. If the demo failed without a report, inspect its migration, provider setup and server startup logs. The [reporter](../scripts/playwright-timings.ts) records scheduling data and a failure category without titles, error text or fixture values. The linked report and traces retain the first failure even when a retry passes. Recovered runs keep those diagnostics for seven days. Failing runs keep the repository retention period.
+Each browser job summarizes counts, failures and retries. Download **Attempt data** within seven days for every ID and duration. Setup time starts at the first workflow step. Use completed job metadata for queue times. Each composition has a JSON file mapping IDs to test files. On the first default desktop or mobile shard, check for `public-demo.json` as well as `default.json`. If the demo failed without a report, inspect its migration, provider setup and server startup logs. The [reporter](../scripts/playwright-timings.ts) records scheduling data and a failure category without titles, error text or fixture values. The linked report and traces retain the first failure even when a retry passes. Recovered runs keep those diagnostics for seven days. Failing runs keep the repository retention period.
 
 1. In a disposable checkout of the recorded commit (the tested merge commit for a PR), follow [isolated browser checks](#isolated-browser-checks) with fresh storage. Use the same composition, provider seed and demo seed as the job. The demo creates fresh IDs and date-relative records. For an omitted-plugin run rebuild with the [workflow's composition and flags](../.github/workflows/verify.yml). For public demo use the separate demo database and server.
 2. Replay the [original shard](#browser-shard-benchmarks). To isolate a failure, look up its ID with `pnpm test:e2e --project=mobile --list --reporter=json` and use the matching spec and line, for example `pnpm test:e2e tests/e2e/onboarding.spec.ts:409 --project=mobile --repeat-each=10 --retries=0`. Then repeat the file without the line selector. Compare both applicable projects and keep one worker per database.

@@ -40,19 +40,26 @@ test.afterEach(async ({ page }) => {
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`an empty calendar offers to create a plan (${theme})`, async ({ page }) => {
-    await page.addInitScript((value) => localStorage.setItem('athlete-panel-theme', value), theme);
-    await openCalendarWithState(page, workspaceWithWorkouts([]));
-    const create = page.getByRole('link', { name: 'Create a plan', exact: true });
-    await expect(create).toHaveAttribute('href', '/plans?create=1');
-    await create.click();
-    const dialog = page.getByRole('dialog', { name: 'Create a training plan' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel('Start date')).toHaveValue('');
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-    expect(new URL(page.url()).search).toBe('');
-  });
+  test(
+    `an empty calendar offers to create a plan (${theme})`,
+    { tag: '@smoke' },
+    async ({ page }) => {
+      await page.addInitScript(
+        (value) => localStorage.setItem('athlete-panel-theme', value),
+        theme,
+      );
+      await openCalendarWithState(page, workspaceWithWorkouts([]));
+      const create = page.getByRole('link', { name: 'Create a plan', exact: true });
+      await expect(create).toHaveAttribute('href', '/plans?create=1');
+      await create.click();
+      const dialog = page.getByRole('dialog', { name: 'Create a training plan' });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByLabel('Start date')).toHaveValue('');
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(new URL(page.url()).search).toBe('');
+    },
+  );
 }
 
 test('a week with nothing planned offers a plan that starts that week', async ({ page }) => {

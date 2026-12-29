@@ -81,6 +81,7 @@ export function Modal({
   open,
   onClose,
   title,
+  titleIcon,
   description,
   children,
   wide = false,
@@ -96,6 +97,7 @@ export function Modal({
   open: boolean;
   onClose: () => void;
   title: string;
+  titleIcon?: ReactNode;
   description?: string;
   children: ReactNode;
   wide?: boolean;
@@ -189,6 +191,7 @@ export function Modal({
         <div className="dialog-head">
           <div>
             <DialogTitle ref={titleRef} tabIndex={focusHeading ? -1 : undefined}>
+              {titleIcon}
               {title}
             </DialogTitle>
             {description && <DialogDescription id={descriptionId}>{description}</DialogDescription>}

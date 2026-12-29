@@ -190,6 +190,7 @@ export const proposalReviewActionSchema = z.discriminatedUnion('kind', [
 ]);
 export type ProposalReviewAction = z.infer<typeof proposalReviewActionSchema>;
 export const proposalDetailsSchema = z.object({
+  agentLabel: z.string().optional(),
   reviewActions: z.array(proposalReviewActionSchema).optional(),
   workoutMatches: z.literal(true).optional(),
   raceImport: raceImportProjectionSchema.optional(),

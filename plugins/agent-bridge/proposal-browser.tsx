@@ -1,13 +1,18 @@
 'use client';
-import { useId, useMemo, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import { Button, Field, Input, NativeSelect, dateLabel } from '@athlete-panel/ui';
 import {
   sportSelectionLabel,
   type PlannedLoad,
   type WorkoutMatchPreview,
 } from '@athlete-panel/contracts';
-import { ProposedEdits, ProposalEdit } from './proposal-changes';
+import {
+  ProposedEdits,
+  ProposalEdit,
+  isQuickScanChange,
+  useQuickScanRows,
+} from './proposal-changes';
 import {
   matchesChange,
   proposalDateOptions,
@@ -18,6 +23,18 @@ import { calendarDate, type ProposalNames } from './proposal-weeks';
 import type { ProposalReviewItems } from './proposal-approval';
 
 const EXPANDED_CHANGE_LIMIT = 20;
+
+// Decide from the complete review, never from a filtered subset. Keep
+// the single-week chart in the overview and multi-week charts in their groups.
+export function quickScanWeek(changes: ProposalReviewItems, load: PlannedLoad | null) {
+  if (
+    load?.weeks.length !== 1 ||
+    changes.length > EXPANDED_CHANGE_LIMIT ||
+    !changes.every(isQuickScanChange)
+  )
+    return null;
+  return load.weeks[0];
+}
 
 type MatchRows = WorkoutMatchPreview['rows'];
 function matchesRecording(row: MatchRows[number], query: string) {
@@ -83,25 +100,47 @@ export function useProposalFilter(changes: ProposalReviewItems, recordings?: Mat
   };
 }
 
-function FilterControls({ filter }: { filter: ReturnType<typeof useProposalFilter> }) {
+function FilterControls({
+  filter,
+  quickScan,
+  disclosure,
+  weekCount,
+}: {
+  filter: ReturnType<typeof useProposalFilter>;
+  quickScan: boolean;
+  disclosure?: ReactNode;
+  weekCount: number;
+}) {
   const { changes, query, setQuery, type, setType, action, setAction } = filter;
   const [expanded, setExpanded] = useState(false);
   const filterId = useId();
   return (
     <>
       <div className="proposal-edits-heading">
-        <h3 ref={filter.heading} tabIndex={-1}>
-          Proposed edits
-        </h3>
-        <Button
-          variant="ghost"
-          aria-expanded={expanded}
-          aria-controls={filterId}
-          onClick={() => setExpanded((value) => !value)}
+        <h3
+          ref={filter.heading}
+          tabIndex={-1}
+          aria-label={weekCount > 1 ? undefined : 'Proposed edits'}
         >
-          <Search size={16} aria-hidden="true" />
-          Find changes
-        </Button>
+          {quickScan || weekCount > 1
+            ? `${filter.total} ${filter.total === 1 ? 'change' : 'changes'}`
+            : 'Proposed edits'}
+          {weekCount > 1 && ` · ${weekCount} weeks`}
+        </h3>
+        <div className="proposal-edits-tools">
+          <Button
+            variant="ghost"
+            aria-label="Find changes"
+            title="Find changes"
+            aria-expanded={expanded}
+            aria-controls={filterId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            <span>Find changes</span>
+          </Button>
+          {disclosure}
+        </div>
       </div>
       <div id={filterId} className="proposal-filter-fields" hidden={!expanded}>
         <Field label="Search changes">
@@ -155,15 +194,26 @@ export function ProposalBrowser({
   filter,
   namesById,
   plannedLoad,
+  quickScan = false,
 }: {
   filter: ReturnType<typeof useProposalFilter>;
   namesById: ProposalNames;
   plannedLoad: PlannedLoad | null;
+  quickScan?: boolean;
 }) {
   const { changes, visible, filtered, query, type, action } = filter;
+  const quick = useQuickScanRows(
+    quickScan ? [...visible].sort((a, b) => calendarDate(a)!.localeCompare(calendarDate(b)!)) : [],
+    namesById,
+  );
   return (
     <>
-      <FilterControls filter={filter} />
+      <FilterControls
+        filter={filter}
+        quickScan={quickScan}
+        disclosure={quick.disclosure}
+        weekCount={plannedLoad?.weeks.length ?? 0}
+      />
       {filtered && (
         <div className="proposal-filter-result">
           <p role="status">
@@ -174,7 +224,9 @@ export function ProposalBrowser({
           </Button>
         </div>
       )}
-      {filter.mixed && changes.length <= EXPANDED_CHANGE_LIMIT ? (
+      {quickScan ? (
+        quick.rows
+      ) : filter.mixed && changes.length <= EXPANDED_CHANGE_LIMIT ? (
         [...visible]
           .sort((a, b) => (calendarDate(a) ?? '').localeCompare(calendarDate(b) ?? ''))
           .map((change) => (

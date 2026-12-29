@@ -83,6 +83,26 @@ const data = () => ({
 });
 
 describe('planned weekly load of a proposal', () => {
+  it('keeps moved sessions, partial days, unknown durations and days off distinct', () => {
+    const unknown = workout(4, { durationSeconds: null });
+    const moved = { ...tuesdayRun, schedule: onDate('2026-11-04') };
+    const rest = { ...thursdayRide, id: workoutId(5), kind: 'rest' as const };
+    const saved = { ...data(), workouts: [...data().workouts, unknown, rest] };
+    const { dailyDurationSeconds: days } = weekLoadOf(saved, [workoutChange(tuesdayRun, moved)])(
+      weekOfNov2,
+    );
+    expect(days).toHaveLength(7);
+    expect(days?.[0]?.now).toEqual({ value: 0, knownCount: 0, missingCount: 0 });
+    expect(days?.[1]).toEqual({
+      date: '2026-11-03',
+      now: { value: 3600, knownCount: 1, missingCount: 1 },
+      afterProposal: { value: null, knownCount: 0, missingCount: 1 },
+    });
+    expect(days?.[2]?.afterProposal.value).toBe(3600);
+    expect(days?.[3]?.now.value).toBe(7200);
+    expect(days?.[3]?.afterProposal.value).toBe(7200);
+  });
+
   it('shows a week the proposal changes before and after', () => {
     const longerRun = workout(1, {
       durationSeconds: 5400,
@@ -134,6 +154,16 @@ describe('planned weekly load of a proposal', () => {
       schedule: onDate('2026-11-12'),
     });
     const loadOf = weekLoadOf(data(), [workoutChange(tuesdayRun, movedRun)]);
+    expect(loadOf(weekOfNov2).dailyDurationSeconds?.[1]).toMatchObject({
+      date: '2026-11-03',
+      now: { value: 3600 },
+      afterProposal: { value: 0 },
+    });
+    expect(loadOf(weekOfNov9).dailyDurationSeconds?.[3]).toMatchObject({
+      date: '2026-11-12',
+      now: { value: 0 },
+      afterProposal: { value: 3600 },
+    });
     expect(loadOf(weekOfNov2).afterProposal.durationSeconds.value).toBe(7200);
     expect(loadOf(weekOfNov9).afterProposal.durationSeconds.value).toBe(7200);
     expect(loadOf(weekOfNov9).now.durationSeconds.value).toBe(3600);
@@ -168,6 +198,8 @@ describe('planned weekly load of a proposal', () => {
     expect(loadOf(weekOfNov2).now.durationSeconds.value).toBe(3600);
     expect(loadOf(weekOfNov2).afterProposal.sessions).toBe(0);
     expect(loadOf(weekOfNov16).afterProposal.durationSeconds.value).toBe(3600);
+    expect(loadOf(weekOfNov2).dailyDurationSeconds?.[1]?.afterProposal.value).toBe(0);
+    expect(loadOf(weekOfNov16).dailyDurationSeconds?.[1]?.afterProposal.value).toBe(3600);
   });
 
   it('keeps a workout without duration as unknown, not zero', () => {
@@ -229,6 +261,7 @@ describe('planned weekly load of a proposal', () => {
       expect(weeks[0]!.now.durationSeconds.value).toBe(3600);
       expect(weeks[0]!.afterProposal.durationSeconds.value).toBe(5400);
       expect(weeks[0]!.afterProposal.sessions).toBe(2);
+      expect(weeks[0]!.dailyDurationSeconds?.at(-1)?.date).toBe('9999-12-31');
     }
   });
 

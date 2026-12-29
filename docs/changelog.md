@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+**Review proposed changes** now groups edits by week. Multi-week proposals open with each week collapsed so you can compare planned times at a glance. Open any week to see its training summary, daily chart and edits. See both workouts in a sport change, or open a strength session to check exercises, sets, reps, equipment and load. On a phone, tap **Daily chart** for the day-by-day comparison. Filters only change what you see. Approval still covers the whole proposal.
+
 The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
 
 ## v0.22.0 (2026-12-29)

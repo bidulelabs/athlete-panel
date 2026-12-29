@@ -1,9 +1,23 @@
 'use client';
 import { equipmentWarnings } from '../training/public/shared';
 import { useState } from 'react';
-import { ChevronRight, Flag, Target, NotebookPen, Layers, Circle } from 'lucide-react';
+import {
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CalendarDays,
+  Flag,
+  Target,
+  NotebookPen,
+  Layers,
+  Circle,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import {
   Badge,
+  Button,
   Table,
   TableHeader,
   TableRow,
@@ -13,12 +27,14 @@ import {
   dateLabel,
   distance,
   duration,
+  markdownToPlainText,
   sportLabel,
   useWorkspace,
   SportIcon,
 } from '@athlete-panel/ui';
-import type { Entity, PlannedLoad, ProposalDetails, Workout } from '@athlete-panel/contracts';
+import type { PlannedLoad, ProposalDetails, Workout } from '@athlete-panel/contracts';
 import { proposalRows, type ReviewRow } from './proposal-diff';
+import { workoutScan, workoutSport } from './proposal-workout';
 import {
   changeType,
   changeTitle,
@@ -38,15 +54,34 @@ import {
   groupChangesByWeek,
   groupChangesByMonth,
 } from './proposal-weeks';
-import type { ProposalReviewItems } from './proposal-approval';
+import { previewFields, type ProposalReviewItems } from './proposal-approval';
 import { SportCorrectionRow, CorrectionTotals } from './proposal-sport-correction';
-import { ProposalWeekLoad } from './proposal-week-load-view';
+import {
+  ProposalWeekLoad,
+  ProposalDayChart,
+  WeekDuration,
+  weekTimeChange,
+  chartPeakSeconds,
+  type WeekLoad,
+} from './proposal-week-load-view';
 
-type ReviewedLoad = PlannedLoad | null;
+type ReviewedLoad = {
+  weekStartsOn: PlannedLoad['weekStartsOn'];
+  byStart: Map<string, WeekLoad>;
+  peak: number;
+} | null;
 
 const MONTH_GROUP_CHANGE_LIMIT = 200;
 
-function ProposalType({ type, record }: { type: string; record?: Entity | null }) {
+function ProposalType({
+  type,
+  workout,
+  compact,
+}: {
+  type: string;
+  workout: Workout | null;
+  compact?: boolean;
+}) {
   const Icon =
     type === 'race'
       ? Flag
@@ -61,35 +96,104 @@ function ProposalType({ type, record }: { type: string; record?: Entity | null }
     <span className={`proposal-type proposal-type-${type}`}>
       <span aria-hidden="true">
         {type === 'workout' ? (
-          <SportIcon sport={record && 'sport' in record ? record.sport : undefined} size={15} />
+          <SportIcon
+            sport={
+              workout?.sportSubgroup === 'strength_training'
+                ? workout.sportSubgroup
+                : workout?.sport
+            }
+            size={compact ? 20 : 15}
+          />
         ) : (
-          <Icon size={15} />
+          <Icon size={compact ? 19 : 15} />
         )}
       </span>
-      {typeLabels[type] ?? type}
+      {compact ? (
+        <span className="sr-only">{typeLabels[type] ?? type}</span>
+      ) : (
+        (typeLabels[type] ?? type)
+      )}
     </span>
   );
 }
 
-function GroupSummary({ changes, movedOut }: { changes: ProposalReviewItems; movedOut: number }) {
-  if (changes.length === 0)
-    return (
-      <span className="proposal-group-counts">
-        {movedOut} workout{movedOut === 1 ? '' : 's'} moved out
-      </span>
-    );
+function GroupSummary({
+  changes,
+  movedOut,
+  timeChange,
+}: {
+  changes: ProposalReviewItems;
+  movedOut: number;
+  timeChange?: string | null;
+}) {
   const deleted = changes.filter((change) => changeAction(change) === 'delete').length;
   return (
     <span className="proposal-group-counts">
-      {describeTypes(changes)}
+      {changes.length
+        ? describeTypes(changes)
+        : `${movedOut} workout${movedOut === 1 ? '' : 's'} moved out`}
       {deleted > 0 && (
         <span className="proposal-deletions">
           {' '}
           · {deleted} deletion{deleted === 1 ? '' : 's'}
         </span>
       )}
+      {timeChange && <span className="proposal-week-delta"> · {timeChange}</span>}
     </span>
   );
+}
+
+export function isQuickScanChange(change: ProposalReviewItems[number]) {
+  return (
+    change.reviewAction.kind === 'change' &&
+    !!calendarDate(change) &&
+    ['workout', 'note', 'event', 'period'].includes(change.entity)
+  );
+}
+
+export function useQuickScanRows(visible: ProposalReviewItems, namesById: ProposalNames) {
+  const [expanded, setExpanded] = useState(new Set<number>());
+  const allOpen = visible.every((row) => expanded.has(row.reviewIndex));
+  const expandLabel = allOpen ? 'Collapse all' : 'Expand all';
+  const disclosure = visible.length > 0 && (
+    <Button
+      className="proposal-expand-edits"
+      variant="ghost"
+      aria-label={expandLabel}
+      title={expandLabel}
+      onClick={() => setExpanded(new Set(allOpen ? [] : visible.map((row) => row.reviewIndex)))}
+    >
+      {allOpen ? (
+        <ChevronsDownUp size={16} aria-hidden="true" />
+      ) : (
+        <ChevronsUpDown size={16} aria-hidden="true" />
+      )}
+      <span>{expandLabel}</span>
+    </Button>
+  );
+  const rows = visible.length > 0 && (
+    <div className="proposal-quick-rows">
+      {visible.map((change) => (
+        <ReviewChange
+          key={change.reviewIndex}
+          change={{ ...change, previewFields: previewFields(change, visible.length) }}
+          namesById={namesById}
+          caption="Proposed field changes"
+          disclosure={{
+            open: expanded.has(change.reviewIndex),
+            toggle: () =>
+              setExpanded((previous) => {
+                const next = new Set(previous);
+                if (next.has(change.reviewIndex)) next.delete(change.reviewIndex);
+                else next.add(change.reviewIndex);
+                return next;
+              }),
+          }}
+        />
+      ))}
+    </div>
+  );
+  return { disclosure, rows };
 }
 
 export function ProposedEdits({
@@ -101,7 +205,7 @@ export function ProposedEdits({
 }: {
   changes: ProposalReviewItems;
   namesById: ProposalNames;
-  plannedLoad: ReviewedLoad;
+  plannedLoad: PlannedLoad | null;
   collapsed: boolean;
   filtered: boolean;
 }) {
@@ -110,6 +214,11 @@ export function ProposedEdits({
     plannedLoad?.movedOutWorkouts
       .filter(({ workoutId }) => changeIds.has(workoutId))
       .map(({ date }) => date) ?? [];
+  const reviewed: ReviewedLoad = plannedLoad && {
+    weekStartsOn: plannedLoad.weekStartsOn,
+    byStart: new Map(plannedLoad.weeks.map((week) => [week.weekStart, week])),
+    peak: chartPeakSeconds(plannedLoad.weeks),
+  };
   const months = groupChangesByMonth(changes, datesLeft);
   const exceedsInlineLimit = changes.length > MONTH_GROUP_CHANGE_LIMIT;
   const collapseWeeks = collapsed || exceedsInlineLimit;
@@ -119,8 +228,9 @@ export function ProposedEdits({
         changes={changes}
         datesLeft={datesLeft}
         namesById={namesById}
-        plannedLoad={plannedLoad}
+        reviewed={reviewed}
         collapsed={collapsed}
+        collapseMultipleWeeks={!filtered}
       />
     );
   return months.map((month) =>
@@ -129,7 +239,7 @@ export function ProposedEdits({
         key={month.month}
         month={month}
         namesById={namesById}
-        plannedLoad={plannedLoad}
+        reviewed={reviewed}
         collapsed={!filtered || exceedsInlineLimit}
       />
     ) : (
@@ -138,7 +248,7 @@ export function ProposedEdits({
         changes={month.changes}
         datesLeft={month.datesLeft}
         namesById={namesById}
-        plannedLoad={plannedLoad}
+        reviewed={reviewed}
         collapsed={collapseWeeks}
       />
     ),
@@ -148,12 +258,12 @@ export function ProposedEdits({
 function ProposalMonth({
   month,
   namesById,
-  plannedLoad,
+  reviewed,
   collapsed,
 }: {
   month: { month: string | null; changes: ProposalReviewItems; datesLeft: string[] };
   namesById: ProposalNames;
-  plannedLoad: ReviewedLoad;
+  reviewed: ReviewedLoad;
   collapsed: boolean;
 }) {
   const [expanded, setExpanded] = useState(!collapsed);
@@ -173,7 +283,7 @@ function ProposalMonth({
           changes={month.changes}
           datesLeft={month.datesLeft}
           namesById={namesById}
-          plannedLoad={plannedLoad}
+          reviewed={reviewed}
           collapsed={collapsed}
         />
       )}
@@ -185,61 +295,84 @@ function ProposedEditsByWeek({
   changes,
   datesLeft,
   namesById,
-  plannedLoad,
+  reviewed,
   collapsed,
+  collapseMultipleWeeks = false,
 }: {
   collapsed: boolean;
+  collapseMultipleWeeks?: boolean;
   changes: ProposalReviewItems;
   datesLeft: string[];
   namesById: ProposalNames;
-  plannedLoad: ReviewedLoad;
+  reviewed: ReviewedLoad;
 }) {
   const { weekStartsOn } = useWorkspace();
-  return groupChangesByWeek(changes, plannedLoad?.weekStartsOn ?? weekStartsOn, datesLeft).map(
-    (week) => (
+  const weeks = groupChangesByWeek(changes, reviewed?.weekStartsOn ?? weekStartsOn, datesLeft);
+  const multiple = collapseMultipleWeeks && weeks.filter((week) => week.weekStart).length > 1;
+  return weeks.map((week) => {
+    const startClosed = collapsed || (multiple && !!week.weekStart);
+    // Review can add a moved workout's source week after the destination first renders.
+    return (
       <ProposalWeek
-        key={week.weekStart ?? 'undated'}
+        key={`${week.weekStart ?? 'undated'}-${startClosed}`}
         week={week}
         namesById={namesById}
-        plannedLoad={plannedLoad}
-        collapsed={collapsed}
+        reviewed={reviewed}
+        collapsed={startClosed}
       />
-    ),
-  );
+    );
+  });
 }
 
 function ProposalWeek({
   week,
   namesById,
-  plannedLoad,
+  reviewed,
   collapsed,
 }: {
   week: { weekStart: string | null; changes: ProposalReviewItems; datesLeft: string[] };
   namesById: ProposalNames;
-  plannedLoad: ReviewedLoad;
+  reviewed: ReviewedLoad;
   collapsed: boolean;
 }) {
   const { data } = useWorkspace();
   const [expanded, setExpanded] = useState(!collapsed);
-  const weekLoad = plannedLoad?.weeks.find(({ weekStart }) => weekStart === week.weekStart);
+  const weekLoad = week.weekStart ? reviewed?.byStart.get(week.weekStart) : undefined;
+  const multi = !!weekLoad && !!reviewed && reviewed.byStart.size > 1;
+  const compact = multi && week.changes.every(isQuickScanChange);
+  const quick = useQuickScanRows(expanded && compact ? week.changes : [], namesById);
   const title = week.weekStart
     ? `Week of ${dateLabel(week.weekStart, { day: 'numeric', month: 'short', year: 'numeric' })}`
     : undatedGroupTitle(week.changes);
   return (
-    <section className="proposal-week" aria-label={title}>
+    <section className="proposal-week" data-scan={multi || undefined} aria-label={title}>
       <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary className="proposal-week-heading">
-          <h4>{title}</h4>
-          <GroupSummary changes={week.changes} movedOut={week.datesLeft.length} />
+          <h4>
+            {multi && <CalendarDays size={16} aria-hidden="true" />}
+            {title}
+          </h4>
+          <GroupSummary
+            changes={week.changes}
+            movedOut={week.datesLeft.length}
+            timeChange={multi && expanded ? weekTimeChange(weekLoad) : null}
+          />
+          {multi && !expanded && <WeekDuration load={weekLoad} />}
           <ChevronRight className="proposal-week-chevron" size={16} aria-hidden="true" />
         </summary>
         {expanded && weekLoad && (
-          <ProposalWeekLoad load={weekLoad} units={data.profile?.units ?? 'metric'} />
+          <div className={multi ? 'proposal-week-scan' : undefined}>
+            <ProposalWeekLoad load={weekLoad} units={data.profile?.units ?? 'metric'} />
+            {multi && <ProposalDayChart load={weekLoad} peak={reviewed.peak} />}
+            {quick.disclosure}
+          </div>
         )}
         {expanded &&
-          week.changes.map((change) => (
-            <ProposalEdit key={change.reviewIndex} change={change} namesById={namesById} />
-          ))}
+          (compact
+            ? quick.rows
+            : week.changes.map((change) => (
+                <ProposalEdit key={change.reviewIndex} change={change} namesById={namesById} />
+              )))}
         {expanded && <CorrectionTotals changes={week.changes} />}
       </details>
     </section>
@@ -332,16 +465,20 @@ export function ReviewChange({
   namesById,
   caption,
   context = false,
+  disclosure,
 }: {
   change: ReviewEntityChange<ProposalDetails['changes'][number]> & { previewFields?: boolean };
   namesById: ProposalNames;
   caption: string;
   context?: boolean;
+  disclosure?: { open: boolean; toggle: () => void };
 }) {
   const { data } = useWorkspace();
   const units = data.profile?.units ?? 'metric';
-  const [expanded, setExpanded] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const expanded = disclosure?.open ?? localOpen;
   const record = change.after ?? change.before;
+  const workout = change.entity === 'workout' ? (change.after ?? change.before) : null;
   const planned = change.entity === 'workout' && !context ? change.after : null;
   const warnings =
     planned?.exercises?.flatMap((e) =>
@@ -358,9 +495,19 @@ export function ReviewChange({
   const dates = recordDates(change);
   const dateChanged = change.before && change.after && dates.before !== dates.after;
   const performedDateChanged = isPerformedDateChange(change);
+  const dateText =
+    date && `${performedDateChanged ? 'Performed ' : ''}${dateLabel(date, proposalDateOptions)}`;
+  const rows =
+    expanded || change.previewFields
+      ? proposalRows(change, units, namesById, data.profile ? undefined : 'Unknown product')
+      : [];
+  const scan =
+    disclosure && change.entity === 'workout'
+      ? workoutScan(change.before, change.after, units, rows)
+      : null;
   const summaryFacts = [
     change.readyForZwift && 'Ready for Zwift',
-    date && `${performedDateChanged ? 'Performed ' : ''}${dateLabel(date, proposalDateOptions)}`,
+    !disclosure && dateText,
     dateChanged &&
       !performedDateChanged &&
       `moved from ${dates.before ? dateLabel(dates.before) : 'unscheduled'}`,
@@ -392,7 +539,14 @@ export function ReviewChange({
       record.startDate &&
       `starts ${dateLabel(record.startDate, proposalDateOptions)}`,
     record && 'kind' in record && record.kind === 'rest' && 'Rest day',
-    record && 'sport' in record && record.sport && sportLabel(record.sport),
+    scan?.title
+      ? 'Sport change'
+      : record &&
+        'sport' in record &&
+        record.sport &&
+        (disclosure && workout ? workoutSport(workout) : sportLabel(record.sport)),
+  ].filter(Boolean);
+  const measures = [
     record &&
       'durationSeconds' in record &&
       record.durationSeconds != null &&
@@ -402,17 +556,16 @@ export function ReviewChange({
       record.distanceMeters != null &&
       distance(record.distanceMeters, units),
   ].filter(Boolean);
-  const rows =
-    expanded || change.previewFields
-      ? proposalRows(change, units, namesById, data.profile ? undefined : 'Unknown product')
-      : [];
   // Keep long descriptions in the full table, never truncate a comparison.
+  const first = (disclosure && rows.find((row) => row.field === 'Duration')) || rows[0];
   const preview =
-    !expanded &&
+    !scan &&
+    (!expanded || disclosure) &&
     change.previewFields &&
-    rows[0] &&
-    rows[0].before.length + rows[0].after.length <= 100 &&
-    rows[0];
+    first &&
+    first.before.length + first.after.length <= 100 &&
+    first;
+  const ActionIcon = { create: Plus, update: Pencil, delete: Trash2 }[action];
   const single = !context && action !== 'update';
   const beforeLabel = context ? 'When the agent read it' : 'Before';
   const afterLabel = context ? 'Now' : 'After';
@@ -422,37 +575,84 @@ export function ReviewChange({
       className="proposal-diff"
       data-type={type}
       data-action={action}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
+      open={expanded}
+      onToggle={(event) => {
+        const open = event.currentTarget.open;
+        if (disclosure) {
+          if (open !== disclosure.open) disclosure.toggle();
+        } else setLocalOpen(open);
+      }}
     >
       <summary className="proposal-diff-summary">
         <span className="proposal-row-copy">
           <span className="proposal-row-heading">
-            <ProposalType type={type} record={record} />{' '}
-            <span className="proposal-diff-title">{changeTitle(change)}</span>
+            <ProposalType type={type} workout={workout} compact={!!disclosure} />{' '}
+            <span className="proposal-diff-title">{scan?.title ?? changeTitle(change)}</span>
           </span>
-          <span className="proposal-diff-facts">{summaryFacts.join(' · ')}</span>
+          {disclosure ? (
+            <>
+              <span className="proposal-row-info">
+                <span className="proposal-diff-facts proposal-row-date">{dateText}</span>
+                <span className="proposal-row-meta">
+                  {summaryFacts.join(' · ') || typeLabels[type]}
+                </span>
+              </span>
+              {scan?.preview ??
+                (!preview && (
+                  <span className="proposal-row-value">
+                    {change.entity === 'note' &&
+                    single &&
+                    record &&
+                    'body' in record &&
+                    record.body ? (
+                      <span className="proposal-note-excerpt">
+                        {markdownToPlainText(record.body)}
+                      </span>
+                    ) : (
+                      measures.join(' · ')
+                    )}
+                  </span>
+                ))}
+            </>
+          ) : (
+            <span className="proposal-diff-facts">
+              {[...summaryFacts, ...measures].join(' · ')}
+            </span>
+          )}
           {preview && (
             <span className="proposal-field-preview">
-              <span>{preview.field}</span> <span className="sr-only">Before </span>
+              <span
+                className={
+                  disclosure && preview.field === 'Duration' ? 'sr-only' : 'proposal-preview-label'
+                }
+              >
+                {preview.field}
+              </span>{' '}
+              <span className="sr-only">Before </span>
               {preview.before}
               <span aria-hidden="true"> → </span>
               <span className="sr-only"> After </span>
               <strong>{preview.after}</strong>
               {rows.length > 1 && (
-                <span>
-                  {' '}
-                  · {rows.length - 1} more {rows.length === 2 ? 'field' : 'fields'}
+                <span className="proposal-preview-more">
+                  {disclosure ? '+' : ' · '}
+                  {rows.length - 1}
+                  <span className={disclosure ? 'sr-only' : undefined}>
+                    {' '}
+                    more {rows.length === 2 ? 'field' : 'fields'}
+                  </span>
                 </span>
               )}
             </span>
           )}
           {warnings.length > 0 && (
-            <span className="proposal-diff-facts">
+            <span className="proposal-diff-facts proposal-row-warning">
               <strong>Equipment availability</strong> · {warnings.join(' · ')}
             </span>
           )}
         </span>
         <Badge className={`badge proposal-action proposal-action-${action}`}>
+          <ActionIcon size={13} aria-hidden="true" />
           {context
             ? { create: 'Created', update: 'Updated', delete: 'Deleted' }[action]
             : { create: 'Create', update: 'Update', delete: 'Delete' }[action]}
@@ -461,35 +661,38 @@ export function ReviewChange({
       </summary>
       {expanded && (
         <>
-          <Table className={`review-fields ${single ? 'review-single' : ''}`}>
-            <caption className="sr-only">{caption}</caption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Field</TableHead>
-                {!single && <TableHead>{beforeLabel}</TableHead>}
-                <TableHead>{single ? singleLabel : afterLabel}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.field}>
-                  <TableHead scope="row">{row.field}</TableHead>
-                  {!single && (
-                    <TableCell>
-                      <span className="review-mobile-label">{beforeLabel}: </span>
-                      {row.before}
-                      {row.fieldsSide === 'before' && itemFields(row)}
-                    </TableCell>
-                  )}
-                  <TableCell>
-                    {!single && <span className="review-mobile-label">{afterLabel}: </span>}
-                    {single && action === 'delete' ? row.before : row.after}
-                    {(single || row.fieldsSide === 'after') && itemFields(row)}
-                  </TableCell>
+          {scan?.detail}
+          <ReviewFields compact={!!scan?.detail && (single || !!scan.title)} count={rows.length}>
+            <Table className={`review-fields ${single ? 'review-single' : ''}`}>
+              <caption className="sr-only">{caption}</caption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Field</TableHead>
+                  {!single && <TableHead>{beforeLabel}</TableHead>}
+                  <TableHead>{single ? singleLabel : afterLabel}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.field}>
+                    <TableHead scope="row">{row.field}</TableHead>
+                    {!single && (
+                      <TableCell>
+                        <span className="review-mobile-label">{beforeLabel}: </span>
+                        {row.before}
+                        {row.fieldsSide === 'before' && itemFields(row)}
+                      </TableCell>
+                    )}
+                    <TableCell>
+                      {!single && <span className="review-mobile-label">{afterLabel}: </span>}
+                      {single && action === 'delete' ? row.before : row.after}
+                      {(single || row.fieldsSide === 'after') && itemFields(row)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </ReviewFields>
           <details className="review-technical">
             <summary>Technical details (complete record)</summary>
             <div className="diff-columns">
@@ -505,6 +708,24 @@ export function ReviewChange({
           </details>
         </>
       )}
+    </details>
+  );
+}
+
+function ReviewFields({
+  compact,
+  count,
+  children,
+}: {
+  compact: boolean;
+  count: number;
+  children: React.ReactNode;
+}) {
+  if (!compact) return children;
+  return (
+    <details className="review-technical proposal-all-fields">
+      <summary>All fields ({count})</summary>
+      {children}
     </details>
   );
 }

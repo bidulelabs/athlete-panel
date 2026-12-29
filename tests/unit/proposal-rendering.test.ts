@@ -14,6 +14,12 @@ import {
   proposalReviewItems,
 } from '../../plugins/agent-bridge/proposal-approval';
 import { ProposedEdits } from '../../plugins/agent-bridge/proposal-changes';
+import { quickScanWeek } from '../../plugins/agent-bridge/proposal-browser';
+import { workoutScan } from '../../plugins/agent-bridge/proposal-workout';
+import {
+  chartPeakSeconds,
+  weekTimeChange,
+} from '../../plugins/agent-bridge/proposal-week-load-view';
 import { noProposalNames } from '../../plugins/agent-bridge/proposal-weeks';
 import { addDays } from '../../plugins/training/dates';
 import { sessionVolume } from '../../plugins/training/summary';
@@ -61,11 +67,59 @@ const render = (
       namesById: noProposalNames,
       plannedLoad,
       filtered,
-      collapsed: !filtered,
+      collapsed: !filtered && records.length > 20,
     }),
   );
 
 describe('whole proposal review', () => {
+  it('keeps a small distance change visible alongside a time change and additional fields', () => {
+    const change = changes(1)[0]!;
+    if (change.entity !== 'workout' || !change.after) throw new Error('Expected a workout');
+    const before = { ...change.after, distanceMeters: 5000, durationSeconds: 1800 };
+    const after = { ...before, distanceMeters: 5025, durationSeconds: 1810 };
+    const scan = workoutScan(before, after, 'metric', [
+      { field: 'Duration', before: '30 min', after: '30 min 10 s' },
+      { field: 'Distance', before: '5 km', after: '5.025 km' },
+      { field: 'Title', before: 'Easy', after: 'Steady' },
+    ]);
+    const preview = renderToStaticMarkup(scan?.preview);
+    expect(preview).toMatch(/30 min.*30 min 10 s.*5 km.*5\.025 km/);
+    expect(preview).toContain('+1');
+    expect(preview).toContain('more field');
+  });
+
+  it('keeps missing exercise loads separate from bodyweight and converts a pair of weights per item', () => {
+    const change = changes(1)[0]!;
+    if (change.entity !== 'workout' || !change.after) throw new Error('Expected a workout');
+    const strength = {
+      ...change.after,
+      sport: 'fitness_equipment',
+      sportSubgroup: 'strength_training',
+      exercises: [
+        {
+          name: 'Carry',
+          equipment: [{ equipmentId: 'dumbbells', unitWeightKg: 4.5359237, quantity: 2 }],
+        },
+        {
+          name: 'Split squat',
+          sets: 3,
+          repetitions: '8 each side',
+          perSide: true,
+          loadKind: 'bodyweight' as const,
+        },
+        { name: 'Row', repetitions: '8–10' },
+      ],
+    };
+    const scan = workoutScan(null, strength, 'imperial', []);
+    const detail = renderToStaticMarkup(scan?.detail);
+    expect(detail).toMatch(
+      /Dumbbells.*Carry.*2 × 10 lb.*Split squat.*3 × 8 each side.*Bodyweight.*Row.*8–10.*Not set/,
+    );
+    expect(detail).not.toContain('each side each side');
+    expect(detail).not.toContain('0 kg');
+    expect(workoutScan(strength, { ...strength, title: 'Renamed' }, 'metric', [])).toBeNull();
+  });
+
   const id = 'a4e7a5a4-a36b-443e-8ec2-09f03d31ef96';
   const proposal = proposalDetailsSchema.parse({
     id,
@@ -155,6 +209,63 @@ describe('proposal review rendering budget', () => {
   });
   const loadsIn = (html: string) => html.match(/Planned load, now to after proposal/g) ?? [];
   const weeksOfTen = ['2026-12-28', '2027-01-04'];
+
+  it('starts all dated weeks closed in a short multi-week review, including while load is pending', () => {
+    const records = changes(11);
+    const pending = render(records, false);
+    expect(pending.match(/class="proposal-week-heading"/g)).toHaveLength(3);
+    expect(pending).not.toContain('Synthetic result');
+    const load = plannedLoadOf([...weeksOfTen, '2027-01-11']);
+    const html = render(records, false, load);
+    expect(html.match(/class="proposal-week-duration"/g)).toHaveLength(3);
+    expect(html).not.toContain('proposal-week-load');
+    expect(html).not.toContain('Synthetic result');
+    expect(render(records, true, load).match(/class="proposal-diff"/g)).toHaveLength(11);
+  });
+
+  it('does not count the plans group as a second week', () => {
+    const html = render([...changes(1, 'plan'), ...changes(3)], false);
+    expect(html.match(/class="proposal-diff"/g)).toHaveLength(4);
+  });
+
+  it('uses the tallest day across the full review even when the peak week is filtered out', () => {
+    const load = plannedLoadOf(weeksOfTen);
+    for (const [index, week] of load.weeks.entries()) {
+      week.dailyDurationSeconds = [
+        {
+          date: week.weekStart,
+          now: { value: index === 0 ? 7200 : 0, knownCount: 1, missingCount: 0 },
+          afterProposal: week.afterProposal.durationSeconds,
+        },
+      ];
+    }
+    expect(chartPeakSeconds(load.weeks)).toBe(7200);
+    const filtered = render(changes(10).slice(-1), true, load);
+    expect(filtered).toContain('height:50%');
+    expect(filtered).toContain('1h more training');
+    expect(filtered).not.toContain('Week of 28 Dec 2026');
+    expect(render(changes(50), false, load)).not.toContain('proposal-day-chart');
+  });
+
+  it('omits a time difference for partial, unknown and unchanged planned time', () => {
+    const week = plannedLoadOf(weeksOfTen).weeks[0]!;
+    week.now.durationSeconds = { value: 900, knownCount: 1, missingCount: 1 };
+    expect(weekTimeChange(week)).toBeNull();
+    week.now.durationSeconds = { value: null, knownCount: 0, missingCount: 1 };
+    expect(weekTimeChange(week)).toBeNull();
+    week.now.durationSeconds = week.afterProposal.durationSeconds;
+    expect(weekTimeChange(week)).toBeNull();
+  });
+
+  it('only flattens a short, dated review with one validated week', () => {
+    const records = proposalReviewItems(changes(3));
+    const oneWeek = plannedLoadOf(['2026-12-28']);
+    expect(quickScanWeek(records, oneWeek)).toBe(oneWeek.weeks[0]);
+    expect(quickScanWeek(records, null)).toBeNull();
+    expect(quickScanWeek(records, plannedLoadOf(weeksOfTen))).toBeNull();
+    expect(quickScanWeek(proposalReviewItems(changes(1, 'plan')), oneWeek)).toBeNull();
+    expect(quickScanWeek(Array(7).fill(records).flat(), oneWeek)).toBeNull();
+  });
 
   it('shows the planned load of the open weeks only, and of none for a closed proposal', () => {
     const plannedLoad = plannedLoadOf([...weeksOfTen, '2027-01-11']);

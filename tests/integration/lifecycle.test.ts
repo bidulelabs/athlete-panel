@@ -301,6 +301,8 @@ describe('transactional migration and source lifecycle', () => {
       );
 
     await setPluginActivation({ id: 'health', enabled: false });
+    // Cycling power contributes its section to Charts, so it goes with it.
+    await setPluginActivation({ id: 'cycling-power', enabled: false });
     await setPluginActivation({ id: 'charts', enabled: false });
     run('plugins.ts', 'stage');
     await setPluginActivation({ id: 'charts', enabled: true });
@@ -313,6 +315,7 @@ describe('transactional migration and source lifecycle', () => {
       expect.arrayContaining([
         expect.objectContaining({ id: 'health', enabled: false }),
         expect.objectContaining({ id: 'charts', enabled: false }),
+        expect.objectContaining({ id: 'cycling-power', enabled: false }),
       ]),
     );
     expect(

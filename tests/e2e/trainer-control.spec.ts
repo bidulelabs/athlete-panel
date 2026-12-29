@@ -360,7 +360,7 @@ test.describe('installed live smart trainer control', () => {
       // Live activation on /plugins
       await page.goto('/plugins');
       const row = page.locator('.plugin-row').filter({ hasText: 'Smart trainer control' });
-      await expect(row).toContainText('Off now');
+      await expect(row).toContainText('Available');
       await row.getByRole('switch', { name: 'Enable Smart trainer control' }).click();
       await expect(
         row.getByRole('switch', { name: 'Disable Smart trainer control' }),

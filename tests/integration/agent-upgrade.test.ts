@@ -84,7 +84,10 @@ async function disabledUpgrade(token: string) {
       true,
     );
     const disabled = await import('../../packages/host/src/migrations');
-    await disabled.migrate();
+    // An invalid build must fail before applying 011 or replacing the installed composition.
+    await expect(disabled.migrate()).rejects.toThrow(
+      'Required plugin cannot be disabled: agent-bridge',
+    );
     const { isDeployedPluginEnabled } = await import('../../packages/host/src/plugins');
     expect(isDeployedPluginEnabled('agent-bridge')).toBe(false);
     const route = await import('../../apps/web/app/api/agent/[operation]/route');

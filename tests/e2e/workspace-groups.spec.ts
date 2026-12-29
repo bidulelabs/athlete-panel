@@ -90,7 +90,7 @@ test('Plugins follows Activity sources and restores keyboard focus through histo
   pending = false;
   await page.reload();
   await expect(heading).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Find a plugin' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Find a plugin' })).toBeVisible();
   await back.press('Enter');
   await expect(plugins).toBeFocused();
   await expect(plugins.locator('.nav-dot')).toHaveCount(0);

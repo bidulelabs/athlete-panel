@@ -1038,6 +1038,8 @@ describe('Apple Health workout imports', () => {
       const token = await matched();
       await connection()`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours'`;
       await apple.schedule();
+      await upload(token, { allenamenti: [{ ...workout, fine: appleWorkoutDate + 'T10:27:05Z' }] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
       await upload(token, { campioni: [appleHeartRate(903, 5, 128)] });
       expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 452 }]);
       await upload(token, { allenamenti: [appleWorkout(3, { fonte: 'Other' })] });

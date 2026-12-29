@@ -178,8 +178,7 @@ async function affectedWindows(
           and tstzrange(other.started_at,other.ended_at,'[)') && tstzrange(w.started_at,w.ended_at,'[)')
       ) and not exists (
         select from apple_health.heart_rate_samples s
-        where s.workout_uuid=w.workout_uuid and (s.recording_source=w.recording_source
-          or s.started_at<w.started_at or s.started_at>=w.ended_at or s.ended_at>w.ended_at)
+        where s.workout_uuid=w.workout_uuid and s.recording_source=w.recording_source
       ) as eligible
     from affected join apple_health.workout_windows w using (workout_uuid)
     join apple_health.workouts i on i.uuid=w.workout_uuid
@@ -284,8 +283,12 @@ async function matchExactSamples(tx: Transaction, uuids: string[], ranges: Heart
     with affected as (
       select unnest(${uuids}::uuid[]) as uuid
       union
-      -- A moved workout may also have retained another writer's readings.
-      select uuid from apple_health.heart_rate_samples where workout_uuid=any(${ranges.map((r) => r.workout_uuid)}::uuid[])
+      -- Keep in-window alternate readings attached until the whole series is
+      -- reassessed. Once detached, readings older than 48 hours cannot rejoin.
+      select s.uuid from apple_health.heart_rate_samples s
+      join apple_health.workout_windows w using (workout_uuid)
+      where w.workout_uuid=any(${ranges.map((r) => r.workout_uuid)}::uuid[])
+        and (s.started_at<w.started_at or s.started_at>=w.ended_at or s.ended_at>w.ended_at)
       union
       select s.uuid from jsonb_to_recordset(${tx.json(ranges)})
         as w(recording_source text, started_at timestamptz, ended_at timestamptz)

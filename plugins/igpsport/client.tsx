@@ -3,6 +3,7 @@
 import type { IgpsportStatus } from '@athlete-panel/contracts';
 import {
   ImportConnection,
+  useImportStatus,
   ImportSummary,
   ImportTime,
   Button,
@@ -14,7 +15,7 @@ import {
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { Pause, Play, RefreshCw, Unplug } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { IgpsportConnectionForm } from './connection-form';
 import { FitFileImport } from './fit-import';
 import { IgpsportOnboarding } from './onboarding-contribution';
@@ -103,43 +104,12 @@ function RideSummary({ status, zone }: { status: IgpsportStatus; zone?: string }
 
 export default function IgpsportPage({ data, request, refresh }: PluginPageProps) {
   const confirm = useConfirm();
-  const [status, setStatus] = useState<IgpsportStatus | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const action = useAction();
-  const sequence = useRef(0);
-  const accept = (next: IgpsportStatus) => {
-    sequence.current++;
-    setStatus(next);
-    setLoadError(null);
-  };
-  const fetchStatus = useCallback(async () => {
-    const revision = ++sequence.current;
-    try {
-      const next = await request('igpsport', 'status', {});
-      if (revision === sequence.current) {
-        setStatus(next);
-        setLoadError(null);
-      }
-    } catch (error) {
-      if (revision === sequence.current)
-        setLoadError(error instanceof Error ? error.message : 'Could not load iGPSPORT status.');
-    }
-  }, [request]);
-
-  useEffect(() => {
-    void fetchStatus();
-    return () => {
-      sequence.current++;
-    };
-  }, [fetchStatus]);
-  useEffect(() => {
-    if (!status?.syncing) return;
-    const timer = setInterval(() => {
-      if (!document.hidden && !action.busy) void fetchStatus();
-    }, 10_000);
-    return () => clearInterval(timer);
-  }, [status?.syncing, action.busy, fetchStatus]);
+  const { status, loadError, accept, fetchStatus } = useImportStatus(
+    useCallback(() => request('igpsport', 'status', {}), [request]),
+    (value) => (value.syncing && !action.busy ? 10_000 : null),
+  );
 
   const togglePause = () =>
     status &&
@@ -201,7 +171,7 @@ export default function IgpsportPage({ data, request, refresh }: PluginPageProps
       {!status && !loadError && <p role="status">Loading iGPSPORT status…</p>}
       {status && (
         <>
-          {(status.connected || status.knownRides > 0) && (
+          {(status.connected || status.knownRides > 0 || status.unimportedRides > 0) && (
             <RideSummary status={status} zone={data.profile?.timezone} />
           )}
           {notice && <p role="status">{notice}</p>}

@@ -208,13 +208,11 @@ export default function GarminPage() {
               <div>
                 <dt>Personal API key</dt>
                 <dd>
-                  <h2>
-                    {keyNeedsAttention(garmin)
-                      ? 'Check your key'
-                      : garmin.verified
-                        ? 'Connected'
-                        : 'Checking connection'}
-                  </h2>
+                  {keyNeedsAttention(garmin)
+                    ? 'Check your key'
+                    : garmin.verified
+                      ? 'Connected'
+                      : 'Checking connection'}
                 </dd>
               </div>
               <div>

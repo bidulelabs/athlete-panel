@@ -27,7 +27,7 @@ async function connectedSource(page: Page, id: 'coros' | 'igpsport', connected: 
   );
 }
 
-async function corosFixture(page: Page) {
+async function corosFixture(page: Page, job: CorosStatus['job'] = null) {
   const status: CorosStatus = {
     connected: true,
     email: 'athlete@example.com',
@@ -39,7 +39,7 @@ async function corosFixture(page: Page) {
     historyDone: false,
     activities: 0,
     healthDays: 0,
-    job: null,
+    job,
     sleep: { connected: true, lastSync: null, lastError: null },
   };
   await connectedSource(page, 'coros', () => status.connected || status.sleep.connected);
@@ -118,6 +118,34 @@ test('guided COROS sleep disconnection requires confirmation and leaves Training
   expect(changes).toEqual(['sleep-disconnect']);
 });
 
+test('a slow COROS status read survives the next polling interval', async ({ page }) => {
+  await signIn(page, 'light');
+  await corosFixture(page, { kind: 'coros-recent', status: 'running', label: 'Synthetic ride' });
+  await page.clock.install();
+  await page.goto('/coros');
+  await expect(page.getByText('Importing Synthetic ride…')).toBeVisible();
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const path = '**/api/plugins/coros/status';
+  let reads = 0;
+  await page.route(path, async (route) => {
+    reads++;
+    await gate;
+    await route.fallback();
+  });
+  const response = page.waitForResponse(path);
+  try {
+    await page.clock.fastForward(2100);
+    await expect.poll(() => reads).toBe(1);
+    await page.clock.fastForward(2100);
+  } finally {
+    release();
+  }
+  await response;
+  expect(reads).toBe(1);
+});
+
 test('disconnecting sleep on the COROS page refreshes workouts that need manual removal', async ({
   page,
 }) => {
@@ -148,7 +176,7 @@ async function igpsportFixture(page: Page) {
     importedFrom: null,
     importedTo: null,
     knownRides: 0,
-    unimportedRides: 0,
+    unimportedRides: 1,
     syncing: false,
     lastRun: null,
     error: null,
@@ -245,6 +273,10 @@ for (const id of ['coros', 'igpsport'] as const) {
     // The confirmation can temporarily hide the original button from the accessibility tree.
     // Wait for the provider's new form, which only mounts after the workspace refresh.
     await expect(page.getByRole('button', { name: 'Connect ' + name, exact: true })).toBeVisible();
+    if (id === 'igpsport')
+      await expect(
+        page.getByText('1 ride could not be imported from the account.', { exact: false }),
+      ).toBeVisible();
     expect(changes).toEqual(['disconnect']);
   });
 }

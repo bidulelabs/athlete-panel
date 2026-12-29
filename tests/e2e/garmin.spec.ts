@@ -62,7 +62,9 @@ test('Garmin connects with a key alone and queues automatic history', async ({ p
       idempotencyKey: expect.any(String),
     });
     await expect(dialog).not.toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Checking connection' })).toBeVisible();
+    await expect(
+      page.getByLabel('Garmin import status').getByText('Checking connection', { exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'How Garmin updates' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Import details' })).toBeVisible();
     await page.getByRole('button', { name: 'Automatic recovery', exact: true }).click();
@@ -628,7 +630,9 @@ for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    await expect(page.getByRole('heading', { name: 'Connected', exact: true })).toBeVisible();
+    await expect(
+      page.getByLabel('Garmin import status').getByText('Connected', { exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByText('Recent data: The latest seven days refresh every hour.', { exact: false }),
     ).toBeVisible();
@@ -826,7 +830,7 @@ for (const theme of ['dark', 'light']) {
     await keyDialog.getByRole('button', { name: 'Save connection', exact: true }).click();
     await expect(keyDialog).not.toBeVisible();
     await expect(
-      page.getByRole('heading', { name: 'Checking connection', exact: true }),
+      page.getByLabel('Garmin import status').getByText('Checking connection', { exact: true }),
     ).toBeVisible();
     expect(operations.at(-1)).toMatchObject({
       operation: 'configure',

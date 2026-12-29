@@ -13,6 +13,8 @@ import {
   ErrorMessage,
   PageHeader,
   ImportSummary,
+  useImportStatus,
+  useWorkspace,
   useAction,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -27,7 +29,7 @@ import {
   RefreshCw,
   Smartphone,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { PhoneSetup, RetryHelp, appleHealthConnectionLabel } from './phone-setup';
 import { AppleHealthOnboarding } from './onboarding-contribution';
 import { AppleActivityZones } from './activity-zones';
@@ -330,49 +332,21 @@ function RecordingSources({
   );
 }
 
-function useImportStatus({ request, refresh }: PluginPageProps) {
-  const [status, setStatus] = useState<AppleHealthStatus | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+function useAppleImport({ request, refresh }: PluginPageProps) {
   const manual = useAction();
   const action = useAction();
-  const sequence = useRef(0);
-  const acceptStatus = (next: AppleHealthStatus) => {
-    sequence.current++;
-    setStatus(next);
-    setLoadError(null);
-  };
-  const fetchStatus = useCallback(async () => {
-    const revision = ++sequence.current;
-    try {
-      const next = await request('apple-health', 'status', {});
-      if (revision === sequence.current) {
-        setStatus(next);
-        setLoadError(null);
-      }
-    } catch (error) {
-      if (revision === sequence.current)
-        setLoadError(
-          error instanceof Error ? error.message : 'Could not load Apple Health status.',
-        );
-    }
-  }, [request]);
-
-  useEffect(() => {
-    void fetchStatus();
-    return () => {
-      sequence.current++;
-    };
-  }, [fetchStatus]);
+  const {
+    status,
+    loadError,
+    accept: acceptStatus,
+    fetchStatus,
+  } = useImportStatus(
+    useCallback(() => request('apple-health', 'status', {}), [request]),
+    (value) => (value.connected && !action.busy && !manual.busy ? 10_000 : null),
+  );
   useEffect(() => {
     if (status?.recordsHistoryVersion !== undefined) void refresh();
   }, [status?.recordsHistoryVersion, refresh]);
-  useEffect(() => {
-    if (!status?.connected) return;
-    const timer = setInterval(() => {
-      if (!document.hidden && !action.busy && !manual.busy) void fetchStatus();
-    }, 10000);
-    return () => clearInterval(timer);
-  }, [status?.connected, action.busy, manual.busy, fetchStatus]);
 
   return {
     status,
@@ -388,9 +362,11 @@ function ImportHeader({
   sync,
   tokenVisible,
 }: {
-  sync: ReturnType<typeof useImportStatus>;
+  sync: ReturnType<typeof useAppleImport>;
   tokenVisible: boolean;
 }) {
+  const { envelope } = useWorkspace();
+  const activities = envelope.plugins.some((p) => p.id === 'activity-records' && p.enabled);
   const { status, loadError, action, refreshing, refreshStatus } = sync;
   const paired = status?.connected;
   return (
@@ -411,13 +387,16 @@ function ImportHeader({
                 <RefreshCw className={refreshing ? 'spin' : undefined} size={15} />
                 {refreshing ? 'Refreshing…' : 'Refresh status'}
               </Button>
-              {paired && status.lastUploadAt && (!tokenVisible || status.testedAt) && (
-                <Button asChild>
-                  <a href="/activities">
-                    View activities <ArrowRight size={16} aria-hidden="true" />
-                  </a>
-                </Button>
-              )}
+              {activities &&
+                paired &&
+                status.lastUploadAt &&
+                (!tokenVisible || status.testedAt) && (
+                  <Button asChild>
+                    <a href="/activities">
+                      View activities <ArrowRight size={16} aria-hidden="true" />
+                    </a>
+                  </Button>
+                )}
             </div>
           )}
         </>
@@ -428,7 +407,7 @@ function ImportHeader({
 
 export default function AppleHealthPage(props: PluginPageProps) {
   const { request, data } = props;
-  const sync = useImportStatus(props);
+  const sync = useAppleImport(props);
   const { status, loadError, acceptStatus, action } = sync;
   const [notice, setNotice] = useState<{ name: string; message: string } | null>(null);
   const [disconnected, setDisconnected] = useState(false);

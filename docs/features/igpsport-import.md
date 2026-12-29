@@ -29,7 +29,7 @@ The password and the access token are never logged, never returned to a client a
 
 Choose **Manage → Open iGPSPORT** in [Activity sources](first-time-onboarding.md#settings-and-existing-installations). The [page](../../plugins/igpsport/client.tsx) shows the saved account separately from the latest run with ride results. **No rides read yet** means there is no recorded run. Saved rides include file imports. Account import dates describe the dates reported by sync. **Refresh status** reads the latest result. **Sync latest rides** queues work. **Pause import** and **Resume import** keep the credential. If a later status read fails, the page keeps the confirmed pause or resume state. Use **Refresh status** to retry the read. USB import remains available while paused.
 
-Review imported, updated, unchanged and failed counts together. A disclosure shows available issues and indicates when the list is partial. Outstanding rides are a separate count and may come from earlier runs. Recover them with the USB picker.
+Review imported, updated, unchanged and failed counts together. A disclosure shows available issues and indicates when the list is partial. Outstanding rides are a separate count and may come from earlier runs. This count stays visible after disconnecting, even if no rides were saved. Recover them with the USB picker.
 
 ### Import rides from the account
 

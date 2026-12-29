@@ -17,9 +17,6 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-.garmin-page .import-summary h2 {
-  font: inherit;
-}
 .garmin-key-steps {
   margin-block: 8px 14px;
 }

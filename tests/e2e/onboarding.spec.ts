@@ -641,6 +641,7 @@ test('Manage opens Apple Health without changing the saved iPhone connection', a
   await manage.press('Enter');
   const controls = page.getByRole('dialog', { name: 'Apple Health', exact: true });
   await expect(controls).toHaveAccessibleDescription('Waiting for iPhone test');
+  await expect(controls.getByLabel('Import status')).toContainText('Waiting for workouts');
   const open = controls.getByRole('button', { name: 'Open Apple Health' });
   const done = controls.getByRole('button', { name: 'Done' });
   await expect(open).toHaveAttribute('data-variant', 'default');

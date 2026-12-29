@@ -16,6 +16,7 @@ import {
   ImportTime,
   ImportSummary,
   ImportConnection,
+  useImportStatus,
   NativeSelect,
   PageHeader,
   useAction,
@@ -731,53 +732,31 @@ function SyncSection({
 }
 
 export default function CorosPage({ data, request, refresh }: PluginPageProps) {
-  const [status, setStatus] = useState<CorosStatus | null>(null);
   const action = useAction();
   const confirm = useConfirm();
-  const sequence = useRef(0);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const {
+    status,
+    loadError,
+    accept: acceptStatus,
+    fetchStatus,
+  } = useImportStatus(
+    useCallback(() => request('coros', 'status', {}), [request]),
+    (value) => {
+      if (!value.connected && !value.sleep.connected) return null;
+      return !value.paused && syncActive(value) ? 2_000 : 10_000;
+    },
+  );
   const [notice, setNotice] = useState(() =>
     typeof window === 'undefined'
       ? ''
       : (sleepNotices[new URLSearchParams(window.location.search).get('sleep') ?? ''] ?? ''),
   );
   function accept(next: CorosStatus) {
-    sequence.current++;
-    setStatus(next);
-    setLoadError(null);
+    acceptStatus(next);
     setNotice('');
   }
   const zone = data.profile?.timezone;
-  const active = !!status && !status.paused && syncActive(status);
-  // The official MCP works alone: sleep and workouts do not need the account password.
   const anyConnection = !!status && (status.connected || status.sleep.connected);
-  const fetchStatus = useCallback(async () => {
-    const revision = ++sequence.current;
-    try {
-      const next = await request('coros', 'status', {});
-      if (sequence.current === revision) {
-        setStatus(next);
-        setLoadError(null);
-      }
-    } catch (error) {
-      if (sequence.current === revision)
-        setLoadError(error instanceof Error ? error.message : 'Could not load COROS status.');
-    }
-  }, [request]);
-  useEffect(() => {
-    void fetchStatus();
-  }, [fetchStatus]);
-  useEffect(() => {
-    if (!anyConnection) return;
-    // Poll fast while a job runs so the Sync button follows it closely.
-    const timer = setInterval(
-      () => {
-        if (!document.hidden) void fetchStatus();
-      },
-      active ? 2000 : 10000,
-    );
-    return () => clearInterval(timer);
-  }, [anyConnection, active, fetchStatus]);
   const lastActivities = useRef<number | null>(null);
   useEffect(() => {
     if (status && lastActivities.current !== null && lastActivities.current !== status.activities)

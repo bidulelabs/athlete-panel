@@ -17,11 +17,13 @@ NATIVE = ('current', ['1/4', '2/4', '3/4', '4/4'])
 EIGHT = ('balanced', [f'{index}/8' for index in range(1, 9)])
 
 
-def select(event, ref, requested='', ordinary=ORDINARY):
+def select(event, ref, requested='', ordinary=ORDINARY, *, pull=None):
     with tempfile.TemporaryDirectory() as root:
         output = Path(root) / 'output'
+        payload = Path(root) / 'event.json'
+        payload.write_text(json.dumps({'pull_request': pull} if pull is not None else {}))
         env = dict(PATH=os.environ['PATH'], GITHUB_OUTPUT=str(output), GITHUB_EVENT_NAME=event,
-                   GITHUB_REF=ref, REQUESTED=requested, ORDINARY=ordinary)
+                   GITHUB_REF=ref, GITHUB_EVENT_PATH=str(payload), REQUESTED=requested, ORDINARY=ordinary)
         subprocess.run(['bash', '-ec', ROUTE.split('run: |\n')[1]], cwd=root, env=env,
                        check=True, capture_output=True)
         values = dict(line.split('=', 1) for line in output.read_text().splitlines())
@@ -44,6 +46,19 @@ def tier(event, labels=None, *, pull=None):
 
 
 class BrowserWorkflow(unittest.TestCase):
+    def test_publication_scan_keeps_full_history_and_browser_jobs_need_no_api_token(self):
+        scan = VERIFY.split('\n  publication-scan:\n')[1].split('python3 -m unittest')[0]
+        self.assertIn('fetch-depth: 0', scan)
+        self.assertIn('persist-credentials: false', scan)
+        self.assertNotIn('actions: read', E2E)
+        self.assertNotIn('GH_TOKEN', E2E)
+
+    def test_untrusted_or_unavailable_diff_metadata_does_not_reduce_pr_verification(self):
+        for event in [{'head': {'repo': {'fork': True}}}, {'changed_files': 0}, {'base': {}}, {}]:
+            with self.subTest(event=event):
+                self.assertEqual(select('pull_request', 'refs/pull/42/merge', pull=event),
+                                 select('push', 'refs/heads/main'))
+
     def test_pr_merge_ref_and_main_push_use_the_same_setting_including_rollback(self):
         for event, ref in [('pull_request', 'refs/pull/42/merge'), ('push', 'refs/heads/main')]:
             self.assertEqual(select(event, ref), EIGHT)

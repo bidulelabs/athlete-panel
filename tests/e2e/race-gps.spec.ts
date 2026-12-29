@@ -167,8 +167,9 @@ for (const replacement of ['none', 'manual', 'linked upload']) {
       const linked = replacement === 'linked upload';
       const day =
         (linked ? 24 : replacement === 'none' ? 20 : 22) + (info.project.name === 'mobile' ? 1 : 0);
-      // A failed attempt can leave a linked recording on the original race day.
-      const date = `${2024 - info.retry}-01-${day}`;
+      // Each attempt needs an unlinked recording on its own race day.
+      const year = 2024 - info.repeatEachIndex * (info.project.retries + 1) - info.retry;
+      const date = `${year}-01-${day}`;
       const activity = await run(date, 18);
       const race = await fixture(page, baseURL!, date, 'Cooldown recovery');
       const modal = page.getByRole('dialog');
@@ -188,7 +189,9 @@ for (const replacement of ['none', 'manual', 'linked upload']) {
         const response = await route.fetch();
         const rows = await response.json();
         const row = rows[0];
+        expect(row.raceId).toBe(race.id);
         const candidate = row.candidates.find((c: { id: string }) => c.id === activity.id);
+        expect(candidate).toBeDefined();
         // The first request uses simulated ready evidence. Leave the refreshed server
         // digest intact to exercise a real save with no Garmin connection.
         if (++searches === 1) row.matchDigest = 'a'.repeat(64);
@@ -233,8 +236,13 @@ for (const replacement of ['none', 'manual', 'linked upload']) {
       await expect(modal.getByRole('alert')).toContainText('refresh recordings');
       await button('Change selection').click();
       const refreshed = modal.getByRole('radio', { name: /Garmin is limiting downloads/ });
+      await expect(refreshed).toBeEnabled();
       await expect(refreshed).not.toBeChecked();
-      await refreshed.check();
+      await modal
+        .locator('.match-candidate')
+        .filter({ hasText: 'Garmin is limiting downloads' })
+        .click();
+      await expect(refreshed).toBeChecked();
       await expect(modal.getByRole('checkbox', { name: /Save GPS track/ })).toHaveCount(0);
       if (replacement !== 'none') {
         await modal.getByRole('combobox', { name: 'Recorded route' }).selectOption('manual');

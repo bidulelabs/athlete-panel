@@ -55,10 +55,10 @@ export function browserSummary(report: BrowserReport) {
   );
   const recovered = failed.filter((row) => passedOnRetry.has(row.id));
   const issues = attempts.filter((row) => row.category !== null || row.attempt > 1);
-  const table = (rows: Attempt[]) => [
+  const table = [
     '| Test ID | Attempt | ms | Result | Failure |',
     '| --- | ---: | ---: | --- | --- |',
-    ...rows.map((row) => {
+    ...issues.map((row) => {
       const result = row.attempt > 1 && row.status === 'passed' ? 'passed on retry' : row.status;
       return `| \`${row.id}\` | ${row.attempt} | ${row.durationMs} | ${result} | ${row.category ?? '—'} |`;
     }),
@@ -68,13 +68,7 @@ export function browserSummary(report: BrowserReport) {
     '',
     `Commit \`${commit}\` · ${failed.length}/${first.length} failed first attempts · ${recovered.length} recovered · ${attempts.filter((row) => row.status === 'skipped').length} skipped`,
     '',
-    ...(issues.length ? table(issues) : []),
-    '',
-    '<details><summary>All attempts</summary>',
-    '',
-    ...table(attempts),
-    '',
-    '</details>',
+    ...(issues.length ? table : []),
     '',
   ].join('\n');
 }

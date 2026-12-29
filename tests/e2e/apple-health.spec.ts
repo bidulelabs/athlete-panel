@@ -102,214 +102,216 @@ test('shows one line and the setup steps until an iPhone is paired, then folds t
 });
 
 for (const theme of ['dark', 'light'] as const) {
-  test(`pairs an iPhone, opens Apple workout zones and downloads its route in ${theme}`, async ({
-    page,
-    baseURL,
-    request,
-  }, info) => {
-    if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 650 });
-    await signIn(page, theme);
-    await page.goto('/apple-health');
-    await expect(page.getByRole('heading', { name: 'Apple Health', exact: true })).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const setupFold = page.locator('details.apple-setup-fold');
-    await expect(setupFold).toBeVisible();
-    if (!(await setupFold.evaluate((fold: HTMLDetailsElement) => fold.open)))
-      await setupFold.locator('summary').click();
-    const issue = page.getByRole('button', { name: /^(Create|Rotate) upload token$/ });
-    const rotating = (await issue.innerText()).includes('Rotate');
-    await issue.click();
-    if (rotating)
-      await page
-        .getByRole('alertdialog')
-        .getByRole('button', { name: 'Rotate upload token' })
-        .click();
-    const token = page.getByRole('textbox', { name: 'Upload token', exact: true });
-    await expect(token).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
-    const headers = { Authorization: `Bearer ${await token.inputValue()}` };
-    const upload = (data: unknown) =>
-      page.request.post('/api/apple-health/workouts', { headers, data });
-    expect((await upload(appleConnectionTest)).status()).toBe(204);
-    await page.getByRole('button', { name: 'Refresh status' }).click();
-    await expect(page.getByText('Connection tested', { exact: true })).toBeVisible();
+  test(
+    `pairs an iPhone, opens Apple workout zones and downloads its route in ${theme}`,
+    { tag: '@smoke' },
+    async ({ page, baseURL, request }, info) => {
+      if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 650 });
+      await signIn(page, theme);
+      await page.goto('/apple-health');
+      await expect(page.getByRole('heading', { name: 'Apple Health', exact: true })).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const setupFold = page.locator('details.apple-setup-fold');
+      await expect(setupFold).toBeVisible();
+      if (!(await setupFold.evaluate((fold: HTMLDetailsElement) => fold.open)))
+        await setupFold.locator('summary').click();
+      const issue = page.getByRole('button', { name: /^(Create|Rotate) upload token$/ });
+      const rotating = (await issue.innerText()).includes('Rotate');
+      await issue.click();
+      if (rotating)
+        await page
+          .getByRole('alertdialog')
+          .getByRole('button', { name: 'Rotate upload token' })
+          .click();
+      const token = page.getByRole('textbox', { name: 'Upload token', exact: true });
+      await expect(token).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
+      const headers = { Authorization: `Bearer ${await token.inputValue()}` };
+      const upload = (data: unknown) =>
+        page.request.post('/api/apple-health/workouts', { headers, data });
+      expect((await upload(appleConnectionTest)).status()).toBe(204);
+      await page.getByRole('button', { name: 'Refresh status' }).click();
+      await expect(page.getByText('Connection tested', { exact: true })).toBeVisible();
 
-    const source = `Synthetic Watch ${randomUUID().slice(0, 8)}`;
-    expect(
-      (
-        await upload(
-          appleBatch({
-            allenamenti: [
-              appleWorkout(1, { uuid: randomUUID(), fonte: source, percorso: appleRoutePoints }),
-              appleWorkout(2, {
-                uuid: randomUUID(),
-                fonte: source,
-                attivita: 'lap_swimming',
-                inizio: `${appleWorkoutDate}T14:00:00Z`,
-                fine: `${appleWorkoutDate}T14:45:00Z`,
-              }),
-            ],
-          }),
-        )
-      ).status(),
-    ).toBe(204);
-    uploadedSource = source;
-    await page.getByRole('button', { name: 'Refresh status' }).click();
-    await expect(page.getByRole('button', { name: `Exclude ${source}` })).toBeVisible();
-    await page.goto('/calendar');
-    await goToCalendarDate(page, appleWorkoutDate);
-    const card = page.getByRole('button', { name: 'Open activity Running', exact: true });
-    await expect(card).toContainText('Apple Health');
-    const week = page.locator('.calendar-week').filter({ has: card });
-    await week.getByRole('button', { name: /^Expand summary/ }).click();
-    await week.getByRole('button', { name: 'Show details' }).click();
-    await expect(
-      week.getByRole('button', { name: 'View recorded session Running', exact: true }),
-    ).toContainText('Apple Health');
-    const withoutReadings = page.waitForResponse(`**${zonesOperation}`);
-    await card.click();
-    expect(await (await withoutReadings).json()).toEqual({ status: 'unavailable' });
-    await expect(page.getByText(`Apple Health · ${source}`, { exact: true })).toBeVisible();
-    const calendarDetails = page.getByRole('dialog', { name: 'Running', exact: true });
-    await expect(calendarDetails.getByText('Average pace', { exact: true })).toBeVisible();
-    await expect(calendarDetails.getByText('171 bpm', { exact: true })).toBeVisible();
-    await expect(calendarDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(0);
-    const downloaded = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download GPX', exact: true }).click();
-    expect((await downloaded).suggestedFilename()).toBe(`apple-health-${appleWorkoutDate}.gpx`);
-
-    const profileSnapshot = async () => {
-      const response = await page.request.get(
-        `/api/workspace?from=${appleWorkoutDate}&to=${appleWorkoutDate}`,
-      );
-      return ((await response.json()) as { state: WorkspaceState }).state;
-    };
-    const state = await profileSnapshot();
-    const profile = state.profile!;
-    const activity = state.activities.find(
-      (item) => item.sport === 'running' && item.appleHealth?.recordingSource === source,
-    )!;
-    const denied = await request.post(zonesOperation, {
-      headers: { ...headers, Origin: baseURL! },
-      data: { activityId: activity.id },
-    });
-    expect(denied.status()).toBe(401);
-    const setZones = async (heartRateZones: typeof profile.heartRateZones) =>
-      ownerCommand(page, baseURL!, {
-        action: 'profile.set',
-        expectedRevision: (await profileSnapshot()).profile!.revision,
-        values: { heartRateZones },
-      });
-    try {
-      await setZones({ ...profile.heartRateZones, running: [] });
-      const samples = [
-        [0, 140],
-        [10, 160],
-        [30, 170],
-        [45, 171],
-        [100, 140],
-      ] as const;
-      const uploaded = await upload(
-        appleBatch({
-          campioni: samples.map(([seconds, bpm]) =>
-            appleHeartRate(1, seconds, bpm, { uuid: randomUUID(), fonte: source }),
-          ),
-        }),
-      );
-      expect(uploaded.status(), await uploaded.text()).toBe(204);
-
-      const openActivities = async () => {
-        await page.goto('/activities');
-        await chooseHistoryDate(page, appleWorkoutDate);
-        await page.getByRole('button', { name: 'View Running', exact: true }).click();
-        return page.getByRole('dialog', { name: 'Running', exact: true });
-      };
-      await page.route('**/api/workspace?*', async (route) => {
-        const response = await route.fetch();
-        const body: WorkspaceEnvelope = await response.json();
-        const plugins = body.plugins.filter((plugin) => plugin.id !== 'athlete');
-        await route.fulfill({ response, json: { ...body, plugins } });
-      });
-      const withoutSettings = await openActivities();
-      await expect(
-        withoutSettings.getByText('Heart-rate zones for running haven’t been set.'),
-      ).toBeVisible();
-      await expect(
-        withoutSettings.getByRole('link', { name: 'Settings → Profile & zones' }),
-      ).toHaveCount(0);
-      await page.unroute('**/api/workspace?*');
-
-      const details = await openActivities();
-      await expect(
-        details.getByRole('button', { name: 'Link a workout', exact: true }),
-      ).toBeVisible();
-      await expect(details.getByRole('button', { name: 'Saving…', exact: true })).toHaveCount(0);
-      await details.getByRole('link', { name: 'Settings → Profile & zones' }).click();
-      await expect(page.getByRole('tab', { name: 'Profile & zones', exact: true })).toBeVisible();
-      await page.getByLabel('Running heart-rate zones').fill('140, 160');
-      await page.getByRole('button', { name: 'Save profile', exact: true }).click();
-      await expect(page.getByText('Profile saved.', { exact: true })).toBeVisible();
-      const activitiesChart = await expectRunningZones(await openActivities());
-      await expect(activitiesChart).toBeVisible();
-
+      const source = `Synthetic Watch ${randomUUID().slice(0, 8)}`;
+      expect(
+        (
+          await upload(
+            appleBatch({
+              allenamenti: [
+                appleWorkout(1, { uuid: randomUUID(), fonte: source, percorso: appleRoutePoints }),
+                appleWorkout(2, {
+                  uuid: randomUUID(),
+                  fonte: source,
+                  attivita: 'lap_swimming',
+                  inizio: `${appleWorkoutDate}T14:00:00Z`,
+                  fine: `${appleWorkoutDate}T14:45:00Z`,
+                }),
+              ],
+            }),
+          )
+        ).status(),
+      ).toBe(204);
+      uploadedSource = source;
+      await page.getByRole('button', { name: 'Refresh status' }).click();
+      await expect(page.getByRole('button', { name: `Exclude ${source}` })).toBeVisible();
       await page.goto('/calendar');
       await goToCalendarDate(page, appleWorkoutDate);
-      if (theme === 'dark')
-        await page.route(`**${zonesOperation}`, (route) => route.fulfill({ status: 503 }), {
-          times: 1,
-        });
+      const card = page.getByRole('button', { name: 'Open activity Running', exact: true });
+      await expect(card).toContainText('Apple Health');
+      const week = page.locator('.calendar-week').filter({ has: card });
+      await week.getByRole('button', { name: /^Expand summary/ }).click();
+      await week.getByRole('button', { name: 'Show details' }).click();
+      await expect(
+        week.getByRole('button', { name: 'View recorded session Running', exact: true }),
+      ).toContainText('Apple Health');
+      const withoutReadings = page.waitForResponse(`**${zonesOperation}`);
       await card.click();
-      if (theme === 'dark') {
-        await expect(calendarDetails.getByText('Heart-rate zones couldn’t load.')).toBeVisible();
-        await calendarDetails.getByRole('button', { name: 'Retry', exact: true }).click();
-      }
-      const calendarChart = await expectRunningZones(calendarDetails);
-      await expect(calendarChart).toBeVisible();
-
-      const zoneRequests: string[] = [];
-      page.on('request', (req) => {
-        if (req.url().endsWith(zonesOperation)) zoneRequests.push(req.url());
-      });
-      await page.goto('/activities');
-      await chooseHistoryDate(page, appleWorkoutDate);
-      await page.getByRole('button', { name: 'View Pool swimming', exact: true }).click();
-      const swim = page.getByRole('dialog', { name: 'Pool swimming', exact: true });
-      await expect(swim.getByText(`Apple Health · ${source}`)).toBeVisible();
-      await expect(swim.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(0);
-
-      // A disabled plugin keeps its imported activities available in both owner screens.
-      await page.route('**/api/workspace?*', async (route) => {
-        const response = await route.fetch();
-        const body: WorkspaceEnvelope = await response.json();
-        const plugins = body.plugins.map((p) =>
-          p.id === 'apple-health' ? { ...p, enabled: false } : p,
-        );
-        await route.fulfill({ response, json: { ...body, plugins } });
-      });
-      const disabledDetails = await openActivities();
-      await expect(disabledDetails.getByText(`Apple Health · ${source}`)).toBeVisible();
-      await expect(disabledDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
-        0,
-      );
-      await page.goto('/calendar');
-      await goToCalendarDate(page, appleWorkoutDate);
-      await card.click();
-      await expect(calendarDetails.getByText(`Apple Health · ${source}`)).toBeVisible();
+      expect(await (await withoutReadings).json()).toEqual({ status: 'unavailable' });
+      await expect(page.getByText(`Apple Health · ${source}`, { exact: true })).toBeVisible();
+      const calendarDetails = page.getByRole('dialog', { name: 'Running', exact: true });
+      await expect(calendarDetails.getByText('Average pace', { exact: true })).toBeVisible();
+      await expect(calendarDetails.getByText('171 bpm', { exact: true })).toBeVisible();
       await expect(calendarDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
         0,
       );
-      expect(zoneRequests).toEqual([]);
-    } finally {
-      await page.unrouteAll({ behavior: 'wait' });
-      await setZones(profile.heartRateZones);
-    }
+      const downloaded = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Download GPX', exact: true }).click();
+      expect((await downloaded).suggestedFilename()).toBe(`apple-health-${appleWorkoutDate}.gpx`);
 
-    await page.goto('/apple-health');
-    await page.getByRole('button', { name: `Exclude ${source}` }).click();
-    await expect(page.getByRole('button', { name: `Include ${source}` })).toBeVisible();
-    await page.goto('/calendar');
-    await goToCalendarDate(page, appleWorkoutDate);
-    await expect(card).toHaveCount(0);
-  });
+      const profileSnapshot = async () => {
+        const response = await page.request.get(
+          `/api/workspace?from=${appleWorkoutDate}&to=${appleWorkoutDate}`,
+        );
+        return ((await response.json()) as { state: WorkspaceState }).state;
+      };
+      const state = await profileSnapshot();
+      const profile = state.profile!;
+      const activity = state.activities.find(
+        (item) => item.sport === 'running' && item.appleHealth?.recordingSource === source,
+      )!;
+      const denied = await request.post(zonesOperation, {
+        headers: { ...headers, Origin: baseURL! },
+        data: { activityId: activity.id },
+      });
+      expect(denied.status()).toBe(401);
+      const setZones = async (heartRateZones: typeof profile.heartRateZones) =>
+        ownerCommand(page, baseURL!, {
+          action: 'profile.set',
+          expectedRevision: (await profileSnapshot()).profile!.revision,
+          values: { heartRateZones },
+        });
+      try {
+        await setZones({ ...profile.heartRateZones, running: [] });
+        const samples = [
+          [0, 140],
+          [10, 160],
+          [30, 170],
+          [45, 171],
+          [100, 140],
+        ] as const;
+        const uploaded = await upload(
+          appleBatch({
+            campioni: samples.map(([seconds, bpm]) =>
+              appleHeartRate(1, seconds, bpm, { uuid: randomUUID(), fonte: source }),
+            ),
+          }),
+        );
+        expect(uploaded.status(), await uploaded.text()).toBe(204);
+
+        const openActivities = async () => {
+          await page.goto('/activities');
+          await chooseHistoryDate(page, appleWorkoutDate);
+          await page.getByRole('button', { name: 'View Running', exact: true }).click();
+          return page.getByRole('dialog', { name: 'Running', exact: true });
+        };
+        await page.route('**/api/workspace?*', async (route) => {
+          const response = await route.fetch();
+          const body: WorkspaceEnvelope = await response.json();
+          const plugins = body.plugins.filter((plugin) => plugin.id !== 'athlete');
+          await route.fulfill({ response, json: { ...body, plugins } });
+        });
+        const withoutSettings = await openActivities();
+        await expect(
+          withoutSettings.getByText('Heart-rate zones for running haven’t been set.'),
+        ).toBeVisible();
+        await expect(
+          withoutSettings.getByRole('link', { name: 'Settings → Profile & zones' }),
+        ).toHaveCount(0);
+        await page.unroute('**/api/workspace?*');
+
+        const details = await openActivities();
+        await expect(
+          details.getByRole('button', { name: 'Link a workout', exact: true }),
+        ).toBeVisible();
+        await expect(details.getByRole('button', { name: 'Saving…', exact: true })).toHaveCount(0);
+        await details.getByRole('link', { name: 'Settings → Profile & zones' }).click();
+        await expect(page.getByRole('tab', { name: 'Profile & zones', exact: true })).toBeVisible();
+        await page.getByLabel('Running heart-rate zones').fill('140, 160');
+        await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+        await expect(page.getByText('Profile saved.', { exact: true })).toBeVisible();
+        const activitiesChart = await expectRunningZones(await openActivities());
+        await expect(activitiesChart).toBeVisible();
+
+        await page.goto('/calendar');
+        await goToCalendarDate(page, appleWorkoutDate);
+        if (theme === 'dark')
+          await page.route(`**${zonesOperation}`, (route) => route.fulfill({ status: 503 }), {
+            times: 1,
+          });
+        await card.click();
+        if (theme === 'dark') {
+          await expect(calendarDetails.getByText('Heart-rate zones couldn’t load.')).toBeVisible();
+          await calendarDetails.getByRole('button', { name: 'Retry', exact: true }).click();
+        }
+        const calendarChart = await expectRunningZones(calendarDetails);
+        await expect(calendarChart).toBeVisible();
+
+        const zoneRequests: string[] = [];
+        page.on('request', (req) => {
+          if (req.url().endsWith(zonesOperation)) zoneRequests.push(req.url());
+        });
+        await page.goto('/activities');
+        await chooseHistoryDate(page, appleWorkoutDate);
+        await page.getByRole('button', { name: 'View Pool swimming', exact: true }).click();
+        const swim = page.getByRole('dialog', { name: 'Pool swimming', exact: true });
+        await expect(swim.getByText(`Apple Health · ${source}`)).toBeVisible();
+        await expect(swim.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(0);
+
+        // A disabled plugin keeps its imported activities available in both owner screens.
+        await page.route('**/api/workspace?*', async (route) => {
+          const response = await route.fetch();
+          const body: WorkspaceEnvelope = await response.json();
+          const plugins = body.plugins.map((p) =>
+            p.id === 'apple-health' ? { ...p, enabled: false } : p,
+          );
+          await route.fulfill({ response, json: { ...body, plugins } });
+        });
+        const disabledDetails = await openActivities();
+        await expect(disabledDetails.getByText(`Apple Health · ${source}`)).toBeVisible();
+        await expect(disabledDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
+          0,
+        );
+        await page.goto('/calendar');
+        await goToCalendarDate(page, appleWorkoutDate);
+        await card.click();
+        await expect(calendarDetails.getByText(`Apple Health · ${source}`)).toBeVisible();
+        await expect(calendarDetails.getByRole('region', { name: 'Heart-rate zones' })).toHaveCount(
+          0,
+        );
+        expect(zoneRequests).toEqual([]);
+      } finally {
+        await page.unrouteAll({ behavior: 'wait' });
+        await setZones(profile.heartRateZones);
+      }
+
+      await page.goto('/apple-health');
+      await page.getByRole('button', { name: `Exclude ${source}` }).click();
+      await expect(page.getByRole('button', { name: `Include ${source}` })).toBeVisible();
+      await page.goto('/calendar');
+      await goToCalendarDate(page, appleWorkoutDate);
+      await expect(card).toHaveCount(0);
+    },
+  );
 }
 
 test('shows an automatic Apple link, a rejected correction and prior annotations after deletion', async ({

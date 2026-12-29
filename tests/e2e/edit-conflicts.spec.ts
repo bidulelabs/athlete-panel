@@ -12,49 +12,51 @@ async function openAthleteProfile(page: Page) {
   await navigate(page, 'Settings');
   await page.getByRole('link', { name: /^Athlete profile/ }).click();
 }
-test('a stale save offers a reload without a preceding read failure and preserves the draft revision', async ({
-  page,
-}) => {
-  await login(page);
-  await openAthleteProfile(page);
-  await page.getByLabel('Training goals').fill('My unsaved draft');
-  const origin = new URL(page.url()).origin;
-  const state = await page.request
-    .get('/api/workspace?from=2026-10-19&to=2026-11-08')
-    .then((r) => r.json());
-  const { revision, coachingPreferences } = state.state.profile;
-  const result = await page.request.post('/api/plugins/training/mutate', {
-    headers: { Origin: origin },
-    data: {
-      idempotencyKey: crypto.randomUUID(),
-      commands: [
-        {
-          action: 'profile.set',
-          expectedRevision: revision,
-          values: { goals: 'Newer saved goals' },
-        },
-      ],
-    },
-  });
-  expect(result.ok(), await result.text()).toBeTruthy();
-  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
-  await expect(page.getByText('This profile changed elsewhere.', { exact: false })).toBeVisible();
-  await expect(page.getByLabel('Training goals')).toHaveValue('My unsaved draft');
-  await page.getByRole('button', { name: 'Save profile', exact: true }).click();
-  await expect(page.locator('.error-message')).toContainText(/changed|revision|stale/i);
-  const after = await page.request
-    .get('/api/workspace?from=2026-10-19&to=2026-11-08')
-    .then((r) => r.json());
-  expect(after.state.profile.goals).toBe('Newer saved goals');
-  expect(after.state.profile.coachingPreferences).toEqual(coachingPreferences);
-  await page.getByRole('button', { name: 'Load saved profile' }).click();
-  await expect(page.getByLabel('Training goals')).toHaveValue('Newer saved goals');
-  await page.getByLabel('Training goals').fill('Reviewed goals');
-  await page.getByRole('button', { name: 'Save profile' }).click();
-  await expect(page.getByText('Profile saved.', { exact: true })).toBeVisible();
-});
+test(
+  'a stale save offers a reload without a preceding read failure and preserves the draft revision',
+  { tag: '@smoke' },
+  async ({ page }) => {
+    await login(page);
+    await openAthleteProfile(page);
+    await page.getByLabel('Training goals').fill('My unsaved draft');
+    const origin = new URL(page.url()).origin;
+    const state = await page.request
+      .get('/api/workspace?from=2026-10-19&to=2026-11-08')
+      .then((r) => r.json());
+    const { revision, coachingPreferences } = state.state.profile;
+    const result = await page.request.post('/api/plugins/training/mutate', {
+      headers: { Origin: origin },
+      data: {
+        idempotencyKey: crypto.randomUUID(),
+        commands: [
+          {
+            action: 'profile.set',
+            expectedRevision: revision,
+            values: { goals: 'Newer saved goals' },
+          },
+        ],
+      },
+    });
+    expect(result.ok(), await result.text()).toBeTruthy();
+    await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Reload saved data', exact: true }).click();
+    await expect(page.getByText('This profile changed elsewhere.', { exact: false })).toBeVisible();
+    await expect(page.getByLabel('Training goals')).toHaveValue('My unsaved draft');
+    await page.getByRole('button', { name: 'Save profile', exact: true }).click();
+    await expect(page.locator('.error-message')).toContainText(/changed|revision|stale/i);
+    const after = await page.request
+      .get('/api/workspace?from=2026-10-19&to=2026-11-08')
+      .then((r) => r.json());
+    expect(after.state.profile.goals).toBe('Newer saved goals');
+    expect(after.state.profile.coachingPreferences).toEqual(coachingPreferences);
+    await page.getByRole('button', { name: 'Load saved profile' }).click();
+    await expect(page.getByLabel('Training goals')).toHaveValue('Newer saved goals');
+    await page.getByLabel('Training goals').fill('Reviewed goals');
+    await page.getByRole('button', { name: 'Save profile' }).click();
+    await expect(page.getByText('Profile saved.', { exact: true })).toBeVisible();
+  },
+);
 
 for (const theme of ['dark', 'light']) {
   test(`an uncertain save reloads inside its open dialog without resubmitting (${theme})`, async ({

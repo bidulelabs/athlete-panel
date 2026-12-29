@@ -31,6 +31,9 @@ Follow [Visual review](docs/development.md#visual-review) for UI changes. Get ma
 
 ## Documentation and verification
 
+- Identify the failure to prevent. Extend an existing unit, component or integration test when it can observe the entire behavior. Explain which interaction, browser API or layout risk needs a new browser case, device or theme. Keep critical journeys in the [smoke selection](docs/development.md#isolated-browser-checks).
+- Run focused tests while editing. Before publishing, verify generated files, run [preflight](docs/development.md#local-pr-preflight) against the intended changes and summarize observed results and gaps. Avoid automatic PR description edits after pushes. Each edit starts fresh verification.
+- Start failure investigation with the job, test ID and first failing assertion. Give the relevant location, safe expected and actual values, attempt number and trace link when available. Reproduce without retries, then run the file and applicable group. Report recovered retries. Use job summaries and targeted log excerpts.
 - If a PR changes what a user sees or what a server operator must do, add or update a short entry under [Unreleased](docs/changelog.md#unreleased) in the same PR. Describe the effect and any steps needed to upgrade. Skip entries for internal refactors, test-only changes and typo fixes. The release maintainer assigns the version and date before tagging.
 - Create/update a feature spec for a new capability or changed persisted behavior, permission or public contract, following [the feature template](docs/templates/Feature-Template.md).
 - Update architecture when ownership or interactions change. Record consequential decisions with [the ADR template](docs/templates/ADR-Template.md); acceptance requires evidence.

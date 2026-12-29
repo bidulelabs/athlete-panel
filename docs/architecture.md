@@ -151,7 +151,9 @@ Provider tests cannot establish an owner's actual permission, retention, or thro
 
 ## Verification and release gates
 
-[Verify application](../.github/workflows/verify.yml) owns the three required checks on main. The route chooses browser scheduling and determines whether containers must run. The gates reject missing or unsuccessful required jobs. Publication uses a full-history checkout. Its advisory comparison reads the PR base policy and cannot change job selection. [ADR 075](decisions/075-ci-verification.md) records the transition from required screenshot publication to direct review and failure diagnostics.
+[Verify application](../.github/workflows/verify.yml) owns the three required checks on main. The route chooses browser scheduling and determines whether containers must run. Every PR runs the full browser suite. The [local smoke selection](development.md#isolated-browser-checks) uses the same Playwright cases, fixtures and projects. Discovery verifies membership. The reporter fails unexpected smoke skips in the default application. A successful browser job must link timing evidence for each expected composition, including the demo on the first desktop and mobile shards.
+
+The gates reject missing or unsuccessful required jobs. Publication scans full Git history. [ADR 075](decisions/075-ci-verification.md) records the transition from required screenshot publication to direct review and failure diagnostics. The [CI execution record](plans/ci-cleanup-execution.md) documents the decision to keep full verification.
 
 ## Release access boundaries
 

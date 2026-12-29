@@ -507,6 +507,7 @@ for (const deliveryMode of [
   test(
     'the review reflects the saved decision when the apply response is ' +
       (typeof deliveryMode === 'number' ? 'replaced by a JSON ' + deliveryMode : deliveryMode),
+    deliveryMode === 'lost' ? { tag: '@smoke' } : {},
     async ({ page }) => {
       const f = await setup(page);
       let release!: () => void;

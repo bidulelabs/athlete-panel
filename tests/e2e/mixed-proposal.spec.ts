@@ -1,17 +1,10 @@
-import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import { type ProposalReview } from '@athlete-panel/contracts';
 import { addDays } from '../../plugins/training/dates';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { mixedProposal } from '../support/mixed-proposal';
 import { signIn } from '../support/browser-login';
-import {
-  captureRoot,
-  screenshot,
-  viewports,
-  themes,
-  type Device,
-} from '../../scripts/lib/ui-review';
+import { viewports, themes, type Device } from '../support/review-viewports';
 
 function controls(page: Page) {
   const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
@@ -139,18 +132,6 @@ async function reviewReceipt(page: Page) {
   await button('Close').click();
 }
 
-function captureReview(page: Page, device: Device, theme: (typeof themes)[number]) {
-  return async (state: 'after' | 'interaction' | 'empty') => {
-    const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    await page.screenshot({
-      path: captureRoot(head) + '/docs/images/560-mixed-review/' + screenshot(state, device, theme),
-      animations: 'disabled',
-      scale: 'css',
-      caret: 'hide',
-    });
-  };
-}
-
 for (const theme of themes) {
   test(
     'review three actions, reject, then save and undo two workouts in ' + theme,
@@ -160,7 +141,6 @@ for (const theme of themes) {
       await signIn(page, theme);
       const runs = await mixedProposal(page);
       const { dialog, button, apply, river, checkCount } = controls(page);
-      const capture = captureReview(page, device, theme);
       const requests: unknown[] = [];
       let reviews = 0;
       page.on('request', (request) => {
@@ -184,13 +164,10 @@ for (const theme of themes) {
           'Steady run',
         );
         await expect(dialog.locator('.proposal-overview-dates')).toContainText('14 Oct 2020');
-        await capture('after');
         await filterRecovery(page);
         await body.evaluate((node) => (node.scrollTop = 0));
-        await capture('interaction');
         await dialog.getByLabel('Search changes').fill('Mountain bike');
         await expect(dialog.locator('.proposal-no-results')).toBeVisible();
-        await capture('empty');
         await button('Show all').press('Enter');
         await expect(dialog.getByRole('heading', { name: 'Proposed edits' })).toBeFocused();
         await expect(river).toBeChecked();
@@ -259,7 +236,11 @@ test('interrupted Apply reads the saved decision and never repeats the write', a
   await signIn(page, 'light');
   // Exercise an actual future edit as well as a past correction on a lost response.
   const runs = await mixedProposal(page, { day: addDays(demoProfileDate(), -4) });
-  const { dialog, river, button, apply, checkCount } = controls(page);
+  const { dialog, button, apply, checkCount } = controls(page);
+  // The seeded calendar may contain another River path run on this same day.
+  const river = dialog
+    .getByRole('radio', { name: /River path/ })
+    .and(page.locator(`[value="${runs.river.id}"]`));
   const sent: unknown[] = [];
   try {
     const before = await runs.current();
@@ -373,22 +354,21 @@ test('explicit skip saves the correction and recovery edit without a link', asyn
   }
 });
 
-test('a later owner edit blocks whole-proposal Undo and excluded text stays private', async ({
+test('a later owner edit blocks whole-proposal Undo while preserving the shared completion reason', async ({
   page,
 }) => {
   await signIn(page, 'dark');
-  const runs = await mixedProposal(page, { includeNotes: false });
+  const runs = await mixedProposal(page);
   const { dialog, river, checkCount, button, apply, receipt } = controls(page);
   try {
     await page.goto((await runs.propose()).ownerPath);
     await river.click();
     await checkCount(3);
-    await expect(dialog).toContainText('Private, unchanged');
-    await expect(dialog).not.toContainText('Shortened for a meeting');
+    await expect(dialog).toContainText('Shortened for a meeting');
     await apply.click();
     await receipt.getByRole('button', { name: 'View changes' }).click();
     await expect(dialog.locator('.saved-recording')).toContainText('42m');
-    await expect(dialog).not.toContainText('Shortened for a meeting');
+    await expect(dialog).toContainText('Shortened for a meeting');
     await button('Close').click();
     await runs.changeRecovery((await runs.current()).recovery.revision);
     const changed = await runs.current();
@@ -407,24 +387,37 @@ test('a later owner edit blocks whole-proposal Undo and excluded text stays priv
 test('revocation after selection blocks the whole proposal', async ({ page }) => {
   await signIn(page, 'light');
   const runs = await mixedProposal(page);
-  const { dialog, river, apply, checkCount } = controls(page);
+  const { dialog, river, apply, button, checkCount } = controls(page);
   try {
     const before = await runs.current();
-    await page.goto((await runs.propose()).ownerPath);
+    const proposal = await runs.propose();
+    await page.goto(proposal.ownerPath);
     await river.click();
     await checkCount(3);
     await runs.revoke();
     const response = page.waitForResponse(applyPath);
     await apply.click();
-    expect((await response).ok()).toBe(false);
-    await expect(dialog).toContainText('Review unavailable');
+    const denied = await response;
+    expect(denied.status()).toBe(403);
+    expect(await denied.json()).toMatchObject({ error: { code: 'invalid_grant' } });
+    await expect(dialog).toContainText('This connection ended.');
+    await expect(dialog).toContainText('This proposal expired.');
     await expect(apply).toBeDisabled();
+    await expect(button('Reject proposal')).toBeDisabled();
     await expect(river).toHaveCount(0);
     expect(await runs.current()).toEqual(before);
-    // Revocation blocks Apply but deliberately leaves the draft in the inbox.
-    await dialog.getByRole('button', { name: 'Reject proposal' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm rejection' }).click();
-    await expect(dialog).toHaveCount(0);
+
+    await button('Review later').click();
+    await page.goto('/agent');
+    const expired = page.locator('.agent-archive').filter({ hasText: /^Expired/ });
+    await expired.locator('summary').click();
+    const archived = expired.locator(`[data-proposal="${proposal.id}"]`);
+    await archived.getByRole('button', { name: 'View details' }).click();
+    await expect(dialog).toContainText(
+      'This connection ended. Reconnect and request a fresh proposal.',
+    );
+    await expect(button('Reject proposal')).toHaveCount(0);
+    await expect(apply).toHaveCount(0);
   } finally {
     await runs.dispose();
   }

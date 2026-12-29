@@ -5,7 +5,7 @@ import { raceTypeLabels, type ComparisonOptions } from '@athlete-panel/contracts
 import { displayUnits, type TraceUnits } from './trace-display';
 import { resultNames } from './history-filters';
 
-export type Choice = ComparisonOptions['selected'];
+type Choice = ComparisonOptions['selected'];
 export const raceDate = (r: Choice) =>
   dateLabel(r.date, { day: 'numeric', month: 'short', year: 'numeric' });
 export function description(r: Choice, u: TraceUnits) {

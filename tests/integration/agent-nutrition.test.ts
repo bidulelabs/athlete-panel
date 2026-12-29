@@ -1,5 +1,6 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyRaceNutrition, type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -9,13 +10,18 @@ import { mutate } from '../../plugins/training/service';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   preflightProposal,
   proposalDetails,
   reviewProposal,
   submitProposal,
   undoChange,
 } from '../../plugins/agent-bridge/service';
+
+// Fix the athlete's calendar independently of the real pairing and expiry clock.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2026-11-01',
+}));
 
 const url = isolatedDatabaseUrl();
 const range = { from: '2026-11-01', to: '2027-06-30' };
@@ -66,20 +72,7 @@ const saveNutrition = async (products = [gel], carryCapacityMillilitres: number 
     } as CommandInput,
   ]);
 };
-const grant = (planning: Record<string, unknown> = {}) =>
-  createGrant({
-    label: 'Synthetic race preparation',
-    version: 2,
-    history: null,
-    planning: {
-      ...range,
-      includeNotes: false,
-      raceIds: [raceId],
-      includeRehearsals: true,
-      ...planning,
-    },
-  });
-const grantWithPermission = () => grant({ allowNutritionChanges: true });
+const grantWithPermission = () => pairAgent({ races: [raceId], workoutDates: range });
 const nutritionUpdate = (values: object, expectedRevision?: number) => ({
   action: 'nutrition.update',
   expectedRevision: expectedRevision ?? 2,
@@ -177,31 +170,9 @@ it('fills a profile that has no nutrition yet', async () => {
   });
 });
 
-it.each([
-  ['no permission', {}],
-  ['the permission false', { allowNutritionChanges: false }],
-])('refuses a nutrition change on a grant with %s', async (_label, planning) => {
-  await saveNutrition();
-  const { token } = await grant(planning);
-  await expect(
-    submit(token, [nutritionUpdate({ carryCapacityMillilitres: 1500 })]),
-  ).rejects.toMatchObject({ code: 'forbidden', status: 403 });
-  expect(await proposalCount()).toBe(0);
-});
-
 const grantKindsWithoutPermission = [
-  ['a race connection with no permission', () => grant()],
-  ['a race connection with the permission false', () => grant({ allowNutritionChanges: false })],
-  [
-    'a connection without a race',
-    () =>
-      createGrant({
-        label: 'Synthetic planning',
-        version: 2,
-        history: null,
-        planning: { ...range, includeNotes: false },
-      }),
-  ],
+  ['Plan', () => pairAgent({ role: 'Plan' })],
+  ['Full coaching without a selected race', () => pairAgent()],
 ] as const;
 const checkAndPropose = [
   ['the check', preflightProposal],
@@ -238,32 +209,6 @@ describe.each(grantKindsWithoutPermission)('%s', (_kind, makeGrant) =>
     ),
   ),
 );
-
-it('refuses a nutrition change on a grant approved without a race', async () => {
-  await saveNutrition();
-  const { token } = await createGrant({
-    label: 'Synthetic planning',
-    version: 2,
-    history: null,
-    planning: { ...range, includeNotes: false },
-  });
-  await expect(
-    submit(token, [nutritionUpdate({ carryCapacityMillilitres: 1500 })]),
-  ).rejects.toMatchObject({ code: 'forbidden', status: 403 });
-  expect(await proposalCount()).toBe(0);
-});
-
-it('does not accept the permission on a grant without a race', async () => {
-  await expect(
-    createGrant({
-      label: 'Synthetic planning',
-      version: 2,
-      history: null,
-      planning: { ...range, includeNotes: false, allowNutritionChanges: true },
-    }),
-  ).rejects.toThrow();
-  expect(await connection()`select id from host.grants`).toHaveLength(0);
-});
 
 it('refuses a revision that is not the one of the profile', async () => {
   await saveNutrition();
@@ -390,7 +335,7 @@ it('still refuses a race plan naming a product nothing adds, with or without a n
 
 it('refuses a race plan naming a new product when the grant cannot change nutrition, and stores nothing', async () => {
   await saveNutrition();
-  const { token } = await grant();
+  const { token } = await pairAgent({ role: 'Plan' });
   const bar = product(randomUUID(), 'Synthetic rice bar');
   await expect(
     submit(token, [racePlanNaming(bar.id), nutritionUpdate({ products: [bar] })]),

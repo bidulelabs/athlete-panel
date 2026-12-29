@@ -5,7 +5,7 @@ import type {
   RaceProposalStatus,
   RaceProposalTarget,
 } from '@athlete-panel/contracts';
-import { unexpired } from './revisions';
+import { pendingAvailable } from './revisions';
 
 type TargetChange = {
   entity: string;
@@ -35,7 +35,7 @@ export type RaceRow = {
 
 // Match the expression index in 008. A key match only narrows candidates.
 // Validate all affected races and command permissions before paging or projecting a row.
-export function raceKeys(sql: ISql) {
+function raceKeys(sql: ISql) {
   return sql`(jsonb_path_query_array(changes, '$[*].after.eventId') ||
     jsonb_path_query_array(changes, '$[*].before.eventId') ||
     jsonb_path_query_array(changes, '$[*].after.pastRace.draftRef') ||
@@ -43,7 +43,7 @@ export function raceKeys(sql: ISql) {
     jsonb_path_query_array(changes, '$[*].entity') ||
     jsonb_path_query_array(commands, '$[*].action'))`;
 }
-export const indexedActions: Record<RaceProposalKind, string[]> = {
+const indexedActions: Record<RaceProposalKind, string[]> = {
   racePlan: ['racePlan', 'raceScenario'],
   raceLink: ['raceLink'],
   raceLessons: ['raceReview'],
@@ -68,21 +68,11 @@ export function raceFilter(sql: ISql, ids?: string[], kind?: RaceProposalKind) {
           : sql``
       })`;
 }
-// Some owner decisions (notably a link without a download) keep their
-// original review deadline after the grant expires. Revocation always wins.
-export function activeRaceGrant(sql: ISql) {
-  return sql`exists(select 1 from host.grants g where g.id=p.grant_id and not g.revoked and
-    (g.expires_at>clock_timestamp() or (
-      p.commands->0->>'action' not in ('raceFeedback.patch','raceResult.patch','pastRace.create','raceImport.submit') and
-      not exists(select 1 from jsonb_array_elements(p.commands) cmd where cmd->>'action'='raceLink.set' and cmd->>'route' in ('provider','tryGarmin')) and
-      not (p.context ? 'fuelingEvidence' or p.context ? 'comparisonEvidence' or p.context ? 'splitEvidence' or p.context#>'{workoutFiles,libraryRevisions}' is not null)
-    )))`;
-}
 export function raceRows(sql: ISql, where: Fragment, limit?: number) {
   return sql<RaceRow[]>`
    select p.id,p.grant_id as "grantId",p.digest,p.context->>'digest' as "contextDigest",p.created_at as created,p.decided_at as decided,
      (select undone_at from host.changes where id=(p.result->>'id')::uuid) as undone,
-     case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired'
+     case when p.status='pending' and not (${pendingAvailable(sql, false, true)}) then 'expired'
        else p.status end as status,
      p.result->'created' as "createdRaces",p.result->'appliedTargets' as "appliedTargets",
      p.context->'scope' as scope,p.context#>>'{splitEvidence,sourceRaceId}' as "sourceRaceId",p.context#>'{comparisonEvidence,query,raceIds}' as "comparisonIds",p.commands,

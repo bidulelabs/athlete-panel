@@ -423,10 +423,7 @@ test.describe('installed live smart trainer control', () => {
       await expect(page.getByTestId('trainer-timer-value')).toHaveText('05:00');
       const cockpit = page.getByRole('region', { name: 'Live trainer cockpit' });
       await cockpit.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await cockpit.screenshot({
-        path: `.runtime/trainer-control-review/waiting-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
+      await expect(cockpit).toBeVisible();
       await expect
         .poll(async () => (await readMockLog(page)).writes)
         .toContainEqual([0x05, 200, 0]);
@@ -483,11 +480,6 @@ test.describe('installed live smart trainer control', () => {
       if (info.project.name === 'mobile') {
         expect(layout.scrollWidth).toBeLessThanOrEqual(420);
       }
-      await page.screenshot({
-        path: `.runtime/trainer-control-review/cockpit-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
 
       // Slope bailout via mode switcher and resume ERG
       await page.getByRole('button', { name: /Slope · Virtual Grade/ }).click();
@@ -821,18 +813,11 @@ test.describe('installed live smart trainer control', () => {
           expect(bounds?.y).toBeGreaterThanOrEqual(56);
           await expect(page.getByTestId('trainer-heart-rate')).toBeInViewport();
         }
-        await cockpit.screenshot({
-          path:
-            '.runtime/trainer-control-review/profile-' + info.project.name + '-' + theme + '.png',
-          animations: 'disabled',
-        });
+        await expect(cockpit).toBeVisible();
         if (info.project.name === 'desktop') {
           await page.setViewportSize({ width: 820, height: 1180 });
           await expect(page.locator('.trainer-seg-group[data-current=true]')).toHaveCount(1);
-          await cockpit.screenshot({
-            path: '.runtime/trainer-control-review/profile-tablet-' + theme + '.png',
-            animations: 'disabled',
-          });
+          await expect(cockpit).toBeVisible();
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
@@ -920,10 +905,7 @@ test.describe('installed live smart trainer control', () => {
     await button('Unlimited for selected block').click();
     await expect(target).toHaveText('200W');
     await expect(button('Pause')).toBeInViewport();
-    await page.screenshot({
-      path: '.runtime/trainer-control-review/edit-' + info.project.name + '.png',
-      animations: 'disabled',
-    });
+
     await button('Apply').click();
     await expect(page.locator('.trainer-up-next')).toContainText('275 W');
     await expect(page.locator('.trainer-up-next')).toContainText('85–95 rpm');
@@ -966,10 +948,6 @@ test.describe('installed live smart trainer control', () => {
       '+00:30 extended',
     );
     await expect(page.getByText(/Ride saved and linked/)).toBeVisible();
-    await page.screenshot({
-      path: '.runtime/trainer-control-review/summary-' + info.project.name + '.png',
-      animations: 'disabled',
-    });
   });
   test('HR+ waits for fresh power, makes one bounded change and stops adapting when HR drops out', async ({
     page,
@@ -1017,7 +995,7 @@ test.describe('installed live smart trainer control', () => {
   });
   test('Hybrid B keeps the clock and transport reachable on tablet and landscape phone', async ({
     page,
-  }, info) => {
+  }) => {
     await installMockKickr(page);
     await login(page);
     await setTrainerActivation(page, true);
@@ -1048,11 +1026,7 @@ test.describe('installed live smart trainer control', () => {
       const fields = await page.locator('#hb-edit').boundingBox();
       const controls = await page.locator('.hb-footer').boundingBox();
       expect(fields!.y + fields!.height).toBeLessThanOrEqual(controls!.y + 1);
-      await page.screenshot({
-        path:
-          '.runtime/trainer-control-review/full-edit-' + info.project.name + '-' + width + '.png',
-        animations: 'disabled',
-      });
+
       await page.getByRole('button', { name: 'Close selection' }).click();
       await page.getByRole('button', { name: 'Exit full screen' }).click();
     }

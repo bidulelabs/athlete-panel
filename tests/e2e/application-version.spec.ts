@@ -20,7 +20,7 @@ async function readWorkspace(page: Page) {
 }
 
 for (const theme of ['light', 'dark']) {
-  test(`running web version in Settings and Plugins, ${theme}`, async ({ page }, info) => {
+  test(`running web version in Settings and Plugins, ${theme}`, async ({ page }) => {
     await page.addInitScript((theme) => localStorage.setItem('athlete-panel-theme', theme), theme);
     await signIn(page);
     const workspace = await readWorkspace(page);
@@ -66,10 +66,7 @@ for (const theme of ['light', 'dark']) {
           .filter({ hasText: `v${version.version} · ${label} ${version.revision.slice(0, 12)}` }),
       ).toBeVisible();
       await expect(status.getByText('Background worker', { exact: true })).toBeVisible();
-      await status.screenshot({
-        path: info.outputPath(`${path}-${theme}.png`),
-        animations: 'disabled',
-      });
+      await expect(status).toBeVisible();
     }
     const legacyWorkspace = { ...workspace };
     delete legacyWorkspace.applicationVersion;
@@ -96,27 +93,22 @@ test('Settings wraps long names and versions without pushing links offscreen', a
   await page.route('**/api/workspace?*', (route) => route.fulfill({ json: workspace }));
   await page.goto('/settings');
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
-  for (const text of [name, version]) {
-    const row = sections.getByRole('link').filter({ hasText: text });
-    await expect(row).toBeVisible();
-    expect(await row.evaluate((link) => link.scrollWidth <= link.clientWidth)).toBe(true);
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   for (const theme of ['light', 'dark']) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    await page.screenshot({
-      path: info.outputPath(`long-settings-${theme}.png`),
-      animations: 'disabled',
-      fullPage: true,
-      scale: 'css',
-    });
+    for (const text of [name, version]) {
+      const row = sections.getByRole('link').filter({ hasText: text });
+      await expect(row).toBeVisible();
+      expect(await row.evaluate((link) => link.scrollWidth <= link.clientWidth)).toBe(true);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    const owner = page.locator('.owner-row');
+    await expect(owner).toContainText(name);
+    expect(await owner.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
   }
-
-  const owner = page.locator('.owner-row');
-  await expect(owner).toContainText(name);
-  expect(await owner.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
 });
 
 for (const path of ['/plugins', '/settings?tab=app-status']) {

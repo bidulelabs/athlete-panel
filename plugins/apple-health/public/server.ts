@@ -5,6 +5,7 @@ import { importAppleBatch } from '../import';
 import { readUpload } from '../protocol';
 import { recordUploadError, requireUploadToken } from '../repository';
 
+export { matchedWorkoutReadings } from '../heart-rate-zones';
 export { readAppleHealthConnection } from '../repository';
 
 export async function receiveAppleUpload(request: Request) {

@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('Athlete Panel identity fits login and navigation and keeps the existing theme', async ({
   page,
   context,
-}, info) => {
+}) => {
   const password = process.env.E2E_PASSWORD;
   if (!password) throw new Error('Set E2E_PASSWORD for the isolated synthetic instance.');
   await page.addInitScript(() => {
@@ -26,10 +26,6 @@ test('Athlete Panel identity fits login and navigation and keeps the existing th
   await expect(brand).toHaveText('Athlete Panel.');
   expect(await brand.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(brand).toBeInViewport();
-  await page.screenshot({
-    path: `.runtime/product-identity/brand-${info.project.name}.png`,
-    animations: 'disabled',
-  });
 });
 
 test('every page names itself in the browser tab', async ({ page }) => {

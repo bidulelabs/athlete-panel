@@ -1,6 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
 import {
-  historicalScope,
   isRouteImport,
   retainsAttachedFit,
   RACE_MATCH_BATCH_SIZE,
@@ -41,9 +40,9 @@ export const ownerMatches = (body: unknown) =>
   readSnapshot(async (tx) => (await matchCandidates(tx, body)).rows);
 
 function requireMatching(access: GrantScope) {
-  const history = historicalScope(access);
+  const history = access.history;
   assert(
-    history?.raceMatching && history.categories.includes('activities'),
+    history?.raceHistory && history.raceMatching && history.categories.includes('activities'),
     'forbidden',
     'Approve past races and activity history in Agent workspace.',
     403,
@@ -52,10 +51,12 @@ function requireMatching(access: GrantScope) {
 }
 
 export async function permittedRaceIds(tx: Transaction, history: HistoryScope) {
-  const ids = history.raceMatching!.raceIds;
+  const range = history.raceHistory;
+  if (!range || !history.raceMatching) return [];
+  const ids = history.raceMatching.raceIds;
   if (ids !== 'all') return ids;
   const today = todayInTimeZone((await loadProfile(tx))?.timezone);
-  return raceIdsInPeriod(tx, history.from, history.to < today ? history.to : today);
+  return raceIdsInPeriod(tx, range.from, range.to < today ? range.to : today);
 }
 
 export async function agentMatches(tx: Transaction, access: GrantScope, batch = 1) {

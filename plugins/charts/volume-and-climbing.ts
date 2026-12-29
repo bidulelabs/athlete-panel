@@ -9,8 +9,8 @@ import { duration, elevation } from '@athlete-panel/ui';
 import { targetRangeLabel, type MetricTotal } from '../training/public/shared';
 import { addMetricTotals } from './metric-totals';
 
-export type UnitSystem = Profile['units'];
-export type WeekMark = 'partial' | 'missing' | null;
+type UnitSystem = Profile['units'];
+type WeekMark = 'partial' | 'missing' | null;
 
 export type VolumeWeek = {
   startDate: string;
@@ -57,7 +57,7 @@ const metersPerMile = 1609.344;
 export const elevationUnitLabel = (units: UnitSystem) => (units === 'imperial' ? 'ft' : 'm');
 const climbUnitLabel = (units: UnitSystem) => (units === 'imperial' ? 'ft/mi' : 'm/km');
 
-export const sessionCount = (measure: MetricTotal) => measure.knownCount + measure.missingCount;
+const sessionCount = (measure: MetricTotal) => measure.knownCount + measure.missingCount;
 
 const sumMeasures = (measures: MetricTotal[]) =>
   measures.reduce(addMetricTotals, { value: 0, knownCount: 0, missingCount: 0 });

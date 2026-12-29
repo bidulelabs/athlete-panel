@@ -8,6 +8,7 @@ import { syntheticDay } from '../fixtures/historical';
 import { recordedFit } from '../fixtures/race-recording';
 import { syntheticGpx, trailPaceGpx } from '../fixtures/race-analysis';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { approveAgentLink } from './pair-agent';
 import { signIn, ownerCommand, uploadCourse } from './race-helpers';
 
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
@@ -19,7 +20,7 @@ async function proposeUnlink(
   summary: string,
 ) {
   const matches = JSON.parse(await agent.success('race-matches'));
-  expect(matches.capabilities).toMatchObject({ propose: true, importRoutes: false });
+  expect(matches.capabilities).toMatchObject({ propose: true, importRoutes: true });
   expect(matches.races).toHaveLength(1);
   const { expectedRaceRevision, expectedLinkRevision, matchDigest } = matches.races[0];
   const { contextDigest } = matches;
@@ -108,7 +109,7 @@ for (const theme of ['light', 'dark']) {
     },
   );
 
-  test('review a FIT without GPS in ' + theme, async ({ page, baseURL }, info) => {
+  test('review a FIT without GPS in ' + theme, async ({ page, baseURL }) => {
     await signIn(page, theme);
     const id = randomUUID(),
       date = '2024-06-02';
@@ -137,9 +138,7 @@ for (const theme of ['light', 'dark']) {
     await expect
       .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(1);
-    await summary.screenshot({
-      path: '.runtime/browser/race-fit-' + info.project.name + '-' + theme + '.png',
-    });
+    await expect(summary).toBeVisible();
     await page.route('**/api/plugins/race-analysis/recording-traces', (route) => route.abort(), {
       times: 1,
     });
@@ -223,9 +222,7 @@ for (const theme of ['light', 'dark']) {
       .poll(() => modal.evaluate((e) => e.scrollWidth - e.clientWidth))
       .toBeLessThanOrEqual(1);
     await modal.getByRole('button', { name: 'Review changes (1)' }).click();
-    await page.screenshot({
-      path: '.runtime/browser/race-matching-' + info.project.name + '-' + theme + '.png',
-    });
+
     await modal.getByRole('button', { name: 'Confirm changes' }).click();
     await expect(modal).toHaveCount(0);
     await page.route(
@@ -359,33 +356,20 @@ for (const theme of ['light', 'dark']) {
     try {
       await expect.poll(pairing.output).toContain('Approval code:');
       await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-      await page.getByRole('radio', { name: /^Analyse/ }).check();
-      await page.getByText('Customize permissions', { exact: true }).click();
-      await page.getByText('Shared data', { exact: true }).click();
-      await page.getByRole('checkbox', { name: 'Read race history', exact: true }).check();
-      await page.getByLabel('First race date').fill(date);
-      await page.getByRole('checkbox', { name: /Read recording coverage/ }).check();
-      await page.getByRole('checkbox', { name: /Compare recording intervals/ }).check();
-      const access = page.getByRole('group', { name: 'Match past races' });
-      await access.getByRole('checkbox', { name: title }).check();
-      await access.getByRole('checkbox', { name: /Allow link/ }).check();
-      await expect(
-        access.getByRole('checkbox', { name: /Allow recorded route/ }),
-      ).not.toBeChecked();
-      await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+      await approveAgentLink(page, { pastRaces: { from: date, to: date, raceIds: [id] } });
       expect(await pairing.done).toBe(0);
       connected = true;
       expect(pairing.output()).toContain('race-matches');
       await expect(page.locator('.permission-receipt')).toContainText(title);
       await expect(page.locator('.permission-receipt')).toContainText(
-        'Heart rate and cadence coverage excluded',
+        'Heart rate and cadence coverage included',
       );
       const coverage = JSON.parse(await agent.success('race-recording', id));
       expect(coverage).toMatchObject({
-        sensorsShared: false,
+        sensorsShared: true,
         coverage: { timestampedSamples: format === 'fit' ? 6 : 125, format },
       });
-      expect(coverage.intervalAccess.sensors).toBe(false);
+      expect(coverage.intervalAccess.sensors).toBe(true);
       if (format === 'fit') {
         const file = join(agent.home, 'sections.json');
         await writeFile(
@@ -431,10 +415,7 @@ for (const theme of ['light', 'dark']) {
       await expect
         .poll(() => modal.evaluate((e) => e.scrollWidth - e.clientWidth))
         .toBeLessThanOrEqual(1);
-      await page.screenshot({
-        path:
-          '.runtime/browser/race-agent-' + format + '-' + info.project.name + '-' + theme + '.png',
-      });
+
       const apply = modal.getByRole('button', { name: 'Apply change' });
       await expect(apply).toBeDisabled();
       await modal.getByRole('checkbox').check();

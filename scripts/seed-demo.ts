@@ -1,3 +1,5 @@
+import { pairSyntheticAgent } from './lib/synthetic-agent';
+import { digest } from '../packages/host/src/crypto';
 import { randomUUID } from 'node:crypto';
 import type { CommandInput } from '../packages/contracts/src';
 import { closeDatabase, connection, transaction } from '../packages/host/src/db';
@@ -13,7 +15,7 @@ import {
   settings as updateRaceSettings,
   upload as uploadRaceTrack,
 } from '../plugins/race-analysis/service';
-import { contextForToken, createGrant, submitProposal } from '../plugins/agent-bridge/service';
+import { contextForToken, submitProposal } from '../plugins/agent-bridge/service';
 import { demoDatabaseTarget, verifyConnectedDatabase } from './lib/demo-database';
 import {
   buildDemoNotes,
@@ -38,7 +40,7 @@ import {
   DEMO_RACE_TITLE,
   DEMO_SECONDARY_RACE_TITLE,
 } from './lib/demo-race';
-import { buildDemoAgentGrantInput, buildDemoProposalSubmission } from './lib/demo-proposal';
+import { buildDemoProposalSubmission } from './lib/demo-proposal';
 
 const PUBLIC_DEMO_LIVE_PLUGINS = ['cycling-zwo-export', 'trainer-control'] as const;
 
@@ -217,15 +219,20 @@ async function seedPublicDemoRace(primaryRaceId: string, rehearsalWorkoutId: str
 }
 
 async function seedPublicDemoExtras({
-  today,
   day,
   primaryRaceId,
   proposalTargetWorkoutId,
   rehearsalWorkoutId,
 }: DemoSeed) {
   await seedPublicDemoRace(primaryRaceId, rehearsalWorkoutId);
-  const { grant, token } = await createGrant(buildDemoAgentGrantInput({ today, day }));
   const sql = connection();
+  // This throwaway session has no browser cookie and ends at final owner bootstrap.
+  const demoSessionHash = digest(randomUUID());
+  await sql`insert into host.sessions(token_hash,expires_at) values(${demoSessionHash},now()+interval '10 minutes')`;
+  const { grant, token } = await pairSyntheticAgent(
+    { label: 'Training Coach (Demo)', expiresInHours: 1 },
+    { actor: 'owner', demoSessionHash },
+  );
   await sql`insert into host.settings(key,value) values('demoAgentGrant',${sql.json({ id: grant.id })})`;
   const context = await contextForToken(token);
   await submitProposal(

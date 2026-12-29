@@ -255,12 +255,6 @@
   font-size: 15px;
   overflow-wrap: anywhere;
 }
-.calendar-detail-prose {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.8;
-  font-size: 14px;
-}
 .calendar-detail-notes {
   border-top: 1px solid var(--line);
   margin-top: 24px;
@@ -277,18 +271,6 @@
 }
 .calendar-detail-dialog .button.danger {
   color: var(--on-danger);
-}
-.calendar-delete-confirm {
-  padding-top: 20px;
-  margin-top: 20px;
-  border-top: 1px solid var(--line);
-}
-.calendar-delete-confirm > p {
-  color: var(--danger);
-}
-.calendar-delete-confirm .dialog-actions {
-  border: 0;
-  margin-top: 0;
 }
 
 .sleep-detail-hero {

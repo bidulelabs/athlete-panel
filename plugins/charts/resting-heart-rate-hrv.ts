@@ -15,7 +15,7 @@ export type NightRow = {
 };
 
 export const metricUnit = { restingHeartRateBpm: 'bpm', hrvMilliseconds: 'ms' } as const;
-export const averageNights = 7;
+const averageNights = 7;
 export const recentNights = 7;
 export const averageMinimumMeasuredNights = 4;
 export const usualRangeMinimumNights = 30;
@@ -91,7 +91,7 @@ export const latestRecentNight = (rows: NightRow[], today: string) =>
     .filter((row): row is NightRow & { value: number } => row.value !== null)
     .at(-1);
 
-export type NightSide = 'below' | 'inside' | 'above';
+type NightSide = 'below' | 'inside' | 'above';
 
 const sideOfUsualRange = (row: NightRow): NightSide | null => {
   if (row.average === null || row.usualRange === null) return null;

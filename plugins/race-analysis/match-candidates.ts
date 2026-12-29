@@ -362,7 +362,10 @@ export async function matchCandidates(
       assert(
         race &&
           race.date <= today &&
-          (!history || ((!history.from || race.date >= history.from) && race.date <= history.to)),
+          (!history ||
+            (history.raceHistory &&
+              race.date >= history.raceHistory.from &&
+              race.date <= history.raceHistory.to)),
         'race_unavailable',
         'Choose an available race within the approved history period.',
         409,

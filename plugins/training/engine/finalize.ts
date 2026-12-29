@@ -8,7 +8,7 @@ import {
 import { effectiveDate } from '../dates';
 import { allEntities, equal, normalizeOrders, validateWorkspace } from './state';
 
-export function onlyLoggedWeights(before: Workout, after: Workout): boolean {
+function onlyLoggedWeights(before: Workout, after: Workout): boolean {
   if (
     !before.completion ||
     !after.completion ||

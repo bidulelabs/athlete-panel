@@ -17,7 +17,7 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Add a race', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: 'Add event', exact: true });
       await expect(dialog.getByLabel('Event type')).toHaveValue('race');
-      await dialog.screenshot({ path: `.runtime/browser/add-a-race-${theme}.png` });
+      await expect(dialog).toBeVisible();
       await dialog.getByLabel('Title').fill(title);
       await dialog.getByLabel('Date').fill(date);
       await dialog.getByRole('button', { name: 'Add event', exact: true }).click();

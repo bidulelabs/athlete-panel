@@ -51,10 +51,7 @@ for (const theme of ['light', 'dark']) {
       const manageKey = reminder.getByRole('link', { name: 'Manage Garmin key' });
       await expect(manageKey).toHaveAttribute('href', '/garmin');
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({
-        path: `.runtime/garmin-key-expiry/calendar-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
+
       const [calendar] = await Promise.all([
         page.context().waitForEvent('page'),
         manageKey.click({ modifiers: ['ControlOrMeta'] }),
@@ -68,10 +65,6 @@ for (const theme of ['light', 'dark']) {
       await manageKey.click();
       await expect(reminder).toContainText('Expires in 7 days (15 May 2027)');
       await expect(page.getByRole('button', { name: 'Replace API key' })).toBeVisible();
-      await page.screenshot({
-        path: `.runtime/garmin-key-expiry/garmin-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
 
       await page.getByRole('button', { name: 'Replace API key' }).click();
       await expect(date).toHaveValue('');
@@ -176,10 +169,7 @@ for (const theme of ['light', 'dark']) {
         await expect(date).toHaveValue(draftDate);
         await expect(date).not.toBeEditable();
         await expect(save).toBeDisabled();
-        await page.screenshot({
-          path: test.info().outputPath('replaced-key-draft.png'),
-          animations: 'disabled',
-        });
+
         await date.press('Enter');
         await expect(editor).toBeVisible();
         const saved = await page.request.get(workspace);

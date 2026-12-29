@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { pairBrowser } from './pair-agent';
 
 async function seedArchive(sql: postgres.Sql, label: string, grantId: string, proposalId: string) {
   await sql`with inactive as (
     insert into host.grants(id, token_hash, label, scope, expires_at, revoked)
-    select gen_random_uuid(), gen_random_uuid()::text, ${label} || ' #' || n, g.scope,
+    select gen_random_uuid(), gen_random_uuid()::text, ${label} || ' #' || n, '{"version":913}'::jsonb,
       case when n % 2 = 0 then now() else now() + interval '1 day' end, n % 2 = 1
-    from host.grants g cross join generate_series(1,50) n where g.id = ${grantId}
+    from generate_series(1,50) n
     returning id, label, revoked
   ) insert into host.proposals(id, grant_id, status, summary, commands, changes, context, digest)
     select gen_random_uuid(), i.id, case when i.revoked then 'applied' else 'rejected' end,
@@ -24,10 +25,17 @@ async function seedArchive(sql: postgres.Sql, label: string, grantId: string, pr
     select gen_random_uuid(), p.grant_id, 'pending', 'Handled in another tab',
       p.commands, p.changes, p.context, p.digest, p.created_at - interval '1 minute'
     from host.proposals p where p.id = ${proposalId} returning id`;
+  await sql`insert into agent_bridge.proposal_access(proposal_id,revision,expires_at)
+    select p.id,a.revision,a.expires_at from host.proposals p
+    join agent_bridge.proposal_access a on a.proposal_id=${proposalId}
+    where p.grant_id=${grantId} and p.id<>${proposalId} and p.status='pending'`;
   const [counts] = await sql<{ inactive: number; past: number; pending: number }[]>`select
     (select count(*)::int from host.grants where revoked or expires_at <= now()) as inactive,
-    (select count(*)::int from host.proposals where status = 'pending') as pending,
-    (select count(*)::int from host.proposals where status <> 'pending') as past`;
+    (select count(*)::int from host.proposals p
+      join host.grants g on g.id=p.grant_id
+      where p.status='pending' and not g.revoked and g.expires_at>now()
+        and p.created_at>now()-interval '7 days') as pending,
+    (select count(*)::int from host.proposals where status in ('applied','rejected')) as past`;
   return { ...counts!, concurrentProposalId: concurrent!.id };
 }
 
@@ -56,9 +64,7 @@ for (const theme of ['light', 'dark']) {
       await expect(
         page.getByRole('heading', { name: 'Training calendar', exact: true }),
       ).toBeVisible();
-      const access = await owner('grant', { label, from: '2026-11-01', to: '2026-11-30' });
-      expect(access.ok()).toBe(true);
-      const { token, grant } = await access.json();
+      const { token, grant } = await pairBrowser(page, { label, role: 'Plan' });
       const headers = { Authorization: `Bearer ${token}` };
       const context = await (await request.get('/api/agent/context', { headers })).json();
       const submitted = await request.post('/api/agent/propose', {
@@ -67,7 +73,7 @@ for (const theme of ['light', 'dark']) {
           summary,
           contextDigest: context.contextDigest,
           idempotencyKey: randomUUID(),
-          commands: [{ action: 'plan.create', values: { title: label, startDate: '2026-11-10' } }],
+          commands: [{ action: 'plan.create', values: { title: label, startDate: '2054-11-10' } }],
         },
       });
       expect(submitted.ok(), await submitted.text()).toBe(true);
@@ -76,8 +82,11 @@ for (const theme of ['light', 'dark']) {
 
       await page.goto('/agent');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      const archive = page.locator('.agent-archive:visible');
-      await expect(archive.locator('summary')).toHaveText(`Past proposals · ${counts.past}`);
+      const archives = page.locator('.agent-archive:visible');
+      const past = archives.filter({
+        has: page.locator('summary', { hasText: /^Past proposals/ }),
+      });
+      await expect(past.locator('summary')).toHaveText(`Past proposals · ${counts.past}`);
       const proposal = page.locator('.proposal-row').filter({ hasText: summary });
       await expect(
         page.getByRole('tab', { name: `Proposals · ${counts.pending}`, exact: true }),
@@ -106,8 +115,8 @@ for (const theme of ['light', 'dark']) {
       await expect(
         page.getByRole('tab', { name: `Proposals · ${counts.pending - 2}`, exact: true }),
       ).toBeVisible();
-      await expect(archive.locator('summary')).toHaveText(`Past proposals · ${counts.past + 2}`);
-      await archive.locator('summary').click();
+      await expect(past.locator('summary')).toHaveText(`Past proposals · ${counts.past + 2}`);
+      await past.locator('summary').click();
       await expect(proposal).toHaveCount(0);
       await page.route(
         '**/api/plugins/agent-bridge/past-proposals',
@@ -115,17 +124,20 @@ for (const theme of ['light', 'dark']) {
           route.fulfill({ status: 503, json: { error: 'Synthetic archive read failed.' } }),
         { times: 1 },
       );
-      await archive.getByRole('button', { name: 'Load older' }).click();
-      await expect(archive).toContainText('Synthetic archive read failed.');
-      await expect(archive.locator('.proposal-row')).toHaveCount(50);
-      await archive.getByRole('button', { name: 'Load older' }).click();
+      await past.getByRole('button', { name: 'Load older' }).click();
+      await expect(past).toContainText('Synthetic archive read failed.');
+      await expect(past.locator('.proposal-row')).toHaveCount(50);
+      await past.getByRole('button', { name: 'Load older' }).click();
       await proposal.getByRole('button', { name: 'View details' }).click();
       await expect(dialog).toContainText(summary);
       await expect(dialog).toContainText('rejected');
       await page.keyboard.press('Escape');
 
       await page.getByRole('tab', { name: 'Connected agents' }).click();
-      await expect(archive.locator('summary')).toHaveText(
+      const inactive = archives.filter({
+        has: page.locator('summary', { hasText: /^Inactive connections/ }),
+      });
+      await expect(inactive.locator('summary')).toHaveText(
         `Inactive connections · ${counts.inactive}`,
       );
       const row = page
@@ -133,18 +145,23 @@ for (const theme of ['light', 'dark']) {
         .filter({ has: page.getByText(label, { exact: true }) });
       await row.getByRole('button', { name: 'Disconnect', exact: true }).click();
       await page.getByRole('button', { name: 'Disconnect agent', exact: true }).click();
-      await expect(archive.locator('summary')).toHaveText(
+      await expect(inactive.locator('summary')).toHaveText(
         `Inactive connections · ${counts.inactive + 1}`,
       );
-      await expect(archive.locator('summary')).toBeFocused();
+      await expect(inactive.locator('summary')).toBeFocused();
       expect((await request.get('/api/agent/context', { headers })).status()).toBe(401);
-      await archive.locator('summary').click();
+      await inactive.locator('summary').click();
       await expect(row).toHaveCount(0);
-      await archive.getByRole('button', { name: 'Load older' }).click();
+      await inactive.getByRole('button', { name: 'Load older' }).click();
       await expect(row).toContainText('Disconnected');
+      await expect(row).toContainText('Use Connect an agent');
+      await expect(inactive.locator('.agent-connection-row button')).toHaveCount(0);
     } finally {
       try {
         await sql.begin(async (tx) => {
+          await tx`delete from agent_bridge.proposal_access where proposal_id in (
+            select p.id from host.proposals p join host.grants g on g.id=p.grant_id
+            where starts_with(g.label,${label}))`;
           await tx`delete from host.proposals where grant_id in (select id from host.grants where starts_with(label, ${label}))`;
           await tx`delete from host.grants where starts_with(label, ${label})`;
         });

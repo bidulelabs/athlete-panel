@@ -23,7 +23,7 @@ import { outcomeLabels, showReviewFueling } from './race-review';
 import type { ReviewComparison } from './race-review-comparison';
 
 type Station = ReviewComparison['stations'][number];
-export type RaceDayRead = {
+type RaceDayRead = {
   failed: boolean;
   loading: boolean;
   importFailed: boolean;

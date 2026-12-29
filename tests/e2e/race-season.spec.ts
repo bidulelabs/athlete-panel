@@ -163,17 +163,7 @@ for (const theme of ['light', 'dark']) {
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
 
-      const seasonBox = (await page.locator('.race-season').boundingBox())!;
-      await page.screenshot({
-        path: `.runtime/browser/race-season-${theme}-${info.project.name}.png`,
-        fullPage: true,
-        clip: {
-          x: Math.max(0, seasonBox.x - 16),
-          y: Math.max(0, seasonBox.y - 16),
-          width: seasonBox.width + 32,
-          height: seasonBox.height + 32,
-        },
-      });
+      await expect(page.locator('.race-season')).toBeVisible();
 
       await card(page, 'Lakeside 10K').getByRole('button', { name: 'Lakeside 10K' }).click();
       await expect(page).toHaveURL(new RegExp(`/races\\?race=${lakeside.id}&tab=season$`));
@@ -199,7 +189,7 @@ for (const theme of ['light', 'dark']) {
   test(`the Season timeline runs from the first phase of the active plan to the race, with today and the race date on hover and focus (${theme})`, async ({
     page,
     baseURL,
-  }, info) => {
+  }) => {
     await signIn(page, theme);
     const valley = race('Valley Trail 30', 40, 'A');
     const phases = [phase('build', -2, 30), phase('taper', 31, 39)];
@@ -240,17 +230,7 @@ for (const theme of ['light', 'dark']) {
       await mark.focus();
       expect(await pseudoOpacity(mark)).toBe('1');
 
-      const seasonBox = (await page.locator('.race-season').boundingBox())!;
-      await page.screenshot({
-        path: `.runtime/browser/season-timeline-${theme}-${info.project.name}.png`,
-        fullPage: true,
-        clip: {
-          x: Math.max(0, seasonBox.x - 16),
-          y: Math.max(0, seasonBox.y - 16),
-          width: seasonBox.width + 32,
-          height: seasonBox.height + 32,
-        },
-      });
+      await expect(page.locator('.race-season')).toBeVisible();
     } finally {
       await deleteSeason(page, baseURL!, [valley], phases, [planId]);
     }

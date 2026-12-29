@@ -494,7 +494,7 @@ export function useFileDraft(
     failed,
   };
 }
-export type FileDraft = ReturnType<typeof useFileDraft>;
+type FileDraft = ReturnType<typeof useFileDraft>;
 export function FileField({
   draft,
   exerciseId = null,

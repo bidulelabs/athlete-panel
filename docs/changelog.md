@@ -4,8 +4,20 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-- A session you did on a different day than planned now appears once in Calendar, on its planned day, with the day you performed it written on the card. The day you trained no longer shows a second, identical card.
-- Dropping a planned workout onto an imported activity recorded on another day now also moves that workout onto the day you trained, so the pair keeps one card there. Dropping the activity onto the planned workout still keeps the planned day. A plan that cannot take the recorded day, such as a day before the plan starts, shows the reason and saves nothing.
+Connect an agent with **Full coaching**, **Analyse** or **Plan**. Full coaching includes future coaching tools within your approved boundaries, workout and strength logs, private notes, library files, individual heart rate readings and exact GPS. Routes can reveal your home. Check **Access boundaries** before approving. Plan can propose training without logging. Analyse is read-only. You still review changes before they take effect.
+
+**Reconnect each agent once after upgrading.** Previous approvals, logging-only access and unfinished connection links stop working. Each new approval starts with fresh defaults. Old pending proposals move to history. Ask for a new proposal after connecting. Applied changes, training records and decision history stay available. Renew extends the current connection’s expiry. To change roles, disconnect and pair again.
+
+The [threshold test guide](ai-agents.md#check-a-threshold-test) covers Uphill Athlete aerobic and anaerobic tests. Apple Health retains matched heart readings for walks and hikes. To recover older tests, enable Heart and Workouts in Sync for Health and resend history. Restart any open history review.
+
+Hosted installation and recovery now recognize ARM64 images whose index omits the default v8 variant. The installer still verifies the exact image and rejects ambiguous matches.
+
+A session you did on a different day than planned now appears once in Calendar, on its planned day, with the day you performed it written on the card. The day you trained no longer shows a second, identical card. Dropping a planned workout onto an imported activity recorded on another day now also moves that workout onto the day you trained, so the pair keeps one card there. Dropping the activity onto the planned workout still keeps the planned day. A plan that cannot take the recorded day, such as a day before the plan starts, shows the reason and saves nothing.
+
+### Upgrade steps
+
+1. Verify a backup and follow the [coordinated upgrade](development.md#agent-roles-upgrade). On a managed VPS, install the GitHub release manually. The installer runs the migrations. For a source checkout, rebuild and run `pnpm db:migrate` in maintenance to refresh the installed plugin composition and apply Agent Bridge migration 010 if needed and 011 once. Restart web, worker and any plugin manager together. Reload open tabs.
+2. The [trusted launcher](ai-agents.md#keep-agent-tools-current) updates the client and skills. If an older standalone client asks for an update, follow `/agent-setup/start.md` on your instance to download the matching CLI. Run `node athlete-panel.mjs --url ORIGIN connect` and approve in the browser. Restoring a backup also closes pending pairing links.
 
 ## v0.21.2 (2026-12-27)
 

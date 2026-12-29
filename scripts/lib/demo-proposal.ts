@@ -1,42 +1,10 @@
-import {
-  agentGrantValuesSchema,
-  proposalSubmissionSchema,
-  type WorkoutStep,
-} from '../../packages/contracts/src';
+import { proposalSubmissionSchema, type WorkoutStep } from '../../packages/contracts/src';
 import { stepTotalSeconds } from './demo-plan';
 
 export const DEMO_PROPOSAL_SUMMARY =
   'Ease next Tuesday’s threshold session to controlled tempo intervals and add a recovery check-in note after last week’s peak build load.';
 
-export function buildDemoAgentGrantInput({
-  today,
-  day,
-}: {
-  today: string;
-  day: (offset: number) => string;
-}) {
-  return agentGrantValuesSchema.parse({
-    label: 'Training Coach (Demo)',
-    expiresInHours: 168,
-    version: 2,
-    history: {
-      from: day(-42),
-      to: today,
-      categories: ['activities', 'health', 'training'],
-      includeNotes: false,
-      weekStartsOn: 1,
-    },
-    planning: {
-      from: day(0),
-      to: day(27),
-      includeNotes: true,
-      allowEventCreation: false,
-      allowPhaseChanges: false,
-    },
-  });
-}
-
-export function buildDemoProposedTempoSteps(): WorkoutStep[] {
+function buildDemoProposedTempoSteps(): WorkoutStep[] {
   return [
     {
       kind: 'warmup',

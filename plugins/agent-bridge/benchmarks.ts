@@ -1,7 +1,6 @@
 import {
   benchmarkQuerySchema,
   includesAgentDate,
-  planningScope,
   workoutProposalDates,
   type BenchmarkCommand,
   type ActivityComparisonEvidence,
@@ -15,12 +14,12 @@ import { assert } from '../../packages/host/src/errors';
 import { applyCommands, benchmarkState, readBenchmarks } from '../training/public/server';
 import { todayInTimeZone } from '../training/public/shared';
 import { checkActivityEvidence } from './activity-comparison';
-import { scopedGrantRead } from './race-access';
+import { scopedGrantRead } from './grant-access';
 
 async function page(tx: Transaction, access: GrantScope, grantId: string, q: BenchmarkQuery) {
   const history = await assertBenchmarkAccess(tx, access);
   const state = await benchmarkState(tx, q);
-  const scope = { grantId, history, planning: planningScope(access) };
+  const scope = { grantId, history, planning: access.planning };
   const page = await readBenchmarks(tx, state, q, scope);
   return { state, scope, page };
 }
@@ -42,14 +41,10 @@ export async function checkBenchmark(
 ) {
   const h = await assertBenchmarkAccess(tx, access),
     g = h.benchmarks!,
-    p = planningScope(access);
+    p = access.planning;
   const defining = c.action === 'benchmark.define' || c.action === 'benchmark.revise';
   assert(
-    defining
-      ? g.define
-      : c.action === 'benchmark.schedule'
-        ? g.schedule && p && !p.logOnly
-        : g.link && g.results,
+    defining ? g.define : c.action === 'benchmark.schedule' ? g.schedule && p : g.link && g.results,
     'forbidden',
     'This benchmark operation was not approved.',
     403,

@@ -1,35 +1,22 @@
+import { checkOperation, discoverForToken } from '../../../../../../plugins/agent-bridge/discovery';
+import { agentHandlers } from '../../../../../../plugins/agent-bridge/operation-handlers';
 import {
-  checkImportForToken,
-  submitImport,
-  importStatusForToken,
-} from '../../../../../../plugins/agent-bridge/race-import';
+  agentOperations,
+  isAgentOperation,
+} from '../../../../../../packages/contracts/src/agent-operations';
+import { agentSchemas } from '../../../../../../packages/contracts/src/agent-schemas';
 import {
-  weeklyReviewForToken,
-  fuelingForToken,
-  coachingHistoryForToken,
-  conditionsForToken,
-  activityComparisonForToken,
-  activityOptionsForToken,
-  outcomeForToken,
-  objectivesForToken,
-  benchmarksForToken,
-  strengthHistoryForToken,
-} from '../../../../../../plugins/agent-bridge/public/server';
+  AGENT_PROTOCOL,
+  AGENT_PROTOCOL_HEADER,
+} from '../../../../../../packages/contracts/src/agent-roles';
+
+import { coachingHistoryForToken } from '../../../../../../plugins/agent-bridge/public/server';
 import { readHistory } from '../../../../../../plugins/agent-bridge/history';
 import {
-  libraryForToken,
   libraryDownloadForToken,
   raceMatchesForToken,
-  raceHistoryForToken,
-  pastRacesForToken,
-  raceOverviewForToken,
-  raceProposalsForToken,
-  raceRecordingForToken,
-  raceIntervalsForToken,
-  raceSplitsForToken,
-  raceComparisonForToken,
-  comparisonOptionsForToken,
   contextForToken,
+  checkUploadAccess,
   grantForToken,
   preflightProposal,
   submitProposal,
@@ -49,16 +36,20 @@ import {
   pollConnection,
   cancelConnection,
 } from '../../../../../../plugins/agent-bridge/connections';
-import {
-  grantScopeSchema,
-  isRaceMatchBatch,
-  planningScope,
-  planningWindowSchema,
-} from '../../../../../../packages/contracts/src';
+import { isRaceMatchBatch, planningWindowSchema } from '../../../../../../packages/contracts/src';
 import { agentSourceInfoSchema } from '../../../../../../packages/contracts/src/agent-source-info';
 import { readProposal } from '../../../../../../plugins/agent-bridge/proposal-upload';
-import { requireFileAccess } from '../../../../../../plugins/agent-bridge/proposal-files';
 import { runningApplicationVersion } from '../../application-version';
+
+// Older standalone clients display server errors but cannot parse the current grant.
+function requireAgentProtocol(request: Request) {
+  assert(
+    request.headers.get(AGENT_PROTOCOL_HEADER) === String(AGENT_PROTOCOL),
+    'agent_update_required',
+    'Update your Athlete Panel client. Open /agent-setup/start.md on this instance, download the matching CLI and run connect again.',
+    409,
+  );
+}
 
 async function dispatch(request: Request, operation: string) {
   try {
@@ -68,6 +59,14 @@ async function dispatch(request: Request, operation: string) {
       'Agent access is disabled.',
       404,
     );
+    const inventory = request.headers.get('x-athlete-panel-inventory');
+    if (inventory !== null)
+      assert(
+        inventory === process.env.ATHLETE_PANEL_AGENT_INVENTORY,
+        'release_changed',
+        'The instance changed. Refresh discovery and review the request again.',
+        409,
+      );
     const enrolling = operation === 'connect' && request.method === 'POST';
     await checkSchema();
     if (enrolling) {
@@ -78,6 +77,7 @@ async function dispatch(request: Request, operation: string) {
         'Start the connection from the local CLI.',
         403,
       );
+      requireAgentProtocol(request);
       return json(await startConnection(await readJson(request), loginClient(request)));
     }
     const auth = request.headers.get('authorization');
@@ -94,10 +94,19 @@ async function dispatch(request: Request, operation: string) {
       'A valid agent credential is required.',
       401,
     );
-    if (operation === 'access' && request.method === 'GET')
-      return json(await accessForToken(token));
-    if (operation === 'connect' && request.method === 'GET')
-      return json(await pollConnection(token));
+    if (operation === 'discover' && request.method === 'GET')
+      return json(await discoverForToken(token));
+    if (operation === 'access' && request.method === 'GET') {
+      // Check credentials first so revoked profiles still receive invalid_grant.
+      const access = await accessForToken(token);
+      requireAgentProtocol(request);
+      return json(access);
+    }
+    if (operation === 'connect' && request.method === 'GET') {
+      const pairing = await pollConnection(token);
+      if (pairing.status === 'approved') requireAgentProtocol(request);
+      return json(pairing);
+    }
     if (operation === 'connect-cancel' && request.method === 'POST')
       return json(await cancelConnection(token));
     const history =
@@ -106,40 +115,22 @@ async function dispatch(request: Request, operation: string) {
         operation,
       );
     // Validate before spending the shared demo budget or reading the request body.
-    if (
+    const chargeDemo =
       isPublicDemo() &&
       (history ||
+        (isAgentOperation(operation) && agentOperations[operation].demoBudget) ||
         [
           'source-info',
           'context',
-          'weekly-review',
           'coaching-history',
-          'race-overview',
-          'race-recording',
-          'race-intervals',
-          'race-splits',
-          'race-comparison',
-          'race-comparison-options',
-          'race-proposals',
-          'race-import-check',
-          'race-import',
-          'race-import-status',
-          'fueling-review',
-          'effort-conditions',
-          'activity-comparison',
-          'activity-comparison-options',
-          'training-outcome',
-          'objectives',
-          'benchmarks',
-          'strength-history',
-          'race-history',
-          'past-races',
           'race-matches',
           'propose-check',
           'propose',
-        ].includes(operation))
-    ) {
-      await grantForToken(token);
+        ].includes(operation));
+    if (request.method === 'POST' && isAgentOperation(operation))
+      await checkOperation(token, operation);
+    else if (chargeDemo) await grantForToken(token);
+    if (chargeDemo) {
       await consumeRequestBudget(PUBLIC_DEMO_MUTATION_BUDGET, loginClient(request));
     }
     if (operation === 'source-info' && request.method === 'GET') {
@@ -150,8 +141,12 @@ async function dispatch(request: Request, operation: string) {
         build.kind === 'commit' ? build : { version: build.version, kind: build.kind },
       );
     }
-    if (operation === 'file-library' && request.method === 'POST')
-      return json(await libraryForToken(token, await readJson(request, 4096)));
+    if (request.method === 'POST' && isAgentOperation(operation)) {
+      const spec = agentOperations[operation];
+      const input = agentSchemas[spec.input].parse(await readJson(request, spec.limit));
+      const output = await agentHandlers[operation](token, input);
+      return contractJson<unknown>(agentSchemas[spec.output], output);
+    }
     if (operation === 'file-download' && request.method === 'POST') {
       const file = await libraryDownloadForToken(token, await readJson(request, 4096));
       return new Response(new Uint8Array(file.bytes), {
@@ -164,48 +159,6 @@ async function dispatch(request: Request, operation: string) {
         },
       });
     }
-    if (operation === 'race-comparison' && request.method === 'POST')
-      return json(await raceComparisonForToken(token, await readJson(request)));
-    if (operation === 'race-comparison-options' && request.method === 'POST')
-      return json(await comparisonOptionsForToken(token, await readJson(request)));
-    if (operation === 'race-splits' && request.method === 'POST')
-      return json(await raceSplitsForToken(token, await readJson(request)));
-    if (operation === 'race-intervals' && request.method === 'POST')
-      return json(await raceIntervalsForToken(token, await readJson(request)));
-    if (operation === 'race-recording' && request.method === 'POST')
-      return json(await raceRecordingForToken(token, await readJson(request)));
-    if (operation === 'race-overview' && request.method === 'POST')
-      return json(await raceOverviewForToken(token, await readJson(request)));
-    if (operation === 'past-races' && request.method === 'POST')
-      return json(await pastRacesForToken(token, await readJson(request)));
-    if (operation === 'race-import-check' && request.method === 'POST')
-      return json(await checkImportForToken(token, await readJson(request)));
-    if (operation === 'race-import' && request.method === 'POST')
-      return json(await submitImport(token, await readJson(request)));
-    if (operation === 'race-import-status' && request.method === 'POST')
-      return json(await importStatusForToken(token, await readJson(request)));
-    if (operation === 'race-proposals' && request.method === 'POST')
-      return json(await raceProposalsForToken(token, await readJson(request)));
-    if (operation === 'fueling-review' && request.method === 'POST')
-      return json(await fuelingForToken(token, await readJson(request, 4096)));
-    if (operation === 'effort-conditions' && request.method === 'POST')
-      return json(await conditionsForToken(token, await readJson(request)));
-    if (operation === 'activity-comparison' && request.method === 'POST')
-      return json(await activityComparisonForToken(token, await readJson(request)));
-    if (operation === 'activity-comparison-options' && request.method === 'POST')
-      return json(await activityOptionsForToken(token, await readJson(request)));
-    if (operation === 'training-outcome' && request.method === 'POST')
-      return json(await outcomeForToken(token, await readJson(request)));
-    if (operation === 'objectives' && request.method === 'POST')
-      return json(await objectivesForToken(token, await readJson(request)));
-    if (operation === 'benchmarks' && request.method === 'POST')
-      return json(await benchmarksForToken(token, await readJson(request)));
-    if (operation === 'weekly-review' && request.method === 'POST')
-      return json(await weeklyReviewForToken(token, await readJson(request, 4096)));
-    if (operation === 'strength-history' && request.method === 'POST')
-      return json(await strengthHistoryForToken(token, await readJson(request)));
-    if (operation === 'race-history' && request.method === 'POST')
-      return json(await raceHistoryForToken(token, await readJson(request)));
     if (history)
       return json(
         await readHistory(
@@ -231,10 +184,7 @@ async function dispatch(request: Request, operation: string) {
       );
     }
     if ((operation === 'propose-check' || operation === 'propose') && request.method === 'POST') {
-      const { body, uploads } = await readProposal(request, async () => {
-        const grant = await grantForToken(token);
-        requireFileAccess(planningScope(grantScopeSchema.parse(grant.scope)));
-      });
+      const { body, uploads } = await readProposal(request, () => checkUploadAccess(token));
       const run = operation === 'propose-check' ? preflightProposal : submitProposal;
       return json(await run(token, body, uploads));
     }

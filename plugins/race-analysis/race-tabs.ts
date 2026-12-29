@@ -1,6 +1,6 @@
 import type { RaceType } from '@athlete-panel/contracts';
 
-export type RaceTab = 'course' | 'pacing' | 'preparation' | 'race-day' | 'review';
+type RaceTab = 'course' | 'pacing' | 'preparation' | 'race-day' | 'review';
 
 const trailTabs = ['course', 'preparation', 'race-day'] as const;
 const trailTabsWithReview = ['course', 'preparation', 'race-day', 'review'] as const;

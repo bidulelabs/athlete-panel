@@ -61,10 +61,6 @@ for (const theme of ['dark', 'light']) {
         true,
       );
     }
-    await page.screenshot({
-      path: `.runtime/charts/volume-and-climbing-${info.project.name}-${theme}.png`,
-      fullPage: true,
-    });
   });
 
   test(`52 weeks keep the bars, the outline of the week in progress and the phase strip (${theme})`, async ({
@@ -106,10 +102,6 @@ for (const theme of ['dark', 'light']) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        path: `.runtime/charts/volume-and-climbing-52-weeks-${width}-${theme}.png`,
-        fullPage: true,
-      });
     }
   });
 }

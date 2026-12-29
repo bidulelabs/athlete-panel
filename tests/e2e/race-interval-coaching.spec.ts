@@ -3,22 +3,17 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { RaceIntervalsResult } from '@athlete-panel/contracts';
-import postgres from 'postgres';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { addDays } from '../../plugins/training/dates';
 import { comparisonFit } from '../fixtures/race-recording';
 import { standaloneAgent } from '../support/agent-cli';
-import { isolatedDatabaseUrl } from '../support/test-database';
+import { approveAgentLink, chooseUpcomingRaces, resetEnrollment } from './pair-agent';
 import { ownerCommand, signIn } from './race-helpers';
 
 type Agent = Awaited<ReturnType<typeof standaloneAgent>>;
 const date = '2024-07-14';
 const lesson = 'Allow time for a stop and check my pace again at 12 km.';
-const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-test.beforeEach(async () => {
-  await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-});
-test.afterAll(() => sql.end());
+test.beforeEach(resetEnrollment);
 
 async function upload(page: Page, id: string, withStop: boolean) {
   await page.goto('/races?race=' + id);
@@ -41,41 +36,13 @@ async function checkAccess(view: Locator, title: string) {
   await expect(view).toContainText(title);
   await expect(view).toContainText('Read bounded intervals');
   await expect(view).toContainText('Read recorded splits');
-  await expect(view).toContainText('Split sensor averages excluded');
-  await expect(view).toContainText('Interval sensor averages excluded');
+  await expect(view).toContainText('Split heart rate and cadence averages included');
+  await expect(view).toContainText('Interval heart rate and cadence averages included');
   await expect(view).toContainText('Lesson suggestions allowed');
 }
 
-async function approve(page: Page, title: string) {
-  await page.getByRole('radio', { name: /^Analyse/ }).check();
-  await page.getByText('Customize permissions', { exact: true }).click();
-  await page.getByText('Shared data', { exact: true }).click();
-  for (const name of [
-    'Health measurements',
-    'Plans, workouts and completion',
-    'Current profile, goals, events and injuries',
-  ])
-    await page.getByRole('checkbox', { name, exact: true }).uncheck();
-  const history = page.getByRole('group', { name: 'Race history', exact: true });
-  await history.getByRole('checkbox', { name: 'Read race history' }).check();
-  await history.getByLabel('First race date').fill(date);
-  await history.getByLabel('Last race date').fill(date);
-  await history.getByRole('checkbox', { name: /All races in these dates/ }).uncheck();
-  await history.getByRole('checkbox', { name: title }).check();
-  for (const name of [
-    /Read recording coverage/,
-    /Compare recording intervals/,
-    /Read recorded splits/,
-    /Read result metrics/,
-    /Share official results/,
-    /Allow result proposals/,
-    /Allow suggested lessons/,
-  ])
-    await history.getByRole('checkbox', { name }).check();
-  const summary = page.getByRole('region', { name: 'Access summary' });
-  await checkAccess(summary, title);
-  await expect(summary.locator('time')).toHaveAttribute('datetime', /Z$/);
-  await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+async function approve(page: Page, id: string) {
+  await approveAgentLink(page, { pastRaces: { from: date, to: date, raceIds: [id] } });
 }
 
 async function checkConnection(page: Page, title: string) {
@@ -86,20 +53,20 @@ async function checkConnection(page: Page, title: string) {
   const row = page.locator('.agent-connection-row').filter({ hasText: 'Coach for ' + title });
   await row.getByRole('button', { name: 'Access details' }).click();
   await checkAccess(row.locator('.agent-access-details'), title);
-  await expect(row).toContainText('Expires');
+  await expect(row).toContainText('Access expires');
 }
 
 async function compare(agent: Agent, raceId: string) {
   const recording = JSON.parse(await agent.success('race-recording', raceId));
-  expect(recording.intervalAccess.sensors).toBe(false);
-  expect(recording.coverage.series).not.toHaveProperty('heartRate');
+  expect(recording.intervalAccess.sensors).toBe(true);
+  expect(recording.coverage.series).toHaveProperty('heartRate');
   const intervals = [
     { axis: 'meters', from: 2000, to: 5000 },
     { axis: 'meters', from: 12000, to: 15000 },
     { axis: 'meters', from: 7000, to: 10000 },
   ];
   const stamp = recording.intervalAccess.stamp;
-  expect(recording.splitAccess).toEqual({ stamp, sensors: false });
+  expect(recording.splitAccess).toEqual({ stamp, sensors: true });
   await writeFile(
     join(agent.home, 'splits.json'),
     JSON.stringify({ raceId, stamp, preset: '5km' }),
@@ -250,7 +217,7 @@ async function checkSection(page: Page, path: string) {
 for (const theme of ['light', 'dark']) {
   test(
     'compare intervals and review a standalone agent lesson in ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const id = randomUUID();
       const title = 'River Run ' + id.slice(0, 8);
@@ -266,7 +233,7 @@ for (const theme of ['light', 'dark']) {
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-        await approve(page, title);
+        await approve(page, id);
         expect(await pairing.done).toBe(0);
         connected = true;
         await checkConnection(page, title);
@@ -283,9 +250,7 @@ for (const theme of ['light', 'dark']) {
         await expect
           .poll(() => dialog.evaluate((e) => e.scrollWidth - e.clientWidth))
           .toBeLessThanOrEqual(1);
-        await page.screenshot({
-          path: '.runtime/browser/interval-lesson-' + info.project.name + '-' + theme + '.png',
-        });
+
         const [owner] = await Promise.all([page.context().waitForEvent('page'), inspect.click()]);
         await checkSection(owner, path);
         const panel = owner.getByRole('region', { name: 'Recorded splits' });
@@ -302,12 +267,7 @@ for (const theme of ['light', 'dark']) {
         await expect
           .poll(() => panel.evaluate((e) => e.scrollWidth - e.clientWidth))
           .toBeLessThanOrEqual(1);
-        await panel.evaluate((e) => e.scrollIntoView({ block: 'start' }));
-        await owner.evaluate(() => window.scrollBy(0, -70));
-        await (info.project.name === 'mobile' ? owner : panel).screenshot({
-          path: '.runtime/browser/splits-' + info.project.name + '-' + theme + '.png',
-          scale: 'css',
-        });
+        await expect(panel).toBeVisible();
         await panel.getByRole('button', { name: 'Terrain', exact: true }).click();
         await expect(panel).toContainText('No grade');
         await owner.goto(result.sections[2]!.ownerPath);
@@ -326,9 +286,7 @@ for (const theme of ['light', 'dark']) {
         await expect(lessons).toContainText(lesson);
         const saved = lessons.getByRole('link', { name: label });
         await expect(saved).toHaveAttribute('href', path);
-        await lessons.screenshot({
-          path: '.runtime/browser/interval-saved-' + info.project.name + '-' + theme + '.png',
-        });
+        await expect(lessons).toBeVisible();
         await saved.click();
         await checkSection(owner, path);
         await expect
@@ -384,12 +342,8 @@ test('confirm a standalone split-based pacing proposal for a named future race',
   try {
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    const history = page.getByRole('group', { name: 'Race history', exact: true });
-    await history.getByLabel('First race date').fill(date);
-    await expect(history.getByRole('checkbox', { name: /Read recorded splits/ })).toBeChecked();
-    await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(target);
+    await chooseUpcomingRaces(page, [target]);
+    await page.getByLabel('First race date').fill(date);
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
     connected = true;
@@ -446,10 +400,7 @@ test('confirm a standalone split-based pacing proposal for a named future race',
     await expect
       .poll(() => dialog.evaluate((e) => e.scrollWidth - e.clientWidth))
       .toBeLessThanOrEqual(1);
-    await evidence.screenshot({
-      path: '.runtime/browser/split-proposal-' + info.project.name + '.png',
-      scale: 'css',
-    });
+    await expect(evidence).toBeVisible();
     const apply = dialog.getByRole('button', { name: /^Apply / });
     await expect(apply).toBeDisabled();
     await dialog

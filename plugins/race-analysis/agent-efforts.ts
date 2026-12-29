@@ -4,7 +4,6 @@ import {
   RACE_EFFORT_DELETES_PER_PROPOSAL,
   canReadActivityDate,
   isRunningOrHiking,
-  planningScope,
   raceEffortOutcomeSchema,
   referenceLimit,
   type GrantScope,
@@ -33,7 +32,7 @@ const withLowercaseId = (command: RaceEffortCommand): RaceEffortCommand =>
 
 const assertRaceInScope = (eventId: string, access: GrantScope) =>
   assert(
-    planningScope(access)?.raceIds?.includes(eventId),
+    access.planning?.raceIds?.includes(eventId),
     'forbidden',
     'This connection cannot change the past efforts of this race.',
     403,
@@ -121,7 +120,7 @@ async function planDelete(command: DeleteCommand, access: GrantScope, tx: Transa
     await tx`select race_id from race_analysis.reference_efforts where id=${command.id}`;
   const raceId = row?.race_id as string | undefined;
   assert(
-    raceId && planningScope(access)?.raceIds?.includes(raceId),
+    raceId && access.planning?.raceIds?.includes(raceId),
     'reference_missing',
     'This past effort is not available to this connection.',
     404,

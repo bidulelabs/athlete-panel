@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { addDays } from '../../packages/ui/src/calendar-dates';
+import { pairBrowser } from './pair-agent';
 import { expectPhoneDayAtTop } from './calendar-picker';
 
 const password = process.env.E2E_PASSWORD;
@@ -28,14 +29,10 @@ for (const theme of ['light', 'dark']) {
         headers: { Origin: baseURL! },
         data,
       });
-    const access = await owner('grant', {
+    const { token, grant } = await pairBrowser(page, {
       label: 'Synthetic race proposal',
-      version: 2,
-      history: null,
-      planning: { from: date, to: date, allowEventCreation: true, includeNotes: true },
+      workoutDates: { from: date, to: date },
     });
-    expect(access.ok()).toBe(true);
-    const { token, grant } = await access.json();
     const headers = { Authorization: `Bearer ${token}` };
     const suffix = randomUUID().slice(0, 8);
     const title = `Race ${info.project.name} ${theme} ${suffix}`;
@@ -118,17 +115,11 @@ for (const theme of ['light', 'dark']) {
           Object.fromEntries(els.map((el) => [el.textContent, getComputedStyle(el).color])),
         );
       expect(new Set([colors.Workout, colors.Race, colors.Goal, colors.Note]).size).toBe(4);
-      await page.screenshot({
-        path: `.runtime/browser/proposal-types-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
+
       await dialog
         .locator('.proposal-review-body')
         .evaluate((el) => (el.scrollTop = el.scrollHeight));
-      await page.screenshot({
-        path: `.runtime/browser/proposal-types-scrolled-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
+
       const eventRow = dialog.locator('.proposal-diff').filter({ hasText: title });
       await expect(eventRow.locator('summary')).toContainText('Create');
       await expect(eventRow.locator('summary')).toContainText('Race');
@@ -174,11 +165,7 @@ for (const theme of ['light', 'dark']) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        path: `.runtime/browser/agent-event-review-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
+
       const appliedResponse = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
       await dialog.getByRole('button', { name: /^Apply all \d+ changes?$/ }).click();
       const applied = await appliedResponse;
@@ -212,10 +199,7 @@ for (const theme of ['light', 'dark']) {
       await expect(goalCard.locator('svg')).toHaveClass(/lucide-target/);
       await raceCard.click();
       await expect(calendar.getByRole('dialog')).toContainText('Synthetic target notes');
-      await calendar.screenshot({
-        path: `.runtime/browser/agent-event-calendar-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
+      await expect(calendar.getByRole('dialog')).toBeVisible();
       await calendar.close();
       // Undo the entire proposal from its receipt, then check every created type is gone.
       await receipt.getByRole('button', { name: 'Undo proposal', exact: true }).click();

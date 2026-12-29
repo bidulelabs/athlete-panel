@@ -1,9 +1,9 @@
+import { previewRole, approveConnection } from './role-approval';
 import { outcomeDecisions } from './outcomes';
 import { inspectImport, previewImport, applyImport } from './race-import';
 import { stagedDownload } from './proposal-files';
 import { coachingHistory, setDecisionVisibility } from './coaching-memory';
 import {
-  createGrant,
   proposalDetails,
   revokeGrant,
   applyProposal,
@@ -13,12 +13,7 @@ import {
   undoChange,
 } from './service';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
-import {
-  changeWorkoutDates,
-  inspectConnection,
-  approveConnection,
-  denyConnection,
-} from './connections';
+import { changeWorkoutDates, inspectConnection, denyConnection } from './connections';
 import { renewConnection } from './renewal';
 import { forgetExpiredReads } from './planning-reads';
 import {
@@ -35,7 +30,6 @@ export default {
     'outcome-decisions': outcomeDecisions,
     'coaching-history': coachingHistory,
     'decision-visibility': setDecisionVisibility,
-    grant: createGrant,
     details: proposalDetails,
     'import-inspect': inspectImport,
     'import-preview': previewImport,
@@ -54,6 +48,7 @@ export default {
     'pending-races': pendingRaces,
     undo: undoChange,
     connection: inspectConnection,
+    'preview-role': previewRole,
     'approve-connection': approveConnection,
     'deny-connection': denyConnection,
   },

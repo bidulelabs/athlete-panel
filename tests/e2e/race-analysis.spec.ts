@@ -184,10 +184,7 @@ for (const theme of ['light', 'dark']) {
     await page.getByText('Section by section', { exact: true }).click();
     await page.mouse.move(-1, -1);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `.runtime/race-analysis/overview-${info.project.name}-${theme}.png`,
-      fullPage: true,
-    });
+
     await page.getByText('How we worked this out', { exact: true }).click();
     await expect(page.locator('.race-reference-list > li')).toHaveCount(4);
     await expect(page.locator('.race-reference-list > li').first()).toContainText('Predicted');
@@ -199,10 +196,7 @@ for (const theme of ['light', 'dark']) {
       page.locator('.race-reference-list > li').filter({ hasText: 'Crêtes du Lac' }),
     ).toContainText('5h 20m');
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `.runtime/race-analysis/evidence-${info.project.name}-${theme}.png`,
-      fullPage: true,
-    });
+
     const savedAnalysis = await readAnalysis(page, baseURL!, raceId);
     expect(savedAnalysis.sectionTerrain).toEqual({ [savedAnalysis.sections[0]!.id]: 5 });
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 900 });
@@ -211,11 +205,6 @@ for (const theme of ['light', 'dark']) {
     );
     if (info.project.name === 'mobile') {
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({
-        path: `.runtime/race-analysis/narrow-${theme}.png`,
-        fullPage: true,
-        scale: 'css',
-      });
     }
   });
 }
@@ -268,9 +257,6 @@ for (const theme of ['light', 'dark']) {
     await dialogSlider.focus();
     await dialogSlider.press('End');
     await expect(caption).not.toHaveText(captionAfterPointer);
-    await page.screenshot({
-      path: `.runtime/race-analysis/full-screen-${info.project.name}-${theme}.png`,
-    });
 
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -371,7 +357,7 @@ test('a stretch measured with Shift and the arrow keys, or by dragging, shows it
 test('invalid replacement retains the course; missing elevation stays unknown', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   await signIn(page, 'dark');
   const raceId = await createRace(page, baseURL!);
   await page.goto(`/races?race=${raceId}`);
@@ -381,7 +367,7 @@ test('invalid replacement retains the course; missing elevation stays unknown', 
   await uploadCourse(page, '<gpx><trk></gpx>', true);
   await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
   expect((await readAnalysis(page, baseURL!, raceId)).course?.id).toBe(saved.course?.id);
-  await page.screenshot({ path: `.runtime/race-analysis/upload-error-${info.project.name}.png` });
+
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await uploadCourse(page, syntheticGpx({ elevation: 'none' }), true);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -403,12 +389,10 @@ test('invalid replacement retains the course; missing elevation stays unknown', 
   await expect(
     cursor.locator('dt', { hasText: 'Climbed so far' }).locator('xpath=following-sibling::dd'),
   ).toHaveText('+0 m');
-  await page
-    .locator('.race-profile')
-    .screenshot({ path: `.runtime/race-analysis/flat-${info.project.name}.png`, scale: 'css' });
+  await expect(page.locator('.race-profile')).toBeVisible();
 });
 
-test('loading, retry and no-race states stay actionable', async ({ page, baseURL }, info) => {
+test('loading, retry and no-race states stay actionable', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const raceId = await createRace(page, baseURL!);
   let release!: () => void;
@@ -451,7 +435,6 @@ test('loading, retry and no-race states stay actionable', async ({ page, baseURL
   });
   await page.reload();
   await expect(page.getByText('Add a race to your calendar', { exact: true })).toBeVisible();
-  await page.screenshot({ path: `.runtime/race-analysis/no-races-${info.project.name}.png` });
 });
 
 test('upload transport rejects anonymous and foreign-origin requests', async ({

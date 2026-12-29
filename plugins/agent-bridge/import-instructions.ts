@@ -1,5 +1,4 @@
 import {
-  historicalScope,
   includesAgentDate,
   raceImportCheckSchema,
   raceImportLimits,
@@ -15,14 +14,16 @@ import { isPublicDemo } from '../../packages/host/src/public-demo';
 import { findRaceEvent } from '../training/public/server';
 import { checkRaceImport } from '../../instance/race-context';
 import { z } from 'zod';
+import { currentProposal } from './role-policy';
+import { resolveProposalAccess } from './role-policy';
 
-export const instructions = raceImportCheckSchema.extend({
+const instructions = raceImportCheckSchema.extend({
   action: z.literal('raceImport.submit'),
   dates: z.array(z.iso.date()).min(1).max(raceImportLimits.rows),
   frozenAt: z.iso.datetime(),
   snapshot: z.string().length(64),
 });
-export type Instructions = z.infer<typeof instructions>;
+type Instructions = z.infer<typeof instructions>;
 export function importDetails(commands: unknown[]) {
   if ((commands[0] as { action?: string })?.action !== 'raceImport.submit') return;
   return instructions.parse(commands[0]);
@@ -41,9 +42,9 @@ export function simulation(
   return { grantId, access, seed, frozenAt, owner: original !== undefined, original };
 }
 export function importCapabilities(access: GrantScope) {
-  const h = historicalScope(access);
+  const h = access.history;
   const scope = h?.raceHistory;
-  if (!h || !scope || isPublicDemo() || ('version' in access && access.planning?.logOnly)) return;
+  if (!h || !scope || isPublicDemo()) return;
   const { raceIds, from, to } = scope;
   const activities = h.categories.includes('activities');
   const link = activities && !!h.raceMatching?.propose;
@@ -59,7 +60,7 @@ export function importCapabilities(access: GrantScope) {
     routes: link && !!h.raceMatching?.importRoutes,
     results,
     published: results && !!scope.raceResults?.published,
-    status: !!('version' in access && access.raceProposalStatus),
+    status: !!access.raceProposalStatus,
     limits: raceImportLimits,
   };
 }
@@ -127,12 +128,19 @@ export async function visibleImport(
 
 export async function currentImport(
   tx: Transaction,
-  access: GrantScope,
+  submitted: unknown,
   grantId: string,
   command: Instructions,
   expected: string,
+  proposalId: string,
 ) {
   try {
+    const [grant] =
+      await tx`select scope from host.grants where id=${grantId} and not revoked and expires_at>clock_timestamp()`;
+    if (!grant) return false;
+    const { access, accessDigest } = await resolveProposalAccess(tx, grant.scope);
+    if (!(await currentProposal(tx, proposalId, accessDigest))) return false;
+    if (canonical(submitted) !== canonical(access)) return false;
     const { projection } = await checkRaceImport(
       tx,
       command.rows,

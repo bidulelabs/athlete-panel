@@ -9,7 +9,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'wait' });
 });
 
-test('Garmin connects with a key alone and queues automatic history', async ({ page }, info) => {
+test('Garmin connects with a key alone and queues automatic history', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -50,10 +50,7 @@ test('Garmin connects with a key alone and queues automatic history', async ({ p
     const viewport = page.viewportSize()!;
     expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
     expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(2);
-    await page.screenshot({
-      path: `.runtime/browser/automatic-history-${info.project.name}.png`,
-      fullPage: true,
-    });
+
     await dialog.getByLabel('Personal API key').fill('synthetic-browser-key-never-valid');
     const submission = page.waitForRequest(
       (request) =>
@@ -169,7 +166,7 @@ test('old failed periods remain filterable and open a targeted retry', async ({ 
 
 test('coverage distinguishes unscanned and rejected windows and retries only their stream', async ({
   page,
-}, info) => {
+}) => {
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -274,11 +271,7 @@ test('coverage distinguishes unscanned and rejected windows and retries only the
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    await page.screenshot({
-      path: `.runtime/browser/recovery-${info.project.name}-${theme}.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -312,7 +305,7 @@ test('coverage distinguishes unscanned and rejected windows and retries only the
 
 test('manual refresh defaults to Both, keeps failed drafts and submits each data scope', async ({
   page,
-}, info) => {
+}) => {
   await page.clock.install();
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
@@ -390,11 +383,7 @@ test('manual refresh defaults to Both, keeps failed drafts and submits each data
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);
-      await page.screenshot({
-        path: `.runtime/browser/refresh-${scope}-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
+
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -422,11 +411,7 @@ test('manual refresh defaults to Both, keeps failed drafts and submits each data
         await page.evaluate((value) => {
           document.documentElement.dataset.theme = value;
         }, theme);
-        await page.screenshot({
-          path: `.runtime/garmin-simplify/receipt-${info.project.name}-${theme}.png`,
-          fullPage: true,
-          animations: 'disabled',
-        });
+        await expect(receipt.getByRole('button', { name: 'View progress' })).toBeVisible();
       }
     }
     await receipt.getByRole('button', { name: 'View progress' }).click();
@@ -455,7 +440,7 @@ test('manual refresh defaults to Both, keeps failed drafts and submits each data
 
 test('a queued history import leaves Sync available and polls only a visible tab', async ({
   page,
-}, info) => {
+}) => {
   await page.clock.install();
   await page.goto('/login');
   await page.getByLabel('Password', { exact: true }).fill(password!);
@@ -517,12 +502,9 @@ test('a queued history import leaves Sync available and polls only a visible tab
   for (const theme of ['light', 'dark']) {
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
-      window.scrollTo(0, 0);
     }, theme);
-    await page.screenshot({
-      path: `.runtime/garmin-simplify/history-wait-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-    });
+    await expect(refreshButton).toBeVisible();
+    await expect(reason).toBeVisible();
   }
   const visibleStart = refreshes;
   await page.clock.runFor(10_000);
@@ -670,15 +652,10 @@ for (const theme of ['dark', 'light']) {
     await expect(page.getByLabel('Show history windows')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Sync now', exact: true })).toHaveCount(0);
     expect(coverageRequests).toBe(0);
-    const capture = async (state: string) => {
+    const checkLayout = async () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        path: `.runtime/garmin-ui/${state}-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-        fullPage: (await page.getByRole('dialog').count()) === 0,
-      });
     };
     const summary = page.getByRole('region', { name: 'Connection and sync summary' });
     await expect(summary).toContainText('Last synced');
@@ -702,7 +679,7 @@ for (const theme of ['dark', 'light']) {
     } else {
       expect(linksBox.y).toBeGreaterThan(policyBox.y + policyBox.height);
     }
-    await capture('healthy');
+    await checkLayout();
     awaitingHistory = true;
     await page.reload();
     await page.evaluate((value) => {
@@ -718,7 +695,7 @@ for (const theme of ['dark', 'light']) {
       page.getByRole('button', { name: 'Import log', exact: true }),
     ).toHaveAccessibleDescription('Last import cancelled');
     await expect(importDetails).not.toContainText('2101');
-    await capture('history-waiting');
+    await checkLayout();
     await page.getByRole('button', { name: 'Automatic recovery', exact: true }).click();
     await expect(
       page.getByRole('dialog', { name: 'Automatic recovery', exact: true }),
@@ -736,7 +713,7 @@ for (const theme of ['dark', 'light']) {
     await expect(
       page.getByRole('button', { name: 'Automatic recovery', exact: true }),
     ).toHaveAccessibleDescription('Recovery needs an explicit retry');
-    await capture('connected');
+    await checkLayout();
     if (info.project.name === 'mobile') {
       for (const label of [
         'Sync latest data',
@@ -781,7 +758,7 @@ for (const theme of ['dark', 'light']) {
         await expect(dialog).toContainText('Synthetic temporary outage');
         await expect(dialog.getByRole('button', { name: /Sync/ })).toHaveCount(0);
       }
-      await capture(label.toLowerCase().replaceAll(' ', '-'));
+      await checkLayout();
       await page.keyboard.press('Escape');
       await expect(dialog).not.toBeVisible();
       await expect(trigger).toBeFocused();
@@ -806,7 +783,7 @@ for (const theme of ['dark', 'light']) {
     await expect(
       page.getByRole('button', { name: 'Refresh date range', exact: true }),
     ).toBeDisabled();
-    await capture('paused');
+    await checkLayout();
     await expect(sync).toBeDisabled();
     await expect(sync).toHaveAccessibleDescription('Resume imports to sync the latest data.');
     await page.getByRole('button', { name: 'Resume', exact: true }).click();
@@ -816,10 +793,13 @@ for (const theme of ['dark', 'light']) {
     expect(operations.at(-1)).toEqual({ operation: 'pause', data: { paused: false } });
     await page.getByRole('button', { name: 'Replace API key', exact: true }).click();
     const keyDialog = page.getByRole('dialog', { name: 'Replace API key', exact: true });
-    await capture('replace-key');
+    await checkLayout();
     const keyInput = keyDialog.getByLabel('Personal API key');
     await expect(keyInput).toHaveAttribute('type', 'password');
     const toggle = keyDialog.getByRole('button', { name: 'Show key', exact: true });
+    await keyDialog.evaluate((element) =>
+      Promise.all(element.getAnimations().map((animation) => animation.finished)),
+    );
     const inputBox = (await keyInput.boundingBox())!;
     const toggleBox = (await toggle.boundingBox())!;
     expect(toggleBox.width).toBeGreaterThanOrEqual(44);
@@ -831,7 +811,7 @@ for (const theme of ['dark', 'light']) {
     await toggle.click();
     await expect(keyInput).toHaveAttribute('type', 'text');
     await expect(keyInput).toHaveValue('synthetic-replacement-key-never-valid');
-    await capture('replace-key-visible');
+    await checkLayout();
     await keyDialog.getByRole('button', { name: 'Hide key', exact: true }).press('Space');
     await expect(keyInput).toHaveAttribute('type', 'password');
     await expect(keyInput).toHaveValue('synthetic-replacement-key-never-valid');
@@ -860,6 +840,6 @@ for (const theme of ['dark', 'light']) {
     await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
     await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Connect Garmin', exact: true })).toBeVisible();
-    await capture('disconnected');
+    await checkLayout();
   });
 }

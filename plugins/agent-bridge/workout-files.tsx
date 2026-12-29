@@ -11,91 +11,50 @@ import {
 
 export function FileAccess({
   files,
-  library,
-  onLibrary,
-  manage,
-  onManage,
   onChange,
 }: {
   files: LibraryFile[] | undefined;
-  library: boolean;
-  onLibrary?: ((enabled: boolean) => void) | undefined;
-  manage: boolean;
-  onManage?: ((selected: boolean) => void) | undefined;
   onChange: (files?: LibraryFile[]) => void;
 }) {
   const [picker, setPicker] = useState(false);
   return (
     <>
       <label className="checkbox-row">
-        <Checkbox
-          checked={!!files}
-          onCheckedChange={(checked) => onChange(checked === true ? [] : undefined)}
-        />
-        Allow PDF and image proposals
+        <Checkbox checked={!files} onCheckedChange={(v) => onChange(v === true ? undefined : [])} />
+        All active library files
       </label>
-      {files && (
+      {!files ? (
+        <p>Includes new files and files outside your workout dates. Archived files stay private.</p>
+      ) : (
         <>
-          {onLibrary && (
-            <label className="checkbox-row">
-              <Checkbox checked={library} onCheckedChange={(value) => onLibrary(value === true)} />
-              Read the full file library
-            </label>
-          )}
-          {library ? (
-            <p>
-              The assistant can search and download all active PDFs and images, including files
-              added before access expires. This includes files outside your workout dates. Archived
-              files stay private. Turn this off to choose individual files.
-            </p>
-          ) : (
-            <>
-              <p>
-                The assistant can propose new files and link files you choose here. It sees their
-                details but cannot download them or browse your library.
-              </p>
-              <div className="file-strip">
-                {files.map((file) => (
-                  <div key={file.id} className="file-item">
-                    <FileTile file={file} />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      aria-label={'Remove ' + file.name}
-                      onClick={() => onChange(files.filter((f) => f.id !== file.id))}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                ))}
+          <p>
+            Choose individual files for linking and management proposals. The assistant cannot
+            download them or browse your library.
+          </p>
+          <div className="file-strip">
+            {files.map((file) => (
+              <div key={file.id} className="file-item">
+                <FileTile file={file} />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label={'Remove ' + file.name}
+                  onClick={() => onChange(files.filter((f) => f.id !== file.id))}
+                >
+                  Remove
+                </Button>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={files.length >= 24}
-                onClick={() => setPicker(true)}
-              >
-                Choose library files
-              </Button>
-            </>
-          )}
-          {onManage && (library || files.length > 0) && (
-            <>
-              <label className="checkbox-row">
-                <Checkbox checked={manage} onCheckedChange={(v) => onManage(v === true)} />
-                {library
-                  ? 'Allow management proposals for all active files'
-                  : 'Allow management of selected files'}
-              </label>
-              <p>
-                Share where these files are attached within the approved dates
-                {library ? ' and whether they are unused' : ''}. The assistant can propose replacing
-                or detaching them. Permanently deleting an unused file needs your separate
-                confirmation.
-              </p>
-            </>
-          )}
-          {!library && picker && (
+            ))}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={files.length >= 24}
+            onClick={() => setPicker(true)}
+          >
+            Choose library files
+          </Button>
+          {picker && (
             <FileLibrary
               close={() => setPicker(false)}
               select={(file) => {

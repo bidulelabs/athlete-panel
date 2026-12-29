@@ -1,8 +1,5 @@
 import {
-  effectiveAgentAccess,
-  grantScopeSchema,
   includesAgentDate,
-  planningScope,
   readableActivityDates,
   type Command,
   type AgentCommand,
@@ -14,18 +11,12 @@ import {
   type WorkspaceState,
   workoutSchema,
 } from '@athlete-panel/contracts';
-import { loadProfile, loadWorkspace, repositories } from '../../instance/services';
+import { loadWorkspace, repositories } from '../../instance/services';
 import type { Transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
-import { addDays, todayInTimeZone } from '../training/public/shared';
+import { addDays } from '../training/public/shared';
 import { calendarTrainingSelection } from '../training/public/server';
 import { planningSelection } from './connection-periods';
-
-export async function effectiveGrant(tx: Transaction, saved: unknown): Promise<GrantScope> {
-  const access = grantScopeSchema.parse(saved);
-  if (!planningScope(access)?.workoutDates) return access;
-  return effectiveAgentAccess(access, todayInTimeZone((await loadProfile(tx))?.timezone));
-}
 
 export function resolveWorkoutWindow(
   scope: PlanningScope,

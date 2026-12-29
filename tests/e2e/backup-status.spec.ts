@@ -9,7 +9,7 @@ test.afterEach(async ({ page }) => {
 
 for (const theme of ['light', 'dark']) {
   for (const storage of ['local', 'remote-mount']) {
-    test(`backup protection: ${storage}, ${theme}`, async ({ page }, info) => {
+    test(`backup protection: ${storage}, ${theme}`, async ({ page }) => {
       await page.addInitScript(
         (value) => localStorage.setItem('athlete-panel-theme', value),
         theme,
@@ -57,10 +57,7 @@ for (const theme of ['light', 'dark']) {
       const status = page
         .locator('.section-block')
         .filter({ has: page.getByRole('heading', { name: 'App status', exact: true }) });
-      await status.screenshot({
-        path: info.outputPath('backup-protection.png'),
-        animations: 'disabled',
-      });
+      await expect(status).toBeVisible();
       failed = true;
       await page.reload();
       await expect(page.getByText('Last backup attempt failed', { exact: true })).toBeVisible();

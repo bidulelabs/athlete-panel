@@ -18,7 +18,7 @@ Apply the [product principles](PRODUCT.md#product-principles) when scoping a fea
 
 ### UI pull requests
 
-Use the [PR screenshots skill](.agents/skills/athlete-panel-pr-screenshots/SKILL.md) and [Visual review](docs/development.md#visual-review) for UI changes by people and agents. Get major feature mockups reviewed first. Commit the JSON recipes only. Verify relevant workflows on isolated builds, inspect the synthetic screenshots and publish the compact gallery as GitHub attachments when authorized to update the PR. Keep generated PNGs out of Git.
+Follow [Visual review](docs/development.md#visual-review) for UI changes. Get major feature mockups reviewed first. Verify the affected desktop and phone flows in both themes on isolated builds. Note the flows checked and any gaps in the PR. Only share synthetic captures when useful and authorized. Keep generated PNGs out of Git.
 
 ## Boundaries
 
@@ -26,7 +26,7 @@ Use the [PR screenshots skill](.agents/skills/athlete-panel-pr-screenshots/SKILL
 - Feature code belongs in plugins. Public runtime schemas/types belong in `packages/contracts`; host services contain no training rules. Plugins are trusted code, not sandboxes.
 - Keep client entry points free of server imports/secrets. Use domain services for training edits; no agent SQL workflow.
 - Garmin is Personal API import only. Use synthetic fixtures for routine tests; never production credentials/data by default.
-- For every new Agent Workspace permission, enable it by default on new **Full coaching** approvals when available, including after profile selection and reset. Respect plugin, demo, date and owner selection limits. Preserve opt-outs, existing grants, narrower presets and owner confirmation. Update the [preset](packages/contracts/src/coaching-access.ts), approval summary, receipt and [permission tests](tests/unit/coaching-access.test.ts). See [Full coaching defaults](docs/features/adaptive-coaching.md#intended-behavior).
+- Register Agent Workspace JSON operations in the [catalog](packages/contracts/src/agent-operations.ts) and bind the handler. Declare role coverage, including nested proposal actions. Follow the [role rules](docs/features/adaptive-coaching.md#intended-behavior). Test Full coaching, Analyse and Plan, discovery and the approval summary, denied data and stale evidence. Respect plugin, demo, date and freshly approved resource limits. Only a new browser pairing issues access. Never recover permissions from historical grants, opt-outs or proposal snapshots. New access outside approved terms requires a fresh owner decision. Never apply a proposal for the owner.
 - Coordinate changes to manifests, contracts, registry and migrations with the integration owner. Do not rewrite applied migrations.
 
 ## Documentation and verification

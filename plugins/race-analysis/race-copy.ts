@@ -10,7 +10,7 @@ import { daysFrom } from '../training/public/shared';
 import { nutritionIsWritten } from './race-plan-form';
 
 export type RaceCopyParts = { foodPlan: boolean; briefing: boolean };
-export type PastEffortCounts = Pick<RacePastEffortsToCopy['sources'][number], 'toCopy' | 'skipped'>;
+type PastEffortCounts = Pick<RacePastEffortsToCopy['sources'][number], 'toCopy' | 'skipped'>;
 export type RaceToCopyFrom = {
   race: TrainingEvent;
   racePlan: RacePlan | undefined;

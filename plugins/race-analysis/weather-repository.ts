@@ -43,7 +43,3 @@ export async function writeRaceWeather(
     on conflict(race_id) do update set provider=excluded.provider,read_at=excluded.read_at,
       latitude=excluded.latitude,longitude=excluded.longitude,hours=excluded.hours`;
 }
-
-export async function removeRaceWeather(raceId: string, tx: Transaction) {
-  await tx`delete from race_analysis.race_weather where race_id=${raceId}`;
-}

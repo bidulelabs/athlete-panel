@@ -72,7 +72,7 @@ export function fitSportKey(sport: string | null, subSport: string | null): stri
   return specific ?? sportGroupKeys[sport] ?? sport;
 }
 
-export function dateInTimezone(iso: string, timeZone: string): string {
+function dateInTimezone(iso: string, timeZone: string): string {
   try {
     return formatDateInTimeZone(new Date(iso), timeZone);
   } catch {

@@ -56,12 +56,34 @@ function audit(project: Device) {
   const files = all.map((test) => test.file);
   const ids = all.map((test) => test.id);
   const selected = (args: string[]) => collect(project, args).map((test) => test.id);
-  for (const count of [4, 5, 8]) {
-    const plan = balance(files, timings?.[project], count);
+  // Compare the proposed UI scope to full discovery without changing what CI runs.
+  const recap = all.filter((test) => test.file === 'year-recap.spec.ts');
+  const smoke = all.filter(
+    ({ file, title }) =>
+      file === 'workspace.spec.ts' &&
+      /^create, edit, log completion and reload a manual workout in (dark|light)$/.test(title),
+  );
+  if (!recap.length || smoke.length !== 2)
+    throw new Error('Missing recap or workspace smoke tests.');
+  const focused = selected([
+    'tests/e2e/year-recap.spec.ts',
+    'tests/e2e/workspace.spec.ts',
+    '--grep',
+    'year-recap\\.spec\\.ts|create, edit, log completion',
+  ]);
+  assertCoverage(
+    [...recap, ...smoke].map((test) => test.id),
+    [focused],
+  );
+  console.log(project, focused.length, 'candidate recap and workspace IDs');
+  for (const count of [4, 8]) {
     const current = Array.from({ length: count }, (_, i) =>
       selected(shardArgs(project, 'default', i + 1, count)),
     );
     assertCoverage(ids, current);
+    console.log(project, ids.length, 'unique IDs, native', count, 'shards');
+    if (count === 4) continue;
+    const plan = balance(files, timings?.[project], count);
     if (!plan) {
       console.warn(project, count, 'shards, no valid history. Verified native fallback only.');
       continue;
@@ -70,7 +92,7 @@ function audit(project: Device) {
       selected(shardArgs(project, 'default', i + 1, count, plan)),
     );
     assertCoverage(ids, balanced);
-    console.log(project, ids.length, 'unique IDs, native and balanced', count, 'shards');
+    console.log(project, ids.length, 'unique IDs, balanced', count, 'shards');
   }
   for (const composition of ['public-demo', 'without-printable-week'] as const) {
     // Keep this contract independent of the CLI file and grep arguments.
@@ -132,14 +154,17 @@ function request() {
     .tuple([
       z.enum(['desktop', 'mobile', 'offline-iphone']),
       z.enum(['default', 'without-printable-week', 'public-demo']),
-      z.string().regex(/^[1-8]\/[1458]$/),
+      z.string().regex(/^[1-8]\/[148]$/),
       z.enum(['current', 'balanced']),
     ])
     .parse(process.argv.slice(2));
   const [index, count] = shard.split('/').map(Number);
   const special = project === 'offline-iphone' || composition !== 'default';
+  // The offline matrix entry inherits the PR strategy but always runs as 1/1.
+  const useTimings = !special && requested === 'balanced';
   if (
     index > count ||
+    (useTimings && count !== 8) ||
     (count === 1) !== special ||
     (project === 'offline-iphone' && composition !== 'default')
   ) {
@@ -151,7 +176,7 @@ function request() {
     shard,
     index,
     count,
-    useTimings: !special && requested === 'balanced',
+    useTimings,
   };
 }
 

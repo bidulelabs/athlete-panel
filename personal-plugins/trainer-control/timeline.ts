@@ -24,7 +24,7 @@ export const DEFAULT_QUICK_ERG_WATTS = 150;
 
 type IntervalStep = Exclude<WorkoutStep, { kind: 'repeat' }>;
 
-export type TrainerEffort =
+type TrainerEffort =
   | {
       kind: 'erg';
       fromWatts: number;
@@ -94,13 +94,12 @@ export type TrainerPlan = {
   usesFtp: boolean;
 };
 
-export type TrainerPlanAnalysis =
-  { ok: true; plan: TrainerPlan } | { ok: false; issues: WorkoutIssue[] };
+type TrainerPlanAnalysis = { ok: true; plan: TrainerPlan } | { ok: false; issues: WorkoutIssue[] };
 
 export type TrainerTargetCommand =
   { mode: 'erg'; watts: number } | { mode: 'slope'; gradePercent: number };
 
-export type CyclingWorkoutSummary = {
+type CyclingWorkoutSummary = {
   id: string;
   title: string;
   date: string | null;
@@ -531,21 +530,6 @@ export function resolveSegmentTarget(
     return { mode: 'slope', gradePercent: slopePercent };
   }
   return { mode: 'slope', gradePercent: slopePercent };
-}
-
-/** Peak watts across a plan, used for scaling the SVG workout profile vertically. */
-export function planPeakWatts(plan: TrainerPlan, biasPercent = 100): number {
-  const scale = biasPercent / 100;
-  let peak = 150;
-  for (const seg of plan.segments) {
-    const e = seg.effort;
-    if (e.kind === 'erg' || e.kind === 'ramp') {
-      peak = Math.max(peak, Math.round(Math.max(e.fromWatts, e.toWatts) * scale));
-    } else if (e.kind === 'band') {
-      peak = Math.max(peak, Math.round(e.maxWatts * scale));
-    }
-  }
-  return Math.max(100, peak);
 }
 
 /** List all cycling workouts in the loaded workspace ordered by upcoming date, then recent, then plan. */

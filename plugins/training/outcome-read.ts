@@ -139,6 +139,39 @@ function supportingFacts(
   return { attendance: from <= to ? attendance : null, experience, revisions: revisions.sort() };
 }
 
+function recordingSelection(h?: HistoryScope) {
+  const recordings = h ? (h.activityComparisons?.recordings ?? []) : 'all';
+  return recordings === 'all'
+    ? 'all'
+    : recordings
+        .map(({ id, sensors }) => ({ id, sensors: [...sensors].sort() }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+// The review dates and source selection can match across connections.
+// Store only a fingerprint. Source revisions belong to the separate evidence digest.
+function outcomeCoverage(
+  attendance: TrainingOutcome['attendance'],
+  source: PhaseObjectiveView['objective']['source'],
+  today: string,
+  h?: HistoryScope,
+) {
+  // Benchmark results include exclusions outside the review window.
+  const benchmark = source?.kind === 'benchmark';
+  return digest(
+    canonical({
+      from: attendance?.from,
+      to: attendance?.to,
+      activities: h?.categories.includes('activities') ?? true,
+      benchmarkDates: benchmark && {
+        from: h?.from ?? null,
+        to: h && h.to < today ? h.to : null,
+      },
+      recordings: benchmark && source.protocol.metric !== 'firstSet' && recordingSelection(h),
+    }),
+  );
+}
+
 export async function readOutcome(
   tx: Transaction,
   state: WorkspaceState,
@@ -227,6 +260,7 @@ export async function readOutcome(
     revisions,
   };
   const basisDigest = digest(canonical(basis));
+  const coverageDigest = outcomeCoverage(attendance, source, page.today, h);
   return trainingOutcomeSchema.parse({
     ...summary,
     row,
@@ -239,10 +273,12 @@ export async function readOutcome(
     evidence: {
       query,
       basisDigest,
+      coverageDigest,
       digest: digest(
         canonical({
           query,
           basisDigest,
+          coverageDigest,
           page: page.contextDigest,
           today: page.today,
           summary,

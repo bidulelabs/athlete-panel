@@ -12,8 +12,8 @@ type ScenarioFields = Pick<
 >;
 type TypedScenario = Omit<ScenarioFields, 'basedOn'>;
 type ScenarioInPlan = { scenario: RaceScenario; plan: RacePlan };
-export type OpenedScenario = ScenarioInPlan & { outdated: boolean };
-export type CurrentScenario = ScenarioInPlan & {
+type OpenedScenario = ScenarioInPlan & { outdated: boolean };
+type CurrentScenario = ScenarioInPlan & {
   courseId: string | null;
   courseEstimate: CourseEstimate | null;
 };

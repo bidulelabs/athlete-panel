@@ -9,7 +9,7 @@ import type { Transaction } from '../../packages/host/src/db';
 import { assert, AppError } from '../../packages/host/src/errors';
 import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 
-export type ZwiftRequirementActor = 'agent' | 'owner';
+type ZwiftRequirementActor = 'agent' | 'owner';
 
 export async function zwiftValidator(sql?: Transaction) {
   const validator = workoutValidators['cycling-zwo-export'];

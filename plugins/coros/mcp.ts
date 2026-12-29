@@ -6,10 +6,10 @@ import type { ImportedHealthRecord } from './normalize';
  * Client for the official COROS MCP server (OAuth 2.1 + Streamable HTTP), used for the
  * health data the Training Hub API does not expose: sleep, steps and stress.
  */
-export const COROS_MCP_RESOURCE = 'https://mcp.coros.com/mcp';
+const COROS_MCP_RESOURCE = 'https://mcp.coros.com/mcp';
 const SCOPES = 'openid mcp.tools offline_access';
 
-export type McpEndpoints = {
+type McpEndpoints = {
   authorizationEndpoint: string;
   tokenEndpoint: string;
   registrationEndpoint: string;

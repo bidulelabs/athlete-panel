@@ -37,7 +37,7 @@ export function providerId(value: unknown): string | null {
     'Garmin returned an invalid or unsafe numeric identifier.',
   );
 }
-export function knownNumber(value: unknown, maximum = Number.MAX_VALUE): number | null {
+function knownNumber(value: unknown, maximum = Number.MAX_VALUE): number | null {
   if (value === undefined || value === null || value === '' || typeof value === 'boolean')
     return null;
   if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value)))
@@ -59,7 +59,7 @@ export function utcTimestamp(value: unknown): string | null {
   const result = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`);
   return Number.isFinite(result) ? new Date(result).toISOString() : null;
 }
-export function dateInTimezone(iso: string, timeZone: string): string {
+function dateInTimezone(iso: string, timeZone: string): string {
   try {
     return formatDateInTimeZone(new Date(iso), timeZone);
   } catch {
@@ -89,7 +89,7 @@ export function rawRows(stream: HealthStream | 'activities', payload: unknown): 
     throw new GarminError('invalid_payload', 'Garmin returned an unexpected record collection.');
   return value;
 }
-export function rowsForStream(stream: HealthStream, payload: unknown): Row[] {
+function rowsForStream(stream: HealthStream, payload: unknown): Row[] {
   if (payload === null) return [];
   if (stream === 'daily') return array(object(payload).data);
   if (stream === 'hrv') return array(object(payload).hrvSummaries);

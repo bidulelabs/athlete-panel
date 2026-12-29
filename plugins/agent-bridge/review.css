@@ -238,49 +238,27 @@
   gap: 14px;
 }
 .connection-scope {
-  display: grid;
-  gap: 8px;
-}
-.connection-races {
   min-width: 0;
-  border: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
 }
-.connection-races legend {
-  padding: 0;
-  font-weight: 600;
-}
-.connection-races .checkbox-row {
-  align-items: flex-start;
-}
-.connection-customize > summary {
+.connection-scope > summary {
   cursor: pointer;
   min-height: 44px;
-  display: flex;
-  align-items: center;
+  line-height: 44px;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.connection-customize > summary {
-  gap: 8px;
-}
-.connection-customize[open] > summary svg {
-  transform: rotate(90deg);
-}
-.connection-customize fieldset {
+.connection-scope fieldset {
   min-width: 0;
   border: 0;
   padding: 12px 0 0;
 }
-.connection-customize legend {
+.connection-scope legend {
   font-weight: 600;
 }
-.connection-customize fieldset p {
+.connection-scope fieldset p {
   margin: 8px 0;
 }
-.connection-customize .checkbox-row {
+.connection-scope .checkbox-row {
   min-height: 44px;
 }
 .connection-receipt {
@@ -349,7 +327,7 @@
 .proposal-diff-summary {
   min-height: 44px;
 }
-.connection-customize > summary:focus-visible,
+.connection-scope > summary:focus-visible,
 .proposal-month > summary:focus-visible,
 .proposal-week-heading:focus-visible,
 .proposal-diff-summary:focus-visible {
@@ -796,7 +774,6 @@
   height: 18px;
   flex-shrink: 0;
 }
-.connection-customize details > summary,
 .connection-receipt summary {
   padding-block: 12px;
   cursor: pointer;
@@ -886,15 +863,15 @@
 .approval-options > .field {
   margin-block: 6px 12px;
 }
-.approval-options > .connection-customize {
+.approval-options > .connection-scope {
   border-top: 1px solid var(--line);
 }
-.approval-options > .connection-customize > summary {
+.approval-options > .connection-scope > summary {
   font-size: 14px;
   font-weight: 550;
   text-decoration: none;
 }
-.approval-options > .connection-customize > summary:hover {
+.approval-options > .connection-scope > summary:hover {
   text-decoration: underline;
 }
 .approval-decision {

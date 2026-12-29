@@ -161,7 +161,7 @@ export async function recordRun(
     where singleton`;
 }
 
-export type RideIdentity = {
+type RideIdentity = {
   ride_id: string;
   activity_id: string | null;
   fit_identity: string | null;
@@ -282,10 +282,6 @@ export async function forgetMissingRides(tx: Transaction, pass: string, maxAttem
  */
 export async function resetRideAttempts(tx: Transaction) {
   await tx`update igpsport.rides set attempts=0,issue=null where activity_id is null`;
-}
-
-export async function clearRides(tx: Transaction) {
-  await tx`delete from igpsport.rides`;
 }
 
 export async function resetConnectionState(tx: Transaction) {

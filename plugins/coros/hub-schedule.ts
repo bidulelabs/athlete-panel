@@ -5,7 +5,7 @@ import { CorosError, type CorosReader } from './transport';
 import { isSignedWith } from './workout-export';
 
 /** What identifies a workout in the Training Hub calendar, to remove it later. */
-export type HubRef = { planId: string; idInPlan: string; planProgramId: string };
+type HubRef = { planId: string; idInPlan: string; planProgramId: string };
 
 const identifier = z.union([z.string(), z.number()]).transform(String);
 const calendarSchema = z

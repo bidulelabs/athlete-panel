@@ -46,11 +46,11 @@ Drag horizontally across a chart, or move the cursor and use **Set start** and *
 
 ### Agent Workspace
 
-For “Did my watch record heart rate for this race?”, use [the recording command](../ai-agents.md#check-a-race-recording). The read requires a private instance with Race analysis, activity history, `raceHistory.read` and `raceHistory.raceAnalysis.read`. The selection and dates must cover the race and the recording. Linked manual workouts also require training history. `raceHistory.raceSensors.read` independently controls whether heart rate and cadence series names, units and counts are returned. Both options follow [Full coaching defaults](../decisions/050-full-coaching-defaults.md). Review the selections, dates and expiry at approval, on the receipt and in Connected agents. Existing grants and narrower presets gain no permissions.
+For “Did my watch record heart rate for this race?”, use [the recording command](../ai-agents.md#check-a-race-recording). Private Full coaching with Race analysis and Activity Records includes recording coverage and sensor analysis for eligible shared races. Analyse, Plan and the public demo exclude these reads. Review the race selection, dates and expiry at approval, on the receipt and in Connected agents. See the [role rules](adaptive-coaching.md#intended-behavior).
 
-The query accepts one race ID. Its bounded result includes recording revision, source, provenance, status, processing version, timing basis and per-series coverage when available. Sensor fields are omitted without their grant. No samples, coordinates, absolute times, filenames, account keys or credentials are returned. These controls cover the new analysis read. Existing activity summaries and official result permissions retain their original scope.
+The server checks activity history, `raceHistory.read`, `raceHistory.raceAnalysis.read` and the approved selection and dates for the race and recording. Linked manual workouts also require training history. The query accepts one race ID. Its bounded result includes recording revision, source, provenance, status, processing version, timing basis and per-series coverage when available. Sensor names, units and counts require `raceHistory.raceSensors.read`. This read excludes samples, coordinates, absolute times, filenames, account keys and credentials. Individual heart rate and GPS samples use the [separate activity read](../ai-agents.md#check-a-threshold-test).
 
-The [interval command](../ai-agents.md#compare-recorded-intervals) additionally requires `raceAnalysis.intervals`. Optional sensor averages require both `raceSensors.read` and `raceSensors.intervals`. Existing approvals do not acquire either option. Both start enabled for eligible new private Full coaching connections, including profile changes and reset. The server validates the race, dates, grant, recording revision and source key before reading measurements. It accepts one to four intervals, each at least 30 seconds and, for distance requests, at least 100 metres. The response includes relative owner links. Reads cannot store an edit or initiate a download.
+The [interval command](../ai-agents.md#compare-recorded-intervals) additionally requires `raceAnalysis.intervals`. Optional sensor averages require both `raceSensors.read` and `raceSensors.intervals`. The server validates the race, dates, active connection, recording revision and source key before reading measurements. It accepts one to four intervals, each at least 30 seconds and, for distance requests, at least 100 metres. The response includes relative owner links. Reads cannot store an edit or initiate a download.
 
 A lesson suggestion can attach an `evidence` object containing the exact `stamp` and `interval`. The [existing result workflow](race-results.md) still checks lesson and result proposal access. At most four evidence references from one recording are accepted. Submission, review and application revalidate the evidence. The owner preview shows the interval, units and recording revision. It links to the interval only while Race analysis is enabled. Approval persists the reference on the lesson. Existing planning lesson exports continue to share text only.
 
@@ -69,8 +69,8 @@ The agent may explain available evidence. It cannot request a provider download,
 | Owner or agent refreshes the same linked activity | Preserve the separate FIT. Review shows detachment on an unlink or replacement. |
 | Legacy Garmin original differs, followed by a matching retry | First attempt preserves the previous version. The retry saves the new data. Undo restores the previous association. |
 | Missing grant, expired or revoked token, excluded race or invalid query | Access fails before delivery. No provider request runs. |
-| Sensor opt-out and a long recording | The bounded response omits sensor fields and all raw data. |
-| New profile, reset, narrower preset or existing grant | Full coaching selects both available grants. Explicit opt-outs and existing narrower access remain effective. |
+| A long recording with missing sensor data | The bounded response reports available coverage and excludes raw samples. |
+| Role approval | Eligible private Full coaching includes both capabilities. Analyse, Plan and the public demo exclude them. |
 | Switch axis at a recorded pause | The selected point stays selected. Arrow keys reach the next point at the same distance. |
 | A 30-second window advances 0.12 m between running sections | The pace line breaks and resumes. Other measurements continue, the full interval remains measurable and a slow climb still shows its pace. [Chart tests](../../tests/unit/trace-projection.test.ts) and [browser scenario](../../tests/e2e/race-matching.spec.ts) |
 | Missing position or sensor reading | No straight line bridges disconnected GPS fixes. Available measurements remain readable. |
@@ -80,7 +80,7 @@ The agent may explain available evidence. It cannot request a provider download,
 | Standalone agent compares km 2–5 and 12–15, then proposes a lesson | Of the extra 150 seconds, 60 are moving and 90 are a recorded stop. A separate 90-second gap has unknown movement. The owner can inspect the same section before and after approval. |
 | Recording replaced after a lesson suggestion | The selection link reports stale evidence and the proposal cannot be applied. |
 | Undo after replacement or a later review edit | Undo leaves the replacement recording intact. A later review edit blocks undo and preserves the edited lesson. |
-| New owner chart read with existing agent grant | Only the owner receives chart points. Agent reads still return coverage. |
+| Owner and agent inspect the same race | Only the owner receives chart points. The race recording command returns coverage. |
 
 ## Observed implementation
 

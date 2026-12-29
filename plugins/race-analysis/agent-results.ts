@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  historicalScope,
   publishedFields,
   resultLabels,
   raceReviewLessonLimit,
@@ -45,7 +44,7 @@ export async function simulateRaceResult(
     fuelingId: (index: number) => string;
   },
 ) {
-  const history = historicalScope(access);
+  const history = access.history;
   const grant = history?.raceHistory;
   assert(
     history &&
@@ -269,7 +268,7 @@ export async function simulateRaceFeedback(
   expected: string,
   prior: EntityChange[] = [],
 ) {
-  const history = historicalScope(access);
+  const history = access.history;
   const { raceId, values } = command;
   assert(
     history?.raceHistory?.raceFeedback?.propose && history.raceHistory.raceFeedback.read,

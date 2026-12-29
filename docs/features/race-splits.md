@@ -23,7 +23,7 @@ These thresholds are implementation choices for review. Both the [owner panel](.
 
 ### Agent Workspace
 
-A [scoped read](../ai-agents.md#compare-recorded-splits) requires active race history, activities, selected race and recording dates, recording analysis and `raceAnalysis.splits`. Manual workout coverage also requires training history. Sensor averages require `raceSensors.read`, `raceSensors.splits` and an explicit request. Interval grants are independent. Eligible new private Full coaching approvals show both options selected under the [default rule](adaptive-coaching.md#intended-behavior). The athlete can opt out. Saved grants, narrower profiles, demo limits and race selections stay intact.
+A [scoped read](../ai-agents.md#compare-recorded-splits) requires active race history, activities, selected race and recording dates, recording analysis and `raceAnalysis.splits`. Manual workout coverage also requires training history. Sensor averages require `raceSensors.read`, `raceSensors.splits` and an explicit request. Interval grants are independent. The [role policy](adaptive-coaching.md#intended-behavior) projects these capabilities from Full coaching, enabled plugins, approved dates, races and sensor selections. Respect demo limits.
 
 The [contracts](../../packages/contracts/src/race-splits.ts) expose unit-tagged aggregates, source, revision, version, stops, coverage and owner links in pages of 50. IDs are stable within the recording stamp, algorithm and preset. The server checks authorization before computing and again before delivery. No raw tracks or coordinates are returned.
 

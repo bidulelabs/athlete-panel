@@ -68,7 +68,7 @@ const fadeEvidenceShare = 0.01;
  * assumed 2%/h and the margin that rides on it, on exactly the long races where the
  * decline matters most, and it did so on the strength of a ride that never tested it.
  */
-export function fadeLossPerHour(curve: PowerCurve): number | null {
+function fadeLossPerHour(curve: PowerCurve): number | null {
   if (!curve.lateMeanMax) return null;
   for (let index = meanMaxDurationsSeconds.length - 1; index >= 0; index--) {
     const whole = curve.meanMax[index];
@@ -96,8 +96,8 @@ function fadeFrom(
  * efforts in the fit window at all; `not-maximal` means they hold them but the line
  * through them falls outside what a maximal set can look like.
  */
-export type CriticalPowerRefusal = 'window' | 'not-maximal';
-export type CriticalPowerFit = {
+type CriticalPowerRefusal = 'window' | 'not-maximal';
+type CriticalPowerFit = {
   model: CriticalPowerModel | null;
   refusal: CriticalPowerRefusal | null;
 };

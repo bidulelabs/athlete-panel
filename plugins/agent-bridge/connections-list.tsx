@@ -1,7 +1,7 @@
 'use client';
 import { describeConditions } from '@athlete-panel/contracts';
 import { WorkoutCoverage, useWorkoutDateDraft, WorkoutDateFields } from './workout-coverage';
-import { AccessExpiry, AccessSummary, canMatchGarmin } from './access-summary';
+import { AccessExpiry, AccessSummary, RoleNotice } from './access-summary';
 import { ImportAccess } from './import-access';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound } from 'lucide-react';
@@ -24,10 +24,8 @@ import {
   describeActivityComparison,
   describeAgentAccess,
   effectiveAgentAccess,
-  effectiveProfile,
-  historicalScope,
-  planningScope,
-  type GrantSummary,
+  type ActiveGrantSummary,
+  type InactiveGrantSummary,
   type AgentDates,
 } from '@athlete-panel/contracts';
 import { AgentList, useAgentList } from './agent-list';
@@ -40,7 +38,7 @@ function EditWorkoutDates({
   expiry,
   close,
 }: {
-  grant: GrantSummary;
+  grant: ActiveGrantSummary;
   previous: AgentDates;
   today: string;
   expiry: string;
@@ -53,7 +51,7 @@ function EditWorkoutDates({
     editor.current?.focus();
   }, []);
   const draft = useWorkoutDateDraft(today, previous);
-  if (!('version' in grant) || !grant.planning?.workoutDates) return null;
+  if (!grant.planning?.workoutDates) return null;
   const { dates, invalidRange } = draft;
   const changed = dates.from !== previous.from || dates.to !== previous.to;
   const preview = { ...grant, planning: { ...grant.planning, workoutDates: dates } };
@@ -106,7 +104,7 @@ function Renewal({
   busy,
   onRenew,
 }: {
-  grant: GrantSummary;
+  grant: ActiveGrantSummary;
   timeZone: string;
   busy: boolean;
   onRenew: (review: string) => void;
@@ -121,7 +119,9 @@ function Renewal({
   if (renewal === null)
     return (
       <p className="renewed" tabIndex={-1} ref={status} role="status">
-        Access renewed. Permissions and exclusions are unchanged.
+        {started.current
+          ? 'Access renewed. Permissions and exclusions are unchanged.'
+          : 'Access renewed.'}
       </p>
     );
   const duration =
@@ -151,11 +151,11 @@ function ConnectionRow({
   now,
   onRevoked,
 }: {
-  grant: GrantSummary;
+  grant: ActiveGrantSummary;
   now: number;
   onRevoked: (id: string) => void;
 }) {
-  const { request, data, publicDemo, envelope } = useWorkspace();
+  const { request, data, publicDemo } = useWorkspace();
   const action = useAction();
   const confirm = useConfirm();
   const [editing, setEditing] = useState<AgentDates | null>(null);
@@ -171,31 +171,19 @@ function ConnectionRow({
       editButton.current?.focus();
     }
   }, [editing]);
-  const planning = planningScope(grant);
-  const expired = Date.parse(grant.expiresAt) <= now;
-  const active = !grant.revoked && !expired;
-  const today = localDate(
-    new Date(Math.min(now, Date.parse(grant.expiresAt))),
-    data.profile?.timezone ?? 'UTC',
-  );
+  const planning = grant.planning;
   const timeZone = data.profile?.timezone ?? 'UTC';
+  const today = localDate(new Date(now), timeZone);
   const expiry = dateTimeLabel(grant.expiresAt, timeZone);
-  const verified = active && !publicDemo && grant.renewal !== undefined;
-  const history = historicalScope(effectiveAgentAccess(grant, today));
-  const editable = active && !grant.demoSample && !publicDemo ? planning?.workoutDates : undefined;
-  const state = grant.revoked ? 'Disconnected' : expired ? 'Expired' : 'Active';
-  const capability = effectiveProfile(
-    grant,
-    publicDemo,
-    envelope.plugins.some((plugin) => plugin.id === 'race-analysis' && plugin.enabled),
-    canMatchGarmin(envelope.plugins),
-  );
+  const verified = !publicDemo && grant.renewal !== undefined;
+  const { history, raceProposalStatus } = effectiveAgentAccess(grant, today);
+  const editable = !grant.demoSample && !publicDemo ? planning?.workoutDates : undefined;
   const revoke = async () => {
     if (grant.demoSample) return;
     if (
       await confirm(
-        `${active ? 'Disconnect' : 'Revoke access for'} “${grant.label || 'Training agent'}”? This revokes its access and prevents applying any pending proposals associated with this connection.`,
-        active ? 'Disconnect agent' : 'Revoke access',
+        `Disconnect “${grant.label || 'Training agent'}”? This revokes its access and prevents applying any pending proposals associated with this connection.`,
+        'Disconnect agent',
       )
     )
       void action.run(
@@ -210,9 +198,7 @@ function ConnectionRow({
       {history?.activityComparisons && (
         <span>{describeActivityComparison(history.activityComparisons, data.activities)}</span>
       )}
-      {'version' in grant && grant.raceProposalStatus && (
-        <span>Race proposal status and links · this connection only</span>
-      )}
+      {raceProposalStatus && <span>Race proposal status and links · this connection only</span>}
       {!planning?.workoutDates && !!history?.categories.length && (
         <span>
           {history.from === null
@@ -256,11 +242,7 @@ function ConnectionRow({
           {history.raceHistory.raceSensors?.splits && ' · Split heart rate and cadence averages'}
         </span>
       )}
-      {!planning?.workoutDates && (
-        <span>
-          {expired ? 'Expired' : 'Expires'} {dateTimeLabel(grant.expiresAt)}
-        </span>
-      )}
+      {!planning?.workoutDates && <span>Expires {expiry}</span>}
       {(history?.includeNotes || planning?.includeNotes) && (
         <span className="agent-notes-shared">Private notes shared</span>
       )}
@@ -275,9 +257,10 @@ function ConnectionRow({
     >
       <div className="agent-connection-heading">
         <strong>{grant.label || 'Training agent'}</strong>
-        <Badge className="badge">{grant.demoSample ? 'Sample' : state}</Badge>
+        <Badge className="badge">{grant.demoSample ? 'Sample' : 'Active'}</Badge>
       </div>
-      <p className="agent-capability">{capability}</p>
+      <p className="agent-capability">{grant.role}</p>
+      {!publicDemo && <RoleNotice />}
       {verified ? (
         <AccessSummary
           grant={grant}
@@ -285,7 +268,7 @@ function ConnectionRow({
           expiry={<AccessExpiry value={grant.expiresAt} timeZone={timeZone} />}
         />
       ) : planning?.workoutDates ? (
-        <WorkoutCoverage grant={grant} active={active} today={today} expiry={expiry} />
+        <WorkoutCoverage grant={grant} today={today} expiry={expiry} />
       ) : (
         metadata
       )}
@@ -306,7 +289,7 @@ function ConnectionRow({
             <ChevronDown size={16} aria-hidden="true" />
           </Button>
         </CollapsibleTrigger>
-        {active && !grant.demoSample && (
+        {!grant.demoSample && (
           <Button variant="outline" disabled={action.busy} onClick={revoke}>
             Disconnect
           </Button>
@@ -337,19 +320,27 @@ function ConnectionRow({
           <p key={line}>{line}</p>
         ))}
         <p>Access expiry: {expiry}</p>
-        {expired && !planning?.workoutDates && !grant.revoked && !grant.demoSample && (
-          <>
-            <p>
-              Expired access stops new reads and proposals. Revoking also prevents applying existing
-              pending proposals.
-            </p>
-            <Button variant="outline" disabled={action.busy} onClick={revoke}>
-              {action.busy ? 'Revoking…' : 'Revoke access'}
-            </Button>
-          </>
-        )}
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+function InactiveConnection({ grant }: { grant: InactiveGrantSummary }) {
+  const { data } = useWorkspace();
+  return (
+    <div className="agent-connection-row">
+      <div className="agent-connection-heading">
+        <strong>{grant.label || 'Training agent'}</strong>
+        <Badge className="badge">{grant.revoked ? 'Disconnected' : 'Expired'}</Badge>
+      </div>
+      <p className="agent-row-meta">
+        <span>
+          {grant.revoked ? 'Original expiry' : 'Access ended'} ·{' '}
+          <AccessExpiry value={grant.expiresAt} timeZone={data.profile?.timezone ?? 'UTC'} />
+        </span>
+        <span>Use Connect an agent to approve a new connection.</span>
+      </p>
+    </div>
   );
 }
 
@@ -368,20 +359,23 @@ export function ConnectedAgents() {
       setRevokedId(null);
     }
   }, [revokedId, envelope.grants]);
+  const active: ActiveGrantSummary[] = [];
+  const archived: InactiveGrantSummary[] = [];
+  let nextCheck = now + 60_000;
+  for (const grant of envelope.grants) {
+    const expiry = Date.parse(grant.expiresAt);
+    if ('role' in grant && expiry > now) {
+      active.push(grant);
+      nextCheck = Math.min(nextCheck, expiry);
+    } else archived.push(grant);
+  }
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const active = envelope.grants.filter(
-    (grant) => !grant.revoked && Date.parse(grant.expiresAt) > now,
-  );
-  const inactive = useAgentList(
-    envelope.grants.filter((grant) => grant.revoked || Date.parse(grant.expiresAt) <= now),
-    envelope.agentArchives.inactiveGrants,
-    (before) => request('agent-bridge', 'inactive-grants', { before }),
-  );
-  const row = (grant: GrantSummary) => (
-    <ConnectionRow key={grant.id} grant={grant} now={now} onRevoked={setRevokedId} />
+    // Reclassify an open connection at expiry, even without a workspace refresh.
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, nextCheck - Date.now()));
+    return () => clearTimeout(timer);
+  }, [nextCheck]);
+  const inactive = useAgentList(archived, envelope.agentArchives.inactiveGrants, (before) =>
+    request('agent-bridge', 'inactive-grants', { before }),
   );
   return (
     <>
@@ -392,7 +386,9 @@ export function ConnectedAgents() {
         </p>
       )}
       {active.length ? (
-        active.map(row)
+        active.map((grant) => (
+          <ConnectionRow key={grant.id} grant={grant} now={now} onRevoked={setRevokedId} />
+        ))
       ) : (
         <EmptyState icon={<KeyRound size={26} />} title="No active connections">
           Use Connect an agent to approve temporary access.
@@ -402,7 +398,7 @@ export function ConnectedAgents() {
         archiveTitle="Inactive connections"
         summaryRef={inactiveSummary}
         list={inactive}
-        renderRow={row}
+        renderRow={(grant) => <InactiveConnection key={grant.id} grant={grant} />}
       />
     </>
   );

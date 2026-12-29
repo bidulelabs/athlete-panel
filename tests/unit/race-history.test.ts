@@ -1,10 +1,11 @@
+import { projectRole } from '../../plugins/agent-bridge/role-policy';
+import { savedRole } from '../fixtures/agent-roles';
 import { ride } from '../fixtures/benchmark-recordings';
 import { randomUUID } from 'node:crypto';
 import { it, expect } from 'vitest';
 import {
   emptyRaceReviewFields,
   describeAgentAccess,
-  grantScopeSchema,
   eventSchema,
   raceReviewSchema,
   raceHistoryFromSearch,
@@ -22,24 +23,12 @@ const access = { raceHistory: true, raceResults: true, activities: true, manual:
 it.each([false, true])(
   'describes result drafts consistently alongside matching access %s',
   (matching) => {
-    const dates = { from: '2025-01-01', to: '2025-12-31' };
-    const grant = grantScopeSchema.parse({
-      version: 2,
-      planning: null,
-      history: {
-        ...dates,
-        weekStartsOn: 1,
-        includeNotes: false,
-        categories: matching ? ['activities'] : [],
-        ...(matching && { raceMatching: { raceIds: 'all', propose: true, importRoutes: false } }),
-        raceHistory: {
-          ...dates,
-          read: true,
-          raceIds: 'all',
-          raceResults: { read: true, structured: true, published: true, propose: true },
-        },
-      },
+    const grant = projectRole(savedRole('Full coaching', '2025-12-31'), {
+      race: true,
+      activities: matching,
+      garmin: matching,
     });
+    expect(Boolean(grant.history?.raceMatching)).toBe(matching);
     const description = describeAgentAccess(grant).join(' ');
     expect(description).toContain('Result proposals allowed');
     expect(description).toContain('selected competitor references shared');

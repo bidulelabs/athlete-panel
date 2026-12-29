@@ -127,10 +127,7 @@ for (const theme of ['light', 'dark']) {
         activityId: (await first.json()).activityId,
       });
     }
-    await page.screenshot({
-      path: `.runtime/browser/managed-${info.project.name}-${theme}.png`,
-      scale: 'css',
-    });
+
     await tab.goto('/' + id);
     await expect(tab.getByRole('heading', { name: new RegExp(source) }).first()).toBeVisible();
     await tab.goto('/plugins');

@@ -16,7 +16,7 @@ import {
 const workoutDragType = 'application/x-athlete-panel-workout';
 const activityDragType = 'application/x-athlete-panel-activity';
 
-export type LinkTarget = {
+type LinkTarget = {
   date: string;
   workout: Workout;
   activity: Activity;

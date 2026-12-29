@@ -1,21 +1,28 @@
-import { activeRaceGrant, raceFilter, raceRows, raceTargets } from './race-proposal-rows';
+import { isPublicDemo } from '../../packages/host/src/public-demo';
+import { rolePlugins, projectRole } from './role-policy';
+import { raceFilter, raceRows, raceTargets } from './race-proposal-rows';
 import type { OperationContext } from '../../packages/plugin-sdk/src';
-import { renewalFields, renewalOffer, verifiedPairing, type RenewalRow } from './renewal';
+import { renewalOffer, verifiedPairing, type RenewalRow } from './renewal';
 import { sampleFlag, visibleGrant } from './demo';
-import { unexpired, revisionFields, type RevisionColumns } from './revisions';
+import {
+  connectionActive,
+  proposalDeadline,
+  pendingAvailable,
+  revisionFields,
+  type RevisionColumns,
+} from './revisions';
 import type { Fragment, ISql } from 'postgres';
 import {
+  roleScopeSchema,
   agentArchiveInputSchema,
   inboxQuerySchema,
   pendingRaceQuerySchema,
   type InboxQuery,
   agentArchivePageSize,
-  grantScopeSchema,
-  proposalExpiresAt,
   type AgentArchivePageInfo,
   type ProposalSummary,
 } from '@athlete-panel/contracts';
-import { connection, type Transaction } from '../../packages/host/src/db';
+import { connection, readTransaction, type Transaction } from '../../packages/host/src/db';
 
 type ListedRow = { id: string; pageCount: number | null };
 
@@ -40,7 +47,7 @@ function pageInfo(rows: ListedRow[]): AgentArchivePageInfo {
   return { remaining, nextBefore: remaining > 0 ? rows.at(-1)!.id : null };
 }
 
-async function grantList(sql: ISql, sessionHash?: string, before?: string) {
+async function grantList(sql: Transaction, sessionHash?: string, before?: string) {
   const visible = visibleGrant(sql, sql`id`, sessionHash);
   const archive = selectPageIds(
     sql,
@@ -55,21 +62,34 @@ async function grantList(sql: ISql, sessionHash?: string, before?: string) {
     where not revoked and expires_at > now() ${visible} union all (${archive})`;
   const rows = await sql<
     (ListedRow & RenewalRow & { sample: boolean })[]
-  >`select ${renewalFields(sql)}, ${sampleFlag(sql, sql`g.id`)} as sample, s."pageCount"
-    from (${selected}) s join host.grants g using (id) ${verifiedPairing(sql)} order by g.created_at desc, g.id desc`;
+  >`select g.id,g.label,g.revoked,g.expires_at as "expiresAt",
+    case when s."pageCount" is null then g.scope end as scope,
+    case when s."pageCount" is null then g.token_hash end as "tokenHash",
+    c.id as pairing, c.approval->'expiresInHours' as hours, ${sampleFlag(sql, sql`g.id`)} as sample, s."pageCount"
+    from (${selected}) s join host.grants g using (id) ${verifiedPairing(sql)} and s."pageCount" is null
+    order by g.created_at desc, g.id desc`;
+  const plugins = rows.some((row) => row.pageCount === null) ? await rolePlugins(sql) : undefined;
   return {
     ...pageInfo(rows.filter((row) => row.pageCount !== null)),
     items: rows.map((row) => {
       const { id, label, expiresAt, revoked, scope, sample } = row;
-      const renewal = renewalOffer(row);
-      return {
-        ...(renewal !== undefined && { renewal }),
-        ...(sample && { demoSample: true as const }),
+      const metadata = {
         id,
         label,
         expiresAt: expiresAt.toISOString(),
-        revoked,
-        ...grantScopeSchema.parse(scope),
+        ...(sample && { demoSample: true as const }),
+      };
+      if (row.pageCount !== null || !plugins) return { ...metadata, revoked };
+      const saved = roleScopeSchema.safeParse(scope);
+      if (!saved.success || saved.data.demo !== isPublicDemo())
+        return { ...metadata, revoked: true };
+      const renewal = renewalOffer(row);
+      return {
+        ...metadata,
+        revoked: false as const,
+        ...(renewal !== undefined && { renewal }),
+        role: saved.data.role,
+        ...projectRole(saved.data, plugins),
       };
     }),
   };
@@ -79,6 +99,8 @@ type ProposalGroup = InboxQuery['section'];
 type ProposalRow = ListedRow &
   RevisionColumns & {
     sample: boolean;
+    connectionEnded: boolean;
+    deadline: Date;
     supersededBy: string | null;
     decidedAt: Date | null;
     status: ProposalSummary['status'];
@@ -92,9 +114,9 @@ type ProposalRow = ListedRow &
 
 function proposalIds(sql: ISql, group: ProposalGroup, sessionHash?: string, query?: InboxQuery) {
   const state = {
-    pending: sql`status='pending' and ${unexpired(sql)}`,
+    pending: sql`status='pending' and ${pendingAvailable(sql)}`,
     past: sql`status in ('applied','rejected')`,
-    expired: sql`status='pending' and not (${unexpired(sql)})`,
+    expired: sql`status='pending' and not (${pendingAvailable(sql)})`,
     superseded: sql`status='superseded'`,
   }[group];
   const search = query?.search
@@ -126,9 +148,9 @@ function proposalIds(sql: ISql, group: ProposalGroup, sessionHash?: string, quer
 }
 
 function proposalRows(sql: ISql, selected: Fragment) {
-  return sql<
-    ProposalRow[]
-  >`select p.id, ${sampleFlag(sql, sql`p.grant_id`)} as sample, case when p.status='pending' and not (${unexpired(sql, false, true)}) then 'expired' else p.status end as status,
+  return sql<ProposalRow[]>`select p.id, ${sampleFlag(sql, sql`p.grant_id`)} as sample,
+    p.status='pending' and not ${connectionActive(sql)} as "connectionEnded",
+    ${proposalDeadline(sql)} as deadline, case when p.status='pending' and not (${pendingAvailable(sql, false, true)}) then 'expired' else p.status end as status,
     p.proposal_title as title,p.replaces,p.predecessors,p.superseded_by as "supersededBy",p.decided_at as "decidedAt",p.digest, p.created_at as "createdAt", applied_change.undone_at as "undoneAt", p.summary, s."pageCount",
     case when p.context ? 'workoutMatches' then
       case when p.status='applied' then coalesce(jsonb_array_length(p.result->'reviewActions'), jsonb_array_length(p.result->'changes'))
@@ -161,6 +183,8 @@ function proposalRows(sql: ISql, selected: Fragment) {
 
 function proposalSummary({
   sample,
+  connectionEnded,
+  deadline,
   title,
   replaces,
   predecessors,
@@ -184,7 +208,8 @@ function proposalSummary({
     status,
     digest,
     createdAt: createdAt.toISOString(),
-    expiresAt: proposalExpiresAt(createdAt),
+    expiresAt: deadline.toISOString(),
+    ...(connectionEnded && { connectionEnded: true }),
     ...(undoneAt && { undoneAt: undoneAt.toISOString() }),
     affectedCount,
     dateBounds,
@@ -202,17 +227,17 @@ export async function readAgentWorkspaceLists(sql: Transaction, sessionHash?: st
       sql`(${proposalIds(sql, 'pending', sessionHash)}) union all (${proposalIds(sql, 'past', sessionHash)})`,
     ),
     sql<{ expired: number; superseded: number; oldest: Date | null }[]>`select
-       count(*) filter(where status='pending' and not (${unexpired(sql)}))::int as expired,
+       count(*) filter(where status='pending' and not (${pendingAvailable(sql)}))::int as expired,
        count(*) filter(where status='superseded')::int as superseded,
-       min(created_at) filter(where status='pending' and ${unexpired(sql)}) as oldest
-       from host.proposals where status in ('pending','superseded') ${visibleGrant(sql, sql`grant_id`, sessionHash)}`,
+       min(${proposalDeadline(sql)}) filter(where status='pending' and ${pendingAvailable(sql)}) as oldest
+       from host.proposals p where status in ('pending','superseded') ${visibleGrant(sql, sql`grant_id`, sessionHash)}`,
   ]);
   return {
     grants,
     proposalInbox: {
       expired: counts!.expired,
       superseded: counts!.superseded,
-      nextExpiry: counts!.oldest ? proposalExpiresAt(counts!.oldest) : null,
+      nextExpiry: counts!.oldest?.toISOString() ?? null,
     },
     proposals: rows.map(proposalSummary),
     pendingProposalsPage: pageInfo(rows.filter((row) => row.status === 'pending')),
@@ -235,10 +260,8 @@ export const noAgentWorkspaceLists: Awaited<ReturnType<typeof readAgentWorkspace
 };
 
 export function inactiveGrantsPage(body: unknown, context?: OperationContext) {
-  return grantList(
-    connection(),
-    context?.demoSessionHash,
-    agentArchiveInputSchema.parse(body).before,
+  return readTransaction((tx) =>
+    grantList(tx, context?.demoSessionHash, agentArchiveInputSchema.parse(body).before),
   );
 }
 
@@ -249,13 +272,13 @@ export async function pendingRaces(body: unknown, context?: OperationContext) {
   const sql = connection();
   const rows = await raceRows(
     sql,
-    sql`p.status='pending' and ${unexpired(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
-     and ${activeRaceGrant(sql)} and ${raceFilter(sql, raceIds)}`,
+    sql`p.status='pending' and ${pendingAvailable(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
+     and ${raceFilter(sql, raceIds)}`,
   );
   const trials = await sql<{ raceId: string; proposalId: string; kind: 'rehearsal' }[]>`
     select p.context#>>'{fuelingEvidence,query,raceId}' as "raceId",p.id as "proposalId",'rehearsal' as kind
-    from host.proposals p where p.status='pending' and ${unexpired(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
-    and ${activeRaceGrant(sql)} and p.context#>'{fuelingEvidence,query,trial}' is not null
+    from host.proposals p where p.status='pending' and ${pendingAvailable(sql)} ${visibleGrant(sql, sql`p.grant_id`, context?.demoSessionHash)}
+    and p.context#>'{fuelingEvidence,query,trial}' is not null
     and p.context#>>'{fuelingEvidence,query,raceId}'=any(${raceIds}::text[]) order by p.created_at desc,p.id desc`;
   const items = [
     ...trials,

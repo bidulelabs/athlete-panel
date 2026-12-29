@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -7,12 +8,7 @@ import { migrate } from '../../packages/host/src/migrations';
 import { consumeRequestBudget } from '../../packages/host/src/request-budget';
 import { failure } from '../../packages/host/src/http';
 import { startConnection, cancelConnection } from '../../plugins/agent-bridge/connections';
-import {
-  contextForToken,
-  submitProposal,
-  createGrant,
-  revokeGrant,
-} from '../../plugins/agent-bridge/service';
+import { contextForToken, submitProposal, revokeGrant } from '../../plugins/agent-bridge/service';
 
 const supplied = isolatedDatabaseUrl();
 const policy = {
@@ -37,12 +33,7 @@ afterEach(() => {
 });
 
 it('reveals only the current web version and available commit to an active grant', async () => {
-  const { token, grant } = await createGrant({
-    label: 'Synthetic',
-    version: 2,
-    history: null,
-    planning: { from: '2026-12-12', to: null },
-  });
+  const { token, grant } = await pairAgent({ role: 'Plan' });
   const info = (credential?: string) =>
     GET(
       new Request('http://localhost/api/agent/source-info', {
@@ -69,37 +60,33 @@ it('reveals only the current web version and available commit to an active grant
   expect((await info(token)).status).toBe(401);
 });
 
-it('refuses agent uploads before reading bytes without opt-in and forbids file grants in a public demo', async () => {
-  const access = {
-    label: 'Planning',
-    version: 2,
-    history: null,
-    planning: { from: '2026-12-12', to: null },
-  };
-  const { token } = await createGrant(access);
-  for (const operation of ['propose-check', 'propose']) {
-    const request = new Request('http://localhost/api/agent/' + operation, {
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + token,
-        'content-type': 'multipart/form-data; boundary=example',
-      },
-      body: 'unread',
-    });
-    const result = await POST(request, { params: Promise.resolve({ operation }) });
-    expect(result.status).toBe(403);
-    expect(request.bodyUsed).toBe(false);
+it('refuses agent uploads before reading bytes for Plan or demo access', async () => {
+  for (const isDemo of [false, true]) {
+    vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', isDemo ? 'true' : 'false');
+    const demoSessionHash = randomUUID();
+    if (isDemo)
+      await connection()`insert into host.sessions(token_hash,expires_at) values(${demoSessionHash},now()+interval '1 hour')`;
+    try {
+      const { token } = isDemo
+        ? await pairAgent({}, { actor: 'owner', demoSessionHash })
+        : await pairAgent({ role: 'Plan' });
+      for (const operation of ['propose-check', 'propose']) {
+        const request = new Request('http://localhost/api/agent/' + operation, {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer ' + token,
+            'content-type': 'multipart/form-data; boundary=example',
+          },
+          body: 'unread',
+        });
+        const result = await POST(request, { params: Promise.resolve({ operation }) });
+        expect(result.status).toBe(403);
+        expect(request.bodyUsed).toBe(false);
+      }
+    } finally {
+      if (isDemo) await connection()`delete from host.sessions where token_hash=${demoSessionHash}`;
+    }
   }
-  vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
-  await expect(
-    createGrant({
-      ...access,
-      planning: { ...access.planning, workoutFiles: { library: true, manage: true, shared: [] } },
-    }),
-  ).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(
-    createGrant({ ...access, planning: { ...access.planning, workoutFiles: { shared: [] } } }),
-  ).rejects.toMatchObject({ code: 'forbidden' });
 });
 
 it.each(['true', undefined, 'false', 'TRUE'])(
@@ -110,7 +97,7 @@ it.each(['true', undefined, 'false', 'TRUE'])(
       POST(
         new Request('http://localhost/api/agent/connect', {
           method: 'POST',
-          headers,
+          headers: { 'X-Athlete-Panel-Protocol': '1', ...headers },
           body: JSON.stringify({ label: 'Synthetic terminal' }),
         }),
         { params: Promise.resolve({ operation: 'connect' }) },
@@ -220,13 +207,7 @@ it('rejects invalid credentials and ignores unknown cancellation without waiting
 
 it('rechecks revoked credentials after preflight while waiting for the transaction lock', async () => {
   for (const operation of ['context', 'propose']) {
-    const { grant, token } = await createGrant({
-      label: 'Synthetic',
-      from: '2026-10-01',
-      to: '2026-10-31',
-      includeNotes: false,
-      expiresInHours: 1,
-    });
+    const { grant, token } = await pairAgent({ expiresInHours: 1 });
     let pending: Promise<unknown>;
     await connection().begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(736147001)`;
@@ -256,4 +237,32 @@ it('rechecks revoked credentials after preflight while waiting for the transacti
     });
     expect(await pending!).toMatchObject({ code: 'invalid_grant', status: 401 });
   }
+});
+
+it('keeps owner operations out of agent dispatch and bounds JSON reads', async () => {
+  const { token } = await pairAgent();
+  const analyse = await pairAgent({ role: 'Analyse' });
+  const submit = (operation: string, body: string, credential = token) =>
+    POST(
+      new Request('http://localhost/api/agent/' + operation, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + credential, 'content-type': 'application/json' },
+        body,
+      }),
+      { params: Promise.resolve({ operation }) },
+    );
+  for (const name of [
+    'grant',
+    'apply',
+    'approve-connection',
+    'renew',
+    'renew-connection',
+    'constructor',
+    'toString',
+  ]) {
+    expect((await submit(name, '{}')).status, name).toBe(403);
+  }
+  expect((await submit('activity-samples', ' '.repeat(4097))).status).toBe(413);
+  expect((await submit('activity-samples', '{}')).status).toBe(400);
+  expect((await submit('activity-comparison-options', '{}', analyse.token)).status).toBe(403);
 });

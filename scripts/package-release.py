@@ -11,7 +11,7 @@ import tarfile
 from hosted import image_reference, ROOT, OperationError
 
 
-def package_release(image, output, commit=None, identity=None):
+def package_release(image, output, commit=None, identity=None, agent_manifest=None):
     image_reference(image)
     if '@sha256:' not in image: raise ValueError('Release bundles require an immutable registry digest, not a tag.')
     if commit is not None and not re.fullmatch('[a-f0-9]{40}', commit): raise ValueError('Use the full Git commit SHA.')
@@ -58,6 +58,15 @@ Do not replace custom plugins with a stock image without reviewing compatibility
 See scripts/hosted.py --help and the release's development/operations guide for advanced recovery.
 ''',
     }
+    if agent_manifest is not None:
+        payload = Path(agent_manifest).read_bytes()
+        signed = json.loads(payload)['signed']
+        if len(payload) > 65536 or signed['release']['image'] != image or signed['release']['commit'] != commit:
+            raise ValueError('Signed agent files do not match the deployment bundle.')
+        contents['agent-manifest.json'] = payload
+        descriptor = json.loads(contents['release.json'])
+        descriptor['agentManifest'] = hashlib.sha256(payload).hexdigest()
+        contents['release.json'] = (json.dumps(descriptor, indent=2) + '\n').encode()
     # Explicit allowlist: never collect checkout .env, exports, plugins or application source.
     with output.open('xb') as destination:
         with gzip.GzipFile(fileobj=destination, mode='wb', filename='', mtime=0) as compressed:

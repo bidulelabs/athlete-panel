@@ -164,6 +164,21 @@ def read_json(path, default=None):
     return json.loads(path.read_text())
 
 
+def agent_environment(release):
+    # The control file is private to the installer. Only this public, signed metadata
+    # is projected into the web process. No mutable bind mounts or publisher keys.
+    expected = release.get('agentInventory')
+    if not expected: return {}
+    manifest = read_json(Path(release['controls']) / 'agent-manifest.json')
+    if not manifest: raise OperationError('The retained agent release is unavailable.')
+    signed = manifest['signed']
+    raw = json.dumps(signed['inventory'], separators=(',', ':'), ensure_ascii=False) + '\n'
+    if hashlib.sha256(raw.encode()).hexdigest() != expected or signed['release']['commit'] != release['metadata'].get('commit'):
+        raise OperationError('The retained agent release differs from the tested image.')
+    return {'ATHLETE_PANEL_AGENT_MANIFEST': json.dumps(manifest, separators=(',', ':'), ensure_ascii=False),
+            'ATHLETE_PANEL_AGENT_INVENTORY': expected}
+
+
 def parse_configuration(path):
     """Read only generator-produced quoted dotenv values; never execute shell content."""
     path = Path(path); info = path.lstat()
@@ -294,6 +309,8 @@ class Hosted:
         if self.pending: raise OperationError('An operation is pending. Use resume, or recover its recorded backup before starting another operation.')
         self.pending = {'format': OPERATION_FORMAT, 'kind': kind, 'id': uuid.uuid4().hex,
                         'startedAt': timestamp(), 'completed': [], 'attempts': [], **values}
+        if getattr(self, 'agent_manifest', None):
+            self.pending.update(expectedAgentManifest=True, agentManifest=self.agent_manifest)
         if getattr(self, 'expected_commit', None): self.pending['expectedCommit'] = self.expected_commit
         if getattr(self, 'expected_identity', None): self.pending['expectedIdentity'] = self.expected_identity
         self.checkpoint()
@@ -351,6 +368,31 @@ class Hosted:
             if identity != expected_identity: raise OperationError('This backup directory belongs to another installation. Recover its operator state or choose an unused directory; its marker and archives were preserved.')
             write_json(policy_file, {'version': 1, 'id': identity, 'mountFingerprint': fingerprint, 'testOnly': bool(self.test)})
         self.verify_storage()
+
+    def retain_agent(self, container, directory, metadata, image, key):
+        if key != 'candidate' or not image: return {}
+        required = self.pending.get('expectedAgentManifest')
+        manifest = self.pending.get('agentManifest')
+        if not manifest:
+            # Recovery can run from a newer bundle. Match the archived image, never
+            # copy forward the active release's metadata based on version alone.
+            for path in self.state.glob('release-*-candidate/agent-manifest.json'):
+                candidate = read_json(path)
+                if candidate['signed']['release']['image'] == image:
+                    manifest = candidate; break
+        if not manifest:
+            if required: raise OperationError('Signed agent metadata is missing.')
+            return {}
+        signed = manifest['signed']; identity = signed['release']
+        if identity['image'] != image or any(identity[k] != metadata.get(k) for k in ('commit', 'sourceDigest', 'version')):
+            raise OperationError('Signed agent identity differs from the installed image.')
+        inventory = directory / 'agent-inventory.json'
+        self.run(['docker', 'cp', container + ':/app/apps/web/.next/standalone/apps/web/public/agent-setup/inventory.json', inventory])
+        raw = json.dumps(signed['inventory'], separators=(',', ':'), ensure_ascii=False) + '\n'
+        if inventory.is_symlink() or not inventory.is_file() or inventory.read_bytes() != raw.encode():
+            raise OperationError('Signed agent inventory differs from the installed image.')
+        write_json(directory / 'agent-manifest.json', manifest)
+        return {'agentInventory': hashlib.sha256(raw.encode()).hexdigest()}
 
     def prepare_image(self, source=None, key='candidate', supplied=None, remote=None, local=None, expected=None):
         """Resolve once, persist the immutable ID, then extract controls without running the image."""
@@ -418,6 +460,7 @@ class Hosted:
             if result.returncode:
                 raise OperationError('Image release metadata is missing. Rebuild this source with image-workflow support; existing installations were not modified.')
             metadata = valid_metadata(json.loads(metadata_path.read_text()))
+            agent = self.retain_agent(container, directory, metadata, resolved.get('registryRef') or (expected or {}).get('registryRef'), key)
         finally: self.run(['docker', 'rm', container], check=False)
         if expected and (not metadata or metadata['sourceDigest'] != expected['sourceDigest'] or metadata['version'] != expected['version'] or metadata.get('commit') != expected.get('commit')):
             raise OperationError('Recovery image differs from the authenticated archive source. No release switch was performed.')
@@ -425,7 +468,7 @@ class Hosted:
             path = directory / 'Caddyfile'; path.write_text(path.read_text().replace('{$ATHLETE_PANEL_DOMAIN} {', 'localhost {\n    tls internal'))
         if key == 'candidate' and self.pending.get('expectedCommit') and metadata.get('commit') != self.pending['expectedCommit']:
             raise OperationError('Image commit differs from its deployment bundle. No release was activated.')
-        self.pending[key] = {**resolved, 'metadata': metadata, 'controls': str(directory),
+        self.pending[key] = {**resolved, **agent, 'metadata': metadata, 'controls': str(directory),
                              'database': self.record.get('active', {}).get('database', self.record.get('database', 'athlete_panel'))}
         self.checkpoint()
 
@@ -548,6 +591,7 @@ class Hosted:
                 service.setdefault('volumes', []).append({'type': 'bind', 'source': str(self.storage_policy()), 'target': '/run/secrets/backup_storage', 'read_only': True, 'bind': {'create_host_path': False}})
             for volume in service.get('volumes', []):
                 if volume['type'] == 'bind': volume.setdefault('bind', {})['create_host_path'] = False
+        config['services']['web']['environment'].update(agent_environment(release))
         config['services']['backup']['environment']['ATHLETE_PANEL_BACKUP_RUN'] = release.get('backupRun', '')
         heartbeat = self.state / '.secrets' / 'backup-heartbeat.json'
         if heartbeat.exists():
@@ -1127,7 +1171,7 @@ def main():
     if args.state is None:
         try: args.state = default_state()
         except OperationError as error: parser.error(str(error))
-    selected = {}; expected_commit = None; expected_identity = None
+    selected = {}; expected_commit = None; expected_identity = None; agent_manifest = None
     if args.command in ['install', 'upgrade', 'recover']:
         if not (args.image or args.local_image or args.source) and args.command != 'recover':
             bundle = ROOT / 'release.json'
@@ -1136,6 +1180,11 @@ def main():
                 if release.get('format') not in {1, 2} or '@sha256:' not in release.get('image', ''): parser.error('Invalid release bundle descriptor.')
                 expected_commit = release.get('commit'); expected_identity = release.get('identity')
                 if expected_commit is not None and (not isinstance(expected_commit, str) or not re.fullmatch('[a-f0-9]{40}', expected_commit)): parser.error('Invalid release commit identity.')
+                if 'agentManifest' in release:
+                    path = ROOT / 'agent-manifest.json'
+                    if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536 or hashlib.sha256(path.read_bytes()).hexdigest() != release['agentManifest']:
+                        parser.error('Agent release metadata is missing or changed. Re-extract the original archive.')
+                    agent_manifest = json.loads(path.read_text())
                 args.image = release['image']
             elif args.command == 'install' and (ROOT / 'Dockerfile').is_file(): args.source = ROOT
             else: parser.error('Select --image, --local-image or --source, or run from a release bundle.')
@@ -1156,6 +1205,7 @@ def main():
             if args.backup_mode: inputs['backupMode'] = args.backup_mode
             print(json.dumps(record_adoption(args.state, inputs, args.confirm), indent=2)); return 0
         instance = Hosted(args.state)
+        instance.agent_manifest = agent_manifest
         instance.expected_commit = expected_commit
         instance.expected_identity = expected_identity
         if args.command == 'status':

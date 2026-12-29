@@ -1,7 +1,110 @@
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+
+it('replaces only the selected profile after approval of the matching request', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'athlete-panel-reconnect-'));
+  const fetch = vi.fn();
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('ATHLETE_PANEL_AGENT_RELEASE', 'test');
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  try {
+    vi.resetModules();
+    const { instanceConfigPath, runAgentCli, savePrivateFile } =
+      await import('../../scripts/lib/agent-client');
+    const a = { url: 'https://training.example', token: 'A'.repeat(43) };
+    const b = { url: 'https://other.example', token: 'B'.repeat(43) };
+    const profile = instanceConfigPath(a.url);
+    for (const saved of [a, b]) {
+      const path = instanceConfigPath(saved.url);
+      await savePrivateFile(path, JSON.stringify(saved));
+      await savePrivateFile(path + '.history-review.json', 'review for ' + saved.url);
+    }
+    const args = ['connect', '--url', a.url, '--no-open', '--label', 'My coach'];
+    const expiresAt = '2099-01-01T00:00:00Z';
+    const grant = {
+      id: randomUUID(),
+      label: 'My coach',
+      expiresAt,
+      version: 2,
+      history: {
+        from: null,
+        to: '2026-10-12',
+        includeNotes: false,
+        categories: ['training'],
+        weekStartsOn: 1,
+      },
+      planning: null,
+    };
+    for (const outcome of ['cancelled', 'mismatched', 'approved']) {
+      const id = randomUUID();
+      const token = outcome[0]!.repeat(43);
+      fetch.mockClear();
+      fetch
+        .mockResolvedValueOnce(Response.json({ error: { code: 'invalid_grant' } }, { status: 401 }))
+        .mockResolvedValueOnce(
+          Response.json({ id, token, code: '1234-ABCD', expiresAt, pollIntervalSeconds: 2 }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            id: outcome === 'mismatched' ? randomUUID() : id,
+            label: grant.label,
+            expiresAt,
+            ...(outcome === 'cancelled'
+              ? { status: 'cancelled', grant: null }
+              : { status: 'approved', role: 'Analyse', grant }),
+          }),
+        );
+      if (outcome === 'approved') {
+        await runAgentCli(args);
+        expect(JSON.parse(await readFile(profile, 'utf8'))).toEqual({
+          url: a.url,
+          token,
+          expiresAt,
+          grantId: grant.id,
+        });
+        expect(fetch).toHaveBeenCalledTimes(3);
+      } else {
+        fetch.mockResolvedValueOnce(Response.json({ ok: true }));
+        await expect(runAgentCli(args)).rejects.toThrow(
+          outcome === 'cancelled' ? 'cancelled' : 'different request',
+        );
+        expect(fetch).toHaveBeenLastCalledWith(
+          a.url + '/api/agent/connect-cancel',
+          expect.objectContaining({
+            headers: expect.objectContaining({ Authorization: 'Bearer ' + token }),
+          }),
+        );
+        expect(await readFile(profile, 'utf8')).toBe(JSON.stringify(a));
+        expect(await readFile(profile + '.history-review.json', 'utf8')).toBe(
+          'review for ' + a.url,
+        );
+      }
+      expect(fetch.mock.calls.slice(0, 3).map(([url, options]) => [url, options.method])).toEqual([
+        [a.url + '/api/agent/access', 'GET'],
+        [a.url + '/api/agent/connect', 'POST'],
+        [a.url + '/api/agent/connect', 'GET'],
+      ]);
+      for (const [, options] of fetch.mock.calls.slice(0, 3))
+        expect(options.headers['X-Athlete-Panel-Protocol']).toBe('1');
+      expect(log.mock.calls.flat().join(' ')).not.toContain(token);
+      expect(await readFile(instanceConfigPath(b.url), 'utf8')).toBe(JSON.stringify(b));
+      expect(await readFile(instanceConfigPath(b.url) + '.history-review.json', 'utf8')).toBe(
+        'review for ' + b.url,
+      );
+    }
+  } finally {
+    log.mockRestore();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    await rm(home, { recursive: true, force: true });
+  }
+}, 15000);
 
 it('reads source information only from the selected instance and rejects stale or unsafe results', async () => {
   const home = await mkdtemp(join(tmpdir(), 'athlete-panel-source-'));

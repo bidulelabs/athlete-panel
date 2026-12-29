@@ -34,7 +34,7 @@ export class RideImportError extends Error {
 }
 
 /** Identity of the exact bytes, so re-reading an unchanged ride writes nothing. */
-export function fitDigest(bytes: Uint8Array): string {
+function fitDigest(bytes: Uint8Array): string {
   return createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 }
 
@@ -68,18 +68,18 @@ function nextActivity(
 }
 
 /** `rideId` is null for a FIT the owner imported over USB; the file supplies its own key. */
-export type RideFile = {
+type RideFile = {
   ride: { rideId: string | null; title: string | null };
   bytes: Uint8Array;
 };
 
 /** A provider ride id is numeric; a ride imported over USB gets a `file:` key instead. */
-export function isProviderRideId(value: string): boolean {
+function isProviderRideId(value: string): boolean {
   return /^[1-9][0-9]{0,18}$/.test(value);
 }
 
 /** Stable key for a FIT imported over USB, so re-uploading it changes nothing. */
-export function manualRideId(fileIdentity: string): string {
+function manualRideId(fileIdentity: string): string {
   return `file:${fileIdentity}`;
 }
 

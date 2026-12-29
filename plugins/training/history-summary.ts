@@ -48,7 +48,7 @@ export function recordName(change: EntityChange) {
   return readable(entityNames[change.entity] ?? change.entity);
 }
 
-export function changedFields(change: EntityChange) {
+function changedFields(change: EntityChange) {
   const before = (change.before ?? {}) as Record<string, unknown>;
   const after = (change.after ?? {}) as Record<string, unknown>;
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(

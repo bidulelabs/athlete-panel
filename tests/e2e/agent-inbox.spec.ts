@@ -4,9 +4,10 @@ import postgres from 'postgres';
 import { AppError } from '../../packages/host/src/errors';
 import { failure } from '../../packages/host/src/http';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { pairBrowser } from './pair-agent';
 import { switchTheme } from './theme';
 
-const evidence = process.env.INBOX_EVIDENCE_DIR ?? '.runtime/browser';
+const evidence = process.env.INBOX_EVIDENCE_DIR;
 const review = (page: Page) =>
   page.locator('.agent-pending-proposals').getByRole('button', { name: /^Review / });
 const archive = (page: Page, title: string) =>
@@ -32,10 +33,9 @@ async function setup(page: Page) {
     expect(r.ok(), operation + ' ' + r.status()).toBe(true);
     return r.json();
   };
-  const { grant, token } = await owner('grant', {
+  const { token, grant } = await pairBrowser(page, {
     label: 'Inbox verification',
-    from: '2026-12-01',
-    to: '2026-12-31',
+    workoutDates: { from: '2026-12-01', to: '2026-12-31' },
   });
   const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
   const headers = { Authorization: 'Bearer ' + token };
@@ -89,6 +89,13 @@ async function setup(page: Page) {
     },
   };
 }
+// Another test can disconnect a coach with work still waiting. These drafts
+// now remain in the expired archive, so measure additions to that archive.
+async function expiredBefore(page: Page): Promise<number> {
+  const snapshot = await page.request.get('/api/workspace?from=2026-12-01&to=2026-12-07');
+  expect(snapshot.ok()).toBe(true);
+  return (await snapshot.json()).proposalInbox.expired;
+}
 async function visit(page: Page) {
   await page.reload();
   await page.getByRole('heading', { name: 'Training calendar', exact: true }).waitFor();
@@ -101,6 +108,8 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
 }, info) => {
   const f = await setup(page);
   try {
+    const expired = (await expiredBefore(page)) + 7;
+    const expiredArchive = archive(page, `Expired · ${expired}`);
     const first = await f.submit('Midweek sessions', undefined, [8, 12]);
     await f.volume(first, 7, 'Expired block', 'pending', 8);
     await f.volume(first, 16, 'Prior decision', 'rejected', 10);
@@ -113,8 +122,8 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
     const rows = review(page);
     await expect(rows).toHaveCount(2);
     await expect(page.getByRole('tab', { name: 'Proposals · 5' })).toBeVisible();
-    await expect(archive(page, 'Expired · 7').locator('summary')).toBeVisible();
-    await expect(archive(page, 'Expired · 7')).not.toHaveAttribute('open', '');
+    await expect(expiredArchive.locator('summary')).toBeVisible();
+    await expect(expiredArchive).not.toHaveAttribute('open', '');
     await expect(archive(page, 'Past proposals').locator('summary')).toBeVisible();
     const past = await archive(page, 'Past proposals').locator('summary').innerText();
     expect(Number(past.split('·')[1])).toBeGreaterThanOrEqual(16);
@@ -129,10 +138,11 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
           true,
         );
         if (mobile) expect((await rows.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
-        await page.screenshot({
-          path: evidence + '/inbox-' + width + '-' + theme + '.png',
-          animations: 'disabled',
-        });
+        if (evidence)
+          await page.screenshot({
+            path: evidence + '/inbox-' + width + '-' + theme + '.png',
+            animations: 'disabled',
+          });
       }
     }
     const expand = page.getByRole('button', { name: 'Show 2 earlier revisions' });
@@ -149,10 +159,11 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
     await expect(dialog).toContainText('Tuesday by the canal');
     await expect(dialog).toContainText('New in revision');
     await expect(dialog).toContainText('Omitted from revision');
-    await page.screenshot({
-      animations: 'disabled',
-      path: evidence + '/comparison-' + info.project.name + '.png',
-    });
+    if (evidence)
+      await page.screenshot({
+        animations: 'disabled',
+        path: evidence + '/comparison-' + info.project.name + '.png',
+      });
     await page.keyboard.press('Escape');
     await expect(compare).toBeFocused();
     const search = page.getByRole('searchbox', { name: 'Search proposals' });
@@ -166,14 +177,9 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
     await expect(page.getByText('2 matching proposals')).toBeVisible();
     await expect(rows.first()).toHaveAccessibleName(/Solo loop/);
     await page.getByRole('button', { name: 'Clear search and filters' }).click();
-    await archive(page, 'Expired · 7').locator('summary').click();
-    await expect(
-      archive(page, 'Expired · 7').getByRole('button', { name: 'View details' }),
-    ).toHaveCount(7);
-    await archive(page, 'Expired · 7')
-      .getByRole('button', { name: 'View details' })
-      .first()
-      .click();
+    await expiredArchive.locator('summary').click();
+    await expect(expiredArchive.getByRole('button', { name: 'View details' })).toHaveCount(expired);
+    await expiredArchive.getByRole('button', { name: 'View details' }).first().click();
     await expect(dialog.getByText('expired', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /Apply all/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
@@ -327,17 +333,18 @@ test('expires the last waiting proposal in an open workspace and keeps it readab
 }) => {
   const f = await setup(page);
   try {
+    const expiredArchive = archive(page, `Expired · ${(await expiredBefore(page)) + 1}`);
     const id = await f.submit('Short deadline');
     await f.sql`update host.proposals set created_at=now()-interval '168 hours'+interval '4 seconds' where id=${id}`;
     await visit(page);
     await review(page).first().click();
     await expect(page.getByRole('dialog').getByRole('button', { name: /Apply all/ })).toBeEnabled();
-    await expect(page.locator('.proposal-review-footer')).toContainText('expired after seven days');
+    await expect(page.locator('.proposal-review-footer')).toContainText('This proposal expired.');
     await page.keyboard.press('Escape');
     await expect(page.getByText('No proposals awaiting review')).toBeVisible();
     await expect(page.locator('.nav-link[href="/agent"] .nav-dot')).toHaveCount(0);
-    await archive(page, 'Expired · 1').locator('summary').click();
-    await expect(archive(page, 'Expired · 1')).toContainText('Short deadline');
+    await expiredArchive.locator('summary').click();
+    await expect(expiredArchive).toContainText('Short deadline');
   } finally {
     await f.dispose();
   }
@@ -409,10 +416,11 @@ test('scope ten selected rejections, retry, keyboard focus, and page through a l
     await expect(review(page)).toHaveAccessibleName(/Keep independent/);
     await page.getByRole('button', { name: 'Clear search and filters' }).click();
     await expect(page.getByText('Showing 50 of 125')).toBeVisible();
-    await page.screenshot({
-      animations: 'disabled',
-      path: evidence + '/large-' + info.project.name + '.png',
-    });
+    if (evidence)
+      await page.screenshot({
+        animations: 'disabled',
+        path: evidence + '/large-' + info.project.name + '.png',
+      });
   } finally {
     await f.dispose();
   }

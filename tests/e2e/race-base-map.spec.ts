@@ -70,7 +70,7 @@ for (const theme of ['light', 'dark']) {
   test(`the base map stays off until the owner turns it on, then sits under the route (${theme})`, async ({
     page,
     baseURL,
-  }, info) => {
+  }) => {
     const requests = await stubTileHost(page);
     await openCourse(page, baseURL!, theme);
     const checkbox = page.getByRole('checkbox', { name: checkboxName });
@@ -99,9 +99,7 @@ for (const theme of ['light', 'dark']) {
     await moveAlongRoute(page);
     await page.mouse.move(-1, -1);
     await page.locator('.race-route').scrollIntoViewIfNeeded();
-    await page.locator('.race-route').screenshot({
-      path: `.runtime/race-analysis/base-map-${info.project.name}-${theme}.png`,
-    });
+    await expect(page.locator('.race-route')).toBeVisible();
   });
 }
 
@@ -339,7 +337,7 @@ for (const theme of ['light', 'dark']) {
   test(`the relief shading is drawn above the plan with some opacity (${theme})`, async ({
     page,
     baseURL,
-  }, info) => {
+  }) => {
     const requests = await stubTileHost(page);
     await openCourse(page, baseURL!, theme);
     await page.getByRole('checkbox', { name: checkboxName }).click();
@@ -372,9 +370,7 @@ for (const theme of ['light', 'dark']) {
     await moveAlongRoute(page);
     await page.mouse.move(-1, -1);
     await page.locator('.race-route').scrollIntoViewIfNeeded();
-    await page.locator('.race-route').screenshot({
-      path: `.runtime/race-analysis/relief-${info.project.name}-${theme}.png`,
-    });
+    await expect(page.locator('.race-route')).toBeVisible();
   });
 }
 

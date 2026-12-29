@@ -68,7 +68,7 @@ export function sectionKind(gradePercent: number): GradeKind {
   return gradePercent <= descentGradePercent ? 'descent' : 'flat';
 }
 
-export type GradeBin = { gradePercent: number; meters: number };
+type GradeBin = { gradePercent: number; meters: number };
 
 /**
  * How often along the course the fade is re-read, in metres, on a grid measured from the
@@ -101,7 +101,7 @@ export const fadeGridMeters = 5000;
  * course dozens of times for one plan, so a 200 km course's 8000 profile points are reduced
  * to the few hundred distinct gradients they actually hold.
  */
-export function gradeBins(
+function gradeBins(
   points: readonly { distanceMeters: number; elevationMeters: number | null }[],
   fromMeters: number,
   toMeters: number,
@@ -143,7 +143,7 @@ function gradeShares(bins: readonly GradeBin[]) {
  * ground flat when a fifth of it climbs and a fifth descends is the reading that sent an
  * athlete up a 600 m climb expecting level ground.
  */
-export function sectionLabel(bins: readonly GradeBin[], netGradePercent: number) {
+function sectionLabel(bins: readonly GradeBin[], netGradePercent: number) {
   const shares = gradeShares(bins);
   if (shares.climb >= rollingShare && shares.descent >= rollingShare) return 'rolling' as const;
   return sectionKind(netGradePercent);
@@ -560,7 +560,7 @@ function descentExplanation(descent: DescentProfile) {
   return `Descending speed comes from ${descent.ridesMeasured} of your own rides, as the speed you hold on four fifths of the metres you descend at each gradient: ${measured}. Gradients between those are read across them; steeper than the steepest measured, the same speed is kept rather than extended, since what limits a descent past that point is you and not gravity. Gradients with less than ${descentBandEvidenceMeters / 1000} km behind them fall back to ${descentSpeedCapKmh} km/h.`;
 }
 
-export function pacingReasons(track: CourseTrack | null, profile: PowerProfile): string[] {
+function pacingReasons(track: CourseTrack | null, profile: PowerProfile): string[] {
   const reasons: string[] = [];
   if (!track) reasons.push('Upload a GPX course to plan this race in watts.');
   else {

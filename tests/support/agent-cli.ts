@@ -50,6 +50,8 @@ async function checkStandaloneSchemas(schemas: Record<string, unknown>) {
     'effortConditions',
     'conditionCommand',
     'conditionGrouping',
+    'activitySamplesQuery',
+    'activitySamplesResult',
     'activityComparisonRequest',
     'activityComparisonQuery',
     'activityComparisonResult',
@@ -66,6 +68,9 @@ async function checkSetupGuides(guide: string, asset: (file: string) => Promise<
   const troubleshooting = await asset('troubleshooting.md');
   const coaching = await asset('coaching.md');
   const planning = await asset('planning.md');
+  const thresholds = await asset('threshold-tests.md');
+  expect(thresholds).toContain('node athlete-panel.mjs --url ORIGIN activity-samples');
+  expect(guide).toContain('](threshold-tests.md)');
   expect(planning).toContain('race-matches --batch N');
   expect(troubleshooting).toContain('`node athlete-panel.mjs --url ORIGIN source-info`');
   expect(troubleshooting).toContain('](contracts.json)');
@@ -73,15 +78,21 @@ async function checkSetupGuides(guide: string, asset: (file: string) => Promise<
     'start.md',
     'planning.md',
     'coaching.md',
+    'threshold-tests.md',
     'troubleshooting.md',
     'contracts.json',
     'athlete-panel.mjs',
   ];
-  for (const text of [guide, planning, coaching, troubleshooting]) {
+  for (const text of [guide, planning, coaching, troubleshooting, thresholds]) {
     expect(text).not.toMatch(/pnpm agent|AGENTS\.md|\.\.\/|\{\{/);
     for (const [, file] of text.matchAll(/\]\(([^)#]+)/g)) {
       if (file.startsWith('references/')) {
         expect(await asset(file)).not.toMatch(/\.\.\/SKILL\.md|\.agents\//);
+      } else if (file.startsWith('https://') && text === thresholds) {
+        expect([
+          'https://uphillathlete.com/aerobic-training/heart-rate-drift/',
+          'https://uphillathlete.com/aerobic-training/diy-anaerobic-test/',
+        ]).toContain(file);
       } else if (file.startsWith('https://')) {
         expect(text).toBe(troubleshooting);
         expect(file).toBe('https://github.com/bidulelabs/athlete-panel/security/advisories/new');
@@ -189,7 +200,7 @@ export async function standaloneAgent(origin: string) {
   };
 }
 
-export async function checkSetupDialog(page: Page, origin: string, capture: string) {
+export async function checkSetupDialog(page: Page, origin: string) {
   const dialog = page.getByRole('dialog', { name: 'Connect your agent' });
   await expect(page.locator('link[rel="help"][title="Athlete Panel agent setup"]')).toHaveAttribute(
     'href',
@@ -198,12 +209,8 @@ export async function checkSetupDialog(page: Page, origin: string, capture: stri
   const button = (name: string) => dialog.getByRole('button', { name, exact: true });
   const prompt = `Connect to Athlete Panel v${version} using the setup instructions at ${origin}/agent-setup/start.md`;
   const current = dialog.locator('[aria-current="step"]');
-  const screenshot = async (suffix = '') => {
+  const checkDialogWidth = async () => {
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await page.screenshot({
-      path: `.runtime/browser/${capture}${suffix}.png`,
-      animations: 'disabled',
-    });
   };
   await expect(current).toHaveText(/Copy$/);
   const title = dialog.getByRole('heading', { name: 'Copy the setup message' });
@@ -215,7 +222,7 @@ export async function checkSetupDialog(page: Page, origin: string, capture: stri
   ).toBe(true);
   await expect(dialog.getByText(prompt)).toBeHidden();
   await expect(button('Copy & continue')).toBeEnabled();
-  await screenshot();
+  await checkDialogWidth();
   await button('Preview message').click();
   await expect(dialog.getByText(prompt)).toBeVisible();
   await expect(dialog).toContainText('Node.js 22.13');
@@ -248,19 +255,19 @@ export async function checkSetupDialog(page: Page, origin: string, capture: stri
   );
   await button('Copy command').click();
   await expect(page.locator('body')).toHaveAttribute('data-copied', command);
-  await screenshot('-terminal');
+  await checkDialogWidth();
   await button('Previous step').click();
   await button('Copy & continue').click();
   await expect(page.locator('body')).toHaveAttribute('data-copied', prompt);
   await expect(current).toHaveText(/Paste$/);
   await expect(dialog.getByRole('heading', { name: 'Send it to your agent' })).toBeFocused();
-  await screenshot('-paste');
+  await checkDialogWidth();
   await button('Copy again').click();
   await expect(button('Copied again')).toBeVisible();
   await button('I’ve sent it').click();
   await expect(current).toHaveText(/Approve$/);
   await expect(dialog.getByRole('heading', { name: 'Approve access' })).toBeFocused();
-  await screenshot('-approve');
+  await checkDialogWidth();
   await button('Previous step').click();
   await expect(current).toHaveText(/Paste$/);
   await button('I’ve sent it').click();

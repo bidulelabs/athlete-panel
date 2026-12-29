@@ -6,7 +6,7 @@ On 2026-12-21, after reviewing the unchecked permissions, the owner asked “can
 
 ## Implementation
 
-The [preset](../../packages/contracts/src/coaching-access.ts) and [approval screen](../../plugins/agent-bridge/connection-access.tsx) use existing version 2 fields. The [connection receipt](../../plugins/agent-bridge/permission-receipt.tsx) and [connected agents](../../plugins/agent-bridge/connections-list.tsx) account for the demo's restriction on file proposals. See the [feature specification](../features/adaptive-coaching.md).
+The [preset](https://github.com/bidulelabs/athlete-panel/blob/608ff0e42bef16c3ee3c523086847e8c5e0d68ca/packages/contracts/src/coaching-access.ts) and [approval screen](../../plugins/agent-bridge/connection-access.tsx) use existing version 2 fields. The [connection receipt](../../plugins/agent-bridge/permission-receipt.tsx) and [connected agents](../../plugins/agent-bridge/connections-list.tsx) account for the demo's restriction on file proposals. See the [feature specification](../features/adaptive-coaching.md).
 
 ## Verification
 

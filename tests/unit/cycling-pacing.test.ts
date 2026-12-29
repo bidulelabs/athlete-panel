@@ -182,7 +182,7 @@ describe('a section the wind stalls', () => {
       objective: 'recommended',
       arriveBySeconds: null,
       evidence: evidenceFor(),
-      weather: track.sections.map((section, index) => ({
+      weather: track.sections.map((_, index) => ({
         sectionId: sectionIdFor(index),
         at: '2027-07-11T07:00:00.000Z',
         temperatureCelsius: 15,
@@ -601,7 +601,7 @@ describe('fatigue over a long course', () => {
     [200, 100],
   ] as const;
   const ends = (count: number) =>
-    Array.from({ length: count }, (unused, index) => ((index + 1) * 200) / count);
+    Array.from({ length: count }, (_, index) => ((index + 1) * 200) / count);
 
   it('fades through a section rather than at its start', () => {
     // The fade used to be read once per editable section, at the time the rider reached it.

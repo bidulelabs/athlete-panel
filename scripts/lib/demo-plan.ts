@@ -24,7 +24,7 @@ export const DEMO_NUTRITION_PRODUCT_IDS = {
   bar: '10000000-0000-4000-8000-000000000003',
 } as const;
 
-export const DEMO_STRENGTH_EXERCISE_IDS = {
+const DEMO_STRENGTH_EXERCISE_IDS = {
   splitSquat: '10000000-0000-4000-8000-000000000101',
   rdl: '10000000-0000-4000-8000-000000000102',
   stepUp: '10000000-0000-4000-8000-000000000103',
@@ -33,7 +33,7 @@ export const DEMO_STRENGTH_EXERCISE_IDS = {
 
 type IntervalStep = Exclude<WorkoutStep, { kind: 'repeat' }>;
 
-export type DemoPlanWorkout = {
+type DemoPlanWorkout = {
   title: string;
   sport: 'cycling' | 'running';
   day: number;

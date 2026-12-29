@@ -16,17 +16,28 @@ const sensors = z
   .refine((v) => new Set(v).size === v.length);
 export const activityComparisonGrantSchema = z
   .object({
+    heartRateReadings: z.literal(true).optional(),
+    gpsCoordinates: z.literal(true).optional(),
     recordings: z.union([
       z.literal('all'),
       z
         .array(z.object({ id: z.uuid(), sensors }).strict())
-        .min(2)
+        .min(1)
         .max(20)
         .refine((v) => new Set(v.map((s) => s.id)).size === v.length),
     ]),
     sensors,
   })
   .strict()
+  .refine((v) => !v.heartRateReadings || v.sensors.includes('heartRate'))
+  .refine(
+    (v) =>
+      v.recordings === 'all' ||
+      v.recordings.length >= 2 ||
+      v.gpsCoordinates ||
+      (v.heartRateReadings && v.recordings[0]?.sensors.includes('heartRate')),
+    'Choose two recordings for comparisons or one with individual readings or GPS.',
+  )
   .refine(
     (v) =>
       v.recordings === 'all' ||
@@ -34,6 +45,17 @@ export const activityComparisonGrantSchema = z
   );
 export type ActivityComparisonGrant = z.infer<typeof activityComparisonGrantSchema>;
 export const sensorNames = { power: 'Power', heartRate: 'Heart rate', cadence: 'Cadence' };
+export function describeSampleAccess(g: ActivityComparisonGrant) {
+  return (
+    (g.heartRateReadings &&
+    (g.recordings === 'all' || g.recordings.some((r) => r.sensors.includes('heartRate')))
+      ? 'Individual heart rate readings shared. '
+      : 'Individual heart rate readings excluded. ') +
+    (g.gpsCoordinates
+      ? 'Exact GPS coordinates shared. Routes can reveal your home and regular stops.'
+      : 'GPS coordinates excluded.')
+  );
+}
 export function describeActivityComparison(
   g: ActivityComparisonGrant,
   activities: readonly { id: string; title?: string | null; localDate: string }[] = [],
@@ -49,7 +71,8 @@ export function describeActivityComparison(
     (g.recordings === 'all'
       ? 'All recordings in shared dates · ' + names(g.sensors)
       : g.recordings.map((r) => name(r.id) + ' · ' + names(r.sensors)).join(' / ')) +
-    '. Interval averages only. No raw tracks or coordinates.'
+    '. ' +
+    describeSampleAccess(g)
   );
 }
 

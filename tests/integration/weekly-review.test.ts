@@ -1,6 +1,7 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { profileSchema, workoutSchema, type HistoryScope } from '@athlete-panel/contracts';
+import { profileSchema, workoutSchema } from '@athlete-panel/contracts';
 import * as sources from '../../instance/history-services';
 import { loadWorkspace } from '../../instance/services';
 import { connection, closeDatabase } from '../../packages/host/src/db';
@@ -9,7 +10,6 @@ import { weeklyReviewForToken } from '../../plugins/agent-bridge/weekly-review';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   preflightProposal,
   rejectProposal,
   reviewProposal,
@@ -19,24 +19,18 @@ import {
 } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import { mutate } from '../../plugins/training/service';
-import { todayInTimeZone } from '../../plugins/training/dates';
+
 import { weeklySummary } from '../../plugins/training/summary';
 import { syntheticDay, historyId } from '../fixtures/historical';
 import { isolatedDatabaseUrl } from '../support/test-database';
 
 const url = isolatedDatabaseUrl();
-const history: HistoryScope = {
-  from: '2026-03-23',
-  to: '2026-03-29',
-  includeNotes: false,
-  weekStartsOn: 1,
-  categories: ['training', 'activities'],
-};
+const history = { from: '2026-03-23', to: '2026-03-29' };
 const planning = { from: '2031-03-31', to: '2031-04-06' };
 const query = { week: history.from, planningWeek: planning.from };
 const read = (token: string) => weeklyReviewForToken(token, query);
-const connect = (h: Partial<HistoryScope> = {}, p: typeof planning | null = planning) =>
-  createGrant({ version: 2, label: 'Synthetic week', history: { ...history, ...h }, planning: p });
+const connect = (workoutDates = { from: history.from, to: planning.to }) =>
+  pairAgent({ label: 'Synthetic week', workoutDates });
 const run = historyId(41),
   ride = historyId(42),
   other = historyId(43);
@@ -68,7 +62,7 @@ beforeEach(async () => {
   const a = { ...activities[0]!, durationSeconds: 3000 };
   const w = workoutSchema.parse({
     ...workouts[0],
-    schedule: schedule(history.from!),
+    schedule: schedule(history.from),
     completion: {
       ...workouts[0]!.completion,
       status: 'partial',
@@ -120,10 +114,10 @@ async function noDraft() {
   expect(counts).toEqual({ proposals: 0, snapshots: 0 });
 }
 it('reviews one linked effort once, with owner parity, moved dates, scoped feedback and no saved read', async () => {
-  const { token } = await connect({ includeFollowUp: true });
+  const { token } = await connect();
   const discover = await readHistory(token, 'discover');
   const review = await read(token);
-  const owner = weeklySummary(await loadWorkspace(), history.from!);
+  const owner = weeklySummary(await loadWorkspace(), history.from);
   expect(review.basis).toMatchObject({
     from: history.from,
     to: history.to,
@@ -165,35 +159,25 @@ it('reviews one linked effort once, with owner parity, moved dates, scoped feedb
   expect(await read(token)).toEqual(review);
   await noDraft();
 });
-it('keeps withheld dates, links, follow-up, planning, and optional measurements out of a partial review', async () => {
-  const a = await connect(
-    { categories: ['activities'], from: '2026-03-24', to: '2026-03-26' },
-    null,
-  );
+it('clips a partial review and denies planning outside the selected dates or role', async () => {
+  const a = await connect({ from: '2026-03-24', to: '2026-03-26' });
   const activities = await weeklyReviewForToken(a.token, { week: '2026-03-25' });
   expect(activities.basis).toMatchObject({
     partial: true,
-    training: false,
-    planned: null,
+    training: true,
     actual: { sessions: 1 },
   });
-  expect(activities.basis.chartsPath).toBeUndefined();
-  expect(activities.recordedSessions[0]).not.toHaveProperty('workoutId');
+  expect(activities.basis.chartsPath).toBe('/charts');
   expect(activities).not.toHaveProperty('planning');
   expect(activities).not.toHaveProperty('weeklyEvidence');
   expect(JSON.stringify(activities)).not.toContain('Steady run');
-  await expect(read(a.token)).rejects.toMatchObject({ status: 403 });
-  const t = await connect({ categories: ['training'] });
-  const training = await read(t.token);
-  expect(training.basis.actual.sessions).toBe(0);
-  expect(training).not.toHaveProperty('limitations');
-  expect(JSON.stringify(training)).not.toContain(syntheticDay('2026-03-24', 1).activities[0]?.id);
-  const clipped = await connect({ to: '2026-03-23' }, { from: '2031-04-04', to: '2031-04-05' });
-  const limited = await read(clipped.token);
+  await expect(read(a.token)).rejects.toMatchObject({ code: 'out_of_scope' });
+  const clipped = await connect({ from: history.from, to: history.from });
+  const limited = await weeklyReviewForToken(clipped.token, { week: history.from });
   expect(limited.plannedSessions).toMatchObject([{ status: 'unknown', performedDate: null }]);
-  expect(limited.planning).toMatchObject({ partial: true, sessions: [{ id: ride }] });
-  expect(JSON.stringify(limited)).not.toContain(run);
-  const denied = await connect({ categories: ['health'] });
+  expect(limited.recordedSessions).toEqual([]);
+  const t = await connect();
+  const denied = await pairAgent({ role: 'Analyse' });
   await expect(read(denied.token)).rejects.toMatchObject({ status: 403 });
   await expect(weeklyReviewForToken(t.token, { week: '2026-03-01' })).rejects.toMatchObject({
     status: 403,
@@ -226,13 +210,7 @@ it.each([
   expect(current.basis).toMatchObject({ to: '2026-03-30', partial: true, inProgress: true });
 });
 it('uses the authorized weekly range for totals even if the planning read only covers Thursday', async () => {
-  const today = todayInTimeZone();
-  const { token } = await createGrant({
-    version: 2,
-    label: 'Weekly load',
-    history: { ...history, to: today },
-    planning: { from: today, to: null, workoutDates: { from: history.from, to: planning.to } },
-  });
+  const { token } = await connect();
   const { weeklyEvidence } = await read(token);
   const { contextDigest } = await contextForToken(token, { from: '2031-04-03', to: '2031-04-03' });
   const preview = await preflightProposal(token, {
@@ -250,7 +228,7 @@ it('uses the authorized weekly range for totals even if the planning read only c
 async function prepare() {
   const { token, grant } = await connect();
   const { weeklyEvidence } = await read(token);
-  const { contextDigest } = await contextForToken(token);
+  const { contextDigest } = await contextForToken(token, { from: planning.from, to: planning.to });
   const body = { weeklyEvidence, commands, contextDigest, summary, idempotencyKey: randomUUID() };
   return { token, grant, body };
 }
@@ -381,20 +359,21 @@ it.each([false, true])(
 
 it('previews only permitted dates and refuses mixed commands, completed sessions and other grant evidence', async () => {
   const { token, body } = await prepare();
-  const narrow = await connect({}, { from: '2031-04-04', to: '2031-04-05' });
+  const last = '2031-04-03';
+  const narrow = await connect({ from: history.from, to: last });
   const { weeklyEvidence } = await read(narrow.token);
-  const { contextDigest } = await contextForToken(narrow.token);
+  const { contextDigest } = await contextForToken(narrow.token, { from: planning.from, to: last });
   const request = { ...body, contextDigest, weeklyEvidence };
   await expect(preflightProposal(narrow.token, request)).rejects.toMatchObject({ status: 403 });
-  const preview = await preflightProposal(narrow.token, { ...request, commands: [commands[1]] });
+  const preview = await preflightProposal(narrow.token, { ...request, commands: [commands[0]] });
   expect(preview.weekly).toMatchObject({
     partial: true,
-    from: '2031-04-04',
-    to: '2031-04-05',
-    now: { durationSeconds: { value: 2700 } },
-    afterProposal: { durationSeconds: { value: 1200 } },
+    from: planning.from,
+    to: last,
+    now: { durationSeconds: { value: 3600 } },
+    afterProposal: { durationSeconds: { value: 2400 } },
   });
-  expect(JSON.stringify(preview)).not.toContain(run);
+  expect(JSON.stringify(preview)).not.toContain(ride);
   await expect(preflightProposal(token, { ...body, weeklyEvidence })).rejects.toMatchObject({
     code: 'stale_weekly_evidence',
   });
@@ -475,16 +454,16 @@ it('accepts a third revision through its verified parent and supersedes both pri
 it('checks historical access before scanning and again before returning scoped links', async () => {
   const original = sources.historicalRecords;
   const rows = vi.spyOn(sources, 'historicalRecords');
-  const denied = await connect({ categories: ['context'] });
+  const denied = await connect({ from: planning.from, to: planning.to });
   await expect(read(denied.token)).rejects.toMatchObject({ status: 403 });
   expect(rows).not.toHaveBeenCalled();
-  const { grant, token } = await connect({ categories: ['activities'] });
+  const { grant, token } = await connect();
   rows.mockImplementationOnce(async (tx, q, h) => {
     const records = await original(tx, q, h);
     await revokeGrant({ id: grant.id });
     return records;
   });
   await expect(read(token)).rejects.toMatchObject({ code: 'invalid_grant' });
-  expect(rows.mock.calls.map(([, q]) => q.category)).toEqual(['activities']);
+  expect(rows.mock.calls.map(([, q]) => q.category)).toEqual(['workouts', 'activities']);
   await noDraft();
 });

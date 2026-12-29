@@ -1,77 +1,17 @@
-import { outcomeQuerySchema, trainingOutcomeSchema } from '@athlete-panel/contracts';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
-import { z } from 'zod';
 import { registry } from '../instance/registry.metadata';
-import {
-  weeklyReviewQuerySchema,
-  fuelingQuerySchema,
-  fuelingReviewSchema,
-  weeklyReviewSchema,
-  weeklyPreviewSchema,
-  agentCoachingHistorySchema,
-  historyQuerySchema,
-  historyResponseSchema,
-  agentRaceMatchesSchema,
-  agentLibraryQuerySchema,
-  agentLibraryResultSchema,
-  libraryRevisionSchema,
-  raceOverviewSchema,
-  raceProposalsQuerySchema,
-  raceImportCheckSchema,
-  raceImportSubmitSchema,
-  raceImportStatusQuerySchema,
-  raceImportStatusSchema,
-  raceImportCheckResultSchema,
-  raceImportReceiptSchema,
-  raceProposalsPageSchema,
-  raceRecordingSchema,
-  raceIntervalsQuerySchema,
-  raceSplitsQuerySchema,
-  conditionTargetSchema,
-  effortConditionsSchema,
-  conditionCommandSchema,
-  conditionGroupingSchema,
-  activityComparisonRequestSchema,
-  activityComparisonQuerySchema,
-  activityComparisonResultSchema,
-  activityComparisonOptionsQuerySchema,
-  activityComparisonOptionsSchema,
-  raceComparisonQuerySchema,
-  raceComparisonResultSchema,
-  comparisonOptionsQuerySchema,
-  comparisonOptionsSchema,
-  raceIntervalsResultSchema,
-  raceSplitsResultSchema,
-  raceSelectionSchema,
-  objectiveQuerySchema,
-  objectivePageSchema,
-  objectiveCommandSchema,
-  phaseObjectiveViewSchema,
-  objectivePreviewSchema,
-  benchmarkPageSchema,
-  benchmarkQuerySchema,
-  benchmarkAttemptRefSchema,
-  benchmarkCommandSchema,
-  strengthHistoryQuerySchema,
-  agentStrengthHistorySchema,
-  raceHistoryQuerySchema,
-  pastRaceQuerySchema,
-  pastRaceResponseSchema,
-  raceHistoryResultSchema,
-  agentProposalCommandsSchema,
-  proposalSubmissionSchema,
-} from '../packages/contracts/src';
-import { agentSourceInfoSchema } from '../packages/contracts/src/agent-source-info';
+import { agentCommandCatalog } from '../packages/contracts/src/agent-operations';
+import { publicAgentContracts } from '../packages/contracts/src/agent-schemas';
 import { readPackageVersion } from './lib/release-data';
 
 const root = resolve(import.meta.dirname, '..');
 const destination = join(root, 'apps/web/public/agent-setup');
 const source = (path: string) => readFile(join(root, path), 'utf8');
 
-async function bundle(version: string) {
+async function bundle(version: string, managed = false) {
   const notices = await source('THIRD_PARTY_NOTICES.md');
   const catalogLicense = notices.match(
     /### `pe-st\/garmin-connect-export`[\s\S]*?```text\n([\s\S]*?)```/,
@@ -84,20 +24,23 @@ async function bundle(version: string) {
   ];
   const result = await build({
     absWorkingDir: root,
-    entryPoints: ['scripts/agent.ts'],
+    entryPoints: [managed ? 'scripts/lib/agent-client.ts' : 'scripts/agent.ts'],
+    minifySyntax: managed,
     bundle: true,
     write: false,
     platform: 'node',
     format: 'esm',
     target: 'node22.13',
-    define: { ATHLETE_PANEL_AGENT_RELEASE: JSON.stringify(version) },
-    banner: { js: `/* Athlete Panel v${version}\n${licenses.join('\n')}*/` },
+    define: { ATHLETE_PANEL_AGENT_RELEASE: JSON.stringify(managed ? 'managed' : version) },
+    banner: {
+      js: `/* Athlete Panel ${managed ? 'agent protocol 1' : 'v' + version}\n${licenses.join('\n')}*/`,
+    },
     metafile: true,
   });
   // This public download may only include the CLI, shared contracts and Zod.
   for (const name of Object.keys(result.metafile.inputs)) {
     if (
-      !/^(scripts\/(agent|lib\/(agent-client|agent-history|history-session))\.ts|packages\/contracts\/src\/.+|node_modules\/(.*\/)?zod\/.+)$/.test(
+      !/^(scripts\/(agent|lib\/(agent-client|agent-catalog|agent-history|history-session))\.ts|packages\/contracts\/src\/.+|node_modules\/(.*\/)?zod\/.+)$/.test(
         name,
       )
     )
@@ -109,8 +52,8 @@ async function bundle(version: string) {
   return result.outputFiles[0].contents;
 }
 
-async function skill(name: 'planning' | 'coaching' | 'troubleshooting') {
-  const id = name === 'troubleshooting' ? name : `training-${name}`;
+async function skill(name: 'planning' | 'coaching' | 'troubleshooting' | 'threshold-tests') {
+  const id = name === 'troubleshooting' || name === 'threshold-tests' ? name : `training-${name}`;
   return (await source(`.agents/skills/athlete-panel-${id}/SKILL.md`))
     .replaceAll(
       '../../../.agents/skills/athlete-panel-training-coaching/references/',
@@ -120,6 +63,7 @@ async function skill(name: 'planning' | 'coaching' | 'troubleshooting') {
       '../../../docs/development.md#historical-review-and-annual-planning-commands',
       'start.md#work-within-the-approved-scope',
     )
+    .replaceAll('../athlete-panel-threshold-tests/SKILL.md', 'threshold-tests.md')
     .replaceAll('../../../docs/development.md', 'start.md')
     .replaceAll('../../../docs/reference/contracts.json', 'contracts.json')
     .replaceAll(/\.\.\/\.\.\/\.\.\/packages\/contracts\/src\/(index|domain)\.ts/g, 'contracts.json')
@@ -140,90 +84,52 @@ async function generate() {
   const guide = (await source('scripts/agent-setup.md'))
     .replace('{{VERSION}}', version)
     .replace('{{SHA256}}', sha256);
-  const options = { reused: 'ref', unrepresentable: 'any' } as const;
-  const contracts = {
-    agentSourceInfo: z.toJSONSchema(agentSourceInfoSchema, options),
-    history: {
-      request: z.toJSONSchema(historyQuerySchema, options),
-      response: z.toJSONSchema(historyResponseSchema, options),
-    },
-    fuelingQuery: z.toJSONSchema(fuelingQuerySchema, options),
-    fuelingReview: z.toJSONSchema(fuelingReviewSchema, options),
-    weeklyReviewQuery: z.toJSONSchema(weeklyReviewQuerySchema, options),
-    weeklyReview: z.toJSONSchema(weeklyReviewSchema, options),
-    weeklyPreview: z.toJSONSchema(weeklyPreviewSchema, options),
-    agentCoachingHistory: z.toJSONSchema(agentCoachingHistorySchema, options),
-    agentLibraryQuery: z.toJSONSchema(agentLibraryQuerySchema),
-    agentLibraryResult: z.toJSONSchema(agentLibraryResultSchema),
-    agentFileDownload: z.toJSONSchema(libraryRevisionSchema),
-    raceRecordingQuery: z.toJSONSchema(raceSelectionSchema, options),
-    raceRecording: z.toJSONSchema(raceRecordingSchema, options),
-    raceIntervalsQuery: z.toJSONSchema(raceIntervalsQuerySchema, options),
-    conditionTarget: z.toJSONSchema(conditionTargetSchema, options),
-    effortConditions: z.toJSONSchema(effortConditionsSchema, options),
-    conditionCommand: z.toJSONSchema(conditionCommandSchema, options),
-    conditionGrouping: z.toJSONSchema(conditionGroupingSchema, options),
-    activityComparisonRequest: z.toJSONSchema(activityComparisonRequestSchema, options),
-    activityComparisonQuery: z.toJSONSchema(activityComparisonQuerySchema, options),
-    activityComparisonResult: z.toJSONSchema(activityComparisonResultSchema, options),
-    activityComparisonOptionsQuery: z.toJSONSchema(activityComparisonOptionsQuerySchema, options),
-    activityComparisonOptions: z.toJSONSchema(activityComparisonOptionsSchema, options),
-    raceComparisonQuery: z.toJSONSchema(raceComparisonQuerySchema, options),
-    raceComparisonResult: z.toJSONSchema(raceComparisonResultSchema, options),
-    comparisonOptionsQuery: z.toJSONSchema(comparisonOptionsQuerySchema, options),
-    comparisonOptions: z.toJSONSchema(comparisonOptionsSchema, options),
-    raceSplitsQuery: z.toJSONSchema(raceSplitsQuerySchema, options),
-    raceIntervalsResult: z.toJSONSchema(raceIntervalsResultSchema, options),
-    raceSplitsResult: z.toJSONSchema(raceSplitsResultSchema, options),
-    raceImportCheck: z.toJSONSchema(raceImportCheckSchema, options),
-    raceImportSubmit: z.toJSONSchema(raceImportSubmitSchema, options),
-    raceImportStatusQuery: z.toJSONSchema(raceImportStatusQuerySchema, options),
-    raceImportStatus: z.toJSONSchema(raceImportStatusSchema, options),
-    raceImportCheckResult: z.toJSONSchema(raceImportCheckResultSchema, options),
-    raceImportReceipt: z.toJSONSchema(raceImportReceiptSchema, options),
-    raceProposalsQuery: z.toJSONSchema(raceProposalsQuerySchema, options),
-    raceProposalsPage: z.toJSONSchema(raceProposalsPageSchema, options),
-    raceOverviewQuery: z.toJSONSchema(raceSelectionSchema, options),
-    raceOverview: z.toJSONSchema(raceOverviewSchema, options),
-    pastRaceQuery: z.toJSONSchema(pastRaceQuerySchema, options),
-    pastRaceResponse: z.toJSONSchema(pastRaceResponseSchema, options),
-    objectiveQuery: z.toJSONSchema(objectiveQuerySchema, options),
-    outcomeQuery: z.toJSONSchema(outcomeQuerySchema, options),
-    trainingOutcome: z.toJSONSchema(trainingOutcomeSchema, options),
-    objectivePage: z.toJSONSchema(objectivePageSchema, options),
-    objectiveCommand: z.toJSONSchema(objectiveCommandSchema, options),
-    phaseObjectiveView: z.toJSONSchema(phaseObjectiveViewSchema, options),
-    objectivePreview: z.toJSONSchema(objectivePreviewSchema, options),
-    benchmarkQuery: z.toJSONSchema(benchmarkQuerySchema, options),
-    benchmarkPage: z.toJSONSchema(benchmarkPageSchema, options),
-    benchmarkAttemptRef: z.toJSONSchema(benchmarkAttemptRefSchema, options),
-    benchmarkCommand: z.toJSONSchema(benchmarkCommandSchema, options),
-    strengthHistoryQuery: z.toJSONSchema(strengthHistoryQuerySchema, options),
-    strengthHistoryResult: z.toJSONSchema(agentStrengthHistorySchema, options),
-    raceHistoryQuery: z.toJSONSchema(raceHistoryQuerySchema, options),
-    raceHistoryResult: z.toJSONSchema(raceHistoryResultSchema, options),
-    agentRaceMatches: z.toJSONSchema(agentRaceMatchesSchema, options),
-    agentProposal: z.toJSONSchema(proposalSubmissionSchema, options),
-    agentCommands: z.toJSONSchema(agentProposalCommandsSchema, options),
-  };
+  const contracts = publicAgentContracts();
   const coaching = await skill('coaching');
-  const assets = {
+  const assets: Record<string, string | Uint8Array> = {
+    'client.mjs': await bundle(version, true),
     'athlete-panel.mjs': cli,
     'cli.json': JSON.stringify({ version, sha256 }) + '\n',
     'start.md': guide,
+    'managed.md': [
+      '# Using the verified Athlete Panel tools',
+      'Keep the trusted launcher. Run `node athlete-panel.mjs --url ORIGIN discover` before selecting a skill. Use only the local guide, contract and skill paths in that response. Reload them when the release changes. Restart affected reads when access changes. Never automatically repeat a proposal.',
+      guide.slice(guide.indexOf('## Pair in the browser')),
+    ].join('\n\n'),
     'planning.md': await skill('planning'),
     'coaching.md': coaching,
+    'threshold-tests.md': await skill('threshold-tests'),
     'troubleshooting.md': await skill('troubleshooting'),
+    'catalog.json': JSON.stringify(agentCommandCatalog()) + '\n',
     'contracts.json': JSON.stringify(contracts) + '\n',
   };
-  await mkdir(destination, { recursive: true });
-  for (const [file, contents] of Object.entries(assets))
-    await writeFile(join(destination, file), contents);
+
   // Publish only the Markdown references linked from the canonical coaching skill.
   await mkdir(join(destination, 'references'), { recursive: true });
   for (const [, file] of coaching.matchAll(/\]\((references\/[a-z-]+\.md)\)/g)) {
     const text = await source('.agents/skills/athlete-panel-training-coaching/' + file);
-    await writeFile(join(destination, file), text.replaceAll('../SKILL.md', '../coaching.md'));
+    assets[file] = text.replaceAll('../SKILL.md', '../coaching.md');
+  }
+  const files = Object.keys(assets)
+    .sort()
+    .filter((path) => !['athlete-panel.mjs', 'cli.json', 'start.md'].includes(path))
+    .map((path) => {
+      const bytes = Buffer.from(assets[path]!);
+      return { path, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+    });
+  const inventory = {
+    format: 1,
+    launcher: 1,
+    protocol: 1,
+    clientVersion: 1,
+    node: [22, 13],
+    version,
+    commit: process.env.ATHLETE_PANEL_COMMIT ?? null,
+    files,
+  };
+  assets['inventory.json'] = JSON.stringify(inventory) + '\n';
+  for (const [file, contents] of Object.entries(assets)) {
+    await writeFile(join(destination, file), contents);
   }
 }
 

@@ -9,7 +9,7 @@ import { ownerCommand } from './race-helpers';
 for (const theme of ['light', 'dark']) {
   test(
     'correct a recorded sport in Calendar and Training plans in ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const {
         activity,
@@ -53,7 +53,7 @@ for (const theme of ['light', 'dark']) {
       await expect(editor.getByRole('alert')).toContainText('does not match the recording');
       await expect(save).toBeDisabled();
       await expect(save).toBeInViewport({ ratio: 1 });
-      await page.screenshot({ path: info.outputPath('conflict.png') });
+
       await editor.getByRole('button', { name: 'Cancel' }).click();
       await expect(editor).toBeHidden();
       await expect(inspector).toContainText('Trail running');

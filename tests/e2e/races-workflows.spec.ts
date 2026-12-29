@@ -19,11 +19,6 @@ async function openCourseAfterSwitch(page: Page, raceId: string) {
   await tab(page, 'Course').click();
 }
 
-const capture = (page: Page, name: string) =>
-  page.screenshot({
-    path: `.runtime/browser/races-${name}-${test.info().project.name}.png`,
-    scale: 'css',
-  });
 const date = '2025-03-08';
 const created: string[] = [];
 async function race(page: Page, base: string, values = {}, plan?: Record<string, unknown>) {
@@ -126,7 +121,7 @@ for (const theme of ['light', 'dark']) {
     });
     await expect(nutrition).toBeInViewport({ ratio: 1 });
     if (!mobile) await expect(nutrition).toBeFocused();
-    await capture(page, 'nutrition-' + theme);
+
     const briefing = page.getByRole('textbox', { name: 'Briefing', exact: true });
     await briefing.fill('Stay steady');
     await expect(button(page, 'Set targets')).toBeDisabled();
@@ -181,7 +176,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText('Course added after the plan')).toBeVisible();
     await button(page, 'Open Preparation').click();
     await expect(page.locator('.race-review-notice:visible')).toContainText('alpine-trail-42.gpx');
-    await capture(page, 'first-course-' + theme);
+
     await button(page, 'Mark as reviewed').click();
     await expect(button(page, 'Mark as reviewed')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Briefing', exact: true })).toHaveValue('');
@@ -211,7 +206,7 @@ test('one race switch confirms both drafts and discards them only on approval', 
   await target.fill('Finish comfortably');
   await selector(page).selectOption(other);
   await expect(page.getByText(/Discard unsaved course changes and preparation/)).toBeVisible();
-  await capture(page, 'discard-drafts');
+
   await button(page, 'Cancel').click();
   await expect(target).toHaveValue('Finish comfortably');
   await tab(page, 'Course').click();
@@ -419,7 +414,7 @@ test('road destinations copy only a briefing and preserve existing nutrition', a
   await expect(button(page, 'Copy to this race')).toBeDisabled();
   await expect(dialog.locator('option[value="' + foodOnly + '"]')).toHaveCount(0);
   await dialog.getByRole('checkbox', { name: /Briefing/ }).check();
-  await capture(page, 'road-copy');
+
   await button(page, 'Copy to this race').click();
   await expect(page.getByRole('textbox', { name: 'Briefing', exact: true })).toHaveValue(
     'Hold the pace',
@@ -515,7 +510,6 @@ test('Goal and Other saves announce the dated calendar destination without switc
     await expect(status).toContainText('8 Mar 2025');
     await expect(status.getByRole('link')).toHaveAttribute('href', '/calendar?date=' + date);
     await expect(selector(page)).toHaveValue(id);
-    if (kind === 'goal') await capture(page, 'saved-event');
   }
   await button(page, 'Add a race').click();
   await button(page, 'Cancel').click();
@@ -542,7 +536,7 @@ test('same-day pins retain separate keyboard targets and a shared date', async (
   await marks.first().focus();
   await page.keyboard.press('Tab');
   await expect(marks.last()).toBeFocused();
-  await capture(page, 'same-day');
+
   await expect(
     timeline.getByRole('button', { name: new RegExp('Main ' + suffix) }),
   ).toHaveAttribute('data-selected', 'true');
@@ -608,7 +602,7 @@ test('fueling rows distinguish unknown, zero and fractional servings at narrow w
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await fueling.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await fueling.scrollIntoViewIfNeeded();
-  await capture(page, 'fueling-320');
+
   await button(page, 'Edit result').click();
   await page.getByRole('radio', { name: 'Did not start' }).check();
   await button(page, 'Save result').click();

@@ -163,7 +163,7 @@ for (const theme of ['light', 'dark']) {
 
     await holdOver(page, runner, card(page, rest));
     await expect(card(page, rest)).toHaveAttribute('data-drop-edge', 'before');
-    await page.screenshot({ path: `.runtime/calendar-drag/${theme}-insertion.png` });
+
     await page.mouse.up();
     const moved = card(day(page, destination), run);
     await expect(moved).toBeFocused();

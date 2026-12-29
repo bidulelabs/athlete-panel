@@ -1,5 +1,4 @@
 import {
-  planningScope,
   type GrantScope,
   type PacingEvidence,
   type WorkspaceState,
@@ -18,7 +17,7 @@ export function checkPacingTarget(
   before: WorkspaceState,
   commands: readonly (Command | AgentCommand)[],
 ) {
-  const scope = planningScope(access);
+  const scope = access.planning;
   const command = commands[0];
   const target = before.events.find((e) => e.id === evidence.targetRaceId);
   assert(

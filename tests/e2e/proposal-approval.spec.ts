@@ -15,11 +15,6 @@ async function checkFooter(page: Page, device: string) {
     if (device === 'mobile') expect((await apply.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(review.locator('.proposal-filter-scope')).toBeInViewport({ ratio: 1 });
     expect(await review.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await page.screenshot({
-      path: '.runtime/browser/three-changes-' + device + '-' + theme + '.png',
-      animations: 'disabled',
-      scale: 'css',
-    });
   }
 }
 

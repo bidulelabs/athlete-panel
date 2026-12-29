@@ -5,7 +5,7 @@ import { ownerCommand, signIn } from './race-helpers';
 for (const theme of ['light', 'dark']) {
   test(
     'road overview follows the athlete clock, retries history and preserves a draft in ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const id = randomUUID(),
         other = randomUUID();
@@ -53,24 +53,20 @@ for (const theme of ['light', 'dark']) {
       await expect(panel).not.toContainText('Opening effort');
       await expect(panel).not.toContainText('Sprint to the finish');
       await page.getByRole('combobox', { name: 'Race', exact: true }).selectOption(id);
-      const capture = async (state: string) => {
+      const checkLayout = async () => {
         await expect
           .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
           .toBe(true);
-        await page.screenshot({
-          path:
-            '.runtime/browser/overview-' + state + '-' + theme + '-' + info.project.name + '.png',
-        });
       };
       await expect(panel).toContainText('Race preparation');
       await expect(panel).toContainText('Under 1:45');
       await expect(panel).not.toContainText('GPX');
-      await capture('upcoming');
+      await checkLayout();
       await setTime('2024-08-02T22:01:00Z');
       await expect(panel).toContainText('Race day');
       await expect(panel).toContainText('5:05 per km');
       await expect(panel.getByRole('button', { name: 'Record result' })).toBeVisible();
-      await capture('today');
+      await checkLayout();
       await page.route('**/api/plugins/race-analysis/race-history', (route) => route.abort(), {
         times: 1,
       });
@@ -78,7 +74,7 @@ for (const theme of ['light', 'dark']) {
       await panel.getByRole('button', { name: 'Retry result' }).click();
       await expect(panel).toContainText('Awaiting result');
       await expect(panel).not.toContainText('5:05 per km');
-      await capture('past');
+      await checkLayout();
       await panel.getByRole('button', { name: 'Find activity', exact: true }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.keyboard.press('Escape');
@@ -103,7 +99,7 @@ for (const theme of ['light', 'dark']) {
 for (const status of ['Finished', 'DNF', 'DNS'] as const) {
   test(
     'a race-day ' + status + ' changes the overview and keeps the outcome distinct',
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, status === 'DNF' ? 'dark' : 'light');
       const id = randomUUID();
       await ownerCommand(page, baseURL!, {
@@ -137,9 +133,7 @@ for (const status of ['Finished', 'DNF', 'DNS'] as const) {
       if (status === 'DNS') await expect(panel.getByText('Find activity')).toHaveCount(0);
       if (status !== 'Finished') await expect(panel).not.toContainText('Official time');
       await expect(panel).not.toContainText('Pre-race forecast');
-      await page.screenshot({
-        path: '.runtime/browser/overview-' + status + '-' + info.project.name + '.png',
-      });
+
       await panel.getByRole('button', { name: 'Open review' }).click();
       await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
         'aria-selected',

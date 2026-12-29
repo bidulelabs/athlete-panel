@@ -1,4 +1,4 @@
-import { todayInTimeZone } from '../../plugins/training/dates';
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, expect, it, vi } from 'vitest';
 import { activitySchema, type RaceImportRow, type ImportChoice } from '@athlete-panel/contracts';
@@ -13,7 +13,6 @@ import { closeDatabase, connection, transaction } from '../../packages/host/src/
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { mutate, undoChange } from '../../plugins/training/service';
 import {
-  createGrant,
   raceProposalsForToken,
   raceHistoryForToken,
   raceMatchesForToken,
@@ -57,40 +56,8 @@ const result: RaceImportRow['result'] = {
   source: 'owner',
   values: { outcome: 'finished', officialSeconds: 3995, overallRank: 5, overallFieldSize: 200 },
 };
-const connect = (
-  routes = true,
-  status = true,
-  results = true,
-  ids: 'all' | string[] = 'all',
-  published = true,
-) =>
-  createGrant({
-    version: 2,
-    label: 'Synthetic season review',
-    ...(status && { raceProposalStatus: true }),
-    history: {
-      ...period,
-      weekStartsOn: 1,
-      includeNotes: false,
-      categories: ['activities'],
-      raceMatching: { raceIds: ids, propose: true, importRoutes: routes },
-      raceHistory: {
-        ...period,
-        read: true,
-        raceIds: ids,
-        ...(ids === 'all' && { managePastRaces: period }),
-        ...(results && {
-          raceResults: {
-            read: true,
-            structured: true,
-            propose: true,
-            ...(published && { published: true }),
-          },
-        }),
-      },
-    },
-    planning: null,
-  });
+const connect = (ids: 'all' | string[] = 'all') =>
+  pairAgent({ pastRaces: { ...period, raceIds: ids } });
 function api(token: string, operation: string, body: unknown) {
   return POST(
     new Request('http://localhost/api/agent/' + operation, {
@@ -343,23 +310,9 @@ it('can reimport the same draft after undo without reclaiming tombstones or chan
 });
 
 it('rechecks the same clipped history at race route dispatch', async () => {
-  const today = todayInTimeZone();
-  const { token } = await createGrant({
-    label: 'Selected race history',
-    version: 2,
-    history: {
-      from: null,
-      to: today,
-      weekStartsOn: 1,
-      categories: ['activities', 'training'],
-      raceMatching: { raceIds: 'all', propose: true, importRoutes: true },
-      raceHistory: { ...period, read: true, raceIds: 'all' },
-    },
-    planning: {
-      from: today,
-      to: null,
-      workoutDates: { from: date(1), to: date(10) },
-    },
+  const { token } = await pairAgent({
+    pastRaces: { ...period, raceIds: 'all' },
+    workoutDates: { from: date(1), to: date(10) },
   });
   const row = await link(1, { download: true });
   const { target } = await submit(token, [row]);
@@ -416,15 +369,13 @@ it('projects only shared discrepancies and freezes the warnings for each selecte
   expect(review.preview.rows[0]?.current?.discrepancies).toEqual([]);
   expect(review.preview.rows[0]?.discrepancies).toEqual(mismatch);
   expect((await applyImport(review.apply)).receipt.rows[0]?.discrepancies).toEqual(mismatch);
-  const narrow = await connect(true, true, true, 'all', false);
+  const narrow = await pairAgent({ role: 'Plan' });
   const input = { ...row, result: { source: 'owner' as const, values: { overallRank: 5 } } };
-  const withheld = await checkImportForToken(narrow.token, { rows: [input] });
-  expect(withheld.rows[0]?.discrepancies).toBeUndefined();
-  expect(withheld.rows[0]?.current?.discrepancies).toBeUndefined();
-  expect(JSON.stringify(withheld)).not.toContain('Finishers');
-  await expect(checkImportForToken(narrow.token, { rows: [row] })).rejects.toMatchObject({
-    code: 'forbidden',
-  });
+  for (const candidate of [input, row]) {
+    await expect(checkImportForToken(narrow.token, { rows: [candidate] })).rejects.toMatchObject({
+      status: 403,
+    });
+  }
   const correction = (dnfs: number | null) => ({
     ...input,
     result: { ...input.result, values: { overallRank: 5, dnfs } },
@@ -535,11 +486,11 @@ it('rolls back a failed file, names the affected race, retries a link-only subse
 it('denies access before projecting facts, blocks grant revocation and validates full input size', async () => {
   const a = await link(2, { download: true });
   const b = await link(3);
-  const { token } = await connect(false, false, false, [a.raceId!]);
-  for (const rows of [[a], [b], [{ ...a, link: undefined, result }], [await draft(4)]])
+  const { token } = await connect([a.raceId!]);
+  for (const rows of [[b], [{ ...b, link: undefined, result }], [await draft(4)]])
     expect((await api(token, 'race-import-check', { rows })).status).toBe(403);
   const { target } = await submit(token, [{ ...a, link: { ...a.link!, route: 'none' } }]);
-  expect((await api(token, 'race-import-status', { proposalId: target.id })).status).toBe(403);
+  expect((await api(token, 'race-import-status', { proposalId: target.id })).status).toBe(200);
   expect(
     (
       await api(token, 'race-import-check', {
@@ -753,4 +704,25 @@ it('prevents write or download after an owner-visible version stamp or scope cha
   await expect(applyImport(approval.apply)).rejects.toMatchObject({ code: 'digest_mismatch' });
   expect(provider).not.toHaveBeenCalled();
   expect((await loadWorkspace()).raceLinks).toHaveLength(0);
+});
+
+it('requires a new race review after an equivalent role is approved again', async () => {
+  const { token, grant } = await connect();
+  const sql = connection();
+  const row = await link(1);
+  const { target } = await submit(token, [row]);
+  expect((await importStatusForToken(token, { proposalId: target.id })).recovery).toContain(
+    'Ask the owner to review',
+  );
+  await sql`update host.grants set scope=jsonb_set(scope,'{decisionId}',to_jsonb(gen_random_uuid())) where id=${grant.id}`;
+  expect((await importStatusForToken(token, { proposalId: target.id })).recovery).toContain(
+    'Evidence changed',
+  );
+  expect((await raceProposalsForToken(token, { raceId: row.raceId })).items).toMatchObject([
+    { proposalId: target.id, evidence: 'stale' },
+  ]);
+  await expect(inspectImport(target)).rejects.toMatchObject({ code: 'invalid_grant' });
+  const next = await submit(token, [row], { replaces: [target.id] });
+  expect(next.target.id).not.toEqual(target.id);
+  expect(provider).not.toHaveBeenCalled();
 });

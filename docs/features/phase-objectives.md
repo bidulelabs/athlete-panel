@@ -43,6 +43,6 @@ The [training outcome read](training-outcomes.md) uses the accepted revision and
 
 ## Verification and release details
 
-Follow the [coordinated upgrade](../development.md#phase-objectives). Run `pnpm db:migrate` during maintenance to refresh the plugin composition before restarting the web and worker services together. Refresh agent downloads. Existing connections need fresh approval to share objectives.
+Follow the [coordinated upgrade](../development.md#phase-objectives). Run `pnpm db:migrate` during maintenance to refresh the plugin composition before restarting the web and worker services together. Refresh agent downloads. Check the active role and objective access after [reconnecting](../decisions/agent-connection-reset.md).
 
 See the [agent workflow](../ai-agents.md#set-a-phase-objective) and [skill scenarios](../../tests/unit/phase-objectives.test.ts). Execution results belong in the PR.

@@ -451,13 +451,30 @@ class ExactImage(unittest.TestCase):
 
     def test_gates_and_publication_permissions_preserve_existing_ci_contract(self):
         workflow = (ROOT / '.github/workflows/verify.yml').read_text()
-        self.assertEqual(workflow.count("contains(needs.*.result, 'skipped')"), 2)
+        # A skipped upstream job must still reach each required release gate.
+        for gate in ('verify', 'publication-security', 'container-installation'):
+            self.assertIn(f'\n  {gate}:\n    if: always()', workflow)
         self.assertIn('github.event.pull_request.number || github.run_id', workflow)
         self.assertIn('cancel-in-progress: false', workflow)
         self.assertEqual(workflow.count('packages: write'), 1)
         self.assertEqual(workflow.count('contents: write'), 1)
         self.assertIn('needs: [verify, publication-security, container-installation, container-build]', workflow)
         self.assertIn('project: [desktop, mobile]', workflow)
+
+    def test_agent_signing_reuses_the_original_draft_sequence_on_a_new_dispatch(self):
+        def command(args, **kwargs):
+            if args[:3] == ['gh', 'release', 'download']:
+                (args[-1] / 'agent-manifest.json').write_text(json.dumps({'signed': {'sequence': 19}}))
+            if args[:2] == ['docker', 'create']: return 'tested-container'
+            if args[0] == 'node':
+                self.assertEqual(args[-1], '19')
+                self.assertNotIn('private-input', str(args))
+                self.assertEqual(kwargs['input'], 'private-input')
+                self.assertNotIn('GH_TOKEN', kwargs['env'])
+                return 'd' * 64
+        with tempfile.TemporaryDirectory() as root, patch.object(ci, 'run', side_effect=command), patch.dict(ci.os.environ, GITHUB_RUN_NUMBER='35'):
+            draft = {'isDraft': True, 'assets': [{'name': 'agent-manifest.json'}]}
+            self.assertEqual(ci.sign_agent(IMAGE, {}, Path(root), 'example/repo', 'v1.0.0', draft, 'private-input'), 'd' * 64)
 
     def test_publication_retry_preserves_original_assets_and_never_rebuilds(self):
         for version in ['1.0.0', '1.1.0-beta.1', '1.1.0-rc.1']:

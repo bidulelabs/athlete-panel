@@ -89,13 +89,7 @@ export const seriesLooks: Record<TrackSeriesKey, SeriesLook> = {
 };
 
 /** The order the chart draws and lists series in, whatever order the server sent them. */
-export const seriesOrder: TrackSeriesKey[] = [
-  'speed',
-  'power',
-  'heartRate',
-  'cadence',
-  'elevation',
-];
+const seriesOrder: TrackSeriesKey[] = ['speed', 'power', 'heartRate', 'cadence', 'elevation'];
 
 export const orderedSeries = (track: ActivityTrack) =>
   seriesOrder.flatMap((key) => track.series.filter((series) => series.key === key));
@@ -112,7 +106,7 @@ export function seriesChips(track: ActivityTrack) {
 /** A stretch of the drawn grid, by inclusive index: what the chart is looking at. */
 export type Range = { from: number; to: number };
 
-export const trackPoints = (track: ActivityTrack) =>
+const trackPoints = (track: ActivityTrack) =>
   track.series[0]?.values.length ?? track.distanceMeters?.length ?? 0;
 
 export const wholeTrack = (track: ActivityTrack): Range => ({
@@ -130,7 +124,7 @@ export const rangeSlice = (range: Range) => ({ from: range.from, to: range.to + 
  * Never zoom past the point where a line stops being a line. Twelve points is a dozen pixels
  * of recording either side of the cursor, which is as close as a drawn grid can usefully go.
  */
-export const narrowestRange = 12;
+const narrowestRange = 12;
 
 /** A range held inside the recording, and never narrower than one worth drawing. */
 export function clampRange(track: ActivityTrack, from: number, to: number): Range {
@@ -234,7 +228,7 @@ export function framedRoute(track: ActivityTrack, shown: Range) {
  * and otherwise come straight from the server, which measured them over the whole recording
  * rather than over the drawn points.
  */
-export type ReadSeries = {
+type ReadSeries = {
   series: TrackSeries;
   average: number | null;
   maximum: number | null;

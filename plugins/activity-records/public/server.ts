@@ -69,3 +69,4 @@ export {
 } from '../race-recordings';
 export { alignedSections, routeIndex } from '../comparison-overlap';
 export { benchmarkEfforts } from '../benchmark-efforts';
+export { readActivitySamples } from '../activity-samples';

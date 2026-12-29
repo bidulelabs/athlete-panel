@@ -11,7 +11,7 @@ import {
 /** Bumped when this derivation changes, so stored tables can be recognised as stale. */
 export const powerCurveModelVersion = 1;
 
-export type NormalizedPowerStream = {
+type NormalizedPowerStream = {
   sampleSeconds: number;
   /** A coasting sample and a recording gap both read as zero watts; the share of gaps is reported. */
   watts: number[];
@@ -198,7 +198,7 @@ function meanMaxFrom(watts: readonly number[], sampleSeconds: number): MeanMaxTa
   });
 }
 
-export type DerivedPowerCurve = {
+type DerivedPowerCurve = {
   durationSeconds: number;
   sampleSeconds: number;
   meanMax: MeanMaxTable;

@@ -1,7 +1,5 @@
 import {
   HISTORY_PAGE_BYTES,
-  historicalScope,
-  planningScope,
   weeklyReviewQuerySchema,
   weeklyReviewSchema,
   type GrantScope,
@@ -28,14 +26,14 @@ import {
   weeklyPrescriptions,
 } from '../training/public/server';
 import { sanitizeHistoryRecord } from './history-policy';
-import { scopedGrantRead } from './race-access';
+import { scopedGrantRead } from './grant-access';
 import { sharedDecisionDigest } from './coaching-memory';
 import { assertObjectiveAccess, readSharedObjectives } from './objectives';
 import { checkWeeklyOutcome, requireOutcomes } from './outcomes';
 import { unexpired } from './revisions';
 
 async function requireSources(tx: Transaction, access: GrantScope) {
-  const h = historicalScope(access);
+  const h = access.history;
   assert(
     h &&
       (h.categories.includes('training') || h.categories.includes('activities')) &&
@@ -133,7 +131,7 @@ async function reviewDates(tx: Transaction, query: WeeklyReviewQuery, history: H
 async function planningDates(
   tx: Transaction,
   query: WeeklyReviewQuery,
-  planning: ReturnType<typeof planningScope>,
+  planning: GrantScope['planning'],
   current: string,
   weekStartsOn: 0 | 1,
   today: string,
@@ -162,9 +160,8 @@ export async function readWeeklyReview(
   query: WeeklyReviewQuery,
 ) {
   const history = await requireSources(tx, access);
-  const planning = planningScope(access);
-  if (query.planningWeek)
-    assert(planning && !planning.logOnly, 'forbidden', 'This week requires planning access.', 403);
+  const planning = access.planning;
+  if (query.planningWeek) assert(planning, 'forbidden', 'This week requires planning access.', 403);
   const { profile, today, weekStartsOn, current, h, range } = await reviewDates(tx, query, history);
   const plan = await planningDates(tx, query, planning, current, weekStartsOn, today);
   const objective = query.objective

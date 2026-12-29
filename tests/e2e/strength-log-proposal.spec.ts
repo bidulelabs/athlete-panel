@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import type { Workout } from '@athlete-panel/contracts';
+import { pairBrowser } from './pair-agent';
 import { goToCalendarDate } from './calendar-picker';
 
 for (const theme of ['light', 'dark']) {
@@ -8,7 +9,7 @@ for (const theme of ['light', 'dark']) {
     page,
     request,
     baseURL,
-  }, info) => {
+  }) => {
     const date = '2025-03-17';
     const id = randomUUID(),
       title = `Gym ${id.slice(0, 8)}`,
@@ -49,11 +50,9 @@ for (const theme of ['light', 'dark']) {
         },
       ],
     });
-    const { token, grant } = await owner('agent-bridge/grant', {
+    const { token, grant } = await pairBrowser(page, {
       label: 'Synthetic strength logging',
-      version: 2,
-      history: null,
-      planning: { from: date, to: date, allowStrengthLogs: true },
+      workoutDates: { from: date, to: date },
     });
     try {
       const headers = { Authorization: `Bearer ${token}` };
@@ -104,9 +103,7 @@ for (const theme of ['light', 'dark']) {
         diff.getByRole('row').filter({ hasText: 'Weight used · Step-up' }),
       ).toContainText(/0 (kg|lb) added/);
       await carry.scrollIntoViewIfNeeded();
-      await page.screenshot({
-        path: `.runtime/sport-review/${info.project.name}-${theme}-weight-proposal.png`,
-      });
+
       await expect(dialog.getByRole('checkbox')).toHaveCount(0);
       const applying = page.waitForResponse((response) =>
         response.url().endsWith('/agent-bridge/apply'),

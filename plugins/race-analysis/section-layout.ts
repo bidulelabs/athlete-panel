@@ -3,7 +3,7 @@ import { fixedSectionLimits, maxSectionCount } from './terrain-sections';
 
 export type SectionDraft = { ends: SectionEnd[]; sectionTerrain: Record<string, number> };
 
-export const shortestEditedSectionMeters = 100;
+const shortestEditedSectionMeters = 100;
 const roundingMeters = 10;
 
 export function withCumulativeElevation(

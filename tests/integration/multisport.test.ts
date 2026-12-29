@@ -1,6 +1,7 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { profileSchema, type HistoryScope } from '@athlete-panel/contracts';
+import { profileSchema } from '@athlete-panel/contracts';
 import { connection, closeDatabase } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { loadWorkspace } from '../../instance/services';
@@ -10,7 +11,6 @@ import { mutate } from '../../plugins/training/service';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   preflightProposal,
   rejectProposal,
   reviewProposal,
@@ -22,18 +22,9 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { loadWeek, sportFixture } from '../fixtures/multisport';
 import { historyId } from '../fixtures/historical';
 
-const history: HistoryScope = {
-  from: '2026-02-08',
-  to: '2026-02-22',
-  categories: ['activities', 'training', 'context'],
-  includeFollowUp: true,
-  includeNotes: false,
-  includePerformedExercises: true,
-  weekStartsOn: 1,
-};
+const history = { from: '2026-02-08', to: '2026-02-22' };
 const planning = { from: '2031-03-31', to: '2031-04-06' };
-const connect = (extra: Partial<HistoryScope> = {}, plan: typeof planning | null = null) =>
-  createGrant({ version: 2, label: 'Sports', history: { ...history, ...extra }, planning: plan });
+const connect = (workoutDates = history) => pairAgent({ label: 'Sports', workoutDates });
 const read = (token: string) => weeklyReviewForToken(token, { week: loadWeek, multisport: true });
 const target = historyId(80000);
 beforeAll(async () => {
@@ -127,43 +118,31 @@ it('matches owner and CLI read boundaries, sources, effort and performed sets wi
   expect(await connection()`select 1 from agent_bridge.planning_reads`).toHaveLength(0);
   expect(await weeklyReviewForToken(token, { week: loadWeek })).not.toHaveProperty('multisport');
 });
-it('enforces date, activity, profile, follow-up, sets and planning access before returning any counts', async () => {
-  const { token, grant } = await connect({
-    categories: ['activities'],
-    from: '2026-02-18',
-    to: '2026-02-20',
-    includePerformedExercises: false,
-    includeFollowUp: false,
-  });
+it('enforces recording dates and planning access before returning counts', async () => {
+  const { token, grant } = await connect({ from: '2026-02-18', to: '2026-02-20' });
   const review = await read(token);
   expect(review.multisport).toMatchObject({
     previous: null,
-    current: { sessions: 1, from: '2026-02-18', to: '2026-02-20', sports: [{ planned: null }] },
+    current: {
+      sessions: 2,
+      from: '2026-02-18',
+      to: '2026-02-20',
+      reports: { feelings: 2 },
+      performedSets: { value: 7 },
+    },
   });
   expect(JSON.stringify(review.multisport)).not.toMatch(
-    /performedSets|reports|feeling|rpe|"workoutId"|heartRateRange|estimatedTrimp|units|recovery|sleep|Indoor endurance/i,
+    /Indoor endurance|River path run|North ridge tour|Valley spin/i,
   );
   await expect(
     weeklyReviewForToken(token, { week: loadWeek, multisport: true, planningWeek: planning.from }),
   ).rejects.toMatchObject({ status: 403 });
   await revokeGrant({ id: grant.id });
   await expect(read(token)).rejects.toMatchObject({ status: 401 });
-  const t = await connect({ categories: ['training'], includePerformedExercises: false });
-  const shared = (await read(t.token)).multisport!;
-  expect(shared.current).toMatchObject({ sessions: 1, reports: { feelings: 1 } });
-  expect(JSON.stringify(shared)).not.toMatch(
-    /heartRateSessions|averageHeartRateBpm|estimatedTrimp|performedSets|Hill repeats.*162/,
-  );
-  const reports = await connect({ includeFollowUp: false });
-  const onlySets = (await read(reports.token)).multisport!;
-  expect(onlySets.current.performedSets?.value).toBe(7);
-  expect(JSON.stringify(onlySets)).not.toMatch(/reports|feeling|rpe/i);
-  const denied = await connect({
-    categories: ['health'],
-    includePerformedExercises: false,
-    includeFollowUp: false,
-  });
-  await expect(read(denied.token)).rejects.toMatchObject({ status: 403 });
+  const plan = await pairAgent({ role: 'Plan' });
+  const restricted = (await read(plan.token)).multisport!;
+  expect(restricted.current).not.toHaveProperty('reports');
+  expect(restricted.current.performedSets?.value).toBe(7);
 });
 it('matches Sunday weeks with no heart rate configuration and retains a known zero', async () => {
   await connection()`update athlete.records set data=(data-'maxHeartRateBpm')||'{"weekStartsOnPreference":"sunday","units":"metric"}'::jsonb where kind='profile'`;
@@ -182,13 +161,13 @@ it('matches Sunday weeks with no heart rate configuration and retains a known ze
   expect(multisport?.current).not.toHaveProperty('estimatedTrimp');
 });
 async function substitution() {
-  const { token, grant } = await connect({}, planning);
+  const { token, grant } = await connect({ from: history.from, to: planning.to });
   const { weeklyEvidence } = await weeklyReviewForToken(token, {
     week: loadWeek,
     multisport: true,
     planningWeek: planning.from,
   });
-  const { contextDigest } = await contextForToken(token);
+  const { contextDigest } = await contextForToken(token, planning);
   const body = {
     weeklyEvidence,
     contextDigest,
@@ -289,13 +268,7 @@ it('counts one combined ride and never borrows a watch metric across the date bo
   try {
     await sql`insert into activity_records.trainer_matches values(${ride.id},${watch.id},true)`;
     const scoped = async (to: string) => {
-      const { token } = await connect({
-        to,
-        from: loadWeek,
-        categories: ['activities'],
-        includeFollowUp: false,
-        includePerformedExercises: false,
-      });
+      const { token } = await connect({ from: loadWeek, to });
       const current = (await read(token)).multisport!.current;
       expect(current.sessions).toBe(2);
       return current.sports.find((s) => s.sport === 'cycling')!.recordings[0]!;
@@ -337,12 +310,12 @@ describe('multisport phase targets', () => {
     vi.useRealTimers();
   });
   async function connectMidweek(plan: typeof planning | null) {
-    const { token } = await connect({}, plan);
+    const { token } = plan ? await connect(plan) : await pairAgent({ role: 'Analyse' });
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-02-19T12:00:00Z'));
     return token;
   }
-  it('keeps owner targets out of history and denies planning without a grant', async () => {
+  it('keeps owner targets out of history and denies planning to Analyse', async () => {
     const token = await connectMidweek(null);
     const owner = await ownerMultisportLoad({ weekStart: loadWeek });
     expect(owner.phase).toMatchObject({
@@ -390,7 +363,7 @@ describe('multisport phase targets', () => {
     expect(review.multisport).not.toHaveProperty('phase');
   });
   it('keeps next week’s targets out of the current multisport breakdown', async () => {
-    const token = await connectMidweek({ from: '2026-02-23', to: '2026-03-01' });
+    const token = await connectMidweek({ from: loadWeek, to: '2026-03-01' });
     const review = await weeklyReviewForToken(token, { ...query, planningWeek: 'next' });
     expect(review.planning?.phases[0]?.targets).toBeTruthy();
     expect(review.multisport).not.toHaveProperty('phase');

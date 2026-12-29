@@ -63,9 +63,7 @@ for (const theme of ['light', 'dark']) {
           /Schedule a workout with a matching sport group and subgroup before linking, or create one/,
         ),
       ).toBeVisible();
-      await linking.screenshot({
-        path: `.runtime/browser/create-workout-from-activity-${theme}.png`,
-      });
+      await expect(linking).toBeVisible();
       await linking.getByRole('button', { name: 'Create a workout from this activity' }).click();
       await expect(page.getByRole('dialog', { name: 'Link workout', exact: true })).toHaveCount(0);
 

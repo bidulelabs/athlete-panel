@@ -62,7 +62,7 @@ export type ControlPointResponse = {
   label: string;
 };
 
-export type IndoorBikeData = {
+type IndoorBikeData = {
   speedKph: number | null;
   cadenceRpm: number | null;
   totalDistanceMeters: number | null;
@@ -73,7 +73,7 @@ export type IndoorBikeData = {
   remainingSeconds: number | null;
 };
 
-export type FitnessMachineStatus =
+type FitnessMachineStatus =
   | { kind: 'reset' }
   | { kind: 'stopped-by-user'; pause: boolean }
   | { kind: 'stopped-by-safety-key' }
@@ -82,13 +82,13 @@ export type FitnessMachineStatus =
   | { kind: 'control-lost' }
   | { kind: 'other'; opcode: number };
 
-export type CyclingPowerMeasurement = {
+type CyclingPowerMeasurement = {
   powerWatts: number;
   crankRevolutions: number | null;
   lastCrankEventTime1024: number | null;
 };
 
-export type SimulationParams = {
+type SimulationParams = {
   /** Headwind (+)/tailwind (-) speed in m/s. Defaults to 0. */
   windSpeedMps?: number;
   /** Virtual road grade in percent (-40 to +40). */
@@ -128,10 +128,6 @@ export function clampTargetPower(
 
 export function encodeRequestControl(): Uint8Array {
   return new Uint8Array([FTMS_OPCODE.requestControl]);
-}
-
-export function encodeReset(): Uint8Array {
-  return new Uint8Array([FTMS_OPCODE.reset]);
 }
 
 export function encodeStartOrResume(): Uint8Array {

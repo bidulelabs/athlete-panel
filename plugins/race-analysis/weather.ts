@@ -14,7 +14,6 @@ import type { CourseTrack } from './estimate';
 const dryAirGasConstant = 287.058;
 const seaLevelPressurePascals = 101325;
 const densityScaleHeightMeters = 8435;
-const earthRadiusMeters = 6371000;
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 const toDegrees = (radians: number) => ((radians * 180) / Math.PI + 360) % 360;
 
@@ -132,16 +131,6 @@ export const fluidMillilitresPerHour = (temperatureCelsius: number) =>
     ),
   );
 
-export const distanceBetween = (
-  from: { latitude: number; longitude: number },
-  to: { latitude: number; longitude: number },
-) => {
-  const deltaLatitude = toRadians(to.latitude - from.latitude);
-  const deltaLongitude = toRadians(to.longitude - from.longitude);
-  const mean = toRadians((from.latitude + to.latitude) / 2);
-  return earthRadiusMeters * Math.hypot(deltaLatitude, deltaLongitude * Math.cos(mean));
-};
-
 /**
  * The weather each section meets, at the hour the plan says the athlete is on it. The
  * arrival times come from the plan without weather: a forecast is read once, not re-read
@@ -206,7 +195,7 @@ export function forecastPointOf(track: CourseTrack) {
  * a forecast for somewhere else: about five kilometres, well beyond the rounding the point
  * is stored with and well under the distance between two different races.
  */
-export const forecastPointTolerance = 0.05;
+const forecastPointTolerance = 0.05;
 
 /**
  * Whether a stored reading belongs to the course as it stands. Replacing a race's course

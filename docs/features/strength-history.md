@@ -17,7 +17,7 @@ Use **Log set** to enter a count or a hold, the counting convention, equipment a
 | 3 × 10 prescribed, 9 and 8 performed per side, then a skip | Show 9 and 8, partial status and performed date. Two 6 kg dumbbells add up to 12 kg | [Phone and desktop](../../tests/e2e/strength-history.spec.ts) |
 | Hold, assisted pull-up, single implement, ambiguous repeated exercise or unknown count | Separate seconds, reps, equipment, added weight and assistance. Explain excluded rows | [Comparison tests](../../tests/unit/strength-history.test.ts) |
 | Correction, undo, changed history, missing access or revoked connection | Owner and agent use the same actuals. Stale evidence blocks the proposal. No performed history through a denied read | [Database scenarios](../../tests/integration/strength-history.test.ts) |
-| Customized Full coaching connection, profile switch and reset | Summary, receipt and Connected agents reflect independent choices | [Preset tests](../../tests/unit/coaching-access.test.ts) and [approval flow](../../tests/e2e/agent-connect.spec.ts) |
+| Role approval or legacy switch | Summary, receipt and Connected agents reflect the approved access | [Policy tests](../../tests/unit/coaching-access.test.ts) and [approval flow](../../tests/e2e/agent-connect.spec.ts) |
 
 ## Observed implementation
 

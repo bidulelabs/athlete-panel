@@ -21,7 +21,7 @@ const RENEW_BEFORE_MS = 60_000;
 /** Hosts allowed to serve an original FIT file named by the provider's download URL. */
 const downloadHosts = /(?:^|\.)(?:igpsport\.com|aliyuncs\.com|myqcloud\.com)$/;
 
-export type IgpsportErrorCode =
+type IgpsportErrorCode =
   | 'invalid_configuration'
   | 'invalid_payload'
   | 'credentials_rejected'
@@ -64,8 +64,8 @@ export class IgpsportError extends Error {
 
 /** A signed-in session. There is no refresh token on this route; the password mints the next one. */
 export type IgpsportSession = { accessToken: string; expiresAt: number };
-export type IgpsportCredentials = { account: string; password: string | null };
-export type IgpsportClientOptions = {
+type IgpsportCredentials = { account: string; password: string | null };
+type IgpsportClientOptions = {
   credentials: IgpsportCredentials;
   session?: IgpsportSession | null;
   /** Called whenever a new session is minted, so the caller can persist it encrypted. */
@@ -84,7 +84,7 @@ const object = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-export function parseIgpsportJson(text: string): unknown {
+function parseIgpsportJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {
@@ -111,13 +111,13 @@ export function igpsportData(payload: unknown, whenRefused: IgpsportError): unkn
  * stopped accepting can arrive as HTTP 200 with `code: 401`. Reading that here is
  * what lets an authorized call renew the session instead of failing the whole run.
  */
-export function envelopeStatus(payload: unknown): number | null {
+function envelopeStatus(payload: unknown): number | null {
   const raw = object(payload).code ?? object(payload).Code;
   const code = Number(raw);
   return raw !== undefined && raw !== null && Number.isInteger(code) ? code : null;
 }
 
-export function retryAfterMilliseconds(value: string | null, now: number): number | null {
+function retryAfterMilliseconds(value: string | null, now: number): number | null {
   if (!value) return null;
   const seconds = /^\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : null;
   const result = seconds === null ? Date.parse(value) - now : seconds * 1000;
@@ -142,7 +142,7 @@ const wait = (milliseconds: number, signal?: AbortSignal) =>
   });
 
 /** Bound the body even for a chunked response or a missing length header. */
-export async function readBoundedBytes(response: Response, limit: number): Promise<Buffer> {
+async function readBoundedBytes(response: Response, limit: number): Promise<Buffer> {
   if (!response.body) throw new IgpsportError('invalid_payload', 'iGPSPORT returned no file.');
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

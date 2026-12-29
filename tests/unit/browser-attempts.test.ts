@@ -112,7 +112,7 @@ describe('browser attempt evidence', () => {
     expect(linked).not.toContain('unclassified');
   });
 
-  it.each(['1/4', '1/5'])('checks demo evidence separately from default shard %s', (shard) => {
+  it.each(['1/4', '1/8'])('checks demo evidence separately from default shard %s', (shard) => {
     const demo = { DEMO_OUTCOME: 'failure', SHARD: shard, TIMINGS: 'https://example.test/timings' };
     const missing = summary(demo, ['default']);
     expect(missing).toContain('No public-demo.json for desktop · public-demo · 1/1');

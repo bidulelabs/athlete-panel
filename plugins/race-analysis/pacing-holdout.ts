@@ -15,7 +15,7 @@ import { withCumulativeElevation, sectionsFromEnds } from './section-layout';
 import { courseAirDensity, pacingSectionShapes, physicsFor, rideSection } from './pacing';
 
 /** At most this many rides are replayed, newest first, so one read stays bounded. */
-export const holdOutRideLimit = 8;
+const holdOutRideLimit = 8;
 const shortestReplayMeters = 1000;
 
 const median = (values: readonly number[]) => {

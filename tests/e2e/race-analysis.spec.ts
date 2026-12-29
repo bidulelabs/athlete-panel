@@ -79,145 +79,140 @@ async function addReferences(page: Page, baseURL: string, raceId: string) {
 }
 
 for (const theme of ['light', 'dark']) {
-  test(`upload, inspect, save terrain and review evidence (${theme})`, async ({
-    page,
-    baseURL,
-  }, info) => {
-    await signIn(page, theme);
-    const raceId = await createRace(page, baseURL!);
-    await page.goto(`/races?race=${raceId}`);
-    await expect(page.getByText('See what the course asks of you')).toBeVisible();
-    await uploadCourse(page, syntheticGpx());
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText('3 more usable past efforts', { exact: false })).toBeVisible();
-    await expect(page.getByText(/Each terrain level adds an illustrative 3.5%/)).toBeVisible();
-    const cursorWithoutEstimate = page.getByRole('group', { name: 'At the cursor' });
-    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Moving time' })).toHaveCount(0);
-    await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Section' })).toHaveCount(1);
-    await addReferences(page, baseURL!, raceId);
-    await page.reload();
-    await expect(page.locator('.race-finish')).toContainText(/h/);
-    await expect(page.getByText(/Planning range/)).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Slope bands' }).getByRole('listitem')).toHaveCount(
-      5,
-    );
-    await expect(page.locator('.race-slope-strip')).toBeVisible();
-    await expect(page.locator('.race-elevation-chart linearGradient')).toHaveCount(0);
-    const slider = page.getByRole('slider', { name: 'Course position' });
-    const marker = page.getByTestId('route-selection');
-    const cursor = page.getByRole('group', { name: 'At the cursor' });
-    const fact = (name: string) =>
-      cursor.locator('dt', { hasText: name }).locator('xpath=following-sibling::dd');
-    const climbing = (await page
-      .locator('.race-metrics dt', { hasText: 'Smoothed climbing' })
-      .locator('xpath=following-sibling::dd')
-      .textContent())!;
-    await expect(fact('Distance')).toHaveText('0.0 km');
-    await expect(fact('Climbed so far')).toHaveText('+0 m');
-    await expect(fact('Descended so far')).toHaveText('−0 m');
-    await expect(fact('Moving time')).toHaveText(/^0h 00m 0h 00m to 0h 00m$/);
-    await expect(fact('Section')).toHaveText(/^1 of \d+$/);
-    await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
-    const before = await marker.getAttribute('cx');
-    const slopeMark = page.locator('.race-slope-strip i');
-    await expect(slopeMark).toHaveAttribute('style', 'left: 0%;');
-    await slider.focus();
-    await slider.press('ArrowRight');
-    await expect(slider).toHaveValue('1');
-    await expect(slopeMark).not.toHaveAttribute('style', 'left: 0%;');
-    expect(await marker.getAttribute('cx')).not.toBe(before);
-    await expect(slider).toHaveAttribute('aria-valuetext', /, climbed 0 m, descended \d+ m$/);
-    const route = page.getByRole('img', { name: /^Course route\. Use/ });
-    const box = (await route.boundingBox())!;
-    const position = { x: box.width / 2, y: box.height * 0.85 };
-    if (info.project.name === 'mobile') await route.tap({ position });
-    else await route.click({ position });
-    expect(Number(await slider.inputValue())).toBeGreaterThan(100);
-    await expect(fact('Distance')).not.toHaveText('0.0 km');
-    await expect(fact('Climbed so far')).not.toHaveText('+0 m');
-    const routePosition = await slider.inputValue();
-    const profile = page.locator('.race-elevation-chart .recharts-wrapper');
-    const profileBox = (await profile.boundingBox())!;
-    const profilePosition = { x: profileBox.width * 0.8, y: profileBox.height / 2 };
-    if (info.project.name === 'mobile') await profile.tap({ position: profilePosition });
-    else await profile.click({ position: profilePosition });
-    await expect(slider).not.toHaveValue(routePosition);
-    const cursorLine = page.locator(
-      '.race-elevation-chart .recharts-reference-line line[stroke-dasharray="3 3"]',
-    );
-    const centerX = async (locator: Locator) => {
-      const box = (await locator.boundingBox())!;
-      return box.x + box.width / 2;
-    };
-    expect(Math.abs((await centerX(slopeMark)) - (await centerX(cursorLine)))).toBeLessThan(2);
-    await slider.press('End');
-    await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
-    const finishEstimate = (await page.locator('.race-finish').textContent())!;
-    await expect(fact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
-    await expect(fact('To finish')).toHaveText('0.0 km +0 m');
-    await page.getByText('Section by section', { exact: true }).click();
-    await expect(page.getByText(/Suggested sections follow the terrain/)).toBeVisible();
-    await expect(page.getByText(/^Climb · /).first()).toBeVisible();
-    const thirdSection = page.getByRole('button', { name: /^Select section 3/ });
-    const thirdSectionStartKilometers = Number(
-      (await thirdSection.locator('strong + span').textContent())!.match(/^(\d+\.\d) km–/)![1],
-    );
-    await thirdSection.click();
-    await expect
-      .poll(async () =>
-        Math.abs(
-          Number((await fact('Distance').textContent())!.split(' ')[0]) -
-            thirdSectionStartKilometers,
-        ),
-      )
-      .toBeLessThanOrEqual(0.1);
-    await expect(fact('Section')).toHaveText(/^3 of \d+$/);
-    await page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }).selectOption('5');
-    await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
-    await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
-    await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
-    await page.reload();
-    await page.getByText('Section by section', { exact: true }).click();
-    await expect(
-      page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }),
-    ).toHaveValue('5');
-    await page.getByText('Section by section', { exact: true }).click();
-    await page.mouse.move(-1, -1);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `.runtime/race-analysis/overview-${info.project.name}-${theme}.png`,
-      fullPage: true,
-    });
-    await page.getByText('How we worked this out', { exact: true }).click();
-    await expect(page.locator('.race-reference-list > li')).toHaveCount(4);
-    await expect(page.locator('.race-reference-list > li').first()).toContainText('Predicted');
-    await page.getByRole('button', { name: 'Edit Crêtes du Lac', exact: true }).click();
-    await page.getByRole('dialog').getByLabel('Moving time (minutes)', { exact: true }).fill('320');
-    await page.getByRole('button', { name: 'Save effort', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(
-      page.locator('.race-reference-list > li').filter({ hasText: 'Crêtes du Lac' }),
-    ).toContainText('5h 20m');
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `.runtime/race-analysis/evidence-${info.project.name}-${theme}.png`,
-      fullPage: true,
-    });
-    const savedAnalysis = await readAnalysis(page, baseURL!, raceId);
-    expect(savedAnalysis.sectionTerrain).toEqual({ [savedAnalysis.sections[0]!.id]: 5 });
-    if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-    if (info.project.name === 'mobile') {
+  test(
+    `upload, inspect, save terrain and review evidence (${theme})`,
+    { tag: '@smoke' },
+    async ({ page, baseURL }, info) => {
+      await signIn(page, theme);
+      const raceId = await createRace(page, baseURL!);
+      await page.goto(`/races?race=${raceId}`);
+      await expect(page.getByText('See what the course asks of you')).toBeVisible();
+      await uploadCourse(page, syntheticGpx());
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText('3 more usable past efforts', { exact: false })).toBeVisible();
+      await expect(page.getByText(/Each terrain level adds an illustrative 3.5%/)).toBeVisible();
+      const cursorWithoutEstimate = page.getByRole('group', { name: 'At the cursor' });
+      await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Moving time' })).toHaveCount(0);
+      await expect(cursorWithoutEstimate.locator('dt', { hasText: 'Section' })).toHaveCount(1);
+      await addReferences(page, baseURL!, raceId);
+      await page.reload();
+      await expect(page.locator('.race-finish')).toContainText(/h/);
+      await expect(page.getByText(/Planning range/)).toBeVisible();
+      await expect(
+        page.getByRole('list', { name: 'Slope bands' }).getByRole('listitem'),
+      ).toHaveCount(5);
+      await expect(page.locator('.race-slope-strip')).toBeVisible();
+      await expect(page.locator('.race-elevation-chart linearGradient')).toHaveCount(0);
+      const slider = page.getByRole('slider', { name: 'Course position' });
+      const marker = page.getByTestId('route-selection');
+      const cursor = page.getByRole('group', { name: 'At the cursor' });
+      const fact = (name: string) =>
+        cursor.locator('dt', { hasText: name }).locator('xpath=following-sibling::dd');
+      const climbing = (await page
+        .locator('.race-metrics dt', { hasText: 'Smoothed climbing' })
+        .locator('xpath=following-sibling::dd')
+        .textContent())!;
+      await expect(fact('Distance')).toHaveText('0.0 km');
+      await expect(fact('Climbed so far')).toHaveText('+0 m');
+      await expect(fact('Descended so far')).toHaveText('−0 m');
+      await expect(fact('Moving time')).toHaveText(/^0h 00m 0h 00m to 0h 00m$/);
+      await expect(fact('Section')).toHaveText(/^1 of \d+$/);
+      await expect(fact('To finish')).toHaveText(new RegExp(`^4[12]\\.\\d km \\+${climbing}$`));
+      const before = await marker.getAttribute('cx');
+      const slopeMark = page.locator('.race-slope-strip i');
+      await expect(slopeMark).toHaveAttribute('style', 'left: 0%;');
+      await slider.focus();
+      await slider.press('ArrowRight');
+      await expect(slider).toHaveValue('1');
+      await expect(slopeMark).not.toHaveAttribute('style', 'left: 0%;');
+      expect(await marker.getAttribute('cx')).not.toBe(before);
+      await expect(slider).toHaveAttribute('aria-valuetext', /, climbed 0 m, descended \d+ m$/);
+      const route = page.getByRole('img', { name: /^Course route\. Use/ });
+      const box = (await route.boundingBox())!;
+      const position = { x: box.width / 2, y: box.height * 0.85 };
+      if (info.project.name === 'mobile') await route.tap({ position });
+      else await route.click({ position });
+      expect(Number(await slider.inputValue())).toBeGreaterThan(100);
+      await expect(fact('Distance')).not.toHaveText('0.0 km');
+      await expect(fact('Climbed so far')).not.toHaveText('+0 m');
+      const routePosition = await slider.inputValue();
+      const profile = page.locator('.race-elevation-chart .recharts-wrapper');
+      const profileBox = (await profile.boundingBox())!;
+      const profilePosition = { x: profileBox.width * 0.8, y: profileBox.height / 2 };
+      if (info.project.name === 'mobile') await profile.tap({ position: profilePosition });
+      else await profile.click({ position: profilePosition });
+      await expect(slider).not.toHaveValue(routePosition);
+      const cursorLine = page.locator(
+        '.race-elevation-chart .recharts-reference-line line[stroke-dasharray="3 3"]',
+      );
+      const centerX = async (locator: Locator) => {
+        const box = (await locator.boundingBox())!;
+        return box.x + box.width / 2;
+      };
+      expect(Math.abs((await centerX(slopeMark)) - (await centerX(cursorLine)))).toBeLessThan(2);
+      await slider.press('End');
+      await expect(fact('Climbed so far')).toHaveText(`+${climbing}`);
+      const finishEstimate = (await page.locator('.race-finish').textContent())!;
+      await expect(fact('Moving time')).toHaveText(new RegExp(`^${finishEstimate} `));
+      await expect(fact('To finish')).toHaveText('0.0 km +0 m');
+      await page.getByText('Section by section', { exact: true }).click();
+      await expect(page.getByText(/Suggested sections follow the terrain/)).toBeVisible();
+      await expect(page.getByText(/^Climb · /).first()).toBeVisible();
+      const thirdSection = page.getByRole('button', { name: /^Select section 3/ });
+      const thirdSectionStartKilometers = Number(
+        (await thirdSection.locator('strong + span').textContent())!.match(/^(\d+\.\d) km–/)![1],
+      );
+      await thirdSection.click();
+      await expect
+        .poll(async () =>
+          Math.abs(
+            Number((await fact('Distance').textContent())!.split(' ')[0]) -
+              thirdSectionStartKilometers,
+          ),
+        )
+        .toBeLessThanOrEqual(0.1);
+      await expect(fact('Section')).toHaveText(/^3 of \d+$/);
+      await page
+        .getByRole('combobox', { name: 'Section 1 terrain', exact: true })
+        .selectOption('5');
+      await expect(page.getByText('Preview · unsaved changes')).toBeVisible();
+      await page.getByRole('button', { name: 'Save terrain', exact: true }).click();
+      await expect(page.getByText('Changes saved. Estimate updated.')).toBeVisible();
+      await page.reload();
+      await page.getByText('Section by section', { exact: true }).click();
+      await expect(
+        page.getByRole('combobox', { name: 'Section 1 terrain', exact: true }),
+      ).toHaveValue('5');
+      await page.getByText('Section by section', { exact: true }).click();
+      await page.mouse.move(-1, -1);
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({
-        path: `.runtime/race-analysis/narrow-${theme}.png`,
-        fullPage: true,
-        scale: 'css',
-      });
-    }
-  });
+
+      await page.getByText('How we worked this out', { exact: true }).click();
+      await expect(page.locator('.race-reference-list > li')).toHaveCount(4);
+      await expect(page.locator('.race-reference-list > li').first()).toContainText('Predicted');
+      await page.getByRole('button', { name: 'Edit Crêtes du Lac', exact: true }).click();
+      await page
+        .getByRole('dialog')
+        .getByLabel('Moving time (minutes)', { exact: true })
+        .fill('320');
+      await page.getByRole('button', { name: 'Save effort', exact: true }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(
+        page.locator('.race-reference-list > li').filter({ hasText: 'Crêtes du Lac' }),
+      ).toContainText('5h 20m');
+      await page.evaluate(() => window.scrollTo(0, 0));
+
+      const savedAnalysis = await readAnalysis(page, baseURL!, raceId);
+      expect(savedAnalysis.sectionTerrain).toEqual({ [savedAnalysis.sections[0]!.id]: 5 });
+      if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      if (info.project.name === 'mobile') {
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
+    },
+  );
 }
 
 for (const theme of ['light', 'dark']) {
@@ -268,9 +263,6 @@ for (const theme of ['light', 'dark']) {
     await dialogSlider.focus();
     await dialogSlider.press('End');
     await expect(caption).not.toHaveText(captionAfterPointer);
-    await page.screenshot({
-      path: `.runtime/race-analysis/full-screen-${info.project.name}-${theme}.png`,
-    });
 
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
@@ -371,7 +363,7 @@ test('a stretch measured with Shift and the arrow keys, or by dragging, shows it
 test('invalid replacement retains the course; missing elevation stays unknown', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   await signIn(page, 'dark');
   const raceId = await createRace(page, baseURL!);
   await page.goto(`/races?race=${raceId}`);
@@ -381,7 +373,7 @@ test('invalid replacement retains the course; missing elevation stays unknown', 
   await uploadCourse(page, '<gpx><trk></gpx>', true);
   await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
   expect((await readAnalysis(page, baseURL!, raceId)).course?.id).toBe(saved.course?.id);
-  await page.screenshot({ path: `.runtime/race-analysis/upload-error-${info.project.name}.png` });
+
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await uploadCourse(page, syntheticGpx({ elevation: 'none' }), true);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -403,12 +395,10 @@ test('invalid replacement retains the course; missing elevation stays unknown', 
   await expect(
     cursor.locator('dt', { hasText: 'Climbed so far' }).locator('xpath=following-sibling::dd'),
   ).toHaveText('+0 m');
-  await page
-    .locator('.race-profile')
-    .screenshot({ path: `.runtime/race-analysis/flat-${info.project.name}.png`, scale: 'css' });
+  await expect(page.locator('.race-profile')).toBeVisible();
 });
 
-test('loading, retry and no-race states stay actionable', async ({ page, baseURL }, info) => {
+test('loading, retry and no-race states stay actionable', async ({ page, baseURL }) => {
   await signIn(page, 'light');
   const raceId = await createRace(page, baseURL!);
   let release!: () => void;
@@ -451,7 +441,6 @@ test('loading, retry and no-race states stay actionable', async ({ page, baseURL
   });
   await page.reload();
   await expect(page.getByText('Add a race to your calendar', { exact: true })).toBeVisible();
-  await page.screenshot({ path: `.runtime/race-analysis/no-races-${info.project.name}.png` });
 });
 
 test('upload transport rejects anonymous and foreign-origin requests', async ({
@@ -816,7 +805,8 @@ test('a past effort faster than 2:00/km shows its reason and no Reload saved dat
 });
 
 const committedThenReplaced = (status: number, body: string) => async (route: Route) => {
-  await route.fetch();
+  const saved = await route.fetch();
+  expect(saved.ok(), await saved.text()).toBe(true);
   await route.fulfill({ status, contentType: 'application/json', body });
 };
 for (const [reply, answer, saved] of [
@@ -841,7 +831,11 @@ for (const [reply, answer, saved] of [
     await signIn(page, 'light');
     const raceId = await createRace(page, baseURL!);
     await page.goto(`/races?race=${raceId}`);
-    await page.route('**' + endpoint + 'uploads/track', answer, { times: 1 });
+    let attempts = 0;
+    await page.route('**' + endpoint + 'uploads/track', (route) => {
+      attempts++;
+      return answer(route);
+    });
     await uploadCourse(page, syntheticGpx());
     const dialog = page.getByRole('dialog');
     await expect(
@@ -852,4 +846,5 @@ for (const [reply, answer, saved] of [
       dialog.getByText('Saved data reloaded. Review it before saving again.'),
     ).toBeVisible();
     expect((await readAnalysis(page, baseURL!, raceId)).course !== null).toBe(saved);
+    expect(attempts).toBe(1);
   });

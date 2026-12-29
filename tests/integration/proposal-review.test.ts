@@ -1,16 +1,14 @@
-import { todayInTimeZone } from '../../plugins/training/dates';
+import { pairAgent } from '../support/agent-pair';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { closeDatabase, connection } from '../../packages/host/src/db';
-import { canonical, digest } from '../../packages/host/src/crypto';
 import { migrate } from '../../packages/host/src/migrations';
 import { loadWorkspace } from '../../instance/services';
 import { mutate } from '../../plugins/training/service';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   revokeGrant,
   reviewProposal,
   submitProposal,
@@ -48,7 +46,7 @@ async function readBeforeProposal() {
       },
     ],
   });
-  const grant = await createGrant({ label: 'Review test', from: '2026-10-19', to: '2026-10-25' });
+  const grant = await pairAgent({ label: 'Review test', role: 'Plan' });
   const context = await contextForToken(grant.token);
   const submit = (token = grant.token, contextDigest = context.contextDigest) =>
     submitProposal(token, {
@@ -141,11 +139,10 @@ it('shows both unseen imports when another arrives between review and apply', as
   expect(latest.currentContextDigest).not.toBe(first.currentContextDigest);
 });
 it('keeps the daily health behind a weekly average in a version 3 proposal', async () => {
-  const { token, grant } = await createGrant({
+  calendar.today = '2026-11-14';
+  const { token } = await pairAgent({
     label: 'Weekly health',
-    version: 2,
-    history: null,
-    planning: { from: '2026-10-01', to: '2026-11-20' },
+    workoutDates: { from: '2026-10-01', to: '2026-11-20' },
   });
   await health(5000);
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -163,7 +160,7 @@ it('keeps the daily health behind a weekly average in a version 3 proposal', asy
   const sql = connection();
   const [stored] = await sql`select context from host.proposals where id=${id}`;
   expect(stored.context).toMatchObject({ version: 3, snapshot: { health: [{ value: 5000 }] } });
-  await sql`update host.grants set expires_at=now() where id=${grant.id}`;
+
   await agentBridge.schedule();
   const review = await reviewProposal({ id, digest });
   expect(review).toMatchObject({
@@ -202,7 +199,7 @@ it.each([
 });
 it('rejects an unknown stale digest and one read only by another grant', async () => {
   const { submit, grant } = await readBeforeProposal();
-  const other = await createGrant({ label: 'Other reader', from: '2026-10-19', to: '2026-10-25' });
+  const other = await pairAgent({ label: 'Other reader', role: 'Plan' });
   // Identical scopes currently hash to the same digest. Only the first grant read it.
   await expect(submit(other.token)).rejects.toMatchObject({ code: 'stale_context', status: 409 });
   await health();
@@ -219,7 +216,7 @@ it('deduplicates redacted reads and discards temporary snapshots on revocation o
   const retained = await reads(grant.grant.id);
   expect(retained).toHaveLength(1);
   expect(JSON.stringify(retained)).not.toContain('PRIVATE_WORKOUT_NOTE');
-  const stillActive = await createGrant({ label: 'Active', from: '2026-10-19', to: '2026-10-25' });
+  const stillActive = await pairAgent({ label: 'Active', role: 'Plan' });
   await contextForToken(stillActive.token);
   await revokeGrant({ id: grant.grant.id });
   expect(await reads(grant.grant.id)).toHaveLength(0);
@@ -229,7 +226,7 @@ it('deduplicates redacted reads and discards temporary snapshots on revocation o
   await agentBridge.schedule();
   expect(await reads(stillActive.grant.id)).toHaveLength(0);
 });
-it('allows owner application after agent access expires, while denying further reads/submission', async () => {
+it('blocks owner application and further reads or submissions when private agent access expires', async () => {
   const { grant, input } = await proposal();
   await connection()`update host.grants set expires_at=now()-interval '1 hour' where id=${grant.grant.id}`;
   await expect(contextForToken(grant.token)).rejects.toMatchObject({ code: 'invalid_grant' });
@@ -241,9 +238,11 @@ it('allows owner application after agent access expires, while denying further r
       idempotencyKey: randomUUID(),
     }),
   ).rejects.toMatchObject({ code: 'invalid_grant' });
-  expect((await reviewProposal(input)).applicability).toBe('ready');
-  await applyProposal({ ...input, idempotencyKey: randomUUID() });
-  expect((await loadWorkspace()).workouts[0]?.durationSeconds).toBe(1800);
+  expect((await reviewProposal(input)).applicability).toBe('expired');
+  await expect(applyProposal({ ...input, idempotencyKey: randomUUID() })).rejects.toMatchObject({
+    code: 'invalid_grant',
+  });
+  expect((await loadWorkspace()).workouts[0]?.durationSeconds).toBe(3600);
 });
 it('expires at precisely seven days and retains identical committed retries after expiry', async () => {
   const { input } = await proposal();
@@ -285,7 +284,7 @@ it('requires fresh review of context-only changes and preserves the exact immuta
   const [original] =
     await connection()`select commands,changes,context,digest from host.proposals where id=${input.id}`;
   expect(JSON.stringify(original.context)).not.toContain('PRIVATE_WORKOUT_NOTE');
-  expect(original.context.version).toBe(2);
+  expect(original.context.version).toBe(3);
   await health();
   const review = await reviewProposal(input);
   expect(review.applicability).toBe('review-required');
@@ -470,7 +469,7 @@ async function planProposal(command: object) {
       createPlanWorkout(4, thursdayIntervalsId, 'Intervals'),
     ],
   });
-  const grant = await createGrant({ label: 'Plan test', from: '2026-10-19', to: '2026-10-25' });
+  const grant = await pairAgent({ label: 'Plan test', role: 'Plan' });
   const submitted = await submitProposal(grant.token, {
     commands: [command],
     summary: 'Plan change',
@@ -518,52 +517,6 @@ it.each([
   const review = await reviewProposal(input);
   expect(review.applicability).toBe('conflict');
   expect(review.conflicts[0]?.code).toBe(code);
-});
-it.each([false, true])('handles legacy context with changed=%s', async (changed) => {
-  const { input, context } = await proposal();
-  await connection()`update host.proposals set context=${connection().json({ scope: context.scope, digest: context.contextDigest })} where id=${input.id}`;
-  if (changed) await health();
-  const review = await reviewProposal(input);
-  expect(review.applicability).toBe(changed ? 'replacement-required' : 'ready');
-  const request = {
-    ...input,
-    idempotencyKey: randomUUID(),
-    reviewedContextDigest: review.currentContextDigest,
-  };
-  if (changed)
-    await expect(applyProposal(request)).rejects.toMatchObject({ code: 'legacy_context_changed' });
-  else await applyProposal(request);
-});
-it('reviews and applies a proposal saved before plan phases existed', async () => {
-  const { input } = await proposal();
-  const sql = connection();
-  const [stored] = await sql<
-    {
-      context: { snapshot: Record<string, unknown> };
-      commands: unknown;
-      changes: unknown;
-      summary: string;
-    }[]
-  >`select context,commands,changes,summary from host.proposals where id=${input.id}`;
-  const { periods, ...snapshotBeforePhases } = stored!.context.snapshot;
-  expect(periods).toEqual([]);
-  const contextDigest = digest(canonical(snapshotBeforePhases));
-  const proposalDigest = digest(
-    canonical({
-      commands: stored!.commands,
-      changes: stored!.changes,
-      contextDigest,
-      summary: stored!.summary,
-    }),
-  );
-  await sql`update host.proposals set digest=${proposalDigest},context=${sql.json({ ...stored!.context, digest: contextDigest, snapshot: snapshotBeforePhases } as never)} where id=${input.id}`;
-  const pending = { id: input.id, digest: proposalDigest };
-  expect(await reviewProposal(pending)).toMatchObject({
-    applicability: 'ready',
-    contextChanges: [],
-  });
-  await applyProposal({ ...pending, idempotencyKey: randomUUID() });
-  expect((await loadWorkspace()).workouts[0]?.durationSeconds).toBe(1800);
 });
 it('rejects tampering with stored commands while retaining the submitted digest', async () => {
   const { input } = await proposal();
@@ -774,18 +727,12 @@ it('rechecks saved FTP and live or installed capability between review and apply
 });
 
 it('counts unchanged days in the owner week for a one-day proposal without expanding the agent read', async () => {
-  const today = todayInTimeZone();
   const day = '2026-10-21';
   const date = { from: day, to: day };
   await saveRun(randomUUID(), '2026-10-19', 1200);
   await saveRun(workoutId, day, 1800);
   await saveRun(randomUUID(), '2026-10-23', 2400);
-  const { token } = await createGrant({
-    version: 2,
-    label: 'One day',
-    history: { from: null, to: today, categories: ['training'], weekStartsOn: 1 },
-    planning: { from: today, to: null, workoutDates: date },
-  });
+  const { token } = await pairAgent({ label: 'One day', workoutDates: date });
   const read = await contextForToken(token, date);
   expect(read.context.workouts.map((w) => w.id)).toEqual([workoutId]);
   const { id, digest } = await submitProposal(token, {
@@ -814,3 +761,13 @@ it('counts unchanged days in the owner week for a one-day proposal without expan
     workoutId,
   ]);
 });
+
+// Keep the athlete's calendar independent of the database clock used for pairing.
+const calendar = vi.hoisted(() => ({ today: '2026-10-19' }));
+beforeEach(() => {
+  calendar.today = '2026-10-19';
+});
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => calendar.today,
+}));

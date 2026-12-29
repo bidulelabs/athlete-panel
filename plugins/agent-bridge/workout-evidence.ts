@@ -1,7 +1,5 @@
 import {
-  historicalScope,
   includesAgentDate,
-  planningScope,
   type AgentCommand,
   type Command,
   type GrantScope,
@@ -40,12 +38,11 @@ export async function requireWorkoutHistory(
   access: GrantScope,
   recording?: 'linked' | 'garmin',
 ) {
-  const planning = planningScope(access);
-  const history = historicalScope(access);
+  const planning = access.planning;
+  const history = access.history;
   assert(
     !isPublicDemo() &&
       planning?.workoutDates &&
-      !planning.logOnly &&
       history &&
       history.categories.includes('training') &&
       (await readRuntimePluginEnabled('agent-bridge', tx)) &&

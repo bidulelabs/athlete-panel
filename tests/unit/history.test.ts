@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  agentScopeSchema,
+  agentAccessSchema,
   planningScopeSchema,
   historyScopeSchema,
   addCalendarYears,
@@ -68,13 +68,13 @@ it('keeps encrypted transport values out of owning database selections', () => {
   expect(selected).not.toHaveProperty('limit');
   expect(selected).not.toHaveProperty('period');
 });
-it('accepts explicit open ends and long periods while keeping legacy grants bounded', () => {
+it('accepts explicit open ends and long periods only within versioned access', () => {
   expect(historyScopeSchema.parse({ ...scope, from: null }).from).toBeNull();
   expect(planningScopeSchema.parse({ from: scope.to, to: null }).to).toBeNull();
   const long = { from: '2001-01-01', to: '2035-09-10' };
   expect(historyScopeSchema.safeParse({ ...scope, ...long }).success).toBe(true);
   expect(planningScopeSchema.safeParse(long).success).toBe(true);
-  expect(agentScopeSchema.safeParse(long).success).toBe(false);
+  expect(agentAccessSchema.safeParse(long).success).toBe(false);
   for (const dates of [
     { from: '2026-01-02', to: '2026-01-01' },
     { from: null, to: null },
@@ -83,25 +83,24 @@ it('accepts explicit open ends and long periods while keeping legacy grants boun
     expect(historyScopeSchema.safeParse({ ...scope, ...dates }).success).toBe(false);
     expect(planningScopeSchema.safeParse(dates).success).toBe(false);
   }
-  expect(
-    planningScopeSchema.safeParse({
-      from: scope.to,
-      to: null,
-      logOnly: 'workout.logStrengthLoads',
-      allowStrengthLogs: true,
-    }).success,
-  ).toBe(false);
   expect(addCalendarYears('2024-02-29', 1)).toBe('2025-02-28');
 });
-it.each([
-  ['2024-03-01', '2025-03-01', '2025-03-02'],
-  ['2024-02-29', '2025-02-28', '2025-03-01'],
-  ['2023-02-28', '2024-02-28', '2024-02-29'],
-])('limits logging from %s to its inclusive anniversary %s', (from, last, outside) => {
-  const log = { from, logOnly: 'workout.logStrengthLoads', allowStrengthLogs: true };
-  expect(planningScopeSchema.safeParse({ ...log, to: last }).success).toBe(true);
-  expect(planningScopeSchema.safeParse({ ...log, to: outside }).success).toBe(false);
-});
+it.each(['workout.complete', 'workout.logStrengthLoads'])(
+  'rejects retired logging-only access for %s even with valid dates',
+  (logOnly) => {
+    const planning = {
+      from: scope.from,
+      to: scope.to,
+      logOnly,
+      allowWorkoutLogs: true,
+      allowStrengthLogs: true,
+    };
+    expect(planningScopeSchema.safeParse(planning).success).toBe(false);
+    expect(agentAccessSchema.safeParse({ version: 2, history: null, planning }).success).toBe(
+      false,
+    );
+  },
+);
 it.each([
   ['month', 1],
   ['week', 0],

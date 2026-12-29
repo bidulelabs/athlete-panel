@@ -85,6 +85,40 @@ class ImageIdentity(unittest.TestCase):
             identity.verify(actual, None, index_digest)
             identity.verify(actual, None, manifest_digest)
 
+    def test_arm64_v8_config_matches_default_index_variant_in_export_and_registry(self):
+        platform = {'os': 'linux', 'architecture': 'arm64'}
+        layers = ['sha256:' + 'c' * 64]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'image.tar'
+            config = self.archive(path, config={**platform, 'variant': 'v8', 'rootfs': {'diff_ids': layers}})
+            manifest = json.dumps({'schemaVersion': 2, 'config': {'digest': config}, 'layers': []}).encode()
+            descriptor = {'digest': identity.digest(manifest), 'platform': platform}
+            index = json.dumps({'schemaVersion': 2, 'manifests': [descriptor]}).encode()
+            index_digest = identity.digest(index)
+            blobs = {index_digest: index, descriptor['digest']: manifest}
+            with tarfile.open(path, 'a') as archive:
+                root = json.dumps({'manifests': [{'digest': index_digest}]}).encode()
+                for name, value in [('index.json', root), *[('blobs/sha256/' + k[7:], v) for k, v in blobs.items()]]:
+                    member = tarfile.TarInfo(name); member.size = len(value); archive.addfile(member, io.BytesIO(value))
+            info = {'Os': 'linux', 'Architecture': 'arm64', 'Variant': 'v8', 'RootFS': {'Layers': layers}}
+            actual = identity.archive_identity(path, info)
+            self.assertEqual(actual['configDigest'], config)
+            self.assertEqual(actual['manifestDigest'], descriptor['digest'])
+            self.assertEqual(actual['indexDigest'], index_digest)
+            self.assertEqual(actual['variant'], 'v8')
+            def run(args):
+                if args[1:3] == ['buildx', 'version']: return 'synthetic buildx'
+                return blobs[args[-2].split('@')[1]].decode()
+            self.assertEqual(identity.registry_identity('registry.example/app@' + index_digest, actual, run), actual)
+            for other in [{'variant': 'v9'}, {'architecture': 'arm'}, {'os': 'windows'}]:
+                with self.assertRaisesRegex(ValueError, 'unique matching platform'):
+                    identity.registry_identity('registry.example/app@' + index_digest, {**actual, **other}, run)
+            explicit = {**descriptor, 'platform': {**platform, 'variant': 'v8'}}
+            duplicate = json.dumps({'schemaVersion': 2, 'manifests': [descriptor, explicit]}).encode()
+            blobs[identity.digest(duplicate)] = duplicate
+            with self.assertRaisesRegex(ValueError, 'unique matching platform'):
+                identity.registry_identity('registry.example/app@' + identity.digest(duplicate), actual, run)
+
     def test_changed_manifest_and_unknown_format_fail_even_with_same_config(self):
         base = {'format': 1, 'os': 'linux', 'architecture': 'amd64', 'variant': '', 'configDigest': 'sha256:' + 'a' * 64, 'manifestDigest': 'sha256:' + 'b' * 64}
         with self.assertRaisesRegex(ValueError, 'manifestDigest'): identity.verify({**base, 'manifestDigest': 'sha256:' + 'c' * 64}, base)

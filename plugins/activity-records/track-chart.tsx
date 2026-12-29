@@ -268,7 +268,7 @@ function SeriesFigures({
   );
 }
 
-export type TrackChartProps = {
+type TrackChartProps = {
   track: ActivityTrack;
   units: string;
   layout: Layout;

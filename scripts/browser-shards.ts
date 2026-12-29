@@ -26,7 +26,7 @@ function collect(
     { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...env } },
   );
   const report: JSONReport = JSON.parse(json);
-  function tests(suite: JSONReportSuite): { file: string; id: string; title: string }[] {
+  function tests(suite: JSONReportSuite): JSONReportSuite['specs'] {
     return [...suite.specs, ...(suite.suites ?? []).flatMap(tests)];
   }
   return report.suites.flatMap(tests);
@@ -56,12 +56,35 @@ function audit(project: Device) {
   const files = all.map((test) => test.file);
   const ids = all.map((test) => test.id);
   const selected = (args: string[]) => collect(project, args).map((test) => test.id);
-  for (const count of [4, 5, 8]) {
-    const plan = balance(files, timings?.[project], count);
+  const critical = all.filter((test) => test.tags.includes('smoke'));
+  const focusedIds = selected(['--grep', '@smoke']);
+  assertCoverage(
+    critical.map((test) => test.id),
+    [focusedIds],
+  );
+  // Keep the marker on the tests. These anchors only guard against losing a whole journey.
+  for (const name of [
+    'onboarding',
+    'workspace',
+    'agent-connect',
+    'mixed-proposal',
+    'activity-linked-workout-link',
+    'race-review',
+    'multisport',
+    'skip-link',
+  ]) {
+    if (!critical.some((test) => test.file === name + '.spec.ts'))
+      throw new Error(`Missing ${project} smoke coverage in ${name}.`);
+  }
+  console.log(project, focusedIds.length, 'smoke IDs in the full suite');
+  for (const count of [4, 8]) {
     const current = Array.from({ length: count }, (_, i) =>
       selected(shardArgs(project, 'default', i + 1, count)),
     );
     assertCoverage(ids, current);
+    console.log(project, ids.length, 'unique IDs, native', count, 'shards');
+    if (count === 4) continue;
+    const plan = balance(files, timings?.[project], count);
     if (!plan) {
       console.warn(project, count, 'shards, no valid history. Verified native fallback only.');
       continue;
@@ -70,7 +93,7 @@ function audit(project: Device) {
       selected(shardArgs(project, 'default', i + 1, count, plan)),
     );
     assertCoverage(ids, balanced);
-    console.log(project, ids.length, 'unique IDs, native and balanced', count, 'shards');
+    console.log(project, ids.length, 'unique IDs, balanced', count, 'shards');
   }
   for (const composition of ['public-demo', 'without-printable-week'] as const) {
     // Keep this contract independent of the CLI file and grep arguments.
@@ -132,14 +155,17 @@ function request() {
     .tuple([
       z.enum(['desktop', 'mobile', 'offline-iphone']),
       z.enum(['default', 'without-printable-week', 'public-demo']),
-      z.string().regex(/^[1-8]\/[1458]$/),
+      z.string().regex(/^[1-8]\/[148]$/),
       z.enum(['current', 'balanced']),
     ])
     .parse(process.argv.slice(2));
   const [index, count] = shard.split('/').map(Number);
   const special = project === 'offline-iphone' || composition !== 'default';
+  // The offline matrix entry inherits the PR strategy but always runs as 1/1.
+  const useTimings = !special && requested === 'balanced';
   if (
     index > count ||
+    (useTimings && count !== 8) ||
     (count === 1) !== special ||
     (project === 'offline-iphone' && composition !== 'default')
   ) {
@@ -151,7 +177,7 @@ function request() {
     shard,
     index,
     count,
-    useTimings: !special && requested === 'balanced',
+    useTimings,
   };
 }
 

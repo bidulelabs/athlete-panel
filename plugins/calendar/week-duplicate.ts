@@ -3,7 +3,7 @@ import { isCalendarAnchor, startOfWeek, type WeekStartsOn } from '@athlete-panel
 import { addDays, daysFrom, effectiveDate } from '../training/public/shared';
 import { scheduleOnDate } from './workout-move';
 
-export type WeekDuplicate = {
+type WeekDuplicate = {
   commands: CommandInput[];
   notPlaced: { id: string; title: string; date: string; reason: string }[];
 };

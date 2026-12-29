@@ -104,17 +104,9 @@ test('saved week starts align headings, navigation and totals without moving wor
         (id) => saved.workouts.find((workout: { id: string }) => workout.id === id).schedule.date,
       ),
     ).toEqual(['2030-01-05', '2030-01-06', '2030-01-07']);
-    await page.screenshot({
-      path: `.runtime/browser/week-start-${info.project.name}-dark.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
+
     await switchTheme(page, info.project.name, 'light');
-    await page.screenshot({
-      path: `.runtime/browser/week-start-${info.project.name}-light.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -122,11 +114,6 @@ test('saved week starts align headings, navigation and totals without moving wor
     await expect(page.getByRole('combobox', { name: /First day of the week/ })).toHaveValue(
       'sunday',
     );
-    await page.screenshot({
-      path: `.runtime/browser/week-preference-${info.project.name}.png`,
-      fullPage: true,
-      animations: 'disabled',
-    });
   } finally {
     const current = (await state(page)).profile;
     const values = { weekStartsOnPreference: original.weekStartsOnPreference };

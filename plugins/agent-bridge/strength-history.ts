@@ -1,7 +1,5 @@
 import {
   agentStrengthHistorySchema,
-  historicalScope,
-  planningScope,
   strengthExerciseId,
   strengthHistoryQuerySchema,
   type AgentCommand,
@@ -18,7 +16,7 @@ import { canonical, digest } from '../../packages/host/src/crypto';
 import { assert } from '../../packages/host/src/errors';
 import { readRuntimePluginEnabled } from '../../packages/host/src/plugins';
 import type { Transaction } from '../../packages/host/src/db';
-import { scopedGrantRead } from './race-access';
+import { scopedGrantRead } from './grant-access';
 
 export function requiresLiveStrengthGrant(
   context: unknown,
@@ -42,7 +40,7 @@ async function authorizedPage(
   grantId: string,
   query: StrengthHistoryQuery,
 ) {
-  const h = historicalScope(access);
+  const h = access.history;
   assert(
     h?.includePerformedExercises &&
       h.categories.includes('training') &&
@@ -92,7 +90,7 @@ export async function checkStrengthSource(
   before: WorkspaceState,
   commands: readonly (Command | AgentCommand)[],
 ) {
-  const p = planningScope(access);
+  const p = access.planning;
   const c = commands[0];
   assert(
     commands.length === 1 &&
@@ -107,7 +105,6 @@ export async function checkStrengthSource(
   const date = workout && effectiveDate(workout, before.plans);
   assert(
     p &&
-      !p.logOnly &&
       date &&
       date > todayInTimeZone(before.profile?.timezone) &&
       date >= p.from &&

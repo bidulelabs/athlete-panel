@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { test, expect, type Page } from '@playwright/test';
+import { approveAgentLink } from './pair-agent';
 import { ownerCommand, signIn } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -25,7 +26,7 @@ async function create(page: Page, baseURL: string) {
 for (const theme of ['light', 'dark']) {
   test(
     'owner selects a source, verifies three standings, retries and corrects one field · ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const { id } = await create(page, baseURL!);
       const watch = {
@@ -112,9 +113,7 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByRole('radio', { name: /Keep 1:39:50/ }).check();
       await expect(dialog.getByText('Watch minus official · +10 s')).toBeVisible();
       await dialog.getByRole('radio', { name: /Use Masters/ }).check();
-      await page.screenshot({
-        path: '.runtime/browser/published-conflict-' + info.project.name + '-' + theme + '.png',
-      });
+
       await button(page, 'Confirm result').click();
       await expect(dialog).toHaveCount(0);
       await expect(result).toContainText('Masters');
@@ -210,28 +209,35 @@ for (const allow of [false, true]) {
     try {
       await expect.poll(pairing.output).toContain('Approval code:');
       await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-      await page.getByText('Customize permissions', { exact: true }).click();
-      await page.getByText('Shared data', { exact: true }).click();
-      await page.getByLabel('First race date', { exact: true }).fill('2024-01-01');
-      const published = page.getByRole('checkbox', { name: /Share published classifications/ });
-      await expect(published).toBeChecked();
-      if (!allow) await published.uncheck();
-      await button(page, 'Connect assistant').click();
+      if (!allow) await approveAgentLink(page, { role: 'Analyse' });
+      else {
+        await page.getByText('Access boundaries').click();
+        await page.getByLabel('First race date').fill('2024-01-01');
+        await button(page, 'Connect assistant').click();
+      }
       expect(await pairing.done, pairing.output()).toBe(0);
       connected = true;
       await expect(page.locator('.permission-receipt')).toContainText(
-        allow ? 'selected competitor references shared' : 'Published evidence excluded',
+        allow ? 'selected competitor references shared' : 'Analyse',
       );
       await writeFile(join(agent.home, 'read.json'), JSON.stringify({ raceIds: [id] }));
       const read = async () =>
         JSON.parse(await agent.success('race-history', '--file', 'read.json'));
-      const before = await read();
-      const row = before.rows[0];
-      expect(row.result.designation).toEqual(allow ? selection : undefined);
+      let digest = '0'.repeat(64);
+      if (allow) {
+        const row = (await read()).rows[0];
+        expect(row.result.designation).toEqual(selection);
+        digest = row.result.contextDigest;
+      } else {
+        const denied = agent.invoke('race-history', '--file', 'read.json');
+        expect(await denied.done).not.toBe(0);
+        expect(denied.output()).not.toContain(title);
+        expect(denied.output()).not.toContain(selection.url);
+      }
       const input = {
         idempotencyKey: randomUUID(),
         summary: 'Review published standings',
-        contextDigest: row.result.contextDigest,
+        contextDigest: digest,
         commands: [
           {
             action: 'raceResult.patch',
@@ -252,7 +258,9 @@ for (const allow of [false, true]) {
         for (const flags of [['--check'], []]) {
           const denied = agent.invoke('propose', ...flags, '--file', 'draft.json');
           expect(await denied.done).not.toBe(0);
-          expect(denied.output()).toMatch(/Share published details|forbidden/);
+          expect(denied.output()).toMatch(
+            /outside the approved role|forbidden|no permission to submit/i,
+          );
         }
         return;
       }
@@ -272,9 +280,7 @@ for (const allow of [false, true]) {
         exact: true,
       });
       await ack.check();
-      await page.screenshot({
-        path: '.runtime/browser/published-proposal-' + info.project.name + '.png',
-      });
+
       await modal.getByRole('button', { name: 'Apply result', exact: true }).click();
       await expect(modal).toHaveCount(0);
       const result = (await read()).rows[0].result;

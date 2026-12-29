@@ -99,7 +99,7 @@ async function footnotesAreLocal(page: Page) {
 
 test('plan and workout Markdown is readable, safe and separate from excluded fields', async ({
   page,
-}, info) => {
+}) => {
   test.setTimeout(90000);
   const observed = await preview(page);
   await page.goto('/plans');
@@ -121,7 +121,7 @@ test('plan and workout Markdown is readable, safe and separate from excluded fie
     const workout = plan.getByRole('button', { name: 'Open Easy endurance ride', exact: true });
     await expect(workout).not.toContainText('**');
     await noOverflow(page);
-    await page.screenshot({ path: `.runtime/markdown/plan-${info.project.name}-${theme}.png` });
+
     await workout.click();
     const inspector = page.getByRole('dialog', { name: 'Workout details', exact: true });
     await formatted(inspector.locator('.ui-markdown').first());
@@ -130,7 +130,7 @@ test('plan and workout Markdown is readable, safe and separate from excluded fie
     await footnotesAreLocal(page);
     await inspector.locator('.completion-notes a[data-footnote-ref]').click();
     await noOverflow(page);
-    await page.screenshot({ path: `.runtime/markdown/workout-${info.project.name}-${theme}.png` });
+
     await inspector.getByRole('button', { name: 'Edit completion', exact: true }).click();
     const completion = page.getByRole('dialog', { name: 'Log completion', exact: true });
     await expect(
@@ -182,9 +182,7 @@ test('calendar and settings render all context fields in both themes and at narr
       for (const content of await dialog.locator('.ui-markdown').all()) await formatted(content);
       await footnotesAreLocal(page);
       await noOverflow(page);
-      await page.screenshot({
-        path: `.runtime/markdown/${kind}-${info.project.name}-${theme}.png`,
-      });
+
       await page.keyboard.press('Escape');
       await expect(card).toBeFocused();
     }
@@ -206,10 +204,6 @@ test('calendar and settings render all context fields in both themes and at narr
       await page.setViewportSize({ width: 320, height: 740 });
       await noOverflow(page);
     }
-    await page.screenshot({
-      path: `.runtime/markdown/settings-${info.project.name}-${theme}.png`,
-      fullPage: true,
-    });
   }
   expect(observed.writes()).toBe(0);
   expect(observed.external).toEqual([]);
@@ -403,9 +397,7 @@ for (const theme of ['dark', 'light']) {
       const detail = page.getByRole('dialog', { name: title, exact: true });
       await expect(detail.locator('.ui-markdown-fallback')).toHaveText(source);
       await noOverflow(page);
-      await page.screenshot({
-        path: `.runtime/markdown/deep-${kind}-${info.project.name}-${theme}.png`,
-      });
+
       await detail.getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(editor.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue(source);
       await editor.getByRole('textbox', { name: 'Note', exact: true }).fill('**Recovered note**');

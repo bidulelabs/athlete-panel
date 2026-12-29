@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, afterEach, expect, it, vi } from 'vitest';
 import { type CommandInput, workoutSchema } from '@athlete-panel/contracts';
@@ -12,7 +13,6 @@ import { readHistory } from '../../plugins/agent-bridge/history';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   submitProposal,
   reviewProposal,
   undoChange,
@@ -42,21 +42,8 @@ const dates = [last, today, next];
 const ids = dates.map(() => randomUUID());
 const access = (
   workoutDates: { from: string | null; to: string | null } = open,
-  day = today,
-  raceIds?: string[],
-) =>
-  createGrant({
-    label: 'Private coaching',
-    version: 2,
-    planning: { from: day, to: null, workoutDates, allowWorkoutLogs: true, raceIds },
-    history: {
-      from: null,
-      to: day,
-      categories: ['training', 'activities'],
-      includeNotes: false,
-      weekStartsOn: 1,
-    },
-  });
+  races?: string[],
+) => pairAgent({ workoutDates, races });
 async function seed() {
   await owner(
     dates.map((date, i) => ({
@@ -104,10 +91,10 @@ it('reviews past, present and future once with a selected race, replays and undo
       values: { id, kind: 'race', title: 'Autumn 10K', date: addDays(today, 40) },
     },
   ]);
-  const { token } = await access(open, today, [id]);
+  const { token } = await access(open, [id]);
   const read = await contextForToken(token, { from: last, to: addDays(next, 1) });
   expect(read.context.workouts).toHaveLength(3);
-  expect(JSON.stringify(read)).not.toContain('PRIVATE');
+  expect(JSON.stringify(read)).toContain('PRIVATE');
   expect(read.scope.raceIds).toEqual([id]);
   const receipt = await draft(token, read.contextDigest);
   expect(await reviewProposal({ id: receipt.id, digest: receipt.digest })).toMatchObject({
@@ -179,9 +166,9 @@ it('advances at local midnight and keeps the same day through the Paris autumn c
       values: { displayName: 'Athlete', timezone: 'Europe/Paris' },
     },
   ]);
+  const { token } = await access();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2030-10-26T21:59:59Z'));
-  const { token } = await access(open, '2030-10-26');
   const old = await readHistory(token, 'discover');
   expect(old.query.to).toBe('2030-10-26');
   vi.setSystemTime(new Date('2030-10-26T22:00:00Z'));
@@ -233,7 +220,7 @@ it('uses stable same-day history pages and keeps a large archive out of a small 
   });
 });
 
-it('requires both note permissions for a historical read, omits private activity and health evidence and denies a split-date source', async () => {
+it('keeps a workout with a split performance date outside a single-date request', async () => {
   await seed();
   await owner([
     {
@@ -243,52 +230,19 @@ it('requires both note permissions for a historical read, omits private activity
       values: { performedDate: last, status: 'completed', notes: 'PRIVATE' },
     },
   ]);
-  const { token } = await createGrant({
-    version: 2,
-    label: 'Private',
-    planning: {
-      from: today,
-      to: null,
-      includeNotes: true,
-      workoutDates: open,
-      allowWorkoutLogs: true,
-    },
-    history: {
-      from: null,
-      to: today,
-      categories: ['training'],
-      includeNotes: false,
-      weekStartsOn: 1,
-    },
-  });
-  const sql = connection();
-  const data = syntheticDay(last, 0);
-  for (const [kind, record] of [
-    ['activity', data.activities[0]!],
-    ['health', data.health[0]!],
-  ] as const)
-    await sql`insert into activity_records.records(kind,id,revision,data) values(${kind},${record.id},1,${sql.json(record)})`;
+  const { token } = await access();
   const read = await contextForToken(token);
-  expect(read.context).toMatchObject({ health: [], healthWeeks: [], activities: [] });
-  expect(JSON.stringify(read)).not.toContain('PRIVATE');
+  expect(read.context.workouts.some((w) => w.id === ids[1])).toBe(true);
   expect((await contextForToken(token, { from: today, to: today })).context.workouts).toHaveLength(
     0,
   );
-  await expect(readHistory(token, 'records', { category: 'activities' })).rejects.toMatchObject({
-    status: 403,
-  });
 });
-it('keeps the original approval day and independent proposal deadline for saved scopes', async () => {
+it('keeps Plan reads fixed at approval and refuses an expired proposal', async () => {
   await seed();
-  const { grant, token } = await createGrant({
-    version: 2,
-    label: 'Previous approval',
-    planning: { from: today, to: null },
-    history: { from: null, to: last, categories: ['training'], weekStartsOn: 1 },
-  });
+  const { grant, token } = await pairAgent({ role: 'Plan' });
   const original = await contextForToken(token);
   expect(original.context.workouts).toHaveLength(2);
-  expect((await readHistory(token, 'discover')).query.to).toBe(last);
+  expect((await readHistory(token, 'discover')).query.to).toBe(today);
   await expect(contextForToken(token, { from: last, to: today })).rejects.toMatchObject({
     code: 'invalid_window',
   });
@@ -297,7 +251,7 @@ it('keeps the original approval day and independent proposal deadline for saved 
   });
   const proposal = await draft(token, original.contextDigest, [changes()[1]!]);
   await connection()`update host.grants set expires_at=now()-interval '1 minute' where id=${grant.id}`;
-  expect((await applyProposal(proposal)).changes).toHaveLength(1);
+  await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'invalid_grant' });
 });
 
 it('only lets an owner revise current private workout dates and blocks a draft made with different access', async () => {
@@ -317,19 +271,14 @@ it('only lets an owner revise current private workout dates and blocks a draft m
   expect(current.scope).toEqual({ ...read.scope, workoutDates: limited });
   expect(current.expiresAt).toEqual(read.expiresAt);
   expect(current.context.workouts).toHaveLength(2);
-  await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'out_of_scope' });
+  await expect(applyProposal(proposal)).rejects.toMatchObject({ code: 'invalid_grant' });
   await expect(draft(token, read.contextDigest)).rejects.toMatchObject({ status: 403 });
   await changeWorkoutDates({ id, previous: limited, dates: open });
   expect((await contextForToken(token)).context.workouts).toHaveLength(3);
   await connection()`update host.grants set revoked=true where id=${id}`;
   await expect(changeWorkoutDates(edit)).rejects.toMatchObject({ code: 'invalid_grant' });
-  const legacy = await createGrant({
-    version: 2,
-    label: 'Existing approval',
-    planning: { from: today, to: null },
-    history: null,
-  });
-  await expect(changeWorkoutDates({ ...edit, id: legacy.grant.id })).rejects.toMatchObject({
+  const plan = await pairAgent({ role: 'Plan' });
+  await expect(changeWorkoutDates({ ...edit, id: plan.grant.id })).rejects.toMatchObject({
     code: 'forbidden',
   });
 });

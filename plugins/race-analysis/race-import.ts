@@ -1,5 +1,4 @@
 import {
-  historicalScope,
   includesAgentDate,
   publishedFields,
   raceImportLimits,
@@ -67,17 +66,12 @@ function ids(seed: string, ref: string) {
   };
 }
 function authorized(access: GrantScope, rows: RaceImportRow[]) {
-  const history = historicalScope(access);
+  const history = access.history;
   const scope = history?.raceHistory;
   const matches = history?.raceMatching;
   const results = scope?.raceResults;
   const activities = history?.categories.includes('activities');
-  assert(
-    history && scope?.read && !('version' in access && access.planning?.logOnly),
-    'forbidden',
-    'Share Race history for this import.',
-    403,
-  );
+  assert(history && scope?.read, 'forbidden', 'Share Race history for this import.', 403);
   for (const { raceId, create, link, result } of rows) {
     assert(
       scope.raceIds === 'all' || (raceId && scope.raceIds.includes(raceId)),

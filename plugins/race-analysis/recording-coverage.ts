@@ -1,5 +1,4 @@
 import {
-  historicalScope,
   analysisVersion,
   intervalPath,
   raceSplitsQuerySchema,
@@ -49,7 +48,7 @@ function requireInScope(value: unknown): asserts value {
 function recordingWindow(access: GrantScope | null, raceId: string, today: string) {
   // Only the session-gated owner operation passes null. Missing agent history fails closed.
   if (access === null) return { from: null, to: today, manual: true, sensorsShared: true };
-  const history = historicalScope(access);
+  const history = access.history;
   requireInScope(history && history.categories.includes('activities'));
   const grant = history.raceHistory;
   requireInScope(!isPublicDemo() && grant?.read && grant.raceAnalysis?.read);
@@ -180,7 +179,7 @@ export async function loadRecording(tx: Transaction, body: unknown, access: Gran
   if (access && id) requireInScope(link?.date === race.date);
   const metadata = id ? await recordingMetadata(tx, id) : undefined;
   if (access) requireInScope(recordingInWindow(metadata, zone, race.date, to));
-  const grant = access === null ? null : historicalScope(access)?.raceHistory;
+  const grant = access === null ? null : access.history?.raceHistory;
   const intervalAccess =
     link &&
     id &&
@@ -236,7 +235,7 @@ export async function readOwnerTraces(tx: Transaction, body: unknown) {
 
 export async function readRaceIntervals(tx: Transaction, body: unknown, access: GrantScope) {
   const { raceId, stamp, intervals, includeSensors = false } = raceIntervalsQuerySchema.parse(body);
-  const grant = historicalScope(access)?.raceHistory;
+  const grant = access.history?.raceHistory;
   requireInScope(
     grant?.raceAnalysis?.intervals && (!includeSensors || grant.raceSensors?.intervals),
   );
@@ -299,7 +298,7 @@ async function loadSplitTrace(
   stamp: PacingEvidence['stamp'],
   includeSensors: boolean,
 ) {
-  const grant = historicalScope(access)?.raceHistory;
+  const grant = access.history?.raceHistory;
   requireInScope(grant?.raceAnalysis?.splits && (!includeSensors || grant.raceSensors?.splits));
   const { recording, id } = await loadRecording(tx, { raceId }, access);
   assert(

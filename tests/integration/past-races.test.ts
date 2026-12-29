@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, it, expect } from 'vitest';
 import { type PastRaceDraft, activitySchema, profileSchema } from '@athlete-panel/contracts';
@@ -6,7 +7,6 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import {
-  createGrant,
   raceProposalsForToken,
   pastRacesForToken,
   raceHistoryForToken,
@@ -41,26 +41,8 @@ const draft = (fields: Partial<PastRaceDraft> = {}): PastRaceDraft => ({
 });
 const owner = async (...rows: PastRaceDraft[]) =>
   readSnapshot((tx) => inspectPastRaces(tx, { rows }));
-const grant = (create = true, recordings = true, ids: 'all' | string[] = 'all', results = false) =>
-  createGrant({
-    version: 2,
-    label: 'Synthetic past race import',
-    ...(create && { raceProposalStatus: true }),
-    history: {
-      ...period,
-      weekStartsOn: 1,
-      includeNotes: false,
-      categories: recordings ? ['activities'] : [],
-      raceHistory: {
-        ...period,
-        raceIds: ids,
-        ...(results && { raceResults: { read: true } }),
-        read: true,
-        ...(create && { managePastRaces: { from: '2024-05-01', to: period.to } }),
-      },
-    },
-    planning: { from: new Date().toISOString().slice(0, 10), to: null, includeNotes: false },
-  });
+const grant = (raceIds: 'all' | string[] = 'all', from = period.from) =>
+  pairAgent({ pastRaces: { ...period, from, raceIds } });
 function api(token: string, rows: PastRaceDraft[]) {
   return request(token, 'past-races', { rows });
 }
@@ -208,21 +190,11 @@ it('checks history, creation, activities, clipped dates, ID-only grants, read-on
   const earlier = draft({ date: '2024-02-01' }),
     future = draft({ date: '2099-12-31' }),
     values = draft({ activityId: a.id });
-  const read = await grant(false, false);
-  const scoped = await pastRacesForToken(read.token, { rows: [values, draft()] });
-  expect(scoped.windows).toMatchObject({
-    activities: null,
-    results: null,
-    create: null,
-    races: period,
+  const read = await pairAgent({ role: 'Analyse' });
+  await expect(pastRacesForToken(read.token, { rows: [values, draft()] })).rejects.toMatchObject({
+    status: 403,
   });
-  expect(scoped.rows[0]).toMatchObject({ disposition: 'blocked', recordings: null });
-  expect(JSON.stringify(scoped)).not.toContain(a.id);
-  expect(JSON.stringify(scoped)).not.toContain(a.title);
-  await expect(
-    submitProposal(read.token, await agentDraft(read.token, draft())),
-  ).rejects.toMatchObject({ code: 'forbidden' });
-  const allowed = await grant();
+  const allowed = await grant('all', '2024-05-01');
   const facts = await pastRacesForToken(allowed.token, { rows: [earlier, future, values] });
   expect(facts.windows.create?.from).toEqual('2024-05-01');
   expect(facts.rows[2]?.recordings?.[0]?.id).toBe(a.id);
@@ -231,7 +203,7 @@ it('checks history, creation, activities, clipped dates, ID-only grants, read-on
       submitProposal(allowed.token, await agentDraft(allowed.token, d)),
     ).rejects.toMatchObject({ code: 'forbidden' });
   const selected = await event('Visible', '2024-07-15');
-  const limited = await grant(false, true, [selected.changes[0]!.id]);
+  const limited = await grant([selected.changes[0]!.id]);
   const probes = [draft(), draft({ title: 'Visible', date: '2024-07-15' })];
   const preview = async () => (await api(limited.token, probes)).json();
   const baseline = await preview();
@@ -266,14 +238,13 @@ it('keeps unsourced editions distinct in a list and after saving while deduplica
   expect(result.rows[0]?.existing[0]?.date).toBe('2024-07-16');
   expect((await loadWorkspace()).events).toHaveLength(4);
 });
-it('excludes withheld edition fields from matching decisions and reasons before classification', async () => {
+it('uses edition fields in matching decisions for the selected historical period', async () => {
   const existing = await event('Trail Étoile');
   const id = existing.changes[0]!.id;
-  const limited = await grant();
-  const full = await grant(true, true, 'all', true);
+  const full = await grant();
   const values = draft({ distanceMeters: 10000, variant: 'Loop' });
   const preview = async (token: string) => (await api(token, [values])).json();
-  const baseline = await preview(limited.token);
+  const baseline = await preview(full.token);
   expect(baseline.rows[0].disposition).toBe('ambiguous');
   for (const [revision, variant, distanceMeters] of [
     [1, 'Loop', 10000],
@@ -290,13 +261,13 @@ it('excludes withheld edition fields from matching decisions and reasons before 
         },
       ],
     });
-    expect(await preview(limited.token)).toEqual(baseline);
     expect((await preview(full.token)).rows[0].disposition).toBe(
       revision === 1 ? 'existing' : 'ambiguous',
     );
-    await expect(
-      submitProposal(limited.token, await agentDraft(limited.token, values)),
-    ).rejects.toMatchObject({ code: 'uncertain_race' });
+    if (revision === 2)
+      await expect(
+        submitProposal(full.token, await agentDraft(full.token, values)),
+      ).rejects.toMatchObject({ code: 'uncertain_race' });
   }
 });
 it('keeps hidden source evidence out of preview, preflight, submission and agent status, while blocking owner Apply', async () => {
@@ -555,31 +526,22 @@ it('uses the owner timezone at midnight and withholds runs outside either activi
   });
   const values = draft({ activityId: a.id, date: '2024-12-31' });
   expect((await owner(values)).rows[0]?.disposition).toBe('ambiguous');
-  const { token } = await grant();
+  const { token } = await pairAgent({
+    pastRaces: { ...period, raceIds: 'all' },
+    workoutDates: period,
+  });
   const row = (await pastRacesForToken(token, { rows: [values] })).rows[0];
   expect(row).toMatchObject({ disposition: 'blocked', recordings: null });
   expect(JSON.stringify(row)).not.toContain(a.id);
 });
 it('shows no historical import window when the grant covers today only', async () => {
   const today = new Date().toISOString().slice(0, 10);
-  const { token } = await createGrant({
-    version: 2,
-    label: 'Today',
-    history: {
-      from: today,
-      to: today,
-      weekStartsOn: 1,
-      includeNotes: false,
-      categories: ['activities'],
-      raceHistory: { from: today, to: today, raceIds: 'all', read: true },
-    },
-    planning: null,
-  });
+  const { token } = await pairAgent({ pastRaces: { from: today, to: today, raceIds: 'all' } });
   const result = await pastRacesForToken(token, { rows: [draft({ date: today })] });
   expect(result.windows).toMatchObject({
     create: null,
     races: null,
-    activities: null,
+    activities: { from: null, to: expect.any(String) },
     results: null,
   });
   expect(result.rows[0]?.disposition).toBe('blocked');
@@ -632,27 +594,11 @@ it('carries an imported edition into an exact result without sharing the runner 
     expect(rows[0]?.event.id).toBe(raceId);
     expect(rows[0]?.event).not.toHaveProperty('resultDesignation');
   }
-  const { token } = await grant(false, false, [raceId], true);
+  const { token } = await grant([raceId]);
   const preview = await pastRacesForToken(token, { rows: [values] });
   expect(preview.rows[0]?.existing[0]?.id).toBe(raceId);
   expect(JSON.stringify(preview)).not.toContain(selected.runnerRef);
-  const access = await createGrant({
-    version: 2,
-    label: 'Imported results',
-    planning: null,
-    history: {
-      ...period,
-      weekStartsOn: 1,
-      includeNotes: false,
-      categories: [],
-      raceHistory: {
-        ...period,
-        raceIds: [raceId],
-        read: true,
-        raceResults: { read: true, structured: true, published: true, propose: true },
-      },
-    },
-  });
+  const access = await grant([raceId]);
   const result = (await raceHistoryForToken(access.token, {})).rows[0]!.result!;
   expect(result.designation).toEqual(selected);
   const source = { ...selected, checkedOn: date };

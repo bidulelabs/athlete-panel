@@ -13,7 +13,7 @@ export type SourcePoint = {
   time: number | null;
   segment: number;
 };
-export type SourceWaypoint = { name: string; latitude: number; longitude: number };
+type SourceWaypoint = { name: string; latitude: number; longitude: number };
 export type ParsedTrack = {
   points: SourcePoint[];
   waypoints: SourceWaypoint[];

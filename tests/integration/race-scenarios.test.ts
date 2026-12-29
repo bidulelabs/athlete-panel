@@ -1,5 +1,6 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -7,7 +8,13 @@ import { migrate } from '../../packages/host/src/migrations';
 import { loadWorkspace } from '../../instance/services';
 import { mutate, undoChange } from '../../plugins/training/service';
 import { recentChanges } from '../../plugins/training/history-read';
-import { contextForToken, createGrant, submitProposal } from '../../plugins/agent-bridge/service';
+import { contextForToken, submitProposal } from '../../plugins/agent-bridge/service';
+
+// Fix the athlete's calendar independently of the real pairing and expiry clock.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2027-08-01',
+}));
 
 const url = isolatedDatabaseUrl();
 beforeAll(async () => {
@@ -90,22 +97,17 @@ it('names the scenario in history', async () => {
 });
 
 async function raceGrant() {
-  return createGrant({
-    label: 'Synthetic race preparation',
-    version: 2,
-    history: null,
-    planning: { from: '2027-06-01', to: '2027-12-31', includeNotes: false, raceIds: [raceId] },
-  });
+  return pairAgent({ races: [raceId] });
 }
 
-it('leaves the race plan revision and an assistant context digest unchanged', async () => {
+it('updates the selected race context digest without modifying its plan revision', async () => {
   await raceWithPlan();
   const { token } = await raceGrant();
   const contextBefore = await contextForToken(token);
   await run(scenario('Cautious'));
   const contextAfter = await contextForToken(token);
-  expect(contextAfter.contextDigest).toBe(contextBefore.contextDigest);
-  expect(JSON.stringify(contextAfter)).not.toContain('Cautious');
+  expect(contextAfter.contextDigest).not.toBe(contextBefore.contextDigest);
+  expect(JSON.stringify(contextAfter)).toContain('Cautious');
   expect((await loadWorkspace()).racePlans[0]!.revision).toBe(1);
 });
 

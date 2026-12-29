@@ -3,7 +3,6 @@
 .plans-page .header-actions {
   flex-wrap: wrap;
 }
-.plans-list-heading,
 .plans-schedule-heading,
 .plans-week-heading {
   display: flex;
@@ -11,14 +10,6 @@
   flex-wrap: wrap;
   gap: 8px 16px;
 }
-.plans-list-heading {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-.plans-list-heading h2 {
-  font-size: 19px;
-}
-.plans-list-heading > span,
 .plans-schedule-heading > span,
 .plans-week-heading > span {
   color: var(--muted);
@@ -74,14 +65,6 @@
 }
 .plans-list-copy > .plans-meta {
   margin-top: 12px;
-}
-.plans-open-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  font-size: 12px;
-  color: var(--muted);
 }
 .ui-modal.plans-dialog {
   width: min(960px, calc(100vw - 48px));

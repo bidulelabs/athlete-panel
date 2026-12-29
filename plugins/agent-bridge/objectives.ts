@@ -1,7 +1,5 @@
 import {
-  historicalScope,
   includesAgentDate,
-  planningScope,
   objectiveQuerySchema,
   type GrantScope,
   type ObjectiveCommand,
@@ -14,14 +12,13 @@ import { loadWorkspace } from '../../instance/services';
 import { checkObjective, readObjectives } from '../training/public/server';
 import { boundedContext } from './proposal-validation';
 import { allowedAttemptRecordings } from '../activity-records/public/server';
-import { scopedGrantRead } from './race-access';
+import { scopedGrantRead } from './grant-access';
 
 export async function assertObjectiveAccess(tx: Transaction, access: GrantScope, write = false) {
-  const planning = planningScope(access);
+  const planning = access.planning;
   assert(
     !isPublicDemo() &&
       planning?.objectives?.read &&
-      !planning.logOnly &&
       (!write || planning.objectives.propose) &&
       (await readRuntimePluginEnabled('agent-bridge', tx)) &&
       (await readRuntimePluginEnabled('training', tx)) &&
@@ -39,7 +36,7 @@ export async function objectiveContext(
   write: boolean,
 ) {
   const planning = await assertObjectiveAccess(tx, access, write);
-  const history = historicalScope(access);
+  const history = access.history;
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const planIds = boundedContext(state, planning, history).plans.map((p) => p.id);
   // Proposals cite the complete authorized read. Training checks write dates separately.

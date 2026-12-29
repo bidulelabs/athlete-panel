@@ -1,3 +1,4 @@
+import { pairingRoleSchema, rolePreviewSchema, roleConfirmationSchema } from './agent-roles';
 import { fuelingQuerySchema, fuelingReviewSchema } from './fueling';
 import { outcomeEvidenceSchema, outcomeQuerySchema } from './outcome-evidence';
 import { trainingOutcomeSchema } from './training-outcome';
@@ -83,11 +84,9 @@ import {
   dateSchema,
   revisionSchema,
   sportSchema,
-  agentGrantValuesSchema,
   changeWorkoutDatesSchema,
   renewConnectionSchema,
   agentConnectionIdSchema,
-  agentConnectionApprovalSchema,
   agentConnectionStatusSchema,
 } from './domain';
 import { validSportSelection } from './sports';
@@ -453,10 +452,6 @@ export const operationContracts = {
       ...operation(agentArchiveInputSchema, proposalListPage),
       readOnly: true,
     },
-    grant: operation(
-      agentGrantValuesSchema,
-      z.object({ grant: grantSummarySchema, token: z.string() }),
-    ),
     revoke: operation(id, ok),
     renew: operation(renewConnectionSchema, ok),
     'workout-dates': operation(changeWorkoutDatesSchema, ok),
@@ -481,7 +476,8 @@ export const operationContracts = {
       ...operation(agentConnectionIdSchema, agentConnectionStatusSchema),
       readOnly: true,
     },
-    'approve-connection': operation(agentConnectionApprovalSchema, agentConnectionStatusSchema),
+    'preview-role': { ...operation(pairingRoleSchema, rolePreviewSchema), readOnly: true },
+    'approve-connection': operation(roleConfirmationSchema, agentConnectionStatusSchema),
     'deny-connection': operation(agentConnectionIdSchema, agentConnectionStatusSchema),
   },
   charts: {

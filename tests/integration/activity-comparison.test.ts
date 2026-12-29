@@ -1,3 +1,7 @@
+import { pairAgent } from '../support/agent-pair';
+import type { ComparisonSensor, RoleReviewInput } from '@athlete-panel/contracts';
+import { discoverForToken } from '../../plugins/agent-bridge/discovery';
+import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { ownerConditions, saveConditions } from '../../plugins/activity-records/effort-conditions';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
@@ -6,7 +10,7 @@ import { migrate } from '../../packages/host/src/migrations';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { insertClimb } from '../support/activity-comparisons';
 import { climbQuery } from '../fixtures/activity-comparisons';
-import { scopedGrantRead } from '../../plugins/agent-bridge/race-access';
+import { scopedGrantRead } from '../../plugins/agent-bridge/grant-access';
 import {
   activityComparisonRevision,
   readActivityComparison,
@@ -16,10 +20,10 @@ import {
   conditionsForToken,
   activityComparisonForToken,
   activityOptionsForToken,
+  activitySamplesForToken,
 } from '../../plugins/agent-bridge/public/server';
 import {
   contextForToken,
-  createGrant,
   preflightProposal,
   revokeGrant,
   submitProposal,
@@ -32,7 +36,6 @@ import { mutate, undoChange } from '../../plugins/training/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import {
   activityComparisonResultSchema,
-  grantScopeSchema,
   emptyRaceReviewFields,
   raceReviewSchema,
   type ActivityComparisonEvidence,
@@ -41,21 +44,18 @@ import {
 const target = randomUUID(),
   future = '2098-04-04',
   ids = [randomUUID(), randomUUID(), randomUUID()];
-const sensors = ['power', 'heartRate', 'cadence'];
+const sensors: ComparisonSensor[] = ['power', 'heartRate', 'cadence'];
 const history = {
   from: '2025-03-01',
   to: '2025-03-31',
-  categories: ['activities'],
-  weekStartsOn: 1,
-  activityComparisons: { recordings: 'all', sensors },
 };
-const connect = (overrides = {}) =>
-  createGrant({
-    version: 2,
+const connect = (
+  selection: Pick<RoleReviewInput, 'recordings' | 'workoutDates' | 'pastRaces'> = {},
+) =>
+  pairAgent({
     label: 'Synthetic climbs',
-    history,
-    planning: { from: future, to: future },
-    ...overrides,
+    workoutDates: { from: history.from, to: future },
+    ...selection,
   });
 async function selection(token: string) {
   const rows = await activityOptionsForToken(token, { sport: 'cycling' });
@@ -66,7 +66,7 @@ async function propose(token: string, activityEvidence: ActivityComparisonEviden
   return submitProposal(token, {
     activityEvidence,
     summary: 'Repeat the climb with a shorter easy warm-up',
-    contextDigest: (await contextForToken(token)).contextDigest,
+    contextDigest: (await contextForToken(token, { from: future, to: future })).contextDigest,
     idempotencyKey: randomUUID(),
     commands: [
       {
@@ -138,9 +138,9 @@ async function pineLoop() {
 
 it('assesses a run before a separate request to add a lap cue to one future workout', async () => {
   const workout = await pineLoop();
-  const { token } = await connect({ planning: { from: future, to: future, includeNotes: true } });
+  const { token } = await connect();
   const { scope, reviewToken } = await readHistory(token, 'discover');
-  expect(scope.categories).toEqual(['activities']);
+  expect(scope.categories).toContain('activities');
   const range = { sport: 'running', from: '2025-03-20', to: '2025-03-21' };
   await readHistory(token, 'summary', { ...range, reviewToken, period: 'week' });
   const options = await activityOptionsForToken(token, range);
@@ -177,7 +177,7 @@ it('assesses a run before a separate request to add a lap cue to one future work
     },
   ];
   const draft = {
-    contextDigest: (await contextForToken(token)).contextDigest,
+    contextDigest: (await contextForToken(token, { from: future, to: future })).contextDigest,
     activityEvidence: refreshed.evidence,
     summary: 'Repeat the measured climb on Pine Loop and compare movement separately from stops.',
     idempotencyKey: randomUUID(),
@@ -213,10 +213,12 @@ it('restricts discovery, denies explicit outsiders and never compares sensors op
   const all = await connect(),
     q = await selection(all.token);
   const recordingGrant = {
-    recordings: ids.slice(0, 2).map((id, i) => ({ id, sensors: i ? ['cadence'] : sensors })),
+    recordings: ids
+      .slice(0, 2)
+      .map((id, i) => ({ id, sensors: i ? ['cadence' as const] : sensors })),
     sensors,
   };
-  const { token } = await connect({ history: { ...history, activityComparisons: recordingGrant } });
+  const { token } = await connect({ recordings: recordingGrant.recordings });
   const choices = await activityOptionsForToken(token, {});
   expect(choices.options.map((s) => s.id)).toEqual(ids.slice(0, 2).reverse());
   await expect(activityComparisonForToken(token, q)).rejects.toMatchObject({ status: 403 });
@@ -239,11 +241,10 @@ it('restricts discovery, denies explicit outsiders and never compares sensors op
   await expect(
     activityComparisonForToken(token, { ...pair, metric: 'power', direction: 'higher' }),
   ).rejects.toMatchObject({ status: 403 });
-  for (const h of [
-    { ...history, activityComparisons: undefined },
-    { ...history, to: '2025-03-10' },
+  for (const restricted of [
+    await pairAgent({ role: 'Analyse' }),
+    await connect({ workoutDates: { from: history.from, to: '2025-03-10' } }),
   ]) {
-    const restricted = await connect({ history: h });
     await expect(activityComparisonForToken(restricted.token, pair)).rejects.toMatchObject({
       status: 403,
     });
@@ -284,10 +285,11 @@ it('invalidates pending evidence on stream replacement alone and keeps rejection
   await rejectProposal({ id });
 });
 it('requires distinct planning authority, an immutable observation and confirmation, applies and undoes', async () => {
-  const readOnly = await connect({ planning: null });
+  const readOnly = await connect();
+  const denied = await pairAgent({ role: 'Analyse' });
   const q = await selection(readOnly.token);
   const other = await activityComparisonForToken(readOnly.token, q);
-  await expect(propose(readOnly.token, other.evidence)).rejects.toMatchObject({ status: 403 });
+  await expect(propose(denied.token, other.evidence)).rejects.toMatchObject({ status: 403 });
   const { token } = await connect();
   await expect(propose(token, other.evidence)).rejects.toMatchObject({ code: 'stale_context' });
   const { evidence } = await activityComparisonForToken(token, q);
@@ -296,7 +298,9 @@ it('requires distinct planning authority, an immutable observation and confirmat
   const apply = { id, digest, reviewedContextDigest, idempotencyKey: randomUUID() };
   await expect(applyProposal(apply)).rejects.toMatchObject({ code: 'confirmation_required' });
   const result = await applyProposal({ ...apply, confirmedComparison: true });
-  const duration = async () => (await contextForToken(token)).context.workouts[0].durationSeconds;
+  const duration = async () =>
+    (await contextForToken(token, { from: future, to: future })).context.workouts[0]
+      .durationSeconds;
   expect(await duration()).toBe(1800);
   await undoChange({ id: result.id, idempotencyKey: randomUUID() });
   expect(await duration()).toBe(2000);
@@ -312,46 +316,44 @@ it('requires race selection, intervals and race sensor rights on linked sides', 
  ('event',${race},1,jsonb_build_object('id',${race}::text,'title','Hill race','revision',1,'kind','race','date','2025-03-10')),
  ('event',${otherRace},1,jsonb_build_object('id',${otherRace}::text,'title','Other','revision',1,'kind','race','date','2025-03-14')),
  ('raceLink',${link},1,jsonb_build_object('id',${link}::text,'revision',1,'title','Hill race','date','2025-03-10','recording','Synthetic climb','activityRevision',1,'route',null,'eventId',${race}::text,'activityId',${ids[0]}::text))`;
-  const r = { read: true, from: history.from, to: history.to, raceIds: [race] };
-  const grant = (raceHistory: object) => connect({ history: { ...history, raceHistory } });
-  for (const c of [
-    ordinary,
-    await grant(r),
-    await grant({ ...r, raceAnalysis: { read: true } }),
-    await grant({
-      ...r,
-      raceAnalysis: { read: true, splits: true },
-      raceSensors: { read: true, splits: true },
-    }),
-    await grant({ ...r, raceIds: [otherRace], raceAnalysis: { read: true, intervals: true } }),
-  ]) {
+  const grant = (id: string) => ({ from: history.from, to: history.to, raceIds: [id] });
+  for (const c of [ordinary, await connect({ pastRaces: grant(otherRace) })]) {
     expect((await activityOptionsForToken(c.token, {})).options.map((a) => a.id)).not.toContain(
       ids[0],
     );
     await expect(activityComparisonForToken(c.token, q)).rejects.toMatchObject({ status: 403 });
-  }
-  const allowed = { ...r, raceAnalysis: { read: true, intervals: true } };
-  const { token } = await grant(allowed);
-  const fresh = await selection(token);
-  for (const restricted of [{ token }, await grant({ ...allowed, raceSensors: { read: true } })]) {
-    const view = await activityComparisonForToken(restricted.token, fresh);
-    expect(view.evidence.query.sensors).toEqual([]);
-    expect(JSON.stringify(view)).not.toMatch(/heartRate|cadence|power|watts/i);
     await expect(
-      activityComparisonForToken(restricted.token, {
-        ...fresh,
-        metric: 'heartRate',
-        direction: 'context',
+      activitySamplesForToken(c.token, {
+        id: ids[0],
+        revision: q.sources[0]!.revision,
+        streams: ['gps'],
       }),
     ).rejects.toMatchObject({ status: 403 });
   }
-  const raceOnly = await connect({
-    history: { ...history, activityComparisons: undefined, raceHistory: allowed },
+  const pastRaces = grant(race);
+  const restricted = await connect({
+    pastRaces,
+    recordings: ids.map((id) => ({ id, sensors: [] })),
   });
-  await expect(activityComparisonForToken(raceOnly.token, fresh)).rejects.toMatchObject({
-    status: 403,
-  });
-  const shared = await grant({ ...allowed, raceSensors: { read: true, intervals: true } });
+  const fresh = await selection(restricted.token);
+  const sample = { id: ids[0], revision: fresh.sources[0]!.revision };
+  await expect(
+    activitySamplesForToken(restricted.token, { ...sample, streams: ['heartRate'] }),
+  ).rejects.toMatchObject({ status: 403 });
+  expect(
+    (await activitySamplesForToken(restricted.token, { ...sample, streams: ['gps'] })).gps?.total,
+  ).toBe(601);
+  const view = await activityComparisonForToken(restricted.token, fresh);
+  expect(view.evidence.query.sensors).toEqual([]);
+  expect(JSON.stringify(view)).not.toMatch(/heartRate|cadence|power|watts/i);
+  await expect(
+    activityComparisonForToken(restricted.token, {
+      ...fresh,
+      metric: 'heartRate',
+      direction: 'context',
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  const shared = await connect({ pastRaces });
   expect((await activityComparisonForToken(shared.token, fresh)).evidence.query.sensors).toEqual(
     sensors,
   );
@@ -389,7 +391,10 @@ it('rejects applying after grant loss and refuses undo across a later prescripti
     idempotencyKey: randomUUID(),
   });
   await expect(undoChange({ id: result.id, idempotencyKey: randomUUID() })).rejects.toThrow();
-  expect((await contextForToken(token)).context.workouts[0].durationSeconds).toBe(2400);
+  expect(
+    (await contextForToken(token, { from: future, to: future })).context.workouts[0]
+      .durationSeconds,
+  ).toBe(2400);
 });
 
 it('cannot propose from an equal-time distance conflict, while measured watts remain usable', async () => {
@@ -433,7 +438,6 @@ it('cannot propose from an equal-time distance conflict, while measured watts re
 
 const owner = { actor: 'owner' } as const;
 const effort = (i: number) => ({ kind: 'activity' as const, id: ids[i]! });
-const conditionHistory = { ...history, conditions: { read: true, propose: true } };
 const grouping = {
   source: 'report',
   coverage: 'start',
@@ -469,7 +473,7 @@ async function draftConditions(token: string, value: number) {
   };
 }
 it('groups shared climbs through the same calculation, with no lookup or location, and invalidates the dependent workout', async () => {
-  const { token } = await connect({ history: conditionHistory });
+  const { token } = await connect();
   await saveReport(0, 0);
   await saveReport(1, 20);
   await saveReport(0, 28, 'station');
@@ -508,27 +512,18 @@ it('groups shared climbs through the same calculation, with no lookup or locatio
   }
 });
 it('requires condition, comparison, dates and parent selection independently before returning any counts', async () => {
-  const all = await connect({ history: conditionHistory });
+  const all = await connect();
   const query = { ...(await selection(all.token)), conditions: grouping };
-  for (const h of [
-    history,
-    { ...conditionHistory, activityComparisons: undefined },
-    { ...conditionHistory, from: '2025-03-11' },
-    {
-      ...conditionHistory,
-      activityComparisons: { recordings: ids.slice(1).map((id) => ({ id, sensors })), sensors },
-    },
+  for (const { token } of [
+    await pairAgent({ role: 'Analyse' }),
+    await connect({ workoutDates: { from: '2025-03-11', to: history.to } }),
+    await connect({ recordings: ids.slice(1).map((id) => ({ id, sensors })) }),
   ]) {
-    const { token } = await connect({ history: h });
     await expect(activityComparisonForToken(token, query)).rejects.toMatchObject({ status: 403 });
-    if (h.activityComparisons)
-      await expect(conditionsForToken(token, effort(0))).rejects.toMatchObject({ status: 403 });
+    await expect(conditionsForToken(token, effort(0))).rejects.toMatchObject({ status: 403 });
   }
-  const { token } = await connect({
-    history: { ...conditionHistory, conditions: { read: true, propose: false } },
-    planning: null,
-  });
-  await expect(submitProposal(token, await draftConditions(token, 7))).rejects.toMatchObject({
+  const { token } = await pairAgent({ role: 'Plan' });
+  await expect(submitProposal(token, await draftConditions(all.token, 7))).rejects.toMatchObject({
     status: 403,
   });
   await revokeGrant({ id: all.grant.id });
@@ -536,7 +531,7 @@ it('requires condition, comparison, dates and parent selection independently bef
   await expect(activityComparisonForToken(all.token, query)).rejects.toMatchObject({ status: 401 });
 });
 it('preserves partial device readings on a reviewed correction, owner-only apply, undo, rejection and conflicts', async () => {
-  const { token, grant } = await connect({ history: conditionHistory, planning: null });
+  const { token, grant } = await connect();
   const sql = connection();
   const [route] = await sql`select gpx from activity_records.routes where activity_id=${ids[0]}`;
   let n = 0;
@@ -627,14 +622,13 @@ it('withholds race feedback, other races and private notes across both paths to 
   for (const key of [race, other])
     await sql`insert into training.records(kind,id,revision,data) values ('event',${key},1,${sql.json({ id: key, title: 'Secret venue', revision: 1, kind: 'race', date })})`;
   await sql`insert into training.records(kind,id,revision,data) values ('raceReview',${id},1,${sql.json(review)})`;
-  const r = { read: true, from: history.from, to: history.to, raceIds: [race] };
-  const grant = (raceHistory: object) => connect({ history: { ...conditionHistory, raceHistory } });
-  const hidden = await grant({ ...r, raceIds: [other] });
-  const limited = await grant(r),
-    full = await grant({ ...r, raceFeedback: { read: true } });
+  const grant = (id: string) =>
+    connect({ pastRaces: { from: history.from, to: history.to, raceIds: [id] } });
+  const hidden = await grant(other),
+    full = await grant(race);
   for (const target of [effort(0), { kind: 'race', id: race }]) {
     await expect(conditionsForToken(hidden.token, target)).rejects.toMatchObject({ status: 403 });
-    expect((await conditionsForToken(limited.token, target)).heat).toBeUndefined();
+
     const view = await conditionsForToken(full.token, target);
     expect(view.heat).toMatchObject([{ source: 'race', limited: true }]);
     expect(JSON.stringify(view)).not.toMatch(
@@ -645,14 +639,15 @@ it('withholds race feedback, other races and private notes across both paths to 
 
 it('checks dates through midnight and fails closed on demo and expired grants', async () => {
   const sql = connection();
-  const { token, grant } = await connect({ history: conditionHistory });
+  const { token, grant } = await connect();
   const query = { ...(await selection(token)), conditions: grouping };
+  const access = await scopedGrantRead(token, async (_tx, access) => access);
   vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
   try {
     await expect(
       readSnapshot((tx) =>
         readActivityComparison(tx, query, {
-          access: grantScopeSchema.parse({ version: 2, history: conditionHistory, planning: null }),
+          access,
           grantId: grant.id,
         }),
       ),
@@ -662,7 +657,7 @@ it('checks dates through midnight and fails closed on demo and expired grants', 
     vi.unstubAllEnvs();
   }
   await sql`update activity_records.records set data=jsonb_set(data,'{startedAt}',to_jsonb('2025-03-10T23:59:00Z'::text)) where id=${ids[0]}`;
-  const trimmed = await connect({ history: { ...conditionHistory, to: '2025-03-10' } });
+  const trimmed = await connect({ workoutDates: { from: history.from, to: '2025-03-10' } });
   await expect(conditionsForToken(trimmed.token, effort(0))).rejects.toMatchObject({ status: 403 });
   await saveReport(0, 0);
   expect(
@@ -671,4 +666,132 @@ it('checks dates through midnight and fails closed on demo and expired grants', 
   await sql`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
   await expect(conditionsForToken(token, effort(0))).rejects.toMatchObject({ status: 401 });
   await expect(activityComparisonForToken(token, query)).rejects.toMatchObject({ status: 401 });
+});
+
+it('preserves a single selected recording through pairing and credential reuse', async () => {
+  const recordings = [{ id: ids[0]!, sensors: ['heartRate' as const] }];
+  const { token } = await connect({ recordings });
+  for (const operation of ['connect', 'access']) {
+    const response = await GET(
+      new Request('http://localhost/api/agent/' + operation, {
+        headers: { Authorization: 'Bearer ' + token, 'X-Athlete-Panel-Protocol': '1' },
+      }),
+      { params: Promise.resolve({ operation }) },
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).grant.history.activityComparisons).toMatchObject({
+      recordings,
+      heartRateReadings: true,
+      gpsCoordinates: true,
+    });
+  }
+});
+
+it('enforces recording and sensor choices before reading any samples and rechecks revisions', async () => {
+  const denied = await pairAgent({ role: 'Analyse' });
+  const selected = (await selection((await connect()).token)).sources[0]!;
+  const { id, revision } = selected;
+  const hr = { id, revision, streams: ['heartRate'] },
+    gps = { id, revision, streams: ['gps'] };
+  const forbidden = { code: 'forbidden' };
+  await expect(activitySamplesForToken(denied.token, hr)).rejects.toMatchObject(forbidden);
+  await expect(activitySamplesForToken(denied.token, gps)).rejects.toMatchObject(forbidden);
+  const limited = await connect({ recordings: [{ id, sensors: [] }] });
+  await expect(activitySamplesForToken(limited.token, hr)).rejects.toMatchObject(forbidden);
+  await expect(
+    activitySamplesForToken(limited.token, { ...gps, streams: ['heartRate', 'gps'] }),
+  ).rejects.toMatchObject(forbidden);
+  await expect(
+    activitySamplesForToken(limited.token, { ...gps, id: ids[1] }),
+  ).rejects.toMatchObject(forbidden);
+  const route = await activitySamplesForToken(limited.token, gps);
+  expect(route.gps?.points[0]).toMatchObject({
+    latitude: 45,
+    longitude: 6,
+    elapsedSeconds: 0,
+    newSegment: true,
+  });
+  expect(JSON.stringify(route)).not.toMatch(
+    /heartRate|bpm|externalId|device|watts|private-source/i,
+  );
+  const readings = await connect({ recordings: [{ id, sensors: ['heartRate'] }] });
+  const sampled = await activitySamplesForToken(readings.token, {
+    ...hr,
+    window: { from: 2, to: 8 },
+  });
+  expect(sampled.heartRate).toMatchObject({ source: 'recording-grid', sampleSeconds: 1, total: 7 });
+  expect(sampled.heartRate?.readings[0]).toEqual({ elapsedSeconds: 2, bpm: null });
+  expect(sampled.summary?.whole.heartRate).toEqual({ averageBpm: 145, coveredSeconds: 3 });
+  expect(JSON.stringify(sampled)).not.toMatch(/latitude|longitude|gpx|"gps"|cadence|watts/i);
+  await connection()`update activity_records.routes set gpx=gpx||' ' where activity_id=${id}`;
+  await expect(activitySamplesForToken(limited.token, gps)).rejects.toMatchObject({
+    code: 'stale_context',
+  });
+  await revokeGrant({ id: limited.grant.id });
+  await expect(activitySamplesForToken(limited.token, gps)).rejects.toMatchObject({
+    code: 'invalid_grant',
+  });
+});
+
+it('checks GPS dates outside the requested window and refuses delivery if a grant expires during a read', async () => {
+  const { token, grant } = await connect({ workoutDates: { from: history.from, to: history.to } });
+  await connection()`update activity_records.routes set gpx=replace(gpx,'2025-03-10T09:00:00','2025-02-28T09:00:00') where activity_id=${ids[0]}`;
+  const { id, revision } = (await selection(token)).sources[0]!;
+  const window = { from: 30, to: 60 };
+  await expect(
+    activitySamplesForToken(token, { id, revision, streams: ['gps'], window }),
+  ).rejects.toMatchObject({ status: 403 });
+  const read = recordings.readComparisonGrid;
+  const spy = vi.spyOn(recordings, 'readComparisonGrid').mockImplementationOnce(async (...args) => {
+    const data = await read(...args);
+    await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${grant.id}`;
+    return data;
+  });
+  try {
+    await expect(
+      activitySamplesForToken(token, { id, revision, streams: ['heartRate'], window }),
+    ).rejects.toMatchObject({ status: 401 });
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it('discovers and reads a single selected recording without permitting a comparison or another recording', async () => {
+  const [first, other] = (await selection((await connect()).token)).sources;
+  const { token } = await connect({ recordings: [{ id: first!.id, sensors: ['heartRate'] }] });
+  const { commands } = await discoverForToken(token);
+  expect(commands).toContain('activity-comparison-options');
+  expect(commands).toContain('activity-samples');
+  expect(commands).not.toContain('activity-comparison');
+  const request = (operation: string, body: unknown) =>
+    POST(
+      new Request('http://localhost/api/agent/' + operation, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      { params: Promise.resolve({ operation }) },
+    );
+  const page = await (await request('activity-comparison-options', {})).json();
+  expect(page.options).toHaveLength(1);
+  const { id, revision } = page.options[0];
+  expect(id).toBe(first!.id);
+  const response = await request('activity-samples', {
+    id,
+    revision,
+    streams: ['heartRate', 'gps'],
+  });
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.gps.total).toBeGreaterThan(0);
+  expect(result.heartRate.total).toBeGreaterThan(0);
+  expect(
+    (
+      await request('activity-samples', {
+        id: other!.id,
+        revision: other!.revision,
+        streams: ['gps'],
+      })
+    ).status,
+  ).toBe(403);
 });

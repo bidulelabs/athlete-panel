@@ -21,7 +21,7 @@ import { finishTime } from './presentation';
 const forecastStorageKey = 'athlete-panel-race-forecast';
 
 /** The choice is this browser's, kept in its own storage, never in the database. */
-export function useForecastChoice() {
+function useForecastChoice() {
   const [enabled, setEnabledState] = useState(false);
   useEffect(() => {
     setEnabledState(localStorage.getItem(forecastStorageKey) === 'on');

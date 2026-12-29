@@ -1008,17 +1008,17 @@ describe('a race review next to its race and its plan', () => {
     );
   });
 
-  it('reads from data stored before race reviews existed', () => {
+  it('reads old workspaces while refusing obsolete executable proposal contexts', () => {
     const { raceReviews: _raceReviews, ...stored } = emptyWorkspace();
     expect(workspaceStateSchema.parse(stored).raceReviews).toEqual([]);
     const digest = 'a'.repeat(64);
     expect(
-      proposalContextSchema.parse({
+      proposalContextSchema.safeParse({
         version: 2,
         scope: { from: '2026-01-01', to: '2026-02-01', includeNotes: false },
         digest,
         snapshot: stored,
-      }),
-    ).toMatchObject({ snapshot: { raceReviews: [] } });
+      }).success,
+    ).toBe(false);
   });
 });

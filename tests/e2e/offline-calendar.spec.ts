@@ -841,10 +841,7 @@ for (const theme of ['light', 'dark']) {
       await expect(page.getByText(/Ready offline|Preparing offline calendar/)).toHaveCount(0);
       await expect(page.locator('.offline-calendar-warning')).toHaveCount(0);
       await expect(page.getByText(title, { exact: true })).toHaveCount(0);
-      await page.screenshot({
-        path: `.runtime/design-review/online-calendar-${test.info().project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
+
       const manifest = await (await request.get('/manifest.webmanifest')).json();
       expect(manifest).toMatchObject({ start_url: '/calendar', display: 'standalone' });
       for (const icon of manifest.icons)
@@ -887,10 +884,7 @@ for (const theme of ['light', 'dark']) {
       ).toHaveAttribute('draggable', 'false');
       expect(await calendarAppearance(cold)).toEqual(appearance);
       await cold.evaluate(() => window.scrollTo(0, 0));
-      await cold.screenshot({
-        path: `.runtime/design-review/offline-${test.info().project.name}-${theme}.png`,
-        animations: 'disabled',
-      });
+      await expect(interval).toBeVisible();
       const desktop = test.info().project.name === 'desktop';
       if (desktop) await cold.setViewportSize({ width: 1600, height: 940 });
       await interval.click();
@@ -985,7 +979,7 @@ for (const theme of ['light', 'dark']) {
 for (const theme of ['light', 'dark']) {
   test(
     'workout attachments open after a cold offline launch in ' + theme,
-    async ({ page, context }, info) => {
+    async ({ page, context }) => {
       const title = 'Strength and mobility ' + randomUUID().slice(0, 8);
       const date = localDate(new Date(), 'Europe/Paris');
       const id = randomUUID();
@@ -1067,10 +1061,6 @@ for (const theme of ['light', 'dark']) {
         await expect(cold.locator('html')).toHaveAttribute('data-theme', theme);
         const thumb = cold.getByRole('button', { name: 'Preview squat.gif' });
         await expect(thumb.locator('img')).toBeVisible();
-        await cold.screenshot({
-          path: '.runtime/design-review/attachments-' + info.project.name + '-' + theme + '.png',
-          animations: 'disabled',
-        });
         await thumb.click();
         await cold.getByRole('button', { name: 'Play GIF' }).click();
         await expect(cold.getByRole('img', { name: 'squat.gif' })).toBeVisible();

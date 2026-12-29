@@ -1,14 +1,18 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
-import { contextForToken, createGrant, submitProposal } from '../../plugins/agent-bridge/service';
+import { contextForToken, submitProposal } from '../../plugins/agent-bridge/service';
 import { mutate } from '../../plugins/training/service';
 
 const url = isolatedDatabaseUrl();
-const range = { from: '2026-11-01', to: '2026-11-30' };
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2026-11-01',
+}));
 const workoutId = randomUUID();
 beforeAll(async () => {
   await closeDatabase();
@@ -45,12 +49,7 @@ const createWorkout = (notes: string) =>
     idempotencyKey: randomUUID(),
   });
 async function proposeLongerIntervals() {
-  const { token } = await createGrant({
-    label: 'Synthetic planning without notes',
-    version: 2,
-    history: null,
-    planning: { ...range, includeNotes: false },
-  });
+  const { token } = await pairAgent({ label: 'Synthetic planning without notes', role: 'Plan' });
   const { contextDigest } = await contextForToken(token);
   return submitProposal(token, {
     commands: [
@@ -67,12 +66,12 @@ async function proposeLongerIntervals() {
   });
 }
 
-it('lets a grant without notes change the intervals of a workout whose step notes are empty', async () => {
+it('lets Plan change the intervals of a workout whose step notes are empty', async () => {
   await createWorkout('');
   expect(await proposeLongerIntervals()).toMatchObject({ status: 'pending' });
 });
 
-it('refuses a grant without notes that would overwrite saved step notes', async () => {
+it('refuses a Plan proposal that would overwrite saved step notes', async () => {
   await createWorkout('Private cue');
   await expect(proposeLongerIntervals()).rejects.toMatchObject({ code: 'forbidden', status: 403 });
   expect(await connection()`select id from host.proposals`).toHaveLength(0);

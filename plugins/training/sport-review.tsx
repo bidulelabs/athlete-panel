@@ -431,9 +431,13 @@ function Coverage({ period: c }: { period: LoadPeriod }) {
     </>
   );
 }
+const sportKey = (s: SportLoad) => JSON.stringify([s.sport, s.sportSubgroup, s.sportResolution]);
+
 function Breakdown({ load, open }: { load: MultisportLoad; open?: OpenSource }) {
   const { current: c, units } = load;
-  const [selected, select] = useState<SportLoad>();
+  const [selectedKey, select] = useState<string>();
+  const selected = c.sports.find((sport) => sportKey(sport) === selectedKey);
+  if (selectedKey && !selected) select(undefined);
   const scale = Math.max(
     0,
     ...c.sports.flatMap((s) => [
@@ -475,11 +479,11 @@ function Breakdown({ load, open }: { load: MultisportLoad; open?: OpenSource }) 
       )}
       {c.sports.map((s) => (
         <SportRow
-          key={JSON.stringify([s.sport, s.sportSubgroup, s.sportResolution])}
+          key={sportKey(s)}
           s={s}
           scale={scale}
           units={units ?? 'metric'}
-          open={() => select(s)}
+          open={() => select(sportKey(s))}
         />
       ))}
       <Coverage period={c} />
@@ -493,23 +497,25 @@ function Breakdown({ load, open }: { load: MultisportLoad; open?: OpenSource }) 
 function SportRead({ weekStart, open }: { weekStart: string; open?: OpenSource }) {
   const { request, data } = useWorkspace();
   const [attempt, retry] = useState(0);
-  const [result, set] = useState<{ data: typeof data; value?: MultisportLoad }>();
+  const [result, set] = useState<MultisportLoad | null>();
   useEffect(() => {
     let active = true;
     request('training', 'multisport-load', { weekStart }).then(
       (value) => {
-        if (active) set({ data, value });
+        if (active) set(value);
       },
       () => {
-        if (active) set({ data });
+        if (active) set(null);
       },
     );
     return () => {
       active = false;
     };
   }, [weekStart, request, data, attempt]);
-  if (!result || result.data !== data) return <p role="status">Loading sport details…</p>;
-  if (!result.value)
+  // SportRead is keyed by week. Keep the dialog and its focus target mounted
+  // while a background refresh replaces the readings for this same week.
+  if (result === undefined) return <p role="status">Loading sport details…</p>;
+  if (result === null)
     return (
       <p role="alert">
         Sport details couldn’t load.{' '}
@@ -524,7 +530,7 @@ function SportRead({ weekStart, open }: { weekStart: string; open?: OpenSource }
         </Button>
       </p>
     );
-  return <Breakdown load={result.value} open={open} />;
+  return <Breakdown load={result} open={open} />;
 }
 
 export function SportReview({

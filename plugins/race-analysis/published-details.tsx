@@ -26,7 +26,7 @@ export function sourceName(source: ResultEvidence['source']) {
   return source === 'owner' ? 'Owner entry' : source.provider + ' · ' + source.kind;
 }
 
-export function SourceRecord({ entry }: { entry: ResultEvidence }) {
+function SourceRecord({ entry }: { entry: ResultEvidence }) {
   const { source } = entry;
   return (
     <li>

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, lstat } from 'node:fs/promises';
 import { resolve, join, sep } from 'node:path';
 
-export type StoragePolicy = {
+type StoragePolicy = {
   version: 1;
   id: string;
   mountFingerprint: string;

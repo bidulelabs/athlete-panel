@@ -147,10 +147,7 @@ for (const theme of ['light', 'dark']) {
     await expect(picker.getByRole('grid')).toHaveAccessibleName('December 2029');
     await picker.getByRole('button', { name: 'Next month' }).click();
     await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2030');
-    await page.screenshot({
-      path: `.runtime/month-picker/${info.project.name}-${theme}-picker.png`,
-      animations: 'disabled',
-    });
+
     for (const item of [
       picker.getByLabel('Calendar month'),
       picker.getByLabel('Calendar year'),
@@ -197,10 +194,7 @@ for (const theme of ['light', 'dark']) {
         (await firstCalendarWeek(page).locator('.week-header-metrics').boundingBox())!.y,
       ).toBeLessThan(heading.y);
     }
-    await page.screenshot({
-      path: `.runtime/month-picker/${info.project.name}-${theme}-selected.png`,
-      animations: 'disabled',
-    });
+
     await trigger.click();
     await expect(picker.getByRole('button', { name: 'Tuesday, 29 February 2028' })).toBeFocused();
     await page.keyboard.press('ArrowRight');
@@ -218,42 +212,44 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('[data-date="2027-04-05"]')).toBeFocused();
   });
 
-  test(`one click or tap selects a day directly after typing a year in ${theme}`, async ({
-    page,
-  }, info) => {
-    await preview(page, theme);
-    await page.getByRole('button', { name: 'Go to date', exact: true }).click();
-    const picker = page.getByRole('dialog', { name: 'Go to date' });
-    const year = picker.getByLabel('Calendar year');
-    await year.fill('');
-    await year.pressSequentially('2027');
-    await expect(year).toBeFocused();
-    const grid = picker.getByRole('grid', { name: 'January 2027' });
-    await expect(grid).toBeVisible();
-    await expect(picker.locator('[aria-live="polite"]')).toHaveText('Saturday, 9 January 2027');
-    await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
+  test(
+    `one click or tap selects a day directly after typing a year in ${theme}`,
+    { tag: '@smoke' },
+    async ({ page }, info) => {
+      await preview(page, theme);
+      await page.getByRole('button', { name: 'Go to date', exact: true }).click();
+      const picker = page.getByRole('dialog', { name: 'Go to date' });
+      const year = picker.getByLabel('Calendar year');
+      await year.fill('');
+      await year.pressSequentially('2027');
+      await expect(year).toBeFocused();
+      const grid = picker.getByRole('grid', { name: 'January 2027' });
+      await expect(grid).toBeVisible();
+      await expect(picker.locator('[aria-live="polite"]')).toHaveText('Saturday, 9 January 2027');
+      await expect(firstCalendarWeek(page)).toHaveAttribute('data-week-start', '2030-01-07');
 
-    const day = grid.getByRole('button', { name: 'Friday, 15 January 2027' });
-    await expect(day).toBeInViewport();
-    const column = await day.evaluate((button) => button.closest('td')!.cellIndex);
-    await expect(grid.getByRole('columnheader').nth(column)).toHaveAttribute('abbr', 'friday');
-    await expect(grid.getByRole('gridcell', { selected: true })).toHaveCount(0);
-    const box = (await day.boundingBox())!;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-    if (info.project.use.hasTouch) await page.touchscreen.tap(x, y);
-    else {
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await expect(picker).toHaveAttribute('data-state', 'open');
-      await page.mouse.up();
-    }
+      const day = grid.getByRole('button', { name: 'Friday, 15 January 2027' });
+      await expect(day).toBeInViewport();
+      const column = await day.evaluate((button) => button.closest('td')!.cellIndex);
+      await expect(grid.getByRole('columnheader').nth(column)).toHaveAttribute('abbr', 'friday');
+      await expect(grid.getByRole('gridcell', { selected: true })).toHaveCount(0);
+      const box = (await day.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      if (info.project.use.hasTouch) await page.touchscreen.tap(x, y);
+      else {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await expect(picker).toHaveAttribute('data-state', 'open');
+        await page.mouse.up();
+      }
 
-    await expect(picker).toBeHidden();
-    const selected = page.locator('.calendar-day[data-selected]');
-    await expect(selected).toHaveAttribute('data-date', '2027-01-15');
-    await expect(selected).toBeFocused();
-  });
+      await expect(picker).toBeHidden();
+      const selected = page.locator('.calendar-day[data-selected]');
+      await expect(selected).toHaveAttribute('data-date', '2027-01-15');
+      await expect(selected).toBeFocused();
+    },
+  );
 
   test(`sticky navigation, weekday alignment and overlays in ${theme}`, async ({ page }, info) => {
     const { writes } = await preview(page, theme);
@@ -291,9 +287,7 @@ for (const theme of ['light', 'dark']) {
         ).toBeLessThan(2);
       }
     }
-    await page.screenshot({
-      path: `.runtime/calendar-navigation/${info.project.name}-${theme}-scrolled.png`,
-    });
+
     await page.getByRole('button', { name: 'Today', exact: true }).click();
     await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
     const card = page.getByRole('button', { name: 'Open Steady endurance ride', exact: true });
@@ -320,7 +314,6 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Today', exact: true }).click();
       await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
       await expect(page.getByRole('button', { name: 'Go to date', exact: true })).toBeInViewport();
-      await page.screenshot({ path: `.runtime/calendar-navigation/phone-narrow-${theme}.png` });
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -357,9 +350,7 @@ for (const theme of ['light', 'dark']) {
       await add.focus();
     }
     await expectUncovered(page, add);
-    await page.screenshot({
-      path: `.runtime/calendar-navigation/${info.project.name}-${theme}-add.png`,
-    });
+
     const scroll = await page.evaluate(() => scrollY);
     for (const kind of ['Workout', 'Note', 'Event', 'Injury constraint']) {
       await add.press('Enter');

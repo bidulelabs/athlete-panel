@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { pairBrowser } from './pair-agent';
 
 export async function connectAgent(page: Page, request: APIRequestContext, label: string) {
   const origin = new URL(page.url()).origin;
@@ -8,14 +9,7 @@ export async function connectAgent(page: Page, request: APIRequestContext, label
       headers: { Origin: origin },
       data,
     });
-  const access = await owner('grant', {
-    label,
-    version: 2,
-    history: null,
-    planning: { from: '2026-11-01', to: '2026-11-30' },
-  });
-  expect(access.ok()).toBe(true);
-  const { token, grant } = await access.json();
+  const { token, grant } = await pairBrowser(page, { label, role: 'Plan' });
   const headers = { Authorization: `Bearer ${token}` };
   const pending: string[] = [];
   return {
@@ -31,7 +25,7 @@ export async function connectAgent(page: Page, request: APIRequestContext, label
           commands: [
             {
               action: 'plan.create',
-              values: { title: 'Synthetic waiting plan', startDate: '2026-11-03' },
+              values: { title: 'Synthetic waiting plan', startDate: '2054-11-03' },
             },
           ],
         },

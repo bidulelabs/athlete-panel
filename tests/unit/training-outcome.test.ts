@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   type OutcomeAttempt,
   type PhaseObjective,
+  outcomeEvidenceSchema,
   proposalSubmissionSchema,
 } from '@athlete-panel/contracts';
 import {
@@ -82,6 +83,12 @@ it('requires the athlete to answer a qualitative check, never the agent', () => 
       idempotencyKey: fixture.plan,
     }).success,
   ).toBe(false);
+});
+it('accepts old evidence without a coverage digest but never a raw scope or malformed digest', () => {
+  const prior = { query: block().query, basisDigest: 'a'.repeat(64), digest: 'b'.repeat(64) };
+  expect(outcomeEvidenceSchema.parse(prior)).toEqual(prior);
+  for (const extra of [{ coverageDigest: 'unknown' }, { scope: { version: 4 } }])
+    expect(outcomeEvidenceSchema.safeParse({ ...prior, ...extra }).success).toBe(false);
 });
 it('guides both assistants through the skipped test, percentage points and a requested retest', async () => {
   const { readFile } = await import('node:fs/promises');

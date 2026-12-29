@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { lstat, readFile } from 'node:fs/promises';
-import { historyResponseSchema, type HistoryResponse } from '../../packages/contracts/src';
+import { historyResponseSchema, type HistoryResponse } from '../../packages/contracts/src/history';
 
 export type HistorySession = { path: string; identity: string };
 

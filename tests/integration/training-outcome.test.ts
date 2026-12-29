@@ -1,5 +1,7 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
-import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
+import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
+import { changeWorkoutDates } from '../../plugins/agent-bridge/connections';
 import { loadWorkspace } from '../../instance/services';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
@@ -15,7 +17,6 @@ import {
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   preflightProposal,
   rejectProposal,
   reviewProposal,
@@ -32,27 +33,18 @@ import { indoorPower } from '../fixtures/benchmarks';
 
 const { setup, query, values, answer, create, workouts } = block();
 const { phaseId } = query;
-const history = {
-  from: '2025-01-01',
-  to: '2025-12-31',
-  categories: ['training', 'activities'],
-  weekStartsOn: 1,
-  includeFollowUp: true,
-  includeNotes: true,
-  conditions: { read: true, propose: false },
-};
-const planning = {
-  from: '2031-04-01',
-  to: '2031-04-06',
-  objectives: { read: true, propose: false, outcomes: true },
-};
-const connect = (h = {}, p = {}) =>
-  createGrant({
-    version: 2,
-    label: 'Review last block',
-    history: { ...history, ...h },
-    planning: { ...planning, ...p },
-  });
+// Exercise past and current blocks without moving the credential expiry clock.
+const calendar = vi.hoisted(() => ({ today: '2026-01-01' }));
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => calendar.today,
+}));
+const planning = { from: '2031-04-01', to: '2031-04-06' };
+const workoutDates = { from: '2025-01-01', to: planning.to };
+const connect = (dates = workoutDates) =>
+  pairAgent({ label: 'Review last block', workoutDates: dates });
+const selectedPower = (rides: { id: string }[]) =>
+  pairAgent({ recordings: rides.slice(1, 3).map((a) => ({ id: a.id, sensors: ['power'] })) });
 const next = randomUUID();
 const edit = {
   action: 'workout.update',
@@ -69,6 +61,7 @@ beforeAll(async () => {
 });
 afterAll(closeDatabase);
 beforeEach(async () => {
+  calendar.today = '2026-01-01';
   await connection()`truncate agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,athlete.records,training.records,activity_records.records,activity_records.power_streams,activity_records.power_curves`;
   await owner([
     ...setup,
@@ -112,7 +105,7 @@ async function proposal(token: string, weekly = false) {
       status: outcome.status,
       ownerPath: outcome.ownerPath,
     });
-  const { contextDigest } = await contextForToken(token);
+  const { contextDigest } = await contextForToken(token, { from: planning.from, to: planning.to });
   return {
     contextDigest,
     commands: [edit],
@@ -138,15 +131,11 @@ it('keeps 16 of 16, athlete feedback and a skipped test separate, with no writes
   expect(
     await connection()`select 1 from agent_bridge.planning_reads union all select 1 from host.proposals`,
   ).toHaveLength(0);
-  const privateRead = await outcomeForToken((await connect({ includeNotes: false })).token, query);
-  expect(privateRead.experience?.note).toBeNull();
-  expect(
-    (await outcomeForToken((await connect({ includeFollowUp: false })).token, query)).experience,
-  ).toBeNull();
+  expect(result.experience?.note).toBe('The last climb still felt hard.');
   for (const g of [
-    await connect({}, { objectives: { read: true, propose: true } }),
-    await connect({ to: '2025-10-31' }),
-    await connect({ categories: ['activities'], conditions: undefined }),
+    await pairAgent({ role: 'Plan' }),
+    await pairAgent({ role: 'Analyse' }),
+    await connect({ ...workoutDates, to: '2025-10-31' }),
   ])
     await expect(outcomeForToken(g.token, query)).rejects.toMatchObject({ status: 403 });
 });
@@ -155,9 +144,10 @@ it('only accepts direct, current athlete answers for a qualitative check', async
   await expect(owner([answer(28, 9)])).rejects.toThrow();
   await owner([answer(28, { kind: 'assessment', assessment: 'met' })]);
   expect(await ownerOutcome(query)).toMatchObject({ status: 'met', actualChange: null });
-  expect(
-    await outcomeForToken((await connect({ includeFollowUp: false })).token, query),
-  ).toMatchObject({ status: 'insufficient evidence', attempts: [] });
+  expect(await outcomeForToken((await connect()).token, query)).toMatchObject({
+    status: 'met',
+    actualChange: null,
+  });
 });
 it.each([false, true])(
   'replays the exact outcome at review and apply, weekly %s',
@@ -193,7 +183,21 @@ it.each([false, true])(
     expect((await loadWorkspace()).workouts.find((w) => w.id === next)?.durationSeconds).toBe(2700);
   },
 );
-it('keeps outcome consent independent when reviewing a multisport substitution', async () => {
+it('rejects a missing or forged coverage fingerprint when replaying a new proposal', async () => {
+  await start();
+  const { token } = await connect();
+  const body = await proposal(token);
+  const evidence = (await outcomeForToken(token, query)).evidence;
+  expect(evidence.coverageDigest).toMatch(/^[a-f0-9]{64}$/);
+  for (const coverageDigest of [undefined, 'f'.repeat(64)])
+    await expect(
+      preflightProposal(token, {
+        ...body,
+        outcomeEvidence: { ...evidence, coverageDigest },
+      }),
+    ).rejects.toMatchObject({ code: 'stale_outcome' });
+});
+it('checks objective access independently when reviewing a multisport substitution', async () => {
   await start();
   const report = randomUUID();
   await owner([answer(28, 9, report)]);
@@ -211,10 +215,7 @@ it('keeps outcome consent independent when reviewing a multisport substitution',
     sessions: 4,
     runningSeconds: { value: 10800 },
   });
-  const limited = await connect(
-    { from: '2025-11-26', includeNotes: false, includeFollowUp: false },
-    { objectives: { read: true, propose: false } },
-  );
+  const limited = await pairAgent({ role: 'Plan' });
   await expect(weeklyReviewForToken(limited.token, combined)).rejects.toMatchObject({
     status: 403,
     code: 'forbidden',
@@ -225,13 +226,13 @@ it('keeps outcome consent independent when reviewing a multisport substitution',
   });
   expect(sports.basis).not.toHaveProperty('outcome');
   expect(sports.multisport).toMatchObject({
-    previous: null,
-    current: { from: '2025-11-26', sessions: 3 },
+    current: { sessions: 4 },
   });
   expect(sports.multisport?.current).not.toHaveProperty('reports');
 
   const substitution = {
-    contextDigest: (await contextForToken(token)).contextDigest,
+    contextDigest: (await contextForToken(token, { from: planning.from, to: planning.to }))
+      .contextDigest,
     idempotencyKey: randomUUID(),
     weeklyEvidence: week.weeklyEvidence,
     commands: [{ ...edit, values: { sport: 'cycling', sportSubgroup: 'indoor_cycling' } }],
@@ -248,13 +249,23 @@ it('keeps outcome consent independent when reviewing a multisport substitution',
   expect((await reviewProposal(draft)).conflicts[0]?.code).toBe('stale_outcome');
   await rejectProposal({ id: draft.id });
 });
+it('compares a coaching decision with the same bounded workout dates on a fresh read', async () => {
+  await start();
+  await owner([answer(28, 9)]);
+  const { token } = await connect();
+  const proposalId = await acceptDecision(token);
+  expect((await outcomeForToken(token, query)).priorDecisions).toEqual([
+    { proposalId, reassess: false },
+  ]);
+  await owner([answer(29, 8)]);
+  expect((await outcomeForToken(token, query)).priorDecisions).toEqual([
+    { proposalId, reassess: true },
+  ]);
+});
 it('preserves accepted history and marks it for reassessment without rewriting a decision', async () => {
   await start();
   await owner([answer(28, 9)]);
-  const { token } = await connect(
-    {},
-    { allowCoachingDecision: true, includeCoachingHistory: true },
-  );
+  const { token } = await pairAgent();
   const coachingDecision = {
     objective: values.title,
     decision: 'Retest',
@@ -275,7 +286,10 @@ it('preserves accepted history and marks it for reassessment without rewriting a
     { proposalId: draft.id, reassess: true },
   ]);
   expect((await coachingHistory())[0]?.decision).toEqual(coachingDecision);
-  expect((await outcomeForToken((await connect()).token, query)).priorDecisions).toBeUndefined();
+  const another = await pairAgent();
+  expect((await outcomeForToken(another.token, query)).priorDecisions).toEqual([
+    { proposalId: draft.id, reassess: true },
+  ]);
   await owner([
     { ...edit, action: 'workout.update', expectedRevision: 2, values: { durationSeconds: 900 } },
   ]);
@@ -293,7 +307,7 @@ it.each(['expiry', 'revoked', 'scope'])('blocks %s even after an exact preview',
   if (reason === 'expiry')
     await connection()`update host.grants set expires_at=now() where id=${grant.id}`;
   if (reason === 'scope')
-    await connection()`update host.grants set scope=scope #- '{planning,objectives,outcomes}' where id=${grant.id}`;
+    await changeWorkoutDates({ id: grant.id, previous: workoutDates, dates: planning });
   expect((await reviewProposal(draft)).applicability).not.toBe('ready');
   await expect(
     applyProposal({
@@ -304,7 +318,7 @@ it.each(['expiry', 'revoked', 'scope'])('blocks %s even after an exact preview',
   ).rejects.toThrow();
   await expect(outcomeForToken(token, query)).rejects.toThrow();
 });
-async function power() {
+async function power(reviewDate = '2025-12-21') {
   const rides = await seedBenchmarks();
   const b = (await loadWorkspace()).benchmarks[0]!;
   const page = await ownerObjectives({
@@ -321,19 +335,16 @@ async function power() {
   ]);
   await start({
     ...values,
-    reviewDate: '2025-12-21',
+    reviewDate,
     source: page.candidate!,
     measure: { kind: 'measurable', unit: 'W', direction: 'higher', baseline: 194, target: 215 },
   });
   return rides;
 }
-const powerAccess = {
-  benchmarks: { results: true, define: false, link: false, schedule: true },
-  activityComparisons: { recordings: 'all', sensors: ['power'] },
-};
-it('intersects #534 attempts with #535 sensor and recording selection before computing a change', async () => {
+
+it('intersects benchmark attempts with sensor and recording selection before computing a change', async () => {
   const rides = await power();
-  const { token } = await connect(powerAccess);
+  const { token } = await connect();
   const result = await outcomeForToken(token, query);
   expect(result).toMatchObject({
     status: 'progressing',
@@ -344,20 +355,13 @@ it('intersects #534 attempts with #535 sensor and recording selection before com
   });
   expect(result.comparisonPath).toContain('/activities?');
   expect(result.comparisonPath).toEqual((await ownerOutcome(query)).comparisonPath);
-  const limited = await connect({
-    ...powerAccess,
-    activityComparisons: {
-      sensors: ['power'],
-      recordings: rides.slice(1, 3).map((a) => ({ id: a.id, sensors: ['power'] })),
-    },
-  });
+  const limited = await selectedPower(rides);
   const selected = await outcomeForToken(limited.token, query);
   expect(selected).toMatchObject({ eligible: 1, excluded: 0, followUp: { value: 200 } });
   expect(JSON.stringify(selected)).not.toContain(benchmarkActivityId);
   await expect(
     outcomeForToken(
-      (await connect({ ...powerAccess, activityComparisons: { recordings: 'all', sensors: [] } }))
-        .token,
+      (await pairAgent({ recordings: rides.map((a) => ({ id: a.id, sensors: [] })) })).token,
       query,
     ),
   ).rejects.toMatchObject({ status: 403 });
@@ -372,7 +376,7 @@ it('intersects #534 attempts with #535 sensor and recording selection before com
 });
 it('pins a requested benchmark retest and refuses a superseded protocol', async () => {
   await power();
-  const { token } = await connect(powerAccess);
+  const { token } = await connect();
   const outcome = await outcomeForToken(token, query);
   const { contextDigest, definitions } = await benchmarksForToken(token, {
     benchmarkId: indoorPower.id,
@@ -420,7 +424,7 @@ it('pins a requested benchmark retest and refuses a superseded protocol', async 
 });
 it('blocks review and apply when the selected lap is replaced', async () => {
   const rides = await power();
-  const { token } = await connect(powerAccess);
+  const { token } = await connect();
   const body = await proposal(token);
   const draft = ref(await submitProposal(token, body));
   const review = await reviewProposal(draft);
@@ -441,7 +445,7 @@ it('blocks review and apply when the selected lap is replaced', async () => {
     }),
   ).rejects.toMatchObject({ code: 'stale_outcome' });
 });
-it('keeps outcome consent separate from memory and changing an objective, and supports undo', async () => {
+it('keeps outcome edits separate from optional decisions and historical objective changes through undo', async () => {
   await start();
   await owner([answer(28, 9)]);
   const { token } = await connect();
@@ -455,7 +459,7 @@ it('keeps outcome consent separate from memory and changing an objective, and su
         rationale: 'Still above target.',
       },
     }),
-  ).rejects.toThrow();
+  ).resolves.toMatchObject({ status: 'checked' });
   const draft = ref(await submitProposal(token, body));
   const review = await reviewProposal(draft);
   const saved = await applyProposal({
@@ -487,14 +491,9 @@ it('keeps outcome consent separate from memory and changing an objective, and su
     });
   };
   await expect(revise(token)).rejects.toThrow();
-  const writer = await connect(
-    {},
-    {
-      from: '2025-11-01',
-      to: '2025-11-30',
-      objectives: { read: true, propose: true, outcomes: true },
-    },
-  );
+  calendar.today = '2025-11-01';
+  const writer = await connect();
+  calendar.today = '2026-01-01';
   const revised = ref(await revise(writer.token));
   const checked = await reviewProposal(revised);
   expect(checked.objective?.after.objective.title).toBe('Retest hill repeats');
@@ -502,12 +501,12 @@ it('keeps outcome consent separate from memory and changing an objective, and su
   await rejectProposal({ id: revised.id });
   expect((await ownerOutcome(query)).title).toBe(values.title);
 });
-it('follows continuous shared dates across a current block without filling a gap', async () => {
+it('reports only completed evidence up to the athlete day in a current block', async () => {
   await start();
   await owner([answer(21, 9)]);
   await owner([answer(28, 8)]);
-  const h = { to: '2025-11-24' };
-  const active = await connect(h, { from: '2025-11-25', to: '2025-11-30' });
+  calendar.today = '2025-11-24';
+  const active = await connect();
   const result = await outcomeForToken(active.token, query);
   expect(result).toMatchObject({
     status: 'progressing',
@@ -516,14 +515,13 @@ it('follows continuous shared dates across a current block without filling a gap
     experience: null,
   });
   expect(result.limitations).toContain('Only shared dates are included.');
-  const gap = await connect(h, { from: '2025-11-27', to: '2025-11-30' });
+  const gap = await connect({ ...workoutDates, from: '2025-11-27' });
   await expect(outcomeForToken(gap.token, query)).rejects.toMatchObject({ status: 403 });
 });
 
 const mixedPlanning = {
   from: '2025-11-16',
   to: '2025-11-29',
-  objectives: { read: true, propose: true, outcomes: true },
 };
 const early = { ...values, reviewFrom: '2025-11-10', reviewDate: '2025-11-15' };
 const current = { ...values, startDate: mixedPlanning.from };
@@ -546,7 +544,8 @@ it('keeps the retired historical objective in the digest through create, revise,
       contextDigest: (await ownerObjectives({ phaseId })).contextDigest,
     },
   ]);
-  const { token } = await connect({ to: '2025-11-15' }, mixedPlanning);
+  calendar.today = mixedPlanning.from;
+  const { token } = await connect();
   const id = randomUUID();
   const first = await objectivesForToken(token, { phaseId });
   expect(first.objectives.map((r) => r.objective.status)).toEqual(['retired']);
@@ -572,14 +571,11 @@ it('keeps the retired historical objective in the digest through create, revise,
       code: 'stale_objective',
     });
   }
-  const ordinary = await connect(
-    { to: '2025-11-15' },
-    { ...mixedPlanning, objectives: { read: true, propose: true } },
-  );
-  const page = await objectivesForToken(ordinary.token, { phaseId });
-  expect(page.objectives.map((r) => r.objective.id)).toEqual([id]);
+  const limited = await connect({ ...workoutDates, from: mixedPlanning.from });
+  await expect(objectivesForToken(limited.token, { phaseId })).rejects.toMatchObject({
+    code: 'forbidden',
+  });
   const retire = { action: 'objective.retire', id, expectedRevision: 2 };
-  await preflightProposal(ordinary.token, objectiveDraft(page.contextDigest, retire));
   const shared = await objectivesForToken(token, { phaseId });
   expect(shared.objectives).toHaveLength(2);
   await expect(
@@ -618,7 +614,8 @@ it.each([early, values])(
   'keeps historical or overlapping read targets outside planning writes ($reviewDate)',
   async (target) => {
     await start(target);
-    const { token } = await connect({ to: '2025-11-15' }, mixedPlanning);
+    calendar.today = mixedPlanning.from;
+    const { token } = await connect();
     const page = await objectivesForToken(token, { phaseId });
     expect(page.objectives[0]?.objective.id).toBe(query.objectiveId);
     for (const action of ['objective.retire', 'objective.revise']) {
@@ -637,7 +634,7 @@ it.each([early, values])(
 
 it('does not turn a history-only plan into a planning target', async () => {
   // The plan starts on Nov 2 and has no workout scheduled on Nov 16.
-  const { token } = await connect({}, { ...mixedPlanning, to: mixedPlanning.from });
+  const { token } = await connect({ ...workoutDates, to: mixedPlanning.from });
   const page = await objectivesForToken(token, { phaseId });
   const input = objectiveDraft(page.contextDigest, {
     action: 'objective.create',
@@ -648,7 +645,6 @@ it('does not turn a history-only plan into a planning target', async () => {
   expect((await loadWorkspace()).objectives).toEqual([]);
 });
 
-const memory = { allowCoachingDecision: true, includeCoachingHistory: true };
 async function acceptDecision(token: string, weekly = false) {
   const draft = ref(
     await submitProposal(token, {
@@ -671,35 +667,91 @@ async function acceptDecision(token: string, weekly = false) {
 async function ownerDecisions() {
   return outcomeDecisions((await ownerOutcome(query)).evidence);
 }
-it('compares a decision with the recordings the owner originally shared, even after revocation', async () => {
-  const rides = await power();
-  const restricted = await connect(
+it.each([false, true])(
+  'shows older decisions without reopening an expired connection, weekly %s',
+  async (weekly) => {
+    await start();
+    await owner([answer(28, 9)]);
+    const { token, grant } = await connect();
+    const proposalId = await acceptDecision(token, weekly);
+    const sql = connection();
+    await sql`update host.proposals set context=context #- '{outcomeEvidence,coverageDigest}' #- '{weeklyEvidence,query,outcomeEvidence,coverageDigest}' where id=${proposalId}`;
+    await sql`update host.grants set expires_at=now(), scope='{"version":99}' where id=${grant.id}`;
+    const fresh = await connect();
+    const unavailable = [{ proposalId, reassess: false, differentCoverage: true }];
+    expect(await ownerDecisions()).toEqual(unavailable);
+    await owner([answer(29, 8)]);
+    expect((await outcomeForToken(fresh.token, query)).priorDecisions).toEqual(unavailable);
+    expect(await ownerDecisions()).toEqual(unavailable);
+    await sql`update agent_bridge.coaching_decisions set hidden=true where proposal_id=${proposalId}`;
+    expect(await ownerDecisions()).toEqual([]);
+  },
+);
+it('flags a revised phase when the evidence still covers the same review dates', async () => {
+  await start();
+  await owner([answer(28, 9)]);
+  const { token } = await connect();
+  const proposalId = await acceptDecision(token);
+  expect(await ownerDecisions()).toEqual([{ proposalId, reassess: false }]);
+  await owner([
     {
-      ...powerAccess,
-      includeFollowUp: false,
-      includeNotes: false,
-      activityComparisons: {
-        sensors: ['power'],
-        recordings: rides.slice(1, 3).map((a) => ({ id: a.id, sensors: ['power'] })),
-      },
+      action: 'period.update',
+      id: phaseId,
+      expectedRevision: 1,
+      values: { name: 'Climbing strength' },
     },
-    memory,
-  );
+  ]);
+  expect(await ownerDecisions()).toEqual([{ proposalId, reassess: true }]);
+  expect((await outcomeForToken(token, query)).priorDecisions).toEqual([
+    { proposalId, reassess: true },
+  ]);
+});
+it('distinguishes benchmark exclusions after the review window even with identical attendance', async () => {
+  await power('2025-12-10');
+  calendar.today = '2025-12-12';
+  const { token } = await connect();
+  const proposalId = await acceptDecision(token);
+  const agent = await outcomeForToken(token, query);
+  const full = await ownerOutcome(query);
+  expect(agent.attendance).toEqual(full.attendance);
+  expect(agent.eligible).toBe(full.eligible);
+  expect(agent.excluded).toBeLessThan(full.excluded);
+  expect(agent.priorDecisions).toEqual([{ proposalId, reassess: false }]);
+  expect(await ownerDecisions()).toEqual([
+    { proposalId, reassess: false, differentCoverage: true },
+  ]);
+});
+it('compares only matching recording coverage across fresh and revoked connections', async () => {
+  const rides = await power();
+  const restricted = await selectedPower(rides);
   const proposalId = await acceptDecision(restricted.token);
   const coverage = [{ proposalId, reassess: false, differentCoverage: true }];
   expect(await ownerDecisions()).toEqual(coverage);
   expect((await outcomeForToken(restricted.token, query)).priorDecisions).toEqual([
     { proposalId, reassess: false },
   ]);
-  const other = await connect(powerAccess, memory);
+  const other = await connect();
   expect((await outcomeForToken(other.token, query)).priorDecisions).toEqual(coverage);
   await revokeGrant({ id: restricted.grant.id });
   await expect(outcomeForToken(restricted.token, query)).rejects.toThrow();
+  await connection()`update host.grants set scope='{"version":99}' where id=${restricted.grant.id}`;
+  const same = await pairAgent({
+    recordings: rides
+      .slice(1, 3)
+      .reverse()
+      .map(({ id }) => ({ id, sensors: ['power'] })),
+  });
+  expect((await outcomeForToken(same.token, query)).priorDecisions).toEqual([
+    { proposalId, reassess: false },
+  ]);
   expect(await ownerDecisions()).toEqual(coverage);
   await transaction((tx) =>
     recordsRepository.save('activity', { ...rides[2]!, revision: 2, averagePowerWatts: 205 }, tx),
   );
-  expect(await ownerDecisions()).toMatchObject([{ proposalId, reassess: true }]);
+  expect(await ownerDecisions()).toEqual(coverage);
+  expect((await outcomeForToken(same.token, query)).priorDecisions).toEqual([
+    { proposalId, reassess: true },
+  ]);
   // A different connection never borrows the earlier recording selection.
   expect((await outcomeForToken(other.token, query)).priorDecisions).toEqual(coverage);
 });
@@ -707,10 +759,8 @@ it('keeps a weekly decision tied to its approved dates and checks corrections wi
   await start();
   const id = randomUUID();
   await owner([answer(21, 9, id)]);
-  const { token } = await connect(
-    { to: '2025-11-24', includeFollowUp: false, includeNotes: false },
-    { ...memory, from: '2025-11-25' },
-  );
+  calendar.today = '2025-11-24';
+  const { token } = await pairAgent();
   const proposalId = await acceptDecision(token, true);
   const coverage = [{ proposalId, reassess: false, differentCoverage: true }];
   expect(await ownerDecisions()).toEqual(coverage);
@@ -723,7 +773,7 @@ it('keeps a weekly decision tied to its approved dates and checks corrections wi
     priorDecisions: [{ proposalId, reassess: false }],
   });
   await owner([answer(21, 10, id, 1)]);
-  expect(await ownerDecisions()).toMatchObject([{ proposalId, reassess: true }]);
+  expect(await ownerDecisions()).toEqual(coverage);
   expect((await outcomeForToken(token, query)).priorDecisions).toEqual([
     { proposalId, reassess: true },
   ]);

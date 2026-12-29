@@ -165,7 +165,7 @@ export function scenarioOutdatedReasons(
   ];
 }
 
-export const listText = (items: readonly string[]) =>
+const listText = (items: readonly string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
 const signedMinutes = (seconds: number) =>
@@ -228,7 +228,7 @@ export function heaviestLeg(carry: NonNullable<ScenarioOutcome['carry']>) {
   return { leg, label: `water until ${nextWater ? nextWater.station!.name : 'the finish'}` };
 }
 
-export type ScenarioNotice = {
+type ScenarioNotice = {
   kind: 'outdated' | 'missed-cutoffs' | 'carry-over-capacity';
   title: string;
   body: string;

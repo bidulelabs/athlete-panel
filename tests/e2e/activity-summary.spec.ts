@@ -210,7 +210,7 @@ for (const theme of ['dark', 'light'] as const) {
       expect(await chart.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
       );
-      await details.screenshot({ path: info.outputPath('activity-popup.png') });
+      await expect(details).toBeVisible();
       await details.getByRole('button', { name: 'Close dialog', exact: true }).click();
       expect(mutations()).toBe(0);
     });

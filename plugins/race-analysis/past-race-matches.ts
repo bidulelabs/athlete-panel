@@ -52,7 +52,7 @@ export function matchingIdentity(a: Identity, b: Identity): string | undefined {
     return 'Same date, name and type with no conflicting variant';
 }
 
-export function importedIdentity(event: TrainingEvent & { raceType?: 'road' | 'trail' }): Identity {
+function importedIdentity(event: TrainingEvent & { raceType?: 'road' | 'trail' }): Identity {
   return {
     draftRef: event.id,
     ...event.pastRace,

@@ -11,12 +11,7 @@ import {
   dateTimeLabel,
   useWorkspace,
 } from '@athlete-panel/ui';
-import {
-  historicalScope,
-  planningScope,
-  type InboxQuery,
-  type ProposalSummary,
-} from '@athlete-panel/contracts';
+import { type InboxQuery, type ProposalSummary } from '@athlete-panel/contracts';
 import {
   firstPage,
   total,
@@ -73,6 +68,9 @@ function ProposalRow({
           {inboxTitle(item)}
         </strong>
         {inboxTitle(item) !== item.summary && <span className="sr-only">{item.summary}</span>}
+        {item.connectionEnded && (
+          <p>This connection ended. Reconnect and request a fresh proposal.</p>
+        )}
         <p className="agent-row-info">
           <span>
             {item.affectedCount} change{item.affectedCount === 1 ? '' : 's'}
@@ -444,13 +442,9 @@ export function ProposalInbox({ onApplied }: { onApplied: (receipt: ProposalRece
         <EmptyState title="No proposals awaiting review" icon={<FileCheck2 size={26} />}>
           {envelope.grants.some(
             (grant) =>
-              !grant.revoked &&
-              Date.parse(grant.expiresAt) > Date.now() &&
-              (planningScope(grant) ||
-                historicalScope(grant)?.raceMatching?.propose ||
-                historicalScope(grant)?.raceHistory?.managePastRaces ||
-                historicalScope(grant)?.raceHistory?.raceFeedback?.propose ||
-                historicalScope(grant)?.raceHistory?.raceResults?.propose),
+              'role' in grant &&
+              grant.role !== 'Analyse' &&
+              Date.parse(grant.expiresAt) > Date.now(),
           )
             ? 'Ask your agent to propose a training adjustment.'
             : 'Connect an agent with proposal access to suggest training changes.'}

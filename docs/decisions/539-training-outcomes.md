@@ -17,7 +17,7 @@ Training evaluates the accepted objective revision on demand. Reuse benchmark at
 ## Consequences
 
 - The plan, agent and weekly review can explain the same selection and exclusions. Reads need no persistence or background job.
-- Resolving evidence costs another read. Restrict automatic reads to active objectives due for review. For an owner review, compare sources within the original selection. A correction there can trigger reassessment even if the selected result stays the same. A wider view alone indicates different coverage.
+- Resolving evidence costs another read. Restrict automatic reads to active objectives due for review. For a [current review](../features/training-outcomes.md), compare sources only when saved and current coverage fingerprints agree. A correction there can trigger reassessment even if the selected result stays the same. Different or absent coverage precludes comparison. Keep the original evidence without reconstructing earlier permissions.
 - Revisit report granularity if athletes need multiple independent reported tests on the same day. Recorded benchmarks already distinguish attachments.
 
 ## Relationships

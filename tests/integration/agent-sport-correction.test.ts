@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, expect, it } from 'vitest';
 import { loadWorkspace } from '../../instance/services';
@@ -7,7 +8,6 @@ import { recordsRepository } from '../../plugins/activity-records/repository';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   preflightProposal,
   proposalDetails,
   rejectProposal,
@@ -18,7 +18,8 @@ import {
 } from '../../plugins/agent-bridge/service';
 import { readAgentWorkspaceLists } from '../../plugins/agent-bridge/workspace-lists';
 import { mutate } from '../../plugins/training/service';
-import { todayInTimeZone, weeklySummary } from '../../plugins/training/public/shared';
+import { weeklySummary } from '../../plugins/training/public/shared';
+import { changeWorkoutDates } from '../../plugins/agent-bridge/connections';
 import { recordedRuns } from '../fixtures/recorded-sport';
 import { isolatedDatabaseUrl } from '../support/test-database';
 
@@ -38,7 +39,7 @@ const {
 const corrections = [completedCorrection, partialCorrection];
 const window = { from: week, to: '2026-10-18' };
 const key = () => ({ idempotencyKey: randomUUID() });
-const today = todayInTimeZone();
+
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = db;
@@ -52,32 +53,8 @@ beforeEach(async () => {
 });
 afterAll(closeDatabase);
 
-async function access({
-  permission = true,
-  recordings = true,
-  allowWorkoutLogs = false,
-  includeNotes = false,
-  dates = window,
-} = {}) {
-  const { token, grant } = await createGrant({
-    label: 'Sport corrections',
-    version: 2,
-    planning: {
-      from: today,
-      to: null,
-      workoutDates: dates,
-      allowWorkoutLogs,
-      includeNotes,
-      ...(permission && { allowWorkoutSportCorrections: true }),
-    },
-    history: {
-      from: null,
-      to: today,
-      categories: recordings ? ['training', 'activities'] : ['training'],
-      includeNotes,
-      weekStartsOn: 1,
-    },
-  });
+async function access(dates = window) {
+  const { token, grant } = await pairAgent({ label: 'Sport corrections', workoutDates: dates });
   const read = await contextForToken(token, dates);
   const draft = (edits: unknown[] = corrections) => ({
     ...key(),
@@ -97,7 +74,7 @@ async function propose() {
     request: { id, digest, ...key(), reviewedContextDigest: review.currentContextDigest! },
   };
 }
-it('reviews one redacted batch and keeps the original results, weekly totals and links through Apply and Undo', async () => {
+it('reviews one Full coaching batch and keeps the original results, weekly totals and links through Apply and Undo', async () => {
   const { token, read, draft } = await access();
   const before = await loadWorkspace();
   const totals = weeklySummary(before, week);
@@ -111,24 +88,17 @@ it('reviews one redacted batch and keeps the original results, weekly totals and
   const lists = await transaction((tx) => readAgentWorkspaceLists(tx));
   expect(lists.proposals.find((p) => p.id === id)?.affectedCount).toBe(2);
   const serialized = JSON.stringify({ read, preview, details, review });
-  for (const hidden of [
-    reason,
-    'Keep it conversational.',
-    'Back before lunch.',
-    'Felt relaxed.',
-    'as expected',
-    'Steady',
-  ])
-    expect(serialized).not.toContain(hidden);
+  expect(serialized).toContain(reason);
+  expect(serialized).not.toContain(activity.externalId);
   const pair = details.changes.find((c) => c.id === partial);
   expect(pair).toMatchObject({
     before: {
       sportSubgroup: 'trail_running',
-      completion: { status: 'partial', reason: '', rpe: 5 },
+      completion: { status: 'partial', reason, rpe: 5 },
     },
     after: {
       sportSubgroup: null,
-      completion: { status: 'partial', reason: '', durationSeconds: 2520, activityId: activity.id },
+      completion: { status: 'partial', reason, durationSeconds: 2520, activityId: activity.id },
     },
   });
   for (const reviewedContextDigest of [undefined, read.contextDigest])
@@ -163,7 +133,7 @@ it('reviews one redacted batch and keeps the original results, weekly totals and
     );
 });
 it('keeps a shared reason visible and rejects the whole proposal with an ordinary future edit', async () => {
-  const { token, draft } = await access({ includeNotes: true });
+  const { token, draft } = await access();
   const before = await loadWorkspace();
   const { id, digest } = await submitProposal(
     token,
@@ -188,15 +158,26 @@ it('keeps a shared reason visible and rejects the whole proposal with an ordinar
   ).rejects.toMatchObject({ code: 'proposal_unavailable' });
   expect(await loadWorkspace()).toEqual(before);
 });
-it('denies absent permission, excluded dates, unshared recordings, incompatible sport and protected edits', async () => {
+it('denies sport corrections outside the role or dates, incompatible sport and protected edits', async () => {
   const before = await loadWorkspace();
-  for (const options of [
-    { permission: false },
-    { recordings: false },
-    { dates: { ...window, from: '2026-10-06' } },
+  const plan = await pairAgent({ role: 'Plan' });
+  const { contextDigest } = await contextForToken(plan.token);
+  await expect(
+    submitProposal(plan.token, {
+      ...key(),
+      commands: corrections,
+      summary: 'Correct sport',
+      contextDigest,
+    }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  for (const dates of [
+    { ...window, from: '2026-10-06' },
+    { ...window, to: week },
   ]) {
-    const { token, draft } = await access(options);
-    await expect(submitProposal(token, draft())).rejects.toMatchObject({ status: 403 });
+    const scoped = await access(dates);
+    await expect(submitProposal(scoped.token, scoped.draft())).rejects.toMatchObject({
+      status: 403,
+    });
   }
   const { token, draft } = await access();
   const invalid = draft([
@@ -232,7 +213,7 @@ it('requires the recording revision from the authorized read even if the latest 
   ).resolves.toBeDefined();
 });
 it('does not replace a result alongside a correction even with permission to log', async () => {
-  const { token, draft } = await access({ allowWorkoutLogs: true });
+  const { token, draft } = await access();
   await expect(
     submitProposal(
       token,
@@ -248,7 +229,7 @@ it('does not replace a result alongside a correction even with permission to log
     ),
   ).rejects.toMatchObject({ code: 'forbidden' });
 });
-it.each(['revoked', 'expired', 'narrowed', 'withdrawn', 'workout', 'recording', 'tampered'])(
+it.each(['revoked', 'expired', 'narrowed', 'workout', 'recording', 'tampered'])(
   'refuses the whole reviewed change after %s',
   async (kind) => {
     const { grant, request } = await propose();
@@ -257,9 +238,11 @@ it.each(['revoked', 'expired', 'narrowed', 'withdrawn', 'workout', 'recording', 
     if (kind === 'expired')
       await sql`update host.grants set expires_at=now()-interval '1 minute' where id=${grant.id}`;
     if (kind === 'narrowed')
-      await sql`update host.grants set scope=jsonb_set(scope,'{planning,workoutDates,from}','"2026-10-06"') where id=${grant.id}`;
-    if (kind === 'withdrawn')
-      await sql`update host.grants set scope=scope#-'{planning,allowWorkoutSportCorrections}' where id=${grant.id}`;
+      await changeWorkoutDates({
+        id: grant.id,
+        previous: window,
+        dates: { ...window, from: '2026-10-06' },
+      });
     if (kind === 'workout') await editEffort(1);
     if (kind === 'recording')
       await transaction((tx) =>

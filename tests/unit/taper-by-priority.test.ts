@@ -38,7 +38,7 @@ describe('taper and recovery by race priority', () => {
     const section = await readTaperSection();
     expect(section).toContain('cut each phase to those dates and leave it out when no day remains');
     expect(section).toContain('leaves the proposal period open for recovery after race day');
-    expect(section).toContain('If an earlier grant ends on race day, omit recovery');
+    expect(section).toContain('If the approved period ends on race day, omit recovery');
   });
 
   it('lowers the week target of the phase holding the first day of a short taper week', async () => {

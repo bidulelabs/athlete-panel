@@ -10,7 +10,7 @@ export const DEMO_RACE_TITLE = 'Ridge Trail 28 km';
 export const DEMO_SECONDARY_RACE_TITLE = 'Valley Sky Half 21 km';
 export const DEMO_COURSE_FILENAME = 'ridge-trail-28k.gpx';
 
-export const DEMO_STATION_IDS = {
+const DEMO_STATION_IDS = {
   refuge: '10000000-0000-4000-8000-000000000201',
   alpage: '10000000-0000-4000-8000-000000000202',
   croix: '10000000-0000-4000-8000-000000000203',
@@ -125,7 +125,7 @@ export function buildDemoCourseGpx(): string {
   return serializeGpx({ name: DEMO_RACE_TITLE, points });
 }
 
-export type DemoReferenceEffortSpec = {
+type DemoReferenceEffortSpec = {
   title: string;
   filename: string;
   terrain: 1 | 2 | 3 | 4 | 5;

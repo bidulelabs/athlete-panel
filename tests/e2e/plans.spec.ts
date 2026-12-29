@@ -78,9 +78,7 @@ async function noOverflow(page: Page) {
   }
 }
 
-test('recent changes opens on demand with readable details in both themes', async ({
-  page,
-}, info) => {
+test('recent changes opens on demand with readable details in both themes', async ({ page }) => {
   const changes = trainingHistoryFixture();
   const { writes, errors } = await preview(page, changes);
   let detailRequests = 0;
@@ -107,11 +105,7 @@ test('recent changes opens on demand with readable details in both themes', asyn
     const entry = sheet.locator('.training-history-entry').first();
     await expect(entry).toContainText('1 item');
     await expect(entry).not.toContainText('2 items');
-    await page.screenshot({
-      path: `.runtime/plans-review/history-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-      scale: 'css',
-    });
+
     await entry.getByRole('button', { name: 'View details' }).click();
     await expect(entry.getByRole('button', { name: 'Hide details' })).toHaveAttribute(
       'aria-expanded',
@@ -124,11 +118,7 @@ test('recent changes opens on demand with readable details in both themes', asyn
     await expect(entry).toContainText('**Extend** the ride only if recovery feels good.');
     await expect(entry).not.toContainText('Revision');
     await noOverflow(page);
-    await page.screenshot({
-      path: `.runtime/plans-review/history-details-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-      scale: 'css',
-    });
+
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
     await expect(trigger).toBeFocused();
@@ -228,9 +218,7 @@ test('history undo confirms, preserves the sheet on cancel or conflict and marks
   await expect(trigger).toBeFocused();
 });
 
-test('multiple plans, readable descriptions and ordered weeks in both themes', async ({
-  page,
-}, info) => {
+test('multiple plans, readable descriptions and ordered weeks in both themes', async ({ page }) => {
   const { data, writes, errors } = await preview(page);
   data.workouts[0]!.steps = [
     { kind: 'warmup', durationSeconds: 600, distanceMeters: null, target: null, notes: '' },
@@ -259,11 +247,7 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
       page.getByRole('button', { name: 'Open Threshold intervals', exact: true }),
     ).toHaveCount(0);
     await noOverflow(page);
-    await page.screenshot({
-      path: `.runtime/plans-review/overview-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-      scale: 'css',
-    });
+
     await trigger.click();
     await expect(plan.getByRole('heading', { name: 'Autumn endurance block' })).toBeFocused();
     await expandAllWeeks(plan);
@@ -291,19 +275,11 @@ test('multiple plans, readable descriptions and ordered weeks in both themes', a
     await expect(plan.locator('.plans-overview > .plans-meta')).not.toContainText('duration');
     await expect(plan.locator('.plans-overview > .plans-meta')).not.toContainText('known');
     await noOverflow(page);
-    await page.screenshot({
-      path: `.runtime/plans-review/detail-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-      scale: 'css',
-    });
+
     await plan
       .getByRole('heading', { name: 'Workouts', exact: true })
       .evaluate((element) => element.scrollIntoView({ block: 'start' }));
-    await page.screenshot({
-      path: `.runtime/plans-review/workouts-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-      scale: 'css',
-    });
+
     await plan.getByRole('button', { name: 'Close training plan' }).click();
     await expect(switcher).toBeFocused();
   }
@@ -424,11 +400,8 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
     await page.evaluate((value) => {
       document.documentElement.dataset.theme = value;
     }, theme);
-    await page.screenshot({
-      path: `.runtime/plans-review/inspector-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-      scale: 'css',
-    });
+    await expect(prescription).toBeVisible();
+    await noOverflow(page);
   }
   for (const [label, confirmation] of [
     ['Duplicate', 'Duplicate workout'],
@@ -478,7 +451,7 @@ test('workout opens full inspector, nested edit and logging preserve focus and d
 
 test('plan actions keep failed drafts, confirm duplication/deletion and use current revisions', async ({
   page,
-}, info) => {
+}) => {
   const { data } = await preview(page);
   await openPlanDetails(page, 'Autumn endurance block');
   const plan = page.getByRole('dialog', { name: 'Autumn endurance block', exact: true });
@@ -520,11 +493,7 @@ test('plan actions keep failed drafts, confirm duplication/deletion and use curr
       await expect(confirm.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
       await expect(confirm).toContainText('Autumn endurance block');
       if (action === 'Duplicate') await expect(confirm).toContainText('unscheduled');
-      await page.screenshot({
-        path: `.runtime/plans-review/confirm-${action.toLowerCase()}-${info.project.name}-${theme}.png`,
-        animations: 'disabled',
-        scale: 'css',
-      });
+
       await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(trigger).toBeFocused();
       expect(commands).toHaveLength(0);

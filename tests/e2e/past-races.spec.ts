@@ -3,7 +3,8 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
-import { demoProfileDate } from '../../scripts/lib/demo-plan';
+import { approveAgentLink } from './pair-agent';
+
 import { syntheticDay } from '../fixtures/historical';
 import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -12,8 +13,7 @@ import { signIn, ownerCommand } from './race-helpers';
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
 test.afterAll(() => sql.end());
 const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const shot = async (page: Page, name: string) =>
-  page.screenshot({ path: '.runtime/browser/past-races-' + name + '.png' });
+
 async function unusedDays() {
   const rows = await sql<
     { date: string }[]
@@ -23,7 +23,7 @@ async function unusedDays() {
 for (const theme of ['light', 'dark']) {
   test(
     'preview a mixed past-race list, recover and create only chosen races in ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const tag = randomUUID().slice(0, 6);
       const existing = 'Amber ' + tag,
@@ -101,7 +101,7 @@ for (const theme of ['light', 'dark']) {
       await expect(one.getByRole('checkbox')).toBeChecked();
       const confirm = one.getByRole('button', { name: 'Confirm creation' });
       await confirm.scrollIntoViewIfNeeded();
-      await shot(page, info.project.name + '-' + theme + '-confirm');
+
       await page.route('**/api/plugins/race-analysis/create-past-race', (r) => r.abort(), {
         times: 1,
       });
@@ -168,8 +168,8 @@ for (const allow of [false, true]) {
   test(
     allow
       ? 'approved historical creation via standalone CLI and exact owner confirmation'
-      : 'read-only standalone CLI denies historical creation',
-    async ({ page, baseURL }, info) => {
+      : 'selected race access denies historical creation via standalone CLI',
+    async ({ page, baseURL }) => {
       await signIn(page, allow ? 'light' : 'dark');
       await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
       const agent = await standaloneAgent(baseURL!);
@@ -183,57 +183,24 @@ for (const allow of [false, true]) {
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-        await page.getByText('Customize permissions', { exact: true }).click();
-        await page.getByText('Shared data', { exact: true }).click();
-        const manage = page.getByRole('checkbox', { name: 'Manage past races', exact: true });
-        // January 1 has no earlier day in the preset. The owner can still share an older year.
-        const checkPreset = async () => {
-          if (demoProfileDate().endsWith('-01-01')) await expect(manage).toHaveCount(0);
-          else await expect(manage).toBeChecked();
-        };
-        await checkPreset();
-        if (await manage.count()) await manage.uncheck();
-        await btn(page, 'Reset to recommended permissions').click();
-        await checkPreset();
-        await page.getByRole('radio', { name: /^Analyse/ }).check();
-        await expect(manage).toHaveCount(0);
-        await page.getByRole('radio', { name: /^Full coaching/ }).check();
-        await checkPreset();
         const day = (await unusedDays())(),
           title = 'Tamarisk ' + randomUUID().slice(0, 6);
-        await page.getByLabel('First race date', { exact: true }).fill('2009-01-01');
-        await manage.uncheck();
-        if (allow) {
-          await manage.check();
-          const first = page.getByLabel('First date for new past races', { exact: true });
-          const last = page.getByLabel('Last date for new past races', { exact: true });
-          const scope = page.locator('input[name="scope"]');
-          for (const field of [first, last]) {
-            const previous = await field.inputValue();
-            await field.fill('');
-            await expect(field).toHaveValue('');
-            await expect(manage).toBeChecked();
-            expect(
-              JSON.parse(await scope.inputValue()).history.raceHistory.managePastRaces,
-            ).toBeUndefined();
-            await field.fill(previous);
-          }
-          await last.fill('2011-01-01');
-          await first.fill('2012-01-01');
-          await expect(manage).toBeChecked();
-          await expect(first).toHaveValue('2012-01-01');
-          await expect(last).toHaveValue('2011-01-01');
-          expect(
-            JSON.parse(await scope.inputValue()).history.raceHistory.managePastRaces,
-          ).toBeUndefined();
-          await first.fill('2010-01-01');
-          await page.getByLabel('First race date', { exact: true }).fill('2008-01-01');
-          await expect(
-            page.getByLabel('First date for new past races', { exact: true }),
-          ).toHaveValue('2010-01-01');
-          await shot(page, info.project.name + '-permission');
+        if (!allow) {
+          const id = randomUUID();
+          await ownerCommand(page, baseURL!, {
+            action: 'event.create',
+            values: { id, date: '2009-01-01', title: 'Approved ' + title, kind: 'race' },
+          });
+          await approveAgentLink(page, {
+            pastRaces: { from: '2009-01-01', to: '2011-01-01', raceIds: [id] },
+          });
+        } else {
+          await page.getByText('Access boundaries').click();
+          await page.getByLabel('First race date').fill('2010-01-01');
+          await page.getByLabel('Last race date').fill('2011-01-01');
+
+          await btn(page, 'Connect assistant').click();
         }
-        await btn(page, 'Connect assistant').click();
         expect(await pairing.done, pairing.output()).toBe(0);
         connected = true;
         await expect(page.locator('.permission-receipt')).toContainText(
@@ -251,7 +218,7 @@ for (const allow of [false, true]) {
         expect(await malformed.done).not.toBe(0);
         const check = await read();
         const row = check.rows[0];
-        expect(row.disposition).toBe('new');
+        expect(row.disposition).toBe(allow ? 'new' : 'blocked');
         const input = {
           idempotencyKey: randomUUID(),
           summary: 'Reconstruct ' + title,
@@ -264,7 +231,9 @@ for (const allow of [false, true]) {
           expect(row.contextDigest).toBeUndefined();
           const denied = agent.invoke('propose', '--check', '--file', 'draft.json');
           expect(await denied.done).not.toBe(0);
-          expect(denied.output()).toMatch(/Manage past races|forbidden/);
+          expect(denied.output()).toMatch(
+            /Manage past races|forbidden|no permission to submit|outside the approved role/i,
+          );
           return;
         }
         expect(check.windows.create.from).toBe('2010-01-01');
@@ -376,7 +345,7 @@ for (const allow of [false, true]) {
         );
         const approve = modal.getByRole('checkbox', { name: /I confirm this new past race/ });
         await approve.check();
-        await shot(page, info.project.name + '-agent-confirm');
+
         await modal.getByRole('button', { name: 'Apply all 1 change', exact: true }).click();
         await expect(modal).toHaveCount(0);
         const applied = (await read()).rows[0];

@@ -6,7 +6,7 @@ On 2026-12-22 the owner asked to implement the proposed Full coaching defaults a
 
 ## Implementation
 
-- [Permission defaults](../../packages/contracts/src/coaching-access.ts) and the [approval form](../../plugins/agent-bridge/connection-access.tsx) show a history-wide choice and allow individual selection. The summary, connected agents, receipt and CLI describe the stored grant.
+- [Permission defaults](https://github.com/bidulelabs/athlete-panel/blob/608ff0e42bef16c3ee3c523086847e8c5e0d68ca/packages/contracts/src/coaching-access.ts) and the [approval form](../../plugins/agent-bridge/connection-access.tsx) show a history-wide choice and allow individual selection. The summary, connected agents, receipt and CLI describe the stored grant.
 - [Race matching](../features/race-matching.md#agent-workspace) resolves dates, batches and selected races at read and proposal time. The [agent guide](../ai-agents.md#match-past-races) describes each batch and owner decision.
 - The [upgrade procedure](../development.md#race-recording-upgrade) covers pinned plugin versions, CLI refresh and rollback.
 

@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
 import {
@@ -19,7 +20,6 @@ import {
 } from '../../plugins/agent-bridge/public/server';
 import {
   applyProposal,
-  createGrant,
   preflightProposal,
   reviewProposal,
   submitProposal,
@@ -111,31 +111,11 @@ async function link(
   await sql`insert into training.records(kind,id,revision,data) values ('raceLink',${linkId},1,${sql.json(row)}) on conflict(kind,id) do update set data=excluded.data, revision=training.records.revision+1`;
 }
 
-async function grant(results: boolean, raceId: string | null = race.id, end = to, raceEnd = end) {
-  const { token } = await createGrant({
-    version: 2,
+async function grant(raceId: string | null = race.id, end = to, raceEnd = end) {
+  const { token } = await pairAgent({
     label: 'Overnight review',
-    planning: null,
-    history: {
-      from: date,
-      to: end,
-      weekStartsOn: 1,
-      categories: ['training', 'activities'],
-      includeFollowUp: true,
-      conditions: { read: true, propose: true },
-      activityComparisons: { recordings: 'all', sensors: [] },
-      ...(raceId && {
-        raceHistory: {
-          read: true,
-          from: date,
-          to: raceEnd,
-          raceIds: [raceId],
-          raceAnalysis: { read: true, intervals: true },
-          raceFeedback: { read: true },
-          ...(results && { raceResults: { read: true } }),
-        },
-      }),
-    },
+    workoutDates: { from: date, to: end },
+    ...(raceId && { pastRaces: { from: date, to: raceEnd, raceIds: [raceId] } }),
   });
   return token;
 }
@@ -172,30 +152,26 @@ it.each([true, false])(
     const sql = connection();
     if (legacy)
       await sql`update activity_records.records set data=data-'clockSource' where kind='condition'`;
-    const limited = await grant(false),
-      authorized = await grant(true);
+    const limited = await grant(second.id),
+      authorized = await grant();
     for (const target of [workout, race]) {
-      const page = await conditionsForToken(limited, target);
-      privateClock(page);
-      expect(page.startedAt).toBeNull();
-      expect(page.heat?.[0]?.limited).toBe(true);
-      expect(page.observations).toHaveLength(2);
-      for (const row of page.observations)
-        expect(row).toMatchObject({ startedAt: null, observedAt: null });
+      await expect(conditionsForToken(limited, target)).rejects.toMatchObject({ status: 403 });
       const full = await conditionsForToken(authorized, target);
+      expect(full.heat?.[0]?.limited).toBe(true);
+      expect(full.observations).toHaveLength(2);
       expect(full.startedAt).toBe(start);
       expect(full.observations[0]?.observedAt).toBe(legacy ? null : instant);
       expect((await ownerConditions(target, owner)).observations[0]).toMatchObject({
         startedAt: start,
         observedAt: instant,
       });
-      privateClock(await preflightProposal(limited, await draft(limited, target)));
+      await preflightProposal(authorized, await draft(authorized, target));
     }
-    const pending = await submitProposal(limited, await draft(limited, workout));
+    const pending = await submitProposal(authorized, await draft(authorized, workout));
     privateClock(pending);
     const { id, digest } = pending;
     const review = await reviewProposal({ id, digest });
-    privateClock(review.conditions);
+    expect(JSON.stringify(review.conditions)).not.toContain('Private race');
     const applied = await applyProposal({
       id,
       digest,
@@ -203,7 +179,7 @@ it.each([true, false])(
       reviewedContextDigest: review.currentContextDigest,
       idempotencyKey: randomUUID(),
     });
-    privateClock(await conditionsForToken(limited, race));
+    await expect(conditionsForToken(limited, race)).rejects.toMatchObject({ status: 403 });
     expect(
       (await ownerConditions(workout, owner)).observations.find((r) => r.source === 'report'),
     ).toMatchObject({ observedAt: instant, values: { temperature: { value: 12 } } });
@@ -217,10 +193,10 @@ it.each([true, false])(
 it('does not reauthorize a previous clock after unlinking or granting results for a different race', async () => {
   await link(race.id, workout.id);
   await save(workout);
-  const mixed = await grant(true, second.id);
+  const mixed = await grant(second.id);
   await expect(conditionsForToken(mixed, workout)).rejects.toMatchObject({ status: 403 });
   await link(race.id, null);
-  const training = await grant(false, null);
+  const training = await grant(null);
   for (const token of [mixed, training]) {
     const page = await conditionsForToken(token, workout);
     privateClock(page);
@@ -239,15 +215,9 @@ it('does not reauthorize a previous clock after unlinking or granting results fo
 });
 
 it('enforces the complete overnight window independently of disclosure and validates the finish on both write paths', async () => {
-  const full = await grant(true),
-    limited = await grant(false);
-  for (const results of [true, false]) {
-    for (const token of [
-      await grant(results, race.id, date),
-      await grant(results, race.id, to, date),
-    ]) {
-      await expect(conditionsForToken(token, race)).rejects.toMatchObject({ status: 403 });
-    }
+  const full = await grant();
+  for (const token of [await grant(race.id, date), await grant(race.id, to, date)]) {
+    await expect(conditionsForToken(token, race)).rejects.toMatchObject({ status: 403 });
   }
   expect(await ownerConditions(race, owner)).toMatchObject({
     startedAt: start,
@@ -259,22 +229,14 @@ it('enforces the complete overnight window independently of disclosure and valid
     elapsedSeconds: 5400,
     observations: [{ observedAt: instant }],
   });
-  const view = await conditionsForToken(limited, race);
-  expect(view).toMatchObject({
-    startedAt: null,
-    elapsedSeconds: null,
-    observations: [{ observedAt: null, startedAt: null }],
-  });
-  privateClock(view);
   for (const bad of [
     values(5401),
     { ...values(), coverage: { kind: 'interval' as const, fromSeconds: 0, toSeconds: 5401 } },
   ]) {
     await expect(save(race, bad)).rejects.toMatchObject({ code: 'invalid_coverage' });
-    for (const token of [full, limited])
-      await expect(preflightProposal(token, await draft(token, race, bad))).rejects.toMatchObject({
-        code: 'invalid_coverage',
-      });
+    await expect(preflightProposal(full, await draft(full, race, bad))).rejects.toMatchObject({
+      code: 'invalid_coverage',
+    });
   }
   await save(race, values(5400));
   expect((await ownerConditions(race, owner)).observations[0]?.observedAt).toBe(
@@ -285,10 +247,10 @@ it('enforces the complete overnight window independently of disclosure and valid
 it('checks a known finish day even with no start and never substitutes an official time for elapsed time', async () => {
   const sql = connection();
   await sql`update training.records set data=data||'{"startedAt":null}'::jsonb where kind='raceReview'`;
-  await expect(conditionsForToken(await grant(false, race.id, date), race)).rejects.toMatchObject({
+  await expect(conditionsForToken(await grant(race.id, date), race)).rejects.toMatchObject({
     status: 403,
   });
-  expect(await conditionsForToken(await grant(true), race)).toMatchObject({
+  expect(await conditionsForToken(await grant(), race)).toMatchObject({
     startedAt: null,
     elapsedSeconds: null,
   });
@@ -311,7 +273,7 @@ it('keeps stale race clocks out of citations and uses one temperature stream, in
   });
   await sql`update activity_records.routes set gpx=replace(gpx,'</trkpt>','<extensions><TrackPointExtension><atemp>33</atemp></TrackPointExtension></extensions></trkpt>') where activity_id=${id}`;
   await link(race.id, id, 'igpsport');
-  const token = await grant(false);
+  const token = await grant();
   expect((await conditionsForToken(token, target)).device).toMatchObject({
     origin: 'route',
     format: 'gpx',

@@ -5,7 +5,7 @@ import { slopeBandKey, type SlopeBandKey } from './presentation';
 const slopeBandMeters = 400;
 const roundPercent = (value: number) => Number(value.toFixed(2));
 
-export type CourseProfilePin = {
+type CourseProfilePin = {
   label: string;
   leftPercent: number;
   topPercent: number | null;

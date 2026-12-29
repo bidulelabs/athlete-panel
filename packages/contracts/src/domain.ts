@@ -2432,13 +2432,6 @@ export function yearBeforeInclusive(end: string) {
   const start = addCalendarYears(end, -1);
   return addCalendarYears(start, 1) < end ? `${start.slice(0, 4)}-03-01` : start;
 }
-const boundedAgentDates = (scope: { from: string; to: string }) =>
-  scope.from <= scope.to && (Date.parse(scope.to) - Date.parse(scope.from)) / 86400000 <= 120;
-export const agentScopeSchema = z.object(agentScopeFields).refine(boundedAgentDates, {
-  path: ['to'],
-  message:
-    'Legacy context ranges allow at most 121 inclusive days. Approve a new connection to plan further ahead.',
-});
 function calendarRange(scope: { from: string; to: string }, years: number, ctx: z.RefinementCtx) {
   if (!dateSchema.safeParse(scope.from).success || !dateSchema.safeParse(scope.to).success) return;
   const latest = addCalendarYears(scope.from, years);
@@ -2482,7 +2475,6 @@ const workoutDatesSchema = z
   .object({ from: dateSchema.nullable(), to: dateSchema.nullable() })
   .strict()
   .superRefine(orderedDates);
-const requestedLogActionSchema = z.enum(['workout.complete', 'workout.logStrengthLoads']);
 export const changeWorkoutDatesSchema = z
   .object({
     id: idSchema,
@@ -2497,13 +2489,12 @@ export const planningScopeSchema = z
   .object({
     ...agentScopeFields,
     to: dateSchema.nullable().describe('Inclusive last proposal date, or null for no end date.'),
-    // Absence must remain absent in saved scopes; old grants never gain permission.
+    // Only private Full coaching decisions project workout dates.
     workoutDates: workoutDatesSchema
       .optional()
       .describe(
         'Explicit workout dates and rolling history on a private connection. Other planning dates and expiry are separate.',
       ),
-    logOnly: requestedLogActionSchema.optional(),
     includeCoachingHistory: z.boolean().optional(),
     allowCoachingDecision: z.boolean().optional(),
     includeEquipmentPreferences: z.boolean().optional(),
@@ -2571,36 +2562,22 @@ export const planningScopeSchema = z
   .superRefine((scope, ctx) => {
     orderedDates(scope, ctx);
     const files = scope.workoutFiles;
-    if (files?.library && (scope.logOnly || files.shared.length))
+    if (files?.library && files.shared.length)
       ctx.addIssue({
         code: 'custom',
         path: ['workoutFiles', 'library'],
         message: 'Whole library access requires general planning and cannot include a selection.',
       });
-    if (files?.manage && (scope.logOnly || (!files.library && !files.shared.length)))
+    if (files?.manage && !files.library && !files.shared.length)
       ctx.addIssue({
         code: 'custom',
         path: ['workoutFiles', 'manage'],
         message:
           'File management requires library access or selected files and general planning access.',
       });
-    if (scope.logOnly) {
-      if (scope.to === null)
-        ctx.addIssue({
-          code: 'custom',
-          path: ['to'],
-          message: 'Choose the workout dates for a logging connection.',
-        });
-      else calendarRange({ from: scope.from, to: scope.to }, 1, ctx);
-    }
     if (
       (scope.allowEquipmentPreferences && !scope.includeEquipmentPreferences) ||
-      (scope.logOnly && scope.includeEquipmentPreferences) ||
-      (scope.allowCoachingPreferences && !scope.includeCoachingPreferences) ||
-      (scope.logOnly &&
-        (scope.includeCoachingPreferences ||
-          scope.includeCoachingHistory ||
-          scope.allowCoachingDecision))
+      (scope.allowCoachingPreferences && !scope.includeCoachingPreferences)
     )
       ctx.addIssue({
         code: 'custom',
@@ -2614,26 +2591,6 @@ export const planningScopeSchema = z
         code: 'custom',
         message:
           'Share progress and feedback to manage injuries. Feedback changes also require workout logging.',
-      });
-    if (
-      scope.logOnly &&
-      (scope.allowWorkoutSportCorrections ||
-        scope.allowWorkoutActivityLinks ||
-        scope.workoutDates ||
-        scope.raceIds ||
-        (scope.workoutFiles && scope.logOnly !== 'workout.complete') ||
-        scope.includeFollowUp ||
-        scope.allowEventCreation ||
-        scope.objectives ||
-        scope.allowPhaseChanges ||
-        scope.allowProfileChanges ||
-        scope.includeNotes ||
-        !scope.allowStrengthLogs ||
-        !!scope.allowWorkoutLogs !== (scope.logOnly === 'workout.complete'))
-    )
-      ctx.addIssue({
-        code: 'custom',
-        message: 'Choose a general profile to share more than workout logging.',
       });
     if (scope.includeRaceLessons !== undefined && !scope.raceIds)
       ctx.addIssue({
@@ -2709,36 +2666,38 @@ export const agentAccessSchema = z
   .object(accessFields)
   .strict()
   .refine(hasCapability, 'Choose historical review, training proposals, or both.');
-export const grantScopeSchema = z.union([agentAccessSchema, agentScopeSchema.strict()]);
-export type GrantScope = z.infer<typeof grantScopeSchema>;
+export type GrantScope = z.infer<typeof agentAccessSchema>;
 export type PlanningScope = z.infer<typeof planningScopeSchema>;
 export type HistoryScope = z.infer<typeof historyScopeSchema>;
-export function planningScope(scope: GrantScope): PlanningScope | null {
-  return 'version' in scope ? scope.planning : scope;
-}
-export function historicalScope(scope: GrantScope): HistoryScope | null {
-  return 'version' in scope ? scope.history : null;
-}
 export function workoutProposalDates(scope: PlanningScope): AgentDates {
   return scope.workoutDates ?? { from: scope.from, to: scope.to };
 }
 
 /** Project a saved approval onto the athlete's local day. Never infer new rights from a profile. */
 export function effectiveAgentAccess(scope: GrantScope, today: string): GrantScope {
-  if (!('version' in scope) || !scope.planning?.workoutDates || !scope.history) return scope;
+  if (!scope.planning?.workoutDates || !scope.history) return scope;
   const { from, to } = scope.planning.workoutDates;
   const history = scope.history;
   const first = from && (!history.from || from > history.from) ? from : history.from;
   const last = to && to < today ? to : today;
-  if (first && first > last) return { ...scope, history: null };
+  const { raceProposalStatus, ...limits } = scope;
+  const withHistory = (history: HistoryScope | null): GrantScope => ({
+    ...limits,
+    history,
+    ...(raceProposalStatus &&
+      (history?.raceHistory || scope.planning?.raceIds?.length) && { raceProposalStatus }),
+  });
+  if (first && first > last) return withHistory(null);
   // Separate race permissions may be narrower than the shared evidence. Never roll them forward.
   const projected = { ...history, from: first, to: last };
   if (projected.raceHistory) {
     const read = projected.raceHistory;
     const start = first && first > read.from ? first : read.from;
     const end = last < read.to ? last : read.to;
-    if (start > end) delete projected.raceHistory;
-    else {
+    if (start > end) {
+      delete projected.raceHistory;
+      delete projected.raceMatching;
+    } else {
       const race = { ...read, from: start, to: end };
       if (race.managePastRaces) {
         const { from, to } = race.managePastRaces;
@@ -2748,7 +2707,7 @@ export function effectiveAgentAccess(scope: GrantScope, today: string): GrantSco
       projected.raceHistory = race;
     }
   }
-  return { ...scope, history: projected };
+  return withHistory(projected);
 }
 
 export function describeAgentDates(
@@ -2756,13 +2715,13 @@ export function describeAgentDates(
   today: string,
   format = (day: string) => day,
 ) {
-  const planning = planningScope(scope);
-  const history = historicalScope(effectiveAgentAccess(scope, today));
+  const planning = scope.planning;
+  const history = effectiveAgentAccess(scope, today).history;
   const dates = planning && workoutProposalDates(planning);
   return {
     history: history
       ? agentDateLabel(history, format)
-      : planning?.workoutDates && historicalScope(scope)
+      : planning?.workoutDates && scope.history
         ? 'No history yet'
         : 'Off',
     proposals: !dates
@@ -2770,13 +2729,12 @@ export function describeAgentDates(
       : dates.from === null && dates.to === null
         ? 'All past and future workouts'
         : agentDateLabel(dates, format),
-    rolling:
-      !!planning?.workoutDates && !!historicalScope(scope) && (!dates?.to || dates.to > today),
+    rolling: !!planning?.workoutDates && !!scope.history && (!dates?.to || dates.to > today),
   };
 }
 export function readableActivityDates(access: GrantScope): AgentDates[] {
-  const planning = planningScope(access);
-  const history = historicalScope(access);
+  const planning = access.planning;
+  const history = access.history;
   return [
     ...(planning !== null && !planning.workoutDates ? [planning] : []),
     ...(history !== null && history.categories.includes('activities') ? [history] : []),
@@ -2785,45 +2743,9 @@ export function readableActivityDates(access: GrantScope): AgentDates[] {
 export const canReadActivityDate = (access: GrantScope, date: string) =>
   readableActivityDates(access).some((dates) => includesAgentDate(dates, date));
 export const AGENT_GRANT_EXPIRY_HOURS = { week: 7 * 24, month: 30 * 24 };
-const grantMetadata = {
-  label: z.string().trim().min(1).max(100),
-  expiresInHours: z
-    .number()
-    .positive()
-    .max(AGENT_GRANT_EXPIRY_HOURS.month)
-    .default(AGENT_GRANT_EXPIRY_HOURS.week),
-};
-const legacyGrant = z
-  .object({ ...grantMetadata, ...agentScopeFields })
-  .strict()
-  .refine(boundedAgentDates, 'Legacy context ranges allow at most 121 inclusive days.');
-const modernGrant = z
-  .object({ ...grantMetadata, ...accessFields })
-  .strict()
-  .refine(hasCapability, 'Choose at least one capability.');
-export const agentGrantValuesSchema = z.union([modernGrant, legacyGrant]);
-/** Strip only approval metadata; never interpret a modern grant as a legacy shared scope. */
-export function scopeFromGrant(input: z.infer<typeof agentGrantValuesSchema>): GrantScope {
-  return 'version' in input
-    ? agentAccessSchema.parse({
-        version: input.version,
-        ...(input.raceProposalStatus && { raceProposalStatus: true }),
-        history: input.history,
-        planning: input.planning,
-      })
-    : agentScopeSchema.parse(input);
-}
-export const requestedWorkoutLogSchema = z
-  .object({
-    action: requestedLogActionSchema,
-    performedDate: dateSchema,
-  })
-  .strict();
-export type RequestedWorkoutLog = z.infer<typeof requestedWorkoutLogSchema>;
 export const agentConnectionStartSchema = z
   .object({
     label: z.string().trim().min(1).max(100),
-    requestedLog: requestedWorkoutLogSchema.optional(),
   })
   .strict();
 export const renewConnectionSchema = z
@@ -2833,11 +2755,6 @@ export const renewConnectionSchema = z
   })
   .strict();
 export const agentConnectionIdSchema = z.object({ id: idSchema }).strict();
-const approvalFields = { id: idSchema, code: z.string().regex(/^[A-F0-9]{4}-[A-F0-9]{4}$/) };
-export const agentConnectionApprovalSchema = z.union([
-  modernGrant.safeExtend({ ...approvalFields, reviewedAt: timestampSchema.optional() }),
-  legacyGrant.safeExtend(approvalFields),
-]);
 export const agentConnectionStartedSchema = z.object({
   id: idSchema,
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
@@ -2845,23 +2762,16 @@ export const agentConnectionStartedSchema = z.object({
   expiresAt: timestampSchema,
   pollIntervalSeconds: z.literal(2),
 });
+export const agentRoleSchema = z.enum(['Full coaching', 'Analyse', 'Plan']);
 export const agentConnectionStatusSchema = z.object({
+  role: agentRoleSchema.optional(),
   reviewedAt: timestampSchema.optional(),
   id: idSchema,
   label: z.string(),
-  requestedLog: requestedWorkoutLogSchema.optional(),
   expiresAt: timestampSchema,
   status: z.enum(['pending', 'approved', 'denied', 'cancelled', 'expired']),
   grant: z
-    .union([
-      z.object({ ...accessFields, id: idSchema, label: z.string(), expiresAt: timestampSchema }),
-      z.object({
-        ...agentScopeFields,
-        id: idSchema,
-        label: z.string(),
-        expiresAt: timestampSchema,
-      }),
-    ])
+    .object({ ...accessFields, id: idSchema, label: z.string(), expiresAt: timestampSchema })
     .nullable(),
 });
 export const agentAccessStatusSchema = z.object({
@@ -2894,7 +2804,7 @@ export function describeRaceHistory(
   categories: HistoryScope['categories'],
   raceTitles: Readonly<Record<string, string>>,
 ) {
-  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Compare selected races using only shared fields. ${historyRead.managePastRaces ? 'Manage past races · ' + historyRead.managePastRaces.from + ' – ' + historyRead.managePastRaces.to + '. Propose missing race entries only. Each creation requires owner review. ' : 'Past race creation excluded. '}${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + (historyRead.raceAnalysis.splits ? ' Read recorded splits, terrain and pacing comparisons.' + (historyRead.raceSensors?.splits ? ' Split heart rate and cadence averages included.' : ' Split sensor averages excluded.') : ' Recorded splits excluded.') + ' No raw samples or GPS coordinates.' : 'Recording analysis excluded.'} ${historyRead.raceIntake ? 'Race intake shared (read only).' : 'Race intake excluded.'} ${historyRead.raceFeedback ? 'Race feedback shared. ' + (historyRead.raceFeedback.propose ? 'Race feedback proposals allowed.' : 'Read-only feedback.') : 'Race feedback excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.published ? 'Published classifications, statistics, source links and selected competitor references shared.' : 'Published evidence excluded.'} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'Result proposals excluded.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
+  return `Race history · ${historyRead.from} – ${historyRead.to} · ${historyRead.raceIds === 'all' ? 'all races in these dates' : joinedRaceTitles(historyRead.raceIds, raceTitles)}. Read status and completeness. Compare selected races using only shared fields. ${historyRead.managePastRaces ? 'Manage past races · ' + historyRead.managePastRaces.from + ' – ' + historyRead.managePastRaces.to + '. Propose missing race entries only. Each creation requires owner review. ' : 'Past race creation excluded. '}${historyRead.raceAnalysis ? 'Read recording coverage, timing, gaps and pauses. ' + (historyRead.raceSensors ? 'Heart rate and cadence coverage included.' : 'Heart rate and cadence coverage excluded.') + (historyRead.raceAnalysis.intervals ? ' Read bounded intervals for time, distance, ascent, descent and pace.' + (historyRead.raceSensors?.intervals ? ' Interval heart rate and cadence averages included.' : ' Interval sensor averages excluded.') : ' Interval comparison excluded.') + (historyRead.raceAnalysis.splits ? ' Read recorded splits, terrain and pacing comparisons.' + (historyRead.raceSensors?.splits ? ' Split heart rate and cadence averages included.' : ' Split sensor averages excluded.') : ' Recorded splits excluded.') + ' Race analysis alone excludes raw samples and GPS coordinates.' : 'Recording analysis excluded.'} ${historyRead.raceIntake ? 'Race intake shared (read only).' : 'Race intake excluded.'} ${historyRead.raceFeedback ? 'Race feedback shared. ' + (historyRead.raceFeedback.propose ? 'Race feedback proposals allowed.' : 'Read-only feedback.') : 'Race feedback excluded.'} Result metrics ${historyRead.raceResults ? 'included' : 'excluded'}. Watch metrics ${categories.includes('activities') ? 'included' : 'excluded'}. ${historyRead.raceResults?.structured ? 'Official results and plan comparison shared.' : ''} ${historyRead.raceResults?.published ? 'Published classifications, statistics, source links and selected competitor references shared.' : 'Published evidence excluded.'} ${historyRead.raceResults?.propose ? 'Result proposals allowed.' : 'Result proposals excluded.'} ${historyRead.raceLessons?.propose ? 'Lesson suggestions allowed.' : ''}`;
 }
 /** Proposal scopes that can be approved without any planning period. */
 export function historyProposalLabel(history: HistoryScope | null) {
@@ -2914,12 +2824,13 @@ export function historyProposalLabel(history: HistoryScope | null) {
 export function describeAgentAccess(
   scope: GrantScope,
   raceTitles: Readonly<Record<string, string>> = {},
-  today = historicalScope(scope)?.to,
+  today = scope.history?.to,
 ): string[] {
-  const planning = planningScope(scope),
-    history = historicalScope(today ? effectiveAgentAccess(scope, today) : scope);
+  const { planning, history, raceProposalStatus } = today
+    ? effectiveAgentAccess(scope, today)
+    : scope;
   return [
-    ...('version' in scope && scope.raceProposalStatus
+    ...(raceProposalStatus
       ? [
           'Read decisions and review links for this connection’s proposals on shared races. Only you can apply, reject or undo.',
         ]
@@ -2984,7 +2895,6 @@ export function describeAgentAccess(
                 }.`,
               ]
             : []),
-          ...(planning.logOnly ? ['Only requested workout logging actions can be proposed.'] : []),
           ...(planning.workoutDates
             ? [
                 `Workout proposals: ${agentDateLabel(planning.workoutDates)}. New records are shared through your local day within these dates. Applying requires active access.`,

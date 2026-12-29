@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -26,10 +27,17 @@ import {
   savePowerStream,
 } from '../../plugins/activity-records/public/server';
 import records from '../../plugins/activity-records/server';
+import {
+  activityOptionsForToken,
+  activitySamplesForToken,
+} from '../../plugins/agent-bridge/public/server';
+import { startConnection, inspectConnection } from '../../plugins/agent-bridge/connections';
+import { previewRole, approveConnection } from '../../plugins/agent-bridge/role-approval';
+import { discoverForToken } from '../../plugins/agent-bridge/discovery';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import {
+  applyProposal,
   contextForToken,
-  createGrant,
   reviewProposal,
   submitProposal,
 } from '../../plugins/agent-bridge/service';
@@ -664,6 +672,217 @@ describe('Apple Health workout imports', () => {
     expect((await loadWorkspace()).activities).toHaveLength(0);
   });
 
+  it('uses the same approved coach for Apple climb evidence, a reviewed zone change and a strength log', async () => {
+    await setZones([125, 135, 160]);
+    const workoutId = randomUUID();
+    await save(
+      {
+        action: 'workout.create',
+        values: {
+          id: workoutId,
+          title: 'Strength',
+          sport: 'fitness_equipment',
+          schedule: { kind: 'independent', date: appleWorkoutDate },
+          exercises: [{ name: 'Step-up' }],
+        },
+      },
+      {
+        action: 'workout.complete',
+        id: workoutId,
+        expectedRevision: 1,
+        values: { status: 'completed', performedDate: appleWorkoutDate },
+      },
+    );
+    const device = await issueToken();
+    const start = Date.parse(appleWorkoutDate + 'T09:12:00Z');
+    // Known constant pace and slope, with a 15 minute warm-up outside the chosen hour.
+    const climbing = appleWorkout(1, {
+      durata_s: 4510,
+      fine: new Date(start + 4510000).toISOString(),
+      percorso: Array.from({ length: 451 }, (_, i) => ({
+        lat: 45 + i * 0.00015,
+        lon: 9,
+        alt: 120 + i,
+        t: new Date(start + i * 10000).toISOString(),
+      })),
+    });
+    await upload(device.token, {
+      allenamenti: [climbing, watchStrength(2)],
+      campioni: Array.from({ length: 3601 }, (_, i) =>
+        appleHeartRate(100 + i, 900 + i, i < 1800 ? 140 : 146),
+      ),
+    });
+    async function pair(recordings: 'all' | { id: string; sensors: string[] }[]) {
+      const label = 'Uphill coach',
+        { id, token, code } = await startConnection({ label });
+      const { reviewedAt } = await inspectConnection({ id });
+      const choice = {
+        kind: 'pair',
+        id,
+        terms: 1,
+        label,
+        role: 'Full coaching',
+        reviewedAt,
+        weekStartsOn: 1,
+        expiresInHours: 24,
+        recordings,
+      };
+      const { review } = await previewRole(choice);
+      await approveConnection({ choice, review, code });
+      return token;
+    }
+    const token = await pair('all');
+    expect((await discoverForToken(token)).skills).toContain('athlete-panel-threshold-tests');
+    const { options } = await activityOptionsForToken(token, {});
+    const { id, revision } = options.find((o) => o.sport === 'running')!;
+    const query = { id, revision, streams: ['heartRate', 'gps'], window: { from: 900, to: 4500 } };
+    const first = await activitySamplesForToken(token, query);
+    const rest = await activitySamplesForToken(token, { ...query, after: first.next });
+    expect(rest.next).toBeNull();
+    expect(first.heartRate!.readings.length + rest.heartRate!.readings.length).toBe(3601);
+    const { whole, firstHalf, secondHalf, heartRateChangePercent } = first.summary!;
+    expect(whole.heartRate!.coveredSeconds).toBe(3600);
+    expect(whole.gps!.coveredSeconds).toBe(3600);
+    expect(firstHalf.gps!.distanceMeters).toBeCloseTo(secondHalf.gps!.distanceMeters!);
+    expect(heartRateChangePercent).toBeCloseTo(4.29);
+    const startBpm = first.heartRate!.readings[0]!.bpm;
+    expect(startBpm).toBe(140);
+    const zones = [125, startBpm, 160];
+    const { context, contextDigest } = await contextForToken(token);
+    const change = await submitProposal(token, {
+      summary:
+        'Running AeT estimate from the steady 60-minute Apple climb on ' +
+        appleWorkoutDate +
+        ' at 4.29% HR drift and 140 bpm starting HR. Review the running boundary.',
+      contextDigest,
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'profile.set',
+          expectedRevision: context.profile!.revision,
+          values: {
+            heartRateZones: { running: zones, cycling: context.profile!.heartRateZones.cycling },
+          },
+        },
+      ],
+    });
+    await reviewProposal({ id: change.id, digest: change.digest });
+    expect((await loadWorkspace()).profile!.heartRateZones.running).toEqual([125, 135, 160]);
+    await applyProposal({ id: change.id, digest: change.digest, idempotencyKey: randomUUID() });
+    expect((await loadWorkspace()).profile!.heartRateZones.running).toEqual(zones);
+    const strength = await contextForToken(token, { from: appleWorkoutDate, to: appleWorkoutDate });
+    const entry = strength.context.workouts.find((w) => w.id === workoutId)!;
+    const log = await submitProposal(token, {
+      contextDigest: strength.contextDigest,
+      summary: 'Log the athlete-reported Step-up load',
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'workout.logStrengthLoads',
+          id: workoutId,
+          expectedRevision: entry.revision,
+          loads: [{ exerciseId: 'slot-1', exerciseName: 'Step-up', load: { weightKg: 12 } }],
+        },
+      ],
+    });
+    expect(log.id).toBeTruthy();
+    expect(
+      (await loadWorkspace()).workouts.find((w) => w.id === workoutId)?.completion?.strengthLoads?.[
+        'slot-1'
+      ],
+    ).toBeUndefined();
+    const restricted = await pair([
+      { id: options.find((o) => o.id !== id)!.id, sensors: ['heartRate'] },
+    ]);
+    await expect(activitySamplesForToken(restricted, query)).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    await expect(
+      activitySamplesForToken(restricted, { ...query, after: first.next }),
+    ).rejects.toThrow();
+  });
+
+  it('pages a selected Apple workout on the original clock and invalidates a read after a Heart-only upload', async () => {
+    const { token } = await issueToken();
+    await upload(token, {
+      allenamenti: [
+        appleWorkout(1, {
+          percorso: appleRoutePoints,
+          durata_s: 4510,
+          fine: appleWorkoutDate + 'T10:27:10Z',
+        }),
+      ],
+    });
+    const { token: agent } = await pairAgent({ label: 'Synthetic field test' });
+    const [option] = (await activityOptionsForToken(agent, {})).options;
+    const q = { id: option!.id, revision: option!.revision, streams: ['heartRate', 'gps'] };
+    const initial = await activitySamplesForToken(agent, q);
+    expect(initial.heartRate).toEqual({
+      source: null,
+      sampleSeconds: null,
+      total: 0,
+      readings: [],
+    });
+    expect(initial.gps?.points[0]).toMatchObject({
+      latitude: 45.46,
+      longitude: 9.19,
+      elevationMeters: 122,
+      elapsedSeconds: 0,
+    });
+    expect(JSON.stringify(initial)).not.toMatch(
+      /Synthetic Apple Watch|workout_uuid|externalId|recordingSource|<gpx/,
+    );
+    const campioni = Array.from({ length: 3601 }, (_, i) =>
+      appleHeartRate(100 + i, 900 + i, i < 1800 ? 140 : 146),
+    );
+    await upload(token, { campioni });
+    const test = { ...q, window: { from: 900, to: 4500 } };
+    const first = await activitySamplesForToken(agent, test);
+    expect(first.gps?.points).toEqual([]);
+    expect(first.heartRate?.source).toBe('apple-health');
+    expect(first.heartRate?.readings).toHaveLength(2000);
+    expect(first.heartRate?.readings[0]).toEqual({ elapsedSeconds: 900, bpm: 140 });
+    expect(first.summary?.heartRateChangePercent).toBeCloseTo(4.29);
+    expect(first.summary?.whole.heartRate).toEqual({ averageBpm: 143, coveredSeconds: 3600 });
+    const page = { ...test, after: first.next };
+    const last = await activitySamplesForToken(agent, page);
+    expect(last.heartRate?.readings).toHaveLength(1601);
+    expect(last.next).toBeNull();
+    await expect(
+      activitySamplesForToken(agent, { ...page, streams: ['heartRate'] }),
+    ).rejects.toMatchObject({ code: 'stale_context' });
+    await upload(token, { eliminati: [campioni[100]!.uuid] });
+    await expect(activitySamplesForToken(agent, page)).rejects.toMatchObject({
+      code: 'stale_context',
+    });
+    await source('Synthetic Apple Watch', true);
+    await expect(activitySamplesForToken(agent, q)).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it.each(['hiking', 'walking'])(
+    'shares matched %s test readings without assigning a running zone chart',
+    async (attivita) => {
+      const { token } = await issueToken();
+      await upload(token, {
+        allenamenti: [appleWorkout(1, { attivita })],
+        campioni: [appleHeartRate(701, 0, 155), appleHeartRate(702, 10, 160)],
+      });
+      const { token: agent } = await pairAgent({ label: 'Ascent test' });
+      const [option] = (await activityOptionsForToken(agent, {})).options;
+      const result = await activitySamplesForToken(agent, {
+        id: option!.id,
+        revision: option!.revision,
+        streams: ['heartRate'],
+      });
+      expect(result.heartRate?.readings).toEqual([
+        { elapsedSeconds: 0, bpm: 155 },
+        { elapsedSeconds: 10, bpm: 160 },
+      ]);
+      expect(result.gps).toBeUndefined();
+      expect(await heartRateZones(option!.id)).toEqual({ status: 'unavailable' });
+    },
+  );
+
   it('matches staged heart-rate samples after a legacy workout is resent and uses the current thresholds', async () => {
     const { token } = await issueToken();
     const run = appleWorkout(1, { fine: `${appleWorkoutDate}T09:14:00Z`, durata_s: 60 });
@@ -833,11 +1052,9 @@ describe('Apple Health workout imports', () => {
     ).toEqual(kept.map(({ uuid }) => ({ uuid })));
     expect(await heartRateZones(copyId)).toEqual({ status: 'unavailable' });
     const range = { from: appleWorkoutDate, to: appleWorkoutDate };
-    const { token: agentToken } = await createGrant({
+    const { token: agentToken } = await pairAgent({
       label: 'Synthetic Apple activity reader',
-      version: 2,
-      planning: { ...range, includeNotes: false },
-      history: { ...range, categories: ['activities'], weekStartsOn: 1 },
+      workoutDates: range,
     });
     const { context } = await contextForToken(agentToken);
     expect(context.activities.map(({ id }) => id)).toEqual([runId]);
@@ -856,7 +1073,7 @@ describe('Apple Health workout imports', () => {
 
   it('shares the panel activity ID with existing and new planning grants and keeps phone identifiers private', async () => {
     const range = { from: appleWorkoutDate, to: appleWorkoutDate };
-    const existing = await createGrant({ label: 'Existing coach', ...range });
+    const existing = await pairAgent({ label: 'Before import', workoutDates: range });
     const phone = await issueToken();
     const run = appleWorkout(1, { fonte: 'Camille’s personal watch' });
     await upload(phone.token, { allenamenti: [run] });
@@ -865,12 +1082,7 @@ describe('Apple Health workout imports', () => {
       externalId: `apple-health:${run.uuid}`,
       appleHealth: { recordingSource: run.fonte },
     });
-    const modern = await createGrant({
-      label: 'New coach',
-      version: 2,
-      planning: range,
-      history: { ...range, categories: ['activities'], weekStartsOn: 1 },
-    });
+    const modern = await pairAgent({ label: 'After import', workoutDates: range });
     const history = await readHistory(modern.token, 'records', { category: 'activities' });
     expect(history.records).toMatchObject([
       { id: activity!.id, data: { externalId: activity!.id } },
@@ -894,7 +1106,7 @@ describe('Apple Health workout imports', () => {
         commands: [
           {
             action: 'plan.create',
-            values: { title: 'Recovery week', startDate: appleWorkoutDate },
+            values: { title: 'Recovery week', startDate: '2098-01-01' },
           },
         ],
         summary: 'Plan after this run',

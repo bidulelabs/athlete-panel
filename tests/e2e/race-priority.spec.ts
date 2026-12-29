@@ -7,7 +7,7 @@ for (const theme of ['light', 'dark']) {
   test(`a race added with a priority shows it in the race selector (${theme})`, async ({
     page,
     baseURL,
-  }, info) => {
+  }) => {
     await signIn(page, theme);
     const existingId = await createRace(page, baseURL!);
     const suffix = randomUUID().slice(0, 8);
@@ -39,9 +39,7 @@ for (const theme of ['light', 'dark']) {
       await dialog.getByLabel('Title').fill(prioritizedTitle);
       await dialog.getByLabel('Date').fill('2031-04-04');
       await priority.selectOption('B');
-      await dialog.screenshot({
-        path: `.runtime/browser/race-priority-form-${theme}-${info.project.name}.png`,
-      });
+      await expect(dialog).toBeVisible();
       await dialog.getByRole('button', { name: 'Add event', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -52,16 +50,7 @@ for (const theme of ['light', 'dark']) {
       await expect(selector.locator('option', { hasText: unprioritizedTitle })).not.toContainText(
         /· [ABC]$/,
       );
-      const box = (await selector.boundingBox())!;
-      await page.screenshot({
-        path: `.runtime/browser/race-priority-selector-${theme}-${info.project.name}.png`,
-        clip: {
-          x: 0,
-          y: Math.max(0, box.y - 40),
-          width: page.viewportSize()!.width,
-          height: box.height + 80,
-        },
-      });
+      await expect(selector).toBeVisible();
     } finally {
       for (const day of ['2031-03-07', '2031-04-04', courseRace().date]) {
         const response = await page.request.get(`/api/workspace?from=${day}&to=${day}`);

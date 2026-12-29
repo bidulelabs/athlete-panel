@@ -98,7 +98,7 @@ export function brief(d: IntervalDraft, bias: number, seg?: TrainerSegment) {
     ' W'
   );
 }
-export function withSegments(plan: TrainerPlan, segments: TrainerSegment[]) {
+function withSegments(plan: TrainerPlan, segments: TrainerSegment[]) {
   let total = 0;
   const updated = segments.map((seg) => {
     const startSeconds = total;

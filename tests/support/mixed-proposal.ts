@@ -3,11 +3,11 @@ import { expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { workoutSchema, type Plan, type Workout } from '@athlete-panel/contracts';
 import { garminMatchFixture, running } from '../fixtures/garmin-matches';
+import { pairBrowser } from '../e2e/pair-agent';
 import { isolatedDatabaseUrl } from './test-database';
 import { addDays, effectiveDate } from '../../plugins/training/dates';
-import { demoProfileDate } from '../../scripts/lib/demo-plan';
 
-// Use fixed weekdays outside the seeded calendar for screenshots. Grant, context,
+// Use fixed weekdays outside the seeded calendar to avoid unrelated matches. Grant, context,
 // proposal, owner review, Apply and Undo all go through the running instance.
 async function runningWeek(sql: postgres.Sql, day: string) {
   // Independent workouts share positions with plan sessions on their effective day.
@@ -71,7 +71,7 @@ async function runningWeek(sql: postgres.Sql, day: string) {
   return { steady, recovery, river, town, proposal };
 }
 
-export async function mixedProposal(page: Page, { includeNotes = true, day = '2020-10-08' } = {}) {
+export async function mixedProposal(page: Page, { day = '2020-10-08' } = {}) {
   const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
   const { steady, recovery, river, town, proposal } = await runningWeek(sql, day);
   const origin = new URL(page.url()).origin;
@@ -83,26 +83,7 @@ export async function mixedProposal(page: Page, { includeNotes = true, day = '20
     await expect(response).toBeOK();
     return response.json();
   }
-  const today = demoProfileDate();
-  const { grant, token } = await owner('agent-bridge/grant', {
-    label: 'October running block',
-    version: 2,
-    planning: {
-      from: today,
-      to: null,
-      workoutDates: { from: null, to: null },
-      allowWorkoutSportCorrections: true,
-      allowWorkoutActivityLinks: true,
-      includeNotes,
-    },
-    history: {
-      from: null,
-      to: today,
-      categories: ['training', 'activities'],
-      includeNotes,
-      weekStartsOn: 1,
-    },
-  });
+  const { token, grant } = await pairBrowser(page, { label: 'October running block' });
   for (const a of [river, town])
     await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${a.id},${a.revision},${sql.json(a)})`;
   for (const w of [steady, recovery])

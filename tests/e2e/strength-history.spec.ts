@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { cli } from '../support/agent-cli';
 import { test, expect } from '@playwright/test';
 import { signIn } from '../support/browser-login';
+import { pairBrowser } from './pair-agent';
 
 for (const theme of ['dark', 'light']) {
   test(
@@ -80,17 +81,9 @@ for (const theme of ['dark', 'light']) {
           },
         ],
       });
-      const { grant, token } = await owner('agent-bridge/grant', {
+      const { token, grant } = await pairBrowser(page, {
         label: 'Set evidence',
-        version: 2,
-        history: {
-          from,
-          to,
-          weekStartsOn: 1,
-          categories: ['training'],
-          includePerformedExercises: true,
-        },
-        planning: null,
+        workoutDates: { from, to },
       });
       async function read() {
         const res = await request.post('/api/agent/strength-history', {
@@ -264,24 +257,10 @@ test('blank dumbbell weights stay unknown and a recorded total survives a reps c
     );
   await expect(form.getByText(/Set 2 · 8 reps/)).toContainText('Load unknown');
   const headers = { Origin: baseURL! };
-  const response = await page.request.post('/api/plugins/agent-bridge/grant', {
-    headers,
-    data: {
-      version: 2,
-      label: 'Compare reported sets',
-      planning: null,
-      history: {
-        from: date,
-        to: date,
-        weekStartsOn: 1,
-        categories: ['training'],
-        includePerformedExercises: true,
-        includeFollowUp: true,
-      },
-    },
+  const { token, grant } = await pairBrowser(page, {
+    label: 'Compare reported sets',
+    workoutDates: { from: date, to: date },
   });
-  expect(response.ok()).toBe(true);
-  const { token, grant } = await response.json();
   const directory = await mkdtemp(join(tmpdir(), 'strength-cli-'));
   try {
     const config = join(directory, 'agent.json');

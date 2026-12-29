@@ -71,9 +71,7 @@ async function expectSourceShortcuts(page: Page, chosen: string[]) {
   await page.goBack();
 }
 
-test('Escape closes onboarding after a backdrop click moves focus to body', async ({
-  page,
-}, info) => {
+test('Escape closes onboarding after a backdrop click moves focus to body', async ({ page }) => {
   await login(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const welcome = dialog(page);
@@ -89,10 +87,7 @@ test('Escape closes onboarding after a backdrop click moves focus to body', asyn
     await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 2, y: 2 } });
     await expect(welcome).toBeVisible();
     await expect(page.locator('body')).toBeFocused();
-    await page.screenshot({
-      path: `.runtime/plans-review/onboarding-backdrop-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-    });
+
     await page.keyboard.press('Escape');
     await expect(welcome).not.toBeVisible();
     await expect
@@ -132,57 +127,57 @@ test('welcome setup keeps its steps, fields and buttons without the extra senten
   for (const sentence of droppedSentences) await expect(welcome).not.toContainText(sentence);
 });
 
-test('new owner saves, reloads, skips activity sources and opens the calendar in both themes', async ({
-  page,
-}, info) => {
-  await sql`delete from athlete.records where kind='profile' and id='owner'`;
-  await login(page);
-  const welcome = dialog(page);
-  await expect(welcome).toBeVisible();
-  await expect(welcome.getByLabel('Timezone', { exact: true })).toHaveValue('Europe/Paris');
-  await expect(welcome.getByLabel('Measurement units')).toHaveValue('metric');
-  await expect(welcome.getByLabel('First day of the week')).toHaveValue('auto');
-  await expect(welcome.getByRole('heading', { name: /Step 1 of 3/ })).toBeFocused();
-  await welcome.getByLabel('Timezone', { exact: true }).selectOption('America/New_York');
-  await welcome.getByLabel('Measurement units').selectOption('imperial');
-  await welcome.getByLabel('First day of the week').selectOption('sunday');
-  await welcome.screenshot({
-    path: `.runtime/browser/onboarding-preferences-${info.project.name}-dark.png`,
-  });
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = 'light';
-  });
-  await welcome.screenshot({
-    path: `.runtime/browser/onboarding-preferences-${info.project.name}-light.png`,
-  });
-  await welcome.getByRole('button', { name: 'Save and continue' }).click();
-  await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
-  await page.reload();
-  await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
-  await welcome.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(welcome.getByLabel('Timezone', { exact: true })).toHaveValue('America/New_York');
-  await welcome.getByRole('button', { name: 'Save and continue' }).click();
-  await expect(welcome.getByRole('button', { name: 'Set up Garmin', exact: true })).toBeVisible();
-  await expect(
-    welcome.getByRole('button', { name: 'Set up Apple Health', exact: true }),
-  ).toBeVisible();
-  await welcome.getByRole('button', { name: 'Skip for now' }).click();
-  await expect(welcome.getByText('America/New_York', { exact: true })).toBeVisible();
-  await welcome.getByRole('button', { name: 'Open my calendar' }).click();
-  await expect(welcome).not.toBeVisible();
-  await page.reload();
-  await expect(welcome).not.toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
-  await expectSourceShortcuts(page, []);
-  expect(await sql`select * from host.jobs where plugin_id='garmin'`).toHaveLength(0);
-  expect(
-    await sql`select * from apple_health.connection where token_hash is not null`,
-  ).toHaveLength(0);
-});
+test(
+  'new owner saves, reloads, skips activity sources and opens the calendar in both themes',
+  { tag: '@smoke' },
+  async ({ page }) => {
+    await sql`delete from athlete.records where kind='profile' and id='owner'`;
+    await login(page);
+    const welcome = dialog(page);
+    await expect(welcome).toBeVisible();
+    await expect(welcome.getByLabel('Timezone', { exact: true })).toHaveValue('Europe/Paris');
+    await expect(welcome.getByLabel('Measurement units')).toHaveValue('metric');
+    await expect(welcome.getByLabel('First day of the week')).toHaveValue('auto');
+    await expect(welcome.getByRole('heading', { name: /Step 1 of 3/ })).toBeFocused();
+    await welcome.getByLabel('Timezone', { exact: true }).selectOption('America/New_York');
+    await welcome.getByLabel('Measurement units').selectOption('imperial');
+    await welcome.getByLabel('First day of the week').selectOption('sunday');
+    await expect(welcome).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
+    await expect(welcome).toBeVisible();
+    await welcome.getByRole('button', { name: 'Save and continue' }).click();
+    await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
+    await page.reload();
+    await expect(welcome.getByRole('heading', { name: /Step 2 of 3/ })).toBeVisible();
+    await welcome.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(welcome.getByLabel('Timezone', { exact: true })).toHaveValue('America/New_York');
+    await welcome.getByRole('button', { name: 'Save and continue' }).click();
+    await expect(welcome.getByRole('button', { name: 'Set up Garmin', exact: true })).toBeVisible();
+    await expect(
+      welcome.getByRole('button', { name: 'Set up Apple Health', exact: true }),
+    ).toBeVisible();
+    await welcome.getByRole('button', { name: 'Skip for now' }).click();
+    await expect(welcome.getByText('America/New_York', { exact: true })).toBeVisible();
+    await welcome.getByRole('button', { name: 'Open my calendar' }).click();
+    await expect(welcome).not.toBeVisible();
+    await page.reload();
+    await expect(welcome).not.toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Training calendar', exact: true }),
+    ).toBeVisible();
+    await expectSourceShortcuts(page, []);
+    expect(await sql`select * from host.jobs where plugin_id='garmin'`).toHaveLength(0);
+    expect(
+      await sql`select * from apple_health.connection where token_hash is not null`,
+    ).toHaveLength(0);
+  },
+);
 
 test('close defers, Settings resumes, and stored key does not require waiting for a worker', async ({
   page,
-}, info) => {
+}) => {
   await login(page);
   const welcome = dialog(page);
   await welcome.getByRole('button', { name: 'Save and continue' }).click();
@@ -212,7 +207,7 @@ test('close defers, Settings resumes, and stored key does not require waiting fo
   await form.getByRole('button', { name: 'Connect Garmin', exact: true }).click();
   await expect(form.getByLabel('Garmin Personal API key')).toHaveCount(0);
   await expect(form.getByText(/Your key is saved/)).toBeVisible();
-  await form.screenshot({ path: `.runtime/browser/onboarding-garmin-${info.project.name}.png` });
+  await expect(form).toBeVisible();
   await form.getByRole('button', { name: 'Done' }).click();
   await welcome.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(welcome.getByRole('heading', { name: /Ready to start/ })).toBeVisible();
@@ -499,9 +494,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(welcome.getByRole('button', { name: 'Skip for now' })).toBeInViewport({
       ratio: 1,
     });
-    await welcome.screenshot({
-      path: `.runtime/browser/onboarding-activity-sources-${info.project.name}-${theme}.png`,
-    });
+    await expect(welcome).toBeVisible();
     if (withGarmin) {
       const garmin = await startSetup(page, 'Garmin');
       await garmin.getByLabel('Garmin Personal API key').fill('synthetic-both-sources-key');

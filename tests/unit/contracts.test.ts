@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   activitySchema,
+  operationContracts,
   agentCommandSchema,
   agentCommandsSchema,
-  agentConnectionApprovalSchema,
-  agentGrantValuesSchema,
-  grantScopeSchema,
+  pairingRoleSchema,
+  agentAccessSchema,
   planningScopeSchema,
   commandSchema,
   completionSchema,
@@ -447,10 +447,10 @@ describe('agent event permissions', () => {
       ).toBe(false);
   });
 
-  it('preserves old scope shapes and accepts permission only in modern planning', () => {
+  it('requires versioned access and accepts event permissions only in planning', () => {
     const scope = { from: '2026-11-01', to: '2026-11-30', includeNotes: false };
     expect(planningScopeSchema.parse(scope)).toEqual(scope);
-    expect(grantScopeSchema.parse(scope)).toEqual(scope);
+    expect(agentAccessSchema.safeParse(scope).success).toBe(false);
     for (const allowEventCreation of [true, false]) {
       expect(planningScopeSchema.parse({ ...scope, allowEventCreation })).toEqual({
         ...scope,
@@ -460,11 +460,11 @@ describe('agent event permissions', () => {
         planningScopeSchema.parse({ ...scope, allowPhaseChanges: allowEventCreation }),
       ).toEqual({ ...scope, allowPhaseChanges: allowEventCreation });
       expect(
-        grantScopeSchema.safeParse({ ...scope, allowPhaseChanges: allowEventCreation }).success,
+        agentAccessSchema.safeParse({ ...scope, allowPhaseChanges: allowEventCreation }).success,
       ).toBe(false);
-      expect(grantScopeSchema.safeParse({ ...scope, allowEventCreation }).success).toBe(false);
+      expect(agentAccessSchema.safeParse({ ...scope, allowEventCreation }).success).toBe(false);
       expect(
-        grantScopeSchema.safeParse({
+        agentAccessSchema.safeParse({
           version: 2,
           planning: null,
           history: { ...scope, categories: ['context'], weekStartsOn: 1, allowEventCreation },
@@ -474,23 +474,36 @@ describe('agent event permissions', () => {
   });
 });
 
-describe('agent access lifetime', () => {
-  const planning = { from: '2026-11-01', to: '2026-11-30', includeNotes: false };
-  it.each([
-    ['legacy', planning],
-    ['version 2', { version: 2, history: null, planning }],
-  ] as const)(
-    'uses the seven-day default and 30-day ceiling for %s grants and approvals',
-    (_, scope) => {
-      const grant = { label: 'Synthetic coach', ...scope };
-      for (const [schema, input] of [
-        [agentGrantValuesSchema, grant],
-        [agentConnectionApprovalSchema, { ...grant, id, code: '1234-5678' }],
-      ] as const) {
-        expect(schema.parse(input).expiresInHours).toBe(168);
-        expect(schema.parse({ ...input, expiresInHours: 720 }).expiresInHours).toBe(720);
-        expect(schema.safeParse({ ...input, expiresInHours: 720.01 }).success).toBe(false);
-      }
-    },
-  );
+it('limits new agent approvals to the disclosed durations and rejects raw scopes', () => {
+  const choice = {
+    kind: 'pair',
+    id,
+    terms: 1,
+    label: 'Coach',
+    role: 'Full coaching',
+    reviewedAt: new Date().toISOString(),
+    weekStartsOn: 1,
+    expiresInHours: 720,
+  };
+  for (const expiresInHours of [1, 4, 24, 168, 720])
+    expect(pairingRoleSchema.safeParse({ ...choice, expiresInHours }).success).toBe(true);
+  for (const extra of [
+    { expiresInHours: 0 },
+    { expiresInHours: 720.01 },
+    { planning: null },
+    { history: {} },
+    { kind: 'switch' },
+    { logOnly: 'workout.complete' },
+    { requestedLog: { action: 'workout.complete', performedDate: '2026-10-12' } },
+    { role: 'Log workout' },
+    { allowWorkoutLogs: true },
+    { includeNotes: false },
+    { demo: false },
+  ])
+    expect(pairingRoleSchema.safeParse({ ...choice, ...extra }).success).toBe(false);
+});
+
+it('only issues credentials through pairing and requires a fresh pairing for role changes', () => {
+  for (const removed of ['grant', 'switch-role'])
+    expect(operationContracts['agent-bridge']).not.toHaveProperty(removed);
 });

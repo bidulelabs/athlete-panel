@@ -18,7 +18,7 @@ Apply the [product principles](PRODUCT.md#product-principles) when scoping a fea
 
 ### UI pull requests
 
-Use the [PR screenshots skill](.agents/skills/athlete-panel-pr-screenshots/SKILL.md) and [Visual review](docs/development.md#visual-review) for UI changes by people and agents. Get major feature mockups reviewed first. Commit the JSON recipes only. Verify relevant workflows on isolated builds, inspect the synthetic screenshots and publish the compact gallery as GitHub attachments when authorized to update the PR. Keep generated PNGs out of Git.
+Follow [Visual review](docs/development.md#visual-review) for UI changes. Get major feature mockups reviewed first. Verify the affected desktop and phone flows in both themes on isolated builds. Note the flows checked and any gaps in the PR. Only share synthetic captures when useful and authorized. Keep generated PNGs out of Git.
 
 ## Boundaries
 
@@ -26,11 +26,14 @@ Use the [PR screenshots skill](.agents/skills/athlete-panel-pr-screenshots/SKILL
 - Feature code belongs in plugins. Public runtime schemas/types belong in `packages/contracts`; host services contain no training rules. Plugins are trusted code, not sandboxes.
 - Keep client entry points free of server imports/secrets. Use domain services for training edits; no agent SQL workflow.
 - Garmin is Personal API import only. Use synthetic fixtures for routine tests; never production credentials/data by default.
-- For every new Agent Workspace permission, enable it by default on new **Full coaching** approvals when available, including after profile selection and reset. Respect plugin, demo, date and owner selection limits. Preserve opt-outs, existing grants, narrower presets and owner confirmation. Update the [preset](packages/contracts/src/coaching-access.ts), approval summary, receipt and [permission tests](tests/unit/coaching-access.test.ts). See [Full coaching defaults](docs/features/adaptive-coaching.md#intended-behavior).
+- Register Agent Workspace JSON operations in the [catalog](packages/contracts/src/agent-operations.ts) and bind the handler. Declare role coverage, including nested proposal actions. Follow the [role rules](docs/features/adaptive-coaching.md#intended-behavior). Test Full coaching, Analyse and Plan, discovery and the approval summary, denied data and stale evidence. Respect plugin, demo, date and freshly approved resource limits. Only a new browser pairing issues access. Never recover permissions from historical grants, opt-outs or proposal snapshots. New access outside approved terms requires a fresh owner decision. Never apply a proposal for the owner.
 - Coordinate changes to manifests, contracts, registry and migrations with the integration owner. Do not rewrite applied migrations.
 
 ## Documentation and verification
 
+- Identify the failure to prevent. Extend an existing unit, component or integration test when it can observe the entire behavior. Explain which interaction, browser API or layout risk needs a new browser case, device or theme. Keep critical journeys in the [smoke selection](docs/development.md#isolated-browser-checks).
+- Run focused tests while editing. Before publishing, verify generated files, run [preflight](docs/development.md#local-pr-preflight) against the intended changes and summarize observed results and gaps. Avoid automatic PR description edits after pushes. Each edit starts fresh verification.
+- Start failure investigation with the job, test ID and first failing assertion. Give the relevant location, safe expected and actual values, attempt number and trace link when available. Reproduce without retries, then run the file and applicable group. Report recovered retries. Use job summaries and targeted log excerpts.
 - If a PR changes what a user sees or what a server operator must do, add or update a short entry under [Unreleased](docs/changelog.md#unreleased) in the same PR. Describe the effect and any steps needed to upgrade. Skip entries for internal refactors, test-only changes and typo fixes. The release maintainer assigns the version and date before tagging.
 - Create/update a feature spec for a new capability or changed persisted behavior, permission or public contract, following [the feature template](docs/templates/Feature-Template.md).
 - Update architecture when ownership or interactions change. Record consequential decisions with [the ADR template](docs/templates/ADR-Template.md); acceptance requires evidence.

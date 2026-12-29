@@ -36,7 +36,7 @@ export function sharedRehearsals(
   planning: PlanningScope,
   history?: HistoryScope | null,
 ) {
-  if (!planning.includeRehearsals || planning.logOnly) return [];
+  if (!planning.includeRehearsals) return [];
   const races = new Set(
     state.events
       .filter(

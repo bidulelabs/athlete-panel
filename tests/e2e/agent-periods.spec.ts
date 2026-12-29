@@ -1,3 +1,4 @@
+import { pairBrowser } from './pair-agent';
 import { openPlanDetails, expectPlanAbsent } from './plan-picker';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -51,14 +52,10 @@ test('review, apply and undo a plan with a phase and its first workout in one pr
       headers: { Origin: baseURL! },
       data,
     });
-  const access = await owner('grant', {
+  const { token, grant } = await pairBrowser(page, {
     label: 'Synthetic phase proposal',
-    version: 2,
-    history: null,
-    planning: { ...range, allowPhaseChanges: true, includeNotes: false },
+    workoutDates: range,
   });
-  expect(access.ok()).toBe(true);
-  const { token, grant } = await access.json();
   const headers = { Authorization: `Bearer ${token}` };
   const name = `Agent base ${info.project.name} ${randomUUID().slice(0, 8)}`;
   const summary = `Outline ${name}`;

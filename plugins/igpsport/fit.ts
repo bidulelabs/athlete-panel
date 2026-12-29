@@ -25,7 +25,7 @@ const FIT_EPOCH_MS = 631_065_600_000;
 /** Manufacturer names the FIT profile spells in lower case. */
 const manufacturerLabels: Record<string, string> = { igpsport: 'iGPSPORT' };
 
-export type FitTrackPoint = {
+type FitTrackPoint = {
   latitude: number;
   longitude: number;
   elevation: number | null;
@@ -37,7 +37,7 @@ export type FitTrackPoint = {
  * *inside* a series is a slot the sensor said nothing about, which a reader draws as a break.
  * [ADR 065](../../docs/decisions/065-recorded-activity-streams.md)
  */
-export type FitSampleStream = {
+type FitSampleStream = {
   /** One of `powerSampleSecondsSteps`: the only widths the power store's thinning steps through. */
   sampleSeconds: (typeof powerSampleSecondsSteps)[number];
   watts: (number | null)[];
@@ -424,7 +424,7 @@ function seriesFrom(
  * power meter still has a shape worth drawing, so the stream is kept as long as any series
  * says something.
  */
-export function sampleStream(
+function sampleStream(
   records: readonly unknown[],
   startedAt: Date,
   laps: readonly unknown[],

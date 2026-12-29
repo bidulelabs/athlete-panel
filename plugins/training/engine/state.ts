@@ -13,7 +13,7 @@ import { fail } from './errors';
 import { assertRaceReviewReferences } from './race-review-references';
 export const equal = (left: unknown, right: unknown) =>
   JSON.stringify(left) === JSON.stringify(right);
-export const collections = {
+const collections = {
   plan: 'plans',
   workout: 'workouts',
   note: 'notes',
@@ -82,7 +82,7 @@ function assertRaceRecordingReferences(state: WorkspaceState, previous?: Workspa
     reviewClaims.set(activity.id, unchanged);
   }
 }
-export function assertReferences(state: WorkspaceState, previous?: WorkspaceState): void {
+function assertReferences(state: WorkspaceState, previous?: WorkspaceState): void {
   const ids = new Set<string>();
   for (const { value } of allEntities(state)) {
     if (ids.has(value.id)) fail('INVALID_STATE', 'Entity IDs must be unique.', { id: value.id });

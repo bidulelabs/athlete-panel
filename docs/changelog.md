@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
+
 The **Power** tab of Charts is now **Cycling power**, and the section behind it is a plugin of its own. An installation that wants power on the run and not on the bike can leave it out: turning Cycling power off removes the tab and its section and leaves Volume, Load, HR & HRV and Zones untouched.
 
 Every section of Charts now carries its own name above its content, so scrolling past **Load** or **Cycling power** tells you which chart you are reading even when it has nothing to draw yet.
@@ -13,6 +15,28 @@ The power curve itself now answers where you point at it: the watts and the dura
 ### Upgrade steps
 
 1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.12.0 and the host API to 1.13.0. There is no new SQL migration and no permission change.
+
+## v0.22.0 (2026-12-29)
+
+**Reconnect each agent once after upgrading.** Previous approvals, logging-only access and unfinished connection links expire. Earlier proposals stay in history. Ask for fresh proposals after reconnecting. Your training records and applied changes stay available.
+
+Choose [an agent role](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/ai-agents.md#reconnect-after-the-agent-bridge-3-upgrade) and review **Access boundaries** before approving. Previous restrictions do not carry over. You still review every proposed change.
+
+- **Analyse** is read-only.
+- **Plan** can propose training without logging workouts.
+- **Full coaching** includes future coaching tools within your approved boundaries. It can share workout and strength logs, private notes, library files, individual heart rate readings and exact GPS routes. Routes can reveal your home.
+
+**Renew** extends the current connection’s expiry. To change roles, disconnect and pair again.
+
+The [threshold test guide](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/ai-agents.md#check-a-threshold-test) covers Uphill Athlete aerobic and anaerobic tests. Apple Health now keeps matched heart rate readings for walks and hikes. To recover older tests, enable Heart and Workouts in Sync for Health, resend history and restart any open history review.
+
+Hosted installation and recovery now recognize ARM64 images whose index omits the default v8 variant. The installer still verifies the exact image and rejects ambiguous matches.
+
+### Upgrade steps
+
+1. Verify a matching backup and follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/development.md#agent-roles-upgrade). On a managed VPS, install the [v0.22.0 release bundle](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.22.0) manually. The installer runs the migrations. For a [source checkout](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/development.md#updating-a-local-checkout), rebuild and run `pnpm db:migrate` in maintenance to refresh the plugin composition and apply Agent Bridge migration 010 if needed and 011 once. Restart web, worker and any plugin manager together. Reload open tabs.
+2. On the agent machine, download the [trusted launcher](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/ai-agents.md#keep-agent-tools-current) from the release assets once. It verifies and updates the client and skills for your installed server. If you use an older standalone client, follow `/agent-setup/start.md` on your instance to download the matching CLI.
+3. Run `node athlete-panel.mjs --url ORIGIN connect` with your instance address in place of `ORIGIN`. Check the role, dates and data before approving in the browser. Restoring a backup also revokes connections and closes pending pairing links.
 
 ## v0.21.2 (2026-12-27)
 

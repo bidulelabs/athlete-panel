@@ -1,10 +1,14 @@
+import { pairAgent } from '../support/agent-pair';
+import { GET, POST } from '../../apps/web/app/api/agent/[operation]/route';
+import { approveConnection, previewRole } from '../../plugins/agent-bridge/role-approval';
+import { savedRole } from '../fixtures/agent-roles';
+import { resolveProposalAccess } from '../../plugins/agent-bridge/role-policy';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, connection, readSnapshot } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import {
-  approveConnection,
   accessForToken,
   changeWorkoutDates,
   cancelConnection,
@@ -16,8 +20,9 @@ import {
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   reviewProposal,
+  rejectProposal,
+  rejectProposals,
   revokeGrant,
   submitProposal,
 } from '../../plugins/agent-bridge/service';
@@ -49,57 +54,122 @@ describe('browser-approved agent connections', () => {
     await closeDatabase();
   });
   const start = () => startConnection({ label: 'Synthetic terminal' });
-  it.each([
-    [
-      'impossible date',
-      { action: 'workout.complete', performedDate: '2026-02-30' },
-      ['requestedLog', 'performedDate'],
-    ],
-    [
-      'unknown action',
-      { action: 'workout.delete', performedDate: '2026-12-02' },
-      ['requestedLog', 'action'],
-    ],
-    [
-      'unexpected key',
-      { action: 'workout.complete', performedDate: '2026-12-02', extra: true },
-      ['requestedLog'],
-    ],
-  ] as const)(
-    'rejects a connection hint with an %s before creating a pairing',
-    async (_, requestedLog, path) => {
-      const { POST } = await import('../../apps/web/app/api/agent/[operation]/route');
+  it.each([undefined, '0', '99'])(
+    'requires a matching client before enrollment for protocol %s',
+    async (protocol) => {
       const response = await POST(
         new Request('http://localhost/api/agent/connect', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ label: 'Synthetic terminal', requestedLog }),
+          headers: {
+            'Content-Type': 'application/json',
+            ...(protocol && { 'X-Athlete-Panel-Protocol': protocol }),
+          },
+          body: JSON.stringify({ label: 'Standalone client' }),
         }),
         { params: Promise.resolve({ operation: 'connect' }) },
       );
-      expect(response.status).toBe(400);
+      expect(response.status).toBe(409);
       expect(await response.json()).toMatchObject({
-        error: { code: 'validation', details: [expect.objectContaining({ path })] },
+        error: {
+          code: 'agent_update_required',
+          message: expect.stringContaining('/agent-setup/start.md'),
+        },
       });
       expect(await connection()`select id from agent_bridge.connections`).toHaveLength(0);
       expect(await connection()`select id from host.grants`).toHaveLength(0);
     },
   );
-  const approval = (request: { id: string; code: string }) => ({
-    id: request.id,
-    code: request.code,
-    label: 'Approved agent',
-    from: '2026-10-01',
-    to: '2026-10-31',
-    includeNotes: false,
+  it('only hands current Full coaching access to compatible clients', async () => {
+    const { token, grant } = await pairAgent();
+    const read = (operation: 'connect' | 'access', current: boolean) =>
+      GET(
+        new Request('http://localhost/api/agent/' + operation, {
+          headers: {
+            Authorization: 'Bearer ' + token,
+            ...(current && { 'X-Athlete-Panel-Protocol': '1' }),
+          },
+        }),
+        { params: Promise.resolve({ operation }) },
+      );
+    for (const operation of ['connect', 'access'] as const) {
+      const legacy = await read(operation, false);
+      expect(legacy.status).toBe(409);
+      expect(await legacy.json()).toEqual({
+        error: { code: 'agent_update_required', message: expect.any(String) },
+      });
+    }
+    // The handoff has a one-second polling interval.
+    await connection()`update agent_bridge.connections set last_polled_at=null where grant_id=${grant.id}`;
+    for (const operation of ['connect', 'access'] as const) {
+      const response = await read(operation, true);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        grant: {
+          id: grant.id,
+          history: {
+            activityComparisons: {
+              heartRateReadings: true,
+              gpsCoordinates: true,
+              recordings: 'all',
+            },
+          },
+        },
+      });
+    }
   });
+  it.each([
+    { requestedLog: { action: 'workout.complete', performedDate: '2026-10-12' } },
+    { requestedLog: { action: 'workout.logStrengthLoads', performedDate: '2026-10-12' } },
+    { role: 'Log workout' },
+    { kind: 'switch' },
+    { logOnly: 'workout.complete' },
+    { includeNotes: true },
+  ])(
+    'rejects retired or injected enrollment options %j before creating a pairing',
+    async (options) => {
+      const response = await POST(
+        new Request('http://localhost/api/agent/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Athlete-Panel-Protocol': '1' },
+          body: JSON.stringify({ label: 'Synthetic terminal', ...options }),
+        }),
+        { params: Promise.resolve({ operation: 'connect' }) },
+      );
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: 'validation' } });
+      expect(await connection()`select id from agent_bridge.connections`).toHaveLength(0);
+      expect(await connection()`select id from host.grants`).toHaveLength(0);
+    },
+  );
+  async function approval({ id, code }: { id: string; code: string }, expiresInHours = 168) {
+    const { reviewedAt } = await inspectConnection({ id });
+    const choice = {
+      kind: 'pair',
+      id,
+      terms: 1,
+      label: 'Approved agent',
+      role: 'Full coaching',
+      reviewedAt,
+      weekStartsOn: 1,
+      expiresInHours,
+    };
+    const { review } = await previewRole(choice);
+    return { choice, code, review };
+  }
+  const approve = async (request: { id: string; code: string }, hours?: number) =>
+    approveConnection(await approval(request, hours));
 
-  const listed = async (id: string) =>
+  const summary = async (id: string) =>
     (await readSnapshot((tx) => readAgentWorkspaceLists(tx))).grants.find((g) => g.id === id)!;
+  async function listed(id: string) {
+    const row = await summary(id);
+    if (!('role' in row)) throw new Error('Expected an active connection.');
+    return row;
+  }
 
-  it('renews an older verified grant exactly once without changing the saved scope or handoff', async () => {
+  it('renews a verified grant exactly once without changing the saved scope or handoff', async () => {
     const pairing = await start();
-    const approved = (await approveConnection(approval(pairing))).grant!;
+    const approved = (await approve(pairing)).grant!;
     const id = approved.id;
     const sql = connection();
     await sql`update agent_bridge.connections set created_at=now()-interval '2 days', expires_at=now()-interval '1 second' where id=${pairing.id}`;
@@ -111,7 +181,7 @@ describe('browser-approved agent connections', () => {
     const expiresAt = new Date(Date.parse(prior.expiresAt) + 168 * 3600000).toISOString();
     expect(prior.renewal!.expiresAt).toBe(expiresAt);
     const second = await start();
-    const sameName = (await approveConnection(approval(second))).grant!;
+    const sameName = (await approve(second)).grant!;
     await expect(renewConnection({ id: sameName.id, review })).rejects.toMatchObject({
       code: 'stale_grant',
     });
@@ -138,15 +208,14 @@ describe('browser-approved agent connections', () => {
 
   it('does not reopen a proposal after the independent seven-day deadline', async () => {
     const pairing = await start();
-    const scope = approval(pairing);
-    const { id } = (await approveConnection({ ...scope, expiresInHours: 720 })).grant!;
+    const { id } = (await approve(pairing, 720)).grant!;
     const { contextDigest } = await contextForToken(pairing.token);
     const proposal = await submitProposal(pairing.token, {
       contextDigest,
       summary: 'Keep the original deadline',
       idempotencyKey: randomUUID(),
       commands: [
-        { action: 'plan.create', values: { title: 'Pending plan', startDate: scope.from } },
+        { action: 'plan.create', values: { title: 'Pending plan', startDate: todayInTimeZone() } },
       ],
     });
     await connection()`update host.proposals set created_at=now()-interval '7 days 1 minute' where id=${proposal.id}`;
@@ -158,31 +227,27 @@ describe('browser-approved agent connections', () => {
     expect(lists.proposalInbox.nextExpiry).toBeNull();
   });
 
-  it('uses the exact preview expiry and preserves omitted rights, explicit exclusions and the owner’s latest dates', async () => {
+  it('uses the exact preview expiry and preserves the owner’s latest boundaries', async () => {
     const sql = connection();
     const pairing = await start();
     const { reviewedAt } = await inspectConnection({ id: pairing.id });
     const day = todayInTimeZone();
     const previous = { from: null, to: null };
     const input = {
+      kind: 'pair',
       id: pairing.id,
-      code: pairing.code,
+      terms: 1,
       label: 'Private coaching',
-      version: 2,
+      role: 'Full coaching',
+      weekStartsOn: 1,
       expiresInHours: 720,
-      history: {
-        from: null,
-        to: day,
-        weekStartsOn: 1,
-        includeNotes: false,
-        categories: ['training'],
-      },
-      planning: { from: day, to: null, includeNotes: false, workoutDates: previous },
     };
     await expect(
-      approveConnection({ ...input, reviewedAt: new Date(Date.now() + 3600000).toISOString() }),
-    ).rejects.toMatchObject({ code: 'invalid_scope' });
-    const grant = (await approveConnection({ ...input, reviewedAt })).grant!;
+      previewRole({ ...input, reviewedAt: new Date(Date.now() + 3600000).toISOString() }),
+    ).rejects.toMatchObject({ code: 'stale_grant' });
+    const choice = { ...input, reviewedAt };
+    const { review } = await previewRole(choice);
+    const grant = (await approveConnection({ choice, code: pairing.code, review })).grant!;
     expect(grant.expiresAt).toEqual(
       new Date(Date.parse(reviewedAt!) + 720 * 3600000).toISOString(),
     );
@@ -200,15 +265,12 @@ describe('browser-approved agent connections', () => {
     expect(await stored()).toEqual(before);
     const renewed = (await accessForToken(pairing.token)).grant;
     expect(renewed).toMatchObject({
+      version: 2,
       id,
       expiresAt: current.expiresAt,
-      history: input.history,
-      planning: { ...input.planning, workoutDates: dates },
+      history: grant.history,
+      planning: { ...grant.planning, workoutDates: dates },
     });
-    expect(renewed).not.toHaveProperty('planning.workoutFiles');
-    expect(renewed).not.toHaveProperty('planning.allowWorkoutActivityLinks');
-    expect(renewed).not.toHaveProperty('planning.allowWorkoutSportCorrections');
-    expect(renewed).not.toHaveProperty('history.raceMatching');
   });
 
   it.each(['expired', 'revoked', 'cancelled', 'wrong identity', 'demo'])(
@@ -216,7 +278,7 @@ describe('browser-approved agent connections', () => {
     async (state) => {
       const sql = connection();
       const pairing = await start();
-      const { id } = (await approveConnection(approval(pairing))).grant!;
+      const { id } = (await approve(pairing)).grant!;
       const { review } = (await listed(id)).renewal!;
       if (state === 'expired') await sql`update host.grants set expires_at=now() where id=${id}`;
       if (state === 'revoked') await revokeGrant({ id });
@@ -225,17 +287,12 @@ describe('browser-approved agent connections', () => {
         await sql`update agent_bridge.connections set token_hash='different' where grant_id=${id}`;
       if (state === 'demo')
         await sql`update agent_bridge.connections set approval=approval || '{"demoSessionHash":"other"}' where grant_id=${id}`;
-      expect((await listed(id)).renewal).toBeUndefined();
+      const row = await summary(id);
+      expect(row).not.toHaveProperty('renewal');
+      if (['expired', 'revoked', 'cancelled'].includes(state)) {
+        expect(Object.keys(row).sort()).toEqual(['expiresAt', 'id', 'label', 'revoked']);
+      }
       await expect(renewConnection({ id, review })).rejects.toMatchObject({
-        code: 'invalid_grant',
-      });
-      const unpaired = await createGrant({
-        label: 'Approved agent',
-        from: '2026-10-01',
-        to: '2026-10-31',
-      });
-      expect((await listed(unpaired.grant.id)).renewal).toBeUndefined();
-      await expect(renewConnection({ id: unpaired.grant.id, review })).rejects.toMatchObject({
         code: 'invalid_grant',
       });
     },
@@ -243,21 +300,25 @@ describe('browser-approved agent connections', () => {
 
   it('keeps active grants visible and pages pending proposals and both archives across tied timestamps', async () => {
     const sql = connection();
-    const scope = { from: '2026-10-01', to: '2026-10-31', includeNotes: false };
+    const scope = { from: '2026-10-01', to: '2026-10-31' };
     // Both lists have 51 current items and 105 newer archived items, all tied within each group.
     await sql`with grants as (
       insert into host.grants(id, token_hash, label, scope, expires_at, revoked, created_at)
-      select gen_random_uuid(), gen_random_uuid()::text, n::text, ${sql.json(scope)},
+      select gen_random_uuid(), gen_random_uuid()::text, n::text,
+        case when n<=51 then ${sql.json(savedRole('Plan'))}::jsonb else '{"version":913}'::jsonb end,
         case when n > 51 and n % 2 = 0 then now() else now() + interval '1 day' end,
         n > 51 and n % 2 = 1, case when n <= 51 then now() - interval '1 hour' else now() end
       from generate_series(1,156) n returning id, label, created_at
     ) insert into host.proposals(id, grant_id, status, summary, commands, changes, context, digest, created_at)
       select gen_random_uuid(), id, case when label::int <= 51 then 'pending' else 'rejected' end,
         label, '[]', '[]', '{}', 'synthetic', created_at from grants`;
-    const workspace = await readWorkspaceResponse(scope);
-    const active = workspace.grants.filter(
-      (g) => !g.revoked && Date.parse(g.expiresAt) > Date.now(),
+    const { accessDigest } = await readSnapshot((tx) =>
+      resolveProposalAccess(tx, savedRole('Plan')),
     );
+    await sql`insert into agent_bridge.proposal_access(proposal_id,revision,expires_at)
+      select id,${accessDigest},created_at+interval '7 days' from host.proposals where status='pending'`;
+    const workspace = await readWorkspaceResponse(scope);
+    const active = workspace.grants.filter((g) => 'role' in g);
     expect(active).toHaveLength(51);
     const pending = workspace.proposals.filter((p) => p.status === 'pending');
     expect(pending).toHaveLength(50);
@@ -266,9 +327,9 @@ describe('browser-approved agent connections', () => {
       nextBefore: pending.at(-1)!.id,
     });
     const archives = workspace.agentArchives;
-    const archivedGrants = workspace.grants.filter(
-      (g) => g.revoked || Date.parse(g.expiresAt) <= Date.now(),
-    );
+    const archivedGrants = workspace.grants.filter((g) => !('role' in g));
+    for (const grant of archivedGrants)
+      expect(Object.keys(grant).sort()).toEqual(['expiresAt', 'id', 'label', 'revoked']);
     const past = workspace.proposals.filter((p) => p.status !== 'pending');
     const expectedGrants =
       await sql`select id from host.grants where revoked or expires_at <= now() order by created_at desc, id desc`;
@@ -289,11 +350,6 @@ describe('browser-approved agent connections', () => {
         expected.map(({ id }) => id),
       );
     }
-    const expiring = active[0]!;
-    await sql`update host.grants set expires_at = now() where id = ${expiring.id}`;
-    const afterExpiry = await inactiveGrantsPage({ before: expectedGrants.at(-1)!.id });
-    expect(afterExpiry.items.map((g) => g.id)).toEqual([expiring.id]);
-    expect(afterExpiry.remaining).toBe(0);
     const expectedPending =
       await sql`select id from host.proposals where status = 'pending' order by created_at desc, id desc`;
     const before = workspace.pendingProposalsPage.nextBefore;
@@ -303,17 +359,32 @@ describe('browser-approved agent connections', () => {
     expect([...pending, ...lastPending.items].map((row) => row.id)).toEqual(
       expectedPending.map((row) => row.id),
     );
+    const expiring = active[0]!;
+    await sql`update host.grants set expires_at = now() where id = ${expiring.id}`;
+    const afterExpiry = await inactiveGrantsPage({ before: expectedGrants.at(-1)!.id });
+    expect(afterExpiry.items.map((g) => g.id)).toEqual([expiring.id]);
+    expect(afterExpiry.remaining).toBe(0);
   });
 
   it('reads grants and proposals from the same snapshot as the rest of the workspace', async () => {
-    const scope = { from: '2026-10-01', to: '2026-10-31', includeNotes: false };
+    const scope = { from: '2026-10-01', to: '2026-10-31' };
     await readSnapshot(async (tx) => {
       const initial = await readAgentWorkspaceLists(tx);
       expect(initial).toMatchObject({ grants: [], proposals: [] });
 
-      const { grant } = await createGrant({ ...scope, label: 'Concurrent grant' });
-      await connection()`insert into host.proposals(id, grant_id, status, summary, commands, changes, context, digest)
-        values (${randomUUID()}, ${grant.id}, 'pending', 'Concurrent proposal', '[]', '[]', '{}', 'synthetic')`;
+      const { token } = await pairAgent({ label: 'Concurrent grant' });
+      const { contextDigest } = await contextForToken(token);
+      await submitProposal(token, {
+        summary: 'Concurrent proposal',
+        contextDigest,
+        idempotencyKey: randomUUID(),
+        commands: [
+          {
+            action: 'plan.create',
+            values: { title: 'Concurrent plan', startDate: todayInTimeZone() },
+          },
+        ],
+      });
 
       expect(await readAgentWorkspaceLists(tx)).toEqual(initial);
     });
@@ -339,79 +410,36 @@ describe('browser-approved agent connections', () => {
     await expect(pollConnection('A'.repeat(43))).rejects.toMatchObject({ status: 401 });
   });
 
-  it('atomically approves once, polls successfully, and reuses the ordinary scoped grant permissions', async () => {
-    const request = await start();
-    const results = await Promise.all([
-      approveConnection(approval(request)),
-      approveConnection(approval(request)),
-    ]);
-    expect(results[0]).toEqual(results[1]);
-    expect(results[0].status).toBe('approved');
-    expect(await connection()`select * from host.grants`).toHaveLength(1);
-    expect(await pollConnection(request.token)).toEqual(results[0]);
-    expect((await contextForToken(request.token)).scope).toEqual({
-      from: '2026-10-01',
-      to: '2026-10-31',
-      includeNotes: false,
-    });
-    await expect(
-      approveConnection({ ...approval(request), includeNotes: true }),
-    ).rejects.toMatchObject({ code: 'connection_conflict' });
-    await revokeGrant({ id: results[0].grant!.id });
-    await expect(contextForToken(request.token)).rejects.toMatchObject({ code: 'invalid_grant' });
-  });
+  it.each([1, 4, 24, 168, 720] as const)(
+    'persists the selected %i-hour term for a reviewed pairing',
+    async (hours) => {
+      const input = await approval(await start(), hours);
+      const approved = await approveConnection(input);
+      const stored = await connection()<
+        { id: string; expires_at: Date }[]
+      >`select id, expires_at from host.grants`;
+      const expiresAt = Date.parse(input.choice.reviewedAt!) + hours * 3600000;
+      expect(stored).toEqual([{ id: approved.grant!.id, expires_at: new Date(expiresAt) }]);
+      expect(Date.parse(approved.grant!.expiresAt)).toBe(expiresAt);
+    },
+  );
 
-  it.each([
-    { duration: 'the seven-day default', expiry: {}, hours: 168 },
-    { duration: 'the exact 30-day maximum', expiry: { expiresInHours: 720 }, hours: 720 },
-  ])('persists $duration for direct grants and browser approvals', async ({ expiry, hours }) => {
-    const { id, code } = await start();
-    const input = {
-      label: 'Synthetic coach',
-      version: 2,
-      history: null,
-      planning: { from: '2026-10-01', to: '2026-10-31' },
-      ...expiry,
-    };
-    const startedAt = Date.now();
-    const direct = await createGrant(input);
-    const approved = await approveConnection({ ...input, id, code });
-    const finishedAt = Date.now();
-    const stored = await connection()<
-      { id: string; expires_at: Date }[]
-    >`select id, expires_at from host.grants`;
-    expect(stored).toHaveLength(2);
-    for (const grant of [direct.grant, approved.grant!]) {
-      const expiresAt = Date.parse(grant.expiresAt);
-      expect(stored.find((row) => row.id === grant.id)?.expires_at.getTime()).toBe(expiresAt);
-      expect(expiresAt).toBeGreaterThanOrEqual(startedAt + hours * 3_600_000);
-      expect(expiresAt).toBeLessThanOrEqual(finishedAt + hours * 3_600_000);
+  it('rejects invalid limits, expiry and forged connection identifiers without issuing grants', async () => {
+    const input = await approval(await start());
+    for (const patch of [{ to: '2027-12-31' }, { expiresInHours: 721 }, { id: randomUUID() }]) {
+      await expect(
+        approveConnection({ ...input, choice: { ...input.choice, ...patch } }),
+      ).rejects.toThrow();
     }
-  });
-
-  it('rejects mismatched codes, invalid scope or expiry, and forged connection identifiers without issuing grants', async () => {
-    const request = await start();
-    await expect(
-      approveConnection({
-        ...approval(request),
-        code: request.code === '0000-0000' ? '1111-1111' : '0000-0000',
-      }),
-    ).rejects.toMatchObject({ code: 'code_mismatch' });
-    await expect(approveConnection({ ...approval(request), to: '2027-12-31' })).rejects.toThrow();
-    await expect(
-      approveConnection({ ...approval(request), expiresInHours: 721 }),
-    ).rejects.toThrow();
-    await expect(
-      approveConnection({ ...approval(request), id: randomUUID() }),
-    ).rejects.toMatchObject({ code: 'connection_expired' });
     expect(await connection()`select * from host.grants`).toHaveLength(0);
   });
 
   it('keeps a declined request unusable and reports denial to its originating terminal', async () => {
     const request = await start();
+    const input = await approval(request, 24);
     await denyConnection({ id: request.id });
     expect(await pollConnection(request.token)).toMatchObject({ status: 'denied', grant: null });
-    await expect(approveConnection(approval(request))).rejects.toMatchObject({
+    await expect(approveConnection(input)).rejects.toMatchObject({
       code: 'connection_unavailable',
     });
     await cancelConnection(request.token);
@@ -421,13 +449,14 @@ describe('browser-approved agent connections', () => {
 
   it('expires abandoned requests and retains the separate expiration of approved grants', async () => {
     const request = await start();
+    const input = await approval(request, 24);
     await connection()`update agent_bridge.connections set expires_at=now()-interval '1 second' where id=${request.id}`;
     expect(await pollConnection(request.token)).toMatchObject({ status: 'expired' });
-    await expect(approveConnection(approval(request))).rejects.toMatchObject({
+    await expect(approveConnection(input)).rejects.toMatchObject({
       code: 'connection_expired',
     });
     const next = await start(),
-      approved = await approveConnection(approval(next));
+      approved = await approve(next);
     await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${approved.grant!.id}`;
     expect(await pollConnection(next.token)).toMatchObject({ status: 'expired' });
     expect(await inspectConnection({ id: next.id })).toMatchObject({
@@ -439,7 +468,8 @@ describe('browser-approved agent connections', () => {
 
   it('keeps the signed-in owner’s receipt for the active grant after the handoff closes', async () => {
     const request = await start();
-    const approved = await approveConnection({ ...approval(request), expiresInHours: 24 });
+    const input = await approval(request, 24);
+    const approved = await approveConnection(input);
     const sql = connection();
     await sql`update agent_bridge.connections set created_at=now()-interval '1 day 1 minute', expires_at=now()-interval '1 second' where id=${request.id}`;
     await start(); // A subsequent enrollment cleans up old requests.
@@ -447,7 +477,7 @@ describe('browser-approved agent connections', () => {
     expect(receipt).toMatchObject({ status: 'approved', grant: approved.grant });
     expect(JSON.stringify(receipt)).not.toContain(request.token);
     expect(await pollConnection(request.token)).toMatchObject({ status: 'expired', grant: null });
-    await expect(approveConnection(approval(request))).rejects.toMatchObject({
+    await expect(approveConnection(input)).rejects.toMatchObject({
       code: 'connection_expired',
     });
     await revokeGrant({ id: approved.grant!.id });
@@ -463,17 +493,17 @@ describe('browser-approved agent connections', () => {
 
   it('blocks pending proposals on disconnect even after enrollment prunes the expired pairing', async () => {
     const request = await start();
-    const scope = approval(request);
-    const approved = await approveConnection({ ...scope, expiresInHours: 1 });
+    const approved = await approve(request, 1);
     const { contextDigest } = await contextForToken(request.token);
-    const proposal = await submitProposal(request.token, {
+    const draft = {
       contextDigest,
       summary: 'Pending plan',
       idempotencyKey: randomUUID(),
       commands: [
-        { action: 'plan.create', values: { title: 'Pending plan', startDate: scope.from } },
+        { action: 'plan.create', values: { title: 'Pending plan', startDate: todayInTimeZone() } },
       ],
-    });
+    };
+    const proposal = await submitProposal(request.token, draft);
     const review = { id: proposal.id, digest: proposal.digest };
     const sql = connection();
     await sql`
@@ -493,8 +523,10 @@ describe('browser-approved agent connections', () => {
     await expect(inspectConnection({ id: request.id })).rejects.toMatchObject({
       code: 'connection_missing',
     });
-    await approveConnection(approval(next));
-    expect((await reviewProposal(review)).applicability).toBe('ready');
+    const fresh = await approve(next);
+    expect(fresh.grant!.label).toBe(approved.grant!.label);
+    expect(fresh.grant!.id).not.toBe(approved.grant!.id);
+    expect((await reviewProposal(review)).applicability).not.toBe('ready');
 
     expect(await cancelConnection(request.token)).toEqual({ ok: true });
     expect(await cancelConnection(request.token)).toEqual({ ok: true });
@@ -504,15 +536,37 @@ describe('browser-approved agent connections', () => {
       code: 'invalid_grant',
     });
     expect((await inspectConnection({ id: next.id })).status).toBe('approved');
+    const retry = { ...draft, contextDigest: (await contextForToken(next.token)).contextDigest };
+    await expect(submitProposal(next.token, retry)).rejects.toMatchObject({
+      code: 'idempotency_conflict',
+    });
+    await expect(
+      submitProposal(next.token, {
+        ...retry,
+        idempotencyKey: randomUUID(),
+        replaces: [proposal.id],
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_predecessor' });
+    const lists = await readSnapshot((tx) => readAgentWorkspaceLists(tx));
+    expect(lists.proposals).toEqual([]);
+    expect(lists.proposalInbox).toMatchObject({ expired: 1, nextExpiry: null });
+    await rejectProposal({ id: proposal.id });
+    await expect(
+      rejectProposals({ ids: [proposal.id], idempotencyKey: randomUUID() }),
+    ).rejects.toMatchObject({ code: 'proposal_changed' });
+    expect(await sql`select status, grant_id,decided_at from host.proposals`).toEqual([
+      { status: 'pending', grant_id: approved.grant!.id, decided_at: null },
+    ]);
   });
 
   it('cancellation cannot leave an unsaved approved grant active', async () => {
     const request = await start();
-    await approveConnection(approval(request));
+    const input = await approval(request, 24);
+    await approveConnection(input);
     await cancelConnection(request.token);
     await expect(contextForToken(request.token)).rejects.toMatchObject({ code: 'invalid_grant' });
     expect(await pollConnection(request.token)).toMatchObject({ status: 'cancelled' });
-    await expect(approveConnection(approval(request))).rejects.toMatchObject({
+    await expect(approveConnection(input)).rejects.toMatchObject({
       code: 'connection_unavailable',
     });
   });

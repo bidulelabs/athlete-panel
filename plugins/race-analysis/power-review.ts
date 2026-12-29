@@ -16,7 +16,7 @@ import { fadeGridMeters, workCapacityAfter } from './pacing';
  * froze its plan compares against that; one started before freezing existed, or asked for the
  * what-if, compares against the plan saved now and says so.
  */
-export type ReviewBasis = {
+type ReviewBasis = {
   against: PowerReviewBasis;
   frozenAt: string | null;
   planChangedSinceFreeze: boolean;
@@ -171,7 +171,7 @@ export function replayWorkCapacity(
  * Which recorded samples fall inside each section of the plan, by distance along the
  * course. One pass over the recording, in the order it was recorded.
  */
-export function sampleIndexesBySection(plan: CyclingPacingPlan, recording: RideRecording) {
+function sampleIndexesBySection(plan: CyclingPacingPlan, recording: RideRecording) {
   const bySection = new Map<string, number[]>(plan.sections.map((section) => [section.id, []]));
   if (!recording.distanceMeters) return bySection;
   for (const [index, meters] of recording.distanceMeters.entries()) {

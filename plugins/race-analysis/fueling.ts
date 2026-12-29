@@ -114,7 +114,7 @@ const comfort = {
   mild: 'mild discomfort',
   poor: 'poor comfort',
 };
-export function observation(rows: FuelingSession[]) {
+function observation(rows: FuelingSession[]) {
   for (const [i, row] of rows.entries()) {
     const [carbs, fluid] = rates(row);
     if (carbs == null || fluid == null || !row.feedback?.stomach) continue;

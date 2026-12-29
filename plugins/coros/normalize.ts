@@ -93,7 +93,7 @@ function positive(value: unknown, maximum?: number) {
 }
 
 /** YYYYMMDD (number or string) to YYYY-MM-DD, rejecting impossible dates. */
-export function corosDay(value: unknown): string | null {
+function corosDay(value: unknown): string | null {
   const text = String(value ?? '');
   if (!/^\d{8}$/.test(text)) return null;
   const iso = `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;

@@ -150,9 +150,22 @@ test('recaps the year to date from the Calendar in December', async ({ page }) =
   await expect(races.nth(0)).toContainText('42.2 km · 2,310 m · 4:51:00');
   await expect(races.nth(1)).toContainText('No result recorded');
 
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
+  const totals = tiles.getByRole('listitem');
+  await expect(totals).toHaveCount(5);
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    await expect(tiles).toBeVisible();
+    expect(
+      await totals.evaluateAll((items) =>
+        items.every((item) => item.clientWidth > 0 && item.scrollWidth <= item.clientWidth),
+      ),
+    ).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  }
   await page.keyboard.press('Escape');
   await expect(recap).toBeHidden();
 });

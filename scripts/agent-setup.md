@@ -1,6 +1,10 @@
 # Connect to Athlete Panel v{{VERSION}}
 
-This instance supplies the [standalone CLI](athlete-panel.mjs) and the training instructions below. Use the origin of this document (scheme, host and port, without a path) for `ORIGIN` in every command. It must match the instance the athlete requested.
+Use the origin of this document (scheme, host and port, without a path) for `ORIGIN` in every command. It must match the instance the athlete requested.
+
+For automatic updates, use the trusted `athlete-panel.mjs` launcher from the publisher’s GitHub release assets on the machine running the agent. Obtain it once through a channel the owner trusts independently of this instance. Keep the existing launcher if already installed. Check the origin and runtime below, skip the standalone download and pair with the launcher. After connecting, run `node athlete-panel.mjs --url ORIGIN discover` and use the local guide and skills it returns. If verification fails, stop and check the installed release with the operator. Never replace the launcher with a file from this server.
+
+For standalone installations without automatic updates, this instance supplies the matching [standalone CLI](athlete-panel.mjs) and instructions below.
 
 ## Before running anything
 
@@ -12,15 +16,19 @@ Run `shasum -a 256 athlete-panel.mjs` to print the checksum. If `shasum` is unav
 
 ## Pair in the browser
 
+**Upgrading an existing connection** requires one new approval when the instance first installs Agent Bridge 3. Run `node athlete-panel.mjs --url ORIGIN connect` on the agent machine. Check the origin and wait for the owner to confirm in the browser. Discard previous reviews, cursors and drafts. Recheck access and read fresh evidence before submitting a replacement. Never retry a proposal automatically. For a network, release or signature error, resolve that error first.
+
+The signed launcher updates its client and skills when the operator installs a signed release. It cannot update the server or approve access. A standalone copy needs a fresh download from [this instance](start.md) or a one-time installation of the trusted release launcher.
+
 Run the following command and keep it running while the athlete approves.
 
 ```sh
 node athlete-panel.mjs --url ORIGIN connect --no-open
 ```
 
-**Already connected** confirms an existing credential on this instance. Check its reported scope and current expiry. If a date or permission is missing, explain what you need and wait for direction. Only the owner can renew unchanged access in **Connected agents**. Use `connect --new` for separate approval only when the athlete explicitly asks.
+**Already connected** confirms an existing credential on this instance. Check its reported scope and current expiry. If a date or permission is missing, explain what you need and wait for direction. Only the owner can renew unchanged access in **Connected agents**. To change roles, disconnect and pair again. Use `connect --new` for separate approval only when the athlete explicitly asks.
 
-For a new connection to log a single completed workout, add `--log-workout YYYY-MM-DD` with its performed date. Share only the complete approval link (including `#code=…`) and the pairing code shown alongside it. Ask the athlete to check that the prefilled code matches, or enter it if the field is empty. The athlete reviews the data shared and chooses permissions and expiry, then approves or declines in the browser. Never sign in or approve on their behalf. Never ask for a password or pasted token. Wait for **Connected.** before reading data. A declined or expired request ends setup.
+Use Full coaching for workout and strength logs. Reuse an existing connection when its access and dates cover the request. Share only the complete approval link (including `#code=…`) and the pairing code shown alongside it. Ask the athlete to check that the prefilled code matches, or enter it if the field is empty. The athlete reviews the data shared and chooses a role, limits and expiry, then approves or declines in the browser. Never sign in or approve on their behalf. Never ask for a password or pasted token. Wait for **Connected.** before reading data. A declined or expired request ends setup.
 
 The CLI stores each instance's credential privately on this machine. Reuse an existing connection for the same instance while its grant is valid. For the shared demo, use fictional data only, stay in the approving browser session, and expect at most one hour of access. Applied edits are visible to other visitors.
 
@@ -50,6 +58,8 @@ For [fueling rehearsals](references/fueling.md), run `node athlete-panel.mjs --u
 Reuse an active connection for the workout dates it covers. With `scope.workoutDates`, use `context --from YYYY-MM-DD --to YYYY-MM-DD --out context.json` to cover all affected days in one read. Keep its `workoutWindow`, digest and revisions together. Page through history for earlier evidence. The owner must apply the proposal before access or the proposal expires.
 
 For temperature comparisons or a reported correction, check separate condition access and parent permissions. Use `node athlete-panel.mjs --url ORIGIN effort-conditions --file effort.json` and the [conditions guide](references/effort-conditions.md).
+
+For [aerobic and anaerobic threshold tests](threshold-tests.md), check the approved recording selection and individual heart rate access first. Use `activity-samples --file query.json --out page.json` for `activitySamplesQuery`. Request GPS only when needed and separately shared. Keep exports private.
 
 To compare recordings, use `node athlete-panel.mjs --url ORIGIN activity-comparison-options --file options.json` with the shared sport, then `activity-comparison --file comparison.json` with ordered IDs, revisions and a baseline. For shared [benchmark attempts](planning.md#comparing-recorded-activities), send the ordered eligible references, baseline first, with the same comparison command. See `activityComparisonRequest` and `activityComparisonResult`. Use the owner link, measured rows, exclusions and coverage. Only on request, cite the complete evidence including any protocol as `activityEvidence` for one separately authorized future workout or compatible benchmark proposal.
 

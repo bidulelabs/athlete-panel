@@ -1,11 +1,7 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
-import {
-  activitySchema,
-  emptyRaceNutrition,
-  grantScopeSchema,
-  type CommandInput,
-} from '@athlete-panel/contracts';
+import { activitySchema, emptyRaceNutrition, type CommandInput } from '@athlete-panel/contracts';
 import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -15,7 +11,6 @@ import { readFueling } from '../../plugins/race-analysis/public/server';
 import { fuelingForToken } from '../../plugins/agent-bridge/public/server';
 import { pendingRaces } from '../../plugins/agent-bridge/workspace-lists';
 import {
-  createGrant,
   contextForToken,
   applyProposal,
   reviewProposal,
@@ -54,24 +49,14 @@ const mix = {
 } as const;
 const trial = { productId, servings: 2.5, waterMillilitres: 125, durationSeconds: 6000 };
 const owner = (...commands: CommandInput[]) => mutate({ commands, idempotencyKey: randomUUID() });
-const planning = {
-  from: today,
-  to: raceDate,
-  includeNotes: true,
-  includeRehearsals: true,
-  raceIds: [raceId],
-};
-const history = {
-  from: date,
-  to: today,
-  categories: ['training'],
-  weekStartsOn: 1,
-  includeNotes: false,
-  includeFollowUp: true,
-};
-const races = { from: date, to: today, raceIds: [past], read: true };
-const grant = (h: object | null = history, p: object | null = planning) =>
-  createGrant({ version: 2, label: 'Practice', history: h, planning: p });
+const races = { from: date, to: today, raceIds: [past] };
+const grant = (options: Parameters<typeof pairAgent>[0] = {}) =>
+  pairAgent({
+    label: 'Practice',
+    races: [raceId],
+    pastRaces: { from: today, to: today, raceIds: 'all' },
+    ...options,
+  });
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = isolatedDatabaseUrl();
@@ -174,12 +159,10 @@ it('matches owner rates, keeps a changed product out of the snapshot and denies 
     reported: { carbohydrate: { perHour: 30 }, fluid: { perHour: 450 } },
     feedback: { stomach: 'comfortable', limiters: ['heat'] },
   });
-  expect(JSON.stringify(page)).not.toContain('private');
-  expect(page.sessions[0].conditions).toBeUndefined();
+  expect(page.sessions[0].lesson).toBe('private lesson');
+  expect(page.sessions[0].conditions?.target).toMatchObject({ kind: 'workout', id: workoutId });
   expect(await connection()`select * from agent_bridge.planning_reads`).toHaveLength(0);
-  expect(JSON.stringify((await contextForToken(token)).context.rehearsals)).not.toContain(
-    'private',
-  );
+  expect(JSON.stringify((await contextForToken(token)).context.rehearsals)).toContain('private');
   await owner({
     action: 'profile.set',
     expectedRevision: 1,
@@ -197,42 +180,27 @@ it('matches owner rates, keeps a changed product out of the snapshot and denies 
   await expect(fuelingForToken(token, { raceId: past })).rejects.toMatchObject({
     code: 'forbidden',
   });
-  for (const p of [null, { ...planning, includeRehearsals: false }]) {
-    const other = await grant(history, p);
+  for (const other of [await pairAgent({ role: 'Plan' }), await pairAgent()]) {
     await expect(fuelingForToken(other.token, { raceId })).rejects.toMatchObject({
       code: 'forbidden',
     });
   }
-  const narrow = await grant({ ...history, includeFollowUp: false });
-  expect((await fuelingForToken(narrow.token, { raceId })).sessions[0].feedback).toBeUndefined();
-  expect((await contextForToken(narrow.token)).context.rehearsals?.[0].stomach).toBeNull();
-  const short = await grant({ ...history, from: today });
+  const short = await grant({ workoutDates: { from: today, to: today } });
   expect((await fuelingForToken(short.token, { raceId })).sessions).toEqual([]);
   await revokeGrant({ id: g.id });
   await expect(fuelingForToken(token, { raceId })).rejects.toMatchObject({ code: 'invalid_grant' });
 });
-it('checks overnight selections and keeps race intake, duration, weather, and symptoms independent', async () => {
-  const read = async (rights: object) =>
-    fuelingForToken((await grant({ ...history, raceHistory: { ...races, ...rights } })).token, {
-      raceId,
-    });
-  const raceIntake = { read: true },
-    raceResults = { read: true },
-    raceFeedback = { read: true };
-  expect((await read({ raceResults })).sessions).toHaveLength(1);
-  expect((await read({ raceIntake, to: date })).sessions).toHaveLength(1);
-  const result = (await read({ raceIntake })).sessions.find((s) => s.source === 'review')!;
-  expect(result.feedback).toBeUndefined();
-  expect(result.durationSeconds).toBeNull();
-  expect(result.reported?.fluid).toMatchObject({ total: 750, perHour: null });
-  const all = await read({ raceIntake, raceResults, raceFeedback });
+it('shares overnight race intake, duration, weather, and symptoms only when both days are approved', async () => {
+  const clipped = await grant({ pastRaces: { ...races, to: date } });
+  expect((await fuelingForToken(clipped.token, { raceId })).sessions).toHaveLength(1);
+  const all = await fuelingForToken((await grant({ pastRaces: races })).token, { raceId });
   expect(all.sessions.find((s) => s.source === 'review')).toMatchObject({
     durationSeconds: 6000,
     timeSource: 'review clocks',
     reported: { fluid: { perHour: 450 } },
     feedback: { stomach: 'mild' },
   });
-  const only = await grant({ ...history, raceHistory: { ...races, raceIntake } }, null);
+  const only = await pairAgent({ pastRaces: races });
   expect(
     (await fuelingForToken(only.token, { raceId: past })).sessions.map((s) => s.parentId),
   ).toEqual([past]);
@@ -241,14 +209,12 @@ it('checks overnight selections and keeps race intake, duration, weather, and sy
   });
 });
 it('keeps scheduled and performed days within workout dates on both rehearsal reads', async () => {
-  const dated = { ...planning, includeFollowUp: true, workoutDates: { from: date, to: date } };
-  const { token } = await grant({ ...history, includeFollowUp: false }, dated);
+  const { token } = await grant({ workoutDates: { from: date, to: date } });
   const page = await fuelingForToken(token, { raceId });
   expect(page.sessions).toHaveLength(1);
-  expect(page.sessions[0]).not.toHaveProperty('feedback');
-  expect(JSON.stringify(page)).not.toContain('private');
+  expect(page.sessions[0].feedback?.stomach).toBe('comfortable');
   expect((await contextForToken(token)).context.rehearsals).toMatchObject([
-    { stomach: null, lesson: '' },
+    { stomach: 'comfortable' },
   ]);
   // The athlete trained a day earlier than planned. Only one side is shared.
   await connection()`update training.records set data=jsonb_set(data,'{schedule,date}',to_jsonb(${addDays(date, 1)}::text)) where id=${workoutId}`;
@@ -257,7 +223,7 @@ it('keeps scheduled and performed days within workout dates on both rehearsal re
   await expect(fuelingForToken(token, { raceId, focusId: logId })).rejects.toMatchObject({
     status: 403,
   });
-  const wider = await grant(history, { ...dated, workoutDates: { from: date, to: today } });
+  const wider = await grant({ workoutDates: { from: date, to: today } });
   expect((await fuelingForToken(wider.token, { raceId })).sessions[0]?.feedback?.stomach).toBe(
     'comfortable',
   );
@@ -267,27 +233,16 @@ it('keeps scheduled and performed days within workout dates on both rehearsal re
 });
 it('uses only shared manual race links for dated fueling duration, independently of rehearsal selection', async () => {
   await linkRace(workoutId, 'manual');
-  const { token } = await grant(
-    {
-      ...history,
-      categories: ['training', 'activities'],
-      raceHistory: { ...races, raceIntake: { read: true } },
-    },
-    { ...planning, includeRehearsals: false, workoutDates: { from: date, to: today } },
-  );
+  const { token } = await pairAgent({ pastRaces: races, workoutDates: { from: date, to: today } });
   const review = async () => (await fuelingForToken(token, { raceId: past })).sessions;
   expect(await review()).toMatchObject([{ source: 'review', durationSeconds: 6000 }]);
   await connection()`update training.records set data=jsonb_set(data,'{schedule,date}',to_jsonb(${addDays(date, -1)}::text)) where id=${workoutId}`;
-  expect(await review()).toMatchObject([{ source: 'review', durationSeconds: null }]);
+  expect(await review()).toMatchObject([
+    { source: 'review', durationSeconds: 6000, timeSource: 'review clocks' },
+  ]);
 });
 it('keeps a trial within explicit workout dates even with the future race selected', async () => {
-  const { token } = await grant(
-    { ...history, includeNotes: true },
-    {
-      ...planning,
-      workoutDates: { from: date, to: today },
-    },
-  );
+  const { token } = await grant({ workoutDates: { from: date, to: today } });
   const body = await proposal(token);
   await expect(preflightProposal(token, body)).rejects.toMatchObject({ status: 403 });
   expect(await connection()`select id from host.proposals`).toHaveLength(0);
@@ -399,10 +354,7 @@ it('refuses owner logging, deleting and settings, including a mixed command, the
   expect((await loadWorkspace()).workouts).toHaveLength(1);
 });
 it('replays scoped conditions and refuses a changed report or expired approval', async () => {
-  const { token, grant: g } = await grant({
-    ...history,
-    conditions: { read: true, propose: false },
-  });
+  const { token, grant: g } = await grant();
   const target = { kind: 'workout', id: workoutId };
   const actor = { actor: 'owner' } as const;
   const { contextDigest } = await ownerConditions(target, actor);
@@ -499,16 +451,8 @@ async function rehearsalRides() {
 
 it('compares only shared recordings through the common equal time calculation without sensors', async () => {
   await rehearsalRides();
-  const h = { ...history, categories: ['training', 'activities'] };
-  const read = async (rights: object) => fuelingForToken((await grant(rights)).token, { raceId });
-  expect((await read(history)).sessions[0]).toMatchObject({
-    durationSeconds: null,
-    timeSource: null,
-  });
-  const recorded = await read(h);
-  expect(recorded.performance).toBeUndefined();
-  expect(recorded.sessions[0].timeSource).toBe('recording');
-  const shared = await read({ ...h, activityComparisons: { recordings: 'all', sensors: [] } });
+  const shared = await fuelingForToken((await grant()).token, { raceId });
+  expect(shared.sessions[0].timeSource).toBe('recording');
   expect(shared.performance?.evidence.query).toMatchObject({
     method: 'equal time',
     metric: 'distance',
@@ -522,8 +466,7 @@ it('compares only shared recordings through the common equal time calculation wi
 
 it('keeps linked times for the demo owner while withholding private analysis and denying agent reads', async () => {
   await rehearsalRides();
-  const { grant: g } = await grant();
-  const access = grantScopeSchema.parse({ version: 2, history, planning });
+  const { token } = await grant();
   const own = () => readSnapshot((tx) => readFueling(tx, { raceId }, null));
   const before = await own();
   expect(before.performance).toBeDefined();
@@ -536,12 +479,7 @@ it('keeps linked times for the demo owner while withholding private analysis and
     expect(demo.sessions.find((s) => s.id === logId)?.timeSource).toBe('completion');
     expect(demo.sessions.every((s) => !s.conditions)).toBe(true);
     expect(demo.performance).toBeUndefined();
-    await expect(
-      readSnapshot((tx) => readFueling(tx, { raceId }, { access, grantId: g.id })),
-    ).rejects.toMatchObject({ code: 'forbidden' });
-    await expect(grant({ ...history, raceHistory: withIntake })).rejects.toMatchObject({
-      code: 'invalid_scope',
-    });
+    await expect(fuelingForToken(token, { raceId })).rejects.toMatchObject({ status: 401 });
   } finally {
     vi.unstubAllEnvs();
   }
@@ -624,7 +562,6 @@ async function watch(id: string, elapsedSeconds: number, revision = 1) {
   return activity;
 }
 
-const withIntake = { ...races, raceIntake: { read: true }, raceFeedback: { read: true } };
 async function withoutFinish() {
   const review = (await loadWorkspace()).raceReviews[0]!;
   await owner({
@@ -641,16 +578,12 @@ it('bounds a linked recording before projecting race intake, even without a shar
     reviewId = await withoutFinish();
   await watch(id, 6000);
   const linkId = await linkRace(id, 'igpsport');
-  const recorded = { ...history, categories: ['training', 'activities'] };
   const selected = [randomUUID(), randomUUID()];
   for (const other of selected) await watch(other, 1200);
-  const limited = {
-    ...recorded,
-    activityComparisons: { recordings: selected.map((id) => ({ id, sensors: [] })), sensors: [] },
-  };
-  for (const scope of [recorded, history, limited]) {
-    for (const to of [date, today]) {
-      const { token } = await grant({ ...scope, to, raceHistory: { ...withIntake, to: date } });
+  const limited = selected.map((id) => ({ id, sensors: [] }));
+  for (const recordings of ['all', limited] as const) {
+    {
+      const { token } = await grant({ recordings, pastRaces: { ...races, to: date } });
       const page = await fuelingForToken(token, { raceId });
       expect(page.sessions.map((s) => s.id)).toEqual([logId]);
       expect(page.excluded).toBe(0);
@@ -662,15 +595,15 @@ it('bounds a linked recording before projecting race intake, even without a shar
         code: 'forbidden',
       });
     }
-    const { token } = await grant({ ...scope, raceHistory: withIntake }, null);
+    const { token } = await pairAgent({ recordings, pastRaces: races });
     const page = await fuelingForToken(token, { raceId: past });
     expect(page.sessions[0]).toMatchObject({
-      durationSeconds: scope === recorded ? 6000 : null,
-      timeSource: scope === recorded ? 'recording' : null,
-      reported: { fluid: { total: 750, perHour: scope === recorded ? 450 : null } },
+      durationSeconds: 5900,
+      timeSource: 'official',
+      reported: { fluid: { total: 750, perHour: (750 * 3600) / 5900 } },
       feedback: { stomach: 'mild' },
     });
-    for (const hidden of [id, linkId, 'Private watch', 'T23:30', 'averageHeartRateBpm'])
+    for (const hidden of [id, linkId, 'Private watch', 'averageHeartRateBpm'])
       expect(JSON.stringify(page)).not.toContain(hidden);
   }
 });
@@ -680,7 +613,7 @@ it('revalidates the recording window at review and apply when a private finish m
   await withoutFinish();
   await watch(id, 1200);
   await linkRace(id, 'igpsport');
-  const { token } = await grant({ ...history, raceHistory: { ...withIntake, to: date } });
+  const { token } = await grant({ pastRaces: { ...races, to: date } });
   const body = await proposal(token);
   const pending = await submitProposal(token, body);
   const ref = { id: pending.id, digest: pending.digest };
@@ -713,7 +646,7 @@ it('bounds a saved watch snapshot and the first and last track timestamps withou
     values: { activity: reviewActivity(saved) },
   });
   await sql`update activity_records.records set deleted=true where id=${activityId}`;
-  const { token } = await grant({ ...history, raceHistory: { ...withIntake, to: date } }, null);
+  const { token } = await pairAgent({ pastRaces: { ...races, to: date } });
   const review = () => fuelingForToken(token, { raceId: past });
   expect((await review()).sessions).toEqual([]);
   const id = randomUUID(),
@@ -721,40 +654,31 @@ it('bounds a saved watch snapshot and the first and last track timestamps withou
   await watch(id, 1200);
   await linkRace(id, 'igpsport', sampleId);
   // The new explicit link supersedes the old snapshot.
-  expect((await review()).sessions[0]).toMatchObject({ durationSeconds: null, timeSource: null });
+  expect((await review()).sessions[0]).toMatchObject({
+    durationSeconds: 5900,
+    timeSource: 'official',
+  });
   const recording = new RecordingBuilder();
   for (const ms of [Date.parse(date + 'T23:59:59Z'), Date.parse(addDays(date, 1) + 'T00:00:00Z')])
     recording.add(ms, 0, null, null, null, null, null, null);
   await transaction((tx) => bindRecording(tx, sampleId, recording.finish('fit'), null));
   expect((await review()).sessions).toEqual([]);
-  const fullDates = await grant({ ...history, raceHistory: withIntake }, null);
+  const fullDates = await pairAgent({ pastRaces: races });
   const page = await fuelingForToken(fullDates.token, { raceId: past });
   expect(page.sessions).toHaveLength(1);
   for (const hidden of [activityId, id, sampleId, 'T23:59', 'T00:00'])
     expect(JSON.stringify(page)).not.toContain(hidden);
 });
 
-it('keeps official durations behind structured results and intake behind its own grant', async () => {
+it('includes official duration with race intake only for a selected past race', async () => {
   await withoutFinish();
-  for (const structured of [undefined, true]) {
-    const raceResults = { read: true, structured };
-    const resultsOnly = await grant(
-      { ...history, categories: [], raceHistory: { ...races, raceResults } },
-      null,
-    );
-    await expect(fuelingForToken(resultsOnly.token, { raceId: past })).rejects.toMatchObject({
-      code: 'forbidden',
-    });
-    const shared = await grant(
-      { ...history, categories: [], raceHistory: { ...withIntake, raceResults } },
-      null,
-    );
-    const page = await fuelingForToken(shared.token, { raceId: past });
-    expect(page.sessions[0]).toMatchObject({
-      durationSeconds: structured ? 5900 : null,
-      timeSource: structured ? 'official' : null,
-    });
-  }
+  const denied = await grant();
+  await expect(fuelingForToken(denied.token, { raceId: past })).rejects.toMatchObject({
+    code: 'forbidden',
+  });
+  const shared = await pairAgent({ pastRaces: races });
+  const page = await fuelingForToken(shared.token, { raceId: past });
+  expect(page.sessions[0]).toMatchObject({ durationSeconds: 5900, timeSource: 'official' });
 });
 
 it('respects both aliases of an overnight manual race, the saved time source and the shared window', async () => {
@@ -771,50 +695,34 @@ it('respects both aliases of an overnight manual race, the saved time source and
     },
     actor,
   );
-  const h = {
-    ...history,
-    conditions: { read: true, propose: false },
-    categories: ['training', 'activities'],
-  };
-  const raceHistory = { ...races, raceIntake: { read: true } };
-  const read = async (granted: object) => fuelingForToken((await grant(granted)).token, { raceId });
-  for (const partial of [h, { ...h, raceHistory: { ...raceHistory, to: date } }]) {
-    const page = await read(partial);
+  for (const partial of [await grant(), await grant({ pastRaces: { ...races, to: date } })]) {
+    const page = await fuelingForToken(partial.token, { raceId });
     expect(page.sessions).toHaveLength(1);
     expect(page.sessions[0].conditions).toBeUndefined();
     expect(page.sessions[0].reported?.fluid.perHour).toBe(450);
   }
-  const page = await read({ ...h, raceHistory });
+  const page = await fuelingForToken((await grant({ pastRaces: races })).token, { raceId });
   expect(page.sessions).toHaveLength(2);
   expect(page.included).toBe(1);
   for (const row of page.sessions) {
-    expect(row).toMatchObject({ durationSeconds: 6000, timeSource: 'completion' });
-    expect(row.conditions?.startedAt).toBeNull();
+    expect(row).toMatchObject({
+      durationSeconds: 6000,
+      timeSource: row.source === 'review' ? 'review clocks' : 'completion',
+    });
+    expect(row.conditions?.startedAt).toContain('T23:30');
     expect(row.conditions?.observations[0]?.values.temperature?.value).toBe(26);
   }
-  expect(JSON.stringify(page)).not.toMatch(/T23:30|T01:10|clockSource|Private race/);
+  expect(JSON.stringify(page)).not.toMatch(/T01:10|clockSource|Private race/);
 });
 
 it('uses a manual link to count one effort without granting access to the linked recording', async () => {
   const linkId = await linkRace(workoutId, 'manual');
-  const raceHistory = { ...races, raceIntake: { read: true } };
-  const read = async (granted: object) => fuelingForToken((await grant(granted)).token, { raceId });
-  const activitiesOnly = await read({ ...history, categories: ['activities'], raceHistory });
-  expect(activitiesOnly.sessions.find((s) => s.source === 'review')).toMatchObject({
-    durationSeconds: null,
-    timeSource: null,
-  });
-  const trainingOnly = await read({ ...history, raceHistory });
-  expect(trainingOnly.sessions.find((s) => s.source === 'review')).toMatchObject({
-    durationSeconds: null,
-    timeSource: null,
-  });
+  const shared = await grant({ pastRaces: races });
+  const trainingOnly = await fuelingForToken(shared.token, { raceId });
   expect(trainingOnly.sessions.find((s) => s.source === 'rehearsal')).toMatchObject({
     durationSeconds: 6000,
     timeSource: 'completion',
   });
-  const results = { ...raceHistory, raceResults: { read: true } };
-  const shared = await grant({ ...history, raceHistory: results });
   for (const focusId of trainingOnly.sessions.map((s) => s.id)) {
     const comparison = await fuelingForToken(shared.token, { raceId, focusId });
     expect(comparison).toMatchObject({ included: 1, excluded: 1 });
@@ -828,8 +736,8 @@ it('uses a manual link to count one effort without granting access to the linked
     expect(comparison.observation).toContain('Too few');
     expect(JSON.stringify(comparison)).not.toContain(linkId);
   }
-  const raceOnly = await grant({ ...history, categories: [], raceHistory: results }, null);
-  const review = await fuelingForToken(raceOnly.token, { raceId: past });
-  for (const hidden of [linkId, workoutId, logId, 'Ridge loop', 'Private race'])
-    expect(JSON.stringify(review)).not.toContain(hidden);
+  const raceOnly = await pairAgent({ pastRaces: races, workoutDates: { from: today, to: today } });
+  await expect(fuelingForToken(raceOnly.token, { raceId: past })).rejects.toMatchObject({
+    status: 403,
+  });
 });

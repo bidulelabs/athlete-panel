@@ -19,6 +19,7 @@
 
 | Guide                                                           | What you will find                                                                                   |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [CI cleanup execution](plans/ci-cleanup-execution.md) | Verification baseline, merge checks and rollout evidence |
 | [Development and operations](development.md)               | Setup, configuration, canonical commands, verification, installation, backups, upgrades and recovery |
 | [Guided VPS operations](features/hosted-operations.md)     | Installation, verified backups, checkpointed upgrades and matched recovery                           |
 | [Guided local setup](features/local-setup.md)              | Generated credentials, one-time setup codes, combined startup and existing-data protections              |
@@ -51,6 +52,7 @@
 | [iGPSPORT ride import](features/igpsport-import.md) | Account sync and USB FIT import for an iGPSPORT bike computer, the stored credential and its limits |
 | [Fueling rehearsals and race conditions](features/fueling-rehearsals.md) | Compare confirmed intake and comfort, then review a separate trial before a selected race. |
 | [Effort conditions](features/effort-conditions.md) | Compare reports, estimated air and watch readings across recorded efforts |
+| [Individual heart rate and GPS](features/activity-samples.md) | Share single-workout readings with an agent and evaluate aerobic or anaerobic threshold tests |
 | [Compare recorded activities](features/activity-comparisons.md) | Check time gained, stops and sensor coverage over a common interval |
 | [Activity summary and details](features/activity-summary.md) | Correct a recording’s sport, review recorded duration/distance and see filtered totals |
 | [Health history](features/health-history.md) | Recent health review, date presets and independent Calendar navigation |
@@ -64,6 +66,8 @@
 | [Reported limitations](features/reported-feedback.md) | Optional workout and race answers, linked references, coverage and owner-approved corrections |
 | [Adaptive coaching](features/adaptive-coaching.md) | Connection profiles, injury progress and workout feedback |
 | [Reviewed agent training](features/agent-training.md)      | History reads, planning permissions, owner review, apply and undo                                              |
+| [Agent roles and automatic client updates](plans/agent-roles-and-updates.md) | Technical plan for three roles, existing connections and signed client updates after manual VPS upgrades |
+| [Phase 6 cleanup plan](plans/agent-role-cleanup.md) and [unused code audit](plans/agent-role-cleanup-audit.md) | [One-time reconnection decision](decisions/agent-connection-reset.md), removal of old grant paths and [verification record](plans/agent-role-cleanup-execution.md) |
 | [Printable training week](features/printable-training-week.md) | Optional read-only weekly print preview and browser PDF export, disabled by default |
 | [Cycling ZWO export](features/cycling-zwo-export.md) | Zwift ride preview, download and proposal checks for fixed power, FTP ramps and rider-controlled watt ranges |
 | [Smart trainer control](features/trainer-control.md) | Live power profile, Bluetooth heart rate, ride recording and watch matching on compatible computers and Android |

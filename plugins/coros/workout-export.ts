@@ -5,7 +5,7 @@ import type { Workout, WorkoutStep } from '@athlete-panel/contracts';
 type SportType = 1 | 2 | 5;
 type Interval = Extract<WorkoutStep, { kind: 'warmup' | 'work' | 'recovery' | 'cooldown' }>;
 
-export type CorosSection = {
+type CorosSection = {
   sectionType?: number;
   targetType?: number;
   targetValue?: number;
@@ -22,7 +22,7 @@ export type CorosCourse = {
   courseDescription: string;
   sections: CorosSection[];
 };
-export type CourseResult = { course: CorosCourse } | { unsupported: string };
+type CourseResult = { course: CorosCourse } | { unsupported: string };
 
 const MAX_REPEATS = 20;
 const SECTION_TYPES = { warmup: 1, work: 2, recovery: 3, cooldown: 4 } as const;

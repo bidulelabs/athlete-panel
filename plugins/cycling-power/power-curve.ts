@@ -11,7 +11,7 @@ import {
 } from '@athlete-panel/contracts';
 
 /** The curve is drawn this far, so the extrapolated part of the model is visible as such. */
-export const curveEndSeconds = 86400;
+const curveEndSeconds = 86400;
 
 export const confidenceWords: Record<PowerConfidence, string> = {
   low: 'Low',

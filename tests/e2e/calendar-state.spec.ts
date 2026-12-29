@@ -221,21 +221,12 @@ test('all completion and linking states stay explicit across widths and themes',
       await expect(page.getByText('Linked automatically by day and sport.')).toBeVisible();
       const details = page.getByRole('complementary', { name: 'Workout details' });
       expect(await details.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
-      if (width === 1600 && theme === 'dark')
-        await page.screenshot({
-          path: '.runtime/workout-review/linked-wide.png',
-          scale: 'css',
-          animations: 'disabled',
-        });
+
       expect(
         (await page.locator('.calendar-session').first().boundingBox())!.width,
       ).toBeGreaterThan(110);
       await page.keyboard.press('Escape');
       await expect(linked).toBeFocused();
-      await page.screenshot({
-        path: `.runtime/calendar-linking/calendar-${width}-${theme}.png`,
-        animations: 'disabled',
-      });
     }
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -273,11 +264,7 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
       await expect(
         inspector.getByRole('button', { name: 'Link an activity', exact: true }),
       ).toHaveCount(0);
-      await page.screenshot({
-        path: `.runtime/workout-implementation/${info.project.name}-${calendar ? 'calendar' : 'plans'}-${theme}.png`,
-        animations: 'disabled',
-        scale: 'css',
-      });
+
       await view.click();
       const imported = page.getByRole('dialog', { name: 'Morning ride' });
       await expect(imported.getByText('Imported measurements are read-only.')).toBeVisible();
@@ -294,13 +281,6 @@ for (const entry of ['Calendar', 'Training plans'] as const) {
       await expect(confirmation.getByText(/Later edits can prevent Undo/)).toHaveCount(
         calendar ? 1 : 0,
       );
-      if (calendar) {
-        await page.screenshot({
-          path: `.runtime/workout-implementation/${info.project.name}-confirmation-${theme}.png`,
-          animations: 'disabled',
-          scale: 'css',
-        });
-      }
       if (theme === 'dark') await page.keyboard.press('Escape');
       else await confirmation.getByRole('button', { name: 'Keep linked' }).click();
       await expect(unlink).toBeFocused();

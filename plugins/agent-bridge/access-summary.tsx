@@ -2,10 +2,9 @@ import type { GrantScope, HistoryScope, PlanningScope } from '@athlete-panel/con
 import {
   agentDateLabel,
   dateSchema,
+  describeSampleAccess,
   effectiveAgentAccess,
-  historicalScope,
   historyProposalLabel,
-  planningScope,
 } from '@athlete-panel/contracts';
 import { CalendarDays, Clock, History } from 'lucide-react';
 import { workoutCoverage } from './workout-coverage';
@@ -66,8 +65,6 @@ export function AccessExpiry({ value, timeZone }: { value: string; timeZone: str
 }
 
 function draftSummary(planning: PlanningScope) {
-  if (planning.logOnly)
-    return planning.allowWorkoutLogs ? 'Workout logging only' : 'Weight logging only';
   return [
     'Training',
     planning.allowWorkoutLogs && 'workout logs',
@@ -105,9 +102,9 @@ function ScopeLimits({
   );
 }
 
-export function canMatchGarmin(plugins: readonly { id: string; enabled: boolean }[]) {
-  return ['activity-records', 'garmin'].every((id) =>
-    plugins.some((plugin) => plugin.id === id && plugin.enabled),
+export function RoleNotice() {
+  return (
+    <p>Future features within this role are included automatically. Your limits still apply.</p>
   );
 }
 
@@ -124,10 +121,11 @@ export function AccessSummary({
   invalid?: boolean;
   publicDemo?: boolean;
 }) {
-  const history = historicalScope(effectiveAgentAccess(grant, today));
-  const planning = planningScope(grant);
+  const history = effectiveAgentAccess(grant, today).history;
+  const planning = grant.planning;
   const coverage = planning?.workoutDates && workoutCoverage(grant, today);
   const historyProposals = historyProposalLabel(history);
+  const recordings = grant.history?.activityComparisons;
   return (
     <>
       <dl className="workout-coverage">
@@ -194,6 +192,7 @@ export function AccessSummary({
         </div>
       </dl>
 
+      {recordings && <p className="sample-access">{describeSampleAccess(recordings)}</p>}
       <ScopeLimits history={history} planning={planning} />
     </>
   );

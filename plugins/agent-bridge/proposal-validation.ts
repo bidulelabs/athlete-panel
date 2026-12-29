@@ -35,10 +35,9 @@ export const editsWorkoutFeedback = (commands: readonly (Command | AgentCommand)
       (c.values.feedback !== undefined || c.values.status === 'skipped'),
   );
 
-export const hasExerciseInstructions = (
-  exercises: WorkspaceState['workouts'][number]['exercises'],
-) => exercises?.some((exercise) => Boolean(exercise.instructions)) ?? false;
-export const hasStepNotes = (steps: WorkoutStep[]) =>
+const hasExerciseInstructions = (exercises: WorkspaceState['workouts'][number]['exercises']) =>
+  exercises?.some((exercise) => Boolean(exercise.instructions)) ?? false;
+const hasStepNotes = (steps: WorkoutStep[]) =>
   steps.some((step) =>
     step.kind === 'repeat' ? step.steps.some((child) => Boolean(child.notes)) : Boolean(step.notes),
   );
@@ -48,8 +47,7 @@ export const withoutStepNotes = (steps: WorkoutStep[]): WorkoutStep[] =>
       ? { ...step, steps: step.steps.map((child) => ({ ...child, notes: '' })) }
       : { ...step, notes: '' },
   );
-export const withoutNutrition = ({ nutrition: _nutrition, ...profile }: Profile): Profile =>
-  profile;
+const withoutNutrition = ({ nutrition: _nutrition, ...profile }: Profile): Profile => profile;
 export function planningActivity({
   importedSport: _importedSport,
   ...activity
@@ -80,7 +78,7 @@ export function planningRecords(
     health: health.map(({ provenance: _source, ...facts }) => ({ ...facts, externalId: facts.id })),
   };
 }
-export type RacePlanWithoutEffortAndWeather = Omit<
+type RacePlanWithoutEffortAndWeather = Omit<
   RacePlan,
   'effortPercent' | 'weatherPercent' | 'weatherNote'
 >;
@@ -488,6 +486,16 @@ export function assertReadableSources(
     );
   const context = boundedContext(state, scope, history);
   assertRaceScenarioDrafts(commands, state, scope);
+  // Distinct sessions can reference each other in either order. Mutations
+  // still require the workout to exist at the point they execute.
+  const batchWorkouts = new Set(
+    commands.flatMap((command) =>
+      (command.action === 'workout.create' || command.action === 'workout.duplicate') &&
+      command.values.id
+        ? [command.values.id]
+        : [],
+    ),
+  );
   const created = new Set<string>();
   const createdInjuries = new Set<string>();
   const performed = new Map<string, string>();
@@ -501,13 +509,6 @@ export function assertReadableSources(
       command.values.trainingLocationId !== 'bodyweight'
     )
       assert(false, 'forbidden', 'Training locations are private.', 403);
-    if (scope.logOnly)
-      assert(
-        command.action === scope.logOnly || command.action === 'workout.logStrengthLoads',
-        'forbidden',
-        'This is a workout logging connection.',
-        403,
-      );
     if (
       command.action === 'injury.create' ||
       command.action === 'injury.addProgress' ||
@@ -722,7 +723,7 @@ export function assertReadableSources(
           assert(
             command.distinctFrom.every(
               (id) =>
-                created.has(id) ||
+                batchWorkouts.has(id) ||
                 context.workouts.some((w) => w.id === id) ||
                 context.activities.some((a) => a.id === id),
             ),

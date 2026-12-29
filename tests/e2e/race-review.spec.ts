@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import type { RaceAnalysis } from '@athlete-panel/contracts';
 import { syntheticGpx } from '../fixtures/race-analysis';
-import { addReferences, createRace, ownerCommand, signIn, uploadCourse } from './race-helpers';
+import {
+  addReferences,
+  createRace,
+  ownerCommand,
+  seedCourse,
+  signIn,
+  uploadCourse,
+} from './race-helpers';
 
 const raceDate = '2026-01-10';
 let watchActivityId: string;
@@ -57,8 +64,7 @@ type PlanOptions = {
 
 async function plannedPastRace(page: Page, baseURL: string, options: PlanOptions = {}) {
   const raceId = await pastRace(page, baseURL, options.date);
-  await page.goto(`/races?race=${raceId}`);
-  await uploadCourse(page, syntheticGpx());
+  await seedCourse(page, baseURL, raceId);
   await addReferences(page, baseURL, raceId);
   const analysis = await page.request.post('/api/plugins/race-analysis/analysis', {
     headers: { Origin: baseURL },
@@ -189,120 +195,121 @@ const fitsWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 for (const theme of ['light', 'dark']) {
-  test(`starts a review, records the result and keeps unknown values unknown (${theme})`, async ({
-    page,
-    baseURL,
-  }) => {
-    await signIn(page, theme);
-    await serveRaceDay(page);
-    const raceId = await plannedPastRace(page, baseURL!);
-    await openReview(page, raceId);
+  test(
+    `starts a review, records the result and keeps unknown values unknown (${theme})`,
+    { tag: '@smoke' },
+    async ({ page, baseURL }) => {
+      await signIn(page, theme);
+      await serveRaceDay(page);
+      const raceId = await plannedPastRace(page, baseURL!);
+      await openReview(page, raceId);
 
-    await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
-    await expect(page.getByText('Planned finish', { exact: true })).toBeVisible();
-    await expect(page.getByLabel('Watch activity of the race')).toContainText(
-      'Alpine Trail 42 · 6h 52m',
-    );
-    await expect(page.locator('.race-review-facts')).toContainText('2');
-    await expect(page.locator('.race-review-facts')).toContainText('8 min of stops');
-    await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
-    await page.getByRole('button', { name: 'Start the review' }).click();
-    await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
+      await expect(page.getByText('Planned finish', { exact: true })).toBeVisible();
+      await expect(page.getByLabel('Watch activity of the race')).toContainText(
+        'Alpine Trail 42 · 6h 52m',
+      );
+      await expect(page.locator('.race-review-facts')).toContainText('2');
+      await expect(page.locator('.race-review-facts')).toContainText('8 min of stops');
+      await page.getByLabel('Watch activity of the race').selectOption(watchActivityId);
+      await page.getByRole('button', { name: 'Start the review' }).click();
+      await expect(page.getByRole('heading', { name: 'Review this race' })).toHaveCount(0);
 
-    const [started] = await savedReviews(page, raceId);
-    expect(started).toMatchObject({
-      eventId: raceId,
-      raceDate,
-      outcome: null,
-      startedAt: null,
-      finishedAt: null,
-      stations: [],
-      activity: { id: watchActivityId, durationSeconds: 24720, averageHeartRate: 151 },
-    });
-    expect(started.planned.stations.map((line: { name: string }) => line.name)).toEqual([
-      'Les Pins',
-      'La Combe',
-      'Past the finish',
-    ]);
-    expect(
-      started.planned.stations.map((line: { beyondCourse: boolean }) => line.beyondCourse),
-    ).toEqual([false, false, true]);
+      const [started] = await savedReviews(page, raceId);
+      expect(started).toMatchObject({
+        eventId: raceId,
+        raceDate,
+        outcome: null,
+        startedAt: null,
+        finishedAt: null,
+        stations: [],
+        activity: { id: watchActivityId, durationSeconds: 24720, averageHeartRate: 151 },
+      });
+      expect(started.planned.stations.map((line: { name: string }) => line.name)).toEqual([
+        'Les Pins',
+        'La Combe',
+        'Past the finish',
+      ]);
+      expect(
+        started.planned.stations.map((line: { beyondCourse: boolean }) => line.beyondCourse),
+      ).toEqual([false, false, true]);
 
-    let commands = 0;
-    page.on('request', (request) => {
-      if (request.url().includes('/api/plugins/training/mutate')) commands++;
-    });
-    await page.getByRole('button', { name: 'Edit result' }).click();
-    await page.getByRole('button', { name: 'Save result' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    expect(commands).toBe(0);
+      let commands = 0;
+      page.on('request', (request) => {
+        if (request.url().includes('/api/plugins/training/mutate')) commands++;
+      });
+      await page.getByRole('button', { name: 'Edit result' }).click();
+      await page.getByRole('button', { name: 'Save result' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(commands).toBe(0);
 
-    await page.getByRole('button', { name: 'Edit result' }).click();
-    await expect(page.getByLabel('Past the finish arrival time')).toHaveCount(0);
-    await page.getByRole('radio', { name: 'Finished' }).check();
-    await page.getByLabel('Finish time', { exact: true }).fill('13:52');
-    await page.getByLabel('Les Pins arrival time').fill('08:04');
-    await page.getByLabel('Les Pins stop (minutes)').fill('4');
-    await page.getByLabel('Your explanation').fill('Hot from 11:00 in the climb.');
-    await page.getByRole('button', { name: 'Save result' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Edit result' }).click();
+      await expect(page.getByLabel('Past the finish arrival time')).toHaveCount(0);
+      await page.getByRole('radio', { name: 'Finished' }).check();
+      await page.getByLabel('Finish time', { exact: true }).fill('13:52');
+      await page.getByLabel('Les Pins arrival time').fill('08:04');
+      await page.getByLabel('Les Pins stop (minutes)').fill('4');
+      await page.getByLabel('Your explanation').fill('Hot from 11:00 in the climb.');
+      await page.getByRole('button', { name: 'Save result' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    const [recorded] = await savedReviews(page, raceId);
-    expect(commands).toBe(1);
-    expect(recorded).toMatchObject({
-      revision: 2,
-      outcome: 'finished',
-      startedAt: null,
-      finishedAt: { dayOffset: 0, time: '13:52' },
-      stations: [
-        {
-          stationId: started.planned.stations[0].id,
-          arrivedAt: { dayOffset: 0, time: '08:04' },
-          stopSeconds: 240,
-        },
-      ],
-      explanation: 'Hot from 11:00 in the climb.',
-      planned: started.planned,
-    });
+      const [recorded] = await savedReviews(page, raceId);
+      expect(commands).toBe(1);
+      expect(recorded).toMatchObject({
+        revision: 2,
+        outcome: 'finished',
+        startedAt: null,
+        finishedAt: { dayOffset: 0, time: '13:52' },
+        stations: [
+          {
+            stationId: started.planned.stations[0].id,
+            arrivedAt: { dayOffset: 0, time: '08:04' },
+            stopSeconds: 240,
+          },
+        ],
+        explanation: 'Hot from 11:00 in the climb.',
+        planned: started.planned,
+      });
 
-    await expect(page.getByRole('heading', { name: 'Station by station' })).toBeVisible();
-    const lesPins = page.locator('.race-review-station', { hasText: 'Les Pins' });
-    await expect(lesPins).toContainText('08:04');
-    await expect(lesPins).toContainText('you entered');
-    await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
-      'Unknown',
-    );
-    await expect(page.getByText('Past the finish')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'What the data shows' })).toBeVisible();
-    await expect(page.getByText('Times in', { exact: false })).toBeVisible();
-    const facts = page.getByLabel('How the race went against the plan');
-    await expect(facts).toContainText('Started');
-    await expect(facts).toContainText('Watch time');
-    await expect(facts).toContainText('6h 52m');
-    await expect(facts.locator('div', { hasText: 'Elapsed' }).first()).toContainText('Unknown');
-    await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
-      '1h 8m before the 15:00 cutoff',
-    );
-    await expect(page.locator('.race-review-station', { hasText: 'Les Pins' })).toContainText(
-      '08:04',
-    );
-    await expect(page.locator('.race-review-stations')).not.toContainText(
-      'the clocks change at this time',
-    );
-    await expect(
-      page.locator('section[aria-labelledby="race-review-observations"]'),
-    ).not.toContainText('the clocks change at this time');
-    await expect(
-      page.getByText('Your words: a possible reason, not a measured one.'),
-    ).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Station by station' })).toBeVisible();
+      const lesPins = page.locator('.race-review-station', { hasText: 'Les Pins' });
+      await expect(lesPins).toContainText('08:04');
+      await expect(lesPins).toContainText('you entered');
+      await expect(page.locator('.race-review-station', { hasText: 'La Combe' })).toContainText(
+        'Unknown',
+      );
+      await expect(page.getByText('Past the finish')).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'What the data shows' })).toBeVisible();
+      await expect(page.getByText('Times in', { exact: false })).toBeVisible();
+      const facts = page.getByLabel('How the race went against the plan');
+      await expect(facts).toContainText('Started');
+      await expect(facts).toContainText('Watch time');
+      await expect(facts).toContainText('6h 52m');
+      await expect(facts.locator('div', { hasText: 'Elapsed' }).first()).toContainText('Unknown');
+      await expect(page.locator('.race-review-station', { hasText: 'Finish' })).toContainText(
+        '1h 8m before the 15:00 cutoff',
+      );
+      await expect(page.locator('.race-review-station', { hasText: 'Les Pins' })).toContainText(
+        '08:04',
+      );
+      await expect(page.locator('.race-review-stations')).not.toContainText(
+        'the clocks change at this time',
+      );
+      await expect(
+        page.locator('section[aria-labelledby="race-review-observations"]'),
+      ).not.toContainText('the clocks change at this time');
+      await expect(
+        page.getByText('Your words: a possible reason, not a measured one.'),
+      ).toBeVisible();
 
-    await page.getByRole('button', { name: 'Edit result' }).click();
-    await page.getByLabel('Les Pins arrival time').fill('');
-    await page.getByLabel('Les Pins stop (minutes)').fill('');
-    await page.getByRole('button', { name: 'Save result' }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    expect((await savedReviews(page, raceId))[0]!.stations).toEqual([]);
-  });
+      await page.getByRole('button', { name: 'Edit result' }).click();
+      await page.getByLabel('Les Pins arrival time').fill('');
+      await page.getByLabel('Les Pins stop (minutes)').fill('');
+      await page.getByRole('button', { name: 'Save result' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect((await savedReviews(page, raceId))[0]!.stations).toEqual([]);
+    },
+  );
 
   test(`shows each state before a review can start (${theme})`, async ({ page, baseURL }) => {
     await signIn(page, theme);
@@ -1164,31 +1171,32 @@ for (const screen of [
   });
 }
 
-test('the review works by keyboard on a 320 px screen without overflow', async ({
-  page,
-  baseURL,
-}) => {
-  await signIn(page, 'dark');
-  const raceId = await plannedPastRace(page, baseURL!);
-  await page.setViewportSize({ width: 320, height: 700 });
-  await page.goto(`/races?race=${raceId}`);
-  await page.getByRole('tab', { name: 'Race day', exact: true }).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
-  expect(await fitsWidth(page)).toBe(true);
-  await page.getByRole('button', { name: 'Start the review' }).focus();
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Edit result' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toBeVisible();
-  expect(await fitsWidth(page)).toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-});
+test(
+  'the review works by keyboard on a 320 px screen without overflow',
+  { tag: '@smoke' },
+  async ({ page, baseURL }) => {
+    await signIn(page, 'dark');
+    const raceId = await plannedPastRace(page, baseURL!);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(`/races?race=${raceId}`);
+    await page.getByRole('tab', { name: 'Race day', exact: true }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('heading', { name: 'Review this race' })).toBeVisible();
+    expect(await fitsWidth(page)).toBe(true);
+    await page.getByRole('button', { name: 'Start the review' }).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Edit result' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(await fitsWidth(page)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  },
+);
 
 for (const theme of ['light', 'dark']) {
   test(`adds, edits and deletes a lesson, each saved on its own (${theme})`, async ({
@@ -1378,7 +1386,7 @@ test('result-only review shows entered times without a fictional comparison', as
 for (const theme of ['light', 'dark']) {
   test(
     'quick race result · ' + theme + ' · validation, retry, watch clocks and history',
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const id = await pastRace(page, baseURL!);
       const server = await serveRaceDay(page);
@@ -1398,10 +1406,7 @@ for (const theme of ['light', 'dark']) {
       await expect
         .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
         .toBeLessThanOrEqual(1);
-      await page.screenshot({
-        path: '.runtime/browser/result-' + info.project.name + '-' + theme + '.png',
-        scale: 'css',
-      });
+
       await dialog.getByText('Results link and lessons').click();
       await dialog.getByLabel('Satisfaction').fill('0');
       const factors = dialog.getByRole('group', { name: 'What limited you?' });

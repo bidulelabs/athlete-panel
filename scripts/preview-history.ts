@@ -1,3 +1,4 @@
+import { pairSyntheticAgent } from './lib/synthetic-agent';
 import { seedProviders } from '../tests/support/providers';
 /** Disposable synthetic preview. Never reads .env or modifies an existing database. */
 import postgres from 'postgres';
@@ -6,13 +7,13 @@ import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isolatedDatabaseUrl } from '../tests/support/test-database';
-import { seedHistoricalDataset, historicalRange } from '../tests/fixtures/historical';
+import { seedHistoricalDataset } from '../tests/fixtures/historical';
 import { seedAnnualReview, annualRange } from '../tests/fixtures/annual-review';
 import { closeDatabase, connection, transaction } from '../packages/host/src/db';
 import { bootstrapOwner } from '../packages/host/src/auth';
 import { initialOnboarding, writeOnboarding } from '../packages/host/src/onboarding';
 import { migrate } from '../packages/host/src/migrations';
-import { createGrant, contextForToken, submitProposal } from '../plugins/agent-bridge/service';
+import { contextForToken, submitProposal } from '../plugins/agent-bridge/service';
 import { mutate } from '../plugins/training/service';
 import { LocalError, systemEnvironment } from './lib/local-config';
 import { requireFreePort, supervise } from './lib/local-process';
@@ -94,17 +95,8 @@ try {
   });
   stage = 'preparing the annual proposal';
   const annual = await connection().begin((tx) => seedAnnualReview(tx));
-  const grant = await createGrant({
-    label: 'Synthetic annual review',
-    version: 2,
-    history: {
-      ...historicalRange,
-      categories: ['activities', 'health', 'training', 'context'],
-      weekStartsOn: 1,
-    },
-    planning: annualRange,
-  });
-  const context = await contextForToken(grant.token);
+  const grant = await pairSyntheticAgent({ label: 'Synthetic annual review' });
+  const context = await contextForToken(grant.token, annualRange);
   await submitProposal(grant.token, {
     summary: 'Synthetic annual review: 500 additions, 500 edits and 500 deletions',
     commands: annual.commands,

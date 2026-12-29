@@ -1,3 +1,5 @@
+import { projectRole } from '../../plugins/agent-bridge/role-policy';
+import { savedRole } from '../fixtures/agent-roles';
 import { describe, expect, it } from 'vitest';
 import {
   agentCommandSchema,
@@ -5,7 +7,6 @@ import {
   describeAgentAccess,
   emptyRaceNutrition,
   emptyWorkspace,
-  grantScopeSchema,
   nutritionAmountMaximums,
   planningScopeSchema,
   raceNutritionMaximums,
@@ -447,13 +448,9 @@ describe('nutrition.update in the engine', () => {
   });
 });
 
-const scope = (values: Partial<PlanningScope> = {}): PlanningScope => ({
-  from: '2026-11-01',
-  to: '2027-06-30',
-  includeNotes: false,
-  raceIds: [raceId],
-  ...values,
-});
+const coaching = (races?: string[], race = true) =>
+  projectRole({ ...savedRole('Full coaching'), races }, { race, activities: true, garmin: true });
+const plan = projectRole(savedRole('Plan'), { race: true, activities: true, garmin: true });
 const profileChange = (command: AgentCommand): EntityChange => {
   const { changes } = run(withNutrition, [command]);
   return changes[0]!;
@@ -468,13 +465,11 @@ describe('nutrition changes permission', () => {
     assertBounded(result.changes, withNutrition, result.state, planning, [command]);
   };
 
-  it('refuses a nutrition change without the permission, with it false, and on an old grant', () => {
-    for (const planning of [
-      scope(),
-      scope({ allowNutritionChanges: false }),
-      scope({ allowPhaseChanges: true, allowEventCreation: true, includeRehearsals: true }),
-    ])
-      expect(() => check(planning)).toThrowError(/does not allow nutrition changes/);
+  it('refuses nutrition changes for Plan or when race preparation is unavailable', () => {
+    for (const grant of [plan, coaching(), coaching([raceId], false)]) {
+      expect(() => check(grant.planning!)).toThrowError(expect.objectContaining({ status: 403 }));
+    }
+    expect(profileChange(nutritionUpdate({ preferences: 'x' })).entity).toBe('profile');
   });
 
   it('accepts products, carry capacity and hourly amounts when the grant allows nutrition changes', () => {
@@ -483,12 +478,7 @@ describe('nutrition changes permission', () => {
       nutritionUpdate({ carryCapacityMillilitres: 1500 }),
       nutritionUpdate({ usualPerHour: perHour }),
     ])
-      expect(() => check(scope({ allowNutritionChanges: true }), command)).not.toThrow();
-  });
-
-  it('answers 403 when the grant lacks the permission', () => {
-    expect(() => check(scope())).toThrowError(expect.objectContaining({ status: 403 }));
-    expect(profileChange(nutritionUpdate({ preferences: 'x' })).entity).toBe('profile');
+      expect(() => check(coaching([raceId]).planning!, command)).not.toThrow();
   });
 
   it('is only valid for a race connection', () => {
@@ -503,21 +493,10 @@ describe('nutrition changes permission', () => {
     ).toBe(true);
   });
 
-  it('leaves a saved scope without the permission as it is', () => {
-    const saved = { version: 2, history: null, planning: { ...scope(), includeRehearsals: true } };
-    const parsed = grantScopeSchema.parse(saved);
-    expect(parsed).toEqual(saved);
-    expect(JSON.stringify(parsed)).not.toContain('allowNutritionChanges');
-  });
-
-  it('says in words what the connection can change', () => {
-    const lines = (planning: PlanningScope) =>
-      describeAgentAccess(grantScopeSchema.parse({ version: 2, history: null, planning }));
-    expect(lines(scope())).toContain('Change nutrition settings: not permitted.');
-    expect(lines(scope({ allowNutritionChanges: false }))).toContain(
-      'Change nutrition settings: not permitted.',
-    );
-    const permitted = lines(scope({ allowNutritionChanges: true })).find((line) =>
+  it('describes the changes allowed for a selected race', () => {
+    expect(describeAgentAccess(plan)).toContain('Change nutrition settings: not permitted.');
+    expect(describeAgentAccess(coaching())).toContain('Change nutrition settings: not permitted.');
+    const permitted = describeAgentAccess(coaching([raceId])).find((line) =>
       line.startsWith('Change nutrition settings'),
     );
     expect(permitted).toMatch(/permitted, to add or change products, carry capacity, preferences/);

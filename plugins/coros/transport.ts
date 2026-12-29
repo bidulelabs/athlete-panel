@@ -5,14 +5,14 @@ import { createHash } from 'node:crypto';
  * COROS does not document it: every response is validated and unknown shapes are rejected.
  * The only writes allowed are the training calendar ones, used to send planned workouts.
  */
-export const COROS_REGIONS = {
+const COROS_REGIONS = {
   eu: 'https://teameuapi.coros.com',
   us: 'https://teamapi.coros.com',
   cn: 'https://teamcnapi.coros.com',
 } as const;
-export type CorosRegion = keyof typeof COROS_REGIONS;
+type CorosRegion = keyof typeof COROS_REGIONS;
 
-export type CorosErrorCode =
+type CorosErrorCode =
   | 'invalid_configuration'
   | 'invalid_payload'
   | 'credentials_rejected'
@@ -49,10 +49,10 @@ const ALLOWED_PATHS = new Set([
   '/training/schedule/update',
 ]);
 
-export type CorosQuery = Record<string, string | number>;
-export type CorosCredentials = { email: string; passwordMd5: string; region: CorosRegion };
+type CorosQuery = Record<string, string | number>;
+type CorosCredentials = { email: string; passwordMd5: string; region: CorosRegion };
 export type CorosSession = { accessToken: string; userId: string };
-export type CorosTokenStore = {
+type CorosTokenStore = {
   load(): Promise<CorosSession | null>;
   save(session: CorosSession): Promise<void>;
 };
@@ -63,7 +63,7 @@ export type CorosReader = {
   write(path: string, body: unknown): Promise<unknown>;
   userId(): Promise<string>;
 };
-export type CorosClientOptions = {
+type CorosClientOptions = {
   credentials: CorosCredentials;
   tokens?: CorosTokenStore;
   fetch?: typeof globalThis.fetch;

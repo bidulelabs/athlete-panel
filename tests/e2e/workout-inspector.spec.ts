@@ -97,10 +97,7 @@ test('read-only prescription retains repeat structure, all targets, notes and di
   ).toBeVisible();
   await expect(prescription.getByText('Work', { exact: true })).toHaveCount(1);
   await expect(inspector.getByRole('button', { name: 'Log workout', exact: true })).toBeVisible();
-  await page.screenshot({
-    path: `.runtime/design-review/after-${info.project.name}-dark.png`,
-    animations: 'disabled',
-  });
+
   await inspector.getByRole('button', { name: 'Close workout details' }).click();
   await expect(trigger).toBeFocused();
   data.profile!.units = 'imperial';
@@ -110,10 +107,7 @@ test('read-only prescription retains repeat structure, all targets, notes and di
   await trigger.click();
   await expect(prescription).toContainText('1.0 mi');
   await expect(prescription).toContainText('8:03–8:51 / mi');
-  await page.screenshot({
-    path: `.runtime/design-review/after-${info.project.name}-light.png`,
-    animations: 'disabled',
-  });
+
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(writes()).toBe(0);
 });
@@ -232,12 +226,6 @@ test('WD-01/04/05/07: the planned effort leads into grouped instructions and a r
           ratio: 1,
         });
         expect(await inspector.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-        if (units === 'metric')
-          await page.screenshot({
-            path: `.runtime/workout-review/ride-${width}-${theme}.png`,
-            scale: 'css',
-            animations: 'disabled',
-          });
       }
     }
     const link = inspector.getByRole('link', { name: plan.title, exact: true });
@@ -262,10 +250,7 @@ test('WD-01/04/05/07: the planned effort leads into grouped instructions and a r
     await expect(inspector.locator('.inspector-subtitle')).toHaveText(
       units === 'metric' ? 'Planned 0.5 km' : 'Planned 0.3 mi',
     );
-    await inspector.screenshot({
-      path: `.runtime/workout-review/pool-${info.project.name}-${units}.png`,
-      scale: 'css',
-    });
+    await expect(inspector).toBeVisible();
     await close.click();
   }
   expect(writes()).toBe(0);
@@ -291,11 +276,6 @@ test('WD-04: a repeated warm-up leaves the following work group in the summary',
   });
   await expect(sheet.getByText('Repeat 2 times')).toBeVisible();
   await expect(sheet.getByText('Repeat 3 times')).toBeVisible();
-  await page.screenshot({
-    path: `.runtime/workout-review/groups-${info.project.name}.png`,
-    scale: 'css',
-    animations: 'disabled',
-  });
 });
 
 test('WD-04/05: long instructions, unknown loads and removed exercises preserve history', async ({
@@ -475,10 +455,6 @@ test('long details reflow at narrow and landscape widths while close and logging
     await expect(
       inspector.getByRole('button', { name: 'Log workout', exact: true }),
     ).toBeInViewport();
-    await page.screenshot({
-      path: `.runtime/design-review/after-long-${width}.png`,
-      animations: 'disabled',
-    });
   }
   await inspector.getByRole('button', { name: 'Log workout', exact: true }).tap();
   await expect(page.getByRole('dialog', { name: 'Log completion', exact: true })).toBeVisible();
@@ -511,10 +487,7 @@ test('calendar stays compact on desktop with usable phone cards', async ({ page 
   }
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => (document.documentElement.dataset.theme = value), theme);
-    await page.screenshot({
-      path: `.runtime/design-review/compact-only-${info.project.name}-${theme}.png`,
-      animations: 'disabled',
-    });
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -1053,46 +1026,40 @@ async function tapOutside(page: Page) {
   else await page.mouse.click(4, 4);
 }
 
-test('WD-03/06: a late save from a dismissed log cannot close a newer draft', async ({
-  page,
-}, info) => {
-  await preview(page);
+test('WD-03/06: a late save from a dismissed log cannot close a newer draft', async ({ page }) => {
+  const { data, writes } = await preview(page);
   await page.getByRole('button', { name: 'Short easy run' }).click();
   const edit = page.getByRole('button', { name: 'Edit completion', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Log completion' });
   const duration = dialog.getByLabel('Actual duration · minutes');
   await edit.click();
   await expect(duration).toHaveValue('30');
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  // The dialog blocks Cancel during a write. Lose the response, then let the
+  // next real calendar refresh reveal the saved revision after the owner reopens it.
   await page.route('**/api/plugins/training/mutate', async (route) => {
-    await pending;
-    await route.fulfill({ json: { id: crypto.randomUUID(), changes: [] } });
-  });
-  const submitted = page.waitForRequest('**/api/plugins/training/mutate');
-  const refresh = page.waitForResponse((response) => response.url().includes('/api/workspace?'));
-  try {
-    await dialog.getByRole('button', { name: 'Save completion' }).click();
-    await submitted;
     await expect(duration).toBeDisabled();
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(edit).toBeFocused();
-    await edit.click();
-    await duration.fill('45');
-  } finally {
-    release();
-  }
-  await refresh;
+    await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+    await route.abort('timedout');
+  });
+  await dialog.getByRole('button', { name: 'Save completion' }).click();
+  await expect(dialog).toContainText('the change may have been saved');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await duration.fill('45');
+  const run = data.workouts.find((workout) => workout.title === 'Short easy run')!;
+  run.revision++;
+  run.title = 'Short easy run, refreshed';
+  const refresh = page.waitForResponse('**/api/workspace?from=2030-01-07&to=2030-01-27');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect((await refresh).ok()).toBe(true);
+  await expect(firstCalendarWeek(page)).toContainText(run.title);
+  await expect(duration).toHaveValue('45');
+  expect(writes()).toBe(1);
   await page.keyboard.press('Escape');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(duration).toHaveValue('45');
   await expect(page.locator('.completion-receipt')).toBeEmpty();
-  await page.screenshot({
-    path: `.runtime/workout-review/reopened-${info.project.name}.png`,
-    scale: 'css',
-  });
 });
 
 test('WD-03/06: an in-flight log resists accidental dismissal and a stale response keeps the draft', async ({

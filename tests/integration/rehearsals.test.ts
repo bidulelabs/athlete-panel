@@ -1,5 +1,6 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -7,7 +8,13 @@ import { migrate } from '../../packages/host/src/migrations';
 import { loadWorkspace } from '../../instance/services';
 import { readWorkspaceResponse } from '../../instance/workspace-response';
 import { mutate, undoChange } from '../../plugins/training/service';
-import { contextForToken, createGrant, submitProposal } from '../../plugins/agent-bridge/service';
+import { contextForToken, submitProposal } from '../../plugins/agent-bridge/service';
+
+// Fix the athlete's calendar independently of the real pairing and expiry clock.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2026-10-01',
+}));
 
 const url = isolatedDatabaseUrl();
 beforeAll(async () => {
@@ -159,12 +166,7 @@ it('restores the rehearsal on undo of the deletion of the plan holding its sessi
 it('refuses an agent proposal that would delete a session holding a rehearsal', async () => {
   await logRehearsal();
   await run({ action: 'workout.clearCompletion', id: workoutId, expectedRevision: 2 });
-  const { token } = await createGrant({
-    label: 'Synthetic planning',
-    version: 2,
-    history: null,
-    planning: { from: '2026-10-01', to: '2026-12-31', includeNotes: false },
-  });
+  const { token } = await pairAgent({ races: [raceId] });
   const context = await contextForToken(token);
   await expect(
     submitProposal(token, {

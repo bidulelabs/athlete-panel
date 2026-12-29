@@ -1,5 +1,7 @@
+import { seedProviders } from '../support/providers';
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { libraryUpload, libraryOperations } from '../../plugins/training/file-library';
 import {
   libraryFileSchema,
@@ -18,7 +20,6 @@ import { recordsRepository } from '../../plugins/activity-records/repository';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   proposalDetails,
   reviewProposal,
   submitProposal,
@@ -43,17 +44,7 @@ const log = (expectedRevision: number, loads: StrengthLoadEdit[] = [carry, step]
   expectedRevision,
   loads,
 });
-const grant = (allowStrengthLogs?: boolean, day = performed) =>
-  createGrant({
-    label: 'Synthetic strength log',
-    version: 2,
-    history: null,
-    planning: {
-      from: day,
-      to: day,
-      ...(allowStrengthLogs === undefined ? {} : { allowStrengthLogs }),
-    },
-  });
+const plan = () => pairAgent({ role: 'Plan' });
 async function submit(token: string, commands: CommandInput[], reported = false) {
   const { contextDigest } = await contextForToken(token);
   return submitProposal(token, {
@@ -64,11 +55,18 @@ async function submit(token: string, commands: CommandInput[], reported = false)
     idempotencyKey: randomUUID(),
   });
 }
+// Fix the athlete's calendar independently of the real pairing and expiry clock.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2025-03-17',
+}));
+
 const url = isolatedDatabaseUrl();
 beforeAll(async () => {
   await closeDatabase();
   process.env.DATABASE_URL = url;
   await migrate();
+  await seedProviders('garmin');
 });
 beforeEach(async () => {
   await connection()`truncate agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,athlete.records,training.records,activity_records.records`;
@@ -103,13 +101,8 @@ beforeEach(async () => {
 });
 afterAll(closeDatabase);
 
-const workoutGrant = (from = performed, to = from) =>
-  createGrant({
-    label: 'Synthetic workout log',
-    version: 2,
-    history: null,
-    planning: { from, to, allowWorkoutLogs: true },
-  });
+const workoutGrant = (from = scheduled, to = performed) =>
+  pairAgent({ label: 'Synthetic workout log', workoutDates: { from, to } });
 const recordedSets = {
   exerciseId: 'slot-1',
   exerciseName: 'Farmer carry',
@@ -126,10 +119,9 @@ it('corrects an in-scope skipped workout using exercise IDs from the approved co
     },
   ]);
   const { token } = await workoutGrant();
-  for (const restricted of [await grant(true), await workoutGrant(scheduled)]) {
-    const { context } = await contextForToken(restricted.token);
-    expect(context.workouts[0]!.exercises?.every((row) => row.id === undefined)).toBe(true);
-  }
+  const restricted = await workoutGrant(scheduled, scheduled);
+  const restrictedRead = await contextForToken(restricted.token);
+  expect(restrictedRead.context.workouts).toEqual([]);
   const { context } = await contextForToken(token);
   const workout = context.workouts[0]!;
   expect(workout.exercises?.map((row) => row.id)).toEqual(['slot-1', 'slot-2', squatId]);
@@ -162,17 +154,16 @@ it('reviews partial completion, sets and weights on the performed day, preserves
     values: { status: 'partial' as const, performedDate: performed, durationSeconds: 2100, rpe: 7 },
     exerciseSets: [recordedSets],
   };
-  await expect(submit((await grant(true)).token, [completion])).rejects.toMatchObject({
-    code: 'forbidden',
-  });
-  await expect(
-    submit(token, [{ ...completion, values: { ...completion.values, notes: '' } }]),
-  ).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(
-    submit(token, [
-      { ...completion, values: { ...completion.values, reason: 'replace private text' } },
-    ]),
-  ).rejects.toMatchObject({ code: 'forbidden' });
+  const restricted = await plan();
+  for (const values of [
+    completion.values,
+    { ...completion.values, notes: '' },
+    { ...completion.values, reason: 'replace private text' },
+  ]) {
+    await expect(submit(restricted.token, [{ ...completion, values }])).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+  }
   const proposal = await submit(token, [completion, log(initial.revision)]);
   expect((await loadWorkspace()).workouts[0]).toEqual(initial);
   const [change] = (await proposalDetails({ id: proposal.id })).changes;
@@ -196,9 +187,10 @@ it('reviews partial completion, sets and weights on the performed day, preserves
     strengthSets: { 'slot-1': recordedSets.sets },
     strengthLoads: { 'slot-2': { weightKg: 0 } },
   });
-  const oldContext = await contextForToken((await grant(true)).token);
-  expect(oldContext.context.workouts[0]!.completion?.strengthSets).toBeUndefined();
-  expect(oldContext.context.workouts[0]!.completion?.strengthLoads).toBeUndefined();
+  const planContext = await contextForToken(restricted.token);
+  expect(planContext.context.workouts[0]!.completion?.strengthSets).toBeUndefined();
+  expect(planContext.context.workouts[0]!.completion?.strengthLoads).toBeUndefined();
+  expect(JSON.stringify(planContext.context.workouts)).not.toContain('Private');
   const undo = await undoChange({ id: applied.id, idempotencyKey: randomUUID() });
   expect(undo.changes[0]).toMatchObject({
     beforeEffectiveDate: performed,
@@ -237,7 +229,7 @@ it('checks dates, reviews same-day matches, and creates and logs an unplanned wo
   await expect(
     submit(token, [
       create,
-      { ...complete, values: { ...complete.values, performedDate: scheduled } },
+      { ...complete, values: { ...complete.values, performedDate: '2025-03-15' } },
     ]),
   ).rejects.toMatchObject({ code: 'out_of_scope' });
   const payload = {
@@ -267,7 +259,7 @@ it('checks dates, reviews same-day matches, and creates and logs an unplanned wo
 
 it('allows a skipped pending session and blocks a later edit made while its log is in review', async () => {
   await owner([{ action: 'workout.clearCompletion', id: workoutId, expectedRevision: 1 }]);
-  const { token } = await workoutGrant(scheduled);
+  const { token } = await workoutGrant(scheduled, scheduled);
   const command: CommandInput = {
     action: 'workout.complete',
     id: workoutId,
@@ -456,12 +448,7 @@ it('rechecks a generic recording imported while a more specific unplanned workou
 });
 
 it('preserves equipment and recorded sets when the athlete corrects just the weight', async () => {
-  const { token } = await createGrant({
-    version: 2,
-    label: 'Reported correction',
-    history: null,
-    planning: { from: performed, to: performed, allowWorkoutLogs: true, allowStrengthLogs: true },
-  });
+  const { token } = await workoutGrant();
   await owner([
     log(1),
     {
@@ -497,7 +484,7 @@ it('preserves equipment and recorded sets when the athlete corrects just the wei
 });
 
 it('reviews the performed day, applies every named load together and undoes the exact change', async () => {
-  const { token } = await grant(true);
+  const { token } = await workoutGrant();
   const [before] = (await loadWorkspace()).workouts;
   const proposed = await submit(token, [log(before!.revision)]);
   expect((await loadWorkspace()).workouts[0]).toEqual(before);
@@ -525,29 +512,13 @@ it('reviews the performed day, applies every named load together and undoes the 
   });
   const shared = (await contextForToken(token)).context.workouts[0]!;
   expect(shared.exercises?.map((row) => row.id)).toEqual(['slot-1', 'slot-2', squatId]);
-  expect(shared.completion?.strengthLoads).toBeUndefined();
-  const authorized = await createGrant({
-    label: 'Shared performed weights',
-    version: 2,
-    history: {
-      from: performed,
-      to: performed,
-      categories: ['training'],
-      weekStartsOn: 1,
-      includePerformedExercises: true,
-    },
-    planning: { from: performed, to: performed, allowStrengthLogs: true },
-  });
-  const resultWithHistory = await contextForToken(authorized.token);
-  expect(resultWithHistory.context.workouts[0]?.completion?.strengthLoads).toEqual(
-    saved!.completion!.strengthLoads,
-  );
-  expect(JSON.stringify(shared)).not.toContain('Private');
-  for (const access of [await grant(), await grant(false), await grant(true, scheduled)]) {
-    const visible = (await contextForToken(access.token)).context.workouts[0]!;
-    expect(visible.completion?.strengthLoads).toBeUndefined();
-    expect(visible.exercises?.map((row) => row.id)).toEqual([undefined, undefined, undefined]);
-  }
+  expect(shared.completion?.strengthLoads).toEqual(saved!.completion!.strengthLoads);
+  expect(shared.completion?.notes).toBe('Private notes');
+  const restricted = await contextForToken((await workoutGrant(scheduled, scheduled)).token);
+  expect(restricted.context.workouts).toEqual([]);
+  const visible = (await contextForToken((await plan()).token)).context.workouts[0]!;
+  expect(visible.completion?.strengthLoads).toBeUndefined();
+  expect(visible.exercises?.map((row) => row.id)).toEqual([undefined, undefined, undefined]);
   const undone = await undoChange({ id: result.id, idempotencyKey: randomUUID() });
   expect(undone.changes[0]).toMatchObject({
     beforeEffectiveDate: performed,
@@ -558,7 +529,15 @@ it('reviews the performed day, applies every named load together and undoes the 
 
 it('preserves stored exercise IDs for editing a pending prescription without a strength log grant', async () => {
   await owner([{ action: 'workout.clearCompletion', id: workoutId, expectedRevision: 1 }]);
-  const { token } = await grant(false, scheduled);
+  await owner([
+    {
+      action: 'workout.update',
+      id: workoutId,
+      expectedRevision: 2,
+      values: { schedule: { kind: 'independent', date: performed } },
+    },
+  ]);
+  const { token } = await plan();
   const [workout] = (await contextForToken(token)).context.workouts;
   expect(workout!.exercises?.map((row) => row.id)).toEqual([undefined, 'slot-2', squatId]);
 });
@@ -591,16 +570,13 @@ it('uses the scheduled day for an owner edit that changes both weights and effor
 });
 
 it('requires explicit permission and the performed day even when the scheduled day is visible', async () => {
-  for (const access of [
-    await grant(),
-    await grant(false),
-    await createGrant({ label: 'Legacy', from: performed, to: performed }),
-  ])
-    await expect(submit(access.token, [log(1)])).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(submit((await grant(true, scheduled)).token, [log(1)])).rejects.toMatchObject({
+  await expect(submit((await plan()).token, [log(1)])).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(
+    submit((await workoutGrant(scheduled, scheduled)).token, [log(1)]),
+  ).rejects.toMatchObject({
     code: 'out_of_scope',
   });
-  const { token } = await grant(true);
+  const { token } = await workoutGrant();
   await expect(
     submit(token, [
       log(1),
@@ -616,7 +592,7 @@ it('requires explicit permission and the performed day even when the scheduled d
 });
 
 it('rejects a stale proposal after an owner correction, including when a second load was proposed', async () => {
-  const { token } = await grant(true);
+  const { token } = await workoutGrant();
   const proposed = await submit(token, [log(1)]);
   await owner([log(1, [{ ...carry, load: { weightKg: 20, equipment: '2 × 10 kg' } }])]);
   const receipt = { id: proposed.id, digest: proposed.digest };
@@ -650,7 +626,7 @@ it('uses imported measurements and preserves weights and sets through a provider
     await recordsRepository.save('activity', activity, tx);
     expect(await autoLinkImportedActivities(tx, performed, [activity.id])).toBe(1);
   });
-  const proposed = await submit((await grant(true)).token, [log(3, [carry])]);
+  const proposed = await submit((await workoutGrant()).token, [log(3, [carry])]);
   await applyProposal({ id: proposed.id, digest: proposed.digest, idempotencyKey: randomUUID() });
   const { token } = await workoutGrant();
   const complete = {
@@ -720,7 +696,7 @@ it('keeps log files private through automatic and manual matching and detaches t
       ],
     });
   await attach(1);
-  const context = JSON.stringify(await contextForToken((await grant(true)).token));
+  const context = JSON.stringify(await contextForToken((await workoutGrant()).token));
   for (const privateValue of [file.name, file.id]) {
     expect(context).not.toContain(privateValue);
     expect(JSON.stringify(await loadWorkspace())).not.toContain(privateValue);

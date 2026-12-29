@@ -2,7 +2,7 @@
 
 import { Alert, Badge, Button, dateTimeLabel, useWorkspace } from '@athlete-panel/ui';
 
-export function importLabel(kind: string) {
+function importLabel(kind: string) {
   return (
     {
       'garmin-recent': 'Recent sync',

@@ -5,7 +5,7 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { ownerCommand, signIn } from './race-helpers';
 
 for (const theme of ['light', 'dark']) {
-  test('review and correct two ride recordings in ' + theme, async ({ page, baseURL }, info) => {
+  test('review and correct two ride recordings in ' + theme, async ({ page, baseURL }) => {
     await signIn(page, theme);
     const id = randomUUID(),
       trainer = randomUUID(),
@@ -80,7 +80,7 @@ for (const theme of ['light', 'dark']) {
     await dialog.getByText('View Garmin recording').click();
     await expect(dialog.getByText('15.0 km', { exact: true }).last()).toBeVisible();
     await dialog.getByText('View Garmin recording').click();
-    await dialog.screenshot({ path: '.runtime/ride-' + info.project.name + '-' + theme + '.png' });
+    await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Link both recordings' }).click();
     await expect(dialog).toBeHidden();
     await page.goto('/plans?plan=' + planId);
@@ -132,7 +132,7 @@ test.describe('automatic linking after Garmin', () => {
     'Trainer saving requires Smart trainer control.',
   );
   for (const theme of ['light', 'dark']) {
-    test('undo a late Trainer save in ' + theme, async ({ page, baseURL }, info) => {
+    test('undo a late Trainer save in ' + theme, async ({ page, baseURL }) => {
       await signIn(page, theme);
       const id = randomUUID(),
         watch = randomUUID();
@@ -171,10 +171,7 @@ test.describe('automatic linking after Garmin', () => {
         await expect(notice).toContainText('Undo keeps Garmin');
         await expect(notice.getByRole('button', { name: 'Undo' })).toBeInViewport();
         expect(await notice.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-        await notice.screenshot({
-          path: '.runtime/auto-' + info.project.name + '-' + theme + '.png',
-          scale: 'css',
-        });
+        await expect(notice).toBeVisible();
         if (theme === 'light') {
           await notice.getByRole('button', { name: 'Undo' }).click();
         } else {

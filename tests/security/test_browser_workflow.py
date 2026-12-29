@@ -14,7 +14,6 @@ TIER = VERIFY.split('- name: Decide whether container verification applies to th
 E2E = VERIFY.split('\n  e2e:\n')[1].split('\n  verify:\n')[0]
 ORDINARY = re.search(r'ORDINARY: (\S+)', ROUTE)[1]
 NATIVE = ('current', ['1/4', '2/4', '3/4', '4/4'])
-FIVE = ('balanced', ['1/5', '2/5', '3/5', '4/5', '5/5'])
 EIGHT = ('balanced', [f'{index}/8' for index in range(1, 9)])
 
 
@@ -48,19 +47,18 @@ class BrowserWorkflow(unittest.TestCase):
     def test_pr_merge_ref_and_main_push_use_the_same_setting_including_rollback(self):
         for event, ref in [('pull_request', 'refs/pull/42/merge'), ('push', 'refs/heads/main')]:
             self.assertEqual(select(event, ref), EIGHT)
-            self.assertEqual(select(event, ref, ordinary='balanced-5'), FIVE)
             self.assertEqual(select(event, ref, ordinary='current'), NATIVE)
 
     def test_manual_choices_only_apply_to_branches_and_tags_stay_native(self):
         branch = 'refs/heads/pilot'
         self.assertIn('REQUESTED: ${{ inputs.browser_strategy }}', ROUTE)
-        for choice, expected in [('current', NATIVE), ('balanced', ('balanced', NATIVE[1])),
-                                ('balanced-5', FIVE), ('balanced-8', EIGHT)]:
+        for choice, expected in [('current', NATIVE), ('balanced-8', EIGHT)]:
             self.assertEqual(select('workflow_dispatch', branch, choice), expected)
-        with self.assertRaises(subprocess.CalledProcessError):
-            select('workflow_dispatch', branch, 'invalid')
+        for choice in ('balanced', 'balanced-5', 'invalid'):
+            with self.assertRaises(subprocess.CalledProcessError):
+                select('workflow_dispatch', branch, choice)
         for event in ('workflow_dispatch', 'push'):
-            self.assertEqual(select(event, 'refs/tags/v1.0.0', 'balanced-5', 'balanced-5'), NATIVE)
+            self.assertEqual(select(event, 'refs/tags/v1.0.0', 'balanced-8', 'balanced-8'), NATIVE)
 
     def test_matrix_and_planner_share_the_route_and_only_first_shards_run_demo(self):
         for key in ('strategy', 'shards'):
@@ -70,8 +68,8 @@ class BrowserWorkflow(unittest.TestCase):
         self.assertIn('default ${{ matrix.shard }} "$STRATEGY"', E2E)
         self.assertEqual(E2E.count('public-demo 1/1 current'), 1)
         self.assertIn("id: demo\n        if: matrix.composition == 'default' && "
-                      "(matrix.shard == '1/4' || matrix.shard == '1/5' || matrix.shard == '1/8')", E2E)
-        for _, shards in (NATIVE, FIVE, EIGHT):
+                      "matrix.project != 'offline-iphone' && startsWith(matrix.shard, '1/')", E2E)
+        for _, shards in (NATIVE, EIGHT):
             self.assertEqual(sum(shard.startswith('1/') for shard in shards), 1)
         for project in ('desktop', 'mobile', 'offline-iphone'):
             composition = 'default' if project == 'offline-iphone' else 'without-printable-week'

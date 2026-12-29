@@ -76,12 +76,14 @@ function audit(project: Device) {
     [focused],
   );
   console.log(project, focused.length, 'candidate recap and workspace IDs');
-  for (const count of [4, 5, 8]) {
-    const plan = balance(files, timings?.[project], count);
+  for (const count of [4, 8]) {
     const current = Array.from({ length: count }, (_, i) =>
       selected(shardArgs(project, 'default', i + 1, count)),
     );
     assertCoverage(ids, current);
+    console.log(project, ids.length, 'unique IDs, native', count, 'shards');
+    if (count === 4) continue;
+    const plan = balance(files, timings?.[project], count);
     if (!plan) {
       console.warn(project, count, 'shards, no valid history. Verified native fallback only.');
       continue;
@@ -90,7 +92,7 @@ function audit(project: Device) {
       selected(shardArgs(project, 'default', i + 1, count, plan)),
     );
     assertCoverage(ids, balanced);
-    console.log(project, ids.length, 'unique IDs, native and balanced', count, 'shards');
+    console.log(project, ids.length, 'unique IDs, balanced', count, 'shards');
   }
   for (const composition of ['public-demo', 'without-printable-week'] as const) {
     // Keep this contract independent of the CLI file and grep arguments.
@@ -152,14 +154,17 @@ function request() {
     .tuple([
       z.enum(['desktop', 'mobile', 'offline-iphone']),
       z.enum(['default', 'without-printable-week', 'public-demo']),
-      z.string().regex(/^[1-8]\/[1458]$/),
+      z.string().regex(/^[1-8]\/[148]$/),
       z.enum(['current', 'balanced']),
     ])
     .parse(process.argv.slice(2));
   const [index, count] = shard.split('/').map(Number);
   const special = project === 'offline-iphone' || composition !== 'default';
+  // The offline matrix entry inherits the PR strategy but always runs as 1/1.
+  const useTimings = !special && requested === 'balanced';
   if (
     index > count ||
+    (useTimings && count !== 8) ||
     (count === 1) !== special ||
     (project === 'offline-iphone' && composition !== 'default')
   ) {
@@ -171,7 +176,7 @@ function request() {
     shard,
     index,
     count,
-    useTimings: !special && requested === 'balanced',
+    useTimings,
   };
 }
 

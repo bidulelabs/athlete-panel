@@ -96,7 +96,7 @@ describe('browser scheduling', () => {
   });
 });
 
-it('keeps shard five and propagates a Playwright failure when timings are absent', () => {
+it('keeps shard eight and propagates a Playwright failure when timings are absent', () => {
   // A real Playwright assertion and retry, without a browser, server or database.
   mkdirSync('.runtime', { recursive: true });
   const cwd = mkdtempSync(resolve('.runtime/shards-'));
@@ -113,7 +113,7 @@ it('keeps shard five and propagates a Playwright failure when timings are absent
       resolve(cwd, 'playwright.config.cjs'),
       'module.exports = ' + JSON.stringify(config),
     );
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       writeFileSync(
         resolve(suite, i + '.spec.cjs'),
         "const { test, expect } = require('@playwright/test'); test('control', () => expect(1).toBe(2));",
@@ -127,7 +127,7 @@ it('keeps shard five and propagates a Playwright failure when timings are absent
         resolve('scripts/browser-shards.ts'),
         'desktop',
         'default',
-        '5/5',
+        '8/8',
         'balanced',
       ],
       { cwd, env: { NODE_ENV: 'test', PATH: process.env.PATH }, encoding: 'utf8' },
@@ -137,12 +137,12 @@ it('keeps shard five and propagates a Playwright failure when timings are absent
     const report = readFileSync(resolve(cwd, '.runtime/browser-timings/default.json'), 'utf8');
     expect(JSON.parse(report)).toMatchObject({
       strategy: 'current',
-      shard: '5/5',
+      shard: '8/8',
       status: 'failed',
       retries: 1,
       attempts: [
-        { file: '5.spec.cjs', attempt: 1, status: 'failed' },
-        { file: '5.spec.cjs', attempt: 2, status: 'failed' },
+        { file: '8.spec.cjs', attempt: 1, status: 'failed' },
+        { file: '8.spec.cjs', attempt: 2, status: 'failed' },
       ],
     });
   } finally {

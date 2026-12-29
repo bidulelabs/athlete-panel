@@ -30,9 +30,9 @@ If the app you record with and Strava both write workouts to Apple Health, leave
 
 Choose **Set up** beside Apple Health, then **Continue** to connect the free [Sync for Health](https://apps.apple.com/app/sync-for-health/id6819742018) iPhone app (requires **iOS 26+** and an **HTTPS** address the iPhone can reach). Apple Watch workouts appear in Calendar and Activities alongside Garmin rides. A new recording links automatically when there is one compatible workout and one compatible recording on that day. When a route is included, download its GPX from the activity details or pick it directly as a past effort in [Race analysis](features/race-analysis.md). [iPhone setup and import behavior](features/apple-health-import.md)
 
-For a [threshold test](ai-agents.md#check-a-threshold-test) turn on **Heart** and **Workouts**. Athlete Panel keeps matched heart rate readings for runs, rides, hikes and walks. **GPS workout routes** is optional for outdoor tests.
-
 When the watch and workout app use different source labels, Athlete Panel [checks the readings automatically](features/apple-health-import.md#heart-rate-from-another-source). Both sources must appear in Apple Health settings and be included. If an older workout still has only a summary, enable Heart and Workouts in Sync for Health, grant full history access and resend the whole history. Wait for sync to finish before checking the activity. Ambiguous readings stay unavailable.
+
+For a [threshold test](ai-agents.md#check-a-threshold-test) turn on **Heart** and **Workouts**. Athlete Panel keeps matched heart rate readings for runs, rides, hikes and walks. **GPS workout routes** is optional for outdoor tests.
 
 ## iGPSPORT integration
 

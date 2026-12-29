@@ -127,7 +127,7 @@ The Apple Health plugin owns connection state, accepted workout windows, private
 
 ## Contracts and rollout
 
-Apple Health 1.7 uses the existing sample-to-workout reference and source labels. The upload format, owner operations, Agent Workspace contract and database schema stay unchanged. [Upgrade and rollback](../development.md#apple-heart-rate-matching) · [Decision](../decisions/076-apple-heart-rate-matching.md)
+Apple Health 1.8 uses the existing sample-to-workout reference and source labels. The upload format, owner operations, Agent Workspace contract and database schema stay unchanged. [Upgrade and rollback](../development.md#apple-heart-rate-matching) · [Decision](../decisions/076-apple-heart-rate-matching.md)
 
 Strava copy detection and older history pages ship with Training 2.66 and contracts 2.91. The [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) refreshes the installed plugin composition. For a [source upgrade](../development.md#updating-a-local-checkout), rebuild and run `pnpm db:migrate` to refresh that composition and runtime permissions before restarting web, worker and any plugin manager together. Reload open tabs, then resend earlier workouts if needed. This change adds no SQL migration.
 

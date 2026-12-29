@@ -5,6 +5,7 @@ import prettier from 'prettier';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   manifestSchema,
+  resolvePluginCategory,
   validateComposition,
   validatePluginBuild,
   type PluginManifest,
@@ -34,6 +35,33 @@ async function temporary() {
 }
 
 describe('trusted plugin composition contract', () => {
+  it('classifies existing manifests and validates explicit categories and sports', () => {
+    const legacy = plugin('legacy');
+    expect(legacy.sports).toEqual([]);
+    expect(resolvePluginCategory(legacy)).toBe('tools');
+    expect(resolvePluginCategory(plugin('base', { required: true }))).toBe('core');
+    expect(resolvePluginCategory(plugin('base', { required: true, category: 'core' }))).toBe(
+      'core',
+    );
+    const managed = plugin('source', { activation: 'managed', server: 'server.ts' });
+    expect(resolvePluginCategory(managed)).toBe('data-integration');
+    expect(resolvePluginCategory({ ...managed, category: 'insights' })).toBe('insights');
+    expect(() => plugin('base', { required: true, category: 'tools' })).toThrow(/core category/);
+    expect(manifestSchema.safeParse({ ...legacy, category: 'other' }).success).toBe(false);
+    const sports = ['cycling', 'fitness_equipment', 'sport2'];
+    expect(plugin('tool', { sports }).sports).toEqual(sports);
+    for (const invalid of [
+      ['cycling', 'cycling'],
+      ['Running'],
+      ['1run'],
+      [''],
+      ['road-bike'],
+      ['a b'],
+    ]) {
+      expect(manifestSchema.safeParse({ ...legacy, sports: invalid }).success).toBe(false);
+    }
+  });
+
   it('places enabled dependencies before consumers regardless of manifest input order', () => {
     const manifests = [
       plugin('dashboard', { dependencies: { records: '^1.0.0' } }),
@@ -281,7 +309,7 @@ describe('plugin-development tooling', () => {
       const manifest = manifestSchema.parse(JSON.parse(manifestRaw));
 
       expect(manifest.activation).toBe('live');
-      expect(manifest.hostApi).toBe('^1.7.0');
+      expect(manifest).toMatchObject({ hostApi: '^1.13.0', category: 'tools', sports: [] });
       expect(
         validatePluginBuild(
           [plugin('activity-records', { version: '2.1.0' }), manifest],

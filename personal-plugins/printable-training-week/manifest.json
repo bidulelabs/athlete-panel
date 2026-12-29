@@ -2,13 +2,21 @@
   "id": "printable-training-week",
   "name": "Printable training week",
   "description": "Print a week of planned sessions, intervals and strength exercises",
-  "version": "1.1.0",
-  "hostApi": "^1.7.0",
+  "version": "1.2.0",
+  "hostApi": "^1.13.0",
+  "category": "tools",
+  "sports": [],
   "activation": "live",
-  "dependencies": { "training": "^2.2.0" },
+  "dependencies": {
+    "training": "^2.2.0"
+  },
   "required": false,
   "routes": [
-    { "path": "/printable-training-week", "title": "Printable week", "icon": "CalendarDays" }
+    {
+      "path": "/printable-training-week",
+      "title": "Printable week",
+      "icon": "CalendarDays"
+    }
   ],
   "migrations": [],
   "services": [],

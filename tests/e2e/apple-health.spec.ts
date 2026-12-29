@@ -37,6 +37,48 @@ async function disconnectApple(page: Page, origin: string) {
   expect(response.ok(), await response.text()).toBe(true);
 }
 
+async function checkWatchReadings(
+  page: Page,
+  origin: string,
+  headers: Record<string, string>,
+  dialog: Locator,
+) {
+  const fonte = `Synthetic HR ${randomUUID().slice(0, 8)}`;
+  const upload = await page.request.post('/api/apple-health/workouts', {
+    headers,
+    data: appleBatch({
+      allenamenti: [
+        appleWorkout(3, {
+          uuid: randomUUID(),
+          fonte,
+          attivita: 'swimming',
+          inizio: `${appleWorkoutDate}T16:00:00Z`,
+          fine: `${appleWorkoutDate}T16:45:00Z`,
+        }),
+      ],
+      campioni: Array.from({ length: 270 }, (_, i) =>
+        appleHeartRate(1, i * 10, 148, { uuid: randomUUID(), fonte }),
+      ),
+    }),
+  });
+  expect(upload.status(), await upload.text()).toBe(204);
+  try {
+    // A different writer contributes immediately without another owner action.
+    await page.goto('/calendar');
+    await goToCalendarDate(page, appleWorkoutDate);
+    const zones = page.waitForResponse(`**${zonesOperation}`);
+    await page.getByRole('button', { name: 'Open activity Running', exact: true }).click();
+    expect((await (await zones).json()).status).toMatch(/^(ready|needs-zones)$/);
+    await expect(dialog.getByText(/heart-rate zones/i).first()).toBeVisible();
+  } finally {
+    const response = await page.request.post('/api/plugins/apple-health/set-source', {
+      headers: { Origin: origin },
+      data: { name: fonte, excluded: true },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+}
+
 async function expectRunningZones(dialog: Locator) {
   const chart = dialog.getByRole('region', { name: 'Heart-rate zones' });
   await expect(
@@ -100,48 +142,6 @@ test('shows one line and the setup steps until an iPhone is paired, then folds t
     page.getByText('Disconnected. Imported workouts are still in your history.'),
   ).toBeVisible();
 });
-
-async function checkWatchReadings(
-  page: Page,
-  origin: string,
-  headers: Record<string, string>,
-  dialog: Locator,
-) {
-  const fonte = `Synthetic HR ${randomUUID().slice(0, 8)}`;
-  const upload = await page.request.post('/api/apple-health/workouts', {
-    headers,
-    data: appleBatch({
-      allenamenti: [
-        appleWorkout(3, {
-          uuid: randomUUID(),
-          fonte,
-          attivita: 'swimming',
-          inizio: `${appleWorkoutDate}T16:00:00Z`,
-          fine: `${appleWorkoutDate}T16:45:00Z`,
-        }),
-      ],
-      campioni: Array.from({ length: 270 }, (_, i) =>
-        appleHeartRate(1, i * 10, 148, { uuid: randomUUID(), fonte }),
-      ),
-    }),
-  });
-  expect(upload.status(), await upload.text()).toBe(204);
-  try {
-    // A different writer contributes immediately without another owner action.
-    await page.goto('/calendar');
-    await goToCalendarDate(page, appleWorkoutDate);
-    const zones = page.waitForResponse(`**${zonesOperation}`);
-    await page.getByRole('button', { name: 'Open activity Running', exact: true }).click();
-    expect((await (await zones).json()).status).toMatch(/^(ready|needs-zones)$/);
-    await expect(dialog.getByText(/heart-rate zones/i).first()).toBeVisible();
-  } finally {
-    const response = await page.request.post('/api/plugins/apple-health/set-source', {
-      headers: { Origin: origin },
-      data: { name: fonte, excluded: true },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-  }
-}
 
 for (const theme of ['dark', 'light'] as const) {
   test(

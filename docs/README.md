@@ -19,6 +19,7 @@
 
 | Guide                                                           | What you will find                                                                                   |
 | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [CI cleanup execution](plans/ci-cleanup-execution.md) | Verification baseline, merge checks and rollout evidence |
 | [Development and operations](development.md)               | Setup, configuration, canonical commands, verification, installation, backups, upgrades and recovery |
 | [Guided VPS operations](features/hosted-operations.md)     | Installation, verified backups, checkpointed upgrades and matched recovery                           |
 | [Guided local setup](features/local-setup.md)              | Generated credentials, one-time setup codes, combined startup and existing-data protections              |

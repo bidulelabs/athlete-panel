@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  meteredRidesForCurve,
-  type PowerPrediction,
-  type PowerProfile,
-} from '@athlete-panel/contracts';
+import { meteredRidesForCurve, type PowerProfile } from '@athlete-panel/contracts';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Zap } from 'lucide-react';
 import { EmptyState } from '@athlete-panel/ui';

@@ -56,6 +56,26 @@ function audit(project: Device) {
   const files = all.map((test) => test.file);
   const ids = all.map((test) => test.id);
   const selected = (args: string[]) => collect(project, args).map((test) => test.id);
+  // Compare the proposed UI scope to full discovery without changing what CI runs.
+  const recap = all.filter((test) => test.file === 'year-recap.spec.ts');
+  const smoke = all.filter(
+    ({ file, title }) =>
+      file === 'workspace.spec.ts' &&
+      /^create, edit, log completion and reload a manual workout in (dark|light)$/.test(title),
+  );
+  if (!recap.length || smoke.length !== 2)
+    throw new Error('Missing recap or workspace smoke tests.');
+  const focused = selected([
+    'tests/e2e/year-recap.spec.ts',
+    'tests/e2e/workspace.spec.ts',
+    '--grep',
+    'year-recap\\.spec\\.ts|create, edit, log completion',
+  ]);
+  assertCoverage(
+    [...recap, ...smoke].map((test) => test.id),
+    [focused],
+  );
+  console.log(project, focused.length, 'candidate recap and workspace IDs');
   for (const count of [4, 5, 8]) {
     const plan = balance(files, timings?.[project], count);
     const current = Array.from({ length: count }, (_, i) =>

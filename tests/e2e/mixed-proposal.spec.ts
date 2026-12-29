@@ -1,17 +1,10 @@
-import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import { type ProposalReview } from '@athlete-panel/contracts';
 import { addDays } from '../../plugins/training/dates';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { mixedProposal } from '../support/mixed-proposal';
 import { signIn } from '../support/browser-login';
-import {
-  captureRoot,
-  screenshot,
-  viewports,
-  themes,
-  type Device,
-} from '../../scripts/lib/ui-review';
+import { viewports, themes, type Device } from '../support/review-viewports';
 
 function controls(page: Page) {
   const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
@@ -139,18 +132,6 @@ async function reviewReceipt(page: Page) {
   await button('Close').click();
 }
 
-function captureReview(page: Page, device: Device, theme: (typeof themes)[number]) {
-  return async (state: 'after' | 'interaction' | 'empty') => {
-    const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    await page.screenshot({
-      path: captureRoot(head) + '/docs/images/560-mixed-review/' + screenshot(state, device, theme),
-      animations: 'disabled',
-      scale: 'css',
-      caret: 'hide',
-    });
-  };
-}
-
 for (const theme of themes) {
   test(
     'review three actions, reject, then save and undo two workouts in ' + theme,
@@ -160,7 +141,6 @@ for (const theme of themes) {
       await signIn(page, theme);
       const runs = await mixedProposal(page);
       const { dialog, button, apply, river, checkCount } = controls(page);
-      const capture = captureReview(page, device, theme);
       const requests: unknown[] = [];
       let reviews = 0;
       page.on('request', (request) => {
@@ -184,13 +164,10 @@ for (const theme of themes) {
           'Steady run',
         );
         await expect(dialog.locator('.proposal-overview-dates')).toContainText('14 Oct 2020');
-        await capture('after');
         await filterRecovery(page);
         await body.evaluate((node) => (node.scrollTop = 0));
-        await capture('interaction');
         await dialog.getByLabel('Search changes').fill('Mountain bike');
         await expect(dialog.locator('.proposal-no-results')).toBeVisible();
-        await capture('empty');
         await button('Show all').press('Enter');
         await expect(dialog.getByRole('heading', { name: 'Proposed edits' })).toBeFocused();
         await expect(river).toBeChecked();

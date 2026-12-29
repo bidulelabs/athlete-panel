@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -7,14 +6,7 @@ import { standaloneAgent } from '../support/agent-cli';
 import { signIn } from '../support/browser-login';
 import { garminMatchFixture } from '../fixtures/garmin-matches';
 import { pairBrowser } from './pair-agent';
-
-import {
-  captureRoot,
-  screenshot,
-  viewports,
-  themes,
-  type Device,
-} from '../../scripts/lib/ui-review';
+import { viewports, themes, type Device } from '../support/review-viewports';
 
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
 test.afterAll(() => sql.end());
@@ -97,15 +89,6 @@ for (const theme of themes) {
       const river = dialog.getByRole('radio', { name: /River path/ });
       const monday = dialog.getByRole('radio', { name: /Canal path/ });
       const submit = dialog.locator('.proposal-review-footer .primary');
-      const capture = async (state: 'after' | 'interaction' | 'empty') => {
-        const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-        await page.screenshot({
-          path: `${captureRoot(head)}/docs/images/559-agent-matches/${screenshot(state, device, theme)}`,
-          animations: 'disabled',
-          scale: 'css',
-          caret: 'hide',
-        });
-      };
       try {
         const before = await matches.current();
         await matches.propose();
@@ -120,7 +103,6 @@ for (const theme of themes) {
         await dialog.getByRole('button', { name: 'Compare' }).nth(1).click();
         const compare = page.getByRole('dialog', { name: 'Compare Garmin activities' });
         await expect(compare.getByRole('table')).toContainText('0 m');
-        await capture('interaction');
         await compare.getByRole('button', { name: /Choose River path/ }).click();
         await expect(river).toBeChecked();
         await expect(submit).toBeEnabled();
@@ -132,7 +114,6 @@ for (const theme of themes) {
           .locator('.garmin-match')
           .nth(1)
           .evaluate((node) => node.scrollIntoView({ block: 'center' }));
-        await capture('after');
         expect(await matches.current()).toEqual(before);
         const skip = dialog.getByRole('button', { name: 'Skip match' });
         await skip.first().click();
@@ -141,7 +122,6 @@ for (const theme of themes) {
         await expect(dialog).toContainText('No links selected.');
         await expect(submit).toBeDisabled();
         await dialog.locator('.proposal-review-body').evaluate((node) => (node.scrollTop = 0));
-        await capture('empty');
         await dialog.getByRole('button', { name: 'Reject proposal' }).click();
         await page.getByRole('button', { name: 'Confirm rejection' }).click();
         await expect(dialog).toHaveCount(0);

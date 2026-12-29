@@ -165,9 +165,6 @@ Run these from the repository root. Setup/local load their own `.env`; advanced 
 | `pnpm test:unit` | Synthetic contract, domain-engine, transport and plugin-tool tests; no provider credentials. |
 | `pnpm test:integration` | Destructive isolated database tests; requires explicit loopback `_test` storage. Includes actual PostgreSQL dump/restore and failure cases. |
 | `pnpm test:e2e` | Desktop/mobile Chromium checks against an already running synthetic loopback instance. |
-| `pnpm ui:capture docs/images/<slug>/ui-review.json <side>` | Capture one side of the [visual review](#visual-review) from the selected synthetic server under the ignored `.runtime/ui-review/` directory. |
-| `pnpm ui:check [base] [head] [--focus folder1,folder2]` | Check the committed recipes against the merge base, verify local captures and preview the gallery. The workflow adds `--ci` to verify published attachments. |
-| `pnpm ui:publish <pr-number> [--focus folder1,folder2] [--dry-run]` | Check the current PR head and upload reviewed screenshots to its description. A dry run only reads the PR and previews the update. |
 | `pnpm test` | All Vitest tests, including integration prerequisites; not a database-free shortcut. |
 | `pnpm docs:check` | Checks active document sections, placeholders, local file links and links to headings on the same page or in another document. |
 | `pnpm pr:preflight [--base REF] [--full]` | [Check publication before pushing](#local-pr-preflight) in disposable copies of committed and staged files. Requires Python 3 and installed dependencies. |
@@ -807,98 +804,13 @@ Each browser job lists failed attempts and retries first. Expand **All attempts*
 
 ### Visual review
 
-Every PR that changes the interface needs screenshots of the running application, whoever authored it. For a major feature (a new screen or substantially changed workflow), first share synthetic desktop and phone mockups in an issue or design PR and get them reviewed. Link that discussion in the implementation review file. Every new page needs a major review with its own matching after path.
+Get feedback on mockups before major UI changes. Use [isolated browser checks](#verification) and synthetic data for every visual change. Compare the affected task on desktop and phone in light and dark themes. Check desktop planning and phone review and logging. Include keyboard navigation, narrow layouts and relevant empty or error states. Confirm the athlete can complete the task and see the expected result after reloading.
 
-Run `pnpm ui:check origin/main HEAD` after committing the change to see missing recipes. For a stacked PR, use its own base branch. Backend, documentation and test changes with no visible effect require no gallery. Add a recipe explicitly if a server change affects the rendered interface.
+Briefly record the flows, themes and any gaps under Verification in the PR. Add an image only if it clarifies a change. Check for private details before sharing. Keep local captures in the ignored `.runtime/` directory. Playwright still records screenshots and traces when tests fail.
 
-1. Choose representative workflows using [Review scope](#review-scope). Commit only the small capture instructions under `docs/images/<slug>/`. Use a new lowercase slug per review. The example below is `ui-review.json` for an existing calendar. For interactive changes, also commit [ui-comparisons.json](#comparing-interactions-and-empty-states).
-2. Follow [Isolated browser checks](#isolated-browser-checks) on the merge base and proposed commit with matching synthetic fixtures and separate disposable databases. Enable any relevant optional plugin. From the proposed checkout, point `PLAYWRIGHT_BASE_URL` and `E2E_PASSWORD` at each build in turn. Use a selector that identifies the **finished** state on both desktop and mobile.
-3. Inspect each image under `.runtime/ui-review/<head>/docs/images/<slug>/` for layout, relevance and private information. The capture tool checks the committed recipe and isolated loopback server. The checker refuses generated PR screenshots added to Git. Keep permanent documentation images in their existing locations.
-4. Push the branch, open the PR with the template markers and publish the checked gallery. An initial missing-evidence check can fail until the PR description is updated. Repeat capture and publication after pushing a new head.
+### Pull request checks
 
-```json
-{
-  "synthetic": true,
-  "change": "existing",
-  "interactive": false,
-  "major": false,
-  "before": { "path": "/calendar", "ready": "h1" },
-  "after": { "path": "/calendar", "ready": "h1" }
-}
-```
-
-```sh
-# Point PLAYWRIGHT_BASE_URL at the base build for this command.
-pnpm ui:capture docs/images/calendar-layout/ui-review.json before
-# Switch PLAYWRIGHT_BASE_URL to the proposed build for this command.
-pnpm ui:capture docs/images/calendar-layout/ui-review.json after
-# Check locally, then preview and publish to the open PR using its actual number.
-pnpm ui:check origin/main HEAD
-pnpm ui:publish 123 --dry-run
-pnpm ui:publish 123
-# Optional for a race PR with two main workflows. Use actual folder names.
-pnpm ui:publish 123 --focus race-history,agent-review
-```
-
-#### Review scope
-
-Capture the directly changed screen, dialog and relevant states. For instance, a change to the race picker needs the race workflow. Calendar also needs its own review when its control changes. For a control contributed by a plugin, include its host page as well as the plugin page. A Garmin onboarding change, for example, needs both Settings and Garmin. The check follows the registered component and its local dependencies on both builds. If it cannot resolve the registration, the associated host remains required. A shared import alone can reach many unrelated pages.
-
-The check traces runtime imports and plugin contributions in both committed trees. It keeps directly owned routes, route registration or removal, and narrow changes affecting up to two screens mandatory. A dependency shared by three or more existing screens needs one representative consumer. Global styles and layout require two distinct examples where available. Direct reviews can satisfy these requirements. Inspect other affected states and include additional examples when they show a distinct change. Reviewers assess whether the examples are representative.
-
-| Change | Required views |
-| --- | --- |
-| New page | Set `change` to `new` and capture `after`. |
-| Existing page, including a new component | Set `change` to `existing`. Include `before` and `after` on the same route in one review. Queries and fragments may differ. |
-| Removed or renamed page | Capture `before` on the old path and `after` on the replacement or a surviving page. A new replacement path also needs its major review. |
-| New or changed interaction | Set `interactive` to true and add `interaction` and `empty` scenes. Declare their comparisons in `ui-comparisons.json` alongside the review. |
-| Major feature | Set `major` to true and add `mockup` with the full GitHub issue, PR or review comment URL in this repository. |
-
-Each scene opens its relative `path` in a fresh browser context, clicks the optional `click` array of Playwright selectors in order, then waits for the `ready` selector. For example, use `"click": ["button:has-text('Add a race')"]` and `"ready": "[role=dialog]"` on the races page. For flows requiring additional setup, use the existing synthetic browser fixtures and Playwright tests to produce the same PNGs. Each state needs `<state>-<desktop|mobile>-<light|dark>.png` at 1440 × 1000 and 390 × 844 CSS pixels respectively. Capture PNGs at CSS scale. Taller pages are supported up to eight megapixels and 8 MiB per file.
-
-#### Comparing interactions and empty states
-
-For each `interaction` or `empty` scene, put a matching key in `ui-comparisons.json`. This file keeps the base instructions separate so earlier capture tools can still read `ui-review.json`. Here the existing dialog used a different button on the base build and the empty state did not change.
-
-```json
-{
-  "interaction": {
-    "path": "/races?history=1",
-    "click": ["button:text-is('Add route') >> nth=0"],
-    "ready": "[role=dialog]"
-  },
-  "empty": "unchanged"
-}
-```
-
-| What existed on the base build | Value in the comparison file | Gallery |
-| --- | --- | --- |
-| The same steps open the previous version | `"same"` | Compare the two builds using the same selectors. |
-| The steps or controls changed | A base scene with `path`, optional `click` and `ready` | Compare the equivalent states. Use the same synthetic example. |
-| The action or empty state is new | `"new"` | Show the proposed view alone under **New feature**. |
-| An empty state has the same design and behavior | `"unchanged"` for `empty` only | Check its proposed captures and leave them out of the gallery. |
-
-Run the before command for every comparison, even if the primary page is new. It produces `before-interaction-…` and `before-empty-…` PNGs where required. If every scene is new, run only the after command. It still captures every declared interaction and empty state. A renamed button, a relocated action or a new control inside an existing dialog needs a comparison of the existing workflow. Reserve `"new"` for a state the reviewer could not reach before. Reviewers verify these choices against the base build.
-
-#### Compact screenshot review
-
-Check both themes on desktop and phone locally. Each comparison uses decoded pixels and treats changed heights as layout changes. The gallery shows one theme per device for the main screen and a representative example per supplemental state. Inspect warnings below 0.5% changed pixels for meaningful labels or controls. Use `--focus` to select one or two workflow folders in order and include even small changes. Automatic selection prioritizes major, new and interactive workflows. Exact pairs drop out. When the entire selection is identical, a single labeled example represents both builds.
-
-Up to six images appear initially. Other examples of the selected workflows are folded. The checklist covers every declared local capture, including those omitted from the preview. Only selected images are uploaded. There is no remote archive of omitted images.
-
-#### Publishing and verification
-
-Use an authenticated [GitHub CLI with attachment support](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli) and push access to the target repository. Check that `gh pr edit --help` lists `--attach`. Fetch the PR base locally before publishing. The command replaces only the block between `<!-- athlete-panel-ui -->` and `<!-- /athlete-panel-ui -->`. For an older description, surround its existing Visual review section with these markers first. If upload fails, inspect the live PR for a partial edit before retrying. Keep discussion and verification notes outside this block. Images in this public repository are public.
-
-[Review screenshots](../.github/workflows/ui-evidence.yml) runs on every PR update, including description edits. A read-only step fetches the open PR and GitHub’s rendered image sources before checkout. The checker matches the PR number, head and base branch and tip to the event, even when it reports no UI changes. For a UI change it reconstructs the gallery from committed instructions and the local comparison summary, checks the receipt against the head and Git merge base, and downloads each rendered image without the workflow token. Missing, stale, hidden or substituted attachments fail the check. The author supplies the receipt. Reviewers still check the product states, synthetic data and major design review links.
-
-A new edit supersedes screenshot validation for the same PR. The final `ui-evidence` job uses a fresh runner to confirm that the PR state, commits, target branch and description still match. If it reports a race, check the newest run. If a base change left no applicable run, refresh the PR against the target and republish.
-
-#### Enforcing screenshot checks
-
-[Verify application](../.github/workflows/verify.yml) runs fresh verification on each PR update, including title and description edits. An edit may also change the base branch. GitHub previously [blocked a merge after an edit](https://github.com/bidulelabs/athlete-panel/pull/523) even though earlier checks appeared green. The newest edit can replace an older edit run without cancelling verification of a push. Group changes to the description into one edit when possible.
-
-The standalone [Review screenshots](../.github/workflows/ui-evidence.yml) workflow owns gallery validation. Keep all four GitHub Actions checks required on main during this transition. The [CI execution record](plans/ci-cleanup-execution.md) lists the merge checks, the hosted rehearsal and the rollback sequence. Removing a workflow while its check is still required can block merging.
+[Verify application](../.github/workflows/verify.yml) runs fresh verification on each PR update, including edits and retargets. A newer edit supersedes an older edit without cancelling verification of a push. Group description changes into one edit when possible. Keep `verify`, `publication-security` and `container-installation` required on main. See the [CI execution record](plans/ci-cleanup-execution.md) for the rollout and rollback sequence.
 
 ### Additional operational checks
 

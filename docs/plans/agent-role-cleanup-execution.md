@@ -38,7 +38,7 @@ The orchestrator approved the policy and opened Phase 6.3.
 - Staged downloads and Apply require a matching access revision. A fresh replacement can update evidence only within the same active connection with an unexpired binding. Missing bindings and earlier connections cannot supply predecessors. Only current v3 and v4 contexts execute.
 - Historical outcome evidence retains its original coverage. A comparison requiring unavailable coverage is identified as such.
 - Production build, type checking, 3,236 unit tests and 222 targeted integration tests passed. Additional focused runs covered 33 outcome cases and 32 connection cases, with some overlap. Local review used synthetic records in both themes at phone and desktop widths.
-- The rebuilt browser scenarios passed 38 of 38 cases across archives, workspace, dates and workout matching. The reviewer compared local before and after views of active and inactive connections. The [archive recipe](../images/inactive-connections/ui-review.json) describes the checks. No external publication took place.
+- The rebuilt browser scenarios passed 38 of 38 cases across archives, workspace, dates and workout matching. The reviewer compared local before and after views of active and inactive connections. The [archive recipe](https://github.com/bidulelabs/athlete-panel/blob/bfdf1bfae72e1fcd4d6bb7d9610c6be9cce024e9/docs/images/inactive-connections/ui-review.json) describes the checks. No external publication took place.
 
 The orchestrator approved archived history and opened Phase 6.4.
 

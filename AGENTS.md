@@ -18,7 +18,7 @@ Apply the [product principles](PRODUCT.md#product-principles) when scoping a fea
 
 ### UI pull requests
 
-Use the [PR screenshots skill](.agents/skills/athlete-panel-pr-screenshots/SKILL.md) and [Visual review](docs/development.md#visual-review) for UI changes by people and agents. Get major feature mockups reviewed first. Commit the JSON recipes only. Verify relevant workflows on isolated builds, inspect the synthetic screenshots and publish the compact gallery as GitHub attachments when authorized to update the PR. Keep generated PNGs out of Git.
+Follow [Visual review](docs/development.md#visual-review) for UI changes. Get major feature mockups reviewed first. Verify the affected desktop and phone flows in both themes on isolated builds. Note the flows checked and any gaps in the PR. Only share synthetic captures when useful and authorized. Keep generated PNGs out of Git.
 
 ## Boundaries
 

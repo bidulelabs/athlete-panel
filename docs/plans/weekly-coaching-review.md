@@ -22,7 +22,7 @@ Repeat without objective permission, with a restricted recording, after a correc
 
 ## Matched browser example
 
-Use [these scenes](../images/540-weekly-review/ui-review.json) on separate base and proposed builds. Use a Monday week in Paris. For 14–20 December 2026 prescribe runs of 60, 30 and 90 minutes, rides of 45 and 30 minutes and 30 minutes of strength. Record runs of 50 and 70 minutes, rides of 50 and 40 minutes and all the strength work. Skip the short run, mark the long run partial and prescribe Sunday rest.
+Use [these scenes](https://github.com/bidulelabs/athlete-panel/blob/bfdf1bfae72e1fcd4d6bb7d9610c6be9cce024e9/docs/images/540-weekly-review/ui-review.json) on separate base and proposed builds. Use a Monday week in Paris. For 14–20 December 2026 prescribe runs of 60, 30 and 90 minutes, rides of 45 and 30 minutes and 30 minutes of strength. Record runs of 50 and 70 minutes, rides of 50 and 40 minutes and all the strength work. Skip the short run, mark the long run partial and prescribe Sunday rest.
 
 A concise answer could be “Keep Saturday’s race as the priority. You recorded four hours in five sessions against 4 h 45 planned. Running was 2 h of 3 h, riding 1 h 30 of 1 h 15 and strength 30 of 30 minutes. You skipped the short run and finished the long run 20 minutes early. There’s no need to make those minutes up. Check how your legs feel during the warm-up.”
 

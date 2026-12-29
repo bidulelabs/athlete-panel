@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+Apple Health now [matches heart rate recorded by another app](features/apple-health-import.md#heart-rate-from-another-source) automatically when one continuous series agrees with the workout. The worker checks pending readings on startup. If they have expired, resend history with Heart and Workouts enabled. No new SQL migration is required.
+
 The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
 
 ## v0.22.0 (2026-12-29)

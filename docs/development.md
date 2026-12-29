@@ -426,6 +426,10 @@ For [effort conditions](features/effort-conditions.md), put the shared parent ki
 pnpm agent effort-conditions --file effort.json
 ```
 
+#### Apple heart-rate matching
+
+For Apple Health 1.7 follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local upgrade](#updating-a-local-checkout). Refresh the installed composition and restart the matching web, worker and plugin manager builds together. There is no new SQL migration. The first enabled worker pass [recovers eligible pending readings](features/apple-health-import.md#heart-rate-from-another-source). Keep the verified pre-upgrade backup and matching release together. Older builds can read attached samples but cannot revalidate cross-source matches. To return to the previous associations, restore that backup with its matching build.
+
 #### Individual activity samples
 
 Update the server, worker and downloadable CLI together. No new migration or composition change. See [recording access](features/activity-samples.md) and the [test skill](../.agents/skills/athlete-panel-threshold-tests/SKILL.md), also served as `/agent-setup/threshold-tests.md`.

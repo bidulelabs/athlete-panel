@@ -292,12 +292,12 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": false,
-    "version": "1.6.0",
+    "version": "1.7.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "hostApi": "^1.12.0",
       "dependencies": {
         "activity-records": "^2.22.0",
@@ -1048,4 +1048,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="63d37ed278f71c20b02cf97fb84aafa56fd995395464b36575627c5729376144";
+export const schemaSignature="b5c62d699fa43b7e923b5f72031d3920ec02e01c329d6413d16fe05978399419";

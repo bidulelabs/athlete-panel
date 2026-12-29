@@ -32,6 +32,8 @@ Choose **Set up** beside Apple Health, then **Continue** to connect the free [Sy
 
 For a [threshold test](ai-agents.md#check-a-threshold-test) turn on **Heart** and **Workouts**. Athlete Panel keeps matched heart rate readings for runs, rides, hikes and walks. **GPS workout routes** is optional for outdoor tests.
 
+When the watch and workout app use different source labels, Athlete Panel [checks the readings automatically](features/apple-health-import.md#heart-rate-from-another-source). Both sources must appear in Apple Health settings and be included. If an older workout still has only a summary, enable Heart and Workouts in Sync for Health, grant full history access and resend the whole history. Wait for sync to finish before checking the activity. Ambiguous readings stay unavailable.
+
 ## iGPSPORT integration
 
 **The iGPSPORT account route keeps a provider password on your server.** iGPSPORT publishes no API a self-hosted instance can obtain: its official OpenAPI is granted to companies by email, Strava now requires a paid subscription to create an API application, and the iGPSPORT OAuth server requires a client secret that cannot be obtained legitimately. The remaining route is the account login the iGPSPORT web application itself uses, which returns an access token and no refresh token. Keeping sync running therefore needs the account password, encrypted on the server, to sign in again. Read the decision before connecting. [Why the password is stored](decisions/059-igpsport-stored-credential.md)

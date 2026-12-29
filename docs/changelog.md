@@ -16,6 +16,8 @@ The sport details you open in Calendar or Charts now stay open when the same wee
 
 **Plugins** now groups integrations and training tools by sport. Search by name and filter by sport or status. Agent workspace is now required. If you disabled it, [re-enable it on the previous release](features/plugins.md#contracts-and-constraints) before upgrading. For source upgrades, run `pnpm db:migrate` before restarting web and worker.
 
+**Review proposed changes** now groups edits by week. Multi-week proposals open with each week collapsed so you can compare planned times at a glance. Open any week to see its training summary, daily chart and edits. See both workouts in a sport change, or open a strength session to check exercises, sets, reps, equipment and load. On a phone, tap **Daily chart** for the day-by-day comparison. Filters only change what you see. Approval still covers the whole proposal.
+
 ## v0.22.0 (2026-12-29)
 
 **Reconnect each agent once after upgrading.** Previous approvals, logging-only access and unfinished connection links expire. Earlier proposals stay in history. Ask for fresh proposals after reconnecting. Your training records and applied changes stay available.

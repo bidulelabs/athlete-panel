@@ -193,15 +193,16 @@ test('one annual proposal stays pending until owner acknowledgement and applies 
       dialog.getByText('I have reviewed all 1500 changes and want to apply them.'),
     ).toBeVisible();
     const reviewMs = performance.now() - reviewStarted;
-    await expect(dialog.getByRole('region', { name: 'Proposal overview' })).toContainText(
-      '500 workouts',
-    );
+    await expect(dialog.locator('.proposal-summary')).toHaveText(summary);
+    await expect(dialog.locator('.proposal-outcomes')).toHaveCount(0);
     const month = dialog.locator('details.proposal-month').filter({
       has: page.locator('summary > strong').getByText('November 2027', { exact: true }),
     });
     await expect(dialog.locator('.proposal-week')).toHaveCount(0);
     await month.locator(':scope > summary').click();
+    await expect(month.locator('.proposal-day-chart')).toHaveCount(0);
     await month.locator('.proposal-week > details > summary').first().click();
+    await expect(month.locator('.proposal-day-chart')).toHaveCount(1);
     await month.locator('.proposal-diff-summary').first().click();
     await expect(month.getByRole('table').first()).toBeVisible();
     await month.locator(':scope > summary').click();

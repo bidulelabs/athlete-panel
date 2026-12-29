@@ -469,10 +469,9 @@ test.describe('installed live ZWO export', () => {
           .click();
         const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
         // Other suites can fill today's calendar. Large reviews start with the week closed.
-        const week = dialog.locator('.proposal-week > details');
-        await expect(week).toHaveCount(1);
-        if ((await week.getAttribute('open')) === null)
-          await week.locator('summary').first().click();
+        await expect(dialog.getByRole('button', { name: /^Apply/ })).toBeEnabled();
+        const closedWeek = dialog.locator('.proposal-week > details:not([open])');
+        if (await closedWeek.count()) await closedWeek.locator('summary').first().click();
         await expect(dialog.locator('.proposal-diff').filter({ hasText: title })).toContainText(
           'Ready for Zwift',
         );

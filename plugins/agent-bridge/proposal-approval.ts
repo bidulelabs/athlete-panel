@@ -48,6 +48,10 @@ export function isOrdinaryProposal(proposal: ProposalDetails, review: ProposalRe
   );
 }
 
+export function previewFields(change: ProposalDetails['changes'][number], count: number) {
+  return count <= 5 && !!change.before && !!change.after;
+}
+
 // Project the complete validated preview before grouping or filtering. Keep a row per
 // reviewed change, even when several concern one record. Never send display rows to Apply.
 export function proposalReviewItems(
@@ -66,7 +70,7 @@ export function proposalReviewItems(
       reviewAction,
       reviewIndex: index,
       readyForZwift: ready.has(change.id),
-      previewFields: items.length <= 5 && !!change.before && !!change.after,
+      previewFields: previewFields(change, items.length),
     };
   });
 }

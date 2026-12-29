@@ -106,6 +106,23 @@ for (const theme of ['light', 'dark']) {
     await expect(manage).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-source="' + id + '"]')).toContainText('File import');
     await expect(row).toContainText('Enabled');
+    await manage.click();
+    const saved = page.getByRole('dialog', { name: source, exact: true });
+    await expect(saved).toHaveAccessibleDescription('File import');
+    await expect(saved.getByRole('button', { name: 'Open ' + source })).toHaveAttribute(
+      'data-variant',
+      'default',
+    );
+    await expect(saved.getByRole('button', { name: /Disconnect|Pause imports/ })).toHaveCount(0);
+    await saved.getByRole('button', { name: /Import FIT files/ }).click();
+    const files = page.getByRole('dialog', { name: source + ' setup' });
+    await expect(files.getByRole('button', { name: 'Open ' + source })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    );
+    await expect(files.getByRole('heading', { name: /Import FIT files/ })).toBeVisible();
+    await files.getByRole('button', { name: 'Done' }).click();
+    await expect(manage).toBeFocused();
     if (id === 'igpsport') {
       const send = () =>
         page.request.post('/api/plugins/igpsport/uploads/fit', {

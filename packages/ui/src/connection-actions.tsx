@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import { CirclePause, Play, Unplug } from 'lucide-react';
 import { Button } from './components/button';
 import { ErrorMessage, useAction } from './primitives';
@@ -8,16 +9,20 @@ import type { OnboardingConnectionProps } from './workspace';
 /** Provider contributions own the requests and any credential-specific side effects. */
 export function ConnectionActions({
   controls,
+  summary,
   pause,
   disconnect,
   disconnectLabel = 'Disconnect account',
   detail = 'Remove the saved credentials. Keep your activities.',
+  confirmation = detail,
 }: {
   controls: OnboardingConnectionProps;
-  pause?: { paused: boolean; change: (paused: boolean) => Promise<unknown> };
+  summary?: ReactNode;
+  pause?: { paused: boolean; detail?: string; change: (paused: boolean) => Promise<unknown> };
   disconnect: () => Promise<unknown>;
   disconnectLabel?: string;
   detail?: string;
+  confirmation?: string;
 }) {
   const confirm = useConfirm();
   const action = useAction();
@@ -34,6 +39,11 @@ export function ConnectionActions({
     });
   return (
     <>
+      {summary && (
+        <dl className="source-sync" aria-label="Import status">
+          {summary}
+        </dl>
+      )}
       {pause && (
         <Button
           variant="ghost"
@@ -45,9 +55,10 @@ export function ConnectionActions({
           <span>
             <strong>{pause.paused ? 'Resume imports' : 'Pause imports'}</strong>
             <small>
-              {pause.paused
-                ? 'Resume automatic sync.'
-                : 'Stop automatic sync and keep the connection.'}
+              {pause.detail ??
+                (pause.paused
+                  ? 'Resume automatic sync.'
+                  : 'Stop automatic sync and keep the connection.')}
             </small>
           </span>
         </Button>
@@ -57,7 +68,7 @@ export function ConnectionActions({
         className="source-control source-disconnect"
         disabled={locked}
         onClick={async () => {
-          if (await confirm(detail, 'Disconnect')) void run(disconnect);
+          if (await confirm(confirmation, 'Disconnect')) void run(disconnect);
         }}
       >
         <Unplug />

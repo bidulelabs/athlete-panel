@@ -32,32 +32,6 @@
 .apple-source-state[data-excluded='false'] {
   color: var(--success);
 }
-.apple-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 24px;
-  padding: 20px 22px;
-  border-block: 1px solid var(--line);
-  background: var(--surface);
-}
-.apple-summary > div {
-  flex: 1 1 180px;
-}
-.apple-summary > .apple-batch {
-  flex-basis: 246px;
-}
-.apple-summary dt {
-  color: var(--muted);
-  font-size: 13px;
-}
-.apple-summary dd {
-  margin-top: 5px;
-  font-size: 16px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-wrap: balance;
-  letter-spacing: -0.02em;
-}
 .apple-health-content {
   display: grid;
   align-items: start;
@@ -253,17 +227,6 @@
     gap: 24px;
     padding-block: 22px;
   }
-  .apple-summary {
-    gap: 14px;
-    padding: 16px 0;
-    background: none;
-  }
-  .apple-summary > div {
-    flex-basis: 130px;
-  }
-  .apple-summary dd {
-    font-size: 14px;
-  }
 }
 @container (max-width: 520px) {
   .apple-health-page .header-actions {
@@ -294,9 +257,6 @@
   }
   .apple-source-state {
     font-size: 12px;
-  }
-  .apple-summary .apple-batch {
-    flex-basis: 100%;
   }
 }
 .apple-source-confirm {

@@ -595,9 +595,16 @@ test('an existing Garmin owner adds Apple Health from Settings and keeps the imp
     ['Garmin', '/garmin'],
     ['Apple Health', '/apple-health'],
   ]) {
-    if (name === 'Garmin')
+    if (name === 'Garmin') {
       await page.getByRole('button', { name: 'Manage Garmin', exact: true }).click();
-    else await startSetup(page, name, true);
+      const garmin = page.getByRole('dialog', { name: 'Garmin', exact: true });
+      await expect(garmin).toHaveAccessibleDescription('Key saved');
+      await expect(garmin).toContainText('No sync yet');
+      await expect(garmin.getByRole('button', { name: 'Open Garmin' })).toHaveAttribute(
+        'data-variant',
+        'default',
+      );
+    } else await startSetup(page, name, true);
     await page.getByRole('button', { name: 'Open ' + name, exact: true }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(path);
     await page.reload();
@@ -670,6 +677,7 @@ test('the same connection can be managed from onboarding and Settings without di
   await expect(manage).toBeFocused();
   await manage.press('Enter');
   const controls = page.getByRole('dialog', { name: 'Garmin', exact: true });
+  await expect(controls.getByRole('button', { name: 'Open Garmin' })).toHaveCount(0);
   await controls.getByRole('button', { name: /Pause imports/ }).click();
   await expect(controls.getByText('Imports paused')).toBeVisible();
   await controls.getByRole('button', { name: 'Done' }).click();

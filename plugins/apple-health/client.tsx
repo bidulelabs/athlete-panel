@@ -12,6 +12,7 @@ import {
   dateTimeLabel,
   ErrorMessage,
   PageHeader,
+  ImportSummary,
   useAction,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -93,7 +94,7 @@ function ImportStatus({ status, zone }: { status: AppleHealthStatus; zone?: stri
   return (
     <>
       {(status.connected || lastBatch) && (
-        <dl className="apple-summary" aria-label="Workout imports">
+        <ImportSummary label="Workout imports">
           {status.connected && (
             <>
               <div>
@@ -113,7 +114,7 @@ function ImportStatus({ status, zone }: { status: AppleHealthStatus; zone?: stri
             </>
           )}
           {lastBatch && (
-            <div className="apple-batch">
+            <div className="import-batch">
               <dt>Last batch</dt>
               <dd>
                 {lastBatch.imported} saved · {lastBatch.removed} removed · {lastBatch.excluded}{' '}
@@ -121,7 +122,7 @@ function ImportStatus({ status, zone }: { status: AppleHealthStatus; zone?: stri
               </dd>
             </div>
           )}
-        </dl>
+        </ImportSummary>
       )}
       <ErrorMessage error={status.error} />
       <UploadIssues label="Unresolved workout issues" {...unresolvedIssues} />

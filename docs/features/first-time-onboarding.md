@@ -112,6 +112,8 @@ The actions are **Back** and **Open my calendar**. The primary action saves onbo
 
 **Settings → Activity sources** lets owners add another provider or open the management page for a provider they already chose. Each row has one action. Unfinished connections show **Continue**. Saved connections and file imports show **Manage**. The dialog shows the source status under its name and puts routine controls first. The primary button opens the full provider page. For example, **Open Apple Health** lets the athlete review imports without changing the iPhone connection. **Done** returns to the list. The provider setup form also offers **Open** in Settings. Welcome setup keeps the owner in the wizard.
 
+In Settings, **Open Garmin**, **Open COROS** and **Open iGPSPORT** navigate without starting a sync. Saved connections show import evidence separately from access. Garmin shows its last successful sync. COROS distinguishes Training Hub from sleep, including when only one is connected. iGPSPORT shows the last ride sync and flags rides still missing. A file-only choice opens the FIT picker without account controls. Use **Choose import method** to add a connection. A failed status read offers a retry.
+
 Pausing keeps the account connected. Disconnecting removes credentials after confirmation, including in the COROS sleep setup form. Replacing an active Apple Health upload token also requires confirmation. Disabling stops access and keeps data and credentials. **Re-enable** warns before previously authorized sync resumes. An upgraded Garmin installation keeps its encrypted key, records, import checkpoints and shortcut when a sync fact is available. Apple Health can be added when the owner is ready. Source selection is independent of deploy-time plugin activation.
 
 ### Appearance, saving and resuming
@@ -167,6 +169,8 @@ The following acceptance scenarios are covered by the linked suites; individual 
 
 | Scenario | Observable acceptance | Relevant verification |
 | --- | --- | --- |
+| Check a missing session before reviewing the week | Open the source from Manage using the keyboard or touch. A saved connection with no sync has no invented timestamp. Canceling removal preserves access | [Provider browser checks](../../tests/e2e/source-disconnect.spec.ts) and [Garmin and Apple Health](../../tests/e2e/onboarding.spec.ts) |
+| Return to a saved file import | Manage still offers FIT import after reload. Pause and disconnect are absent until an account is connected | [Managed integrations](../../tests/e2e/managed-integrations.spec.ts) |
 | Fresh owner skips activity sources | Sign-in opens step 1. Saving preferences and skipping sources opens the calendar with neither provider shortcut, key, token or import job | [Onboarding browser suite](../../tests/e2e/onboarding.spec.ts) |
 | Fresh owner chooses Garmin, Apple Health, or both | The matching setup controls open. Each choice survives a reload. The owner can open the calendar while data is pending | [Onboarding browser suite](../../tests/e2e/onboarding.spec.ts) |
 | Browser defaults / saved values | Correct timezone suggestion, UTC fallback, Metric default, locale-resolved Automatic; saved choices take precedence | Contract/component tests; extend [week-start tests](../../tests/unit/calendar-dates.test.ts) |

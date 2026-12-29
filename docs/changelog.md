@@ -8,6 +8,8 @@ The [Apple Health page](features/apple-health-import.md#connect-the-iphone) show
 
 In [Settings → Activity sources](features/first-time-onboarding.md#settings-and-existing-installations), **Manage** now highlights **Open Apple Health** and the equivalent button for each source. Connection settings come before the options to disconnect or disable a source.
 
+[Garmin, COROS and iGPSPORT](integrations.md) now show when data last arrived separately from connection status. Check Garmin key verification, review COROS activity and sleep imports independently, or recover missing iGPSPORT rides from FIT files. COROS asks before reconnecting sleep because that can reset tracking for workouts sent to the watch. No reconnection or database change is required for this update.
+
 Apple Health now asks before you [exclude a recording source](features/apple-health-import.md#review-and-link-workouts). The confirmation explains how workouts, plan links and saved readings are affected. To restore available workouts after exclusion, choose **Include** and then **Resend the whole history** in Sync for Health.
 
 The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.

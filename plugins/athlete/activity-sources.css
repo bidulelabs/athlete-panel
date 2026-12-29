@@ -188,7 +188,33 @@
 .source-dialog > .dialog-body:has(> .source-controls) {
   padding-block: 6px;
 }
-.source-controls > .source-control:first-child {
+/* Static import facts precede the controls without reordering focusable elements. */
+.source-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.source-sync {
+  grid-row: 1;
+  padding: 10px 0 15px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.source-sync > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.source-sync dt {
+  color: var(--muted);
+}
+.source-sync dd {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.source-controls:not(:has(.source-sync)) > .source-control:first-child {
   border-top: 0;
 }
 .source-review {
@@ -222,6 +248,10 @@
 .source-control .source-chevron {
   margin-left: auto;
   color: var(--muted);
+}
+.source-controls .source-disconnect,
+.source-controls:not(:has(.source-disconnect)) .source-disable {
+  margin-top: 10px;
 }
 .source-controls .source-disconnect,
 .source-disable > [data-slot='button'] {

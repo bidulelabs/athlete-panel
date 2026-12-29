@@ -58,3 +58,4 @@ export { ReloadableRequestError } from './request-error';
 export { responseErrorCode } from './workspace-read';
 
 export { ConnectionActions } from './connection-actions';
+export { ImportConnection, ImportSummary, ImportTime } from './import-status';

@@ -1,38 +1,83 @@
-.coros-page .page-header {
-  flex-wrap: wrap;
+.coros-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
-.coros-section {
+.coros-page .import-layout > div > .coros-section + .coros-section,
+.coros-page > .coros-section {
   border-top: 1px solid var(--line);
-  padding: 20px 0;
-  display: grid;
-  gap: 12px;
+  padding-block: 22px;
+}
+.coros-page .import-layout > div > .coros-section + .coros-section {
+  margin-top: 22px;
+  padding-bottom: 0;
 }
 .coros-section h2 {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
 }
 .coros-form {
   display: grid;
-  gap: 12px;
-  max-width: 420px;
+  gap: 14px;
+  max-width: 430px;
+}
+.coros-form .field {
+  margin: 0;
+}
+.coros-form > button {
+  justify-self: start;
+}
+.coros-section p,
+.coros-form p {
+  max-width: 72ch;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.coros-section strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.coros-section summary,
+.coros-section .checkbox-row {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 11px;
 }
 .coros-note {
   font-size: 13px;
-  color: var(--muted);
 }
 .coros-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.coros-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+.coros-section .import-remove {
+  border-top: 1px solid var(--line);
+  padding-block: 4px 0;
 }
-.coros-summary dt {
-  font-size: 13px;
+.coros-section .import-remove button {
+  padding-inline: 0;
+  color: var(--danger);
+}
+.coros-history,
+.coros-profile-values {
+  display: grid;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.coros-history {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 16px;
+}
+.coros-history > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.coros-history dt,
+.coros-profile-values dt {
+  min-width: 80px;
   color: var(--muted);
 }
 .coros-progress {

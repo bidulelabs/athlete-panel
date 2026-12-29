@@ -838,7 +838,7 @@ for (const theme of ['dark', 'light']) {
     await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(operations.some((item) => item.operation === 'disconnect')).toBe(false);
     await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
-    await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await confirm.getByRole('button', { name: 'Disconnect', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Connect Garmin', exact: true })).toBeVisible();
     await checkLayout();
   });

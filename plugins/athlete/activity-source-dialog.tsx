@@ -140,9 +140,7 @@ export function SourceDialog({
         <Power size={18} />
         <span>
           <strong>Disable {name}</strong>
-          <small>
-            Stop imports and hide this source from navigation. Keep saved data and connections.
-          </small>
+          <small>Hide this source and stop imports. Keep data and connections.</small>
         </span>
       </ManagedPluginControl>
     </div>
@@ -263,7 +261,6 @@ function SourceMethod({
   const { source, name, plugin } = row;
   return (
     <>
-      {' '}
       {source.methods.length === 1 ? (
         <p>{source.methods[0].detail}</p>
       ) : (
@@ -289,11 +286,10 @@ function SourceMethod({
       )}
       <p className="source-info">
         <ShieldCheck size={17} />
-        {plugin.enabled
-          ? 'You choose what to share in the next step.'
-          : 'Continuing enables ' +
-            name +
-            ' and adds it to your workspace. You choose what to share in the next step.'}
+        <span>
+          {!plugin.enabled && <>Continue to enable {name} in your workspace. </>}
+          {method === 'fit' ? 'Only files you choose will be imported.' : source.setupHelp}
+        </span>
       </p>
     </>
   );
@@ -326,7 +322,7 @@ function ManageSource({
           <FileUp />
           <span>
             <strong>Import FIT files</strong>
-            <small>Use files from your device.</small>
+            <small>{source.methods.find((item) => item.id === 'fit')?.detail}</small>
           </span>
           <ChevronRight className="source-chevron" />
         </Button>
@@ -347,6 +343,7 @@ function ManageSource({
                 ? 'Choose import method'
                 : 'Connection settings'}
           </strong>
+          {source.settingsHelp && <small>{source.settingsHelp}</small>}
         </span>
         <ChevronRight className="source-chevron" />
       </Button>

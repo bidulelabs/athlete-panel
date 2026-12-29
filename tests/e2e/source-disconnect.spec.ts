@@ -87,6 +87,12 @@ test('guided COROS sleep disconnection requires confirmation and leaves Training
     .getByRole('button', { name: 'Continue' })
     .click();
   const setup = page.getByRole('dialog', { name: 'COROS setup' });
+  const reconnect = setup.getByRole('button', { name: 'Reconnect sleep data' });
+  await reconnect.click();
+  await expect(page.getByRole('alertdialog')).toContainText('tracking workouts');
+  await page.keyboard.press('Escape');
+  await expect(reconnect).toBeFocused();
+  expect(changes).toEqual([]);
   const disconnect = setup.getByRole('button', { name: 'Disconnect sleep data' });
   await disconnect.click();
   const prompt = page.getByRole('alertdialog');
@@ -149,6 +155,11 @@ async function igpsportFixture(page: Page) {
   };
   await connectedSource(page, 'igpsport', () => status.connected);
   await page.route('**/api/plugins/igpsport/status', (route) => route.fulfill({ json: status }));
+  await page.route('**/api/plugins/igpsport/pause', (route) => {
+    status.paused = route.request().postDataJSON().paused;
+    changes.push(status.paused ? 'pause' : 'resume');
+    return route.fulfill({ json: { paused: status.paused } });
+  });
   await page.route('**/api/plugins/igpsport/disconnect', (route) => {
     changes.push('disconnect');
     status.connected = false;
@@ -157,11 +168,72 @@ async function igpsportFixture(page: Page) {
   return changes;
 }
 
+test('a failed iGPSPORT status refresh keeps the confirmed pause and lets the owner retry', async ({
+  page,
+}) => {
+  await signIn(page, 'light');
+  const changes = await igpsportFixture(page);
+  await page.goto('/igpsport');
+  const pause = page.getByRole('button', { name: 'Pause import', exact: true });
+  await expect(pause).toBeVisible();
+  await page.route(
+    '**/api/plugins/igpsport/status',
+    (route) =>
+      route.fulfill({ status: 503, json: { error: { message: 'Ride status unavailable' } } }),
+    { times: 1 },
+  );
+  await pause.click();
+  const error = page.getByText('Ride status unavailable');
+  await expect(error).toBeVisible();
+  const resume = page.getByRole('button', { name: 'Resume import', exact: true });
+  await expect(resume).toBeVisible();
+  await page.getByRole('button', { name: 'Refresh status' }).click();
+  await expect(error).toBeHidden();
+  expect(changes).toEqual(['pause']);
+  await resume.click();
+  await expect(pause).toBeVisible();
+  expect(changes).toEqual(['pause', 'resume']);
+});
+
 for (const id of ['coros', 'igpsport'] as const) {
-  test(`the ${id} page asks before removing the saved account`, async ({ page }) => {
-    await signIn(page, 'light');
+  test(`Manage opens ${id} without changing a connection and the page confirms removal`, async ({
+    page,
+  }, info) => {
+    const mobile = info.project.name === 'mobile';
+    if (mobile) await page.setViewportSize({ width: 320, height: 560 });
+    await signIn(page, mobile ? 'dark' : 'light');
     const changes = await (id === 'coros' ? corosFixture(page) : igpsportFixture(page));
-    await page.goto('/' + id);
+    const name = id === 'coros' ? 'COROS' : 'iGPSPORT';
+    await page.goto('/settings?tab=activity-sources');
+    await page.getByRole('button', { name: 'Manage ' + name }).click();
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    await expect(dialog).toHaveAccessibleDescription('Connected');
+    const pending = id === 'coros' ? 'No sync yet' : 'No rides read yet';
+    await expect(dialog).toContainText(pending);
+    const open = dialog.getByRole('button', { name: 'Open ' + name, exact: true });
+    await expect(open).toHaveAttribute('data-variant', 'default');
+    const remove = dialog.getByRole('button', { name: /^Disconnect/ });
+    await remove.click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(remove).toBeFocused();
+    await expect(open).toBeInViewport({ ratio: 1 });
+    if (mobile) {
+      expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await open.tap();
+    } else {
+      await dialog.getByRole('button', { name: 'Done' }).press('Tab');
+      await expect(open).toBeFocused();
+      await open.press('Enter');
+    }
+    await expect(page).toHaveURL(new RegExp('/' + id + '$'));
+    await expect(page.getByLabel(id === 'coros' ? 'COROS imports' : 'Ride imports')).toContainText(
+      pending,
+    );
+    if (id === 'coros') await expect(page.getByText('Scan incomplete')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    expect(changes).toEqual([]);
     const disconnect = page.getByRole('button', { name: 'Disconnect', exact: true });
     await disconnect.click();
     const prompt = page.getByRole('alertdialog');
@@ -172,8 +244,7 @@ for (const id of ['coros', 'igpsport'] as const) {
     await prompt.getByRole('button', { name: 'Disconnect', exact: true }).click();
     // The confirmation can temporarily hide the original button from the accessibility tree.
     // Wait for the provider's new form, which only mounts after the workspace refresh.
-    const name = id === 'coros' ? 'Connect COROS' : 'Connect iGPSPORT';
-    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect ' + name, exact: true })).toBeVisible();
     expect(changes).toEqual(['disconnect']);
   });
 }

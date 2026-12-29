@@ -7,7 +7,11 @@ import {
   activeImportedActivitiesByField,
   importedActivitiesById,
 } from '../activity-records/public/server';
-import { excludeHeartRateSource, sweepUnmatchedHeartRate } from './heart-rate-store';
+import {
+  excludeHeartRateSource,
+  importHeartRateSamples,
+  sweepUnmatchedHeartRate,
+} from './heart-rate-store';
 import { readHeartRateZones } from './heart-rate-zones';
 import { persistRetractions } from './import';
 import { linkedWorkouts, reconcileAppleCopies } from './reconcile-copies';
@@ -32,6 +36,7 @@ export default {
           select excluded from apple_health.sources where name=${name}`;
         assert(source, 'not_found', 'This recording source has not uploaded any workouts.', 404);
         if (source.excluded === excluded) return connectionStatus(tx);
+        await tx`update apple_health.sources set excluded=${excluded} where name=${name}`;
         if (excluded) {
           const existing = await activeImportedActivitiesByField(
             tx,
@@ -58,11 +63,16 @@ export default {
           await tx`update apple_health.workouts set issues='{}' where issues <> '{}'
             and (recording_source=${name} or activity_id=any(${existing.map((activity) => activity.id)}::uuid[]))`;
           const state = await loadWorkspace(tx, undefined, { records: 'linked' });
-          await persistRetractions(tx, existing, 'excluded', linkedWorkouts(state.workouts));
+          const ranges = await persistRetractions(
+            tx,
+            existing,
+            'excluded',
+            linkedWorkouts(state.workouts),
+          );
           await reconcileAppleCopies(tx, existing, state);
           await excludeHeartRateSource(tx, name);
+          await importHeartRateSamples(tx, [], { ranges, recoverPending: true });
         }
-        await tx`update apple_health.sources set excluded=${excluded} where name=${name}`;
         return connectionStatus(tx);
       });
     },

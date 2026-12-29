@@ -58,6 +58,8 @@ The production build and `pnpm check` passed, including all 994 unit tests. All 
 
 ## Apple Watch heart-rate zones
 
+For missing individual readings in v0.22.0, see the [pipeline investigation, private operator checks and recovery options](apple-heart-rate-investigation.md).
+
 Apple Health 1.2.0 accepts timestamped Heart data through the existing workout endpoint. The migration adds private workout windows and readings. The importer reconciles both arrival orders, uses HealthKit deletion fingerprints and clears readings for excluded sources. The worker sweeps expired unmatched readings in batches. The Calendar and Activities popups request totals using the current sport thresholds.
 
 The production web and worker builds and `pnpm check` passed. All 997 unit tests and 378 PostgreSQL integration tests passed. The import suite covered a combined 5,100-entry upload, sample replay and deletion, overlapping workouts, expiry, source exclusion and both agent read paths.
@@ -65,6 +67,16 @@ The production web and worker builds and `pnpm check` passed. All 997 unit tests
 All 24 focused Chromium cases passed against the built app with a restricted runtime role. Desktop and 320px phone checks covered both themes, both activity popups, the link to profile zones, retry after a failed chart request, and rejection of a phone upload token on the owner-only chart operation.
 
 A disposable upgrade from Apple Health 1.1.0 preserved the pairing and activity identity. After migration and grant refresh, the restricted runtime role matched a Heart upload when the workout arrived again. A release check with a consenting Apple Watch and iPhone still needs to confirm that the workout and heart-rate samples carry matching source labels.
+
+## Automatic cross-source heart rate
+
+Following the [v0.22 investigation](apple-heart-rate-investigation.md), the owner requested strict automatic matching and historical recovery. The [matching rules](../features/apple-health-import.md#heart-rate-from-another-source) let an athlete assess the steady portion of a test even when the workout and heart rate have different writers. The [decision](../decisions/076-apple-heart-rate-matching.md) records limits and alternatives.
+
+The synthetic treadmill case excludes a 15-minute warm-up and verifies 1,800 seconds in each half, means of 140 and 146 bpm and a 4.2857% increase. The [integration tests](../../tests/integration/apple-health.test.ts) exercise both arrival orders, changed evidence, grants, retained staging and expired history on disposable PostgreSQL. The existing [browser journey](../../tests/e2e/apple-health.spec.ts) checks automatic availability in the activity popup across both themes and on a 320-pixel phone. No production data or live device is required.
+
+The web and worker build passed. All 120 focused Apple Health and agent access integration checks passed on PostgreSQL 17, including recovery without a resend, two registered writers with identical values, a late exact reading, expiry and restoration after source exclusion. All 12 desktop and mobile Chromium cases passed in both themes without retries. The checks used synthetic data. Live phone uploads and private deployment remain unverified.
+
+The review regression extends a workout by four seconds after 49 hours. The importer keeps all 451 still-valid readings associated without renewing their receipt times. The integration suite passed all 1,555 cases with PostgreSQL 17 tools.
 
 ## Import retry and history refresh fixes
 

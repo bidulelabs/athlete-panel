@@ -1,6 +1,11 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { canLinkSport } from '@athlete-panel/contracts';
+import type { Transaction } from '../../packages/host/src/db';
+import {
+  consistentHeartRate,
+  importHeartRateSamples,
+} from '../../plugins/apple-health/heart-rate-store';
 import { secondsInHeartRateZones } from '../../plugins/apple-health/heart-rate-zones';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
 import { normalizeActivities } from '../../plugins/garmin/normalize';
@@ -15,7 +20,73 @@ import {
   appleWorkout,
 } from '../fixtures/apple-health';
 
+describe('cross-source heart-rate evidence', () => {
+  const stream = Array.from({ length: 61 }, (_, i) => ({ elapsedSeconds: i * 10, bpm: 140 }));
+  it('uses elapsed coverage and interval weighting, including irregular sampling and equal timestamps', () => {
+    const irregular = stream.flatMap((reading, i) =>
+      i % 3 === 0 ? [reading] : i % 3 === 1 ? [{ ...reading, bpm: 146 }] : [],
+    );
+    expect(consistentHeartRate([...irregular, ...irregular].reverse(), 600, 144)).toBe(true);
+    expect(consistentHeartRate(irregular, 600, 143)).toBe(false);
+    expect(consistentHeartRate(irregular, 600, null)).toBe(false);
+    expect(consistentHeartRate(stream.slice(3), 600, 140)).toBe(true);
+    expect(consistentHeartRate(stream.slice(4), 600, 140)).toBe(false);
+    expect(consistentHeartRate(stream.slice(0, 26), 250, 140)).toBe(false);
+  });
+  it('rejects ambient readings, internal dropouts and edge conflicts despite high coverage', () => {
+    expect(
+      consistentHeartRate(
+        stream.filter((_, i) => i % 6 === 0),
+        600,
+        140,
+      ),
+    ).toBe(false);
+    const dense = Array.from({ length: 1001 }, (_, i) => ({ elapsedSeconds: i, bpm: 140 }));
+    expect(consistentHeartRate([...dense.slice(0, 5), ...dense.slice(35)], 1000, 140)).toBe(false);
+    for (const elapsedSeconds of [0, 20, 600])
+      expect(consistentHeartRate([...stream, { elapsedSeconds, bpm: 150 }], 600, 140)).toBe(false);
+  });
+});
+
 describe('Sync for Health v1', () => {
+  it('normalizes phone HR before storage and skips malformed samples individually', async () => {
+    // JSONEncoder can escape the slash. HealthKit supplies uppercase UUIDs and
+    // the phone can express an instantaneous sample in its local time zone.
+    const sample = JSON.parse(String.raw`{
+      "tipo":"HKQuantityTypeIdentifierHeartRate","uuid":"12345678-ABCD-7123-A123-123456789ABC",
+      "unita":"count\/min","valore":140,"fonte":"  Synthetic Watch  ",
+      "inizio":"2026-11-17T10:12:00+01:00","fine":"2026-11-17T10:12:00+01:00"
+    }`);
+    const upload = parseUpload(
+      appleBatch({
+        campioni: [
+          sample,
+          { ...sample, uuid: sample.uuid.toLowerCase() },
+          { ...sample, uuid: '12345678-abcd-0123-a123-123456789abc' },
+          appleHeartRate(3, 0, 140, { unita: 'bpm' }),
+          appleHeartRate(4, 0, 140, { fonte: ' ' }),
+          appleHeartRate(5, 0, 140, { inizio: '2026-11-17T10:12:00' }),
+          appleHeartRate(6, 0, 140, { tipo: 'HKQuantityTypeIdentifierRestingHeartRate' }),
+        ],
+      }),
+    );
+    if (upload.kind !== 'batch') throw new Error('Expected a data batch');
+    // Capture only the rows passed to the insert. No deletion hits or SQL results.
+    const json = vi.fn((rows: unknown) => rows);
+    const tx = Object.assign(async () => [], { json }) as unknown as Transaction;
+    const result = await importHeartRateSamples(tx, upload.batch.campioni, { ranges: [] });
+    expect(result.received).toBe(6);
+    expect(json).toHaveBeenCalledWith([
+      {
+        uuid: sample.uuid.toLowerCase(),
+        recording_source: 'Synthetic Watch',
+        started_at: '2026-11-17T09:12:00.000Z',
+        ended_at: '2026-11-17T09:12:00.000Z',
+        bpm: 140,
+      },
+    ]);
+  });
+
   it('reads the connection probe, diagnostic envelope, and compressed workout batch', async () => {
     expect(parseUpload(appleConnectionTest)).toEqual({ kind: 'test' });
     expect(parseUpload(appleBatch({ diagnostica: { righe: ['private diagnostic'] } }))).toEqual({

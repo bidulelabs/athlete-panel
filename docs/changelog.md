@@ -14,6 +14,8 @@ Apple Health now asks before you [exclude a recording source](features/apple-hea
 
 The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
 
+Apple Health now [matches heart rate recorded by another app](features/apple-health-import.md#heart-rate-from-another-source) automatically when one continuous series agrees with the workout. The worker checks pending readings on startup. If they have expired, resend history with Heart and Workouts enabled. No new SQL migration is required.
+
 **Plugins** now groups integrations and training tools by sport. Search by name and filter by sport or status. Agent workspace is now required. If you disabled it, [re-enable it on the previous release](features/plugins.md#contracts-and-constraints) before upgrading. For source upgrades, run `pnpm db:migrate` before restarting web and worker.
 
 **Review proposed changes** now groups edits by week. Multi-week proposals open with each week collapsed so you can compare planned times at a glance. Open any week to see its training summary, daily chart and edits. See both workouts in a sport change, or open a strength session to check exercises, sets, reps, equipment and load. On a phone, tap **Daily chart** for the day-by-day comparison. Filters only change what you see. Approval still covers the whole proposal.

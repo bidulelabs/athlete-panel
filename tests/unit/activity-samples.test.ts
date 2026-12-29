@@ -1,22 +1,23 @@
 import { it, expect } from 'vitest';
 import { activitySamplesQuerySchema } from '@athlete-panel/contracts';
 import { sampleSummary } from '../../plugins/activity-records/sample-intervals';
+import { appleTreadmill } from '../fixtures/apple-health';
 
 it('compares elapsed halves after warm-up, weighting irregular readings by covered time', () => {
-  const hr = Array.from({ length: 361 }, (_, i) => ({
-    elapsedSeconds: 900 + 10 * i,
-    bpm: i < 180 ? 140 : 146,
+  const { workout, campioni, window } = appleTreadmill();
+  const hr = campioni.map((s) => ({
+    elapsedSeconds: (Date.parse(s.inizio) - Date.parse(workout.inizio)) / 1000,
+    bpm: s.valore,
   }));
-  const result = sampleSummary({ from: 900, to: 4500 }, [
-    { elapsedSeconds: 890, bpm: 95 },
-    ...hr,
-    { elapsedSeconds: 902, bpm: 140 },
-  ]);
+  const result = sampleSummary(window, [...hr, { elapsedSeconds: 902, bpm: 140 }]);
   expect(result.firstHalf.heartRate).toEqual({ averageBpm: 140, coveredSeconds: 1800 });
   expect(result.secondHalf.heartRate).toEqual({ averageBpm: 146, coveredSeconds: 1800 });
-  expect(result.heartRateChangePercent).toBeCloseTo(4.2857);
+  expect(result.heartRateChangePercent).toBeCloseTo(4.2857, 4);
   expect(result.whole.heartRate?.averageBpm).toBe(143);
   expect(result.whole).not.toHaveProperty('gps');
+  const empty = sampleSummary(window, []);
+  expect(empty.whole.heartRate).toEqual({ coveredSeconds: 0, averageBpm: null });
+  expect(empty.heartRateChangePercent).toBeNull();
 });
 
 it('preserves conflicts, missing readings and long gaps without fabricating coverage', () => {

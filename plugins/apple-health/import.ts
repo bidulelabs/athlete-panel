@@ -126,14 +126,15 @@ function receivedWorkouts(batch: WorkoutBatch, zone: string, report: BatchResult
 }
 
 async function observeSources(tx: Transaction, names: string[]) {
-  if (names.length)
-    await tx`insert into apple_health.sources ${tx(
-      names.map((name) => ({ name })),
-      'name',
-    )}
-      on conflict(name) do nothing`;
+  const added = names.length
+    ? await tx`insert into apple_health.sources ${tx(
+        names.map((name) => ({ name })),
+        'name',
+      )}
+      on conflict(name) do nothing returning name`
+    : [];
   const rows = await tx<{ name: string }[]>`select name from apple_health.sources where excluded`;
-  return new Set(rows.map((row) => row.name));
+  return { excludedSources: new Set(rows.map((row) => row.name)), added: added.length > 0 };
 }
 
 function stageWorkoutUpdates(
@@ -241,7 +242,8 @@ async function storedWorkouts(tx: Transaction, existing: Awaited<ReturnType<type
 }
 
 async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
-  if (!batch.allenamenti.length && !batch.eliminati.length) return [];
+  if (!batch.allenamenti.length && !batch.eliminati.length)
+    return { ranges: [], reconsider: [], added: false };
   const report: BatchResult = { imported: 0, removed: 0, excluded: 0, issues: [], issueCount: 0 };
   const sentAt = new Date(batch.inviato);
   const zone = batch.allenamenti.length ? (await loadProfile(tx))?.timezone : null;
@@ -270,13 +272,13 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   }
   if (!workouts.size && !deleted.size) {
     if (report.issueCount) await updateImportStatus(tx, report, false, null, null);
-    return [];
+    return { ranges: [], reconsider: [], added: false };
   }
   const stored = await storedWorkouts(tx, existing);
   // Only load the linked records in the workspace. Backfill is not a full activity-history read.
   const state = await loadWorkspace(tx, undefined, { records: 'linked' });
   const linked = linkedWorkouts(state.workouts);
-  const excludedSources = await observeSources(tx, [...sources]);
+  const { excludedSources, added } = await observeSources(tx, [...sources]);
   const { changed, touched, retracted, tracks, windows, candidates, accepted } =
     stageWorkoutUpdates(workouts, sentAt, { existing, stored, linked, excludedSources }, report);
 
@@ -340,11 +342,20 @@ async function importWorkouts(tx: Transaction, batch: WorkoutBatch) {
   const dates = accepted.map((activity) => activity.localDate).sort();
   if (touched.length || report.issueCount)
     await updateImportStatus(tx, report, sources.size > 0, dates[0] ?? null, dates.at(-1) ?? null);
-  return [...retractedWindows, ...removedWindows, ...changedWindows];
+  return {
+    ranges: [...retractedWindows, ...removedWindows, ...changedWindows],
+    reconsider: touched.map((row) => row.uuid),
+    added,
+  };
 }
 
 export async function importAppleBatch(tx: Transaction, batch: WorkoutBatch) {
-  await deleteHeartRateSamples(tx, batch.eliminati);
-  const windows = await importWorkouts(tx, batch);
-  return importHeartRateSamples(tx, batch.campioni, windows);
+  const removed = await deleteHeartRateSamples(tx, batch.eliminati);
+  const { ranges, reconsider, added } = await importWorkouts(tx, batch);
+  return importHeartRateSamples(tx, batch.campioni, {
+    ranges,
+    reconsider: [...removed, ...reconsider],
+    // A newly registered writer or a removed conflict may unblock an older batch.
+    recoverPending: added || batch.eliminati.length > 0,
+  });
 }

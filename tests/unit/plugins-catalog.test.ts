@@ -113,6 +113,17 @@ describe('installed plugin catalog', () => {
     expect(pluginState(pending)).toEqual({ label: 'Off now · Enable requested', tone: 'pending' });
   });
 
+  it('does not describe optional Core plugins as permanently enabled', () => {
+    const optional = { ...extension('optional'), category: 'core' as const };
+    const result = catalog({ status: 'available' }, [optional]);
+    expect(result.sections[0]).toMatchObject({
+      id: 'core',
+      description: 'Workspace features and extensions',
+      plugins: [optional],
+    });
+    expect(pluginState(optional).label).toBe('Available');
+  });
+
   it('expands Core on a matching search or when only foundations remain', () => {
     const result = catalog({ query: 'agent-bridge' });
     expect(result.expandCore).toBe(true);

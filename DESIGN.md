@@ -159,11 +159,11 @@ Calendar workout cards use 5px corners, fact cards and icon controls use 6px, an
 
 ### Buttons and inputs
 
-Plugins follows the grouped rows of Activity sources in a column up to 920px wide. Keep **Create with agent** as a secondary outline action. Put search above the status and sport filters. Show the selected filters with pressed state and keep counts visible. Pair the route icon and name with a text status and subtle sport badges. Keep descriptions readable at 13–14px. Align the control to the right, moving it below the description on narrow screens. Reserve 44px touch targets on phones. Put version, activation and dependencies behind **Details**. Collapse **Core workspace** until a search matches a foundation or only Core remains. Keep **App status** below the catalog.
-
 Activity sources uses the same rows and setup dialog in Settings and welcome setup. Show **Your sources** first when present and align a single action with each provider name, status and short description. Keep connection controls and disabling inside the dialog. On phones use a bottom sheet with a scrollable body and reachable footer. The Settings back link and page title replace the tab strip on this screen.
 
 Use the shared confirmation dialog before removing a saved connection or replacing an active upload token. Name the action and explain what will change. On phones, give both confirmation buttons at least 44px of height and let them wrap if needed.
+
+Plugins follows the grouped rows of Activity sources in a column up to 920px wide. Keep **Create with agent** as a secondary outline action. Put search above the status and sport filters. Show the selected filters with pressed state and keep counts visible. Pair the route icon and name with a text status and subtle sport badges. Keep descriptions readable at 13–14px. Align the control to the right, moving it below the description on narrow screens. Reserve 44px touch targets on phones. Put version, activation and dependencies behind **Details**. Collapse **Core workspace** until a search matches a foundation or only Core remains. Keep **App status** below the catalog.
 
 For Calendar, Season and Progress, use a short row of underlined page links above the plugin heading when more than one sibling is available. Settings opens a directory with **Plugins** directly below **Activity sources**. Omit the workspace tabs there. Put a return link above the heading on detail pages. On phones, Calendar keeps these links above its sticky date controls. Training has a second, sticky row of chart shortcuts. Keep all sections available while scrolling. Reload controls appear with errors when recovery is needed. Garmin pairs primary **Sync latest data** with secondary **Refresh date range**.
 

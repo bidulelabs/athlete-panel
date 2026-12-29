@@ -50,11 +50,6 @@ for (const theme of ['light', 'dark']) {
       'true',
     );
     await checkLayout(page, mobile);
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({
-      path: `.runtime/plugins-review/catalog-${info.project.name}-${theme}.png`,
-      scale: 'css',
-    });
 
     await catalog.getByRole('button', { name: 'Create with agent' }).click();
     const dialog = page.getByRole('dialog', { name: 'Create a plugin' });

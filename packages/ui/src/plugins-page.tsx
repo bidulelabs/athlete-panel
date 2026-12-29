@@ -525,8 +525,11 @@ export function PluginsPage({
   const action = useAction();
   const catalog = buildPluginCatalog(envelope.plugins, filters);
   const { sections, total, status, sport, expandCore } = catalog;
-  if (status !== filters.status || sport !== filters.sport)
-    setFilters({ ...filters, status, sport });
+  useEffect(() => {
+    // Forget a removed filter so a later request or installation cannot reselect it.
+    if (status !== filters.status || sport !== filters.sport)
+      setFilters({ ...filters, status, sport });
+  }, [filters, status, sport]);
   const filter = (next: CatalogFilters) => {
     // The toolbar stays pinned even when the previous results were scrolled far down.
     window.scrollTo(0, 0);

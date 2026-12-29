@@ -172,7 +172,7 @@ export function buildPluginCatalog(plugins: readonly PluginInfo[], filters: Cata
       title: 'Insights & tools',
       description: 'Analytics, planning and workspace extensions',
     },
-    { id: 'core', title: 'Core workspace', description: 'Required foundations · always on' },
+    { id: 'core', title: 'Core workspace', description: 'Workspace features and extensions' },
   ];
   const byId = new Map<string, CatalogSection>(
     groups.map((group) => [group.id, { ...group, plugins: [] }]),

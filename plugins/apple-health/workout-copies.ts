@@ -4,11 +4,15 @@ export function isStravaSource(name: string) {
   return name.trim().toLowerCase() === 'strava';
 }
 
+export function namedSource(name: string | null | undefined): name is string {
+  return !!name && !/^unknown( source)?$/i.test(name);
+}
+
 // HealthKit gives each writer a separate UUID. A named source other than
 // Strava can supply the original, but an absent source cannot establish it.
 export function copySource(activity: Activity) {
   const name = activity.appleHealth?.recordingSource.trim();
-  if (activity.provider !== 'apple-health' || !name || /^unknown( source)?$/i.test(name)) return;
+  if (activity.provider !== 'apple-health' || !namedSource(name)) return;
   return isStravaSource(name) ? 'strava' : 'original';
 }
 

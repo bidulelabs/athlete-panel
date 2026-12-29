@@ -3,15 +3,13 @@
 import { PublicDemoContext } from './markdown-content';
 export { PublicDemoContext } from './markdown-content';
 import { Alert } from './index';
-import { useConfirm, useWorkspaceNavigation } from './provider';
+import { useWorkspaceNavigation } from './provider';
+import { PluginsPage } from './plugins-page';
+export { ManagedPluginControl } from './plugins-page';
+export { pluginStatusLabel, pluginNextStep, dependencyBlocker } from './plugins-catalog';
 import { BackToSettings } from './settings-link';
 import { importPagePaths } from './workspace-groups';
-import {
-  WorkspaceFrame,
-  NavigationIcon,
-  useWorkspaceMobile,
-  workspaceMobileQuery,
-} from './workspace-frame';
+import { WorkspaceFrame, useWorkspaceMobile, workspaceMobileQuery } from './workspace-frame';
 import { readOwnerStatus } from './owner-status';
 import { useTodayState } from './use-today-state';
 import { pendingProposalCount } from './pending-proposals';
@@ -24,11 +22,9 @@ import {
 } from './workspace-read';
 export { fetchWorkspace } from './workspace-read';
 import {
-  Switch,
   Skeleton,
   Button,
   Input,
-  Textarea,
   Table,
   TableHeader,
   TableRow,
@@ -61,32 +57,20 @@ import {
   type Activity as RecordedActivity,
   type AppleHealthConnection,
   type PluginRequest,
-  type PluginInfo,
   type WeekStartsOnPreference,
   type WorkspaceState,
 } from '@athlete-panel/contracts';
 export type { PluginInfo, WorkspaceEnvelope } from '@athlete-panel/contracts';
 type LoadedWorkspace = Awaited<ReturnType<typeof readWorkspaceRange>>;
 type ClientWorkspaceEnvelope = LoadedWorkspace['envelope'];
-import {
-  CalendarDays,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Clipboard,
-  Code2,
-  ShieldCheck,
-  Terminal,
-} from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   addDays,
   dateLabel,
   dateTimeLabel,
   EmptyState,
   ErrorMessage,
-  Field,
   localDate,
-  Modal,
   PageHeader,
   useAction,
 } from './primitives';
@@ -723,10 +707,7 @@ export function WorkspaceApp({
               key={path === '/calendar' ? path + calendarVisit : path}
             >
               {path === '/plugins' ? (
-                <>
-                  {hasSettings && <BackToSettings />}
-                  <PluginsPage publicDemo={publicDemo} headingRef={pluginsHeading} />
-                </>
+                <PluginsPage pages={pages} hasSettings={hasSettings} headingRef={pluginsHeading} />
               ) : currentPage ? (
                 <>
                   {hasSettings && importPagePaths.includes(path) && <BackToSettings sources />}
@@ -807,366 +788,6 @@ export function DateNavigation({ weeks = 3 }: { weeks?: number }) {
         />
       </label>
     </div>
-  );
-}
-
-export function pluginStatusLabel(plugin: PluginInfo) {
-  if (plugin.managed) {
-    const { phase, activated } = plugin.managed;
-    if (phase === 'review') return plugin.enabled ? 'Enabled · Review' : 'Off · Review';
-    if (phase.startsWith('failed')) return 'Needs attention';
-    if (phase !== 'idle') return plugin.desiredEnabled ? 'Enabling…' : 'Disabling…';
-    return plugin.enabled ? 'Enabled' : activated ? 'Disabled' : 'Available';
-  }
-  if (plugin.required) return 'Required';
-  const active = plugin.enabled ? 'On now' : 'Off now';
-  if (plugin.stagedEnabled !== null) {
-    const staged = plugin.stagedEnabled ? 'Enable staged' : 'Disable staged';
-    const revision = plugin.stagedEnabled === plugin.desiredEnabled ? '' : ' · Restaging requested';
-    return `${active} · ${staged}${revision}`;
-  }
-  if (plugin.pending)
-    return `${active} · ${plugin.desiredEnabled ? 'Enable requested' : 'Disable requested'}`;
-  return active;
-}
-
-export function pluginNextStep(plugin: PluginInfo, plugins: PluginInfo[]) {
-  if (plugin.managed) {
-    const { phase, managerAvailable } = plugin.managed;
-    if (phase === 'review')
-      return `Previous request to ${plugin.desiredEnabled ? 'enable' : 'disable'} this integration. Apply or withdraw it.`;
-    if (phase === 'failed-sql')
-      return 'Database setup failed. The integration is off. Check the installed migration files and retry.';
-    if (phase === 'failed-permissions')
-      return 'Database setup completed. Check application permissions and retry to finish activation.';
-    if (phase === 'failed-validation')
-      return 'Check the installed release and plugin dependencies, then retry.';
-    if (phase !== 'idle' && !managerAvailable)
-      return `Request saved. Ask your operator to start the plugin manager or run pnpm plugin-manager apply ${plugin.id} on this release.`;
-    if (phase === 'queued')
-      return plugin.desiredEnabled
-        ? 'Waiting for the plugin manager.'
-        : 'Waiting for current work to finish.';
-    if (phase === 'migrating') return 'Preparing the database…';
-    if (phase === 'permissions') return 'Checking database access…';
-    const blocker = dependencyBlocker(plugin, plugins);
-    if (blocker) return blocker;
-    if (plugin.enabled) return 'Manage connections and sync in Activity sources.';
-    return plugin.managed.activated
-      ? 'Saved connections and imported activities are retained.'
-      : 'Enable to prepare storage. Connect an account separately.';
-  }
-  if (plugin.required || !plugin.pending) return null;
-  if (plugin.activation === 'live')
-    return 'Request carried over from an earlier release. Apply it now or withdraw it.';
-  if (plugin.stagedEnabled !== null) {
-    return plugin.stagedEnabled === plugin.desiredEnabled
-      ? 'Staged for the next build. Waiting for the server operator to deploy it.'
-      : 'Revised request saved. Waiting for the server operator to restage and deploy it.';
-  }
-  return 'Request saved. Waiting for the server operator to deploy it.';
-}
-
-export function dependencyBlocker(plugin: PluginInfo, plugins: PluginInfo[]) {
-  if (!plugin.enabled) {
-    const missing = plugin.dependencies.find(
-      (id) => !plugins.some((p) => p.id === id && p.enabled),
-    );
-    if (missing) return `Enable ${plugins.find((p) => p.id === missing)?.name ?? missing} first.`;
-  } else {
-    const dependent = plugins.find((p) => p.enabled && p.dependencies.includes(plugin.id));
-    if (dependent) return `Required by ${dependent.name}. Disable it first.`;
-  }
-  return null;
-}
-
-export function ManagedPluginControl({
-  plugin,
-  busy,
-  label,
-  children,
-  onChanged,
-}: {
-  plugin: PluginInfo;
-  busy?: boolean;
-  label?: string;
-  children?: ReactNode;
-  onChanged?: () => void;
-}) {
-  const confirm = useConfirm();
-  const { request, envelope, publicDemo } = useWorkspace();
-  const action = useAction();
-  const state = plugin.managed;
-  if (!state) return null;
-  const review = state.phase === 'review';
-  const failed = state.phase.startsWith('failed');
-  const disabled = publicDemo || busy || action.busy;
-  const change = (enabled: boolean, withdraw = false) =>
-    action.run(async () => {
-      if (
-        !withdraw &&
-        state.activated &&
-        !(await confirm(
-          enabled
-            ? 'Saved connections and previously authorized sync may resume, including sending workouts. Paused sync stays paused. No new permissions will be granted.'
-            : 'Stop imports and sync? Connections, permissions, stored data and imported activities are kept. Disconnect the account first if you want to remove its credentials.',
-          enabled ? 'Re-enable' : 'Disable',
-        ))
-      )
-        return;
-      await request('host', 'plugins', {
-        id: plugin.id,
-        enabled,
-        expectedOperationId: state.operationId,
-      });
-      onChanged?.();
-    });
-  const button = review
-    ? 'Apply request'
-    : failed
-      ? 'Retry'
-      : plugin.enabled
-        ? 'Disable'
-        : state.activated
-          ? 'Re-enable'
-          : 'Enable';
-  return (
-    <>
-      {(review || failed || state.phase === 'idle') && (
-        <Button
-          variant="outline"
-          aria-label={label ? `${button} ${label}` : undefined}
-          disabled={disabled || !!dependencyBlocker(plugin, envelope.plugins)}
-          onClick={() => change(review || failed ? plugin.desiredEnabled : !plugin.enabled)}
-        >
-          {children ?? button}
-        </Button>
-      )}
-      {(review || failed) && (
-        <Button
-          variant="outline"
-          disabled={disabled}
-          onClick={() => change(!plugin.desiredEnabled, true)}
-        >
-          Withdraw
-        </Button>
-      )}
-      <ErrorMessage error={action.error} />
-    </>
-  );
-}
-
-function PluginActivationControl({
-  plugin,
-  busy,
-  locked,
-  change,
-}: {
-  plugin: PluginInfo;
-  busy: boolean;
-  locked: boolean;
-  change: (enabled: boolean) => void;
-}) {
-  if (plugin.required) return null;
-  if (plugin.managed) return <ManagedPluginControl plugin={plugin} busy={busy || locked} />;
-  const disabled = busy || locked;
-  const trigger = (enabled: boolean) => {
-    if (!locked) change(enabled);
-  };
-  if (plugin.stagedEnabled !== null) {
-    return (
-      <Button variant="outline" disabled={disabled} onClick={() => trigger(!plugin.desiredEnabled)}>
-        {plugin.stagedEnabled === plugin.desiredEnabled
-          ? 'Request revised build'
-          : 'Keep staged request'}
-      </Button>
-    );
-  }
-  if (plugin.pending) {
-    return (
-      <>
-        {plugin.activation === 'live' && (
-          <Button
-            variant="outline"
-            disabled={disabled}
-            onClick={() => trigger(plugin.desiredEnabled)}
-          >
-            Apply request now
-          </Button>
-        )}
-        <Button variant="outline" disabled={disabled} onClick={() => trigger(plugin.enabled)}>
-          Withdraw request
-        </Button>
-      </>
-    );
-  }
-  if (plugin.activation === 'live') {
-    return (
-      <Switch
-        checked={plugin.enabled}
-        aria-label={`${plugin.enabled ? 'Disable' : 'Enable'} ${plugin.name}`}
-        disabled={disabled}
-        onCheckedChange={trigger}
-      />
-    );
-  }
-  return (
-    <Button variant="outline" disabled={disabled} onClick={() => trigger(!plugin.enabled)}>
-      {plugin.enabled ? 'Disable on next deployment' : 'Enable on next deployment'}
-    </Button>
-  );
-}
-
-function PluginsPage({
-  publicDemo,
-  headingRef,
-}: {
-  publicDemo: boolean;
-  headingRef: RefObject<HTMLHeadingElement | null>;
-}) {
-  const { envelope, request } = useWorkspace();
-  const [search, setSearch] = useState('');
-  const [handoff, setHandoff] = useState(false);
-  const [idea, setIdea] = useState(
-    'Print my training week with planned sessions, intervals, strength exercises and optional notes.',
-  );
-  const [copied, setCopied] = useState(false);
-  const action = useAction();
-  const plugins = envelope.plugins.filter((p) =>
-    `${p.name} ${p.description}`.toLowerCase().includes(search.toLowerCase()),
-  );
-  return (
-    <>
-      <PageHeader
-        eyebrow="YOUR WORKSPACE, EXTENDED"
-        title="Plugins"
-        headingRef={headingRef}
-        description="Choose the capabilities in your training workspace."
-        actions={
-          <Button variant="default" className="button primary" onClick={() => setHandoff(true)}>
-            <Code2 size={17} />
-            Create with agent
-          </Button>
-        }
-      />
-      <div className="section-toolbar">
-        <div className="section-tab">
-          Installed <span>{envelope.plugins.length}</span>
-        </div>
-        <Input
-          className="search-input"
-          placeholder="Find a plugin"
-          aria-label="Find a plugin"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </div>
-      {publicDemo && (
-        <Alert role="status" className="callout">
-          Plugin settings are locked in the public demo so everyone sees the same workspace.
-        </Alert>
-      )}
-      <ErrorMessage error={action.error} />
-      <div className="plugin-table">
-        <div className="plugin-table-header">
-          <span>Plugin</span>
-          <span>Status</span>
-          <span>Version</span>
-          <span />
-        </div>
-        {plugins.map((plugin) => {
-          const nextStep = pluginNextStep(plugin, envelope.plugins);
-          return (
-            <div className="plugin-row" key={plugin.id}>
-              <div className="plugin-name">
-                <span className="plugin-symbol">
-                  <NavigationIcon name={plugin.id} />
-                </span>
-                <div>
-                  <strong>{plugin.name}</strong>
-                  <p>{plugin.description}</p>
-                  {nextStep && <p className="plugin-next-step">{nextStep}</p>}
-                  {plugin.dependencies.length > 0 && (
-                    <small>
-                      Requires{' '}
-                      {plugin.dependencies
-                        .map((id) => envelope.plugins.find((p) => p.id === id)?.name ?? id)
-                        .join(', ')}
-                    </small>
-                  )}
-                  <ExtensionSlot kind="plugin-settings" pluginId={plugin.id} />
-                </div>
-              </div>
-              <div className={`plugin-status ${plugin.pending ? 'pending' : ''}`}>
-                <span className={`status-dot ${plugin.enabled ? '' : 'muted'}`} />
-                {pluginStatusLabel(plugin)}
-              </div>
-              <span className="version-label">{plugin.version}</span>
-              <div className="plugin-actions">
-                <PluginActivationControl
-                  plugin={plugin}
-                  busy={action.busy}
-                  locked={publicDemo}
-                  change={(enabled) =>
-                    action.run(() => request('host', 'plugins', { id: plugin.id, enabled }))
-                  }
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {plugins.length === 0 && (
-        <EmptyState title="No matching plugins">Try another search.</EmptyState>
-      )}
-      <div className="info-line">
-        <ShieldCheck size={16} />
-        <p>
-          Disabling a plugin keeps its data. Deployment requests take effect when the operator
-          builds and deploys the requested changes.
-        </p>
-      </div>
-      <OperationalStatus />
-      <Modal
-        open={handoff}
-        onClose={() => setHandoff(false)}
-        title="Create a plugin"
-        description="Give your coding agent a focused request. Preview the result before activation."
-      >
-        <div className="dialog-body">
-          <Field label="What would you like to add?">
-            <Textarea rows={4} value={idea} onChange={(event) => setIdea(event.target.value)} />
-          </Field>
-          <div className="agent-handoff-note">
-            <Terminal size={21} />
-            <div>
-              <strong>Use your own agent</strong>
-              <p>
-                Open this project in Codex, Claude Code, or a compatible coding tool. The feature
-                keeps working after your agent exits.
-              </p>
-            </div>
-          </div>
-          <ErrorMessage error={action.error} />
-          <Button
-            variant="default"
-            className="button primary full-width"
-            disabled={!idea.trim()}
-            onClick={() =>
-              action.run(async () => {
-                await navigator.clipboard.writeText(
-                  `Read AGENTS.md and the canonical plugin-development skill linked there. Create a personal feature plugin for Athlete Panel: ${idea.trim()} Use only documented public extension points and shared contracts. Use synthetic data for verification. Preview the plugin, report checks and provide activation and rollback instructions. Do not access server or Garmin secrets.`,
-                );
-                setCopied(true);
-              })
-            }
-          >
-            {copied ? <Check size={17} /> : <Clipboard size={17} />}
-            {copied ? 'Request copied' : 'Copy agent request'}
-          </Button>
-        </div>
-      </Modal>
-    </>
   );
 }
 

@@ -58,3 +58,23 @@ export function appleHeartRate(
     ...overrides,
   };
 }
+
+// 2 km warm-up, then 10 km/h at a fixed grade for one hour. Stop the watch
+// one second after the last reading so the 4500 s marker is inside [start, end).
+export function appleTreadmill(heartSource = 'Watchletic') {
+  const workout = appleWorkout(1, {
+    fonte: 'Watchletic',
+    inizio: `${appleWorkoutDate}T10:12:00+01:00`,
+    fine: `${appleWorkoutDate}T11:27:01+01:00`,
+    durata_s: 4501,
+    distanza_m: 12000,
+    metadati: { HKIndoorWorkout: '1', HKTimeZone: 'Europe/Paris' },
+    statistiche: {
+      HKQuantityTypeIdentifierHeartRate: { unita: 'count/min', media: 140, massimo: 146 },
+    },
+  });
+  const campioni = Array.from({ length: 451 }, (_, i) =>
+    appleHeartRate(100 + i, 10 * i, i < 90 ? 128 : i < 270 ? 140 : 146, { fonte: heartSource }),
+  );
+  return { workout, campioni, window: { from: 900, to: 4500 } };
+}

@@ -25,6 +25,12 @@ Because the account route issues no refresh token, there is no credential that c
 
 The password and the access token are never logged, never returned to a client and never included in an error. Provider failures are reported by code with the plugin's own wording; no response body, URL or token reaches the owner.
 
+### Check ride imports
+
+Choose **Manage → Open iGPSPORT** in [Activity sources](first-time-onboarding.md#settings-and-existing-installations). The [page](../../plugins/igpsport/client.tsx) shows the saved account separately from the latest run with ride results. **No rides read yet** means there is no recorded run. Saved rides include file imports. Account import dates describe the dates reported by sync. **Refresh status** reads the latest result. **Sync latest rides** queues work. **Pause import** and **Resume import** keep the credential. If a later status read fails, the page keeps the confirmed pause or resume state. Use **Refresh status** to retry the read. USB import remains available while paused.
+
+Review imported, updated, unchanged and failed counts together. A disclosure shows available issues and indicates when the list is partial. Outstanding rides are a separate count and may come from earlier runs. This count stays visible after disconnecting, even if no rides were saved. Recover them with the USB picker.
+
 ### Import rides from the account
 
 Sync lists the owner's rides a page at a time, asks for each ride's original FIT link, downloads the file with no credentials attached and imports it. A run is bounded to a few pages and a dozen rides and resumes from a stored cursor, which advances only over pages whose rides were all attempted, so a run stopped by its own budget starts again on the page it stopped in rather than stepping over it. A page shorter than the page size ends the history, after which the cursor watches the newest page. A rate limit, a timeout or an unreachable provider stops the run and leaves it queued; one unreadable ride does not.
@@ -55,6 +61,7 @@ Connecting a different account cancels the run in flight along with the jobs wai
 
 | Situation or input | Expected observable result | Verification approach or reference |
 | --- | --- | --- |
+| Saved account before the first ride | Open the page without syncing, see no ride timestamp and zero saved rides, and cancel disconnect without losing access | [Browser checks](../../tests/e2e/source-disconnect.spec.ts) |
 | Connect with the stored-password acceptance withheld | Refused with `password_required` before any provider request; nothing is stored | [Integration](../../tests/integration/igpsport.test.ts) |
 | Connect with the acceptance given | The password is readable only through `decrypt`; neither it nor the token appears in the stored setting | [Integration](../../tests/integration/igpsport.test.ts) |
 | Disconnect | The credential setting is gone; imported rides, routes and links stay | [Integration](../../tests/integration/igpsport.test.ts) |

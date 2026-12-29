@@ -179,6 +179,9 @@ for (const theme of ['light', 'dark']) {
       const sample = page.locator('.agent-proposal-row').filter({ hasText: 'Sample' });
       await expect(sample.getByRole('checkbox')).toHaveCount(0);
       await sample.getByRole('button', { name: /Review/ }).click();
+      await dialog.getByRole('button', { name: 'Find changes' }).click();
+      await dialog.getByRole('searchbox', { name: 'Search changes' }).fill('Controlled tempo');
+      await expect(dialog.getByText('Controlled tempo intervals', { exact: true })).toBeVisible();
       await expect(dialog.getByRole('button', { name: /Apply all/ })).toBeDisabled();
       await expect(dialog.getByRole('button', { name: 'Reject proposal' })).toBeDisabled();
       await dialog.getByRole('button', { name: 'Review later' }).click();
@@ -593,7 +596,9 @@ for (const theme of ['light', 'dark']) {
     await expect(printableSwitch).not.toBeChecked();
     await expect(printableSwitch).toBeDisabled();
     await expect(
-      page.getByRole('button', { name: 'Disable on next deployment', exact: true }).first(),
+      page
+        .getByRole('button', { name: 'Disable Health history on next deployment', exact: true })
+        .first(),
     ).toBeDisabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

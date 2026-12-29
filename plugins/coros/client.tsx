@@ -10,10 +10,13 @@ import {
 import {
   Button,
   dateLabel,
-  dateTimeLabel,
   ErrorMessage,
   Field,
   Input,
+  ImportTime,
+  ImportSummary,
+  ImportConnection,
+  useImportStatus,
   NativeSelect,
   PageHeader,
   useAction,
@@ -40,7 +43,7 @@ import { syncActive, syncProgress } from './sync-progress';
 import { WatchSyncBadge } from './watch-badge';
 
 const disconnectCoros =
-  'Remove saved COROS credentials and stop sync? Imported data stays here. Remove previously sent workouts in the COROS app if needed.';
+  'Disconnect Training Hub and any sleep authorization? Imports and workout sharing stop. Imported records stay here. Remove previously sent workouts in the COROS app if needed.';
 
 function ConnectionGuide({
   onboarding,
@@ -49,6 +52,7 @@ function ConnectionGuide({
 }: PluginPageProps & { onboarding?: OnboardingConnectionProps }) {
   const [status, setStatus] = useState<CorosStatus>();
   const [error, setError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
   const files = onboarding?.method === 'fit' && onboarding.variant === 'setup';
   useEffect(() => {
     if (files) return;
@@ -63,10 +67,26 @@ function ConnectionGuide({
     return () => {
       current = false;
     };
-  }, [request, files]);
+  }, [request, files, attempt]);
   if (!onboarding) return null;
   if (files) return <FitImport onImported={onboarding.onRefresh} onBusy={onboarding.onBusy} />;
-  if (!status) return <span role="status">{error ?? 'Checking COROS…'}</span>;
+  if (!status)
+    return error && onboarding.variant !== 'summary' ? (
+      <>
+        <ErrorMessage error={error} />
+        <Button
+          variant="outline"
+          onClick={() => {
+            setError(undefined);
+            setAttempt(attempt + 1);
+          }}
+        >
+          Retry status
+        </Button>
+      </>
+    ) : (
+      <span role="status">{error ?? 'Checking COROS…'}</span>
+    );
   if (onboarding.variant === 'summary')
     return (
       <>
@@ -85,16 +105,56 @@ function ConnectionGuide({
     return (
       <ConnectionActions
         controls={onboarding}
+        summary={
+          <>
+            <div>
+              <dt>Activity sync</dt>
+              <dd>
+                {!status.connected ? (
+                  'Not connected'
+                ) : status.lastError ? (
+                  'Needs attention'
+                ) : (
+                  <ImportTime value={status.lastSync} zone={data.profile?.timezone} />
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Sleep sync</dt>
+              <dd>
+                {!status.sleep.connected ? (
+                  'Not connected'
+                ) : status.sleep.lastError ? (
+                  'Needs attention'
+                ) : (
+                  <ImportTime value={status.sleep.lastSync} zone={data.profile?.timezone} />
+                )}
+              </dd>
+            </div>
+          </>
+        }
         pause={
           status.connected
             ? {
                 paused: status.paused,
+                detail: status.paused
+                  ? 'Resume imports and any enabled workout sharing.'
+                  : 'Pause imports and workout sharing. Keep connections.',
                 change: async (paused) => setStatus(await request('coros', 'pause', { paused })),
               }
             : undefined
         }
         disconnectLabel="Disconnect COROS"
-        detail={disconnectCoros}
+        detail={
+          status.connected
+            ? 'Remove account access and any sleep authorization. Keep imported data.'
+            : 'Remove sleep access and stop workout sharing. Keep imported data.'
+        }
+        confirmation={
+          status.connected
+            ? disconnectCoros
+            : 'Remove COROS sleep authorization and stop workout sharing? Imported data stays here. Remove previously sent workouts in COROS if needed.'
+        }
         disconnect={() => request('coros', 'disconnect', {})}
       />
     );
@@ -103,12 +163,24 @@ function ConnectionGuide({
       <SleepSection
         status={status}
         request={request}
-        onStatus={setStatus}
+        onStatus={(next) => {
+          setStatus(next);
+          void onboarding.onRefresh();
+        }}
         onBusy={onboarding.onBusy}
         zone={data.profile?.timezone}
       />
     );
-  if (status.connected) return <p role="status">COROS is connected.</p>;
+  if (status.connected)
+    return (
+      <>
+        <p role="status">Training Hub connected{status.paused ? ' · Imports paused' : ''}</p>
+        <p>
+          Last activity sync · <ImportTime value={status.lastSync} zone={data.profile?.timezone} />
+        </p>
+        <ErrorMessage error={status.lastError} />
+      </>
+    );
   return (
     <ConnectForm
       request={request}
@@ -125,7 +197,7 @@ export const contributions = { 'watch-sync': WatchSyncBadge, connection: Connect
 type Request = PluginPageProps['request'];
 
 const sleepNotices: Record<string, string> = {
-  connected: 'Sleep data connected. The first import starts within a minute.',
+  connected: 'Sleep data connected. Check the last sleep sync below.',
   denied: 'COROS did not authorize sleep data.',
   expired: 'The authorization took too long or was opened twice. Try again.',
   failed: 'COROS refused the authorization. Try again.',
@@ -161,6 +233,10 @@ function ConnectForm({
         });
       }}
     >
+      <p>
+        Sign in to Training Hub to import activities and daily health. The first import looks back
+        one year.
+      </p>
       <Field label="COROS account email">
         <Input
           type="email"
@@ -196,12 +272,12 @@ function ConnectForm({
         </NativeSelect>
       </Field>
       <p className="coros-note">
-        The password is checked with COROS, then only its hash is stored, encrypted, on your
-        instance. COROS has no official API for activities: this uses the Training Hub web API.
+        This uses the unofficial Training Hub API. Your server stores an encrypted password hash.
+        Signing in may sign you out of the Training Hub website.
       </p>
       <ErrorMessage error={action.error} />
       <Button type="submit" disabled={action.busy || !email || !password}>
-        Connect COROS
+        {action.busy ? 'Connecting…' : 'Connect COROS'}
       </Button>
     </form>
   );
@@ -235,8 +311,8 @@ function FitImport({
     <section className="coros-section" aria-labelledby="coros-fit">
       <h2 id="coros-fit">Import FIT files</h2>
       <p>
-        Export a .fit file from the COROS app or Training Hub. It replaces the summary imported from
-        the API for the same activity and adds the maximum heart rate.
+        Choose files from the COROS app or Training Hub, up to 25 MiB each. No account needed. A
+        matching file replaces the activity summary.
       </p>
       <input
         ref={input}
@@ -247,13 +323,15 @@ function FitImport({
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = '';
+          if (!files.length) return;
+          setNotice('');
           void action.run(async () => {
             onBusy?.(true);
             try {
               let created = 0;
               for (const file of files) if ((await uploadFit(file)).created) created++;
               setNotice(
-                `${files.length} file(s) imported, ${created} new activit${created === 1 ? 'y' : 'ies'}.`,
+                `${files.length} ${files.length === 1 ? 'file' : 'files'} imported · ${created} new activit${created === 1 ? 'y' : 'ies'}.`,
               );
               onImported();
             } finally {
@@ -264,7 +342,7 @@ function FitImport({
       />
       <div>
         <Button variant="outline" disabled={action.busy} onClick={() => input.current?.click()}>
-          <Upload size={15} /> Choose FIT files
+          <Upload size={15} /> {action.busy ? 'Importing…' : 'Choose FIT files'}
         </Button>
       </div>
       <ErrorMessage error={action.error} />
@@ -306,40 +384,61 @@ function SleepSection({
   return (
     <section className="coros-section" aria-labelledby="coros-sleep">
       <h2 id="coros-sleep">Sleep, steps and stress</h2>
-      <p>
-        These come from the official COROS assistant connection (MCP). Authorize it once with your
-        COROS account; the last 7 days are imported every hour. The same connection sends planned
-        workouts to the watch. Use one COROS account for both connections.
-      </p>
       {status.sleep.connected ? (
         <p>
-          Connected
-          {status.sleep.lastSync && (
-            <> · last import {dateTimeLabel(status.sleep.lastSync, zone)}</>
+          <strong>Sleep connected</strong>
+          {onBusy && (
+            <>
+              {' '}
+              · Last sync <ImportTime value={status.sleep.lastSync} zone={zone} />
+            </>
           )}
         </p>
-      ) : null}
-      <ErrorMessage error={action.error ?? status.sleep.lastError} />
+      ) : (
+        <p>Authorize sleep data directly with COROS. Training Hub is optional.</p>
+      )}
+      <p>
+        Use the same COROS account for both connections. Sleep sync checks the last seven days
+        hourly.
+      </p>
+      <ErrorMessage
+        error={action.error ?? (status.sleep.connected ? status.sleep.lastError : null)}
+      />
       <div className="coros-actions">
         <Button
-          variant={status.sleep.connected ? 'outline' : 'default'}
+          variant={onBusy && !status.sleep.connected ? 'default' : 'outline'}
           disabled={action.busy}
-          onClick={() =>
-            void action.run(async () => {
-              const { url } = await request('coros', 'sleep-authorize', {});
-              window.location.assign(url);
-            })
-          }
+          onClick={async () => {
+            if (
+              status.sleep.connected &&
+              !(await confirm(
+                'Reconnect sleep data? Authorizing again stops tracking workouts sent through this connection. They may stay in COROS and be sent again. Training Hub is unchanged.',
+                'Reconnect sleep data',
+              ))
+            )
+              return;
+            await action.run(async () => {
+              onBusy?.(true);
+              try {
+                const { url } = await request('coros', 'sleep-authorize', {});
+                window.location.assign(url);
+              } finally {
+                onBusy?.(false);
+              }
+            });
+          }}
         >
           <Moon size={15} />{' '}
           {status.sleep.connected ? 'Reconnect sleep data' : 'Connect sleep data'}
         </Button>
-        {status.sleep.connected && (
-          <Button variant="ghost" disabled={action.busy} onClick={disconnectSleep}>
-            Disconnect sleep data
-          </Button>
-        )}
       </div>
+      {status.sleep.connected && (
+        <div className="import-remove">
+          <Button variant="ghost" disabled={action.busy} onClick={disconnectSleep}>
+            <Unplug size={15} /> Disconnect sleep data
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
@@ -394,13 +493,17 @@ function WatchSection({ request }: { request: Request }) {
     <section className="coros-section" aria-labelledby="coros-watch">
       <h2 id="coros-watch">Workouts on the watch</h2>
       <p>
-        When on, planned running, cycling, trail, pool swimming and strength workouts of the next 90
-        days are sent to the COROS calendar, then to the watch at its next sync. Running and cycling
-        go through the official MCP; strength, swimming and trail runs on time go through the
-        Training Hub account, which also moves and deletes the entries this app sent. Only the
-        title, date, steps and exercises are sent, never your notes. A green watch badge on a
-        calendar card means the workout is on COROS; red means it is still waiting or was refused.
+        Share up to 90 days of planned workouts. Only titles, dates, steps and exercises are sent.
+        Notes stay private.
       </p>
+      <details>
+        <summary>Which workouts can I send?</summary>
+        <p>
+          Running and cycling use the sleep connection. Strength, pool swims and timed trail runs
+          use Training Hub, which can also move and delete entries sent by Athlete Panel. A green
+          watch icon means the workout is on COROS. Red means it is waiting or was refused.
+        </p>
+      </details>
       {sync && (
         <label className="checkbox-row">
           <input
@@ -429,10 +532,8 @@ function WatchSection({ request }: { request: Request }) {
       {!!sync?.orphans.length && (
         <>
           <p>
-            Athlete Panel can no longer remove these from the COROS calendar: the MCP cannot delete,
-            and the Training Hub is not connected, failed or does not show them as sent by Athlete
-            Panel, or the MCP was disconnected or connected again. Delete them in the COROS app if
-            they are still there:
+            Athlete Panel can no longer remove these workouts. Delete any that remain in your COROS
+            calendar.
           </p>
           <ul>
             {/* Two entries can share a day and a title: each one is to be deleted. */}
@@ -531,49 +632,79 @@ function SyncSection({
   status,
   request,
   onStatus,
-  zone,
 }: {
   status: CorosStatus;
   request: Request;
   onStatus: (s: CorosStatus) => void;
-  zone?: string;
 }) {
   const action = useAction();
-  const confirm = useConfirm();
   const [requestedAt, setRequestedAt] = useState<number | null>(null);
-  const run = (operation: 'sync' | 'pause' | 'disconnect', body: object) =>
+  const run = (mode: 'recent' | 'history') =>
     void action.run(async () => {
-      if (operation === 'sync') setRequestedAt(Date.now());
-      onStatus(await request('coros', operation, body as never));
+      const started = Date.now();
+      onStatus(await request('coros', 'sync', { mode }));
+      setRequestedAt(started);
     });
-  const syncing = action.busy || syncActive(status);
+  const syncing = !status.paused && syncActive(status);
   const progress = syncProgress(status, requestedAt);
   return (
     <section className="coros-section" aria-labelledby="coros-sync">
-      <h2 id="coros-sync">Connection and sync</h2>
-      <dl className="coros-summary">
-        <div>
-          <dt>Account</dt>
-          <dd>
-            {status.email} ({status.region?.toUpperCase()})
-          </dd>
-        </div>
-        <div>
-          <dt>Last sync</dt>
-          <dd>{status.lastSync ? dateTimeLabel(status.lastSync, zone) : 'Not yet'}</dd>
-        </div>
+      <h2 id="coros-sync">Training Hub</h2>
+      <p>
+        <bdi>{status.email ?? 'Account connected'}</bdi>
+        {status.region && ' · ' + status.region.toUpperCase()}
+      </p>
+      <div className="import-actions">
+        <Button
+          variant={status.paused ? 'outline' : 'default'}
+          disabled={action.busy || syncing || status.paused}
+          onClick={() => run('recent')}
+        >
+          <RefreshCw className={syncing ? 'spin' : undefined} size={15} />
+          {syncing ? 'Syncing…' : 'Sync now'}
+        </Button>
+        <Button
+          variant={status.paused ? 'default' : 'outline'}
+          disabled={action.busy}
+          onClick={() =>
+            action.run(async () => {
+              onStatus(await request('coros', 'pause', { paused: !status.paused }));
+            })
+          }
+        >
+          {status.paused ? <Play size={15} /> : <Pause size={15} />}
+          {status.paused ? 'Resume' : 'Pause'}
+        </Button>
+      </div>
+      <ErrorMessage error={action.error} />
+      <ErrorMessage error={status.lastError} />
+      {status.paused ? (
+        <p>
+          Imports and workout sharing are paused.{' '}
+          {status.lastError && 'Check your Training Hub sign-in before resuming.'}
+        </p>
+      ) : (
+        status.lastError &&
+        !syncing && <p>Retry with Sync now or import a missing activity from a FIT file.</p>
+      )}
+      {progress.state !== 'idle' && (
+        <p className="coros-progress" role="status" data-state={progress.state}>
+          {progress.state === 'done' ? (
+            <CircleCheck size={15} />
+          ) : (
+            <LoaderCircle className="spin" size={15} />
+          )}
+          {progress.text}
+        </p>
+      )}
+      <dl className="coros-history">
         <div>
           <dt>History</dt>
           <dd>
-            {status.historyDone
-              ? `Imported since ${status.earliestDate ? dateLabel(status.earliestDate) : '—'}`
-              : 'Importing…'}
-          </dd>
-        </div>
-        <div>
-          <dt>Imported</dt>
-          <dd>
-            {status.activities} activities · {status.healthDays} health days
+            {status.historyDone ? 'Scan complete' : 'Scan incomplete'}
+            {status.earliestDate && (
+              <> · From {dateLabel(status.earliestDate, { dateStyle: 'medium' })}</>
+            )}
           </dd>
         </div>
         {status.job && (
@@ -586,45 +717,14 @@ function SyncSection({
           </div>
         )}
       </dl>
-      <ErrorMessage error={status.lastError ?? action.error} />
-      {progress.state !== 'idle' && (
-        <p className="coros-progress" role="status" data-state={progress.state}>
-          {progress.state === 'done' ? (
-            <CircleCheck size={15} />
-          ) : (
-            <LoaderCircle className="spin" size={15} />
-          )}
-          {progress.text}
-        </p>
-      )}
-      <div className="coros-actions">
-        <Button disabled={syncing || status.paused} onClick={() => run('sync', { mode: 'recent' })}>
-          <RefreshCw className={syncing ? 'spin' : undefined} size={15} />
-          {syncing ? 'Syncing…' : 'Sync now'}
-        </Button>
+      <p>Sync now checks the last 30 days. For older changes, re-import history.</p>
+      <div>
         <Button
           variant="outline"
-          disabled={syncing || status.paused}
-          onClick={() => run('sync', { mode: 'history' })}
+          disabled={action.busy || syncing || status.paused}
+          onClick={() => run('history')}
         >
           Re-import history
-        </Button>
-        <Button
-          variant="outline"
-          disabled={action.busy}
-          onClick={() => run('pause', { paused: !status.paused })}
-        >
-          {status.paused ? <Play size={15} /> : <Pause size={15} />}{' '}
-          {status.paused ? 'Resume' : 'Pause'}
-        </Button>
-        <Button
-          variant="ghost"
-          disabled={action.busy}
-          onClick={async () => {
-            if (await confirm(disconnectCoros, 'Disconnect')) run('disconnect', {});
-          }}
-        >
-          <Unplug size={15} /> Disconnect
         </Button>
       </div>
     </section>
@@ -632,39 +732,31 @@ function SyncSection({
 }
 
 export default function CorosPage({ data, request, refresh }: PluginPageProps) {
-  const [status, setStatus] = useState<CorosStatus | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [notice] = useState(() =>
+  const action = useAction();
+  const confirm = useConfirm();
+  const {
+    status,
+    loadError,
+    accept: acceptStatus,
+    fetchStatus,
+  } = useImportStatus(
+    useCallback(() => request('coros', 'status', {}), [request]),
+    (value) => {
+      if (!value.connected && !value.sleep.connected) return null;
+      return !value.paused && syncActive(value) ? 2_000 : 10_000;
+    },
+  );
+  const [notice, setNotice] = useState(() =>
     typeof window === 'undefined'
       ? ''
       : (sleepNotices[new URLSearchParams(window.location.search).get('sleep') ?? ''] ?? ''),
   );
+  function accept(next: CorosStatus) {
+    acceptStatus(next);
+    setNotice('');
+  }
   const zone = data.profile?.timezone;
-  const active = !!status && syncActive(status);
-  // The official MCP works alone: sleep and workouts do not need the account password.
   const anyConnection = !!status && (status.connected || status.sleep.connected);
-  const fetchStatus = useCallback(async () => {
-    try {
-      setStatus(await request('coros', 'status', {}));
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Could not load COROS status.');
-    }
-  }, [request]);
-  useEffect(() => {
-    void fetchStatus();
-  }, [fetchStatus]);
-  useEffect(() => {
-    if (!anyConnection) return;
-    // Poll fast while a job runs so the Sync button follows it closely.
-    const timer = setInterval(
-      () => {
-        if (!document.hidden) void fetchStatus();
-      },
-      active ? 2000 : 10000,
-    );
-    return () => clearInterval(timer);
-  }, [anyConnection, active, fetchStatus]);
   const lastActivities = useRef<number | null>(null);
   useEffect(() => {
     if (status && lastActivities.current !== null && lastActivities.current !== status.activities)
@@ -672,32 +764,110 @@ export default function CorosPage({ data, request, refresh }: PluginPageProps) {
     lastActivities.current = status?.activities ?? null;
   }, [status, refresh]);
 
+  const sleep = status && (
+    <SleepSection key="sleep" status={status} request={request} onStatus={accept} zone={zone} />
+  );
   return (
-    <div className="coros-page">
+    <div className="import-page coros-page">
       <PageHeader
         title="COROS"
-        description="Import activities, resting heart rate, HRV and sleep from your COROS watch."
+        actions={
+          <>
+            {status && (
+              <ImportConnection connected={anyConnection} paused={status.paused}>
+                {status.paused
+                  ? 'Imports paused'
+                  : status.connected
+                    ? 'Training Hub connected'
+                    : status.sleep.connected
+                      ? 'Sleep connected'
+                      : 'No account connected'}
+              </ImportConnection>
+            )}
+            {loadError && (
+              <Button variant="outline" onClick={() => void fetchStatus()}>
+                Retry status
+              </Button>
+            )}
+          </>
+        }
       />
       {notice && <p role="status">{notice}</p>}
       <ErrorMessage error={loadError} />
       {!status && !loadError && <p role="status">Loading COROS status…</p>}
-      {status && !status.connected && (
-        <section className="coros-section">
-          <ConnectForm request={request} onSaved={setStatus} />
-        </section>
-      )}
-      {status?.connected && (
+      {status && (
         <>
-          <SyncSection status={status} request={request} onStatus={setStatus} zone={zone} />
-          <ProfileSection request={request} onApplied={() => void refresh()} />
+          {(anyConnection || status.activities > 0 || status.healthDays > 0) && (
+            <ImportSummary label="COROS imports">
+              {status.connected && (
+                <div>
+                  <dt>Last activity sync</dt>
+                  <dd>
+                    <ImportTime value={status.lastSync} zone={zone} />
+                  </dd>
+                </div>
+              )}
+              {status.sleep.connected && (
+                <div>
+                  <dt>Last sleep sync</dt>
+                  <dd>
+                    <ImportTime value={status.sleep.lastSync} zone={zone} />
+                  </dd>
+                </div>
+              )}
+              <div>
+                <dt>Saved activities</dt>
+                <dd>{status.activities}</dd>
+              </div>
+              <div>
+                <dt>Health days</dt>
+                <dd>{status.healthDays}</dd>
+              </div>
+            </ImportSummary>
+          )}
+          <div className="import-layout">
+            {status.connected && (
+              <SyncSection status={status} request={request} onStatus={accept} />
+            )}
+            <div key="file-and-sleep">
+              {status.sleep.connected && sleep}
+              <FitImport onImported={() => void Promise.all([fetchStatus(), refresh()])} />
+              {!status.sleep.connected && sleep}
+            </div>
+            {!status.connected && (
+              <section className="coros-section">
+                <h2>Sync activities</h2>
+                <ConnectForm request={request} onSaved={accept} />
+              </section>
+            )}
+          </div>
+          {anyConnection && <WatchSection key={String(status.sleep.connected)} request={request} />}
+          {status.connected && (
+            <>
+              <ProfileSection request={request} onApplied={() => void refresh()} />
+              <div className="import-remove">
+                <p>
+                  Disconnecting removes Training Hub and any sleep authorization. Imported data
+                  stays here.
+                </p>
+                <Button
+                  variant="outline"
+                  disabled={action.busy}
+                  onClick={async () => {
+                    if (await confirm(disconnectCoros, 'Disconnect'))
+                      await action.run(async () =>
+                        accept(await request('coros', 'disconnect', {})),
+                      );
+                  }}
+                >
+                  <Unplug size={15} /> Disconnect
+                </Button>
+              </div>
+              <ErrorMessage error={action.error} />
+            </>
+          )}
         </>
       )}
-      {status && (
-        <SleepSection status={status} request={request} onStatus={setStatus} zone={zone} />
-      )}
-      {/* Reload the list of previously sent workouts when sleep authorization changes. */}
-      {anyConnection && <WatchSection key={String(status.sleep.connected)} request={request} />}
-      {status && <FitImport onImported={() => void Promise.all([fetchStatus(), refresh()])} />}
     </div>
   );
 }

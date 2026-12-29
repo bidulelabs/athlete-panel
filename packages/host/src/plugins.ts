@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { isPublicDemo } from './public-demo';
 import { operationContracts, type PluginInfo } from '@athlete-panel/contracts';
 import { registry, schemaSignature } from '../../../instance/registry.metadata';
-import { manifestSchema, validateComposition, validatePluginBuild } from '../../plugin-sdk/src';
+import {
+  manifestSchema,
+  resolvePluginCategory,
+  validateComposition,
+  validatePluginBuild,
+} from '../../plugin-sdk/src';
 import { connection, pluginLeases, transaction, type Transaction } from './db';
 import { AppError, assert } from './errors';
 
@@ -118,6 +123,8 @@ function statuses({
       description,
       version,
       required,
+      category: resolvePluginCategory(manifest),
+      sports: manifest.sports,
       activation,
       enabled,
       desiredEnabled,
@@ -177,6 +184,11 @@ export async function initializePluginActivation(tx: Transaction, fresh: boolean
     where not (id=any(${bundled}::text[])) and (enabled or phase<>'idle')`;
   for (const entry of entries) {
     const { id, activation } = entry.manifest;
+    if (entry.manifest.required) {
+      delete settings.desired[id];
+      delete settings.staged[id];
+      continue;
+    }
     const prior = previous?.value.find((p) => p.id === id);
     const previousEnabled = prior?.defaultEnabled ?? prior?.enabled ?? entry.enabled;
     if (activation === 'managed') {

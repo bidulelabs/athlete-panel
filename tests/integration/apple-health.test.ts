@@ -39,6 +39,7 @@ import {
   applyProposal,
   contextForToken,
   reviewProposal,
+  revokeGrant,
   submitProposal,
 } from '../../plugins/agent-bridge/service';
 import apple from '../../plugins/apple-health/server';
@@ -61,6 +62,7 @@ import {
   appleConnectionTest,
   appleHeartRate,
   appleRoutePoints,
+  appleTreadmill,
   appleUuid,
   appleWorkout,
   appleWorkoutDate,
@@ -123,6 +125,30 @@ const setSport = (
     { id, expectedRevision, selection, idempotencyKey: randomUUID() },
     owner,
   );
+
+const plannedRun = (date = appleWorkoutDate, id = 90, durationSeconds = 2700) =>
+  save({
+    action: 'workout.create',
+    values: {
+      id: appleUuid(id),
+      title: 'Run',
+      sport: 'running',
+      durationSeconds,
+      schedule: { kind: 'independent', date },
+    },
+  });
+
+async function selectTreadmillRun(agent: string) {
+  const { options } = await activityOptionsForToken(agent, { sport: 'running' });
+  expect(options).toHaveLength(1);
+  const { id, revision } = options[0]!;
+  return { id, revision, streams: ['heartRate'] };
+}
+
+async function appleSampleCounts() {
+  return connection()`select workout_uuid, count(*)::int as n
+    from apple_health.heart_rate_samples group by workout_uuid order by workout_uuid`;
+}
 
 async function setZones(running: number[], cycling: number[] = []) {
   await save({
@@ -800,6 +826,510 @@ describe('Apple Health workout imports', () => {
     await expect(
       activitySamplesForToken(restricted, { ...query, after: first.next }),
     ).rejects.toThrow();
+  });
+
+  describe('automatic cross-source heart rate', () => {
+    const donor = 'Synthetic Apple Watch';
+    const { workout, campioni, window } = appleTreadmill(donor);
+    const register = appleWorkout(2, {
+      attivita: 'swimming',
+      inizio: appleWorkoutDate + 'T13:00:00Z',
+      fine: appleWorkoutDate + 'T13:45:00Z',
+    });
+    const allenamenti = [register, workout];
+    async function matched() {
+      const { token } = await issueToken();
+      await upload(token, { allenamenti, campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+      return token;
+    }
+
+    it('recovers fresh pre-upgrade staging on the worker without replay and respects expiry', async () => {
+      const token = await matched();
+      // Recreate the state left by the former exact-only importer.
+      const sql = connection();
+      await sql`update apple_health.heart_rate_samples set workout_uuid=null`;
+      await sql`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours' where uuid=${campioni[0]!.uuid}`;
+      const before =
+        await sql`select uuid, received_at from apple_health.heart_rate_samples where uuid<>${campioni[0]!.uuid} order by uuid`;
+      await apple.schedule();
+      await apple.schedule();
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 450 }]);
+      expect(
+        await sql`select uuid,received_at from apple_health.heart_rate_samples order by uuid`,
+      ).toEqual(before);
+      await upload(token, { campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+    });
+
+    it.each(['workout first', 'Heart first'])(
+      'matches automatically in batches, %s',
+      async (order) => {
+        const { token } = await issueToken();
+        const batches = [
+          { allenamenti },
+          { campioni: campioni.slice(0, 200) },
+          { campioni: campioni.slice(200) },
+        ];
+        if (order === 'Heart first') batches.reverse();
+        for (const batch of batches) await upload(token, batch);
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+        await upload(token, { allenamenti, campioni });
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+        const { token: agent, grant } = await pairAgent({
+          role: 'Full coaching',
+          recordings: 'all',
+        });
+        const query = { ...(await selectTreadmillRun(agent)), window };
+        await setZones([130, 143]);
+        expect(await heartRateZones(query.id)).toMatchObject({ secondsByZone: [900, 1800, 1800] });
+        const result = await activitySamplesForToken(agent, query);
+        expect(result.heartRate?.total).toBe(361);
+        expect(result.summary?.firstHalf.heartRate).toEqual({
+          averageBpm: 140,
+          coveredSeconds: 1800,
+        });
+        expect(result.summary?.secondHalf.heartRate).toEqual({
+          averageBpm: 146,
+          coveredSeconds: 1800,
+        });
+        expect(result.summary?.heartRateChangePercent).toBeCloseTo(4.2857, 4);
+        expect(JSON.stringify(result)).not.toMatch(
+          /Synthetic Apple Watch|Watchletic|recordingSource|workout_uuid/,
+        );
+        for (const role of ['Analyse', 'Plan'] as const) {
+          const denied = await pairAgent({ role });
+          await expect(activitySamplesForToken(denied.token, query)).rejects.toMatchObject({
+            code: 'forbidden',
+          });
+        }
+        const limited = await pairAgent({ recordings: [{ id: query.id, sensors: [] }] });
+        await expect(activitySamplesForToken(limited.token, query)).rejects.toMatchObject({
+          code: 'forbidden',
+        });
+        await revokeGrant({ id: grant.id });
+        await expect(activitySamplesForToken(agent, query)).rejects.toMatchObject({
+          code: 'invalid_grant',
+        });
+      },
+    );
+
+    it('waits for source registration and a complete Heart history after expiry', async () => {
+      const { token } = await issueToken();
+      await upload(token, { allenamenti: [workout], campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+      await connection()`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours'`;
+      await apple.schedule();
+      await upload(token, { allenamenti });
+      expect(await appleSampleCounts()).toEqual([]);
+      await upload(token, { campioni: campioni.slice(0, 200) });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 200 }]);
+      await upload(token, { campioni: campioni.slice(200) });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+    });
+
+    it('reevaluates earlier samples on source registration and on summary corrections', async () => {
+      const { token } = await issueToken();
+      await upload(token, { allenamenti: [workout], campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+      await upload(token, { allenamenti: [register] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+      for (const statistiche of [null, appleWorkout(1).statistiche]) {
+        await upload(token, { allenamenti: [{ ...workout, statistiche }] });
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+        await upload(token, { allenamenti: [workout] });
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+      }
+      await upload(token, { allenamenti: [{ ...workout, fine: 'invalid' }] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+      await upload(token, { allenamenti: [workout] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+    });
+
+    it('invalidates an agent page when even one exact reading displaces the alternate series', async () => {
+      const { token } = await issueToken();
+      const dense = Array.from({ length: 4501 }, (_, i) => appleHeartRate(100 + i, i, 140));
+      await upload(token, { allenamenti, campioni: dense });
+      const { token: agent } = await pairAgent();
+      const query = await selectTreadmillRun(agent);
+      const first = await activitySamplesForToken(agent, query);
+      expect(first.heartRate?.total).toBe(4501);
+      expect(first.next).toBeTruthy();
+      await upload(token, { campioni: [appleHeartRate(8000, 50, 122, { fonte: 'Watchletic' })] });
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 1 },
+        { workout_uuid: null, n: 4501 },
+      ]);
+      await expect(
+        activitySamplesForToken(agent, { ...query, after: first.next }),
+      ).rejects.toMatchObject({ code: 'stale_context' });
+      expect((await activitySamplesForToken(agent, query)).heartRate?.total).toBe(1);
+      await upload(token, { eliminati: [appleUuid(8000)] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 4501 }]);
+    });
+
+    it.each(['cycling', 'walking', 'hiking'])(
+      'matches a %s recording and retains chart restrictions',
+      async (attivita) => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [register, { ...workout, attivita }], campioni });
+        const { token: agent } = await pairAgent();
+        const { options } = await activityOptionsForToken(agent, { sport: attivita });
+        const { id, revision } = options[0]!;
+        expect(
+          (await activitySamplesForToken(agent, { id, revision, streams: ['heartRate'] })).heartRate
+            ?.total,
+        ).toBe(451);
+        await setZones([], [130, 143]);
+        expect((await heartRateZones(id)).status).toBe(
+          attivita === 'cycling' ? 'ready' : 'unavailable',
+        );
+      },
+    );
+
+    it('accepts a consistent late batch, respects containment and follows a corrected window', async () => {
+      const token = await matched();
+      await upload(token, {
+        campioni: [
+          appleHeartRate(901, 4501, 140),
+          appleHeartRate(902, 4499, 140, { fine: appleWorkoutDate + 'T10:27:02Z' }),
+          appleHeartRate(903, 5, 128),
+        ],
+      });
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 452 },
+        { workout_uuid: null, n: 2 },
+      ]);
+      await upload(token, { allenamenti: [{ ...workout, fine: appleWorkoutDate + 'T10:27:05Z' }] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 454 }]);
+      await upload(token, {
+        allenamenti: [
+          {
+            ...workout,
+            inizio: appleWorkoutDate + 'T14:00:00Z',
+            fine: appleWorkoutDate + 'T15:15:01Z',
+          },
+        ],
+      });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 454 }]);
+    });
+
+    it.each(['swimming', 'hidden copy', 'unknown'])(
+      'withdraws on a late overlapping %s window and recovers after deletion',
+      async (kind) => {
+        const token = await matched();
+        const other = {
+          ...workout,
+          uuid: appleUuid(4),
+          ...(kind === 'swimming'
+            ? { attivita: 'swimming', fonte: 'Third source' }
+            : { fonte: kind === 'unknown' ? null : 'Strava' }),
+        };
+        await upload(token, { allenamenti: [other] });
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+        await upload(token, { campioni });
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+        await upload(token, { eliminati: [other.uuid] });
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+      },
+    );
+
+    it('retains a valid series past 48 hours but never renews it when a later conflict detaches it', async () => {
+      const token = await matched();
+      await connection()`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours'`;
+      await apple.schedule();
+      await upload(token, { allenamenti: [{ ...workout, fine: appleWorkoutDate + 'T10:27:05Z' }] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+      await upload(token, { campioni: [appleHeartRate(903, 5, 128)] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 452 }]);
+      await upload(token, { allenamenti: [appleWorkout(3, { fonte: 'Other' })] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 452 }]);
+      await upload(token, { eliminati: [appleUuid(3)] });
+      await apple.schedule();
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 1 }]);
+    });
+
+    it('never supplements an exact stream, even when a denser alternative arrives later', async () => {
+      const { token } = await issueToken();
+      await upload(token, {
+        allenamenti,
+        campioni: [appleHeartRate(900, 0, 130, { fonte: 'Watchletic' })],
+      });
+      await upload(token, { campioni });
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 1 },
+        { workout_uuid: null, n: 451 },
+      ]);
+    });
+
+    it('rejects two registered writers even when their readings agree and recovers after exclusion', async () => {
+      const { token } = await issueToken();
+      const fonte = 'Second synthetic watch';
+      const other = {
+        ...register,
+        uuid: appleUuid(4),
+        fonte,
+        inizio: appleWorkoutDate + 'T15:00:00Z',
+        fine: appleWorkoutDate + 'T15:45:00Z',
+      };
+      await upload(token, {
+        allenamenti: [...allenamenti, other],
+        campioni: [
+          ...campioni,
+          ...campioni.map((s, i) => ({ ...s, uuid: appleUuid(1000 + i), fonte })),
+        ],
+      });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 902 }]);
+      await source(fonte, true);
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+    });
+
+    it('keeps simultaneous history batches scoped to their own elapsed windows', async () => {
+      const { token } = await issueToken();
+      const second = {
+        ...workout,
+        uuid: appleUuid(5),
+        inizio: appleWorkoutDate + 'T11:12:00Z',
+        fine: appleWorkoutDate + 'T12:27:01Z',
+      };
+      const later = campioni.map((s, i) => appleHeartRate(1000 + i, 7200 + i * 10, s.valore));
+      await upload(token, {
+        allenamenti: [...allenamenti, second],
+        campioni: [...later, ...campioni].reverse(),
+      });
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 451 },
+        { workout_uuid: second.uuid, n: 451 },
+      ]);
+      await upload(token, { campioni: [appleHeartRate(901, 100, 121)] });
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: second.uuid, n: 451 },
+        { workout_uuid: null, n: 452 },
+      ]);
+    });
+
+    it('refuses other devices, conflicting timestamps and gaps introduced by deletions', async () => {
+      const token = await matched();
+      await upload(token, {
+        campioni: [appleHeartRate(901, 100, 121, { fonte: 'Another device' })],
+      });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 452 }]);
+      await upload(token, {
+        eliminati: [appleUuid(901)],
+        campioni: [appleHeartRate(902, 100, 121)],
+      });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 452 }]);
+      await upload(token, { eliminati: [appleUuid(902)] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+      await upload(token, { eliminati: campioni.slice(80, 83).map((s) => s.uuid) });
+      await upload(token, { campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 448 }]);
+    });
+
+    it('rejects registered placeholder labels and unsupported sports', async () => {
+      const { token } = await issueToken();
+      const fonte = 'UNKNOWN source';
+      await upload(token, {
+        allenamenti: [{ ...register, fonte }, workout],
+        campioni: campioni.map((s) => ({ ...s, fonte })),
+      });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+      await upload(token, {
+        allenamenti: [register, { ...workout, attivita: 'swimming' }],
+        eliminati: campioni.map((s) => s.uuid),
+      });
+      await upload(token, {
+        campioni: campioni.map((s, i) => ({ ...s, uuid: appleUuid(1000 + i) })),
+      });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+    });
+
+    it('removes the series on workout deletion and keeps the workout tombstone', async () => {
+      const token = await matched();
+      await upload(token, { eliminati: [workout.uuid] });
+      expect(await appleSampleCounts()).toEqual([]);
+      await upload(token, { allenamenti, campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+    });
+
+    it.each(['Watchletic', donor])('purges retained readings on exclusion of %s', async (name) => {
+      const token = await matched();
+      await source(name, true);
+      expect(await appleSampleCounts()).toEqual([]);
+      await source(name, false);
+      await upload(token, { allenamenti, campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+    });
+  });
+
+  describe('treadmill heart-rate evidence', () => {
+    it.each(['heart first', 'workout first'])(
+      'reads a steady hour once with Full coaching, %s',
+      async (order) => {
+        const { workout, campioni, window } = appleTreadmill();
+        const { token } = await issueToken();
+        const batches = [{ campioni }, { allenamenti: [workout] }];
+        if (order === 'workout first') batches.reverse();
+        for (const batch of batches) await upload(token, batch);
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+        await upload(token, { allenamenti: [workout], campioni });
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+        const { token: agent } = await pairAgent({ role: 'Full coaching', recordings: 'all' });
+        const query = { ...(await selectTreadmillRun(agent)), window };
+        const result = await activitySamplesForToken(agent, query);
+        expect(result.heartRate).toMatchObject({
+          source: 'apple-health',
+          total: 361,
+          sampleSeconds: null,
+        });
+        expect(result.summary?.firstHalf.heartRate).toEqual({
+          averageBpm: 140,
+          coveredSeconds: 1800,
+        });
+        expect(result.summary?.secondHalf.heartRate).toEqual({
+          averageBpm: 146,
+          coveredSeconds: 1800,
+        });
+        expect(result.summary?.heartRateChangePercent).toBeCloseTo(4.2857, 4);
+        expect(JSON.stringify(result)).not.toMatch(/Watchletic|recordingSource|workout_uuid|gps/);
+        await setZones([130, 143]);
+        expect(await heartRateZones(query.id)).toMatchObject({ secondsByZone: [900, 1800, 1800] });
+        const restricted = await pairAgent({ role: 'Analyse' });
+        await expect(activitySamplesForToken(restricted.token, query)).rejects.toMatchObject({
+          code: 'forbidden',
+        });
+      },
+    );
+
+    it('keeps a workout average but stages an unregistered writer even on replay', async () => {
+      const { token } = await issueToken();
+      const { workout, campioni } = appleTreadmill('Synthetic Apple Watch');
+      await plannedRun(appleWorkoutDate, 90, 4500);
+      const history = { allenamenti: [workout], campioni };
+      await upload(token, history);
+      await upload(token, history);
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+      const state = await loadWorkspace();
+      expect(state.activities).toMatchObject([{ averageHeartRateBpm: 140 }]);
+      expect(state.workouts[0]?.completion).toMatchObject({
+        activityId: state.activities[0]!.id,
+        linkMethod: 'automatic',
+      });
+      const { token: agent } = await pairAgent();
+      const query = await selectTreadmillRun(agent);
+      const result = await activitySamplesForToken(agent, {
+        ...query,
+        window: { from: 0, to: 4501 },
+      });
+      expect(result.heartRate).toEqual({
+        source: null,
+        sampleSeconds: null,
+        total: 0,
+        readings: [],
+      });
+      for (const part of [result.summary!.firstHalf, result.summary!.secondHalf])
+        expect(part.heartRate).toEqual({ averageBpm: null, coveredSeconds: 0 });
+      expect(result.summary?.heartRateChangePercent).toBeNull();
+      expect(await heartRateZones(query.id)).toEqual({ status: 'unavailable' });
+    });
+
+    it('rechecks all sports on overlap and does not transfer a different writer’s samples', async () => {
+      const { token } = await issueToken();
+      const { workout, campioni } = appleTreadmill('Synthetic Apple Watch');
+      const watch = { ...workout, uuid: appleUuid(2), fonte: 'Synthetic Apple Watch' };
+      const other = { ...watch, uuid: appleUuid(3), attivita: 'swimming' };
+      await upload(token, { allenamenti: [workout, watch], campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: watch.uuid, n: 451 }]);
+      await upload(token, { allenamenti: [other] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 451 }]);
+      await upload(token, { eliminati: [other.uuid] });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: watch.uuid, n: 451 }]);
+    });
+  });
+
+  describe('treadmill copies and retention', () => {
+    it.each(['Strava first', 'original first'])(
+      'keeps the only readings on the hidden copy with different timers, %s',
+      async (order) => {
+        const { token } = await issueToken();
+        const { workout, campioni, window } = appleTreadmill('Strava');
+        const original = { ...workout, durata_s: 4321 };
+        const copy = { ...workout, uuid: appleUuid(2), fonte: 'Strava' };
+        const batches = [{ allenamenti: [copy], campioni }, { allenamenti: [original] }];
+        if (order === 'original first') batches.reverse();
+        for (const batch of batches) await upload(token, batch);
+        const { token: agent } = await pairAgent();
+        const query = await selectTreadmillRun(agent);
+        const [decision] = await recentChanges();
+        const { changes } = await changeDetails({ id: decision!.id });
+        const hiddenId = changes[0]!.id;
+        expect(await appleSampleCounts()).toEqual([{ workout_uuid: copy.uuid, n: 451 }]);
+        expect(await activitySamplesForToken(agent, query)).toMatchObject({
+          durationSeconds: 4321,
+          elapsedSeconds: 4501,
+          heartRate: { source: null, total: 0 },
+        });
+        await expect(
+          activitySamplesForToken(agent, { ...query, id: hiddenId }),
+        ).rejects.toMatchObject({ code: 'forbidden' });
+        await undoChange({ id: decision!.id, idempotencyKey: randomUUID() });
+        const { options } = await activityOptionsForToken(agent, {});
+        const { id, revision } = options.find((option) => option.id === hiddenId)!;
+        const restored = await activitySamplesForToken(agent, { ...query, id, revision, window });
+        expect(restored.summary?.heartRateChangePercent).toBeCloseTo(4.2857, 4);
+      },
+    );
+
+    it('treats repeated hidden Strava windows as competitors without displacing original HR', async () => {
+      const { token } = await issueToken();
+      const { workout, campioni } = appleTreadmill();
+      const copy = { ...workout, uuid: appleUuid(2), fonte: 'Strava' };
+      const copied = campioni.map((s, i) => ({ ...s, uuid: appleUuid(1000 + i), fonte: 'Strava' }));
+      await upload(token, { allenamenti: [workout, copy], campioni: [...campioni, ...copied] });
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 451 },
+        { workout_uuid: copy.uuid, n: 451 },
+      ]);
+      await upload(token, { allenamenti: [{ ...copy, uuid: appleUuid(3) }] });
+      expect((await loadWorkspace()).activities).toHaveLength(1);
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 451 },
+        { workout_uuid: null, n: 451 },
+      ]);
+      await source('Strava', true);
+      await upload(token, { allenamenti: [copy], campioni: copied });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+    });
+
+    it('requires a Heart resend after expiry, respects deletion and uses the elapsed stop boundary', async () => {
+      const { token } = await issueToken();
+      const { workout, campioni, window } = appleTreadmill();
+      const run = { ...workout, fine: appleWorkoutDate + 'T10:27:00Z', durata_s: 4320 };
+      await upload(token, { campioni });
+      await connection()`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours'`;
+      await apple.schedule();
+      await upload(token, { allenamenti: [run] });
+      expect(await appleSampleCounts()).toEqual([]);
+      await upload(token, { campioni });
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: run.uuid, n: 450 },
+        { workout_uuid: null, n: 1 },
+      ]);
+      const { token: agent } = await pairAgent();
+      const query = { ...(await selectTreadmillRun(agent)), window };
+      const result = await activitySamplesForToken(agent, query);
+      expect(result.summary?.secondHalf.heartRate).toEqual({
+        averageBpm: 146,
+        coveredSeconds: 1790,
+      });
+      await upload(token, { eliminati: [campioni[0]!.uuid, run.uuid] });
+      await upload(token, { allenamenti: [run], campioni });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 450 }]);
+      expect((await loadWorkspace()).activities).toHaveLength(0);
+      await expect(activitySamplesForToken(agent, query)).rejects.toMatchObject({
+        code: 'forbidden',
+      });
+    });
   });
 
   it('pages a selected Apple workout on the original clock and invalidates a read after a Heart-only upload', async () => {
@@ -1548,17 +2078,6 @@ describe('Apple Health workout imports', () => {
       inizio: `${appleWorkoutDate}T11:12:00Z`,
       fine: `${appleWorkoutDate}T11:57:00Z`,
     });
-    const plannedRun = (date = appleWorkoutDate, id = 90) =>
-      save({
-        action: 'workout.create',
-        values: {
-          id: appleUuid(id),
-          title: 'Run',
-          sport: 'running',
-          durationSeconds: 2700,
-          schedule: { kind: 'independent', date },
-        },
-      });
 
     it('keeps the original running classification across an indoor flag difference', async () => {
       const { token } = await issueToken();

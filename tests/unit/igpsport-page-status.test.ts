@@ -64,7 +64,7 @@ describe('the iGPSPORT page states', () => {
 
   it('points a failed ride at the route that needs no account', () => {
     expect(unimportedLabel({ ...connected, unimportedRides: 1 })).toBe(
-      '1 ride could not be imported from the account. Import those over USB below.',
+      '1 ride could not be imported from the account. Import it over USB below.',
     );
     expect(unimportedLabel({ ...connected, unimportedRides: 4 })).toContain('4 rides');
   });

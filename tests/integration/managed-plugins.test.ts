@@ -323,6 +323,56 @@ it('defers new SQL while off, preserves prior data, and stops during maintenance
     'synthetic-token-hash',
   );
 });
+it('keeps Agent workspace required and drops only obsolete foundation requests on upgrade', async () => {
+  const sql = connection();
+  await expect(request('agent-bridge', false)).rejects.toMatchObject({
+    status: 409,
+    code: 'invalid_plugin_change',
+  });
+  expect(await state('igpsport')).toMatchObject({
+    category: 'data-integration',
+    sports: ['cycling'],
+  });
+  await sql`update host.settings set value='{"calendar":false,"agent-bridge":false,"health":false}'
+    where key in ('desiredPlugins','stagedPlugins')`;
+  await migrate();
+  for (const id of ['agent-bridge', 'calendar']) {
+    expect(await state(id)).toMatchObject({
+      enabled: true,
+      required: true,
+      category: 'core',
+      sports: [],
+      pending: false,
+      desiredEnabled: true,
+      stagedEnabled: null,
+    });
+  }
+  expect(
+    await sql`select value from host.settings where key in ('desiredPlugins','stagedPlugins')`,
+  ).toEqual([{ value: { health: false } }, { value: { health: false } }]);
+  expect(await state('health')).toMatchObject({ pending: true, stagedEnabled: false });
+});
+
+it.each(['corrupt', 'missing', 'disabled'])(
+  'rejects a %s foundation in a previous composition',
+  async (kind) => {
+    const sql = connection();
+    if (kind === 'corrupt') {
+      await sql`update host.settings set value='{}' where key='composition'`;
+    } else {
+      const previous = registry
+        .filter((e) => kind !== 'missing' || e.manifest.id !== 'agent-bridge')
+        .map((e) => ({
+          id: e.manifest.id,
+          version: e.version,
+          enabled: e.manifest.id !== 'agent-bridge' && e.enabled,
+        }));
+      await sql`update host.settings set value=${sql.json(previous)} where key='composition'`;
+    }
+    await expect(migrate()).rejects.toThrow('previous composition');
+  },
+);
+
 it('rejects demo mutations and fails closed on a missing deployment record', async () => {
   vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');
   await expect(request('garmin')).rejects.toMatchObject({ status: 403 });

@@ -39,6 +39,18 @@ describe('COROS Sync now progress', () => {
     ).toBe('retrying');
   });
 
+  it('keeps a partial timestamp from reporting a failed or paused sync as finished', () => {
+    const lastSync = '2026-12-16T11:00:05.000Z';
+    for (const change of [
+      { job: job('failed') },
+      { job: null },
+      { job: job('running'), paused: true },
+      { job: job('completed'), lastError: 'Failed window' },
+    ]) {
+      expect(syncProgress(status({ ...change, lastSync }), clicked).state).toBe('idle');
+    }
+  });
+
   it('reports the end only for a sync asked on this page', () => {
     const finished = status({ job: job('completed'), lastSync: '2026-12-16T11:00:05.000Z' });
     expect(syncProgress(finished, clicked).state).toBe('done');

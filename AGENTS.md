@@ -22,6 +22,10 @@ Follow [Visual review](docs/development.md#visual-review) for UI changes. Get ma
 
 ## Boundaries
 
+- Extend or replace an existing path when simpler. Avoid competing feature standards, parallel formats and unnecessary abstractions.
+- Before adding a legacy adapter, compatibility fallback or upgrade exception, confirm with the owner that a persisted format or actual production state requires it.
+- Keep `packages/host` and shared host UI plugin-agnostic. Enforce generic manifest and contract invariants. Never hardcode plugin IDs for behavior or upgrade exceptions.
+- Before finalizing an implementation plan, review backward-compatibility code, architectural complexity, reuse versus new abstractions, migration reversibility, boundaries and dependencies. Propose concrete simplifications.
 - Preserve the framework guides, templates, and retained visual references (`docs/design/mockups/workout-details/` and the live synthetic captures in `docs/assets/hero-*.png`; the obsolete pre-MVP AI mockups `01-03*.png` were retired).
 - Feature code belongs in plugins. Public runtime schemas/types belong in `packages/contracts`; host services contain no training rules. Plugins are trusted code, not sandboxes.
 - Keep client entry points free of server imports/secrets. Use domain services for training edits; no agent SQL workflow.

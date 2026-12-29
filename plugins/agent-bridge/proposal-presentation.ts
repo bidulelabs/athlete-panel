@@ -6,10 +6,19 @@ import type {
   RaceScenario,
 } from '@athlete-panel/contracts';
 import type { ReviewEntityChange } from './proposal-weeks';
-import { dateLabel, duration } from '@athlete-panel/ui';
+import { dateLabel, distance, duration } from '@athlete-panel/ui';
 import { targetRangeLabel, weekTargets } from '../training/public/shared';
 
 export const proposalDateOptions = { weekday: 'short', day: 'numeric', month: 'short' } as const;
+
+export function compactDistance(meters: number, units: 'metric' | 'imperial') {
+  const text = distance(meters, units);
+  if (meters > 0 && text.startsWith('0.0 ')) return text.replace('0.0', '<0.1');
+  return text.replace('.0 ', ' ');
+}
+
+export const compactTime = (seconds: number) =>
+  seconds > 0 && seconds < 60 ? `${seconds}s` : duration(seconds);
 
 export const editedWeekFacts = (phase: Period) =>
   Object.keys(phase.editedWeeks).map((monday) => {

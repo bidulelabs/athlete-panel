@@ -47,16 +47,14 @@ export function FitFileImport({
   const id = useId();
   return (
     <section className="igpsport-section" aria-labelledby={`${id}-heading`}>
-      <h2 id={`${id}-heading`}>Import FIT files from the computer</h2>
+      <h2 id={`${id}-heading`}>Import FIT files over USB</h2>
       <p>
-        Power the bike computer off, connect it over USB and choose the rides from its
-        <code> iGPSPORT/Activities </code> folder. This route needs no account and keeps working if
-        the account endpoints change. A ride already imported by sync is matched by its recording
-        identity instead of being duplicated.
+        Turn off your bike computer and connect it over USB. Choose rides from the{' '}
+        <code>iGPSPORT/Activities</code> folder. No account needed.
       </p>
       <Field
         label="Original FIT files"
-        hint="Up to 10 MiB each. Re-importing a ride you already have changes nothing."
+        hint="Up to 10 MiB each. The same iGPSPORT recording counts only once."
         className="igpsport-files"
       >
         <Input
@@ -101,7 +99,7 @@ export function FitFileImport({
       </Field>
       {busy && <p role="status">Importing rides…</p>}
       {outcomes.length > 0 && (
-        <ul className="igpsport-outcomes">
+        <ul className="igpsport-outcomes" aria-live="polite">
           {outcomes.map((outcome, index) => (
             <li key={`${outcome.name}-${index}`} className={outcome.failed ? 'failed' : undefined}>
               <strong>{outcome.name}</strong>

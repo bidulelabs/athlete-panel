@@ -58,9 +58,9 @@ In **Agent workspace**, inspect a read-only sample or [connect your own agent](d
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proposal-dark.webp">
-        <img alt="A proposal to shorten Thursday’s easy run from 45 minutes and 7.5 km to 30 minutes and 5 km at the same pace." src="docs/assets/readme/proposal-light.webp" width="100%">
+        <img alt="The daily chart shows one change. Thursday’s easy run drops from 45 minutes and 7.5 km to 30 minutes and 5 km at the same pace." src="docs/assets/readme/proposal-light.webp" width="100%">
       </picture>
-      <br><sub>Review your assistant’s proposed edits before applying them.</sub>
+      <br><sub>See how a proposed edit changes your week before you apply it.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>

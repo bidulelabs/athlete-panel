@@ -93,15 +93,10 @@ for (const theme of ['light', 'dark']) {
       const { id } = await fixture(page, baseURL!, date, 'Alpine winter trail');
       const modal = page.getByRole('dialog');
       const button = (name: string) => modal.getByRole('button', { name, exact: true });
-      const snapshot = async (state: string) => {
+      const checkLayout = async () => {
         await expect
           .poll(() => modal.evaluate((e) => e.scrollWidth - e.clientWidth))
           .toBeLessThanOrEqual(1);
-        await page.screenshot({
-          scale: 'css',
-          path:
-            '.runtime/browser/race-gps-' + state + '-' + info.project.name + '-' + theme + '.png',
-        });
       };
       await page.getByRole('button', { name: 'Find matching activities' }).click();
       const { resume, populate } = await mockAvailability(page, date, id);
@@ -121,7 +116,7 @@ for (const theme of ['light', 'dark']) {
       const save = modal.getByRole('checkbox', { name: 'Save GPS track with this race' });
       await expect(save).toBeChecked();
       await expect(modal).toContainText('1 Garmin download on confirmation');
-      await snapshot('hint');
+      await checkLayout();
       await save.press('Space');
       await expect(modal).toContainText('0 Garmin downloads on confirmation');
       await button('Review changes (1)').click();
@@ -132,10 +127,10 @@ for (const theme of ['light', 'dark']) {
       await expect(attempt).not.toBeChecked();
       await attempt.press('Space');
       await expect(attempt).toBeChecked();
-      await snapshot('unknown');
+      await checkLayout();
       await button('Review changes (1)').click();
       await expect(modal).toContainText('Try Garmin · download original');
-      await snapshot('review');
+      await checkLayout();
       const attempts: string[] = [];
       await page.route('**/race-analysis/save-matches', async (route) => {
         const body = route.request().postDataJSON();
@@ -152,7 +147,7 @@ for (const theme of ['light', 'dark']) {
       await expect(modal.getByRole('alert')).toContainText(
         'Use Change selection to refresh recordings',
       );
-      await snapshot('retry');
+      await checkLayout();
       await button('Retry confirmation').click();
       await expect.poll(() => attempts.length).toBe(2);
       expect(attempts[1]).toBe(attempts[0]);
@@ -336,13 +331,7 @@ async function propose(
     const modal = page.getByRole('dialog');
     await expect(modal).toContainText('0 Garmin downloads on confirmation');
     await expect(modal).toContainText('Reuse saved Garmin GPS track');
-    await page.screenshot({
-      scale: 'css',
-      path:
-        '.runtime/browser/race-gps-agent-' +
-        (page.viewportSize()!.width < 600 ? 'mobile' : 'desktop') +
-        '.png',
-    });
+
     await modal.getByRole('checkbox').check();
     await modal.getByRole('button', { name: 'Apply change' }).click();
     await expect(modal).toHaveCount(0);

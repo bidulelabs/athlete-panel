@@ -174,11 +174,7 @@ for (const theme of ['light', 'dark']) {
       await expect
         .poll(() => page.evaluate(() => document.body.scrollWidth - innerWidth))
         .toBeLessThanOrEqual(1);
-      await page.screenshot({
-        path: '.runtime/browser/race-history-' + info.project.name + '-' + theme + '.png',
-        fullPage: true,
-        scale: 'css',
-      });
+
       const period = page.getByText(/^All races in this period/);
       await period.click();
       await expect(page.getByRole('region', { name: 'Period totals' })).toBeVisible();
@@ -455,9 +451,7 @@ for (const flow of ['read', 'review', 'back'] as const)
           const panel = page.getByRole('region', { name: 'Race overview' });
           await expect(panel).toBeFocused();
           await expect(panel).toContainText('26:03:07');
-          await page.screenshot({
-            path: '.runtime/browser/overview-finish-dark-' + info.project.name + '.png',
-          });
+
           await expect(panel.getByText('Review proposal')).toHaveCount(0);
           expect(JSON.parse(await agent.success('race-overview', id))).toMatchObject({
             state: 'reviewed',

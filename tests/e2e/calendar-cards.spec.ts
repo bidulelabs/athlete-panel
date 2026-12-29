@@ -61,33 +61,19 @@ test('sleep cards show complete, incomplete and score-only data with accessible 
     'aria-label',
     /Deep:.*18%.*Light:.*59%.*Awake:.*6%/,
   );
-  await page.screenshot({
-    path: `.runtime/browser/calendar-sleep-${info.project.name}-dark.png`,
-    animations: 'disabled',
-  });
+
   await page.keyboard.press('Escape');
   await expect(dialog(page)).not.toBeVisible();
   await expect(sleep).toBeFocused();
-  await page.screenshot({
-    path: `.runtime/browser/calendar-cards-${info.project.name}-dark.png`,
-    fullPage: true,
-    animations: 'disabled',
-  });
+
   await switchTheme(page, info.project.name, 'light');
   await sleep.click();
-  await page.screenshot({
-    path: `.runtime/browser/calendar-sleep-${info.project.name}-light.png`,
-    animations: 'disabled',
-  });
+
   const box = await dialog(page).boundingBox();
   expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(box!.y).toBeGreaterThanOrEqual(0);
   await close(page);
-  await page.screenshot({
-    path: `.runtime/browser/calendar-cards-${info.project.name}-light.png`,
-    fullPage: true,
-    animations: 'disabled',
-  });
+
   await page
     .locator('[data-date="2030-01-07"]')
     .getByRole('button', { name: /Open sleep details/ })

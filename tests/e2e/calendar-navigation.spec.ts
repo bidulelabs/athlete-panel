@@ -147,10 +147,7 @@ for (const theme of ['light', 'dark']) {
     await expect(picker.getByRole('grid')).toHaveAccessibleName('December 2029');
     await picker.getByRole('button', { name: 'Next month' }).click();
     await expect(picker.getByRole('grid')).toHaveAccessibleName('January 2030');
-    await page.screenshot({
-      path: `.runtime/month-picker/${info.project.name}-${theme}-picker.png`,
-      animations: 'disabled',
-    });
+
     for (const item of [
       picker.getByLabel('Calendar month'),
       picker.getByLabel('Calendar year'),
@@ -197,10 +194,7 @@ for (const theme of ['light', 'dark']) {
         (await firstCalendarWeek(page).locator('.week-header-metrics').boundingBox())!.y,
       ).toBeLessThan(heading.y);
     }
-    await page.screenshot({
-      path: `.runtime/month-picker/${info.project.name}-${theme}-selected.png`,
-      animations: 'disabled',
-    });
+
     await trigger.click();
     await expect(picker.getByRole('button', { name: 'Tuesday, 29 February 2028' })).toBeFocused();
     await page.keyboard.press('ArrowRight');
@@ -291,9 +285,7 @@ for (const theme of ['light', 'dark']) {
         ).toBeLessThan(2);
       }
     }
-    await page.screenshot({
-      path: `.runtime/calendar-navigation/${info.project.name}-${theme}-scrolled.png`,
-    });
+
     await page.getByRole('button', { name: 'Today', exact: true }).click();
     await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
     const card = page.getByRole('button', { name: 'Open Steady endurance ride', exact: true });
@@ -320,7 +312,6 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Today', exact: true }).click();
       await expectUncovered(page, page.locator('[data-date="2030-01-09"]'));
       await expect(page.getByRole('button', { name: 'Go to date', exact: true })).toBeInViewport();
-      await page.screenshot({ path: `.runtime/calendar-navigation/phone-narrow-${theme}.png` });
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -357,9 +348,7 @@ for (const theme of ['light', 'dark']) {
       await add.focus();
     }
     await expectUncovered(page, add);
-    await page.screenshot({
-      path: `.runtime/calendar-navigation/${info.project.name}-${theme}-add.png`,
-    });
+
     const scroll = await page.evaluate(() => scrollY);
     for (const kind of ['Workout', 'Note', 'Event', 'Injury constraint']) {
       await add.press('Enter');

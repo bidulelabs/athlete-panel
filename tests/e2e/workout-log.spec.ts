@@ -32,7 +32,7 @@ for (const theme of ['light', 'dark']) {
       page,
       request,
       baseURL,
-    }, info) => {
+    }) => {
       const date = planMoved
         ? demoProfileDate()
         : imported
@@ -314,7 +314,7 @@ for (const theme of ['light', 'dark']) {
           );
         expect(await edit.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
         await squat.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: info.outputPath('workout-log-' + theme + '.png') });
+
         if (planMoved) {
           await squat.getByLabel('Reps per set').fill('');
           await edit.getByRole('button', { name: 'Save completion' }).click();

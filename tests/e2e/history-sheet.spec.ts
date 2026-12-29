@@ -28,7 +28,7 @@ for (const view of [
 ]) {
   test(`${view.title} preserves its description, dismissal and confirmation behavior`, async ({
     page,
-  }, info) => {
+  }) => {
     const changes: AuditSummary[] = Array.from({ length: 50 }, (_, index) => ({
       id: randomUUID(),
       title: `Synthetic history entry ${index + 1}`,
@@ -81,10 +81,7 @@ for (const view of [
         await expect(confirmation).toHaveCount(0);
         await expect(sheet).toBeVisible();
         await expect(undo).toBeFocused();
-        await page.screenshot({
-          path: `.runtime/browser/shared-history-${view.path.slice(1)}-${info.project.name}-${width}-${theme}.png`,
-          animations: 'disabled',
-        });
+
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
         await expect(trigger).toBeFocused();
@@ -135,10 +132,7 @@ for (const view of [
           await sheet.locator('.history-sheet-scroll').evaluate((el) => el.scrollTop),
         ).toBeGreaterThan(1000);
         await expect(undo).toBeEnabled();
-        await page.screenshot({
-          path: `.runtime/browser/history-error-${view.path.slice(1)}-${info.project.name}-${width}-${theme}.png`,
-          animations: 'disabled',
-        });
+
         await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();
       }

@@ -16,12 +16,7 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
       const pairing = agent.invoke('connect', '--no-open', '--label', 'Season audit');
       const btn = (name: string) => page.getByRole('button', { name, exact: true });
       const box = (name: string) => page.getByRole('checkbox', { name, exact: true });
-      const shot = (view: string) =>
-        page.screenshot({
-          path:
-            '.runtime/browser/race-import-' + info.project.name + '-' + theme + '-' + view + '.png',
-          animations: 'disabled',
-        });
+
       let connected = false;
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
@@ -137,7 +132,7 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         await expect(comparison.getByText('1:00:50 → 0:59:50')).toBeVisible();
         await expect(comparison.getByText('14 → 12')).toBeVisible();
         expect(await comparison.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-        await shot('comparison');
+
         await page.keyboard.press('Escape');
         await expect(comparison).toHaveCount(0);
         const modal = page.getByRole('dialog', { name: 'Review race import' });
@@ -155,12 +150,12 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         );
         await page.goto(draft.ownerPath);
         await expect(modal).toContainText('Checking race evidence');
-        await shot('loading');
+
         unlock();
         await expect(modal).toContainText('11 of 11 selected');
         await btn('Clear selection').press('Enter');
         await expect(modal).toContainText('No races selected');
-        await shot('empty');
+
         await btn('Select ready races on all pages').press('Enter');
         const preview = btn('Preview selected changes');
         await expect(preview).toBeDisabled();
@@ -193,7 +188,7 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         );
         await preview.press('Enter');
         await expect(btn('Refresh evidence')).toBeVisible();
-        await shot('retry');
+
         let resume!: () => void;
         const refreshing = new Promise<void>((resolve) => {
           resume = resolve;
@@ -222,14 +217,14 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
         await expect(modal.getByRole('checkbox')).toHaveCount(0);
         expect(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
         expect(await modal.locator('.import-review').evaluate((el) => el.scrollTop)).toBe(0);
-        await shot('preview');
+
         await expect(warning).toBeVisible();
         await btn('Approve selected changes').press('Enter');
         await expect(btn('Undo proposal')).toBeVisible();
         await expect(btn('View race decisions')).toBeVisible();
         await btn('View race decisions').click();
         await expect(modal).toContainText('Race import · applied');
-        await shot('receipt');
+
         await modal.locator('summary').first().press('Enter');
         await expect(warning).toBeVisible();
         await expect.poll(async () => (await read()).status).toBe('applied');

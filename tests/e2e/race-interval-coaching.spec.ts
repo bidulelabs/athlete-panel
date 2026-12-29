@@ -217,7 +217,7 @@ async function checkSection(page: Page, path: string) {
 for (const theme of ['light', 'dark']) {
   test(
     'compare intervals and review a standalone agent lesson in ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const id = randomUUID();
       const title = 'River Run ' + id.slice(0, 8);
@@ -250,9 +250,7 @@ for (const theme of ['light', 'dark']) {
         await expect
           .poll(() => dialog.evaluate((e) => e.scrollWidth - e.clientWidth))
           .toBeLessThanOrEqual(1);
-        await page.screenshot({
-          path: '.runtime/browser/interval-lesson-' + info.project.name + '-' + theme + '.png',
-        });
+
         const [owner] = await Promise.all([page.context().waitForEvent('page'), inspect.click()]);
         await checkSection(owner, path);
         const panel = owner.getByRole('region', { name: 'Recorded splits' });
@@ -269,12 +267,7 @@ for (const theme of ['light', 'dark']) {
         await expect
           .poll(() => panel.evaluate((e) => e.scrollWidth - e.clientWidth))
           .toBeLessThanOrEqual(1);
-        await panel.evaluate((e) => e.scrollIntoView({ block: 'start' }));
-        await owner.evaluate(() => window.scrollBy(0, -70));
-        await (info.project.name === 'mobile' ? owner : panel).screenshot({
-          path: '.runtime/browser/splits-' + info.project.name + '-' + theme + '.png',
-          scale: 'css',
-        });
+        await expect(panel).toBeVisible();
         await panel.getByRole('button', { name: 'Terrain', exact: true }).click();
         await expect(panel).toContainText('No grade');
         await owner.goto(result.sections[2]!.ownerPath);
@@ -293,9 +286,7 @@ for (const theme of ['light', 'dark']) {
         await expect(lessons).toContainText(lesson);
         const saved = lessons.getByRole('link', { name: label });
         await expect(saved).toHaveAttribute('href', path);
-        await lessons.screenshot({
-          path: '.runtime/browser/interval-saved-' + info.project.name + '-' + theme + '.png',
-        });
+        await expect(lessons).toBeVisible();
         await saved.click();
         await checkSection(owner, path);
         await expect
@@ -409,10 +400,7 @@ test('confirm a standalone split-based pacing proposal for a named future race',
     await expect
       .poll(() => dialog.evaluate((e) => e.scrollWidth - e.clientWidth))
       .toBeLessThanOrEqual(1);
-    await evidence.screenshot({
-      path: '.runtime/browser/split-proposal-' + info.project.name + '.png',
-      scale: 'css',
-    });
+    await expect(evidence).toBeVisible();
     const apply = dialog.getByRole('button', { name: /^Apply / });
     await expect(apply).toBeDisabled();
     await dialog

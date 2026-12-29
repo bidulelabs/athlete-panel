@@ -385,16 +385,8 @@ test('Plans draws the phases of the active plan, today and the races on one time
     await expect(group.getByRole('button', { name: /^Timeline Trail 20, / })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(group).toBeHidden();
-    const box = (await timeline.boundingBox())!;
-    await page.screenshot({
-      path: `.runtime/browser/plans-timeline-${info.project.name}.png`,
-      clip: {
-        x: Math.max(0, box.x - 16),
-        y: Math.max(0, box.y - 16),
-        width: box.width + 32,
-        height: box.height + 32,
-      },
-    });
+    await expect(timeline).toBeVisible();
+
     await timeline.getByRole('button', { name: /^Timeline taper / }).click();
     await expect(page.getByRole('button', { name: 'Phases & targets' })).toHaveAttribute(
       'aria-expanded',

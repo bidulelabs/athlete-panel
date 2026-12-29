@@ -7,7 +7,7 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { pairBrowser } from './pair-agent';
 import { switchTheme } from './theme';
 
-const evidence = process.env.INBOX_EVIDENCE_DIR ?? '.runtime/browser';
+const evidence = process.env.INBOX_EVIDENCE_DIR;
 const review = (page: Page) =>
   page.locator('.agent-pending-proposals').getByRole('button', { name: /^Review / });
 const archive = (page: Page, title: string) =>
@@ -138,10 +138,11 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
           true,
         );
         if (mobile) expect((await rows.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
-        await page.screenshot({
-          path: evidence + '/inbox-' + width + '-' + theme + '.png',
-          animations: 'disabled',
-        });
+        if (evidence)
+          await page.screenshot({
+            path: evidence + '/inbox-' + width + '-' + theme + '.png',
+            animations: 'disabled',
+          });
       }
     }
     const expand = page.getByRole('button', { name: 'Show 2 earlier revisions' });
@@ -158,10 +159,11 @@ test('12 waiting, 7 expired, 5 active across two groups, comparison and persiste
     await expect(dialog).toContainText('Tuesday by the canal');
     await expect(dialog).toContainText('New in revision');
     await expect(dialog).toContainText('Omitted from revision');
-    await page.screenshot({
-      animations: 'disabled',
-      path: evidence + '/comparison-' + info.project.name + '.png',
-    });
+    if (evidence)
+      await page.screenshot({
+        animations: 'disabled',
+        path: evidence + '/comparison-' + info.project.name + '.png',
+      });
     await page.keyboard.press('Escape');
     await expect(compare).toBeFocused();
     const search = page.getByRole('searchbox', { name: 'Search proposals' });
@@ -414,10 +416,11 @@ test('scope ten selected rejections, retry, keyboard focus, and page through a l
     await expect(review(page)).toHaveAccessibleName(/Keep independent/);
     await page.getByRole('button', { name: 'Clear search and filters' }).click();
     await expect(page.getByText('Showing 50 of 125')).toBeVisible();
-    await page.screenshot({
-      animations: 'disabled',
-      path: evidence + '/large-' + info.project.name + '.png',
-    });
+    if (evidence)
+      await page.screenshot({
+        animations: 'disabled',
+        path: evidence + '/large-' + info.project.name + '.png',
+      });
   } finally {
     await f.dispose();
   }

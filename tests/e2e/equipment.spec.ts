@@ -74,10 +74,7 @@ for (const theme of ['light', 'dark'])
       await page
         .getByRole('combobox', { name: 'Preference at this location' })
         .selectOption('preferred');
-      await page.screenshot({
-        path: '.runtime/gear-settings-' + test.info().project.name + '-' + theme + '.png',
-        fullPage: true,
-      });
+
       await page.getByRole('tab', { name: 'Profile & zones' }).click();
       await page.getByRole('tab', { name: 'Coaching', exact: true }).click();
       await expect(page.getByLabel('Maximum per item')).toHaveValue('24');

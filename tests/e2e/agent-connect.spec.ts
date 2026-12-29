@@ -105,7 +105,6 @@ async function replaceCircuit(
   image: { id: string },
   id: string,
   label: string,
-  screen: string,
 ) {
   const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
   const region = dialog.getByRole('region', { name: 'Proposed workout files' });
@@ -153,10 +152,7 @@ async function replaceCircuit(
   await expect(dialog).toContainText('0 remaining uses');
   await deletion.scrollIntoViewIfNeeded();
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.screenshot({
-    path: '.runtime/agentfiles/replace-' + screen + '.png',
-    scale: 'css',
-  });
+
   await region.getByRole('checkbox', { name: 'I approve these attachment changes.' }).check();
   await dialog.getByRole('checkbox', { name: /I have reviewed the changes/ }).check();
   const replacing = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
@@ -226,10 +222,7 @@ test('full library access discovers new originals and keeps deletion behind owne
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.screenshot({
-      path: '.runtime/agentfiles/library-' + info.project.name + '.png',
-      scale: 'css',
-    });
+
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done, pairing.output()).toBe(0);
     await page.getByText('Shared data details', { exact: true }).click();
@@ -269,7 +262,7 @@ test('full library access discovers new originals and keeps deletion behind owne
 for (const theme of ['light', 'dark']) {
   test(
     'agent proposes a new PDF and a selected workout image in ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const origin = { Origin: baseURL! };
       const agent = await standaloneAgent(baseURL!);
@@ -338,9 +331,7 @@ for (const theme of ['light', 'dark']) {
         await region.getByRole('checkbox', { name: /I approve these files/ }).check();
         await region.scrollIntoViewIfNeeded();
         expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-        await page.screenshot({
-          path: '.runtime/agentfiles/review-' + info.project.name + '-' + theme + '.png',
-        });
+
         const applying = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
         await apply.click();
         const applied = await applying;
@@ -351,14 +342,7 @@ for (const theme of ['light', 'dark']) {
         ).json();
         expect(links).toHaveLength(2);
         cleanup.push(links.find((l: { exerciseId: string | null }) => !l.exerciseId).file);
-        swapId = await replaceCircuit(
-          agent,
-          page,
-          image,
-          id,
-          label,
-          info.project.name + '-' + theme,
-        );
+        swapId = await replaceCircuit(agent, page, image, id, label);
         const after = await (
           await post('training/workout-files', { workoutIds: [id], preparationOnly: false })
         ).json();
@@ -396,7 +380,7 @@ for (const theme of ['light', 'dark']) {
 test('standalone agent submits, keeps its profile after a decline and disconnects after pairing cleanup', async ({
   page,
   baseURL,
-}, info) => {
+}) => {
   const agent = await standaloneAgent(baseURL!);
   const label = 'Standalone ' + randomUUID().slice(0, 8);
   const pairing = agent.invoke('connect', '--no-open', '--label', label);
@@ -423,7 +407,7 @@ test('standalone agent submits, keeps its profile after a decline and disconnect
         document.documentElement.classList.toggle('dark', value === 'dark');
       }, theme);
       await page.getByRole('button', { name: 'Connect an agent', exact: true }).click();
-      await checkSetupDialog(page, baseURL!, `private-connect-${info.project.name}-${theme}`);
+      await checkSetupDialog(page, baseURL!);
     }
 
     await agent.success('history', 'discover', '--out', 'discovery.json');
@@ -567,23 +551,17 @@ test('connect signs in, approves scope, saves privately, exports context and dis
         }),
       ).toBe(true);
     }
-    const approvalFields = await page.locator('form').filter({ has: codeField }).boundingBox();
+    const approvalFields = page.locator('form').filter({ has: codeField });
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
         document.documentElement.classList.toggle('dark', value === 'dark');
       }, theme);
-      await page.screenshot({
-        path: `.runtime/browser/agent-connect-${info.project.name}-${theme}.png`,
-        // Capture the phone summary as seen above the fixed navigation after jumping to it.
-        ...(info.project.name === 'desktop' && { fullPage: true, clip: approvalFields! }),
-        scale: 'css',
-        animations: 'disabled',
-      });
+      await expect(approvalFields).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
     }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
     await expiry.selectOption({ label: '30 days' });
     const preview = await summary.locator('time').getAttribute('datetime');
     expect(preview).toBeTruthy();
@@ -629,10 +607,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(page.locator('.permission-receipt')).toContainText('propose repeat dates');
     await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
     await expect(page.locator('.permission-receipt')).toContainText(statusText);
-    await page.locator('.permission-receipt-scope').screenshot({
-      path: `.runtime/browser/race-proposal-receipt-${info.project.name}.png`,
-      scale: 'css',
-    });
+    await expect(page.locator('.permission-receipt-scope')).toBeVisible();
     expect(await process.done).toBe(0);
     expect(process.output()).toContain('Connected. Your credential was saved privately.');
     const saved = JSON.parse(await readFile(config, 'utf8'));
@@ -783,10 +758,7 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const row = page.locator('.agent-connection-row').filter({ hasText: label });
     await expect(row).toContainText('All past and future workouts');
     await expect(row).toContainText('Includes new records while connected.');
-    await row.screenshot({
-      path: `.runtime/browser/race-proposal-connection-${info.project.name}.png`,
-      scale: 'css',
-    });
+    await expect(row).toBeVisible();
     const currentExpiry = row.locator('.workout-coverage time');
     await expect(currentExpiry).toHaveAttribute('datetime', saved.expiresAt);
     const nextExpiry = new Date(Date.parse(saved.expiresAt) + monthMs).toISOString();

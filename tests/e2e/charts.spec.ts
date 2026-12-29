@@ -62,23 +62,12 @@ test.afterEach(async ({ page }) => {
 const valueRow = (page: Page, week: string) =>
   page.getByRole('row').filter({ has: page.getByRole('cell', { name: week, exact: true }) });
 
-async function takeWholePageScreenshot(page: Page, path: string) {
-  const viewport = page.viewportSize()!;
-  await page.setViewportSize({
-    width: viewport.width,
-    height: await page.evaluate(() => document.documentElement.scrollHeight),
-  });
-  await page.waitForTimeout(500);
-  await page.screenshot({ path });
-  await page.setViewportSize(viewport);
-}
-async function takeScreenshots(page: Page, name: string, project: string, theme: string) {
-  await page.mouse.move(-1, -1);
-  await takeWholePageScreenshot(page, `.runtime/charts/${name}-${project}-${theme}.png`);
+async function checkNarrowLayout(page: Page, project: string) {
   if (project !== 'mobile') return;
   await page.setViewportSize({ width: 320, height: 900 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await takeWholePageScreenshot(page, `.runtime/charts/${name}-320-${theme}.png`);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true);
 }
 
 for (const theme of ['dark', 'light'] as const)
@@ -146,7 +135,7 @@ for (const theme of ['dark', 'light'] as const)
     await scroll.evaluate((el) => {
       el.scrollLeft = 0;
     });
-    await takeScreenshots(page, 'charts', info.project.name, theme);
+    await checkNarrowLayout(page, info.project.name);
   });
 
 test('the volume chart answers the keyboard with the focused week', async ({ page }) => {
@@ -313,11 +302,10 @@ test('a failed chart shows Try again and hides its old weeks while the others st
   await expect(page.getByText('This chart could not load for these dates.')).toHaveCount(0);
 });
 
-test('the volume chart shows an empty state instead of empty axes', async ({ page }, info) => {
+test('the volume chart shows an empty state instead of empty axes', async ({ page }) => {
   await openCharts(page, 'dark', emptyWorkspace());
   await expect(page.getByRole('heading', { name: 'No training in this period' })).toBeVisible();
   await expect(volumeFigure(page)).toHaveCount(0);
-  await page.screenshot({ path: `.runtime/charts/charts-empty-${info.project.name}.png` });
 });
 
 for (const theme of ['dark', 'light'] as const)
@@ -359,7 +347,7 @@ for (const theme of ['dark', 'light'] as const)
       /^\d+ to \d+ ms$/,
     ]);
     await expect(hrv.locator('.recharts-area-area')).toHaveCount(1);
-    await takeScreenshots(page, 'resting-heart-rate-hrv', info.project.name, theme);
+    await checkNarrowLayout(page, info.project.name);
   });
 
 test('resting heart rate and HRV count a single possible daily minimum as one night', async ({
@@ -435,7 +423,7 @@ for (const theme of ['dark', 'light'] as const)
       'Upcoming',
     ]);
     await expect(figure.getByRole('row')).toHaveCount(85);
-    await takeScreenshots(page, 'estimated-training-load', info.project.name, theme);
+    await checkNarrowLayout(page, info.project.name);
   });
 
 test('estimated training load keeps the averages of earlier sessions through a rest week', async ({
@@ -560,7 +548,7 @@ for (const theme of ['dark', 'light'] as const)
       'No zone data (2 sessions)',
     ]);
     await expect(valueRow(page, 'Week of 26 Nov')).toContainText('1 of 2 sessions with zone data');
-    await takeScreenshots(page, 'heart-rate-zones', info.project.name, theme);
+    await checkNarrowLayout(page, info.project.name);
   });
 
 test('time in heart rate zones shows an empty state without zone data', async ({ page }) => {

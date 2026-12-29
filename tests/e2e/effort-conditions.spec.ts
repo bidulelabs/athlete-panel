@@ -122,10 +122,6 @@ for (const theme of ['light', 'dark']) {
               n.getBoundingClientRect().right <= innerWidth + 1,
           ),
         ).toBe(true);
-        await page.screenshot({
-          path:
-            '.runtime/browser/conditions-' + name + '-' + theme + '-' + info.project.name + '.png',
-        });
       }
       await page.goto('/races?race=' + f.unreviewed + '&tab=review');
       const blank = page.locator('.effort-conditions');

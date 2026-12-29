@@ -108,15 +108,9 @@ test('each week expands independently with accurate volume, elevation, sleep and
   await expect(week.locator('.week-summary-toggle')).toHaveAttribute('aria-expanded', 'true');
   await second.getByRole('button', { name: /^Collapse summary/ }).click();
   await week.scrollIntoViewIfNeeded();
-  await week.screenshot({
-    path: `.runtime/browser/weekly-summary-${info.project.name}-dark.png`,
-    animations: 'disabled',
-  });
+  await expect(week).toBeVisible();
   await switchTheme(page, info.project.name, 'light');
-  await week.screenshot({
-    path: `.runtime/browser/weekly-summary-${info.project.name}-light.png`,
-    animations: 'disabled',
-  });
+  await expect(week).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const collapse = week.getByRole('button', { name: /^Collapse summary/ });
   await collapse.focus();
@@ -236,10 +230,7 @@ test('compact headers expose key metrics and open existing session details witho
   await expect(week.locator('.week-summary-header')).toContainText('7h');
   await expect(page.locator('.week-current-label')).toHaveCount(1);
   await expect(week.getByRole('button', { name: /^View recorded session/ })).toHaveCount(0);
-  await toggle.screenshot({
-    path: `.runtime/browser/week-header-${info.project.name}-dark.png`,
-    animations: 'disabled',
-  });
+  await expect(toggle).toBeVisible();
   await toggle.click();
   await showDetails(week);
   const status = week.getByRole('region', { name: 'Planned-session status' });
@@ -270,19 +261,12 @@ test('compact headers expose key metrics and open existing session details witho
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (info.project.name === 'desktop') {
     await toggle.scrollIntoViewIfNeeded();
-    await page.screenshot({
-      path: '.runtime/browser/week-header-inspector-dark.png',
-      animations: 'disabled',
-    });
   }
   await page.getByRole('button', { name: 'Close workout details' }).click();
   await toggle.click();
   await expect(week.getByRole('button', { name: /^View recorded session/ })).toHaveCount(0);
   await switchTheme(page, info.project.name, 'light');
-  await toggle.screenshot({
-    path: `.runtime/browser/week-header-${info.project.name}-light.png`,
-    animations: 'disabled',
-  });
+  await expect(toggle).toBeVisible();
   expect(mutations()).toBe(0);
 });
 
@@ -401,10 +385,7 @@ test('week summaries fit the full width/theme matrix, long imperial values and y
     document.documentElement.dataset.theme = 'light';
   });
   await page.locator('.week-summary-toggle').first().click();
-  await page.locator('.calendar-week').first().screenshot({
-    path: '.runtime/shadcn-review/summary-preview-light.png',
-    animations: 'disabled',
-  });
+  await expect(page.locator('.calendar-week').first()).toBeVisible();
   await page.locator('.week-summary-toggle').first().click();
   data.profile!.units = 'imperial';
   data.activities[0]!.distanceMeters = 123456789;
@@ -432,20 +413,14 @@ test('week summaries fit the full width/theme matrix, long imperial values and y
           (await week.locator('.week-summary-header').boundingBox())!.height,
         ).toBeLessThanOrEqual(48);
       await week.locator('.week-summary-toggle').click();
-      await week.screenshot({
-        path: `.runtime/shadcn-review/week-${theme}-${width}.png`,
-        animations: 'disabled',
-      });
+      await expect(week).toBeVisible();
       await week.locator('.week-summary-toggle').click();
       await page.getByRole('button', { name: 'Pending ride' }).click();
       await expect(page.getByRole('complementary', { name: 'Workout details' })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        path: `.runtime/shadcn-review/inspector-${theme}-${width}.png`,
-        animations: 'disabled',
-      });
+
       await page.getByRole('button', { name: 'Close workout details', exact: true }).click();
     }
   }

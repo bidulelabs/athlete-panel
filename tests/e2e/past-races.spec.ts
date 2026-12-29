@@ -13,8 +13,7 @@ import { signIn, ownerCommand } from './race-helpers';
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
 test.afterAll(() => sql.end());
 const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const shot = async (page: Page, name: string) =>
-  page.screenshot({ path: '.runtime/browser/past-races-' + name + '.png' });
+
 async function unusedDays() {
   const rows = await sql<
     { date: string }[]
@@ -24,7 +23,7 @@ async function unusedDays() {
 for (const theme of ['light', 'dark']) {
   test(
     'preview a mixed past-race list, recover and create only chosen races in ' + theme,
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, theme);
       const tag = randomUUID().slice(0, 6);
       const existing = 'Amber ' + tag,
@@ -102,7 +101,7 @@ for (const theme of ['light', 'dark']) {
       await expect(one.getByRole('checkbox')).toBeChecked();
       const confirm = one.getByRole('button', { name: 'Confirm creation' });
       await confirm.scrollIntoViewIfNeeded();
-      await shot(page, info.project.name + '-' + theme + '-confirm');
+
       await page.route('**/api/plugins/race-analysis/create-past-race', (r) => r.abort(), {
         times: 1,
       });
@@ -170,7 +169,7 @@ for (const allow of [false, true]) {
     allow
       ? 'approved historical creation via standalone CLI and exact owner confirmation'
       : 'selected race access denies historical creation via standalone CLI',
-    async ({ page, baseURL }, info) => {
+    async ({ page, baseURL }) => {
       await signIn(page, allow ? 'light' : 'dark');
       await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
       const agent = await standaloneAgent(baseURL!);
@@ -199,7 +198,7 @@ for (const allow of [false, true]) {
           await page.getByText('Access boundaries').click();
           await page.getByLabel('First race date').fill('2010-01-01');
           await page.getByLabel('Last race date').fill('2011-01-01');
-          await shot(page, info.project.name + '-permission');
+
           await btn(page, 'Connect assistant').click();
         }
         expect(await pairing.done, pairing.output()).toBe(0);
@@ -346,7 +345,7 @@ for (const allow of [false, true]) {
         );
         const approve = modal.getByRole('checkbox', { name: /I confirm this new past race/ });
         await approve.check();
-        await shot(page, info.project.name + '-agent-confirm');
+
         await modal.getByRole('button', { name: 'Apply all 1 change', exact: true }).click();
         await expect(modal).toHaveCount(0);
         const applied = (await read()).rows[0];

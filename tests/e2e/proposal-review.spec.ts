@@ -69,11 +69,6 @@ test('a plan-only proposal shows its date before owner approval in both themes',
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.screenshot({
-        path: `.runtime/browser/plan-date-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
     }
     await expect(dialog.getByRole('checkbox')).toHaveCount(0);
     const appliedResponse = page.waitForResponse((r) => r.url().endsWith('/agent-bridge/apply'));
@@ -345,11 +340,7 @@ test('owner reviews readable changes and applies the exact stored proposal', asy
         document.documentElement.dataset.theme = value;
         document.documentElement.classList.toggle('dark', value === 'dark');
       }, theme);
-      await page.screenshot({
-        path: `.runtime/browser/proposal-review-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
+
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -632,11 +623,7 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);
-      await page.screenshot({
-        path: `.runtime/browser/proposal-weeks-${info.project.name}-${theme}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
+
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

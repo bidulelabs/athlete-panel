@@ -99,10 +99,7 @@ for (const theme of ['dark', 'light']) {
     );
     await reload.click();
     await expect(dialog.getByRole('status')).toContainText('Saved data could not reload');
-    await dialog.locator('.error-message').screenshot({
-      path: `.runtime/pr56-review/recovery-${theme}-${info.project.name}.png`,
-      animations: 'disabled',
-    });
+    await expect(dialog.locator('.error-message')).toBeVisible();
     await reload.focus();
     await page.keyboard.press('Enter');
     await expect(dialog.getByRole('status')).toContainText('Saved data reloaded');

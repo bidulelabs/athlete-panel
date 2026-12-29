@@ -7,7 +7,7 @@ import { pairBrowser } from '../e2e/pair-agent';
 import { isolatedDatabaseUrl } from './test-database';
 import { addDays, effectiveDate } from '../../plugins/training/dates';
 
-// Use fixed weekdays outside the seeded calendar for screenshots. Grant, context,
+// Use fixed weekdays outside the seeded calendar to avoid unrelated matches. Grant, context,
 // proposal, owner review, Apply and Undo all go through the running instance.
 async function runningWeek(sql: postgres.Sql, day: string) {
   // Independent workouts share positions with plan sessions on their effective day.

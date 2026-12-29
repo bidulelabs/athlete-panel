@@ -28,7 +28,7 @@
   <a href="https://athlete-panel.bidulelabs.com">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/calendar-dark.webp">
-      <img alt="Training calendar with weekly totals, sleep and HRV. Tuesday’s threshold ride shows 48 minutes recorded out of 60 planned." src="docs/assets/readme/calendar-light.webp" width="100%">
+      <img alt="Two weeks of workouts with compact weekly totals, sleep and HRV. Tuesday’s threshold ride shows 48 minutes recorded out of 60 planned." src="docs/assets/readme/calendar-light.webp" width="100%">
     </picture>
   </a>
   <br>
@@ -58,7 +58,7 @@ In **Agent workspace**, inspect a read-only sample or [connect your own agent](d
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proposal-dark.webp">
-        <img alt="A sample proposal adds a recovery note and changes threshold intervals to tempo intervals, reducing planned training by 10 minutes." src="docs/assets/readme/proposal-light.webp" width="100%">
+        <img alt="A proposal to shorten Thursday’s easy run from 45 minutes and 7.5 km to 30 minutes and 5 km at the same pace." src="docs/assets/readme/proposal-light.webp" width="100%">
       </picture>
       <br><sub>Review your assistant’s proposed edits before applying them.</sub>
     </td>

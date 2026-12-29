@@ -963,127 +963,6 @@ svg {
   padding-top: 18px;
   border-top: 1px solid var(--line);
 }
-.section-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 0;
-}
-.section-tab {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  padding: 17px 4px;
-  font-weight: 500;
-  font-size: 13px;
-  border-bottom: 2px solid var(--accent);
-}
-.section-tab > span {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: var(--surface-raised);
-  color: var(--muted);
-}
-.search-input {
-  width: 220px;
-  padding: 8px 11px;
-  font-size: 11px;
-}
-.plugin-table-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px 65px 190px;
-  gap: 16px;
-  padding: 20px 18px 12px;
-  font-size: 10px;
-  color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
-}
-.plugin-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px 65px 190px;
-  gap: 16px;
-  align-items: center;
-  padding: 22px 18px;
-  border-bottom: 1px solid var(--line);
-}
-.plugin-name {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.plugin-symbol {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  background: var(--surface-raised);
-  border-radius: 9px;
-  color: var(--muted);
-}
-.plugin-name strong {
-  font-size: 14px;
-  font-weight: 550;
-}
-.plugin-name p {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 4px;
-}
-.plugin-name .plugin-next-step {
-  color: var(--accent-ink);
-  font-weight: 500;
-}
-.plugin-name small {
-  display: block;
-  color: var(--faint);
-  font-size: 10px;
-}
-.plugin-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.plugin-status.pending {
-  color: var(--accent-ink);
-}
-.plugin-actions {
-  display: grid;
-  justify-items: end;
-  gap: 6px;
-}
-.plugin-actions button {
-  min-height: 44px;
-}
-.plugin-actions [data-slot='switch'] {
-  min-height: 0;
-}
-.plugin-name a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-.version-label {
-  font-size: 11px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-.info-line {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  color: var(--faint);
-  font-size: 11px;
-  margin-top: 25px;
-}
-.info-line svg {
-  margin-top: 1px;
-}
 .agent-handoff-note {
   display: flex;
   gap: 13px;
@@ -1685,20 +1564,6 @@ svg {
   .profile-layout > .context-panel {
     display: none;
   }
-  .plugin-table-header,
-  .plugin-row {
-    grid-template-columns: minmax(0, 1fr) 120px 55px 185px;
-  }
-  .plugin-name {
-    gap: 12px;
-  }
-  .plugin-name p {
-    font-size: 11px;
-  }
-  .plugin-symbol {
-    width: 36px;
-    height: 36px;
-  }
 }
 @media (max-width: 1050px) {
   .calendar-layout {
@@ -1723,20 +1588,6 @@ svg {
   }
   .inspector {
     z-index: 40;
-  }
-  .plugin-table-header,
-  .plugin-row {
-    grid-template-columns: minmax(0, 1fr) 105px 185px;
-  }
-  .version-label {
-    display: none;
-  }
-  .plugin-table-header > span:nth-child(3) {
-    display: none;
-  }
-  .plugin-row {
-    padding-left: 0;
-    padding-right: 0;
   }
   .availability-grid {
     grid-template-columns: repeat(4, 1fr);
@@ -2034,57 +1885,6 @@ svg {
     width: min(360px, 100vw);
     padding: 24px;
     box-shadow: var(--shadow);
-  }
-  .plugin-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
-    padding: 20px 0;
-  }
-  .plugin-table-header {
-    display: none;
-  }
-  .plugin-name {
-    align-items: flex-start;
-  }
-  .plugin-name strong {
-    font-size: 13px;
-  }
-  .plugin-name p {
-    font-size: 11px;
-    max-width: 220px;
-  }
-  .plugin-name .plugin-next-step {
-    font-size: 12px;
-    max-width: none;
-  }
-  .plugin-status {
-    grid-column: 1;
-    grid-row: 2;
-    margin-left: 48px;
-    font-size: 10px;
-  }
-  .plugin-row .plugin-name {
-    grid-column: 1 / -1;
-  }
-  .plugin-actions {
-    grid-column: 1 / -1;
-    justify-items: start;
-    margin-left: 48px;
-  }
-  .plugin-actions:empty {
-    display: none;
-  }
-  .search-input {
-    width: 160px;
-  }
-  .section-toolbar {
-    gap: 10px;
-  }
-  .section-tab {
-    font-size: 12px;
-  }
-  .plugin-name small {
-    font-size: 9px;
   }
   .section-block {
     margin-top: 25px;

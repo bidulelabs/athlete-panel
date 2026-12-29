@@ -32,6 +32,8 @@ const pluginFixture = (id: string, name: string): PluginInfo => ({
   version: '1.0.0',
   enabled: true,
   desiredEnabled: true,
+  category: 'data-integration',
+  sports: [],
   activation: 'deployment',
   stagedEnabled: null,
   required: false,

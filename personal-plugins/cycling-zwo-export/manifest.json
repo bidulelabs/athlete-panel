@@ -2,8 +2,10 @@
   "id": "cycling-zwo-export",
   "name": "Cycling ZWO export",
   "description": "Download a saved cycling prescription for Zwift",
-  "version": "0.2.0",
-  "hostApi": "^1.9.0",
+  "version": "0.3.0",
+  "hostApi": "^1.13.0",
+  "category": "tools",
+  "sports": ["cycling"],
   "activation": "live",
   "dependencies": {
     "training": "^2.22.0",

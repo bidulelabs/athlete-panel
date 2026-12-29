@@ -2,8 +2,10 @@
   "id": "activity-records",
   "name": "Activity history",
   "description": "Normalized activities and health history",
-  "version": "2.27.0",
-  "hostApi": "^1.5.0",
+  "version": "2.28.0",
+  "hostApi": "^1.13.0",
+  "category": "core",
+  "sports": [],
   "dependencies": {
     "training": "^2.61.0"
   },

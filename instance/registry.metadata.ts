@@ -3,13 +3,13 @@ export const registry = [
   {
     "path": "plugins/athlete",
     "enabled": true,
-    "version": "1.15.0",
+    "version": "1.16.0",
     "manifest": {
       "id": "athlete",
       "name": "Athlete",
       "description": "Profile, preferences and training constraints",
-      "version": "1.15.0",
-      "hostApi": "^1.1.0",
+      "version": "1.16.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "training": "^2.38.0"
       },
@@ -18,6 +18,8 @@ export const registry = [
         "apple-health": "^1.0.0"
       },
       "required": true,
+      "category": "core",
+      "sports": [],
       "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
@@ -55,16 +57,18 @@ export const registry = [
   {
     "path": "plugins/training",
     "enabled": true,
-    "version": "2.66.0",
+    "version": "2.67.0",
     "manifest": {
       "id": "training",
       "name": "Training",
       "description": "Plans, workouts and recorded completion",
-      "version": "2.66.0",
-      "hostApi": "^1.10.0",
+      "version": "2.67.0",
+      "hostApi": "^1.13.0",
       "dependencies": {},
       "optionalDependencies": {},
       "required": true,
+      "category": "core",
+      "sports": [],
       "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
@@ -97,18 +101,20 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.27.0",
+    "version": "2.28.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.27.0",
-      "hostApi": "^1.5.0",
+      "version": "2.28.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "training": "^2.61.0"
       },
       "optionalDependencies": {},
       "required": true,
+      "category": "core",
+      "sports": [],
       "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
@@ -170,13 +176,13 @@ export const registry = [
   {
     "path": "plugins/calendar",
     "enabled": true,
-    "version": "2.14.0",
+    "version": "2.15.0",
     "manifest": {
       "id": "calendar",
       "name": "Training calendar",
       "description": "Plan and review your week",
-      "version": "2.14.0",
-      "hostApi": "^1.10.0",
+      "version": "2.15.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "athlete": "^1.10.0",
         "training": "^2.61.0",
@@ -184,6 +190,8 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": true,
+      "category": "core",
+      "sports": [],
       "activation": "deployment",
       "client": "client.tsx",
       "public": {},
@@ -216,19 +224,21 @@ export const registry = [
   {
     "path": "plugins/garmin",
     "enabled": false,
-    "version": "2.13.0",
+    "version": "2.14.0",
     "manifest": {
       "id": "garmin",
       "name": "Garmin import",
       "description": "Personal API activities and health imports",
-      "version": "2.13.0",
-      "hostApi": "^1.12.0",
+      "version": "2.14.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "activity-records": "^2.22.0",
         "training": "^2.41.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "data-integration",
+      "sports": [],
       "activation": "managed",
       "client": "client.tsx",
       "server": "server.ts",
@@ -292,19 +302,21 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": false,
-    "version": "1.6.0",
+    "version": "1.7.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.6.0",
-      "hostApi": "^1.12.0",
+      "version": "1.7.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "activity-records": "^2.22.0",
         "training": "^2.13.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "data-integration",
+      "sports": [],
       "activation": "managed",
       "client": "client.tsx",
       "server": "server.ts",
@@ -348,19 +360,21 @@ export const registry = [
   {
     "path": "plugins/coros",
     "enabled": false,
-    "version": "1.1.0",
+    "version": "1.2.0",
     "manifest": {
       "id": "coros",
       "name": "COROS import",
       "description": "COROS Training Hub activities, FIT files, sleep, and planned workouts sent to the watch through the official COROS MCP and the Training Hub",
-      "version": "1.1.0",
-      "hostApi": "^1.12.0",
+      "version": "1.2.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "activity-records": "^2.22.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "data-integration",
+      "sports": [],
       "activation": "managed",
       "client": "client.tsx",
       "server": "server.ts",
@@ -410,18 +424,20 @@ export const registry = [
   {
     "path": "plugins/health",
     "enabled": true,
-    "version": "1.5.0",
+    "version": "1.6.0",
     "manifest": {
       "id": "health",
       "name": "Health history",
       "description": "Sleep, steps, stress and Body Battery by day",
-      "version": "1.5.0",
-      "hostApi": "^1.10.0",
+      "version": "1.6.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "activity-records": "^2.15.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "insights",
+      "sports": [],
       "activation": "deployment",
       "client": "client.tsx",
       "public": {},
@@ -449,13 +465,13 @@ export const registry = [
   {
     "path": "plugins/race-analysis",
     "enabled": true,
-    "version": "1.52.0",
+    "version": "1.53.0",
     "manifest": {
       "id": "race-analysis",
       "name": "Race analysis",
       "description": "GPX courses, elevation and estimates from your past efforts",
-      "version": "1.52.0",
-      "hostApi": "^1.10.0",
+      "version": "1.53.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "activity-records": "^2.27.0",
         "athlete": "^1.6.0",
@@ -463,6 +479,8 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "insights",
+      "sports": [],
       "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
@@ -507,13 +525,13 @@ export const registry = [
   {
     "path": "plugins/charts",
     "enabled": true,
-    "version": "2.11.0",
+    "version": "2.12.0",
     "manifest": {
       "id": "charts",
       "name": "Charts",
       "description": "Volume, training load and recovery over one period",
-      "version": "2.11.0",
-      "hostApi": "^1.6.0",
+      "version": "2.12.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "activity-records": "^2.27.0",
         "athlete": "^1.15.0",
@@ -521,6 +539,8 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "insights",
+      "sports": [],
       "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
@@ -549,20 +569,22 @@ export const registry = [
   {
     "path": "plugins/agent-bridge",
     "enabled": true,
-    "version": "3.0.0",
+    "version": "3.1.0",
     "manifest": {
       "id": "agent-bridge",
       "name": "Agent workspace",
       "description": "Review training changes from your external agent",
-      "version": "3.0.0",
-      "hostApi": "^1.9.0",
+      "version": "3.1.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "training": "^2.65.0",
         "athlete": "^1.3.0",
         "activity-records": "^2.27.0"
       },
       "optionalDependencies": {},
-      "required": false,
+      "required": true,
+      "category": "core",
+      "sports": [],
       "activation": "deployment",
       "client": "client.tsx",
       "server": "server.ts",
@@ -600,19 +622,23 @@ export const registry = [
   {
     "path": "plugins/igpsport",
     "enabled": false,
-    "version": "1.1.0",
+    "version": "1.2.0",
     "manifest": {
       "id": "igpsport",
       "name": "iGPSPORT import",
       "description": "Rides and original FIT files from an iGPSPORT bike computer",
-      "version": "1.1.0",
-      "hostApi": "^1.12.0",
+      "version": "1.2.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "activity-records": "^2.22.0",
         "training": "^2.14.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "data-integration",
+      "sports": [
+        "cycling"
+      ],
       "activation": "managed",
       "client": "client.tsx",
       "server": "server.ts",
@@ -654,18 +680,20 @@ export const registry = [
   {
     "path": "personal-plugins/printable-training-week",
     "enabled": false,
-    "version": "1.1.0",
+    "version": "1.2.0",
     "manifest": {
       "id": "printable-training-week",
       "name": "Printable training week",
       "description": "Print a week of planned sessions, intervals and strength exercises",
-      "version": "1.1.0",
-      "hostApi": "^1.7.0",
+      "version": "1.2.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "training": "^2.2.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "tools",
+      "sports": [],
       "activation": "live",
       "client": "client.tsx",
       "public": {},
@@ -687,19 +715,23 @@ export const registry = [
   {
     "path": "personal-plugins/cycling-zwo-export",
     "enabled": false,
-    "version": "0.2.0",
+    "version": "0.3.0",
     "manifest": {
       "id": "cycling-zwo-export",
       "name": "Cycling ZWO export",
       "description": "Download a saved cycling prescription for Zwift",
-      "version": "0.2.0",
-      "hostApi": "^1.9.0",
+      "version": "0.3.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "training": "^2.22.0",
         "athlete": "^1.7.0"
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "tools",
+      "sports": [
+        "cycling"
+      ],
       "activation": "live",
       "workoutValidator": "validator.ts",
       "client": "client.tsx",
@@ -727,13 +759,13 @@ export const registry = [
   {
     "path": "personal-plugins/trainer-control",
     "enabled": false,
-    "version": "0.3.0",
+    "version": "0.4.0",
     "manifest": {
       "id": "trainer-control",
       "name": "Smart trainer control",
       "description": "Ride structured workouts, control an FTMS trainer and record power and Bluetooth heart rate",
-      "version": "0.3.0",
-      "hostApi": "^1.9.0",
+      "version": "0.4.0",
+      "hostApi": "^1.13.0",
       "dependencies": {
         "training": "^2.37.0",
         "athlete": "^1.14.0",
@@ -741,6 +773,10 @@ export const registry = [
       },
       "optionalDependencies": {},
       "required": false,
+      "category": "tools",
+      "sports": [
+        "cycling"
+      ],
       "activation": "live",
       "client": "client.tsx",
       "public": {},
@@ -1048,4 +1084,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="63d37ed278f71c20b02cf97fb84aafa56fd995395464b36575627c5729376144";
+export const schemaSignature="f0606177cef6918d4c3c2cf2daef573a54d7fa180647d24b4e6c01c4a971606b";

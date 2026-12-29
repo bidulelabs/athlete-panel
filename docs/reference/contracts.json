@@ -2888,6 +2888,23 @@
               "desiredEnabled": {
                 "type": "boolean"
               },
+              "category": {
+                "default": "tools",
+                "type": "string",
+                "enum": [
+                  "core",
+                  "data-integration",
+                  "insights",
+                  "tools"
+                ]
+              },
+              "sports": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "activation": {
                 "default": "deployment",
                 "type": "string",
@@ -2960,6 +2977,8 @@
               "version",
               "enabled",
               "desiredEnabled",
+              "category",
+              "sports",
               "activation",
               "stagedEnabled",
               "required",
@@ -169382,44 +169401,50 @@
       "required": {
         "$ref": "#/$defs/__schema7"
       },
-      "activation": {
+      "category": {
         "$ref": "#/$defs/__schema8"
       },
-      "workoutValidator": {
+      "sports": {
         "$ref": "#/$defs/__schema9"
       },
-      "client": {
+      "activation": {
         "$ref": "#/$defs/__schema11"
       },
-      "server": {
+      "workoutValidator": {
         "$ref": "#/$defs/__schema12"
       },
-      "public": {
-        "$ref": "#/$defs/__schema13"
-      },
-      "routes": {
+      "client": {
         "$ref": "#/$defs/__schema14"
       },
-      "slots": {
+      "server": {
         "$ref": "#/$defs/__schema15"
       },
-      "schema": {
+      "public": {
         "$ref": "#/$defs/__schema16"
       },
-      "migrations": {
+      "routes": {
         "$ref": "#/$defs/__schema17"
       },
-      "services": {
+      "slots": {
         "$ref": "#/$defs/__schema18"
       },
-      "jobs": {
+      "schema": {
         "$ref": "#/$defs/__schema19"
       },
-      "capabilities": {
+      "migrations": {
         "$ref": "#/$defs/__schema20"
       },
-      "configuration": {
+      "services": {
         "$ref": "#/$defs/__schema21"
+      },
+      "jobs": {
+        "$ref": "#/$defs/__schema22"
+      },
+      "capabilities": {
+        "$ref": "#/$defs/__schema23"
+      },
+      "configuration": {
+        "$ref": "#/$defs/__schema24"
       }
     },
     "required": [
@@ -169431,6 +169456,7 @@
       "dependencies",
       "optionalDependencies",
       "required",
+      "sports",
       "activation",
       "public",
       "routes",
@@ -169485,6 +169511,26 @@
         "type": "boolean"
       },
       "__schema8": {
+        "type": "string",
+        "enum": [
+          "core",
+          "data-integration",
+          "insights",
+          "tools"
+        ]
+      },
+      "__schema9": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/__schema10"
+        }
+      },
+      "__schema10": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "__schema11": {
         "default": "deployment",
         "type": "string",
         "enum": [
@@ -169493,36 +169539,36 @@
           "managed"
         ]
       },
-      "__schema9": {
-        "$ref": "#/$defs/__schema10"
+      "__schema12": {
+        "$ref": "#/$defs/__schema13"
       },
-      "__schema10": {
+      "__schema13": {
         "type": "string",
         "pattern": "^(?:[a-zA-Z0-9_-]+\\/)*[a-zA-Z0-9_.-]+$"
       },
-      "__schema11": {
-        "$ref": "#/$defs/__schema10"
+      "__schema14": {
+        "$ref": "#/$defs/__schema13"
       },
-      "__schema12": {
-        "$ref": "#/$defs/__schema10"
+      "__schema15": {
+        "$ref": "#/$defs/__schema13"
       },
-      "__schema13": {
+      "__schema16": {
         "default": {},
         "type": "object",
         "properties": {
           "shared": {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema13"
           },
           "client": {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema13"
           },
           "server": {
-            "$ref": "#/$defs/__schema10"
+            "$ref": "#/$defs/__schema13"
           }
         },
         "additionalProperties": false
       },
-      "__schema14": {
+      "__schema17": {
         "default": [],
         "type": "array",
         "items": {
@@ -169546,7 +169592,7 @@
           "additionalProperties": false
         }
       },
-      "__schema15": {
+      "__schema18": {
         "default": [],
         "type": "array",
         "items": {
@@ -169585,39 +169631,39 @@
           "additionalProperties": false
         }
       },
-      "__schema16": {
+      "__schema19": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]*$"
-      },
-      "__schema17": {
-        "default": [],
-        "type": "array",
-        "items": {
-          "$ref": "#/$defs/__schema10"
-        }
-      },
-      "__schema18": {
-        "default": [],
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
-      "__schema19": {
-        "default": [],
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
       },
       "__schema20": {
         "default": [],
         "type": "array",
         "items": {
-          "type": "string"
+          "$ref": "#/$defs/__schema13"
         }
       },
       "__schema21": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "__schema22": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "__schema23": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "__schema24": {
         "default": {},
         "type": "object",
         "propertyNames": {

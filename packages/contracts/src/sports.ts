@@ -94,7 +94,7 @@ const labels: Record<string, string> = {
 export function sportTypeLabel(key: string | null | undefined): string {
   if (!key) return 'Rest';
   return (
-    labels[key] ??
+    (Object.hasOwn(labels, key) ? labels[key] : undefined) ??
     key
       .replace(/_v\d+$/, '')
       .replace(/_ws$/, '')

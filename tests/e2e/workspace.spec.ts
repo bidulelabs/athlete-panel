@@ -596,7 +596,9 @@ for (const theme of ['light', 'dark']) {
     await expect(printableSwitch).not.toBeChecked();
     await expect(printableSwitch).toBeDisabled();
     await expect(
-      page.getByRole('button', { name: 'Disable on next deployment', exact: true }).first(),
+      page
+        .getByRole('button', { name: 'Disable Health history on next deployment', exact: true })
+        .first(),
     ).toBeDisabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

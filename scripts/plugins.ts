@@ -27,7 +27,11 @@ try {
             `The installed release cannot stage unknown plugin ${entry.path}. Prepare its reviewed composition manually.`,
           );
         const { id, activation } = current.manifest;
-        if (activation === 'deployment' && Object.hasOwn(desired, id)) {
+        if (current.manifest.required) {
+          // A stale request would invalidate the next change before the candidate migrates.
+          delete desired[id];
+          delete staged[id];
+        } else if (activation === 'deployment' && Object.hasOwn(desired, id)) {
           entry.enabled = desired[id]!;
           hasRequest = true;
           if (entry.enabled === current.enabled) {

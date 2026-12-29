@@ -4,18 +4,27 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-Connect an agent with **Full coaching**, **Analyse** or **Plan**. Full coaching includes future coaching tools within your approved boundaries, workout and strength logs, private notes, library files, individual heart rate readings and exact GPS. Routes can reveal your home. Check **Access boundaries** before approving. Plan can propose training without logging. Analyse is read-only. You still review changes before they take effect.
+## v0.22.0 (2026-12-29)
 
-**Reconnect each agent once after upgrading.** Previous approvals, logging-only access and unfinished connection links stop working. Each new approval starts with fresh defaults. Old pending proposals move to history. Ask for a new proposal after connecting. Applied changes, training records and decision history stay available. Renew extends the current connection’s expiry. To change roles, disconnect and pair again.
+**Reconnect each agent once after upgrading.** Previous approvals, logging-only access and unfinished connection links expire. Earlier proposals stay in history. Ask for fresh proposals after reconnecting. Your training records and applied changes stay available.
 
-The [threshold test guide](ai-agents.md#check-a-threshold-test) covers Uphill Athlete aerobic and anaerobic tests. Apple Health retains matched heart readings for walks and hikes. To recover older tests, enable Heart and Workouts in Sync for Health and resend history. Restart any open history review.
+Choose [an agent role](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/ai-agents.md#reconnect-after-the-agent-bridge-3-upgrade) and review **Access boundaries** before approving. Previous restrictions do not carry over. You still review every proposed change.
+
+- **Analyse** is read-only.
+- **Plan** can propose training without logging workouts.
+- **Full coaching** includes future coaching tools within your approved boundaries. It can share workout and strength logs, private notes, library files, individual heart rate readings and exact GPS routes. Routes can reveal your home.
+
+**Renew** extends the current connection’s expiry. To change roles, disconnect and pair again.
+
+The [threshold test guide](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/ai-agents.md#check-a-threshold-test) covers Uphill Athlete aerobic and anaerobic tests. Apple Health now keeps matched heart rate readings for walks and hikes. To recover older tests, enable Heart and Workouts in Sync for Health, resend history and restart any open history review.
 
 Hosted installation and recovery now recognize ARM64 images whose index omits the default v8 variant. The installer still verifies the exact image and rejects ambiguous matches.
 
 ### Upgrade steps
 
-1. Verify a backup and follow the [coordinated upgrade](development.md#agent-roles-upgrade). On a managed VPS, install the GitHub release manually. The installer runs the migrations. For a source checkout, rebuild and run `pnpm db:migrate` in maintenance to refresh the installed plugin composition and apply Agent Bridge migration 010 if needed and 011 once. Restart web, worker and any plugin manager together. Reload open tabs.
-2. The [trusted launcher](ai-agents.md#keep-agent-tools-current) updates the client and skills. If an older standalone client asks for an update, follow `/agent-setup/start.md` on your instance to download the matching CLI. Run `node athlete-panel.mjs --url ORIGIN connect` and approve in the browser. Restoring a backup also closes pending pairing links.
+1. Verify a matching backup and follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/development.md#agent-roles-upgrade). On a managed VPS, install the [v0.22.0 release bundle](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.22.0) manually. The installer runs the migrations. For a [source checkout](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/development.md#updating-a-local-checkout), rebuild and run `pnpm db:migrate` in maintenance to refresh the plugin composition and apply Agent Bridge migration 010 if needed and 011 once. Restart web, worker and any plugin manager together. Reload open tabs.
+2. On the agent machine, download the [trusted launcher](https://github.com/bidulelabs/athlete-panel/blob/v0.22.0/docs/ai-agents.md#keep-agent-tools-current) from the release assets once. It verifies and updates the client and skills for your installed server. If you use an older standalone client, follow `/agent-setup/start.md` on your instance to download the matching CLI.
+3. Run `node athlete-panel.mjs --url ORIGIN connect` with your instance address in place of `ORIGIN`. Check the role, dates and data before approving in the browser. Restoring a backup also revokes connections and closes pending pairing links.
 
 ## v0.21.2 (2026-12-27)
 

@@ -156,7 +156,7 @@ test.describe('installed live ZWO export', () => {
 
       await page.goto('/plugins');
       const zwoRow = page.locator('.plugin-row').filter({ hasText: 'Cycling ZWO export' });
-      await expect(zwoRow).toContainText('Off now');
+      await expect(zwoRow).toContainText('Available');
       await expect(zwoRow.getByText('Preview ride')).toHaveCount(0);
       await zwoRow.getByRole('switch', { name: 'Enable Cycling ZWO export' }).click();
       await expect(
@@ -251,7 +251,7 @@ test.describe('installed live ZWO export', () => {
 
       await page.goto('/plugins');
       await zwoRow.getByRole('switch', { name: 'Disable Cycling ZWO export' }).click();
-      await expect(zwoRow).toContainText('Off now');
+      await expect(zwoRow).toContainText('Available');
       await expect(zwoRow.getByText('Preview ride')).toHaveCount(0);
       await page.goto(`/calendar?date=${date}`);
       await page.getByRole('button', { name: `Open ${title}`, exact: true }).click();

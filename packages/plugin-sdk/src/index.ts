@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import semver from 'semver';
 
-export const HOST_API_VERSION = '1.12.0';
+export const HOST_API_VERSION = '1.13.0';
+export const pluginCategorySchema = z.enum(['core', 'data-integration', 'insights', 'tools']);
+export type PluginCategory = z.infer<typeof pluginCategorySchema>;
 const liveSlotKinds = new Set(['workout-actions', 'plugin-settings']);
 const localPath = z
   .string()
@@ -20,6 +22,11 @@ export const manifestSchema = z
     dependencies: z.record(z.string(), z.string()).default({}),
     optionalDependencies: z.record(z.string(), z.string()).default({}),
     required: z.boolean().default(false),
+    category: pluginCategorySchema.optional(),
+    sports: z
+      .array(z.string().regex(/^[a-z][a-z0-9_]*$/))
+      .refine((sports) => new Set(sports).size === sports.length, 'Duplicate sport.')
+      .default([]),
     activation: z.enum(['deployment', 'live', 'managed']).default('deployment'),
     workoutValidator: localPath.optional(),
     client: localPath.optional(),
@@ -74,6 +81,10 @@ export const manifestSchema = z
   })
   .strict()
   .refine(
+    (m) => !m.required || !m.category || m.category === 'core',
+    'Required plugins must use the core category.',
+  )
+  .refine(
     (m) => m.activation !== 'managed' || (!m.required && !!m.server && !m.workoutValidator),
     'Managed activation requires an optional server plugin without a static workout validator.',
   )
@@ -98,6 +109,11 @@ export const manifestSchema = z
     'Live activation requires an optional client page or workout action without services, jobs, server entries or migrations.',
   );
 export type PluginManifest = z.infer<typeof manifestSchema>;
+export function resolvePluginCategory(manifest: PluginManifest): PluginCategory {
+  if (manifest.required) return 'core';
+  return manifest.category ?? (manifest.activation === 'managed' ? 'data-integration' : 'tools');
+}
+
 export type CompositionEntry = { path: string; enabled: boolean; version: string };
 export type Composition = { apiVersion: 1; plugins: CompositionEntry[] };
 

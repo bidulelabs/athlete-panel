@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+**Plugins** now groups integrations and training tools by sport. Search by name and filter by sport or status. Agent workspace is now required. For source upgrades, run `pnpm db:migrate` before restarting web and worker. [Upgrade details](features/plugins.md#contracts-and-constraints)
+
 The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
 
 ## v0.22.0 (2026-12-29)

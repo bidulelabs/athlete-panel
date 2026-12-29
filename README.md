@@ -27,8 +27,8 @@
 <p align="center">
   <a href="https://athlete-panel.bidulelabs.com">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
-      <img alt="The Athlete Panel training calendar in desktop view: a week of planned and completed cycling, running and strength workouts, linked recorded activities, plan phases, and overnight sleep and HRV tiles." src="docs/assets/hero-light.png" width="100%">
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/calendar-dark.webp">
+      <img alt="Two weeks of workouts with compact weekly totals, sleep and HRV. Tuesday’s threshold ride shows 48 minutes recorded out of 60 planned." src="docs/assets/readme/calendar-light.webp" width="100%">
     </picture>
   </a>
   <br>
@@ -57,28 +57,28 @@ In **Agent workspace**, inspect a read-only sample or [connect your own agent](d
   <tr>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/proposal-review/desktop-dark-after.png">
-        <img alt="A list of changes proposed by an external AI assistant, showing exact creations and edits to inspect before applying." src="docs/images/proposal-review/desktop-light-after.png" width="100%">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proposal-dark.webp">
+        <img alt="A shorter Thursday run, a Friday rest-day note and a shorter Saturday ride reduce planned training from 6 hours to 5 hours 25 minutes." src="docs/assets/readme/proposal-light.webp" width="100%">
       </picture>
-      <br><sub>Inspect every change an external assistant proposes before applying it.</sub>
+      <br><sub>See how proposed changes affect your week before you apply them.</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/race-analysis/desktop-dark.png">
-        <img alt="7-tab race preparation page for Ridge Trail 28 km showing moving-time finish estimate from past efforts, course route, neutral elevation profile, and slope strip." src="docs/images/race-analysis/desktop-light.png" width="100%">
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/race-dark.webp">
+        <img alt="Ridge Trail 28 km overview with an elevation profile, three aid stations and an estimated finish at 11:43 including planned stops." src="docs/assets/readme/race-light.webp" width="100%">
       </picture>
-      <br><sub>7-tab race preparation: course route, neutral elevation profile with slope strip, and moving-time finish estimate.</sub>
+      <br><sub>Check the climbs, aid station arrivals and estimated finish time.</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/offline-calendar/phone-dark.png">
-    <img alt="Athlete Panel on a phone while offline: read-only offline banner above a planned strength workout and a completed running workout." src="docs/images/offline-calendar/phone-light.png" width="280">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/offline-dark.webp">
+    <img alt="Read-only phone calendar showing a partial interval session between a completed ride and a completed strength workout." src="docs/assets/readme/offline-light.webp" width="280">
   </picture>
   <br>
-  <sub>Phone view with a five-week rolling offline read-only cache.</sub>
+  <sub>Review five weeks of saved workouts on your phone without a connection.</sub>
 </p>
 
 <sub>Screenshots use fictional athletes, synthetic GPS tracks, and made-up training records.</sub>

@@ -50,7 +50,6 @@ type DemoSeed = {
   day: (offset: number) => string;
   planId: string;
   primaryRaceId: string;
-  proposalTargetWorkoutId: string;
   rehearsalWorkoutId: string;
 };
 
@@ -218,12 +217,7 @@ async function seedPublicDemoRace(primaryRaceId: string, rehearsalWorkoutId: str
   });
 }
 
-async function seedPublicDemoExtras({
-  day,
-  primaryRaceId,
-  proposalTargetWorkoutId,
-  rehearsalWorkoutId,
-}: DemoSeed) {
+async function seedPublicDemoExtras({ day, primaryRaceId, rehearsalWorkoutId }: DemoSeed) {
   await seedPublicDemoRace(primaryRaceId, rehearsalWorkoutId);
   const sql = connection();
   // This throwaway session has no browser cookie and ends at final owner bootstrap.
@@ -234,15 +228,15 @@ async function seedPublicDemoExtras({
     { actor: 'owner', demoSessionHash },
   );
   await sql`insert into host.settings(key,value) values('demoAgentGrant',${sql.json({ id: grant.id })})`;
-  const context = await contextForToken(token);
+  const { context, contextDigest, capabilities } = await contextForToken(token);
   await submitProposal(
     token,
     buildDemoProposalSubmission({
-      targetWorkout: { id: proposalTargetWorkoutId, revision: 1 },
-      noteDate: day(7),
-      contextDigest: context.contextDigest,
+      context,
+      day,
+      contextDigest,
       idempotencyKey: randomUUID(),
-      includeZwiftRequirement: context.capabilities.zwiftWorkouts,
+      includeZwiftRequirement: capabilities.zwiftWorkouts,
     }),
   );
   return grant.id;
@@ -278,7 +272,6 @@ try {
     day,
     planId: randomUUID(),
     primaryRaceId: randomUUID(),
-    proposalTargetWorkoutId: randomUUID(),
     rehearsalWorkoutId: randomUUID(),
   };
   await mutate({ idempotencyKey: randomUUID(), commands: buildCoreCommands(seed) });

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+The public demo’s read-only proposal now matches the README. See how a shorter Thursday run, a Friday rest-day note and a shorter Saturday ride affect weekly training time and distances.
+
 ## v0.23.0 (2026-12-29)
 
 **Agent workspace is now required.** If you disabled it, follow the upgrade steps below before installing v0.23.0. You still decide whether to connect an agent and which changes to approve.

@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+The public demo’s sample proposal now shows weekly running and cycling distances before and after the proposed ride change.
+
 The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
 
 ## v0.22.0 (2026-12-29)

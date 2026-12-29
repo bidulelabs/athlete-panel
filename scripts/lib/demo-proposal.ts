@@ -69,6 +69,7 @@ export function buildDemoProposalSubmission({
         values: {
           title: 'Controlled tempo intervals',
           durationSeconds: stepTotalSeconds(steps),
+          distanceMeters: 30_000,
           notes:
             'Dialed back from 97% FTP threshold to 88% FTP tempo to absorb last week’s peak Ridge Build strain while keeping aerobic momentum for Ridge Trail 28 km.',
           steps,

@@ -95,6 +95,12 @@ async function assertEnrichedPublicDemo() {
   ).toHaveLength(4);
   expect(linked.filter((w) => w.completion?.status === 'partial')).toHaveLength(1);
   for (const workout of state.workouts) {
+    if (
+      workout.schedule.kind === 'plan' &&
+      (workout.sport === 'running' || workout.sport === 'cycling')
+    ) {
+      expect(workout.distanceMeters).toBeGreaterThan(0);
+    }
     const date = effectiveDate(workout, state.plans)!;
     if (date >= today) expect(workout.completion).toBeNull();
     else if (workout.completion?.source !== 'manual') {
@@ -154,9 +160,20 @@ async function assertEnrichedPublicDemo() {
   const review = await reviewProposal({
     id: pending[0]!.id,
     digest: pending[0]!.digest,
+    weekStartsOn: 1,
   });
   expect(review.applicability).toBe('ready');
   expect(review.conflicts).toEqual([]);
+  const distances = (cyclingMeters: number) => ({
+    running: { value: 7_500, missingCount: 0 },
+    cycling: { value: cyclingMeters, missingCount: 0 },
+  });
+  expect(review.plannedLoad?.weeks).toMatchObject([
+    {
+      now: { distanceMeters: distances(140_000) },
+      afterProposal: { distanceMeters: distances(134_000) },
+    },
+  ]);
 
   const [{ count: trainingCount }] = await connection()<
     { count: number }[]

@@ -4,6 +4,12 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+The [Apple Health page](features/apple-health-import.md#connect-the-iphone) shows the last workout upload, imported dates and latest batch together. **View activities** opens your activity history. **Missing workouts?** explains how to retry or recover an older workout from your iPhone.
+
+In [Settings → Activity sources](features/first-time-onboarding.md#settings-and-existing-installations), **Manage** now highlights **Open Apple Health** and the equivalent button for each source. Connection settings come before the options to disconnect or disable a source.
+
+Apple Health now asks before you [exclude a recording source](features/apple-health-import.md#review-and-link-workouts). The confirmation explains how workouts, plan links and saved readings are affected. To restore available workouts after exclusion, choose **Include** and then **Resend the whole history** in Sync for Health.
+
 The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
 
 ## v0.22.0 (2026-12-29)

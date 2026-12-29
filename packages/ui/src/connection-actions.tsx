@@ -54,7 +54,7 @@ export function ConnectionActions({
       )}
       <Button
         variant="ghost"
-        className="source-control"
+        className="source-control source-disconnect"
         disabled={locked}
         onClick={async () => {
           if (await confirm(detail, 'Disconnect')) void run(disconnect);

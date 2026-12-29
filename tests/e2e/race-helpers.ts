@@ -21,6 +21,25 @@ export async function createRace(page: Page, baseURL: string) {
   });
   return id;
 }
+export async function seedCourse(page: Page, baseURL: string, raceId: string) {
+  const uploaded = await page.request.post('/api/plugins/race-analysis/uploads/track', {
+    headers: { Origin: baseURL },
+    multipart: {
+      file: {
+        name: 'alpine-trail-42.gpx',
+        mimeType: 'application/gpx+xml',
+        buffer: Buffer.from(syntheticGpx()),
+      },
+      metadata: JSON.stringify({
+        raceId,
+        purpose: 'course',
+        expectedRevision: 0,
+        idempotencyKey: randomUUID(),
+      }),
+    },
+  });
+  expect(uploaded.ok(), await uploaded.text()).toBe(true);
+}
 export async function uploadCourse(page: Page, xml: string, replacing = false) {
   await page.getByRole('tab', { name: 'Course', exact: true }).click();
   await page

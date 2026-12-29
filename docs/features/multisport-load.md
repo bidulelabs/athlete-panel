@@ -17,6 +17,7 @@ Specification status: approved scope and interaction in [issue 541 and its deskt
 
 | Situation or input | Expected observable result | Verification approach or reference |
 | --- | --- | --- |
+| The workspace refreshes while the athlete inspects Running | The dialog shows the latest sessions for the same week and sport. Escape returns focus to the same row. Changing weeks or losing that sport clears the selection. | [Calendar and Charts](../../tests/e2e/multisport.spec.ts) |
 | Two hours riding indoors and one running | Three endurance hours, one running hour. The ride remains visible without distance or heart rate. | [Domain cases](../../tests/unit/multisport.test.ts) |
 | Ski ascent increases while running descent falls | The two directions are visible together. A measured zero, missing descent and a date without records remain distinct. | [Synthetic week](../../tests/fixtures/multisport.ts) and [browser checks](../../tests/e2e/multisport.spec.ts) |
 | Combined Trainer and watch ride, clipped dates, or an uncertain manual duplicate | Count a combined ride once, keep measurements from out-of-window watches private and flag uncertain totals. | [Access tests](../../tests/integration/multisport.test.ts) |

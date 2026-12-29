@@ -474,356 +474,362 @@ test('standalone agent submits, keeps its profile after a decline and disconnect
   }
 });
 
-test('connect signs in, approves scope, saves privately, exports context and disconnects', async ({
-  page,
-  baseURL,
-}, info) => {
-  const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-connect-e2e-'));
-  const config = join(directory, 'agent.json');
-  const label = `Synthetic ${info.project.name} ${Date.now()}`;
-  const process = await cli(baseURL!, config, ['connect', '--no-open', '--label', label]);
-  try {
-    await expect.poll(process.output).toContain('Approval code:');
-    const code = process.output().match(/Approval code: ([A-F0-9-]+)/)![1];
-    const link = process.output().match(/Open: (http[^\s]+)/)![1];
-    const requestUrl = link.split('#')[0];
-    expect(requestUrl).toMatch(/\/agent\?connect=[a-f0-9-]{36}$/);
-    expect(link).toBe(`${requestUrl}#code=${code}`);
-    await page.goto(link);
-    await expect(page).toHaveURL(
-      `/login?next=${encodeURIComponent(requestUrl.slice(baseURL!.length))}`,
-    );
-    await page.getByLabel('Password', { exact: true }).fill(password!);
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(
-      page.getByRole('heading', { name: 'Connect your training assistant' }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(requestUrl);
-    await expect(page.getByText('Check that this code matches', { exact: false })).toBeVisible();
-    const approve = page.getByRole('button', { name: 'Connect assistant', exact: true });
-    const codeField = page.getByLabel('Approval code', { exact: true });
-    await expect(codeField).toHaveValue(code);
-    const expiry = page.getByLabel('Access duration');
-    const summary = page.getByRole('region', { name: 'Access summary' });
-    const today = demoProfileDate();
-    const statusText = 'Race proposal status and review links shared for this connection only.';
-    const firstRaceDate = today.slice(0, 4) + '-01-01';
-    const resultPermissions = 'Result proposals allowed. Lesson suggestions allowed.';
-    await expect(summary).toContainText('Exact GPS coordinates shared');
-    await expect(summary).toContainText('Future features');
-    await expect(summary).toContainText('Private notes included');
-    await expect(page.getByRole('radio')).toHaveCount(3);
-    await expect(page.getByRole('radio', { name: /^Full coaching/ })).toBeChecked();
-    const customize = page.getByText('Access boundaries', { exact: true });
-    await expect(page.locator('.approval-options > details')).toHaveCount(1);
-    await expect(page.locator('.approval-options > details[open]')).toHaveCount(0);
-    await expiry.selectOption('168');
-    await expect(approve).toBeEnabled();
-    await expiry.selectOption('720');
-    await customize.click();
-    await expect(page.getByLabel('Injury changes from')).toHaveValue(yearBeforeInclusive(today));
-    const limit = page.getByRole('checkbox', { name: 'Limit workout dates' });
-    await limit.check();
-    await expect(page.getByLabel('Workouts from')).toHaveValue(today);
-    await page.getByLabel('Workouts through').fill(addDays(today, 2));
-    await expect(summary).not.toContainText('All past and future workouts');
-    await page.getByLabel('Workouts from').fill(addDays(today, 3));
-    await expect(approve).toBeDisabled();
-    await page.getByLabel('Workouts from').fill(addDays(today, -4));
-    await expect(approve).toBeEnabled();
-    await limit.uncheck();
-    await customize.click();
-    await expect(summary).toContainText('All past and future workouts');
-    await page.evaluate(() => window.scrollTo(0, 0));
-    if (info.project.name === 'mobile') {
-      await expect(approve).toBeInViewport({ ratio: 1 });
-      await page.getByRole('button', { name: /Full coaching · 30 days.*Review access/ }).click();
-      await expect(summary).toBeFocused();
-      await expect(summary.getByRole('heading', { name: 'Access summary' })).toBeInViewport({
-        ratio: 1,
-      });
-      expect(
-        await approve.evaluate((button) => {
-          const box = button.getBoundingClientRect();
-          return button.contains(
-            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
-          );
-        }),
-      ).toBe(true);
-    }
-    const approvalFields = page.locator('form').filter({ has: codeField });
-    for (const theme of ['light', 'dark']) {
-      await page.evaluate((value) => {
-        document.documentElement.dataset.theme = value;
-        document.documentElement.classList.toggle('dark', value === 'dark');
-      }, theme);
-      await expect(approvalFields).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
+test(
+  'connect signs in, approves scope, saves privately, exports context and disconnects',
+  { tag: '@smoke' },
+  async ({ page, baseURL }, info) => {
+    const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-connect-e2e-'));
+    const config = join(directory, 'agent.json');
+    const label = `Synthetic ${info.project.name} ${Date.now()}`;
+    const process = await cli(baseURL!, config, ['connect', '--no-open', '--label', label]);
+    try {
+      await expect.poll(process.output).toContain('Approval code:');
+      const code = process.output().match(/Approval code: ([A-F0-9-]+)/)![1];
+      const link = process.output().match(/Open: (http[^\s]+)/)![1];
+      const requestUrl = link.split('#')[0];
+      expect(requestUrl).toMatch(/\/agent\?connect=[a-f0-9-]{36}$/);
+      expect(link).toBe(`${requestUrl}#code=${code}`);
+      await page.goto(link);
+      await expect(page).toHaveURL(
+        `/login?next=${encodeURIComponent(requestUrl.slice(baseURL!.length))}`,
       );
-    }
-    await expiry.selectOption({ label: '30 days' });
-    const preview = await summary.locator('time').getAttribute('datetime');
-    expect(preview).toBeTruthy();
-    await codeField.fill(code === '0000-0000' ? '1111-1111' : '0000-0000');
-    await approve.click();
-    await expect(page.getByText('The connection code does not match.')).toBeVisible();
-    await codeField.fill(` ${code.replace('-', ' ').toLowerCase()} `);
-    await expect(summary.locator('time')).toHaveAttribute('datetime', preview!);
-    await approve.focus();
-    await page.keyboard.press('Enter');
-    await expect(
-      page.getByRole('heading', { level: 1, name: `Access approved for ${label}` }),
-    ).toBeFocused();
-    await expect(
-      page.getByRole('complementary', { name: 'Continue where you started' }),
-    ).toContainText('Return to your AI conversation or terminal');
-    await page.keyboard.press('Tab');
-    const sharedDetails = page.getByText('Shared data details', { exact: true });
-    await expect(sharedDetails).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('details[open]')).toContainText(
-      'Create and change races and goals: permitted',
-    );
-    await expect(page.locator('details[open]')).toContainText('Log workouts: permitted');
-    await expect(page.locator('.permission-receipt')).toContainText(
-      'Past race matching for all past races in shared history',
-    );
-    await expect(page.locator('.permission-receipt')).toContainText(
-      'Race feedback proposals allowed.',
-    );
-    await expect(page.locator('.permission-receipt')).toContainText(
-      'Recorded strength sets, equipment, loads and holds shared',
-    );
-    await expect(page.locator('.permission-receipt')).toContainText(
-      'Corrections to reported weights and sets allowed',
-    );
-    await expect(page.locator('.permission-receipt')).toContainText(
-      'Phase objectives · Read and propose',
-    );
-    await expect(page.locator('.permission-receipt')).toContainText(
-      'outcomes in shared training history',
-    );
-    await expect(page.locator('.permission-receipt')).toContainText('propose repeat dates');
-    await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
-    await expect(page.locator('.permission-receipt')).toContainText(statusText);
-    await expect(page.locator('.permission-receipt-scope')).toBeVisible();
-    expect(await process.done).toBe(0);
-    expect(process.output()).toContain('Connected. Your credential was saved privately.');
-    const saved = JSON.parse(await readFile(config, 'utf8'));
-    const monthMs = 30 * 24 * 60 * 60 * 1000;
-    expect(saved.expiresAt).toBe(preview);
-    await expect(page.locator('.permission-receipt time')).toHaveAttribute(
-      'datetime',
-      saved.expiresAt,
-    );
-    expect(Date.parse(saved.expiresAt)).toBeGreaterThanOrEqual(Date.now() + monthMs - 600000);
-    expect(Date.parse(saved.expiresAt)).toBeLessThanOrEqual(Date.now() + monthMs);
-    expect((await stat(config)).mode & 0o777).toBe(0o600);
-    expect(process.output()).not.toContain(saved.token);
-    expect(await page.content()).not.toContain(saved.token);
-    const context = await cli(baseURL!, config, [
-      'context',
-      '--out',
-      join(directory, 'context.json'),
-    ]);
-    expect(await context.done).toBe(0);
-    const exported = JSON.parse(await readFile(join(directory, 'context.json'), 'utf8'));
-    expect(exported.capabilities.raceProposalStatus).toBe(true);
-    expect(exported.capabilities.raceHistory).toEqual({
-      from: firstRaceDate,
-      to: today,
-      ...(firstRaceDate < today && {
-        managePastRaces: { from: firstRaceDate, to: addDays(today, -1) },
-      }),
-      raceIds: 'all',
-      read: true,
-      raceIntake: { read: true },
-      raceFeedback: { read: true, propose: true },
-      raceResults: { read: true, structured: true, published: true, propose: true },
-      raceLessons: { propose: true },
-      raceAnalysis: { read: true, intervals: true, splits: true },
-      raceSensors: { read: true, intervals: true, splits: true },
-    });
-    expect(exported.capabilities.raceMatching).toMatchObject({
-      read: true,
-      propose: true,
-      importRoutes: true,
-    });
-    const strengthFile = join(directory, 'sets.json');
-    await writeFile(
-      strengthFile,
-      JSON.stringify({
-        target: {
-          name: 'Split squat',
-          equipment: [],
-          measure: 'reps',
-          perSide: true,
-          loadKind: 'unknown',
-        },
-      }),
-    );
-    const strength = await cli(baseURL!, config, [
-      'strength-history',
-      '--file',
-      strengthFile,
-      '--out',
-      join(directory, 'result.json'),
-    ]);
-    expect(await strength.done).toBe(0);
-    expect(JSON.parse(await readFile(join(directory, 'result.json'), 'utf8'))).toMatchObject({
-      sessions: [],
-      next: null,
-    });
-    const batch = await cli(baseURL!, config, [
-      'race-matches',
-      '--batch',
-      '2',
-      '--out',
-      join(directory, 'matches.json'),
-    ]);
-    expect(await batch.done).toBe(0);
-    const matches = JSON.parse(await readFile(join(directory, 'matches.json'), 'utf8'));
-    expect(matches.races.length).toBeLessThanOrEqual(20);
-    expect(matches.capabilities.importRoutes).toBe(true);
-    expect(exported.scope.includeNotes).toBe(true);
-    expect(exported.scope.workoutFiles).toEqual({ shared: [], library: true, manage: true });
-    expect(exported.sharedWorkoutFiles).toEqual([]);
-    expect(exported.scope.allowEventCreation).toBe(true);
-    expect(exported.scope.allowPhaseChanges).toBe(true);
-    expect(exported.scope.objectives).toEqual({ read: true, propose: true, outcomes: true });
-    expect(exported.scope.allowStrengthLogs).toBe(true);
-    expect(exported.scope.allowWorkoutLogs).toBe(true);
-    expect(exported.scope.allowWorkoutSportCorrections).toBe(true);
-    expect(exported.scope).toMatchObject({
-      includeEquipmentPreferences: true,
-      allowEquipmentPreferences: true,
-    });
-    expect(process.output()).toContain('Log workouts: permitted');
-    expect(process.output()).toContain(
-      'Create and change races and goals: permitted within the proposal dates',
-    );
-    expect(process.output()).toContain(
-      'Change plan phases: permitted for phases within the proposal dates',
-    );
-    const headers = { Authorization: `Bearer ${saved.token}` };
-    const discovery = await page.request.post('/api/agent/history-discover', { headers, data: {} });
-    expect(discovery.ok()).toBe(true);
-    const readScope = (await discovery.json()).scope;
-    expect(readScope).toMatchObject({ from: null, to: today, includeNotes: true });
-    expect(exported.scope).toMatchObject({ from: today, to: null });
-    expect(process.output()).toContain(`All history through ${today}`);
-    expect(process.output()).toContain(`From ${today} onward`);
-    expect(exported.scope.workoutDates).toEqual({ from: null, to: null });
-    expect(exported.scope.allowWorkoutSportCorrections).toBe(true);
-    expect(exported.scope.allowWorkoutActivityLinks).toBe(true);
-    const yesterday = addDays(today, -1);
-    const windowExport = await cli(baseURL!, config, [
-      'context',
-      '--from',
-      yesterday,
-      '--to',
-      today,
-      '--out',
-      join(directory, 'window.json'),
-    ]);
-    expect(await windowExport.done).toBe(0);
-    const scoped = JSON.parse(await readFile(join(directory, 'window.json'), 'utf8'));
-    expect(scoped.workoutWindow).toEqual({ from: yesterday, to: today });
-    // A broad grant still requires a current read for the dates being edited.
-    const outOfScope = await page.request.post('/api/agent/propose', {
-      headers,
-      data: {
-        summary: 'Synthetic grant must not widen the planning snapshot',
-        contextDigest: scoped.contextDigest,
-        idempotencyKey: randomUUID(),
-        commands: [
-          {
-            action: 'workout.create',
-            values: {
-              title: 'Outside proposal dates',
-              sport: 'running',
-              schedule: { kind: 'independent', date: addDays(yesterday, -1) },
-            },
+      await page.getByLabel('Password', { exact: true }).fill(password!);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(
+        page.getByRole('heading', { name: 'Connect your training assistant' }),
+      ).toBeVisible();
+      await expect(page).toHaveURL(requestUrl);
+      await expect(page.getByText('Check that this code matches', { exact: false })).toBeVisible();
+      const approve = page.getByRole('button', { name: 'Connect assistant', exact: true });
+      const codeField = page.getByLabel('Approval code', { exact: true });
+      await expect(codeField).toHaveValue(code);
+      const expiry = page.getByLabel('Access duration');
+      const summary = page.getByRole('region', { name: 'Access summary' });
+      const today = demoProfileDate();
+      const statusText = 'Race proposal status and review links shared for this connection only.';
+      const firstRaceDate = today.slice(0, 4) + '-01-01';
+      const resultPermissions = 'Result proposals allowed. Lesson suggestions allowed.';
+      await expect(summary).toContainText('Exact GPS coordinates shared');
+      await expect(summary).toContainText('Future features');
+      await expect(summary).toContainText('Private notes included');
+      await expect(page.getByRole('radio')).toHaveCount(3);
+      await expect(page.getByRole('radio', { name: /^Full coaching/ })).toBeChecked();
+      const customize = page.getByText('Access boundaries', { exact: true });
+      await expect(page.locator('.approval-options > details')).toHaveCount(1);
+      await expect(page.locator('.approval-options > details[open]')).toHaveCount(0);
+      await expiry.selectOption('168');
+      await expect(approve).toBeEnabled();
+      await expiry.selectOption('720');
+      await customize.click();
+      await expect(page.getByLabel('Injury changes from')).toHaveValue(yearBeforeInclusive(today));
+      const limit = page.getByRole('checkbox', { name: 'Limit workout dates' });
+      await limit.check();
+      await expect(page.getByLabel('Workouts from')).toHaveValue(today);
+      await page.getByLabel('Workouts through').fill(addDays(today, 2));
+      await expect(summary).not.toContainText('All past and future workouts');
+      await page.getByLabel('Workouts from').fill(addDays(today, 3));
+      await expect(approve).toBeDisabled();
+      await page.getByLabel('Workouts from').fill(addDays(today, -4));
+      await expect(approve).toBeEnabled();
+      await limit.uncheck();
+      await customize.click();
+      await expect(summary).toContainText('All past and future workouts');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      if (info.project.name === 'mobile') {
+        await expect(approve).toBeInViewport({ ratio: 1 });
+        await page.getByRole('button', { name: /Full coaching · 30 days.*Review access/ }).click();
+        await expect(summary).toBeFocused();
+        await expect(summary.getByRole('heading', { name: 'Access summary' })).toBeInViewport({
+          ratio: 1,
+        });
+        expect(
+          await approve.evaluate((button) => {
+            const box = button.getBoundingClientRect();
+            return button.contains(
+              document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+            );
+          }),
+        ).toBe(true);
+      }
+      const approvalFields = page.locator('form').filter({ has: codeField });
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate((value) => {
+          document.documentElement.dataset.theme = value;
+          document.documentElement.classList.toggle('dark', value === 'dark');
+        }, theme);
+        await expect(approvalFields).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+      }
+      await expiry.selectOption({ label: '30 days' });
+      const preview = await summary.locator('time').getAttribute('datetime');
+      expect(preview).toBeTruthy();
+      await codeField.fill(code === '0000-0000' ? '1111-1111' : '0000-0000');
+      await approve.click();
+      await expect(page.getByText('The connection code does not match.')).toBeVisible();
+      await codeField.fill(` ${code.replace('-', ' ').toLowerCase()} `);
+      await expect(summary.locator('time')).toHaveAttribute('datetime', preview!);
+      await approve.focus();
+      await page.keyboard.press('Enter');
+      await expect(
+        page.getByRole('heading', { level: 1, name: `Access approved for ${label}` }),
+      ).toBeFocused();
+      await expect(
+        page.getByRole('complementary', { name: 'Continue where you started' }),
+      ).toContainText('Return to your AI conversation or terminal');
+      await page.keyboard.press('Tab');
+      const sharedDetails = page.getByText('Shared data details', { exact: true });
+      await expect(sharedDetails).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('details[open]')).toContainText(
+        'Create and change races and goals: permitted',
+      );
+      await expect(page.locator('details[open]')).toContainText('Log workouts: permitted');
+      await expect(page.locator('.permission-receipt')).toContainText(
+        'Past race matching for all past races in shared history',
+      );
+      await expect(page.locator('.permission-receipt')).toContainText(
+        'Race feedback proposals allowed.',
+      );
+      await expect(page.locator('.permission-receipt')).toContainText(
+        'Recorded strength sets, equipment, loads and holds shared',
+      );
+      await expect(page.locator('.permission-receipt')).toContainText(
+        'Corrections to reported weights and sets allowed',
+      );
+      await expect(page.locator('.permission-receipt')).toContainText(
+        'Phase objectives · Read and propose',
+      );
+      await expect(page.locator('.permission-receipt')).toContainText(
+        'outcomes in shared training history',
+      );
+      await expect(page.locator('.permission-receipt')).toContainText('propose repeat dates');
+      await expect(page.locator('.permission-receipt')).toContainText(resultPermissions);
+      await expect(page.locator('.permission-receipt')).toContainText(statusText);
+      await expect(page.locator('.permission-receipt-scope')).toBeVisible();
+      expect(await process.done).toBe(0);
+      expect(process.output()).toContain('Connected. Your credential was saved privately.');
+      const saved = JSON.parse(await readFile(config, 'utf8'));
+      const monthMs = 30 * 24 * 60 * 60 * 1000;
+      expect(saved.expiresAt).toBe(preview);
+      await expect(page.locator('.permission-receipt time')).toHaveAttribute(
+        'datetime',
+        saved.expiresAt,
+      );
+      expect(Date.parse(saved.expiresAt)).toBeGreaterThanOrEqual(Date.now() + monthMs - 600000);
+      expect(Date.parse(saved.expiresAt)).toBeLessThanOrEqual(Date.now() + monthMs);
+      expect((await stat(config)).mode & 0o777).toBe(0o600);
+      expect(process.output()).not.toContain(saved.token);
+      expect(await page.content()).not.toContain(saved.token);
+      const context = await cli(baseURL!, config, [
+        'context',
+        '--out',
+        join(directory, 'context.json'),
+      ]);
+      expect(await context.done).toBe(0);
+      const exported = JSON.parse(await readFile(join(directory, 'context.json'), 'utf8'));
+      expect(exported.capabilities.raceProposalStatus).toBe(true);
+      expect(exported.capabilities.raceHistory).toEqual({
+        from: firstRaceDate,
+        to: today,
+        ...(firstRaceDate < today && {
+          managePastRaces: { from: firstRaceDate, to: addDays(today, -1) },
+        }),
+        raceIds: 'all',
+        read: true,
+        raceIntake: { read: true },
+        raceFeedback: { read: true, propose: true },
+        raceResults: { read: true, structured: true, published: true, propose: true },
+        raceLessons: { propose: true },
+        raceAnalysis: { read: true, intervals: true, splits: true },
+        raceSensors: { read: true, intervals: true, splits: true },
+      });
+      expect(exported.capabilities.raceMatching).toMatchObject({
+        read: true,
+        propose: true,
+        importRoutes: true,
+      });
+      const strengthFile = join(directory, 'sets.json');
+      await writeFile(
+        strengthFile,
+        JSON.stringify({
+          target: {
+            name: 'Split squat',
+            equipment: [],
+            measure: 'reps',
+            perSide: true,
+            loadKind: 'unknown',
           },
-        ],
-      },
-    });
-    expect(outOfScope.ok()).toBe(false);
-    expect((await outOfScope.json()).error.code).toBe('out_of_scope');
-    await page.getByRole('button', { name: 'View connected agents' }).click();
-    const connectedTab = page.getByRole('tab', { name: 'Connected agents' });
-    await expect(connectedTab).toHaveAttribute('aria-selected', 'true');
-    await expect(connectedTab).toBeFocused();
-    const row = page.locator('.agent-connection-row').filter({ hasText: label });
-    await expect(row).toContainText('All past and future workouts');
-    await expect(row).toContainText('Includes new records while connected.');
-    await expect(row).toBeVisible();
-    const currentExpiry = row.locator('.workout-coverage time');
-    await expect(currentExpiry).toHaveAttribute('datetime', saved.expiresAt);
-    const nextExpiry = new Date(Date.parse(saved.expiresAt) + monthMs).toISOString();
-    await expect(row.locator('.renew-access time')).toHaveAttribute('datetime', nextExpiry);
-    await row.getByRole('button', { name: 'Renew for 30 days' }).click();
-    await expect(row.getByRole('status')).toContainText('Permissions and exclusions are unchanged');
-    await expect(currentExpiry).toHaveAttribute('datetime', nextExpiry);
-    await expect(row.locator('.workout-coverage')).toContainText('sport corrections');
-    await expect(row.locator('.workout-coverage')).toContainText('Garmin links');
-    const renewedAccess = await page.request.get('/api/agent/access', {
-      headers: { ...headers, ...agentProtocolHeaders },
-    });
-    expect(renewedAccess.ok()).toBe(true);
-    expect((await renewedAccess.json()).grant.planning).toMatchObject({
-      allowWorkoutSportCorrections: true,
-      allowWorkoutActivityLinks: true,
-    });
-    await expect(row.getByRole('button', { name: /Renew/ })).toHaveCount(0);
-    const reused = await cli(baseURL!, config, [
-      'connect',
-      '--no-open',
-      '--label',
-      'Another conversation',
-    ]);
-    expect(await reused.done).toBe(0);
-    expect(reused.output()).toContain('Already connected');
-    expect(reused.output()).not.toContain('Approval code:');
-    expect(reused.output()).not.toContain(saved.token);
-    expect(JSON.parse(await readFile(config, 'utf8'))).toEqual(saved);
-    await row.getByRole('button', { name: 'Access details' }).click();
-    await expect(row).toContainText('Race proposal status and links · this connection only');
-    await expect(row).toContainText(`All history through ${today}`);
-    await expect(row).toContainText(`From ${today} onward`);
-    await expect(row).toContainText('Compare recorded sets, equipment and holds');
-    await expect(row).toContainText('Propose corrections to reported weights and sets');
-    await expect(row).toContainText(
-      'Create and change races and goals: permitted within the proposal dates',
-    );
-    await row.getByRole('button', { name: 'Disconnect', exact: true }).click();
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: 'Disconnect agent', exact: true })
-      .click();
-    await page.locator('.agent-archive > summary').click();
-    await expect(row).toContainText('Disconnected');
-    await page.goto(link);
-    await expect(
-      page.getByRole('heading', { name: 'This connection is no longer active' }),
-    ).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Approved permissions' })).toHaveCount(0);
-    const disconnected = await cli(baseURL!, config, [
-      'context',
-      '--out',
-      join(directory, 'denied.json'),
-    ]);
-    expect(await disconnected.done).toBe(1);
-    expect(disconnected.output()).toContain('pnpm agent connect');
-  } finally {
-    if (process.child.exitCode === null) {
-      process.child.kill('SIGTERM');
-      await process.done;
+        }),
+      );
+      const strength = await cli(baseURL!, config, [
+        'strength-history',
+        '--file',
+        strengthFile,
+        '--out',
+        join(directory, 'result.json'),
+      ]);
+      expect(await strength.done).toBe(0);
+      expect(JSON.parse(await readFile(join(directory, 'result.json'), 'utf8'))).toMatchObject({
+        sessions: [],
+        next: null,
+      });
+      const batch = await cli(baseURL!, config, [
+        'race-matches',
+        '--batch',
+        '2',
+        '--out',
+        join(directory, 'matches.json'),
+      ]);
+      expect(await batch.done).toBe(0);
+      const matches = JSON.parse(await readFile(join(directory, 'matches.json'), 'utf8'));
+      expect(matches.races.length).toBeLessThanOrEqual(20);
+      expect(matches.capabilities.importRoutes).toBe(true);
+      expect(exported.scope.includeNotes).toBe(true);
+      expect(exported.scope.workoutFiles).toEqual({ shared: [], library: true, manage: true });
+      expect(exported.sharedWorkoutFiles).toEqual([]);
+      expect(exported.scope.allowEventCreation).toBe(true);
+      expect(exported.scope.allowPhaseChanges).toBe(true);
+      expect(exported.scope.objectives).toEqual({ read: true, propose: true, outcomes: true });
+      expect(exported.scope.allowStrengthLogs).toBe(true);
+      expect(exported.scope.allowWorkoutLogs).toBe(true);
+      expect(exported.scope.allowWorkoutSportCorrections).toBe(true);
+      expect(exported.scope).toMatchObject({
+        includeEquipmentPreferences: true,
+        allowEquipmentPreferences: true,
+      });
+      expect(process.output()).toContain('Log workouts: permitted');
+      expect(process.output()).toContain(
+        'Create and change races and goals: permitted within the proposal dates',
+      );
+      expect(process.output()).toContain(
+        'Change plan phases: permitted for phases within the proposal dates',
+      );
+      const headers = { Authorization: `Bearer ${saved.token}` };
+      const discovery = await page.request.post('/api/agent/history-discover', {
+        headers,
+        data: {},
+      });
+      expect(discovery.ok()).toBe(true);
+      const readScope = (await discovery.json()).scope;
+      expect(readScope).toMatchObject({ from: null, to: today, includeNotes: true });
+      expect(exported.scope).toMatchObject({ from: today, to: null });
+      expect(process.output()).toContain(`All history through ${today}`);
+      expect(process.output()).toContain(`From ${today} onward`);
+      expect(exported.scope.workoutDates).toEqual({ from: null, to: null });
+      expect(exported.scope.allowWorkoutSportCorrections).toBe(true);
+      expect(exported.scope.allowWorkoutActivityLinks).toBe(true);
+      const yesterday = addDays(today, -1);
+      const windowExport = await cli(baseURL!, config, [
+        'context',
+        '--from',
+        yesterday,
+        '--to',
+        today,
+        '--out',
+        join(directory, 'window.json'),
+      ]);
+      expect(await windowExport.done).toBe(0);
+      const scoped = JSON.parse(await readFile(join(directory, 'window.json'), 'utf8'));
+      expect(scoped.workoutWindow).toEqual({ from: yesterday, to: today });
+      // A broad grant still requires a current read for the dates being edited.
+      const outOfScope = await page.request.post('/api/agent/propose', {
+        headers,
+        data: {
+          summary: 'Synthetic grant must not widen the planning snapshot',
+          contextDigest: scoped.contextDigest,
+          idempotencyKey: randomUUID(),
+          commands: [
+            {
+              action: 'workout.create',
+              values: {
+                title: 'Outside proposal dates',
+                sport: 'running',
+                schedule: { kind: 'independent', date: addDays(yesterday, -1) },
+              },
+            },
+          ],
+        },
+      });
+      expect(outOfScope.ok()).toBe(false);
+      expect((await outOfScope.json()).error.code).toBe('out_of_scope');
+      await page.getByRole('button', { name: 'View connected agents' }).click();
+      const connectedTab = page.getByRole('tab', { name: 'Connected agents' });
+      await expect(connectedTab).toHaveAttribute('aria-selected', 'true');
+      await expect(connectedTab).toBeFocused();
+      const row = page.locator('.agent-connection-row').filter({ hasText: label });
+      await expect(row).toContainText('All past and future workouts');
+      await expect(row).toContainText('Includes new records while connected.');
+      await expect(row).toBeVisible();
+      const currentExpiry = row.locator('.workout-coverage time');
+      await expect(currentExpiry).toHaveAttribute('datetime', saved.expiresAt);
+      const nextExpiry = new Date(Date.parse(saved.expiresAt) + monthMs).toISOString();
+      await expect(row.locator('.renew-access time')).toHaveAttribute('datetime', nextExpiry);
+      await row.getByRole('button', { name: 'Renew for 30 days' }).click();
+      await expect(row.getByRole('status')).toContainText(
+        'Permissions and exclusions are unchanged',
+      );
+      await expect(currentExpiry).toHaveAttribute('datetime', nextExpiry);
+      await expect(row.locator('.workout-coverage')).toContainText('sport corrections');
+      await expect(row.locator('.workout-coverage')).toContainText('Garmin links');
+      const renewedAccess = await page.request.get('/api/agent/access', {
+        headers: { ...headers, ...agentProtocolHeaders },
+      });
+      expect(renewedAccess.ok()).toBe(true);
+      expect((await renewedAccess.json()).grant.planning).toMatchObject({
+        allowWorkoutSportCorrections: true,
+        allowWorkoutActivityLinks: true,
+      });
+      await expect(row.getByRole('button', { name: /Renew/ })).toHaveCount(0);
+      const reused = await cli(baseURL!, config, [
+        'connect',
+        '--no-open',
+        '--label',
+        'Another conversation',
+      ]);
+      expect(await reused.done).toBe(0);
+      expect(reused.output()).toContain('Already connected');
+      expect(reused.output()).not.toContain('Approval code:');
+      expect(reused.output()).not.toContain(saved.token);
+      expect(JSON.parse(await readFile(config, 'utf8'))).toEqual(saved);
+      await row.getByRole('button', { name: 'Access details' }).click();
+      await expect(row).toContainText('Race proposal status and links · this connection only');
+      await expect(row).toContainText(`All history through ${today}`);
+      await expect(row).toContainText(`From ${today} onward`);
+      await expect(row).toContainText('Compare recorded sets, equipment and holds');
+      await expect(row).toContainText('Propose corrections to reported weights and sets');
+      await expect(row).toContainText(
+        'Create and change races and goals: permitted within the proposal dates',
+      );
+      await row.getByRole('button', { name: 'Disconnect', exact: true }).click();
+      await page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Disconnect agent', exact: true })
+        .click();
+      await page.locator('.agent-archive > summary').click();
+      await expect(row).toContainText('Disconnected');
+      await page.goto(link);
+      await expect(
+        page.getByRole('heading', { name: 'This connection is no longer active' }),
+      ).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Approved permissions' })).toHaveCount(0);
+      const disconnected = await cli(baseURL!, config, [
+        'context',
+        '--out',
+        join(directory, 'denied.json'),
+      ]);
+      expect(await disconnected.done).toBe(1);
+      expect(disconnected.output()).toContain('pnpm agent connect');
+    } finally {
+      if (process.child.exitCode === null) {
+        process.child.kill('SIGTERM');
+        await process.done;
+      }
+      await rm(directory, { recursive: true, force: true });
     }
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+  },
+);
 
 function proposePeriod(
   request: APIRequestContext,

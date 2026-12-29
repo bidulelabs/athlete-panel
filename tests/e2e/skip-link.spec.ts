@@ -10,24 +10,28 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
 }
 
-test('the skip link is the first stop, shows on focus and moves focus into the page', async ({
-  page,
-}) => {
-  await signIn(page);
-  const skipLink = page.getByRole('link', { name: 'Skip to main content', exact: true });
-  await expect(skipLink).not.toBeInViewport();
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.keyboard.press('Tab');
-  await expect(skipLink).toBeFocused();
-  await expect(skipLink).toBeInViewport({ ratio: 1 });
-  const addressBefore = page.url();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('main#main')).toBeFocused();
-  expect(page.url()).toBe(addressBefore);
-  await page.keyboard.press('Tab');
-  expect(await page.evaluate(() => document.activeElement?.closest('main') !== null)).toBe(true);
-  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
-});
+test(
+  'the skip link is the first stop, shows on focus and moves focus into the page',
+  { tag: '@smoke' },
+  async ({ page }) => {
+    await signIn(page);
+    const skipLink = page.getByRole('link', { name: 'Skip to main content', exact: true });
+    await expect(skipLink).not.toBeInViewport();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Tab');
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeInViewport({ ratio: 1 });
+    const addressBefore = page.url();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main#main')).toBeFocused();
+    expect(page.url()).toBe(addressBefore);
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.closest('main') !== null)).toBe(true);
+    await expect(
+      page.getByRole('heading', { name: 'Training calendar', exact: true }),
+    ).toBeVisible();
+  },
+);
 
 test('the navigation marks the open page and follows a page change', async ({ page }) => {
   await signIn(page);

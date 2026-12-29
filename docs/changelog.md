@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+The sport details you open in Calendar or Charts now stay open when the same week refreshes. The dialog updates with the latest recordings.
+
 ## v0.22.0 (2026-12-29)
 
 **Reconnect each agent once after upgrading.** Previous approvals, logging-only access and unfinished connection links expire. Earlier proposals stay in history. Ask for fresh proposals after reconnecting. Your training records and applied changes stay available.

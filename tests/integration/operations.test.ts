@@ -492,8 +492,8 @@ describe('matched encrypted backup and isolated database restore', () => {
     ).rejects.toThrow('administrative');
   });
 
-  // Each attempt authenticates the complete archive, including the review
-  // galleries. Keep independent refusal cases on separate test deadlines.
+  // Each attempt authenticates the complete archive. Keep independent refusal
+  // cases on separate test deadlines.
   const expectRestoreRefusal = async (directory: string, reason: string) => {
     await expect(
       restoreBackup({

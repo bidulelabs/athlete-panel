@@ -7,6 +7,7 @@ import {
   createRace,
   openPreparationSection,
   ownerCommand,
+  seedCourse,
   setNutrition,
   signIn,
   uploadCourse,
@@ -669,8 +670,7 @@ const applyOption = (page: Page, name: string) =>
 
 async function raceWithEstimateAndAmbitiousScenario(page: Page, baseURL: string) {
   const raceId = await createRace(page, baseURL);
-  await page.goto(`/races?race=${raceId}`);
-  await uploadCourse(page, syntheticGpx());
+  await seedCourse(page, baseURL, raceId);
   await addReferences(page, baseURL, raceId);
   const analysis = await page.request.post('/api/plugins/race-analysis/analysis', {
     headers: { Origin: baseURL },

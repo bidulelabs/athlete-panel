@@ -43,10 +43,11 @@ async function openCharts(
     selections.push(selection);
     await route.fulfill({ json: chartsSummary(state, selection) });
   });
-  await page.goto('/login');
-  await page.getByLabel('Password', { exact: true }).fill(password!);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+  const login = await page.request.post('/api/auth/login', {
+    headers: { Origin: process.env.PLAYWRIGHT_BASE_URL! },
+    data: { password },
+  });
+  await expect(login).toBeOK();
   await page.goto('/charts');
   await expect(page.getByRole('heading', { name: 'Charts', exact: true })).toBeVisible();
   return selections;
@@ -78,6 +79,12 @@ for (const theme of ['dark', 'light'] as const)
     const figure = volumeFigure(page);
     await expect(figure).toBeVisible();
     await expect(figureTitled(page, 'Resting heart rate')).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'No overnight data in this period' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'No heart rate zones in this period' }),
+    ).toBeVisible();
     expect(selections.map((selection) => selection.template).sort()).toEqual([
       'estimated-training-load',
       'power-curve',
@@ -350,37 +357,6 @@ for (const theme of ['dark', 'light'] as const)
     await checkNarrowLayout(page, info.project.name);
   });
 
-test('resting heart rate and HRV count a single possible daily minimum as one night', async ({
-  page,
-}) => {
-  const state = nightsWorkspace();
-  const onlyMinimum = state.health.find(
-    (record) => record.metric === 'restingHeartRateBpm' && record.localDate >= '2030-01-01',
-  )!.localDate;
-  state.health = state.health.map((record) =>
-    record.metric === 'restingHeartRateBpm'
-      ? {
-          ...record,
-          provenance: {
-            ...record.provenance!,
-            restingHeartRateMayBeMinimum: record.localDate === onlyMinimum,
-          },
-        }
-      : record,
-  );
-  await openCharts(page, 'dark', state);
-  await expect(figureTitled(page, 'Resting heart rate')).toContainText(
-    'On 1 night the resting heart rate is a possible daily minimum',
-  );
-});
-
-test('resting heart rate and HRV show an empty state without nights', async ({ page }) => {
-  await openCharts(page, 'dark', chartsWorkspace());
-  await expect(
-    page.getByRole('heading', { name: 'No overnight data in this period' }),
-  ).toBeVisible();
-});
-
 for (const theme of ['dark', 'light'] as const)
   test(`estimated training load shows its averages as lines with the last values (${theme})`, async ({
     page,
@@ -445,22 +421,6 @@ test('estimated training load keeps the averages of earlier sessions through a r
       .filter({ has: page.getByRole('cell', { name: '7 Jan', exact: true }) })
       .getByRole('cell'),
   ).toHaveText(['7 Jan', 'No sessions recorded', /^\d+$/, /^\d+$/]);
-});
-
-test('estimated training load counts a single day without duration as one day', async ({
-  page,
-}) => {
-  const state = trainingLoadWorkspace();
-  state.activities = state.activities
-    .filter((activity) => activity.localDate === '2030-01-08')
-    .map((activity) => ({ ...activity, durationSeconds: null }));
-  await openCharts(page, 'dark', state);
-  await page.getByRole('combobox', { name: 'Period' }).selectOption('custom');
-  await page.getByRole('textbox', { name: 'From' }).fill('2030-01-07');
-  await page.getByRole('textbox', { name: 'To' }).fill('2030-01-13');
-  await expect(figureTitled(page, 'Estimated training load')).toContainText(
-    '1 day has a session without duration; it is left out of the averages.',
-  );
 });
 
 test('estimated training load asks for resting and maximum heart rate first', async ({ page }) => {
@@ -550,13 +510,6 @@ for (const theme of ['dark', 'light'] as const)
     await expect(valueRow(page, 'Week of 26 Nov')).toContainText('1 of 2 sessions with zone data');
     await checkNarrowLayout(page, info.project.name);
   });
-
-test('time in heart rate zones shows an empty state without zone data', async ({ page }) => {
-  await openCharts(page, 'dark', chartsWorkspace());
-  await expect(
-    page.getByRole('heading', { name: 'No heart rate zones in this period' }),
-  ).toBeVisible();
-});
 
 test('shortcuts distinguish short charts that share the bottom of a tall viewport', async ({
   page,

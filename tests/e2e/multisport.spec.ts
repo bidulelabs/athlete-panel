@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import postgres from 'postgres';
 import { signIn } from '../support/browser-login';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import type { MultisportLoad } from '@athlete-panel/contracts';
 import { sportFixture, loadWeek } from '../fixtures/multisport';
 
 const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
@@ -31,6 +32,7 @@ test.afterAll(async () => {
 for (const theme of ['light', 'dark']) {
   test(
     'inspect the same running week in Calendar and Charts by keyboard in ' + theme,
+    { tag: '@smoke' },
     async ({ page }, info) => {
       await page.route('**/api/workspace?**', async (route) => {
         const response = await route.fetch();
@@ -71,12 +73,31 @@ for (const theme of ['light', 'dark']) {
       await week.getByText('Coverage & sources').click();
       await expect(week.locator('.sport-foot')).toContainText('No records on');
       await week.getByRole('link', { name: 'View in Charts' }).click();
-      await expect(page).toHaveURL(/week=2026-02-16/);
-      await page.getByRole('button', { name: 'Inspect Running' }).click();
+      await expect(page).toHaveURL(/\/charts\?.*week=2026-02-16/);
+      // The calendar has the same Inspect button while the route is changing.
+      await expect(page.getByRole('heading', { name: 'Charts', exact: true })).toBeVisible();
+      await expect(week).toHaveCount(0);
+      const chartRunning = page.getByRole('button', { name: 'Inspect Running' });
+      await expect(chartRunning).toContainText('1 of 2');
+      await chartRunning.click();
       await expect(sheet).toContainText('River path run');
+      // A same-week workspace refresh must update the open detail without dismissing it.
+      await page.route('**/api/plugins/training/multisport-load', async (route) => {
+        const response = await route.fetch();
+        const load: MultisportLoad = await response.json();
+        const run = load.current.sports
+          .flatMap((sport) => sport.recordings)
+          .find((recording) => recording.title === 'River path run')!;
+        run.title = 'Updated river run';
+        await route.fulfill({ response, json: load });
+      });
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await expect(sheet).toContainText('Updated river run');
       await page.keyboard.press('Escape');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
+      await expect(chartRunning).toBeFocused();
+      // Mobile browsers can enlarge innerWidth to fit overflowing content.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        page.viewportSize()!.width,
       );
     },
   );

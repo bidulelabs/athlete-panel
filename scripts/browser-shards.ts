@@ -26,7 +26,7 @@ function collect(
     { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...env } },
   );
   const report: JSONReport = JSON.parse(json);
-  function tests(suite: JSONReportSuite): { file: string; id: string; title: string }[] {
+  function tests(suite: JSONReportSuite): JSONReportSuite['specs'] {
     return [...suite.specs, ...(suite.suites ?? []).flatMap(tests)];
   }
   return report.suites.flatMap(tests);
@@ -56,26 +56,27 @@ function audit(project: Device) {
   const files = all.map((test) => test.file);
   const ids = all.map((test) => test.id);
   const selected = (args: string[]) => collect(project, args).map((test) => test.id);
-  // Compare the proposed UI scope to full discovery without changing what CI runs.
-  const recap = all.filter((test) => test.file === 'year-recap.spec.ts');
-  const smoke = all.filter(
-    ({ file, title }) =>
-      file === 'workspace.spec.ts' &&
-      /^create, edit, log completion and reload a manual workout in (dark|light)$/.test(title),
-  );
-  if (!recap.length || smoke.length !== 2)
-    throw new Error('Missing recap or workspace smoke tests.');
-  const focused = selected([
-    'tests/e2e/year-recap.spec.ts',
-    'tests/e2e/workspace.spec.ts',
-    '--grep',
-    'year-recap\\.spec\\.ts|create, edit, log completion',
-  ]);
+  const critical = all.filter((test) => test.tags.includes('smoke'));
+  const focusedIds = selected(['--grep', '@smoke']);
   assertCoverage(
-    [...recap, ...smoke].map((test) => test.id),
-    [focused],
+    critical.map((test) => test.id),
+    [focusedIds],
   );
-  console.log(project, focused.length, 'candidate recap and workspace IDs');
+  // Keep the marker on the tests. These anchors only guard against losing a whole journey.
+  for (const name of [
+    'onboarding',
+    'workspace',
+    'agent-connect',
+    'mixed-proposal',
+    'activity-linked-workout-link',
+    'race-review',
+    'multisport',
+    'skip-link',
+  ]) {
+    if (!critical.some((test) => test.file === name + '.spec.ts'))
+      throw new Error(`Missing ${project} smoke coverage in ${name}.`);
+  }
+  console.log(project, focusedIds.length, 'smoke IDs in the full suite');
   for (const count of [4, 8]) {
     const current = Array.from({ length: count }, (_, i) =>
       selected(shardArgs(project, 'default', i + 1, count)),

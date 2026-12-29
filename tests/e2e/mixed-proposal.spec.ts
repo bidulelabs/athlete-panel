@@ -135,6 +135,7 @@ async function reviewReceipt(page: Page) {
 for (const theme of themes) {
   test(
     'review three actions, reject, then save and undo two workouts in ' + theme,
+    { tag: '@smoke' },
     async ({ page }, info) => {
       const device = info.project.name as Device;
       await page.setViewportSize(viewports[device]);
@@ -384,41 +385,45 @@ test('a later owner edit blocks whole-proposal Undo while preserving the shared 
   }
 });
 
-test('revocation after selection blocks the whole proposal', async ({ page }) => {
-  await signIn(page, 'light');
-  const runs = await mixedProposal(page);
-  const { dialog, river, apply, button, checkCount } = controls(page);
-  try {
-    const before = await runs.current();
-    const proposal = await runs.propose();
-    await page.goto(proposal.ownerPath);
-    await river.click();
-    await checkCount(3);
-    await runs.revoke();
-    const response = page.waitForResponse(applyPath);
-    await apply.click();
-    const denied = await response;
-    expect(denied.status()).toBe(403);
-    expect(await denied.json()).toMatchObject({ error: { code: 'invalid_grant' } });
-    await expect(dialog).toContainText('This connection ended.');
-    await expect(dialog).toContainText('This proposal expired.');
-    await expect(apply).toBeDisabled();
-    await expect(button('Reject proposal')).toBeDisabled();
-    await expect(river).toHaveCount(0);
-    expect(await runs.current()).toEqual(before);
+test(
+  'revocation after selection blocks the whole proposal',
+  { tag: '@smoke' },
+  async ({ page }) => {
+    await signIn(page, 'light');
+    const runs = await mixedProposal(page);
+    const { dialog, river, apply, button, checkCount } = controls(page);
+    try {
+      const before = await runs.current();
+      const proposal = await runs.propose();
+      await page.goto(proposal.ownerPath);
+      await river.click();
+      await checkCount(3);
+      await runs.revoke();
+      const response = page.waitForResponse(applyPath);
+      await apply.click();
+      const denied = await response;
+      expect(denied.status()).toBe(403);
+      expect(await denied.json()).toMatchObject({ error: { code: 'invalid_grant' } });
+      await expect(dialog).toContainText('This connection ended.');
+      await expect(dialog).toContainText('This proposal expired.');
+      await expect(apply).toBeDisabled();
+      await expect(button('Reject proposal')).toBeDisabled();
+      await expect(river).toHaveCount(0);
+      expect(await runs.current()).toEqual(before);
 
-    await button('Review later').click();
-    await page.goto('/agent');
-    const expired = page.locator('.agent-archive').filter({ hasText: /^Expired/ });
-    await expired.locator('summary').click();
-    const archived = expired.locator(`[data-proposal="${proposal.id}"]`);
-    await archived.getByRole('button', { name: 'View details' }).click();
-    await expect(dialog).toContainText(
-      'This connection ended. Reconnect and request a fresh proposal.',
-    );
-    await expect(button('Reject proposal')).toHaveCount(0);
-    await expect(apply).toHaveCount(0);
-  } finally {
-    await runs.dispose();
-  }
-});
+      await button('Review later').click();
+      await page.goto('/agent');
+      const expired = page.locator('.agent-archive').filter({ hasText: /^Expired/ });
+      await expired.locator('summary').click();
+      const archived = expired.locator(`[data-proposal="${proposal.id}"]`);
+      await archived.getByRole('button', { name: 'View details' }).click();
+      await expect(dialog).toContainText(
+        'This connection ended. Reconnect and request a fresh proposal.',
+      );
+      await expect(button('Reject proposal')).toHaveCount(0);
+      await expect(apply).toHaveCount(0);
+    } finally {
+      await runs.dispose();
+    }
+  },
+);

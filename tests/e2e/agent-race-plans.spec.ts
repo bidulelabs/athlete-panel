@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { demoProfileDate } from '../../scripts/lib/demo-plan';
 import { courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 import { approvePairing, chooseUpcomingRaces, resetEnrollment, startPairing } from './pair-agent';
-import { openPreparationSection, raceToPrepareBox, signIn } from './race-helpers';
+import { openPreparationSection, raceToPrepareBox, seedCourse, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
@@ -51,23 +51,7 @@ test('connect an agent to one race, then review, apply and undo its race plan', 
         },
       },
     ]);
-    const uploaded = await page.request.post('/api/plugins/race-analysis/uploads/track', {
-      headers: { Origin: baseURL! },
-      multipart: {
-        file: {
-          name: 'synthetic-course.gpx',
-          mimeType: 'application/gpx+xml',
-          buffer: Buffer.from(syntheticGpx()),
-        },
-        metadata: JSON.stringify({
-          raceId,
-          purpose: 'course',
-          expectedRevision: 0,
-          idempotencyKey: randomUUID(),
-        }),
-      },
-    });
-    expect(uploaded.ok(), await uploaded.text()).toBe(true);
+    await seedCourse(page, baseURL!, raceId);
     await page.reload();
 
     await chooseUpcomingRaces(page, [raceTitle]);

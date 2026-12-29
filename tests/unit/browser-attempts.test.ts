@@ -46,7 +46,8 @@ describe('browser attempt evidence', () => {
     expect(summary).toContain('`persistent` | 2 | 52 | failed | assertion');
     expect(summary).toContain('`flaky` | 1 | 52 | failed | assertion');
     expect(summary).toContain('`flaky` | 2 | 52 | passed on retry');
-    expect(summary).toContain('`clean` | 1 | 52 | passed');
+    expect(summary).not.toContain('`clean`');
+    expect(summary.match(/`flaky`/g)).toHaveLength(2);
     expect(summary).not.toContain('private');
   });
 
@@ -65,8 +66,14 @@ describe('browser attempt evidence', () => {
       }),
     ).toBe('unclassified');
   });
+});
 
-  function summary(extra: Record<string, string>, reports: string[] = []) {
+describe('browser workflow artifacts', () => {
+  function summary(
+    extra: Record<string, string>,
+    reports: string[] = [],
+    shard = extra.SHARD ?? fixture.shard,
+  ) {
     const workflow = readFileSync('.github/workflows/verify.yml', 'utf8');
     const script = workflow
       .split('name: Link browser diagnostics')[1]
@@ -77,9 +84,20 @@ describe('browser attempt evidence', () => {
       const file = resolve(dir, 'summary');
       const timings = resolve(dir, '.runtime/browser-timings');
       mkdirSync(timings, { recursive: true });
-      for (const name of reports) writeFileSync(resolve(timings, name + '.json'), '{}');
+      for (const name of reports)
+        writeFileSync(
+          resolve(timings, name + '.json'),
+          JSON.stringify({
+            ...fixture,
+            composition: name,
+            shard: name === 'public-demo' ? '1/1' : shard,
+            status: 'passed',
+            attempts: [row('clean', 0, 'passed')],
+          }),
+        );
       execFileSync('bash', ['-e', '-c', script], {
         cwd: dir,
+        stdio: 'pipe',
         env: {
           NODE_ENV: 'test',
           PATH: process.env.PATH,
@@ -96,6 +114,21 @@ describe('browser attempt evidence', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }
+
+  it('requires successful jobs to link a matching report for every expected composition', () => {
+    const job = { JOB_STATUS: 'success', TIMINGS: 'https://example.test/timings' };
+    expect(summary(job, ['default'])).toContain('[Attempt data]');
+    expect(() => summary(job)).toThrow();
+    expect(() => summary({ JOB_STATUS: 'success' }, ['default'])).toThrow();
+    expect(() => summary({ ...job, GITHUB_SHA: 'b'.repeat(40) }, ['default'])).toThrow();
+    expect(() => summary(job, ['default'], '3/4')).toThrow();
+    const demo = { ...job, SHARD: '1/8', DEMO_OUTCOME: 'success' };
+    expect(() => summary(demo, ['default'])).toThrow();
+    expect(() => summary(demo, ['public-demo'])).toThrow();
+    expect(summary(demo, ['default', 'public-demo'])).toContain('[Attempt data]');
+    const omitted = { ...job, SHARD: '1/1', COMPOSITION: 'without-printable-week' };
+    expect(summary(omitted, ['without-printable-week'])).toContain('[Attempt data]');
+  });
 
   it('links actual artifacts, labels provider setup separately and makes missing evidence explicit', () => {
     expect(summary({ PROVIDER_FAILURE: 'true' })).toContain(

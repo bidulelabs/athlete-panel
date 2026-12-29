@@ -1,5 +1,6 @@
 'use client';
 
+import type { IgpsportStatus } from '@athlete-panel/contracts';
 import { Button, Checkbox, ErrorMessage, Input, type PluginPageProps } from '@athlete-panel/ui';
 import { Eye, EyeOff } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
@@ -16,7 +17,7 @@ export function IgpsportConnectionForm({
   submitLabel = 'Connect iGPSPORT',
 }: {
   request: PluginPageProps['request'];
-  onConnected: () => void | Promise<void>;
+  onConnected: (status: IgpsportStatus) => void | Promise<void>;
   onBusy?: (busy: boolean) => void;
   submitLabel?: string;
 }) {
@@ -39,10 +40,14 @@ export function IgpsportConnectionForm({
         onBusy?.(true);
         setError(null);
         try {
-          await request('igpsport', 'connect', { account, password, allowStoredPassword });
+          const status = await request('igpsport', 'connect', {
+            account,
+            password,
+            allowStoredPassword,
+          });
           setPassword('');
           setVisible(false);
-          await onConnected();
+          await onConnected(status);
         } catch (failure) {
           setError(
             failure instanceof Error
@@ -93,8 +98,8 @@ export function IgpsportConnectionForm({
           </Button>
         </div>
         <p className="form-footnote">
-          Use a password unique to iGPSPORT, reused nowhere else. Anyone who reaches this server or
-          its backups can act on the connected account.
+          Use a unique password. Anyone with access to this server or its backups can act on your
+          iGPSPORT account.
         </p>
       </div>
       <label className="igpsport-consent" htmlFor={`${id}-allow`}>
@@ -104,9 +109,8 @@ export function IgpsportConnectionForm({
           onCheckedChange={(checked) => setAllow(checked === true)}
         />
         <span>
-          Keep this password on the server, encrypted, so sync can sign in again. iGPSPORT issues no
-          refresh token, so there is no alternative. <strong>Disconnect</strong> erases it, and
-          importing FIT files over USB needs no password at all.
+          Store my password encrypted on this server for automatic sync. <strong>Disconnect</strong>{' '}
+          erases it. USB file import needs no password.
         </span>
       </label>
       <ErrorMessage error={error} />

@@ -2,16 +2,19 @@
 import { notifyKeyChange } from './key-expiry-client';
 import {
   ConnectionActions,
+  ImportTime,
+  useWorkspace,
   Button,
   type OnboardingConnectionProps,
   type PluginPageProps,
 } from '@athlete-panel/ui';
 import { GarminKeyForm, GarminConnectionStatus } from './connection-client';
-import { connectionMessage } from './connection-status';
+import { connectionMessage, syncRecoveryHint } from './connection-status';
 export function OnboardingConnection({
   request,
   onboarding,
 }: PluginPageProps & { onboarding?: OnboardingConnectionProps }) {
+  const { envelope, data } = useWorkspace();
   if (!onboarding) return null;
   const {
     variant,
@@ -24,10 +27,28 @@ export function OnboardingConnection({
     onRefresh: refreshStatus,
     onError: setError,
   } = onboarding;
-  if (variant === 'manage')
+  if (variant === 'manage') {
+    const recovery = syncRecoveryHint(connection);
     return (
       <ConnectionActions
         controls={onboarding}
+        summary={
+          <>
+            <div>
+              <dt>Last successful sync</dt>
+              <dd>
+                <ImportTime value={envelope.garmin.lastSync} zone={data.profile?.timezone} />
+              </dd>
+            </div>
+            {recovery && (
+              <div>
+                <dt>Latest attempt</dt>
+                <dd>{recovery}</dd>
+              </div>
+            )}
+          </>
+        }
+        detail="Remove the Personal API key. Keep your activities and health records."
         pause={{
           paused: connection.paused,
           change: (paused) => request('garmin', 'pause', { paused }),
@@ -38,20 +59,13 @@ export function OnboardingConnection({
         }}
       />
     );
+  }
   if (variant === 'summary') return <>{connectionMessage(connection, workerAvailable)}</>;
   return (
     <>
       {!connection.connected || editingKey ? (
         <>
-          <p className="muted-text">
-            Recent data imports first. Older history follows in the background while your instance
-            is running.
-          </p>
-          <p className="muted-text">
-            Sign in to Garmin Connect, open Personal API Key, create a key, accept Garmin's terms
-            and choose its expiry. Copy the key when Garmin displays it; you cannot view it again
-            later.
-          </p>
+          <p>Recent data imports first. Older history follows in the background.</p>
           <GarminKeyForm
             request={request}
             onBusy={setKeyBusy}

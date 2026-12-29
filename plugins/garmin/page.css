@@ -17,16 +17,21 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-.garmin-connection {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 32px;
-  padding: 24px 0;
-  border-block: 1px solid var(--line);
+.garmin-key-steps {
+  margin-block: 8px 14px;
 }
-.garmin-summary {
-  min-width: 0;
+.garmin-key-steps summary {
+  cursor: pointer;
+  padding-block: 12px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.garmin-key-steps ol {
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+  color: var(--muted);
+  list-style: decimal;
+  line-height: 1.65;
 }
 .garmin-expiry-notice[data-slot='alert'] {
   display: flex;
@@ -52,17 +57,6 @@
   .garmin-expiry-notice a[data-slot='button'] {
     min-height: 44px;
   }
-}
-.garmin-connection-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 12px;
-}
-.garmin-last-sync {
-  color: var(--muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 .garmin-refresh-action {
   display: flex;
@@ -96,7 +90,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.garmin-summary h2,
 .garmin-policy h2,
 .garmin-details h2 {
   font-size: 19px;
@@ -123,12 +116,11 @@
   overflow-wrap: anywhere;
 }
 .garmin-connection-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  max-width: 300px;
-  flex-shrink: 0;
+  margin-top: 16px;
+  gap: 8px 12px;
+}
+.garmin-page .import-remove {
+  margin-top: 28px;
 }
 .garmin-overview {
   display: grid;
@@ -277,9 +269,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
   }
-  .garmin-connection-actions {
-    max-width: none;
-  }
 }
 @media (max-width: 760px) {
   .garmin-page .page-header {
@@ -302,13 +291,5 @@
   }
   .garmin-import-actions {
     width: 100%;
-  }
-  .garmin-connection {
-    flex-direction: column;
-    gap: 20px;
-  }
-  .garmin-connection-actions {
-    max-width: none;
-    justify-content: flex-start;
   }
 }

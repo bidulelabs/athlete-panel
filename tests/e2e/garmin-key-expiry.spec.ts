@@ -103,7 +103,7 @@ for (const theme of ['light', 'dark']) {
       await expect(otherReminder).toContainText('13 May 2027');
 
       await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Confirm' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
       await expect(page.getByRole('button', { name: 'Connect Garmin', exact: true })).toBeVisible();
       await expect(otherReminder).toHaveCount(0);
       await calendar.close();

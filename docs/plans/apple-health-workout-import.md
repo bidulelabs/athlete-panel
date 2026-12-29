@@ -143,3 +143,23 @@ The [matching tests](../../tests/unit/apple-workout-copies.test.ts) reproduced 1
 On one disposable database, the v0.21.1 importer counted 43 synthetic records and the previous PR revision counted 41. Resending the same history with the revised importer counted 13 originals and 13 independent Strava sessions. A reverse-order resend preserved all 17 matching decisions. Withdrawing the originals restored all 30 Strava IDs. A separate local check passed 30,192 input orders with different writers, indoor flags and conflicts.
 
 All 178 focused checks, `pnpm check` with 3,240 unit tests and the production build passed. The 16 [desktop and mobile browser checks](../../tests/e2e/apple-health.spec.ts) included shifted indoor copies, Undo, replay and manual logging in both themes. Verification used synthetic data. Live phone uploads and private deployment remain unverified.
+
+### Confirm source exclusion
+
+The [source confirmation](../../plugins/apple-health/client.tsx) lets the athlete review the impact on recorded volume and linked sessions before excluding an app. Excluding Strava also affects independent recordings. [Automatic matching](../features/apple-health-import.md#strava-copies) continues to work with both sources included. This change uses the existing owner operation and adds no migration or permission.
+
+The [browser checks](../../tests/e2e/apple-health.spec.ts) covered cancellation, keyboard focus, a failed request, a confirmed exclusion, Calendar and inclusion. The first run passed all 18 Apple Health and manual logging checks on desktop and phone in both themes. A separate 320-pixel phone check used a 255-character name and a delayed response to verify wrapping, one request and focus restoration. All 178 focused checks, the production build and `pnpm check` with 3,240 unit tests passed locally.
+
+The Apple Health review uses matching synthetic status responses with a fixed upload time and a separate unpaired state. The Settings review shows the shared iPhone instructions with an example address. All captures use isolated builds and synthetic records.
+
+### Open Apple Health from Settings
+
+The [Manage dialog](../../plugins/athlete/activity-source-dialog.tsx) makes it easier to check imports before reviewing training volume. The visual comparison uses a synthetic connection waiting for its first iPhone test. The [browser regression](../../tests/e2e/onboarding.spec.ts) cancels a disconnect, opens Apple Health from the keyboard and sends a connection test with the original token. The change applies to the shared activity source dialog and leaves import and connection operations unchanged.
+
+The previous build lacked an accessible connection description. On the updated build the regression passed twice on each device after the size check allowed the opening animation to finish. Separate checks at 320 × 480 and 568 × 320 verified visible footer controls and focus restoration for all four sources. The welcome setup comparison covers the same dialog inside the wizard. The production build, 80 integration tests, 68 browser checks including the rerun and `pnpm check` with 3,240 unit tests passed locally.
+
+### Review workout uploads
+
+The [Apple Health page](../../plugins/apple-health/client.tsx) helps the athlete check that a session arrived before reviewing weekly volume. The sync comparison covers a tested connection with no upload, an excluded Strava source, an unresolved issue and recovery instructions. The source review covers the usual upload and first pairing. Both use synthetic status responses on isolated builds. Source selection, automatic matching and phone permissions are unchanged.
+
+The [browser regression](../../tests/e2e/apple-health.spec.ts) checks missing and zero values, cross-year and single-day ranges, partial issue lists, a failed refresh with previous data retained, retry and navigation to Activities. Additional layout checks cover a 255-character source and 400-character issue at widths from 320 to 1,440 pixels.

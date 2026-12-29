@@ -2,7 +2,11 @@ import { openPlanHistory } from './plan-picker';
 import { navigate } from './navigation';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import type { WorkspaceEnvelope, WorkspaceState } from '@athlete-panel/contracts';
+import type {
+  AppleHealthStatus,
+  WorkspaceEnvelope,
+  WorkspaceState,
+} from '@athlete-panel/contracts';
 import {
   appleBatch,
   appleConnectionTest,
@@ -70,12 +74,15 @@ test('shows one line and the setup steps until an iPhone is paired, then folds t
   await expect(page.getByText('Last workout upload', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Recording sources' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Refresh status' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'View activities' })).toHaveCount(0);
   await expect(page.getByText(/^Install\s+Sync for Health/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Create upload token', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Upload token', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh status' })).toBeVisible();
   await expect(page.getByText('Waiting for iPhone test', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy token' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'View activities' })).toHaveCount(0);
   await expect(page.getByText('Last workout upload', { exact: true })).toBeVisible();
 
   await page.reload();
@@ -99,6 +106,81 @@ test('shows one line and the setup steps until an iPhone is paired, then folds t
   await expect(
     page.getByText('Disconnected. Imported workouts are still in your history.'),
   ).toBeVisible();
+});
+
+test('reviewing Apple Health uploads distinguishes tests, missing history and excluded sources', async ({
+  page,
+}, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 640 });
+  await signIn(page, 'light');
+  const status: AppleHealthStatus = {
+    connected: true,
+    uploadUrl: 'https://training.example/api/apple-health/workouts',
+    testedAt: '2026-01-03T11:00:00Z',
+    lastUploadAt: null,
+    importedFrom: null,
+    importedTo: null,
+    recordsHistoryVersion: '1',
+    sources: [],
+    lastBatch: null,
+    unresolvedIssues: { count: 0, messages: [] },
+    error: null,
+  };
+  let unavailable = false;
+  await page.route('**/api/plugins/apple-health/status', (route) =>
+    unavailable
+      ? route.fulfill({ status: 503, json: { error: 'Could not refresh upload status.' } })
+      : route.fulfill({ json: status }),
+  );
+  await page.goto('/apple-health');
+  const view = page.getByRole('link', { name: 'View activities' });
+  const refresh = page.getByRole('button', { name: 'Refresh status' });
+  await expect(page.getByText('Connection tested', { exact: true })).toBeVisible();
+  await expect(page.getByText('Waiting for workouts')).toBeVisible();
+  await expect(page.getByText('No dates yet')).toBeVisible();
+  await expect(view).toHaveCount(0);
+  await page.getByText('Missing workouts?', { exact: true }).press('Enter');
+  await expect(page.getByText('Resend the whole history', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rotate upload token' })).toBeHidden();
+
+  status.lastUploadAt = '2026-01-03T12:00:00Z';
+  status.importedFrom = '2025-12-29';
+  status.importedTo = '2026-01-02';
+  status.sources = [
+    { name: 'Strava', excluded: true },
+    { name: 'Watchletic', excluded: false },
+  ];
+  status.lastBatch = {
+    imported: 0,
+    removed: 0,
+    excluded: 1,
+    issueCount: 2,
+    issues: ['Invalid route'],
+  };
+  await refresh.click();
+  const dates = page.getByText('29 Dec 2025 – 2 Jan 2026', { exact: true });
+  await expect(dates).toBeVisible();
+  await expect(page.getByText('0 saved · 0 removed · 1 excluded')).toBeVisible();
+  await expect(page.getByText(/Strava is excluded/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Include Strava' })).toBeVisible();
+  await page.getByText('Issues in last batch (2)', { exact: true }).click();
+  await expect(page.getByText('Invalid route')).toBeVisible();
+  await expect(page.getByText('Showing 1 of 2 issues.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  unavailable = true;
+  await refresh.click();
+  const alert = page.getByRole('main').getByRole('alert');
+  await expect(alert).toContainText('Could not refresh upload status.');
+  await expect(dates).toBeVisible();
+  unavailable = false;
+  status.importedFrom = status.importedTo;
+  await refresh.click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByText('2 Jan 2026', { exact: true })).toBeVisible();
+  await view.click();
+  await expect(page).toHaveURL(/\/activities$/);
+  await expect(page.getByRole('heading', { name: 'Activities', exact: true })).toBeVisible();
 });
 
 for (const theme of ['dark', 'light'] as const) {
@@ -305,14 +387,79 @@ for (const theme of ['dark', 'light'] as const) {
       }
 
       await page.goto('/apple-health');
-      await page.getByRole('button', { name: `Exclude ${source}` }).click();
-      await expect(page.getByRole('button', { name: `Include ${source}` })).toBeVisible();
+      const exclude = page.getByRole('button', { name: `Exclude ${source}` });
+      const include = page.getByRole('button', { name: `Include ${source}` });
+      const confirmation = page.getByRole('alertdialog', { name: `Exclude ${source}?` });
+      const cancel = confirmation.getByRole('button', { name: 'Cancel' });
+      const confirm = confirmation.getByRole('button', { name: 'Exclude source' });
+      const writes: unknown[] = [];
+      page.on('request', (req) => {
+        if (req.url().endsWith('/api/plugins/apple-health/set-source'))
+          writes.push(req.postDataJSON());
+      });
+      await exclude.click();
+      await expect(cancel).toBeFocused();
+      await expect(confirmation).toContainText('return to Planned');
+      await expect(confirmation).toContainText('Resend the whole history');
+      await expect(confirmation).not.toContainText('Strava-only');
+      await cancel.click();
+      await expect(exclude).toBeFocused();
+      await exclude.click();
+      await page.keyboard.press('Escape');
+      await expect(exclude).toBeFocused();
+      expect(writes).toEqual([]);
+      await exclude.click();
+      await confirm.click();
+      await expect(include).toBeFocused();
+      expect(writes).toEqual([{ name: source, excluded: true }]);
       await page.goto('/calendar');
       await goToCalendarDate(page, appleWorkoutDate);
       await expect(card).toHaveCount(0);
+      await page.goto('/apple-health');
+      await include.click();
+      await expect(exclude).toBeVisible();
+      await expect(
+        page.getByRole('status').filter({ hasText: 'Resend the whole history' }),
+      ).toBeVisible();
+      expect(writes).toEqual([
+        { name: source, excluded: true },
+        { name: source, excluded: false },
+      ]);
     },
   );
 }
+
+test('warns about Strava-only workouts and keeps an exclusion error in the dialog', async ({
+  page,
+}) => {
+  await signIn(page, 'dark');
+  await page.route('**/api/plugins/apple-health/status', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        sources: [{ name: 'Strava', excluded: false }],
+      },
+    });
+  });
+  await page.route('**/api/plugins/apple-health/set-source', (route) =>
+    route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } }),
+  );
+  await page.goto('/apple-health');
+  const exclude = page.getByRole('button', { name: 'Exclude Strava' });
+  await exclude.click();
+  const prompt = page.getByRole('alertdialog', { name: 'Exclude Strava?' });
+  await expect(prompt).toContainText('Strava-only workouts');
+  await expect(prompt).toContainText('Apple Health on your iPhone stays unchanged');
+  const confirm = prompt.getByRole('button', { name: 'Exclude source' });
+  await confirm.click();
+  await expect(prompt.getByRole('alert')).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(exclude).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Include Strava' })).toHaveCount(0);
+});
 
 test('shows an automatic Apple link, a rejected correction and prior annotations after deletion', async ({
   page,
@@ -400,7 +547,7 @@ test('shows an automatic Apple link, a rejected correction and prior annotations
 
   await upload({ eliminati: [uuid, otherUuid] });
   await page.getByRole('button', { name: 'Refresh status' }).click();
-  await expect(page.getByText(/Last batch.*2 removed/)).toBeVisible();
+  await expect(page.getByLabel('Workout imports')).toContainText('2 removed');
   await expect(page.getByText(/Unresolved workout issues/)).toHaveCount(0);
   await navigate(page, 'Activities');
   await expect(page.getByRole('heading', { name: 'Activities', exact: true })).toBeVisible();

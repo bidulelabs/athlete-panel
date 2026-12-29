@@ -504,6 +504,7 @@ for (const theme of ['light', 'dark'] as const) {
     }
     const form = await startSetup(page, 'Apple Health');
     await expect(form.getByRole('group', { name: 'Apple Health setup' })).toBeFocused();
+    await expect(form.getByRole('button', { name: 'Open Apple Health' })).toHaveCount(0);
     const done = form.getByRole('button', { name: 'Done', exact: true });
     await expect(done).toBeInViewport({ ratio: 1 });
     const appleSetup = form.getByRole('button', { name: 'Create upload token', exact: true });
@@ -577,6 +578,10 @@ test('an existing Garmin owner adds Apple Health from Settings and keeps the imp
   await page.getByRole('link', { name: /^Activity sources/ }).click();
   await expect(page.getByRole('button', { name: 'Manage Garmin', exact: true })).toBeVisible();
   const form = await startSetup(page, 'Apple Health');
+  await expect(form.getByRole('button', { name: 'Open Apple Health' })).toHaveAttribute(
+    'data-variant',
+    'outline',
+  );
   await form.getByRole('button', { name: 'Open Apple Health' }).click();
   await expect(page.getByRole('heading', { name: 'Apple Health', exact: true })).toBeVisible();
   await expect(
@@ -590,9 +595,16 @@ test('an existing Garmin owner adds Apple Health from Settings and keeps the imp
     ['Garmin', '/garmin'],
     ['Apple Health', '/apple-health'],
   ]) {
-    if (name === 'Garmin')
+    if (name === 'Garmin') {
       await page.getByRole('button', { name: 'Manage Garmin', exact: true }).click();
-    else await startSetup(page, name, true);
+      const garmin = page.getByRole('dialog', { name: 'Garmin', exact: true });
+      await expect(garmin).toHaveAccessibleDescription('Key saved');
+      await expect(garmin).toContainText('No sync yet');
+      await expect(garmin.getByRole('button', { name: 'Open Garmin' })).toHaveAttribute(
+        'data-variant',
+        'default',
+      );
+    } else await startSetup(page, name, true);
     await page.getByRole('button', { name: 'Open ' + name, exact: true }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(path);
     await page.reload();
@@ -613,6 +625,44 @@ test('an existing Garmin owner adds Apple Health from Settings and keeps the imp
   );
 });
 
+test('Manage opens Apple Health without changing the saved iPhone connection', async ({
+  page,
+}, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 320, height: 560 });
+  await setSetup('existing-owner');
+  await login(page);
+  await page.goto('/settings?tab=activity-sources');
+  const form = await startSetup(page, 'Apple Health');
+  await form.getByRole('button', { name: 'Create upload token' }).click();
+  const token = await form.getByLabel('Upload token', { exact: true }).inputValue();
+  await form.getByRole('button', { name: 'Done' }).click();
+  const manage = page.getByRole('button', { name: 'Manage Apple Health' });
+  await expect(manage).toBeFocused();
+  await manage.press('Enter');
+  const controls = page.getByRole('dialog', { name: 'Apple Health', exact: true });
+  await expect(controls).toHaveAccessibleDescription('Waiting for iPhone test');
+  await expect(controls.getByLabel('Import status')).toContainText('Waiting for workouts');
+  const open = controls.getByRole('button', { name: 'Open Apple Health' });
+  const done = controls.getByRole('button', { name: 'Done' });
+  await expect(open).toHaveAttribute('data-variant', 'default');
+  for (const button of [done, open]) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await controls.getByRole('button', { name: /Disconnect iPhone/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await done.press('Tab');
+  await expect(open).toBeFocused();
+  await open.press('Enter');
+  await expect(page).toHaveURL(/\/apple-health$/);
+  await expect(controls).toBeHidden();
+  const testUpload = await page.request.post('/api/apple-health/workouts', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: appleConnectionTest,
+  });
+  expect(testUpload.status()).toBe(204);
+});
+
 test('the same connection can be managed from onboarding and Settings without disabling the source', async ({
   page,
 }) => {
@@ -628,6 +678,7 @@ test('the same connection can be managed from onboarding and Settings without di
   await expect(manage).toBeFocused();
   await manage.press('Enter');
   const controls = page.getByRole('dialog', { name: 'Garmin', exact: true });
+  await expect(controls.getByRole('button', { name: 'Open Garmin' })).toHaveCount(0);
   await controls.getByRole('button', { name: /Pause imports/ }).click();
   await expect(controls.getByText('Imports paused')).toBeVisible();
   await controls.getByRole('button', { name: 'Done' }).click();

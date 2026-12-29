@@ -2,6 +2,8 @@
 
 In welcome setup or **Settings → Activity sources**, choose **Set up** beside a provider, choose an import method if offered and select **Continue**. Finish the connection now or return later using **Continue**. Use **Manage** to change a saved connection or disable the source. You can skip all providers. Disabling a provider retains credentials and imported activities. Disconnect first to remove a saved account. See [COROS setup and watch sync](features/coros-import.md#enable) and [managed activation](development.md#managed-integrations).
 
+Before reviewing weekly volume, check whether a missing workout has arrived. In **Settings → Activity sources**, choose **Manage** and check the last import. **Open Garmin**, **Open COROS** and **Open iGPSPORT** take you to the details. Opening a page leaves the connection alone. **Done** returns to the list.
+
 ## Garmin integration
 
 Athlete Panel uses **Garmin's official Garmin Connect Personal API**, Garmin's individual self-service key for accessing your own data—distinct from Garmin's commercial, multi-user Health API approval process. The application uses your personal API key; it does not scrape Garmin Connect or ask for your Garmin password. See [Garmin's Personal API documentation](https://developer.garmin.com/gc-developer-program/personal/personal-api/) and [Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/).
@@ -32,6 +34,12 @@ Choose **Set up** beside Apple Health, then **Continue** to connect the free [Sy
 
 For a [threshold test](ai-agents.md#check-a-threshold-test) turn on **Heart** and **Workouts**. Athlete Panel keeps matched heart rate readings for runs, rides, hikes and walks. **GPS workout routes** is optional for outdoor tests.
 
+## COROS integration
+
+Choose **Sync activities** for Training Hub, **Sync sleep and daily health** to authorize COROS separately, or **Import FIT files** for a recording from your watch. You can use sleep sync and FIT files without signing in to Training Hub. Use the same COROS account for both connections.
+
+**Open COROS** shows the last sync for each connected service. **Sync now** checks the last 30 days. Use **Re-import history** for older changes. Pausing also stops workout sharing. Disconnecting sleep alone leaves Training Hub connected. Review the [watch sync instructions](features/coros-import.md#workouts-on-the-watch) before changing sleep access, since previously sent workouts may remain in COROS.
+
 ## iGPSPORT integration
 
 **The iGPSPORT account route keeps a provider password on your server.** iGPSPORT publishes no API a self-hosted instance can obtain: its official OpenAPI is granted to companies by email, Strava now requires a paid subscription to create an API application, and the iGPSPORT OAuth server requires a client secret that cannot be obtained legitimately. The remaining route is the account login the iGPSPORT web application itself uses, which returns an access token and no refresh token. Keeping sync running therefore needs the account password, encrypted on the server, to sign in again. Read the decision before connecting. [Why the password is stored](decisions/059-igpsport-stored-credential.md)
@@ -41,6 +49,8 @@ iGPSPORT starts disabled on new installations. Choose **Set up** beside iGPSPORT
 1. **Use a password unique to iGPSPORT.** Anyone who reaches your server or its backups, and the `ENCRYPTION_KEY` protecting them, can act on the connected account.
 2. Choose **Sync rides** and **Continue**, enter the account and password, and accept that the password stays on the server. Without that acceptance nothing is sent and nothing is stored.
 3. Keep the worker running. A first pass walks the whole ride history, and later passes watch the newest rides.
+
+**Refresh status** checks the server’s latest result. **Sync latest rides** requests an import. Review **Last run** for failed rides, even when the account is connected. If a password was refused, check the sign-in before resuming. To change it, disconnect and connect the account again.
 
 **Importing original FIT files over USB needs no account at all**, and keeps working whatever happens to the unofficial endpoints. Power the computer off, connect it over USB and choose rides from its `iGPSPORT/Activities` folder on the **iGPSPORT** page. A ride already imported by sync is matched by its recording identity instead of being duplicated, whichever route brought it first.
 

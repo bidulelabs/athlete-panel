@@ -159,7 +159,9 @@ Calendar workout cards use 5px corners, fact cards and icon controls use 6px, an
 
 ### Buttons and inputs
 
-Activity sources uses the same rows and setup dialog in Settings and welcome setup. Show **Your sources** first when present and align a single action with each provider name, status and short description. Keep connection controls and disabling inside the dialog. On phones use a bottom sheet with a scrollable body and reachable footer. The Settings back link and page title replace the tab strip on this screen.
+Activity sources uses the same rows and setup dialog in Settings and welcome setup. Show **Your sources** first when present and align a single action with each provider name, status and short description. In **Manage**, put the connection status under the title and routine controls above **Disconnect** and **Disable**. In Settings, show **Open** with the provider name after **Done** in the footer. Use the primary style in **Manage** and an outline during setup so the connection form keeps its primary action. On phones use a bottom sheet with a scrollable body and reachable footer. The Settings back link and page title replace the tab strip on this screen.
+
+On import pages, separate the connection label from the last recorded import. Use the shared [import summary](packages/ui/src/import-status.tsx) for available dates and results. Keep absent timestamps explicit and retain known zero counts. Use compact columns on desktop and wrap facts and actions on phones. Show specific recovery steps beside the affected import. Separate credential removal from routine sync controls with a divider and explain what stays.
 
 Use the shared confirmation dialog before removing a saved connection or replacing an active upload token. Name the action and explain what will change. On phones, give both confirmation buttons at least 44px of height and let them wrap if needed.
 

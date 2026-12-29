@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
 import { closeDatabase, connection, transaction } from '../../packages/host/src/db';
@@ -6,7 +7,6 @@ import { readWorkspaceResponse } from '../../instance/workspace-response';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import {
   applyProposal,
-  createGrant,
   contextForToken,
   proposalDetails,
   rejectProposals,
@@ -29,7 +29,7 @@ beforeEach(async () => {
 });
 afterAll(closeDatabase);
 async function planner() {
-  const { token, grant } = await createGrant({ label: 'Sample', ...range });
+  const { token, grant } = await pairAgent({ label: 'Sample', workoutDates: range });
   const { contextDigest } = await contextForToken(token);
   const body = (summary: string, replaces?: string[]) => ({
     idempotencyKey: randomUUID(),
@@ -331,4 +331,42 @@ it('keeps legacy reject a no-op for missing, expired, applied and superseded pro
       status: 409,
     });
   }
+});
+
+// Keep the athlete's calendar independent of the database clock used for pairing.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2026-12-01',
+}));
+
+it('uses the earlier credential deadline without manufacturing a decision or a rejection', async () => {
+  const a = await planner();
+  const draft = await a.submit('Short connection');
+  const sql = connection();
+  const [deadline] =
+    await sql`update host.grants set expires_at=now()+interval '10 minutes' where id=${a.grant.id} returning expires_at`;
+  const page = await readWorkspaceResponse(range);
+  expect(page.proposalInbox?.nextExpiry).toBe(deadline!.expires_at.toISOString());
+  expect(page.proposals[0]?.expiresAt).toBe(page.proposalInbox?.nextExpiry);
+  await sql`update host.grants set revoked=true where id=${a.grant.id}`;
+  expect((await readWorkspaceResponse(range)).proposalInbox).toMatchObject({
+    nextExpiry: null,
+    expired: 1,
+  });
+  expect((await inboxPage({ section: 'expired' })).items).toMatchObject([
+    { id: draft.id, connectionEnded: true },
+  ]);
+  await rejectProposal({ id: draft.id });
+  expect(await sql`select status,decided_at from host.proposals where id=${draft.id}`).toEqual([
+    { status: 'pending', decided_at: null },
+  ]);
+});
+
+it('requires a current connection binding even for an otherwise valid proposal', async () => {
+  const a = await planner();
+  const old = await a.submit('Unbound');
+  await connection()`delete from agent_bridge.proposal_access where proposal_id=${old.id}`;
+  expect((await reviewProposal(review(old))).applicability).toBe('conflict');
+  await expect(applyProposal(apply(old))).rejects.toMatchObject({ code: 'invalid_grant' });
+  await expect(a.submit('Fresh', [old.id])).rejects.toMatchObject({ code: 'invalid_predecessor' });
 });

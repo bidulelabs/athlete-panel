@@ -1,7 +1,20 @@
+import { pairAgent } from '../support/agent-pair';
+import {
+  accessForToken,
+  inspectConnection,
+  pollConnection,
+  startConnection,
+} from '../../plugins/agent-bridge/connections';
+import { approveConnection, previewRole } from '../../plugins/agent-bridge/role-approval';
+import { retainedEvidence, seedPreviousConnections } from '../support/agent-upgrade';
 import { seedProviders } from '../support/providers';
 import { checkSchema } from '../../packages/host/src/schema';
 import { libraryOperations, libraryUpload } from '../../plugins/training/file-library';
-import { libraryFileSchema } from '@athlete-panel/contracts';
+import {
+  libraryFileSchema,
+  type RoleReviewInput,
+  type roleConfirmationSchema,
+} from '@athlete-panel/contracts';
 import { mutate } from '../../plugins/training/service';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { spawn } from 'node:child_process';
@@ -23,8 +36,8 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { closeDatabase } from '../../packages/host/src/db';
-import { decrypt, encrypt } from '../../packages/host/src/crypto';
+import { closeDatabase, connection } from '../../packages/host/src/db';
+import { decrypt, digest, encrypt } from '../../packages/host/src/crypto';
 import { migrate } from '../../packages/host/src/migrations';
 import { createBackup, loadBackupKey, pruneDailyBackups } from '../../scripts/backup';
 import { nextBackupTime } from '../../scripts/operations';
@@ -54,7 +67,50 @@ const originalDatabaseUrl = process.env.DATABASE_URL,
 const encryptionKey = randomBytes(32).toString('base64');
 let temp: string, keyFile: string, file: string, restoredSource: string, sourceRoot: string;
 
+// Recreate the historical journal from retained SQL. Exercise the normal
+// authenticated archive writer and pg_restore, including installations where
+// Agent Bridge is disabled and its schema may or may not have been created.
+async function archiveBuild(through: number, enabled: boolean) {
+  vi.resetModules();
+  const original = await vi.importActual<typeof import('../../instance/registry.metadata')>(
+    '../../instance/registry.metadata',
+  );
+  const registry = original.registry.map((entry) =>
+    entry.manifest.id === 'agent-bridge' ? { ...entry, enabled } : entry,
+  );
+  const migrationPlan = original.migrationPlan.filter(
+    (m) => m.id !== 'agent-bridge' || parseInt(m.file.split('/').pop()!, 10) <= through,
+  );
+  vi.doMock('../../instance/registry.metadata', () => ({
+    ...original,
+    registry,
+    migrationPlan,
+    schemaSignature: digest(JSON.stringify({ registry, migrationPlan })),
+  }));
+  await (await import('../../packages/host/src/migrations')).migrate();
+  return migrationPlan;
+}
+async function archiveSource(root: string, enabled: boolean, migrations: { file: string }[]) {
+  // Keep the historical fixture compact. The full source round trip runs separately.
+  const composition = JSON.parse(await readFile('instance/composition.json', 'utf8')) as {
+    plugins: { path: string; enabled: boolean }[];
+  };
+  composition.plugins.find((p) => p.path === 'plugins/agent-bridge')!.enabled = enabled;
+  await mkdir(join(root, 'instance'), { recursive: true });
+  await writeFile(join(root, 'instance/composition.json'), JSON.stringify(composition));
+  for (const file of [
+    ...migrations.map((m) => m.file),
+    ...composition.plugins.map((p) => p.path + '/manifest.json'),
+  ]) {
+    await mkdir(dirname(join(root, file)), { recursive: true });
+    await copyFile(file, join(root, file));
+  }
+}
+
 describe('matched encrypted backup and isolated database restore', () => {
+  let approved: Awaited<ReturnType<typeof pairAgent>>;
+  let pending: Awaited<ReturnType<typeof startConnection>>;
+  let confirmation: typeof roleConfirmationSchema._output;
   beforeAll(async () => {
     temp = await mkdtemp(join(tmpdir(), 'athlete-panel-operations-test-'));
     await chmod(temp, 0o700);
@@ -122,10 +178,24 @@ describe('matched encrypted backup and isolated database restore', () => {
       },
       { actor: 'owner' },
     );
+    approved = await pairAgent();
+    pending = await startConnection({ label: 'Unfinished pairing' });
+    const { reviewedAt } = await inspectConnection({ id: pending.id });
+    const choice: RoleReviewInput = {
+      id: pending.id,
+      kind: 'pair',
+      role: 'Full coaching',
+      terms: 1,
+      label: 'Unfinished pairing',
+      expiresInHours: 24,
+      weekStartsOn: 1,
+      reviewedAt: reviewedAt!,
+    };
+    const { review } = await previewRole(choice);
+    confirmation = { choice, review, code: pending.code };
     await closeDatabase();
     await source`insert into host.settings(key,value) values ('operations-fixture',${source.json({ privateText: 'synthetic-private-operations-fixture', encryptedCredential: encrypt('synthetic-provider-credential') })})`;
     await source`insert into host.sessions(token_hash,expires_at) values ('synthetic-session',now()+interval '1 hour')`;
-    await source`insert into host.grants(id,token_hash,label,scope,expires_at) values (${randomUUID()},'synthetic-grant','Synthetic fixture','{}',now()+interval '1 hour')`;
     await source`insert into host.jobs(id,plugin_id,kind,status,payload,lease_owner,lease_until) values (${randomUUID()},'garmin','sync','running','{}','synthetic-worker',now()+interval '1 hour')`;
     const backup = await createBackup({
       databaseUrl: sourceUrl,
@@ -214,13 +284,117 @@ describe('matched encrypted backup and isolated database restore', () => {
       true,
     );
     expect(await target`select * from host.sessions`).toHaveLength(0);
-    expect((await target`select revoked from host.grants`)[0].revoked).toBe(true);
+    expect(
+      metadata.migrations.some((m) => m.plugin_id === 'agent-bridge' && m.name.includes('/011-')),
+    ).toBe(true);
+    expect(await target`select id,revoked from host.grants`).toEqual([
+      { id: approved.grant.id, revoked: true },
+    ]);
+    expect(await target`select * from agent_bridge.role_approvals`).toEqual(
+      await source`select * from agent_bridge.role_approvals`,
+    );
+    expect(
+      await target`select id,approval,grant_id from agent_bridge.connections order by id`,
+    ).toEqual(await source`select id,approval,grant_id from agent_bridge.connections order by id`);
+    expect(await target`select status from agent_bridge.connections`).toEqual([
+      { status: 'cancelled' },
+      { status: 'cancelled' },
+    ]);
+    // Opening the restored test instance must not let an old review complete.
+    process.env.DATABASE_URL = targetUrl;
+    try {
+      await target`update host.settings set value='false'::jsonb where key='maintenance'`;
+      await expect(accessForToken(approved.token)).rejects.toMatchObject({ code: 'invalid_grant' });
+      for (const token of [approved.token, pending.token])
+        expect(await pollConnection(token)).toMatchObject({ status: 'cancelled', grant: null });
+      await expect(approveConnection(confirmation)).rejects.toMatchObject({
+        code: 'connection_unavailable',
+      });
+    } finally {
+      await closeDatabase();
+      await target`update host.settings set value='true'::jsonb where key='maintenance'`;
+      process.env.DATABASE_URL = sourceUrl;
+    }
     expect((await target`select status,lease_owner,lease_until from host.jobs`)[0]).toMatchObject({
       status: 'queued',
       lease_owner: null,
       lease_until: null,
     });
   }, 120_000);
+
+  it.each([
+    { schema: 9, enabled: true },
+    { schema: 10, enabled: false },
+    { schema: 0, enabled: false },
+  ] as const)(
+    'restores without reviving pairings from Agent Bridge schema $schema, enabled $enabled',
+    async ({ schema, enabled }) => {
+      const name = 'ops_agents_' + randomUUID().replaceAll('-', '') + '_test';
+      const url = withDatabase(name);
+      await admin`create database ${admin(name)}`;
+      process.env.DATABASE_URL = url;
+      try {
+        const plan = await archiveBuild(schema, schema !== 0);
+        const old = schema ? await seedPreviousConnections(schema) : null;
+        const original = schema ? await retainedEvidence(schema) : null;
+        if (schema && !enabled) await archiveBuild(schema, false);
+        await closeDatabase();
+        const root = join(temp, name);
+        await archiveSource(root, enabled, plan);
+        const archive = await import('../../scripts/backup');
+        const backup = await archive.createBackup({
+          databaseUrl: url,
+          keyFile,
+          encryptionKey,
+          destination: join(temp, 'backups'),
+          root,
+        });
+        expect(backup.metadata.tables.includes('agent_bridge.connections')).toBe(!!schema);
+        expect(backup.metadata.composition.find((p) => p.id === 'agent-bridge')?.enabled).toBe(
+          enabled,
+        );
+        await admin`drop database ${admin(name)}`;
+        await admin`create database ${admin(name)}`;
+        await restoreBackup({
+          file: backup.file,
+          databaseUrl: url,
+          keyFile,
+          encryptionKey,
+          sourceDirectory: root + '-restored',
+          confirmReplace: true,
+        });
+        const sql = connection();
+        expect(await sql`select value from host.settings where key='maintenance'`).toMatchObject([
+          { value: true },
+        ]);
+        expect(await sql`select 1 from host.grants where not revoked`).toHaveLength(0);
+        if (old && schema) {
+          expect(await retainedEvidence(schema)).toBe(original);
+          expect(
+            await sql`select 1 from agent_bridge.connections where status in ('pending','approved')`,
+          ).toHaveLength(0);
+          expect(await pollConnection(old.pendingToken)).toMatchObject({
+            status: 'cancelled',
+            grant: null,
+          });
+          for (const table of [
+            'planning_reads',
+            'workout_reviews',
+            'proposal_files',
+            ...(schema === 10 ? ['proposal_access'] : []),
+          ])
+            expect(await sql`select 1 from agent_bridge.${sql(table)}`).toHaveLength(0);
+        }
+      } finally {
+        vi.doUnmock('../../instance/registry.metadata');
+        vi.resetModules();
+        await closeDatabase();
+        process.env.DATABASE_URL = sourceUrl;
+        await admin`drop database if exists ${admin(name)}`;
+      }
+    },
+    120_000,
+  );
 
   it('verifies encrypted local archives and refuses unavailable remote storage without publishing a backup', async () => {
     const destination = join(temp, 'explicit-local');

@@ -50,6 +50,8 @@ async function checkStandaloneSchemas(schemas: Record<string, unknown>) {
     'effortConditions',
     'conditionCommand',
     'conditionGrouping',
+    'activitySamplesQuery',
+    'activitySamplesResult',
     'activityComparisonRequest',
     'activityComparisonQuery',
     'activityComparisonResult',
@@ -66,6 +68,9 @@ async function checkSetupGuides(guide: string, asset: (file: string) => Promise<
   const troubleshooting = await asset('troubleshooting.md');
   const coaching = await asset('coaching.md');
   const planning = await asset('planning.md');
+  const thresholds = await asset('threshold-tests.md');
+  expect(thresholds).toContain('node athlete-panel.mjs --url ORIGIN activity-samples');
+  expect(guide).toContain('](threshold-tests.md)');
   expect(planning).toContain('race-matches --batch N');
   expect(troubleshooting).toContain('`node athlete-panel.mjs --url ORIGIN source-info`');
   expect(troubleshooting).toContain('](contracts.json)');
@@ -73,15 +78,21 @@ async function checkSetupGuides(guide: string, asset: (file: string) => Promise<
     'start.md',
     'planning.md',
     'coaching.md',
+    'threshold-tests.md',
     'troubleshooting.md',
     'contracts.json',
     'athlete-panel.mjs',
   ];
-  for (const text of [guide, planning, coaching, troubleshooting]) {
+  for (const text of [guide, planning, coaching, troubleshooting, thresholds]) {
     expect(text).not.toMatch(/pnpm agent|AGENTS\.md|\.\.\/|\{\{/);
     for (const [, file] of text.matchAll(/\]\(([^)#]+)/g)) {
       if (file.startsWith('references/')) {
         expect(await asset(file)).not.toMatch(/\.\.\/SKILL\.md|\.agents\//);
+      } else if (file.startsWith('https://') && text === thresholds) {
+        expect([
+          'https://uphillathlete.com/aerobic-training/heart-rate-drift/',
+          'https://uphillathlete.com/aerobic-training/diy-anaerobic-test/',
+        ]).toContain(file);
       } else if (file.startsWith('https://')) {
         expect(text).toBe(troubleshooting);
         expect(file).toBe('https://github.com/bidulelabs/athlete-panel/security/advisories/new');

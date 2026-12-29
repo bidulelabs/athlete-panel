@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { recordsRepository } from '../../plugins/activity-records/repository';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
@@ -10,7 +11,6 @@ import { ownerObjectives } from '../../plugins/training/objective-read';
 import { undoChange } from '../../plugins/training/service';
 import { objectivesForToken } from '../../plugins/agent-bridge/public/server';
 import {
-  createGrant,
   preflightProposal,
   submitProposal,
   reviewProposal,
@@ -38,26 +38,9 @@ const phase = {
   startDate: hillGap.startDate,
   endDate: hillGap.reviewDate,
 };
-const planning = {
-  from: phase.startDate,
-  to: phase.endDate,
-  allowPhaseChanges: false,
-  objectives: { read: true, propose: true },
-};
-const history = {
-  from: '2025-01-01',
-  to: '2025-12-31',
-  categories: ['training', 'activities'],
-  weekStartsOn: 1,
-  benchmarks: { results: true, define: false, link: false, schedule: false },
-};
-const connect = (patch = {}, h: unknown = history) =>
-  createGrant({
-    version: 2,
-    label: 'Synthetic trail coaching',
-    planning: { ...planning, ...patch },
-    history: h,
-  });
+const planning = { from: phase.startDate, to: phase.endDate };
+const connect = (from = '2025-01-01') =>
+  pairAgent({ label: 'Synthetic trail coaching', workoutDates: { from, to: planning.to } });
 const command = (page: ObjectivePage, values: ObjectiveValues = hillGap) => ({
   action: 'objective.create' as const,
   id: objectiveId,
@@ -95,22 +78,19 @@ beforeEach(async () => {
     },
   ]);
 });
-it('scopes a read independently from an edit, dates, phase changes and scheduling', async () => {
-  for (const patch of [{ objectives: undefined }, { from: '2027-02-01', to: '2027-02-02' }]) {
-    await expect(objectivesForToken((await connect(patch)).token, q)).rejects.toMatchObject({
-      status: 403,
-    });
+it('reserves objectives for Full coaching and keeps phase changes separate', async () => {
+  for (const role of ['Plan', 'Analyse'] as const) {
+    const restricted = await pairAgent({ role });
+    await expect(objectivesForToken(restricted.token, q)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      submitProposal(restricted.token, proposal(command(await ownerObjectives(q)))),
+    ).rejects.toMatchObject({ status: 403 });
   }
-  const readOnly = await connect({ objectives: { read: true, propose: false } });
-  const page = await objectivesForToken(readOnly.token, q);
-  await expect(submitProposal(readOnly.token, proposal(command(page)))).rejects.toMatchObject({
-    status: 403,
-  });
   const { token } = await connect();
   const current = await objectivesForToken(token, q);
   const c = command(current);
   await expect(
-    preflightProposal(token, proposal({ ...c, values: { ...hillGap, reviewDate: '2027-02-01' } })),
+    preflightProposal(token, proposal({ ...c, values: { ...hillGap, startDate: '2025-01-01' } })),
   ).rejects.toMatchObject({ status: 403 });
   await expect(
     submitProposal(token, {
@@ -121,9 +101,11 @@ it('scopes a read independently from an edit, dates, phase changes and schedulin
   expect(await connection()`select 1 from host.proposals`).toHaveLength(0);
   expect(await connection()`select 1 from agent_bridge.planning_reads`).toHaveLength(0);
   await owner([command(await ownerObjectives(q))]);
-  const rows = (await objectivesForToken(readOnly.token, q)).objectives;
+  const rows = (await objectivesForToken(token, q)).objectives;
   expect(rows).toEqual((await ownerObjectives(q)).objectives);
-  expect(JSON.stringify(await contextForToken(readOnly.token))).not.toContain(hillGap.title);
+  expect(
+    JSON.stringify(await contextForToken(token, { from: planning.from, to: planning.to })),
+  ).not.toContain(hillGap.title);
   expect(rows[0]?.delta?.value).toBe(-4);
 });
 it('reviews one exact target, rejects stale phase edits and preserves later independent changes on undo', async () => {
@@ -187,12 +169,8 @@ it('pins the full benchmark citation, hides withheld values and blocks a changed
   const { token } = await connect();
   const read = await objectivesForToken(token, q);
   expect(read.objectives).toEqual((await ownerObjectives(q)).objectives);
-  for (const h of [
-    null,
-    { ...history, benchmarks: undefined },
-    { ...history, benchmarks: { ...history.benchmarks, activityIds: [] } },
-  ]) {
-    const hidden = await objectivesForToken((await connect({}, h)).token, q);
+  for (const from of ['2025-12-17', planning.from]) {
+    const hidden = await objectivesForToken((await connect(from)).token, q);
     expect(hidden.objectives[0]).toMatchObject({
       evidenceStatus: 'withheld',
       delta: null,
@@ -390,10 +368,7 @@ it('keeps a reported 12% baseline and 8% target when a linked recording changes 
     evidenceStatus: 'changed',
   });
   expect(next.objectives[0]?.objective).toEqual(old.objectives[0]?.objective);
-  const hidden = await objectivesForToken(
-    (await connect({}, { ...history, categories: ['training'], benchmarks: undefined })).token,
-    q,
-  );
+  const hidden = await objectivesForToken((await connect('2025-12-17')).token, q);
   expect(hidden.objectives[0]?.evidenceStatus).toBe('withheld');
   expect(JSON.stringify(hidden)).not.toContain(benchmarkActivityId);
   await expect(
@@ -457,7 +432,7 @@ it.each(['activity', 'power stream'])(
     expect((await ownerObjectives(q)).objectives[0]?.objective.status).toBe('active');
   },
 );
-it('requires feedback access, withholds private notes and never infers a baseline from skipped work', async () => {
+it('requires the feedback date, withholds free-text notes and never infers a baseline from skipped work', async () => {
   const workoutId = randomUUID(),
     date = '2025-12-01',
     candidate = { workoutId, feedback: true };
@@ -491,14 +466,14 @@ it('requires feedback access, withholds private notes and never infers a baselin
       measure: { ...hillGap.measure, baseline: null },
     }),
   ]);
-  const limited = await connect();
+  const limited = await connect('2025-12-02');
   expect((await objectivesForToken(limited.token, q)).objectives[0]?.evidenceStatus).toBe(
     'withheld',
   );
   await expect(objectivesForToken(limited.token, { ...q, candidate })).rejects.toMatchObject({
     status: 403,
   });
-  const full = await connect({}, { ...history, includeFollowUp: true });
+  const full = await connect();
   const authorized = await objectivesForToken(full.token, q);
   expect(authorized.objectives[0]).toMatchObject({
     evidenceStatus: 'awaiting-measurement',

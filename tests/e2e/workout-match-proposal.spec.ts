@@ -6,7 +6,8 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { standaloneAgent } from '../support/agent-cli';
 import { signIn } from '../support/browser-login';
 import { garminMatchFixture } from '../fixtures/garmin-matches';
-import { demoProfileDate } from '../../scripts/lib/demo-plan';
+import { pairBrowser } from './pair-agent';
+
 import {
   captureRoot,
   screenshot,
@@ -36,25 +37,7 @@ async function setupMatches(page: Page) {
     await expect(response).toBeOK();
     return response.json();
   };
-  const day = demoProfileDate();
-  const { grant, token } = await owner('grant', {
-    label: 'Run matching',
-    version: 2,
-    planning: {
-      from: day,
-      to: null,
-      workoutDates: { from: null, to: null },
-      allowWorkoutActivityLinks: true,
-      includeNotes: true,
-    },
-    history: {
-      from: null,
-      to: day,
-      weekStartsOn: 1,
-      includeNotes: true,
-      categories: ['training', 'activities'],
-    },
-  });
+  const { token, grant } = await pairBrowser(page, { label: 'Run matching' });
   for (const a of recordings)
     await sql`insert into activity_records.records(kind,id,revision,data) values('activity',${a.id},${a.revision},${sql.json(a)})`;
   for (const w of sessions)
@@ -187,7 +170,7 @@ for (const theme of themes) {
   );
 }
 
-test('Full coaching lets the owner opt out of Garmin match proposals and restore the recommendation', async ({
+test('Full coaching permits Garmin matches while Plan excludes them', async ({
   page,
   baseURL,
 }, info) => {
@@ -205,23 +188,10 @@ test('Full coaching lets the owner opt out of Garmin match proposals and restore
     const summary = page.getByRole('region', { name: 'Access summary' });
     const message = 'Garmin links';
     const coverage = summary.locator('.workout-coverage');
-    const links = page.getByRole('checkbox', {
-      name: 'Propose links to imported Garmin activities',
-    });
     await expect(coverage).toContainText(message);
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Training and workout permissions', { exact: true }).click();
-    await expect(links).toBeChecked();
-    await links.uncheck();
-    await expect(coverage).not.toContainText(message);
-    await expect(summary).toContainText('Customized');
     await page.getByRole('radio', { name: /^Plan/ }).check();
     await expect(coverage).not.toContainText(message);
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
-    await expect(links).toBeChecked();
-    await links.uncheck();
-    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
-    await expect(links).toBeChecked();
     await expect(coverage).toContainText(message);
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done, pairing.output()).toBe(0);

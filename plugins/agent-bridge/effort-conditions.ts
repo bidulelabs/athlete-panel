@@ -10,7 +10,7 @@ import {
   projectConditions,
   changeConditions,
 } from '../activity-records/public/server';
-import { scopedGrantRead } from './race-access';
+import { scopedGrantRead } from './grant-access';
 export async function conditionsForToken(token: string, body: unknown) {
   const target = conditionTargetSchema.parse(body);
   return scopedGrantRead(

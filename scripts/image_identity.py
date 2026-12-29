@@ -81,6 +81,17 @@ def image_scratch(info, mount_info=None):
     return directory
 
 
+def descriptor_matches(platform, identity):
+    """Containerd omits the default arm64/v8 variant in some OCI indexes."""
+    if any(platform.get(key) != identity.get(key) for key in ('os', 'architecture')):
+        return False
+    variant = platform.get('variant', '')
+    expected = identity.get('variant', '')
+    if identity.get('architecture') == 'arm64' and variant in ('', 'v8') and expected in ('', 'v8'):
+        return True
+    return variant == expected
+
+
 def archive_identity(path, info):
     """Read bounded regular members only; never extract an untrusted image tar."""
     with tarfile.open(path) as archive:
@@ -118,7 +129,7 @@ def archive_identity(path, info):
             if 'manifests' in value:
                 for child in value['manifests']:
                     platform = child.get('platform')
-                    if platform and any(platform.get(key, '') != result[key] for key in ['os', 'architecture', 'variant']): continue
+                    if platform and not descriptor_matches(platform, result): continue
                     visit(child, indexes + (identifier,), depth + 1)
             elif value.get('config', {}).get('digest') == result['configDigest']:
                 found.append({'manifestDigest': identifier, **({'indexDigest': indexes[0]} if indexes else {})})
@@ -146,8 +157,7 @@ def registry_identity(reference, identity, run):
     value = manifest(selected)
     result = dict(identity)
     if 'manifests' in value:
-        choices = [item for item in value['manifests'] if all(
-            item.get('platform', {}).get(key, '') == identity.get(key, '') for key in ['os', 'architecture', 'variant'])]
+        choices = [item for item in value['manifests'] if descriptor_matches(item.get('platform', {}), identity)]
         if len(choices) != 1: raise ImageIdentityError('Image index has no unique matching platform.')
         result['indexDigest'] = selected
         selected = choices[0]['digest']; value = manifest(selected)

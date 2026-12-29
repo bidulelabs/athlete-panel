@@ -1,0 +1,28 @@
+{
+  "synthetic": true,
+  "change": "existing",
+  "interactive": true,
+  "major": false,
+  "before": {
+    "path": "/agent?connect=00000563-0053-4000-8000-000000000006",
+    "ready": ".connection-receipt"
+  },
+  "after": {
+    "path": "/agent?connect=00000563-0053-4000-8000-000000000006",
+    "ready": ".connection-receipt .sample-access"
+  },
+  "interaction": {
+    "path": "/agent?connect=00000563-0053-4000-8000-000000000006",
+    "click": [
+      "summary:text-is('Access boundaries')"
+    ],
+    "ready": ".connection-access:has(.connection-receipt .sample-access) label:has-text('All recordings in shared dates')"
+  },
+  "empty": {
+    "path": "/agent?connect=00000563-0053-4000-8000-000000000006",
+    "click": [
+      "input[value=Analyse]"
+    ],
+    "ready": ".connection-receipt strong:text-is('Analyse')"
+  }
+}

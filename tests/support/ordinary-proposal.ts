@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
+import { pairBrowser } from '../e2e/pair-agent';
 
 const sessions = [
   { title: 'Recovery run', date: '2031-10-14', before: 45, after: 30 },
@@ -35,11 +36,9 @@ export async function recoveryWeek(page: Page) {
       },
     })),
   );
-  const { grant, token } = await owner('agent-bridge/grant', {
+  const { token, grant } = await pairBrowser(page, {
     label: 'Recovery week',
-    from,
-    to,
-    includeNotes: true,
+    workoutDates: { from, to },
   });
   const headers = { Authorization: 'Bearer ' + token };
   const current = async () => {

@@ -7,6 +7,7 @@ import { syntheticDay } from '../fixtures/historical';
 import { syntheticGpx } from '../fixtures/race-analysis';
 import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
+import { approveAgentLink } from './pair-agent';
 import { signIn, ownerCommand } from './race-helpers';
 
 // Keep recording requests visible to Playwright after navigating to race history.
@@ -277,30 +278,36 @@ async function propose(
   try {
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    const access = page.getByRole('group', { name: 'Match past races' });
-    await access.getByRole('checkbox', { name: race.title }).check();
-    await access.getByRole('checkbox', { name: /Allow link/ }).check();
-    if (allowed) await access.getByRole('checkbox', { name: /Allow recorded route/ }).check();
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    await approveAgentLink(
+      page,
+      allowed
+        ? { pastRaces: { from: race.date, to: race.date, raceIds: [race.id] } }
+        : { role: 'Analyse' },
+    );
     expect(await pairing.done).toBe(0);
     connected = true;
-    const history = agent.invoke('race-history');
-    expect(await history.done).not.toBe(0);
-    expect(history.output()).not.toContain(race.title);
+    if (!allowed) {
+      for (const operation of ['race-history', 'race-matches']) {
+        const denied = agent.invoke(operation);
+        expect(await denied.done).not.toBe(0);
+        expect(denied.output()).toMatch(/forbidden|outside the approved role|approve/i);
+        expect(denied.output()).not.toContain(race.title);
+        expect(denied.output()).not.toContain(activity.externalId);
+      }
+      return;
+    }
+    expect(await agent.success('race-history')).toContain(race.title);
     const json = await agent.success('race-matches');
     expect(json).not.toContain(activity.externalId);
     expect(json).not.toMatch(/<trkpt|sourceAccountId|synthetic-a|latitude|longitude/);
     const { contextDigest, races, capabilities } = JSON.parse(json);
-    expect(capabilities.importRoutes).toBe(allowed);
+    expect(capabilities.importRoutes).toBe(true);
     const { expectedRaceRevision, expectedLinkRevision, matchDigest, candidates } = races[0];
     const candidate = candidates.find((c: { id: string }) => c.id === activity.id);
     expect(candidate.garminGps).toMatchObject({
       evidence: 'cached',
-      action: allowed ? 'provider' : null,
-      availability: allowed ? 'local' : 'withheld',
+      action: 'provider',
+      availability: 'local',
     });
     const summary = 'Reuse saved track for ' + race.title;
     const command = {
@@ -318,14 +325,7 @@ async function propose(
       join(agent.home, 'gps.json'),
       JSON.stringify({ summary, contextDigest, idempotencyKey: randomUUID(), commands: [command] }),
     );
-    if (!allowed) {
-      for (const flags of [['--check'], []]) {
-        const denied = agent.invoke('propose', ...flags, '--file', 'gps.json');
-        expect(await denied.done).not.toBe(0);
-        expect(denied.output()).toMatch(/forbidden|does not allow/i);
-      }
-      return;
-    }
+
     await agent.success('propose', '--check', '--file', 'gps.json');
     const submit = async () => JSON.parse(await agent.success('propose', '--file', 'gps.json'));
     const draft = await submit();
@@ -354,7 +354,7 @@ async function propose(
   }
 }
 
-test('standalone CLI respects the separate import right on a confirmed recording', async ({
+test('standalone CLI limits race GPS import to Full coaching on a selected race', async ({
   page,
   baseURL,
 }, info) => {

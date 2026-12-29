@@ -158,17 +158,6 @@
     opacity: 1;
   }
 }
-.calendar-workspace .calendar-workout {
-  min-height: 0;
-  padding: 9px 8px;
-}
-.calendar-workspace .calendar-workout strong {
-  font-size: 13px;
-}
-.calendar-workspace .calendar-workout.selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
 .calendar-workspace .calendar-fact-card {
   padding: 8px;
   gap: 6px;
@@ -273,19 +262,6 @@
   }
   .calendar-injury-confirmation {
     order: -1;
-  }
-  .calendar-workspace .calendar-workout {
-    position: relative;
-    padding: 12px;
-  }
-  .calendar-workspace .workout-icon-row {
-    position: relative;
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 6px;
-  }
-  .calendar-workspace .workout-icon-row .complete-check {
-    position: static;
   }
   .calendar-workspace .calendar-fact-card {
     padding: 12px;

@@ -307,7 +307,7 @@ export function OutcomeReview({
           {d.reassess
             ? 'Evidence changed · Reassess earlier decision'
             : d.differentCoverage
-              ? 'Earlier decision used a different set of evidence'
+              ? 'Earlier evidence unavailable for comparison'
               : 'View coaching decision'}{' '}
           <ArrowUpRight size={14} />
         </a>

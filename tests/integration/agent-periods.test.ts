@@ -1,6 +1,7 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { canonical, digest } from '../../packages/host/src/crypto';
@@ -13,7 +14,6 @@ import { weekTargets } from '../../plugins/training/phase-targets';
 import {
   applyProposal,
   contextForToken,
-  createGrant,
   preflightProposal,
   proposalDetails,
   reviewProposal,
@@ -21,6 +21,13 @@ import {
   undoChange,
 } from '../../plugins/agent-bridge/service';
 import { summarizeProposal } from '../../plugins/agent-bridge/proposal-weeks';
+
+// Fix the athlete's calendar independently of the real pairing and expiry clock.
+const calendar = vi.hoisted(() => ({ today: '2026-11-01' }));
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => calendar.today,
+}));
 
 const url = isolatedDatabaseUrl();
 const range = { from: '2026-11-01', to: '2027-01-31' };
@@ -32,6 +39,7 @@ beforeAll(async () => {
   await seedProviders('garmin');
 });
 beforeEach(async () => {
+  calendar.today = range.from;
   await connection()`truncate agent_bridge.proposal_files,agent_bridge.coaching_decisions,host.proposals,agent_bridge.planning_reads,host.grants,host.changes,host.idempotency,host.jobs,athlete.records,training.records,activity_records.records,garmin.coverage`;
 });
 afterAll(closeDatabase);
@@ -52,17 +60,7 @@ const createPeriod = (values: Record<string, unknown> = {}) => ({
   action: 'period.create',
   values: periodValues(values),
 });
-const access = (permission: boolean | undefined = true, dates = range) =>
-  createGrant({
-    label: 'Synthetic season planning',
-    version: 2,
-    history: null,
-    planning: {
-      ...dates,
-      includeNotes: false,
-      ...(permission === undefined ? {} : { allowPhaseChanges: permission }),
-    },
-  });
+const access = () => pairAgent({ role: 'Plan' });
 async function submit(token: string, commands: unknown[]) {
   const context = await contextForToken(token);
   const result = await submitProposal(token, {
@@ -75,20 +73,18 @@ async function submit(token: string, commands: unknown[]) {
 }
 const owner = (commands: CommandInput[]) => mutate({ commands, idempotencyKey: randomUUID() });
 
-it.each([false, 'absent', 'legacy'])(
-  'denies phase changes with %s permission',
-  async (permission) => {
-    const { token } =
-      permission === 'legacy'
-        ? await createGrant({ label: 'Legacy', ...range })
-        : permission === 'absent'
-          ? await createGrant({ label: 'Old modern', version: 2, history: null, planning: range })
-          : await access(false);
-    await expect(submit(token, [createPeriod()])).rejects.toMatchObject({ code: 'forbidden' });
-    expect(await connection()`select id from host.proposals`).toHaveLength(0);
-  },
-);
-
+it('denies phase changes to Analyse', async () => {
+  const { token } = await pairAgent({ role: 'Analyse' });
+  await expect(
+    submitProposal(token, {
+      commands: [createPeriod()],
+      summary: 'Plan phases',
+      contextDigest: 'a'.repeat(64),
+      idempotencyKey: randomUUID(),
+    }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await connection()`select id from host.proposals`).toHaveLength(0);
+});
 it('reviews, applies and undoes a period within the proposal dates', async () => {
   const { token } = await access();
   const submitted = await submit(token, [createPeriod()]);
@@ -112,7 +108,7 @@ it('reviews, applies and undoes a period within the proposal dates', async () =>
   expect((await loadWorkspace()).periods).toHaveLength(0);
 });
 
-it.each([{ startDate: '2026-10-31' }, { endDate: '2027-02-01' }])(
+it.each([{ startDate: '2026-10-31' }, { startDate: '2026-10-01', endDate: '2026-10-31' }])(
   'refuses a period reaching outside the proposal dates (%o)',
   async (dates) => {
     const { token } = await access();
@@ -129,9 +125,9 @@ it('refuses an overlap with a phase outside the proposal dates without naming it
       values: {
         id: randomUUID(),
         ...periodValues({
-          name: 'Private spring build',
-          startDate: '2027-03-01',
-          endDate: '2027-04-30',
+          name: 'Private fall build',
+          startDate: '2026-09-01',
+          endDate: '2026-10-31',
         }),
       },
     } as CommandInput,
@@ -139,7 +135,7 @@ it('refuses an overlap with a phase outside the proposal dates without naming it
   const { token } = await access();
   const context = await contextForToken(token);
   const overlapping = {
-    commands: [createPeriod({ startDate: '2027-01-15', endDate: '2027-03-10' })],
+    commands: [createPeriod({ startDate: '2026-10-25', endDate: '2026-11-05' })],
     summary: 'Plan phases',
     contextDigest: context.contextDigest,
     idempotencyKey: randomUUID(),
@@ -159,7 +155,7 @@ it('updates and deletes a period inside the proposal dates, refuses one outside 
       action: 'period.create',
       values: {
         id: outside,
-        ...periodValues({ name: 'Spring build', startDate: '2027-03-01', endDate: '2027-04-30' }),
+        ...periodValues({ name: 'Autumn build', startDate: '2026-09-01', endDate: '2026-10-31' }),
       },
     } as CommandInput,
   ]);
@@ -221,8 +217,15 @@ it('lets an agent edit one week of a phase with the phase permission, not withou
       editedWeeks: { '2026-11-16': { weeklyDurationSeconds: { min: 21600, max: 28800 } } },
     },
   };
-  const { token: withoutPermission } = await access(false);
-  await expect(submit(withoutPermission, [lighterWeek])).rejects.toMatchObject({
+  const { token: withoutPermission } = await pairAgent({ role: 'Analyse' });
+  await expect(
+    submitProposal(withoutPermission, {
+      commands: [lighterWeek],
+      summary: 'Lighten phase',
+      contextDigest: 'a'.repeat(64),
+      idempotencyKey: randomUUID(),
+    }),
+  ).rejects.toMatchObject({
     code: 'forbidden',
   });
   const { token } = await access();
@@ -259,7 +262,8 @@ it('refuses to lower a week on a build phase that starts before the grant, and a
   const shownHoursTarget = async () =>
     weekTargets((await loadWorkspace()).periods, '2027-03-15')?.weeklyDurationSeconds;
   expect(await shownHoursTarget()).toEqual(weeklyHours.lastWeek);
-  const { token } = await access(true, { from: '2027-03-04', to: '2027-03-21' });
+  calendar.today = '2027-03-04';
+  const { token } = await access();
   const shortTaper = createPeriod({
     name: 'Taper for the spring race',
     role: 'taper',

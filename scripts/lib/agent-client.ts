@@ -1,3 +1,18 @@
+import { isRaceMatchBatch } from '../../packages/contracts/src/race-matching';
+import {
+  workoutFileLimit,
+  workoutFileTypes,
+  libraryRevisionSchema,
+} from '../../packages/contracts/src/workout-files';
+import { fuelingQuerySchema } from '../../packages/contracts/src/fueling';
+import { outcomeQuerySchema } from '../../packages/contracts/src/outcome-evidence';
+import { weeklyReviewQuerySchema } from '../../packages/contracts/src/weekly-review';
+import {
+  AGENT_PROTOCOL,
+  AGENT_PROTOCOL_HEADER,
+  agentDiscoverySchema,
+} from '../../packages/contracts/src/agent-roles';
+import { verifiedCommands, type CommandTable, type VerifiedSetup } from './agent-catalog';
 import { runHistoryCli } from './agent-history';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,23 +25,10 @@ import { z } from 'zod';
 import {
   planningWindowSchema,
   agentAccessStatusSchema,
-  includesAgentDate,
-  workoutProposalDates,
-  outcomeQuerySchema,
-  weeklyReviewQuerySchema,
-  fuelingQuerySchema,
-  workoutFileLimit,
-  workoutFileTypes,
-  libraryRevisionSchema,
   agentConnectionStartedSchema,
   describeAgentAccess,
   agentConnectionStatusSchema,
-  dateSchema,
-  historicalScope,
-  isRaceMatchBatch,
-  planningScope,
-  type RequestedWorkoutLog,
-} from '../../packages/contracts/src';
+} from '../../packages/contracts/src/domain';
 import { agentSourceInfoSchema } from '../../packages/contracts/src/agent-source-info';
 
 const configSchema = z.object({
@@ -41,7 +43,18 @@ type AgentConfig = z.infer<typeof configSchema>;
 declare const ATHLETE_PANEL_AGENT_RELEASE: string;
 const release =
   typeof ATHLETE_PANEL_AGENT_RELEASE === 'string' ? ATHLETE_PANEL_AGENT_RELEASE : null;
+// The launcher executes this entry once per process, from verified bytes.
+let activeSetup: VerifiedSetup | undefined;
 const command = release ? 'node athlete-panel.mjs --url <origin>' : 'pnpm agent';
+
+function connectCommand(origin: string) {
+  const url = /^[a-z0-9._:/-]+$/i.test(origin)
+    ? origin
+    : "'" + origin.replaceAll("'", "'\\''") + "'";
+  return release
+    ? `node athlete-panel.mjs --url ${url} connect`
+    : `pnpm agent connect --url ${url}`;
+}
 
 export function instanceOrigin(input: string): string {
   let url: URL;
@@ -145,6 +158,10 @@ async function request(
       method: options.body === undefined ? 'GET' : 'POST',
       redirect: 'error',
       headers: {
+        ...((path === 'connect' || path === 'access') && {
+          [AGENT_PROTOCOL_HEADER]: String(activeSetup?.protocol ?? AGENT_PROTOCOL),
+        }),
+        ...(activeSetup && { 'X-Athlete-Panel-Inventory': activeSetup.inventory }),
         ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
@@ -165,10 +182,12 @@ async function request(
   }
   if (response.ok && path === 'file-download') return readLibraryBytes(response);
   const body = await response.json().catch(() => null);
+  if (response.ok && body === null)
+    throw new RequestError('The instance returned an incomplete response.', 0);
   if (!response.ok) {
-    if (body?.error?.code === 'invalid_grant')
+    if (response.status === 401 && body?.error?.code === 'invalid_grant')
       throw new RequestError(
-        `Agent access expired or was disconnected. Run ${command} connect to approve fresh access.`,
+        `Agent access expired or was disconnected. Run ${connectCommand(origin)} and approve the new connection. Read the current data before proposing changes.`,
         response.status,
         'invalid_grant',
       );
@@ -211,28 +230,7 @@ async function openBrowser(url: string) {
   });
 }
 
-function describeLogAccess(
-  grant: z.infer<typeof agentAccessStatusSchema>['grant'],
-  requestedLog: RequestedWorkoutLog,
-) {
-  const scope = planningScope(grant);
-  if (
-    !scope ||
-    !(
-      scope.allowWorkoutLogs ||
-      (requestedLog.action === 'workout.logStrengthLoads' && scope.allowStrengthLogs)
-    ) ||
-    !includesAgentDate(workoutProposalDates(scope), requestedLog.performedDate)
-  ) {
-    console.log(
-      `The approved access excludes the requested workout log for ${requestedLog.performedDate}. Explain this to the athlete and wait for direction before requesting another connection.`,
-    );
-    return false;
-  }
-  return true;
-}
-
-async function reuse(config: AgentConfig, requestedLog?: RequestedWorkoutLog) {
+async function reuse(config: AgentConfig) {
   // The local expiry is only a receipt. The owner may have renewed on this instance.
   let response;
   try {
@@ -248,21 +246,21 @@ async function reuse(config: AgentConfig, requestedLog?: RequestedWorkoutLog) {
       'Cannot verify the saved connection. Check Connected agents before trying again.',
     );
   const { grant, today } = access.data;
+  const live = activeSetup
+    ? agentDiscoverySchema.parse(await request(config.url, 'discover', { token: config.token }))
+    : null;
+  const label = live ? live.role + '\n' : '';
+
   console.log(
-    `Already connected to ${config.url}.\n${describeAgentAccess(grant, {}, today).join('\n')}\nExpires: ${new Date(grant.expiresAt).toLocaleString()}.`,
+    `Already connected to ${config.url}.\n${label}${describeAgentAccess(live?.access ?? grant, {}, today).join('\n')}\nExpires: ${new Date(live?.expiresAt ?? grant.expiresAt).toLocaleString()}.`,
   );
-  if (requestedLog) describeLogAccess(grant, requestedLog);
-  console.log(`Use ${command} connect --new only if the athlete asks for a separate approval.`);
+  console.log(
+    `Use ${connectCommand(config.url)} --new only if the athlete asks for a separate approval.`,
+  );
   return true;
 }
 
-async function connect(
-  origin: string,
-  configPath: string,
-  label: string,
-  noOpen: boolean,
-  requestedLog?: RequestedWorkoutLog,
-) {
+async function connect(origin: string, configPath: string, label: string, noOpen: boolean) {
   const controller = new AbortController();
   const cancel = () => controller.abort();
   process.once('SIGINT', cancel);
@@ -270,10 +268,12 @@ async function connect(
   let token: string | undefined,
     saved = false;
   try {
-    console.log(`Connecting to ${origin}${release ? ' with Athlete Panel v' + release : ''}…`);
+    console.log(
+      `Connecting to ${origin}${release ? ' with Athlete Panel v' + (activeSetup?.version ?? release) : ''}…`,
+    );
     const started = agentConnectionStartedSchema.parse(
       await request(origin, 'connect', {
-        body: { label, requestedLog },
+        body: { label },
         signal: controller.signal,
       }),
     );
@@ -308,16 +308,18 @@ async function connect(
         continue;
       }
       const status = agentConnectionStatusSchema.parse(result);
+      if (status.id !== started.id)
+        throw new Error('The approval belongs to a different request. No agent access was saved.');
       if (status.status === 'pending') continue;
       if (status.status === 'denied')
         throw new Error('Connection declined in the browser. No agent access was saved.');
       if (status.status === 'cancelled')
         throw new Error(
-          `This connection was cancelled or disconnected. Run ${command} connect again.`,
+          `This connection was cancelled or disconnected. Run ${connectCommand(origin)} again.`,
         );
       if (status.status === 'expired')
-        throw new Error(`This connection request expired. Run ${command} connect again.`);
-      if (!status.grant)
+        throw new Error(`This connection request expired. Run ${connectCommand(origin)} again.`);
+      if (!status.grant || !status.role)
         throw new Error('The approved connection did not include a grant. Please reconnect.');
       controller.signal.throwIfAborted();
       await savePrivateFile(
@@ -331,54 +333,61 @@ async function connect(
       );
       saved = true;
       console.log(
-        `\nConnected. Your credential was saved privately.\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.`,
+        `\nConnected. Your credential was saved privately.\n${status.role}\n${describeAgentAccess(status.grant).join('\n')}\nExpires: ${new Date(status.grant.expiresAt).toLocaleString()}.`,
       );
-      if (planningScope(status.grant)?.allowWorkoutActivityLinks)
+      if (status.grant.planning?.allowWorkoutActivityLinks)
         console.log(
           'For Garmin matches read the shared workout dates, then propose --check with workoutMatches and commands: [] or authorized workout.correctSport and separate workout.update edits. Only the owner can choose and apply links.',
         );
-      if (planningScope(status.grant)?.includeCoachingHistory)
+      if (status.grant.planning?.includeCoachingHistory)
         console.log('Use coaching-history to read shared decisions without starting a proposal.');
-      if (planningScope(status.grant)?.workoutFiles?.library)
+      if (status.grant.planning?.workoutFiles?.library)
         console.log(
           'Use file-library to find active files and file-download to read a specific revision. Include libraryRevisions for existing files in proposals.',
         );
-      if ('version' in status.grant && status.grant.raceProposalStatus)
+      if (status.grant.raceProposalStatus)
         console.log(
           'Use race-proposals to check your scoped decisions. Pass nextBefore as before to continue. Prefer an existing ownerPath. Refresh stale evidence. Ask before using replaces for a revision or retryRejected with a rejection ID.',
         );
-      if (planningScope(status.grant)?.raceIds || historicalScope(status.grant)?.raceHistory)
+      if (status.grant.planning?.raceIds || status.grant.history?.raceHistory)
         console.log(
           'Use race-overview <race-id> for shared facts and next actions. Omitted fields are not evidence of missing data.',
         );
-      if (historicalScope(status.grant)?.raceHistory?.raceAnalysis?.splits)
+      if (status.grant.history?.raceHistory?.raceAnalysis?.splits)
         console.log(
           'Use race-splits --file <splits.json> with raceId, stamp from race-recording splitAccess, and preset km, 5km, mile, halves or terrain. Only request includeSensors with split sensor approval. Follow nextPage and cite ownerPath and timing limitations.',
         );
-      if (historicalScope(status.grant)?.raceHistory?.raceAnalysis?.intervals)
+      if (status.grant.history?.raceHistory?.raceAnalysis?.intervals)
         console.log(
           'Use race-intervals --file <intervals.json> with raceId, stamp from race-recording intervalAccess, and intervals [{axis: "seconds" or "meters", from, to}]. Only request includeSensors with interval sensor approval. Return the ownerPath for each section.',
         );
-      if (historicalScope(status.grant)?.raceHistory?.raceAnalysis)
+      if (status.grant.history?.raceHistory?.raceAnalysis)
         console.log(
           'Use race-recording <race-id> to check timing, gaps and available series. Hidden sensors are unknown.',
         );
-      if (planningScope(status.grant)?.objectives)
+      if (status.grant.planning?.objectives)
         console.log(
           'Use objectives --file query.json for one shared phaseId. Check evidence and proposal permission separately.',
         );
-      if (historicalScope(status.grant)?.benchmarks)
+      if (status.grant.history?.benchmarks)
         console.log(
           'Use benchmarks --file query.json with {} for definitions or benchmarkId for shared results. Read the selected source before proposing any changes.',
         );
-      const history = historicalScope(status.grant);
-      if (history?.raceHistory?.raceIntake || planningScope(status.grant)?.includeRehearsals)
+      const history = status.grant.history;
+      if (history?.raceHistory?.raceIntake || status.grant.planning?.includeRehearsals)
         console.log(
           'Use fueling-review --file <query.json> with a shared raceId. Cite fuelingEvidence for one separately requested change. Rehearsal logging is owner-only.',
         );
       if (history?.conditions)
         console.log(
           'Use effort-conditions --file <query.json> for one shared effort. Use conditions in activity-comparison only with separate comparison access.',
+        );
+      if (
+        history?.activityComparisons?.heartRateReadings ||
+        history?.activityComparisons?.gpsCoordinates
+      )
+        console.log(
+          'Use activity-samples --file <query.json> for explicitly shared readings or GPS. Keep exports private.',
         );
       if (history?.activityComparisons && history.categories.includes('activities'))
         console.log(
@@ -388,42 +397,43 @@ async function connect(
         console.log(
           'Use strength-history --file <query.json> to compare performed sets. Cite strengthEvidence only for a requested future dose change.',
         );
-      if (historicalScope(status.grant)?.raceHistory)
+      if (status.grant.history?.raceHistory)
         console.log(
           'Use race-history with a raceHistoryQuery JSON file for filtered results, totals.recorded, coverage and missingPaths for the owner. Compare only shared fields with race-comparison --file <query.json>. Set raceIds, baselineId and metric.',
         );
-      if (requestedLog && !describeLogAccess(status.grant, requestedLog)) return;
-      if (historicalScope(status.grant)?.raceMatching)
+      if (status.grant.history?.raceMatching)
         console.log(
           'Use race-matches to inspect approved past races, permissions and decisions. Follow nextBatch with --batch N. Use each batch’s contextDigest for a separate raceLink.set proposal. On stale_context, read the batch again and rebuild the proposal.',
         );
-      if (historicalScope(status.grant)?.raceHistory)
+      if (status.grant.history?.raceHistory)
         console.log(
           'Use past-races --file <rows.json> for source checks and authorized date windows. Submit pastRace.create only for a new row with a current contextDigest and Manage past races. Owner review checks for additional private duplicates.',
         );
-      if (historicalScope(status.grant)?.raceHistory?.raceFeedback)
+      if (status.grant.history?.raceHistory?.raceFeedback)
         console.log(
           'Use race-history for reported feedback, dated sources, revisions and totals.limitations. With feedback proposal access, submit one raceFeedback.patch using feedback.contextDigest. Confirm only supplied answers, then propose --check.',
         );
-      if (historicalScope(status.grant)?.raceHistory?.raceResults?.propose)
+      if (status.grant.history?.raceHistory?.raceResults?.propose)
         console.log(
           'Use the selected race-history row’s result.contextDigest to propose one raceResult.patch. Confirm differences with the athlete first. With access.published, use only the selected result.designation plus checkedOn as the external source. Ask before adding replaceFields and verify the source and exact diff with propose --check.',
         );
       if (
-        planningScope(status.grant) ||
-        historicalScope(status.grant)?.raceMatching ||
-        historicalScope(status.grant)?.raceHistory?.managePastRaces ||
-        historicalScope(status.grant)?.raceHistory?.raceFeedback?.propose ||
-        historicalScope(status.grant)?.raceHistory?.raceResults?.propose
+        status.grant.planning ||
+        status.grant.history?.raceMatching ||
+        status.grant.history?.raceHistory?.managePastRaces ||
+        status.grant.history?.raceHistory?.raceFeedback?.propose ||
+        status.grant.history?.raceHistory?.raceResults?.propose
       )
         console.log(
-          release
-            ? `Read ${origin}/agent-setup/planning.md before proposing changes. Use --url ${origin} for every command.`
-            : 'Read the training-planning skill linked in AGENTS.md, refresh the context and submit the requested proposal for athlete review.',
+          activeSetup
+            ? `Run discover and read ${join(activeSetup.folder, 'planning.md')} before proposing changes.`
+            : release
+              ? `Read ${origin}/agent-setup/planning.md before proposing changes. Use --url ${origin} for every command.`
+              : 'Read the training-planning skill linked in AGENTS.md, refresh the context and submit the requested proposal for athlete review.',
         );
       return;
     }
-    throw new Error(`Approval timed out. Run ${command} connect again.`);
+    throw new Error(`Approval timed out. Run ${connectCommand(origin)} again.`);
   } catch (error) {
     // eslint-disable-next-line preserve-caught-error -- Transport errors may contain connection credentials.
     if (controller.signal.aborted) throw new Error('Connection cancelled.');
@@ -455,46 +465,26 @@ export function instanceConfigPath(url: string, home = homedir()) {
   return join(home, '.config/athlete-panel/instances', key + '.json');
 }
 
-function printHelp() {
+function printHelp(operations: CommandTable) {
   if (release)
-    console.log(`Athlete Panel v${release}. Use the same instance origin for each command.`);
+    console.log(
+      `Athlete Panel v${activeSetup?.version ?? release}. Use the same instance origin for each command.`,
+    );
   console.log(
     [
-      `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--new] [--no-open] [--log-workout YYYY-MM-DD | --log-weights YYYY-MM-DD]`,
+      `${command} connect${release ? '' : ' [--url <instance>]'} [--label <name>] [--new] [--no-open]`,
+      `${command} discover [--out <file>] (live access, commands, skills and revision)`,
       `${command} source-info [--out <file>] (read the running web version and available commit for troubleshooting)`,
       `${command} context [--from YYYY-MM-DD --to YYYY-MM-DD] --out <file>`,
-      `${command} weekly-review --file <week.json> [--out <file>] (weeklyReviewQuery, read-only, week last/current/date and optional planningWeek current/next/date, optional objective reference from objectives with separately authorized outcomeEvidence, multisport true for sport load and the previous matching dates)`,
       `${command} coaching-history [--out <file>] (read up to ten visible applied decisions with includeCoachingHistory, no planning snapshot)`,
-      `${command} file-library [--file <filters.json>] [--out <file>] (use agentLibraryQuery, follow nextOffset)`,
       `${command} file-download --id <uuid> --revision <number> --out <new-file>`,
-      `${command} race-comparison-options --file <query.json> [--out <file>] (raceId, optional search and page)`,
-      `${command} race-comparison --file <query.json> [--out <file>] (raceIds, baselineId, metric, optional detail and includeSensors)`,
-      `${command} race-splits --file <splits.json> [--out <file>] (raceSplitsQuery, preset km, 5km, mile, halves or terrain, use splitAccess.stamp from race-recording)`,
-      `${command} race-intervals --file <intervals.json> [--out <file>] (raceIntervalsQuery, up to 4 sections in seconds or meters, use intervalAccess.stamp from race-recording)`,
-      `${command} race-recording <race-id> [--out <file>] (read existing coverage only, requires race analysis and activity history)`,
-      `${command} race-overview <race-id> [--out <file>] (read a selected planning or history race under its existing grant)`,
-      `${command} past-races --file <rows.json> [--out <file>] (pastRaceQuery, up to 25 rows, read only. Use each new row contextDigest for one reviewed pastRace.create proposal.)`,
-      `${command} race-import-check --file <rows.json> [--out <file>] (raceImportCheck, up to 60 rows and 20 downloads. Simulates only. Check capabilities, scoped evidence, exceptions and contextDigest.)`,
-      `${command} race-import --file <proposal.json> [--out <file>] (raceImportSubmit, same rows plus contextDigest, summary and UUID idempotencyKey. Only the owner can select, confirm and apply.)`,
-      `${command} race-import-status --file <query.json> [--out <file>] (raceImportStatusQuery, proposalId and optional page. Use nextPage and follow recovery. Check race-proposals before retrying.)`,
-      `${command} race-proposals [--file <filters.json>] [--out <file>] (raceProposalsQuery, own approved races only. Use nextBefore as before, pending is never a saved result.)`,
-      `${command} fueling-review --file <query.json> [--out <file>] (shared raceId, optional focusId, temperature and untested trial)`,
-      `${command} effort-conditions --file <query.json> [--out <file>] (kind and id of a shared activity, workout or race)`,
-      `${command} activity-comparison-options --file <query.json> [--out <file>] (shared recordings and revisions)`,
-      `${command} activity-comparison --file <query.json> [--out <file>] (2–6 sources with bounds, or ordered benchmark attempts with the baseline first)`,
-      `${command} training-outcome --file <query.json> [--out <file>] (outcomeQuery version 1 with phaseId, objectiveId and objectiveRevision, read-only)`,
-      `${command} objectives --file <query.json> [--out <file>] (objectiveQuery with phaseId and optional candidate)`,
-      `${command} benchmarks --file <query.json> [--out <file>] (benchmarkQuery, use {} for protocols and benchmarkId for history)`,
-      `${command} strength-history --file <query.json> [--out <file>] (strengthHistoryQuery, limit 1–10, pass next as after, requires training history and performed sets)`,
-      `${command} race-history [--file <filters.json>] [--out <file>] (read after owner approval, raceHistoryQuery, page starts at 1, totals.recorded and coverage span all pages, missingPaths open owner lists, access.published enables classifications and approved source evidence, never fetch a results URL automatically)`,
+      ...Object.entries(operations).map(([name, spec]) => command + ' ' + name + ' ' + spec.help),
       `${command} race-matches [--batch N] [--out <file>] (up to 20 approved past races per batch, follow nextBatch until null)`,
       '  Check garminGps.action and importRoutes. Use tryGarmin only for explicitly requested unknown GPS. Downloads require owner Apply.',
       `${command} propose [--check] --file <file> [--attach <path> ...]`,
       `${command} history --out <overview.json> (monthly overview, all pages with automatic review tracking)`,
       `${command} history discover|summary|records|context [--from YYYY-MM-DD --to YYYY-MM-DD] [--period month|week] [--category activities|health|workouts|plans|notes|events|injuries|coverage] [--sport <group> --subgroup <type>] [--metric <metric>] [--review-file <file>] [--after-file <file>] [--limit 1..200] [--record-id <uuid> --section steps|exercises|performedExercises] [--page | --all] [--restart] [--out <file>]`,
-      release
-        ? `${command} disconnect`
-        : 'Advanced: pnpm agent configure --url <instance> --token-stdin',
+      `${command} disconnect`,
     ].join('\n'),
   );
 }
@@ -508,9 +498,6 @@ function parseAgentArgs(args: string[]) {
       label: { type: 'string' },
       new: { type: 'boolean' },
       'no-open': { type: 'boolean' },
-      'log-workout': { type: 'string' },
-      'log-weights': { type: 'string' },
-      'token-stdin': { type: 'boolean' },
       out: { type: 'string' },
       file: { type: 'string' },
       id: { type: 'string' },
@@ -536,27 +523,6 @@ function parseAgentArgs(args: string[]) {
       restart: { type: 'boolean' },
     },
   });
-}
-
-async function configureCheckout(configPath: string, url?: string, stdin?: boolean) {
-  if (!stdin || !url)
-    throw new Error(
-      'Use configure --url <instance> --token-stdin, or pnpm agent connect for browser approval.',
-    );
-  if (process.stdin.isTTY)
-    throw new Error(
-      'This advanced command expects a token piped through stdin. Use pnpm agent connect to approve in your browser instead.',
-    );
-  let token = '';
-  for await (const chunk of process.stdin) {
-    token += chunk;
-    if (token.length > 1024) throw new Error('Invalid grant token input.');
-  }
-  const config = configSchema.safeParse({ url, token: token.trim() });
-  if (!config.success)
-    throw new Error('Supply the grant token through stdin, or use pnpm agent connect.');
-  await savePrivateFile(configPath, JSON.stringify(config.data) + '\n');
-  console.log('Protected agent configuration saved.');
 }
 
 async function disconnect(configPath: string, config: AgentConfig) {
@@ -586,59 +552,64 @@ async function proposalForm(payload: unknown, attach: string[]) {
   return form;
 }
 
-export async function runAgentCli(args: string[]) {
+export async function runAgentCli(args: string[], setup?: VerifiedSetup) {
+  activeSetup = setup;
+  const builtIn: CommandTable =
+    typeof ATHLETE_PANEL_AGENT_RELEASE === 'string' && ATHLETE_PANEL_AGENT_RELEASE === 'managed'
+      ? {}
+      : (await import('../../packages/contracts/src/agent-operations')).agentOperations;
+  const catalog = setup ? verifiedCommands(setup) : builtIn;
   const {
     positionals,
     values: { attach, ...values },
   } = parseAgentArgs(args);
   const action = positionals[0];
-  if (values.help || !action) return printHelp();
+  const showHelp = values.help || !action;
+  if (showHelp && !setup) return printHelp(catalog);
+  if (setup && (!values.url || instanceOrigin(values.url) !== setup.origin))
+    throw new Error('Use exactly one instance origin.');
+  let discovery: z.infer<typeof agentDiscoverySchema> | undefined;
+  if (setup && action !== 'connect' && action !== 'disconnect') {
+    const saved = await readConfig(instanceConfigPath(setup.origin));
+    if (saved) {
+      if (saved.url !== setup.origin)
+        throw new Error('The saved connection belongs to another instance.');
+      discovery = agentDiscoverySchema.parse(
+        await request(setup.origin, 'discover', { token: saved.token }),
+      );
+    }
+  }
+  const eligible = new Set(discovery?.commands);
+  if (showHelp)
+    return printHelp(
+      Object.fromEntries(Object.entries(catalog).filter(([id]) => eligible.has(id))),
+    );
+  const operation = Object.hasOwn(catalog, action) ? catalog[action] : undefined;
+  if (operation && discovery && !eligible.has(action))
+    throw new Error(
+      'This command is outside the current access. Run discover to review the connection.',
+    );
   if (
     (action === 'history'
       ? positionals.length > 2
-      : action === 'race-overview' || action === 'race-recording'
+      : operation?.args === 'race'
         ? positionals.length !== 2
         : positionals.length !== 1) ||
-    ![
-      'connect',
-      release ? 'disconnect' : 'configure',
-      'source-info',
-      'context',
-      'weekly-review',
-      'coaching-history',
-      'file-library',
-      'file-download',
-      'race-proposals',
-      'race-import',
-      'race-import-status',
-      'race-import-check',
-      'fueling-review',
-      'effort-conditions',
-      'activity-comparison',
-      'activity-comparison-options',
-      'training-outcome',
-      'objectives',
-      'benchmarks',
-      'strength-history',
-      'race-history',
-      'past-races',
-      'race-overview',
-      'race-recording',
-      'race-intervals',
-      'race-splits',
-      'race-comparison',
-      'race-comparison-options',
-      'race-matches',
-      'propose',
-      'history',
-    ].includes(action)
+    (!operation &&
+      ![
+        'connect',
+        'disconnect',
+        'source-info',
+        'discover',
+        'context',
+        'coaching-history',
+        'file-download',
+        'race-matches',
+        'propose',
+        'history',
+      ].includes(action))
   )
     throw new Error(`Unknown command. See ${command} --help.`);
-  if (
-    action !== 'connect' &&
-    (values['log-workout'] !== undefined || values['log-weights'] !== undefined)
-  )
-    throw new Error(`Use --log-workout or --log-weights with ${command} connect.`);
   if (action !== 'connect' && values.new) throw new Error('Use --new only with connect.');
   if (action !== 'file-download' && (values.id !== undefined || values.revision !== undefined))
     throw new Error('Use --id and --revision only with file-download.');
@@ -659,29 +630,17 @@ export async function runAgentCli(args: string[]) {
     throw new Error('Choose an instance with --url <origin> on every command.');
   const target = values.url === undefined ? undefined : instanceOrigin(values.url);
   const configPath = release && target ? instanceConfigPath(target) : await agentConfigPath();
-  if (action === 'configure') return configureCheckout(configPath, target, values['token-stdin']);
   const config = await readConfig(configPath);
-  if (config && target && config.url !== target && (release || action !== 'connect'))
-    throw new Error('The saved connection belongs to another instance. Check the URL.');
+  if (config && target && config.url !== target)
+    throw new Error(
+      'The saved connection belongs to another instance. Check the URL.' +
+        (release ? '' : ' Use a separate ATHLETE_PANEL_AGENT_CONFIG file for another instance.'),
+    );
   if (action === 'connect') {
-    const workoutDate = values['log-workout'],
-      weightsDate = values['log-weights'];
-    if (workoutDate !== undefined && weightsDate !== undefined)
-      throw new Error('Choose either --log-workout or --log-weights.');
-    const date = workoutDate ?? weightsDate;
-    if (date !== undefined && !dateSchema.safeParse(date).success)
-      throw new Error('Use the performed date in YYYY-MM-DD format.');
     const origin = instanceOrigin(
       target ?? config?.url ?? process.env.APP_ORIGIN ?? 'http://127.0.0.1:3000',
     );
-    const log: RequestedWorkoutLog | undefined =
-      date === undefined
-        ? undefined
-        : {
-            action: workoutDate !== undefined ? 'workout.complete' : 'workout.logStrengthLoads',
-            performedDate: date,
-          };
-    if (!values.new && config?.url === origin && (await reuse(config, log))) return;
+    if (!values.new && config?.url === origin && (await reuse(config))) return;
     if (values.new && config?.url === origin)
       console.log(
         'A new approval replaces this local profile. Disconnect any unused credentials in Connected agents.',
@@ -691,11 +650,44 @@ export async function runAgentCli(args: string[]) {
       configPath,
       values.label ?? 'Local training agent',
       values['no-open'] ?? false,
-      log,
     );
     return;
   }
-  if (!config) throw new Error(`No agent connection is configured. Run ${command} connect first.`);
+  if (!config)
+    throw new Error(
+      `No agent connection is configured. Run ${target ? connectCommand(target) : command + ' connect'} first.`,
+    );
+  if (action === 'discover') {
+    const result =
+      discovery ??
+      agentDiscoverySchema.parse(await request(config.url, 'discover', { token: config.token }));
+    const output =
+      JSON.stringify(
+        {
+          ...result,
+          ...(setup && {
+            release: setup.id,
+            version: setup.version,
+            directory: setup.folder,
+            guide: join(setup.folder, 'start.md'),
+            contracts: join(setup.folder, 'contracts.json'),
+            skillFiles: Object.fromEntries(
+              result.skills.flatMap((name) => {
+                const file = name.replace(/^athlete-panel-(training-)?/, '');
+                return ['coaching', 'planning', 'threshold-tests', 'troubleshooting'].includes(file)
+                  ? [[name, join(setup.folder, file + '.md')]]
+                  : [];
+              }),
+            ),
+          }),
+        },
+        null,
+        2,
+      ) + '\n';
+    if (values.out) await savePrivateFile(resolve(values.out), output);
+    else console.log(output);
+    return;
+  }
   if (action === 'disconnect') return disconnect(configPath, config);
   if (action === 'file-download') {
     const ref = libraryRevisionSchema.safeParse({
@@ -736,61 +728,30 @@ export async function runAgentCli(args: string[]) {
       {
         path: `${configPath}.history-review.json`,
         identity: createHash('sha256')
-          .update(JSON.stringify([config.url, config.token]))
+          .update(
+            JSON.stringify([
+              config.url,
+              config.token,
+              ...(discovery ? [discovery.revision, setup?.id] : []),
+            ]),
+          )
           .digest('hex'),
       },
     );
     return;
   }
-  if (
-    (action === 'fueling-review' ||
-      action === 'effort-conditions' ||
-      action === 'strength-history' ||
-      action.startsWith('activity-comparison') ||
-      action.startsWith('race-comparison')) &&
-    !values.file
-  )
-    throw new Error(`Use ${command} ${action} --file <query.json>.`);
-  if (action === 'race-splits' && !values.file)
-    throw new Error(`Use ${command} race-splits --file <splits.json>.`);
-  if (action.startsWith('race-import') && !values.file)
-    throw new Error(`Use ${command} ${action} --file <import.json>.`);
-  if (action === 'past-races' && !values.file)
-    throw new Error(`Use ${command} past-races --file <rows.json>.`);
-  if (action === 'race-intervals' && !values.file)
-    throw new Error(`Use ${command} race-intervals --file <intervals.json>.`);
-  if (action === 'propose' && !values.file)
-    throw new Error(`Use ${command} propose --file <proposal.json>.`);
-  const payload =
-    action === 'race-overview' || action === 'race-recording'
-      ? { raceId: z.uuid().parse(positionals[1]) }
-      : action.startsWith('race-import') ||
-          action === 'past-races' ||
-          action === 'race-proposals' ||
-          action === 'effort-conditions' ||
-          action === 'objectives' ||
-          action === 'benchmarks' ||
-          action === 'strength-history' ||
-          action === 'race-history' ||
-          action === 'race-intervals' ||
-          action.startsWith('activity-comparison') ||
-          action.startsWith('race-comparison') ||
-          action === 'race-splits' ||
-          action === 'file-library'
-        ? values.file
-          ? JSON.parse(await readFile(resolve(values.file), 'utf8'))
-          : {}
-        : action === 'propose'
-          ? JSON.parse(await readFile(resolve(values.file!), 'utf8'))
-          : action === 'fueling-review'
-            ? fuelingQuerySchema.parse(JSON.parse(await readFile(resolve(values.file!), 'utf8')))
-            : action === 'training-outcome'
-              ? outcomeQuerySchema.parse(JSON.parse(await readFile(resolve(values.file!), 'utf8')))
-              : action === 'weekly-review'
-                ? weeklyReviewQuerySchema.parse(
-                    JSON.parse(await readFile(resolve(values.file!), 'utf8')),
-                  )
-                : undefined;
+  if ((operation?.args === 'file' || action === 'propose') && !values.file)
+    throw new Error('Use ' + command + ' ' + action + ' --file <query.json>.');
+  let payload: unknown;
+  if (operation?.args === 'race') payload = { raceId: z.uuid().parse(positionals[1]) };
+  else if (operation || action === 'propose') {
+    if (operation && values.file && (await stat(resolve(values.file))).size > operation.limit)
+      throw new Error('The request exceeds this command’s input limit.');
+    payload = values.file ? JSON.parse(await readFile(resolve(values.file), 'utf8')) : {};
+    if (action === 'fueling-review') payload = fuelingQuerySchema.parse(payload);
+    if (action === 'training-outcome') payload = outcomeQuerySchema.parse(payload);
+    if (action === 'weekly-review') payload = weeklyReviewQuerySchema.parse(payload);
+  }
   const path =
     action === 'context' && (values.from !== undefined || values.to !== undefined)
       ? 'context?' +
@@ -800,15 +761,30 @@ export async function runAgentCli(args: string[]) {
         : values.check
           ? 'propose-check'
           : action;
-  const result = await request(config.url, path, {
-    token: config.token,
-    body: attach ? await proposalForm(payload, attach) : payload,
+  if (operation && Buffer.byteLength(JSON.stringify(payload)) > operation.limit)
+    throw new Error('The request exceeds this command’s input limit.');
+  const body = attach ? await proposalForm(payload, attach) : payload;
+  const result = await request(config.url, path, { token: config.token, body }).catch((error) => {
+    if (
+      ((action === 'propose' && !values.check) || operation?.kind === 'proposal') &&
+      error instanceof RequestError &&
+      (!error.status || error.status >= 500)
+    ) {
+      const key = z.object({ idempotencyKey: z.uuid() }).safeParse(payload);
+      throw new Error(
+        'Delivery is uncertain. Check the owner inbox before retrying. Keep the same request ID ' +
+          (key.success ? key.data.idempotencyKey : '') +
+          '. No retry was sent.',
+        { cause: error },
+      );
+    }
+    throw error;
   });
   if (action === 'source-info') {
     const info = agentSourceInfoSchema.safeParse(result);
     if (!info.success)
       throw new Error('Invalid source information. Check App status with the owner.');
-    if (release && info.data.version !== release)
+    if (release && info.data.version !== (setup?.version ?? release))
       throw new Error(
         'The running version differs from this CLI. Refresh the setup guide and CLI from the same instance.',
       );

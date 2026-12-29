@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { signIn } from '../support/browser-login';
 import { cli } from '../support/agent-cli';
+import { pairBrowser } from './pair-agent';
 
 for (const theme of ['light', 'dark']) {
   test(
@@ -68,18 +69,7 @@ for (const theme of ['light', 'dark']) {
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
       await owner('training/undo', { id: audit.id, idempotencyKey: randomUUID() });
-      const { token, grant } = await owner('agent-bridge/grant', {
-        label: 'Test comparison',
-        version: 2,
-        history: {
-          from: date,
-          to: date,
-          weekStartsOn: 1,
-          categories: ['training', 'activities'],
-          benchmarks: { results: true, define: false, link: false, schedule: true },
-        },
-        planning: { from: '2096-08-01', to: '2096-08-31' },
-      });
+      const { token, grant } = await pairBrowser(page, { label: 'Test comparison' });
       const dir = await mkdtemp(join(tmpdir(), 'benchmark-cli-'));
       try {
         const config = join(dir, 'agent.json'),

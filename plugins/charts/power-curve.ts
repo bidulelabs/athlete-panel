@@ -2,12 +2,10 @@ import {
   criticalPowerBoundsWatts,
   criticalPowerFitFromSeconds,
   criticalPowerFitToSeconds,
-  maxPredictionRange,
   meteredRidesForCurve,
   meteredRidesForFairConfidence,
   workCapacityBoundsJoules,
   type PowerConfidence,
-  type PowerCurvePoint,
   type PowerPrediction,
   type PowerProfile,
 } from '@athlete-panel/contracts';
@@ -15,7 +13,7 @@ import {
 /** The durations the page offers. Presets, so measured and extrapolated stay legible. */
 export const predictionDurationsSeconds = [300, 1200, 3600, 10800, 21600, 43200, 86400] as const;
 /** The curve is drawn this far, so the extrapolated part of the model is visible as such. */
-export const curveEndSeconds = 86400;
+const curveEndSeconds = 86400;
 
 export const confidenceWords: Record<PowerConfidence, string> = {
   low: 'Low',
@@ -171,9 +169,3 @@ export const predictionRow = (prediction: PowerPrediction) => ({
     prediction.basis === 'measured' ? 'Measured' : 'Extrapolated',
   ],
 });
-
-export const widestRangeShare = maxPredictionRange;
-
-/** The best effort the table holds at a duration, when it holds one at all. */
-export const measuredPoint = (curve: readonly PowerCurvePoint[], seconds: number) =>
-  curve.find((point) => point.durationSeconds === seconds) ?? null;

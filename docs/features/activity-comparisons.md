@@ -10,7 +10,7 @@ Specification status is approved for the [issue and reviewed examples](https://g
 
 Offer **Compare** when there are two recorded efforts of the same sport. Start with a pair. Allow changing the baseline, choosing corresponding sections and inspecting a smaller interval on both. Show the difference, movement, stops and uncertainty. Keep source facts available separately when alignment fails. Display units must preserve the measurement. Leave larger selections to the agent.
 
-Use stored recordings only. Preserve source order, revisions, method and bounds. Reject unauthorized explicit choices without substitution. Keep private notes, provider identifiers, raw samples and locations out of agent results. Follow [Agent Workspace access](adaptive-coaching.md#intended-behavior). Reading a comparison saves nothing and grants no changes.
+Use stored recordings only. Preserve source order, revisions, method and bounds. Reject unauthorized explicit choices without substitution. Keep private notes, provider identifiers, raw samples and locations out of comparison results. [Individual readings and GPS](activity-samples.md) use a separate query and permissions. Follow [Agent Workspace access](adaptive-coaching.md#intended-behavior). Reading a comparison saves nothing and grants no changes.
 
 For [warm and mild comparisons](effort-conditions.md), filter the same measured intervals using an explicit temperature threshold, source and coverage rule. Require independent observation rights. Replaying a grouped citation also revalidates the condition revisions.
 

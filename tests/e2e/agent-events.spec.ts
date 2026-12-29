@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { addDays } from '../../packages/ui/src/calendar-dates';
+import { pairBrowser } from './pair-agent';
 import { expectPhoneDayAtTop } from './calendar-picker';
 
 const password = process.env.E2E_PASSWORD;
@@ -28,14 +29,10 @@ for (const theme of ['light', 'dark']) {
         headers: { Origin: baseURL! },
         data,
       });
-    const access = await owner('grant', {
+    const { token, grant } = await pairBrowser(page, {
       label: 'Synthetic race proposal',
-      version: 2,
-      history: null,
-      planning: { from: date, to: date, allowEventCreation: true, includeNotes: true },
+      workoutDates: { from: date, to: date },
     });
-    expect(access.ok()).toBe(true);
-    const { token, grant } = await access.json();
     const headers = { Authorization: `Bearer ${token}` };
     const suffix = randomUUID().slice(0, 8);
     const title = `Race ${info.project.name} ${theme} ${suffix}`;

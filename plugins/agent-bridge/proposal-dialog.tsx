@@ -233,7 +233,10 @@ export function ProposalDialog({
   // the decision. Use the local notice only if a later poll discovered it.
   const changedElsewhere = decided && review?.applicability !== 'unavailable';
   const unavailable =
-    decided || review?.applicability === 'unavailable' || review?.applicability === 'expired';
+    decided ||
+    review?.applicability === 'unavailable' ||
+    review?.applicability === 'expired' ||
+    review?.applicability === 'revoked';
   useEffect(() => {
     if (deciding || !proposalFeed || proposal.status !== 'pending' || decided) return;
     if (proposalFeed.proposals.some((p) => p.status === 'pending' && p.id === proposal.id)) return;
@@ -272,7 +275,7 @@ export function ProposalDialog({
   }, [proposal.expiresAt, review?.expiresAt]);
   const pending = proposal.status === 'pending';
   const canCorrect =
-    pending && !proposal.demoSample && !decided && !expired && !applying && !apply.uncertain;
+    pending && !proposal.demoSample && !unavailable && !expired && !applying && !apply.uncertain;
   const raceEffortCount =
     review?.raceEffortOutcomes?.reduce((total, outcome) => total + outcome.efforts.length, 0) ?? 0;
   const displayChanges = useMemo(
@@ -795,11 +798,19 @@ export function ProposalDialog({
         applying={applying}
         downloads={!!review?.garminRetrievals?.some((g) => g.action !== 'cached')}
       >
-        {expired && (
-          <p role="status">This proposal expired after seven days. Request a replacement.</p>
+        {proposal.connectionEnded && (
+          <p role="status">This connection ended. Reconnect and request a fresh proposal.</p>
+        )}
+        {expired && !proposal.connectionEnded && (
+          <p role="status">
+            This proposal expired. Reconnect if needed and request a fresh proposal.
+          </p>
         )}
         {!expired && changedElsewhere && (
-          <p role="status">This proposal is no longer pending. Its details are still available.</p>
+          <p role="status">
+            This proposal is no longer pending. If the connection ended, reconnect and request a
+            fresh proposal.
+          </p>
         )}
         {pending &&
           !expired &&

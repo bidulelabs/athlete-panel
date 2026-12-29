@@ -4,6 +4,7 @@ import {
   type HealthProvider,
   type HealthRecord,
 } from '@athlete-panel/contracts';
+export { heartRateIntervals } from '../sample-intervals';
 export { earthRadiusMeters, groundDistance, smoothTrackElevation } from '../track-elevation';
 export { recordingTime } from '../recording-time';
 export { commonGap } from '../recording-cadence';

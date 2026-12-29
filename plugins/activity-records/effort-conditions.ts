@@ -5,8 +5,6 @@ import {
   conditionTargetSchema,
   effortConditionsSchema,
   emptyWorkspace,
-  historicalScope,
-  planningScope,
   type ConditionCommand,
   type ConditionTarget,
   type ConditionRecord,
@@ -33,11 +31,10 @@ import { temperatureSeries, convertTemperature } from './condition-measurements'
 
 type Agent = { access: GrantScope; grantId: string };
 export async function assertConditionAccess(tx: Transaction, access: GrantScope) {
-  const h = historicalScope(access);
+  const h = access.history;
   allowed(
     !isPublicDemo() &&
       h?.conditions?.read &&
-      !planningScope(access)?.logOnly &&
       (await readRuntimePluginEnabled('agent-bridge', tx)) &&
       (await readRuntimePluginEnabled('activity-records', tx)) &&
       (await readRuntimePluginEnabled('training', tx)),
@@ -322,8 +319,7 @@ type Edit = {
   contextDigest: string;
 };
 export async function changeConditions(tx: Transaction, edit: Edit, agent: Agent | null) {
-  if (agent)
-    allowed(historicalScope(agent.access)?.conditions?.propose && edit.source === 'report');
+  if (agent) allowed(agent.access.history?.conditions?.propose && edit.source === 'report');
   const { page, p, records } = await loadConditions(tx, edit.target, agent);
   assert(
     page.contextDigest === edit.contextDigest,

@@ -19,7 +19,7 @@ const previewPercent = new Intl.NumberFormat('en', {
 });
 type Interval = Exclude<WorkoutStep, { kind: 'repeat' }>;
 type Effort = { kind: 'fixed' | 'band' | 'ramp'; from: number; to: number; label: string };
-export type RideSegment = {
+type RideSegment = {
   path: string;
   occurrence: number;
   start: number;

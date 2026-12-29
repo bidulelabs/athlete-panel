@@ -40,9 +40,9 @@ Component source files under [packages/ui/src/components](packages/ui/src/compon
 
 ## Optional external map tiles (not bundled)
 
-### IGN — Plan IGN v2 and relief shading (`plugins/race-analysis/base-map.ts`)
+### IGN — Plan IGN v2 and relief shading (`plugins/activity-records/base-map.ts`)
 
-When the user explicitly enables the optional race course base map (off by default), the browser requests WMTS map tiles directly from `https://data.geopf.fr/wmts` as configured in [plugins/race-analysis/base-map.ts](plugins/race-analysis/base-map.ts):
+When the user explicitly enables the optional race course base map (off by default), the browser requests WMTS map tiles directly from `https://data.geopf.fr/wmts` as configured in [plugins/activity-records/base-map.ts](plugins/activity-records/base-map.ts):
 
 - **Plan IGN v2** (`GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2`, style `normal`)
 - **Relief shading** (`ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW`, style `estompage_grayscale`)

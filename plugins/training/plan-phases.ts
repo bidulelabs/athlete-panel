@@ -46,7 +46,7 @@ export function planSections(
   return sections;
 }
 
-export type PhaseWeekRow = {
+type PhaseWeekRow = {
   firstDay: string;
   planWeek: number | null;
   targetWeekStart: string | null;

@@ -43,11 +43,11 @@ export interface BluetoothCharacteristicLike {
   removeEventListener(type: string, listener: (event: Event) => void): void;
 }
 
-export interface BluetoothServiceLike {
+interface BluetoothServiceLike {
   getCharacteristic(uuid: number | string): Promise<BluetoothCharacteristicLike>;
 }
 
-export interface BluetoothGATTServerLike {
+interface BluetoothGATTServerLike {
   connected: boolean;
   connect(): Promise<BluetoothGATTServerLike>;
   disconnect(): void;
@@ -141,7 +141,7 @@ export function isWebBluetoothSupported(
   return getNavigatorBluetooth(nav) !== null;
 }
 
-export type QueueEnqueueResult = 'executed' | 'superseded';
+type QueueEnqueueResult = 'executed' | 'superseded';
 
 export class GattWriteTimeoutError extends Error {
   constructor(message = 'Trainer did not acknowledge the Bluetooth command in time.') {

@@ -1,3 +1,4 @@
+import { startPairing } from './pair-agent';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { signIn, ownerCommand } from './race-helpers';
@@ -14,9 +15,7 @@ for (const theme of ['light', 'dark'])
         });
       const id = randomUUID(),
         objective = 'Build endurance ' + id.slice(0, 6);
-      const start = await request.post('/api/agent/connect', { data: { label: objective } });
-      await expect(start).toBeOK();
-      const pending = await start.json();
+      const pending = await startPairing(request, objective);
       await page.goto('/agent?connect=' + pending.id);
       await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
       const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));

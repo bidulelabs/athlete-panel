@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterEach, afterAll, it, expect, vi } from 'vitest';
@@ -10,7 +11,6 @@ import {
 } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import {
-  createGrant,
   contextForToken,
   submitProposal,
   reviewProposal,
@@ -44,11 +44,9 @@ async function historyAccess() {
   const data = syntheticDay('2024-01-02', 0);
   for (const activity of data.activities)
     await connection()`insert into activity_records.records(kind,id,revision,data) values('activity',${activity.id},1,${connection().json(activity)})`;
-  const access = await createGrant({
+  const access = await pairAgent({
     label: 'Synthetic cache',
-    version: 2,
-    history: { from: '2024-01-01', to: '2024-12-31', categories: ['activities'], weekStartsOn: 1 },
-    planning: null,
+    workoutDates: { from: '2024-01-01', to: '2024-12-31' },
   });
   return { ...access, data };
 }
@@ -73,15 +71,13 @@ it('reuses summaries without source scans while independently authorizing every 
   ).rejects.toMatchObject({ code: 'invalid_cursor' });
   await expect(
     readHistory(token, 'summary', { ...nextInput, category: 'health' }),
-  ).rejects.toMatchObject({ code: 'forbidden' });
+  ).rejects.toMatchObject({ code: 'invalid_cursor' });
   await expect(
     readHistory(token, 'summary', { ...nextInput, from: '2023-01-01' }),
   ).rejects.toMatchObject({ code: 'out_of_scope' });
-  const other = await createGrant({
+  const other = await pairAgent({
     label: 'Other',
-    version: 2,
-    history: { from: '2024-01-01', to: '2024-12-31', categories: ['activities'], weekStartsOn: 1 },
-    planning: null,
+    workoutDates: { from: '2024-01-01', to: '2024-12-31' },
   });
   await expect(readHistory(other.token, 'summary', nextInput)).rejects.toMatchObject({
     code: 'invalid_cursor',
@@ -192,13 +188,8 @@ it('handles 1500 mixed annual commands with stale review, mid-write rollback, id
   const fixture = await connection().begin(seedAnnualReview);
   const profile = profileSchema.parse({ id: 'owner', revision: 1 });
   await connection()`insert into athlete.records(kind,id,revision,data) values('profile','owner',1,${connection().json(profile)})`;
-  const { token } = await createGrant({
-    label: 'Annual maximum',
-    version: 2,
-    history: null,
-    planning: annualRange,
-  });
-  const context = await contextForToken(token),
+  const { token } = await pairAgent({ label: 'Annual maximum', workoutDates: annualRange });
+  const context = await contextForToken(token, annualRange),
     input = {
       commands: fixture.commands,
       summary: 'Maximum mixed year',

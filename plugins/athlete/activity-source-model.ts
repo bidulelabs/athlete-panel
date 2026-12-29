@@ -7,7 +7,7 @@ import {
 } from '@athlete-panel/contracts';
 import { Bike, HeartPulse, Mountain, Watch } from 'lucide-react';
 
-export const sources = [
+const sources = [
   {
     id: 'garmin',
     icon: Watch,

@@ -98,7 +98,7 @@ export async function retireReconciliation(tx: Transaction, claim?: Job) {
       await tx`update garmin.scan_state set needs_retry=false,updated_at=now() where stream=${stream}`;
   }
 }
-export async function successfulRanges(tx: Transaction): Promise<SuccessfulRange[]> {
+async function successfulRanges(tx: Transaction): Promise<SuccessfulRange[]> {
   return tx<
     SuccessfulRange[]
   >`select stream,lower(span)::text as "from",(upper(span)-1)::text as "to" from

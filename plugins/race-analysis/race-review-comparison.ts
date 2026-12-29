@@ -9,7 +9,7 @@ import {
 } from './local-time';
 import { reachableStations, reviewActivity } from './race-review';
 
-export const watchDisagreementSeconds = 300;
+const watchDisagreementSeconds = 300;
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 

@@ -1,6 +1,8 @@
+import { changeWorkoutDates } from '../../plugins/agent-bridge/connections';
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
-import { beforeAll, beforeEach, afterAll, it, expect } from 'vitest';
+import { beforeAll, beforeEach, afterAll, it, expect, vi } from 'vitest';
 import {
   agentProposalCommandsSchema,
   storedAgentProposalCommandsSchema,
@@ -22,7 +24,6 @@ import {
   libraryForToken,
   libraryDownloadForToken,
   contextForToken,
-  createGrant,
   applyProposal,
   preflightProposal,
   rejectProposal,
@@ -34,6 +35,10 @@ import {
 import { POST } from '../../apps/web/app/api/agent/[operation]/route';
 import { loadWorkspace } from '../../instance/services';
 
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2026-06-01',
+}));
 const owner = { actor: 'owner' } as const;
 const key = () => ({ idempotencyKey: randomUUID() });
 const date = '2026-06-01';
@@ -68,18 +73,8 @@ const upload = async (name: string) =>
   libraryFileSchema.parse(await libraryUpload.handle({ ...gif, name }, key(), owner));
 const files = () =>
   ops['workout-files']({ workoutIds: [workoutId], preparationOnly: false }, owner);
-const grant = (shared?: { id: string; revision: number }[], manage = false) =>
-  createGrant({
-    label: 'File test',
-    version: 2,
-    history: null,
-    planning: {
-      from: date,
-      to: date,
-      allowWorkoutLogs: true,
-      ...(shared ? { workoutFiles: { shared, ...(manage ? { manage: true } : {}) } } : {}),
-    },
-  });
+const grant = (files: { id: string; revision: number }[] | 'all' = 'all') =>
+  pairAgent({ label: 'File test', files, workoutDates: { from: date, to: date } });
 async function draft(token: string) {
   return {
     commands: [create],
@@ -150,12 +145,12 @@ it('previews a new PDF, reuses a selected image and applies workout and exercise
   expect(await files()).toHaveLength(0);
   expect((await downloadFile(false)(id, owner)).bytes).toEqual(document.bytes);
 });
-it('refuses old grants, guessed IDs, bad content, absent uploads and unrelated targets', async () => {
-  const { token: legacy } = await grant();
-  await expect(submitProposal(legacy, await draft(legacy), [gif])).rejects.toMatchObject({
+it('refuses Plan attachments, guessed IDs, bad content, absent uploads and unrelated targets', async () => {
+  const { token: plan } = await pairAgent({ role: 'Plan' });
+  await expect(submitProposal(plan, await draft(plan), [gif])).rejects.toMatchObject({
     code: 'forbidden',
   });
-  const { token } = await grant([]);
+  const { token } = await grant([refOf(await upload('selected.gif'))]);
   const input = await draft(token);
   const other = await upload('private.gif');
   await expect(
@@ -210,7 +205,7 @@ it('blocks archived or restored shares and refuses to import the rest of the pro
 });
 it('applies an attachment-only update with a revision and undoes it without losing the original', async () => {
   await mutate({ ...key(), commands: [create] });
-  const { token } = await grant([]);
+  const { token } = await grant();
   const input = await draft(token);
   const update = {
     action: 'workout.update',
@@ -239,25 +234,29 @@ it('applies an attachment-only update with a revision and undoes it without losi
   expect(await connection()`select id from training.files`).toHaveLength(1);
 });
 
-it('reviews, applies and undoes a log file with access only to the performed day', async () => {
-  const performedDate = '2026-06-02';
-  const log = { ...complete, values: { ...complete.values, performedDate } };
-  await mutate({ ...key(), commands: [create, log] });
+it('requires both workout days to review, apply and undo a log file', async () => {
+  const performedDate = date;
+  const scheduledDate = '2026-05-31';
+  const scheduled = {
+    ...create,
+    values: { ...create.values, schedule: { kind: 'independent', date: scheduledDate } },
+  };
+  const log = complete;
+  await mutate({ ...key(), commands: [scheduled, log] });
   const before = (await loadWorkspace()).workouts[0]!;
-  const { token } = await createGrant({
-    label: 'Performed day only',
-    version: 2,
-    history: null,
-    planning: {
-      from: performedDate,
-      to: performedDate,
-      logOnly: 'workout.complete',
-      includeNotes: false,
-      allowStrengthLogs: true,
-      allowWorkoutLogs: true,
-      workoutFiles: { shared: [] },
-    },
-  });
+  const restricted = await grant();
+  await expect(
+    preflightProposal(
+      restricted.token,
+      {
+        ...(await draft(restricted.token)),
+        commands: [{ ...log, expectedRevision: before.revision }],
+        attachments: [{ ...target, usage: 'log', exerciseId, upload: gif.name }],
+      },
+      [gif],
+    ),
+  ).rejects.toMatchObject({ code: 'out_of_scope' });
+  const { token } = await pairAgent({ workoutDates: { from: scheduledDate, to: performedDate } });
   const input = {
     ...(await draft(token)),
     commands: [{ ...log, expectedRevision: before.revision }],
@@ -295,7 +294,7 @@ it('keeps mixed file edits on a completed workout restricted to the owner and sc
     values: { ...create.values, schedule: { kind: 'independent', date: '2026-05-31' } },
   };
   await mutate({ ...key(), commands: [scheduled, complete] });
-  const { token } = await grant([]);
+  const { token } = await grant();
   const input = await draft(token);
   const update = {
     action: 'workout.update',
@@ -309,7 +308,7 @@ it('keeps mixed file edits on a completed workout restricted to the owner and sc
     { ...input, commands: [update, complete], attachments: [logFile, ...input.attachments] },
   ]) {
     await expect(preflightProposal(token, proposal, [gif])).rejects.toMatchObject({
-      code: 'FORBIDDEN',
+      code: 'out_of_scope',
     });
   }
   const file = await upload('shared.gif');
@@ -328,7 +327,7 @@ it('keeps mixed file edits on a completed workout restricted to the owner and sc
 });
 
 it('rolls back all edits if staged bytes differ from the reviewed upload', async () => {
-  const { token } = await grant([]);
+  const { token } = await grant();
   const { id, digest } = await submitProposal(token, await draft(token), [gif]);
   const review = await reviewProposal({ id, digest });
   await connection()`update agent_bridge.proposal_files set original=${Buffer.alloc(gif.bytes.length)} where proposal_id=${id}`;
@@ -346,10 +345,29 @@ it('rolls back all edits if staged bytes differ from the reviewed upload', async
   expect(await connection()`select id from agent_bridge.proposal_files`).toHaveLength(1);
 });
 
+it('invalidates staged previews and downloads after an approval edit', async () => {
+  const { token, grant: access } = await grant();
+  const input = await draft(token);
+  const { id, digest } = await submitProposal(token, input, [gif]);
+  const review = await reviewProposal({ id, digest });
+  const file = review.attachments![0].file.id;
+  await changeWorkoutDates({
+    id: access.id,
+    previous: { from: date, to: date },
+    dates: { from: null, to: null },
+  });
+  for (const preview of [true, false])
+    await expect(stagedDownload(preview)(file, owner)).rejects.toMatchObject({ code: 'not_found' });
+  await expect(applyProposal({ id, digest, ...key() })).rejects.toMatchObject({
+    code: 'invalid_grant',
+  });
+  expect(await connection()`select id from training.files`).toHaveLength(0);
+});
+
 it.each(['reject', 'revoke', 'expire', 'replace'])(
   'clears pending originals on %s',
   async (reason) => {
-    const { token, grant: access } = await grant([]);
+    const { token, grant: access } = await grant();
     const input = await draft(token);
     const { id, digest } = await submitProposal(token, input, [gif]);
     const review = await reviewProposal({ id, digest });
@@ -416,18 +434,14 @@ it('limits managed links to selected files and dates, including another use on a
       { ...target, fileId: secret.id, remove: false },
     ],
   });
-  const full = await wholeLibrary();
+  const full = await grant();
   const wholePage = await libraryForToken(full.token, { includeLinks: true });
   expect(wholePage.links).toContainEqual(link);
   expect(JSON.stringify(wholePage)).not.toContain(other);
   expect(JSON.stringify(wholePage)).not.toContain('Private plan');
   const shared = [primary, next].map(refOf);
   const swap = { ...link, fileId: next.id, replacesFileId: primary.id };
-  const old = await grant(shared);
-  expect(await contextForToken(old.token)).not.toHaveProperty('sharedWorkoutFileLinks');
-  const oldInput = { ...(await draft(old.token)), commands: [update], attachments: [swap] };
-  await expect(submitProposal(old.token, oldInput)).rejects.toMatchObject({ code: 'forbidden' });
-  const { token } = await grant(shared, true);
+  const { token } = await grant(shared);
   const context = await contextForToken(token);
   expect(context.sharedWorkoutFileLinks).toEqual([link]);
   expect(JSON.stringify(context)).not.toContain(secret.id);
@@ -460,7 +474,7 @@ it('keeps the original through failed and rejected PDF swaps and allows skipping
     commands: [create],
     fileEdits: [{ ...target, fileId: old.id, remove: false }],
   });
-  const { token } = await grant([refOf(old)], true);
+  const { token } = await grant([refOf(old)]);
   const input = {
     ...(await draft(token)),
     commands: [update],
@@ -490,7 +504,7 @@ it('detaches an exercise log and explicitly deletes only the selected unused ori
   const old = await upload('report.gif');
   const link = { ...target, fileId: old.id, usage: 'log', exerciseId };
   await mutate({ ...key(), commands: [create, complete], fileEdits: [{ ...link, remove: false }] });
-  const { token } = await grant([refOf(old)], true);
+  const { token } = await grant([refOf(old)]);
   const expectedRevision = (await loadWorkspace()).workouts[0]!.revision;
   const input = {
     ...(await draft(token)),
@@ -517,7 +531,7 @@ it('detaches an exercise log and explicitly deletes only the selected unused ori
 it('requires explicit selection for cleanup alone and rejects new uses after review', async () => {
   const old = await upload('unused.gif'),
     other = await upload('keep.gif');
-  const { token } = await grant([old, other].map(refOf), true);
+  const { token } = await grant([old, other].map(refOf));
   const request = {
     ...(await draft(token)),
     commands: [],
@@ -567,7 +581,7 @@ it.each(['workout', 'plan'])(
           ]
         : [create];
     await mutate({ ...key(), commands: source, fileEdits: [{ ...link, remove: false }] });
-    const { token } = await grant([refOf(file)], true);
+    const { token } = await grant([refOf(file)]);
     const duplicate =
       kind === 'plan'
         ? {
@@ -623,7 +637,7 @@ it('identifies a retained log file by its removed exercise without disclosing it
       },
     ],
   });
-  const { token } = await grant([refOf(file)], true);
+  const { token } = await grant([refOf(file)]);
   const context = await contextForToken(token);
   expect(context.sharedWorkoutFileLinks).toContainEqual(link);
   const input = {
@@ -652,18 +666,6 @@ it('allows an empty command list only with explicit proposal cleanup', () => {
   ).toBe(true);
 });
 
-const wholeLibrary = (manage = true) =>
-  createGrant({
-    label: 'Private library',
-    version: 2,
-    history: null,
-    planning: {
-      from: date,
-      to: date,
-      allowWorkoutLogs: true,
-      workoutFiles: { shared: [], library: true, ...(manage ? { manage: true } : {}) },
-    },
-  });
 function libraryRequest(token: string, operation: string, body: unknown) {
   return POST(
     new Request('http://localhost/api/agent/' + operation, {
@@ -676,11 +678,15 @@ function libraryRequest(token: string, operation: string, body: unknown) {
 }
 it('searches and downloads active originals on demand only with a live, explicit library grant', async () => {
   const existing = await upload('Squat.gif');
-  for (const access of [await grant(), await grant([]), await grant([refOf(existing)], true)]) {
+  for (const access of [
+    await pairAgent({ role: 'Plan' }),
+    await pairAgent({ role: 'Analyse' }),
+    await grant([refOf(existing)]),
+  ]) {
     expect((await libraryRequest(access.token, 'file-library', {})).status).toBe(403);
     expect((await libraryRequest(access.token, 'file-download', refOf(existing))).status).toBe(403);
   }
-  const { token, grant: access } = await wholeLibrary();
+  const { token, grant: access } = await grant();
   expect(
     (
       await libraryRequest(token, 'manage-file', {
@@ -723,8 +729,8 @@ it('searches and downloads active originals on demand only with a live, explicit
   for (const op of ['file-library', 'file-download'])
     expect((await libraryRequest(token, op, refOf(guide))).status).toBe(401);
 });
-it('pages beyond the selected-file limit, finds duplicate originals and respects management opt-out', async () => {
-  const { token } = await wholeLibrary(false);
+it('pages beyond the selected-file limit and reports duplicate unused originals', async () => {
+  const { token } = await grant();
   for (let i = 0; i < 25; i++) await upload('stretch-' + i + '.gif');
   const first = await libraryForToken(token, { format: 'gif' });
   expect(first.nextOffset).toBe(24);
@@ -734,23 +740,12 @@ it('pages beyond the selected-file limit, finds duplicate originals and respects
   expect(new Set([...first.items, ...last.items].map((f) => f.id)).size).toBe(25);
   const file = last.items[0]!;
   expect(file.sha256).toBe(first.items[0]!.sha256);
-  expect(file).not.toHaveProperty('unused');
+  expect(file.unused).toBe(true);
   expect(first).not.toHaveProperty('links');
-  await expect(libraryForToken(token, { includeLinks: true })).rejects.toMatchObject({
-    code: 'forbidden',
-  });
-  await expect(
-    submitProposal(token, {
-      ...(await draft(token)),
-      commands: [],
-      attachments: undefined,
-      libraryRevisions: [refOf(file)],
-      deleteUnusedFileIds: [file.id],
-    }),
-  ).rejects.toMatchObject({ code: 'forbidden' });
+  expect((await libraryForToken(token, { includeLinks: true })).links).toEqual([]);
 });
 it('pins whole-library replacements and protects separate per-file deletion through owner review', async () => {
-  const { token } = await wholeLibrary();
+  const { token } = await grant();
   const old = await upload('original.gif'),
     next = await upload('replacement.gif');
   await mutate({
@@ -808,7 +803,7 @@ it('pins whole-library replacements and protects separate per-file deletion thro
 it.each(['archive', 'expire', 'revoke'])(
   'blocks stale library reads and owner application after %s',
   async (reason) => {
-    const { token, grant: access } = await wholeLibrary();
+    const { token, grant: access } = await grant();
     const original = await upload('keep.gif');
     const proposal = await submitProposal(token, {
       ...(await draft(token)),

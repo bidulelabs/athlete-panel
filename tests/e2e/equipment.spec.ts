@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import type { Workout } from '@athlete-panel/contracts';
+import { pairBrowser } from './pair-agent';
 import { signIn, ownerCommand } from './race-helpers';
 
 async function undo(page: Page, baseURL: string, id: string) {
@@ -257,16 +258,9 @@ for (const theme of ['light', 'dark'])
         expect(r.ok(), await r.text()).toBe(true);
         return r.json();
       };
-      const { token, grant } = await owner('grant', {
-        version: 2,
+      const { token, grant } = await pairBrowser(page, {
         label: summary,
-        history: null,
-        planning: {
-          from: date,
-          to: date,
-          includeEquipmentPreferences: true,
-          allowEquipmentPreferences: true,
-        },
+        workoutDates: { from: date, to: date },
       });
       const headers = { Authorization: 'Bearer ' + token };
       const read = async () => (await request.get('/api/agent/context', { headers })).json();

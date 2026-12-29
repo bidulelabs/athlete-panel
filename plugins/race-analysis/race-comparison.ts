@@ -2,7 +2,6 @@ import {
   comparisonOptionsQuerySchema,
   comparisonOptionsSchema,
   comparisonVersion,
-  historicalScope,
   raceComparisonPath,
   raceComparisonQuerySchema,
   raceComparisonResultSchema,
@@ -27,7 +26,7 @@ type Access = { access: GrantScope; grantId: string } | null;
 const deny =
   'A selected race is unavailable. Edit the comparison and choose races in the approved period.';
 function authorize(agent: Access, ids: string[], q?: RaceComparisonQuery) {
-  const history = agent ? (historicalScope(agent.access) ?? undefined) : undefined;
+  const history = agent ? (agent.access.history ?? undefined) : undefined;
   const grant = history?.raceHistory;
   assert(
     !agent ||

@@ -46,7 +46,7 @@ type ReviewedLoad = PlannedLoad | null;
 
 const MONTH_GROUP_CHANGE_LIMIT = 200;
 
-export function ProposalType({ type, record }: { type: string; record?: Entity | null }) {
+function ProposalType({ type, record }: { type: string; record?: Entity | null }) {
   const Icon =
     type === 'race'
       ? Flag

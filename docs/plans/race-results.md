@@ -4,7 +4,7 @@
 
 [Issue #451](https://github.com/bidulelabs/athlete-panel/issues/451) adds [official results](../features/race-results.md) to a single race review. The [agent integration](../features/agent-training.md#race-result-proposals) separates structured access, result drafts and lesson suggestions. [Decision 056](../decisions/056-race-results.md) records the permission boundary.
 
-The owner subsequently requested all five remaining permissions by default for new Full coaching connections. The [preset](../../packages/contracts/src/coaching-access.ts) uses the existing January 1 through approval date selection on private instances with Race analysis. This changes the initial selection in the [approval form](../../plugins/agent-bridge/connection-access.tsx). Only the stored grant authorizes agent operations. The owner still confirms and applies each proposed result.
+The owner subsequently requested all five remaining permissions by default for new Full coaching connections. The [preset](https://github.com/bidulelabs/athlete-panel/blob/608ff0e42bef16c3ee3c523086847e8c5e0d68ca/packages/contracts/src/coaching-access.ts) uses the existing January 1 through approval date selection on private instances with Race analysis. This changes the initial selection in the [approval form](../../plugins/agent-bridge/connection-access.tsx). Only the stored grant authorizes agent operations. The owner still confirms and applies each proposed result.
 
 ## Local verification
 

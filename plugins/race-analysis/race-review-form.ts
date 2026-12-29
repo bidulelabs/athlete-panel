@@ -27,8 +27,8 @@ export type ResultValues = Pick<
   | 'satisfaction'
   | 'explanation'
 >;
-export type RaceReviewValues = Partial<ResultValues>;
-export type ResultChange = { values: RaceReviewValues } | { conflict: string };
+type RaceReviewValues = Partial<ResultValues>;
+type ResultChange = { values: RaceReviewValues } | { conflict: string };
 
 const scalarFields = [
   'extraFluidMillilitres',

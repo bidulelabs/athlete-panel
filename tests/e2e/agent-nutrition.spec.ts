@@ -1,22 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import postgres from 'postgres';
-import { isolatedDatabaseUrl } from '../support/test-database';
-import { raceToPrepareBox, setNutrition, signIn } from './race-helpers';
+import { chooseUpcomingRaces, resetEnrollment, startPairing } from './pair-agent';
+import { setNutrition, signIn } from './race-helpers';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Synthetic E2E_PASSWORD required.');
 
-const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-test.beforeEach(async () => {
-  await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-});
-test.afterAll(() => sql.end());
+test.beforeEach(resetEnrollment);
 
 const daysFromToday = (days: number) =>
   new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
-const nutritionBox = (page: Page) =>
-  page.getByRole('checkbox', { name: /Allow proposals to add or change nutrition settings/ });
 const product = (name: string, values: object = {}) => ({
   id: randomUUID(),
   name,
@@ -56,7 +49,7 @@ async function approveRaceConnection(
   pending: { id: string; code: string },
   baseURL: string,
   race: { id: string; title: string },
-  allowNutrition: boolean,
+  role: 'Plan' | 'Full coaching',
 ) {
   await signIn(page, 'light');
   const created = await page.request.post('/api/plugins/training/mutate', {
@@ -74,22 +67,8 @@ async function approveRaceConnection(
   expect(created.ok(), await created.text()).toBe(true);
   await page.goto(`/agent?connect=${pending.id}`);
   await expect(page.getByLabel('Approval code', { exact: true })).toBeVisible();
-  const summary = page.getByRole('region', { name: 'Access summary' });
-  await page.getByRole('radio', { name: /^Plan/ }).check();
-  await expect(nutritionBox(page)).toHaveCount(0);
-  await expect(summary).toContainText('Change nutrition settings: not permitted');
-  await page.getByText('Customize permissions', { exact: true }).click();
-  await page.getByText('Prepare a race', { exact: true }).click();
-  await raceToPrepareBox(page, race.title).check();
-  await page.getByText('Advanced race options', { exact: true }).click();
-  await expect(nutritionBox(page)).not.toBeChecked();
-  await expect(summary).toContainText('Change nutrition settings: not permitted');
-  if (allowNutrition) {
-    await nutritionBox(page).check();
-    await expect(summary).toContainText(
-      'Change nutrition settings: permitted, to add or change products, carry capacity, preferences and the hourly amounts you take and aim for (never to remove a product)',
-    );
-  }
+  if (role === 'Full coaching') await chooseUpcomingRaces(page, [race.title]);
+  else await page.getByRole('radio', { name: /^Plan/ }).check();
   await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
   const approval = page.waitForResponse((r) =>
     r.url().endsWith('/agent-bridge/approve-connection'),
@@ -98,30 +77,23 @@ async function approveRaceConnection(
   return (await (await approval).json()).grant;
 }
 
-test('a race connection approved without the nutrition box cannot change nutrition', async ({
-  page,
-  request,
-  baseURL,
-}, info) => {
+test('Plan cannot change nutrition', async ({ page, request, baseURL }, info) => {
   const race = {
     id: randomUUID(),
     title: `Synthetic nutrition race ${info.project.name} ${randomUUID().slice(0, 8)}`,
   };
-  const pending = await (
-    await request.post('/api/agent/connect', { data: { label: 'Synthetic nutrition' } })
-  ).json();
+  const pending = await startPairing(request, 'Synthetic nutrition');
   const headers = { Authorization: `Bearer ${pending.token}` };
   const owner = (path: string, data: unknown) =>
     page.request.post(`/api/plugins/${path}`, { headers: { Origin: baseURL! }, data });
   let grantId: string | undefined;
   try {
-    const grant = await approveRaceConnection(page, pending, baseURL!, race, false);
+    const grant = await approveRaceConnection(page, pending, baseURL!, race, 'Plan');
     grantId = grant.id;
-    expect(grant.planning).toMatchObject({ raceIds: [race.id] });
+    expect(grant.planning.raceIds).toBeUndefined();
     expect(grant.planning).not.toHaveProperty('allowNutritionChanges');
     await expect(page.getByRole('heading', { name: /^Access approved for/ })).toBeVisible();
-    await page.getByText('Shared data details').click();
-    await expect(page.getByText('Change nutrition settings: not permitted.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Approved permissions' })).toContainText('Plan');
 
     await setNutrition(page, baseURL!, { products: [product('Synthetic gel')] });
     const { context, contextDigest } = await (
@@ -143,9 +115,7 @@ test('a race connection approved without the nutrition box cannot change nutriti
       },
     });
     expect(refused.status()).toBe(403);
-    expect((await refused.json()).error.message).toContain(
-      'This grant does not allow nutrition changes',
-    );
+    expect((await refused.json()).error.code).toBe('forbidden');
   } finally {
     if (grantId) await owner('agent-bridge/revoke', { id: grantId });
     else
@@ -156,7 +126,7 @@ test('a race connection approved without the nutrition box cannot change nutriti
   }
 });
 
-test('approve nutrition settings separately, review the rows, apply and undo', async ({
+test('review nutrition settings, apply and undo with Full coaching', async ({
   page,
   request,
   baseURL,
@@ -173,16 +143,14 @@ test('approve nutrition settings separately, review the rows, apply and undo', a
     source: 'estimate',
     tolerance: 'untested',
   });
-  const pending = await (
-    await request.post('/api/agent/connect', { data: { label: 'Synthetic nutrition' } })
-  ).json();
+  const pending = await startPairing(request, 'Synthetic nutrition');
   const headers = { Authorization: `Bearer ${pending.token}` };
   const owner = (path: string, data: unknown) =>
     page.request.post(`/api/plugins/${path}`, { headers: { Origin: baseURL! }, data });
   let grantId: string | undefined;
   let auditId: string | undefined;
   try {
-    const grant = await approveRaceConnection(page, pending, baseURL!, race, true);
+    const grant = await approveRaceConnection(page, pending, baseURL!, race, 'Full coaching');
     grantId = grant.id;
     expect(grant.planning).toMatchObject({ raceIds: [race.id], allowNutritionChanges: true });
     await page.getByText('Shared data details').click();
@@ -297,15 +265,13 @@ test('approve nutrition settings separately, review the rows, apply and undo', a
   }
 });
 
-test('review and approve a single untested fueling workout by keyboard without settings authority', async ({
+test('review and approve a single untested fueling workout by keyboard without changing nutrition settings', async ({
   page,
   request,
   baseURL,
 }, info) => {
   const race = { id: randomUUID(), title: 'Trail trial ' + randomUUID().slice(0, 8) };
-  const pending = await (
-    await request.post('/api/agent/connect', { data: { label: 'Fueling practice' } })
-  ).json();
+  const pending = await startPairing(request, 'Fueling practice');
   const headers = { Authorization: 'Bearer ' + pending.token };
   const owner = (path: string, data: unknown) =>
     page.request.post('/api/plugins/' + path, { headers: { Origin: baseURL! }, data });
@@ -317,7 +283,7 @@ test('review and approve a single untested fueling workout by keyboard without s
   });
   let auditId: string | undefined, grantId: string | undefined;
   try {
-    const grant = await approveRaceConnection(page, pending, baseURL!, race, false);
+    const grant = await approveRaceConnection(page, pending, baseURL!, race, 'Full coaching');
     grantId = grant.id;
     await setNutrition(page, baseURL!, { products: [mix] });
     const readContext = async () => (await request.get('/api/agent/context', { headers })).json();

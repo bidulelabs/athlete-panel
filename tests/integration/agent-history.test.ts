@@ -1,3 +1,4 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, afterEach, it, expect, vi } from 'vitest';
@@ -5,7 +6,6 @@ import { isolatedDatabaseUrl } from '../support/test-database';
 import { connection, closeDatabase } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import {
-  createGrant,
   contextForToken,
   submitProposal,
   applyProposal,
@@ -14,7 +14,7 @@ import {
 } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import { syntheticDay, historyId } from '../fixtures/historical';
-import { addDays, todayInTimeZone } from '../../plugins/training/dates';
+import { addDays } from '../../plugins/training/dates';
 import { workoutSchema } from '@athlete-panel/contracts';
 import * as sources from '../../instance/history-services';
 const database = isolatedDatabaseUrl();
@@ -31,16 +31,7 @@ beforeEach(async () => {
 });
 afterAll(closeDatabase);
 afterEach(() => vi.restoreAllMocks());
-const access = (
-  categories: string[] = ['activities', 'health', 'training', 'context'],
-  includeNotes = false,
-) =>
-  createGrant({
-    label: 'Synthetic history',
-    version: 2,
-    history: { from: '2021-10-31', to: '2026-10-31', categories, includeNotes, weekStartsOn: 1 },
-    planning: null,
-  });
+const access = () => pairAgent({ role: 'Analyse' });
 async function seed() {
   const sql = connection();
   const data = syntheticDay('2024-01-01', 0);
@@ -60,7 +51,7 @@ it('preserves category-specific event and calendar-note facts without unrelated 
   await sql`insert into training.records(kind,id,revision,data) values
     ('event',${randomUUID()},1,'{"title":"Synthetic race","date":"2024-01-01","kind":"race","notes":"PRIVATE_EVENT"}'::jsonb),
     ('note',${randomUUID()},1,'{"title":"Travel week","schedule":{"kind":"independent","date":"2024-01-02"},"body":"PRIVATE_NOTE"}'::jsonb)`;
-  const { token } = await access(['training', 'context'], true);
+  const { token } = await pairAgent();
   const event = (await readHistory(token, 'records', { category: 'events' })).records![0]!;
   const note = (await readHistory(token, 'records', { category: 'notes' })).records![0]!;
   expect(event.data).toMatchObject({
@@ -73,12 +64,12 @@ it('preserves category-specific event and calendar-note facts without unrelated 
     expect(record.data).not.toHaveProperty('durationSeconds');
     expect(record.data).not.toHaveProperty('stepCount');
   }
-  const restricted = await access(['context']);
+  const restricted = await access();
   expect(
     JSON.stringify(await readHistory(restricted.token, 'records', { category: 'events' })),
   ).not.toContain('PRIVATE_EVENT');
 });
-it('historical-only access cannot get planning context or submit a proposal; legacy access has no history', async () => {
+it('Analyse cannot get planning context or submit a proposal', async () => {
   const { token } = await access();
   await expect(contextForToken(token)).rejects.toMatchObject({ status: 403 });
   await expect(
@@ -89,16 +80,10 @@ it('historical-only access cannot get planning context or submit a proposal; leg
       idempotencyKey: randomUUID(),
     }),
   ).rejects.toMatchObject({ status: 403 });
-  const legacy = await createGrant({ label: 'Legacy', from: '2026-10-01', to: '2026-10-31' });
-  await expect(readHistory(legacy.token, 'discover')).rejects.toMatchObject({ status: 403 });
-  expect((await contextForToken(legacy.token)).scope).toMatchObject({
-    from: '2026-10-01',
-    to: '2026-10-31',
-  });
 });
-it('keeps recent health in separately approved history under the default and future-only proposal dates', async () => {
+it('limits recent health to approved dates and keeps future-only history unavailable', async () => {
   const sql = connection(),
-    today = todayInTimeZone();
+    today = '2026-12-16';
   for (let day = 0; day < 21; day++) {
     const data = syntheticDay(addDays(today, day - 20), day);
     for (const [kind, records] of [
@@ -108,29 +93,11 @@ it('keeps recent health in separately approved history under the default and fut
       for (const record of records)
         await sql`insert into activity_records.records(kind,id,revision,data) values(${kind},${record.id},1,${sql.json(record)})`;
   }
-  const history = {
-    from: null,
-    to: today,
-    categories: ['activities', 'health'],
-    weekStartsOn: 1,
-  };
-  const planning = { from: today, to: null };
-  const combined = await createGrant({ label: 'Default combined', version: 2, history, planning });
-  const planningOnly = await createGrant({
-    label: 'No history',
-    version: 2,
-    history: null,
-    planning,
-  });
-  for (const grant of [combined, planningOnly]) {
-    const context = await contextForToken(grant.token);
-    expect(context.scope).toMatchObject(planning);
-    expect(new Set(context.context.health.map((record) => record.localDate))).toEqual(
-      new Set([today]),
-    );
-    expect(context.context.healthWeeks).toEqual([]);
-    expect(context.context.activities).toHaveLength(3);
-  }
+  const combined = await pairAgent();
+  const context = await contextForToken(combined.token);
+  expect(new Set(context.context.health.map((record) => record.localDate)).size).toBe(7);
+  expect(context.context.healthWeeks.length).toBeGreaterThan(0);
+  expect(context.context.activities).toHaveLength(63);
   const recent = await readHistory(combined.token, 'summary', {
     from: addDays(today, -20),
     to: addDays(today, -1),
@@ -141,24 +108,12 @@ it('keeps recent health in separately approved history under the default and fut
   expect(recent.summaries!.some((row) => row.contributingDays! > 0 && row.mean !== null)).toBe(
     true,
   );
-  await expect(readHistory(planningOnly.token, 'discover')).rejects.toMatchObject({ status: 403 });
-  const future = await createGrant({
-    label: 'Future-only',
-    version: 2,
-    history: null,
-    planning: { from: addDays(today, 1), to: addDays(today, 14) },
+  const future = await pairAgent({
+    workoutDates: { from: addDays(today, 1), to: addDays(today, 14) },
   });
+  await expect(readHistory(future.token, 'discover')).rejects.toMatchObject({ status: 403 });
   const futureContext = await contextForToken(future.token);
   expect(futureContext.context).toMatchObject({ health: [], healthWeeks: [], activities: [] });
-  const legacy = await createGrant({
-    label: 'Legacy dates',
-    from: addDays(today, -28),
-    to: addDays(today, 14),
-  });
-  const oldContext = await contextForToken(legacy.token);
-  expect(new Set(oldContext.context.health.map((record) => record.localDate)).size).toBe(7);
-  expect(oldContext.context.healthWeeks.length).toBeGreaterThan(0);
-  expect(oldContext.context.activities).toHaveLength(63);
 });
 it('enforces categories, dates, filters and default private-note exclusions', async () => {
   await seed();
@@ -169,23 +124,16 @@ it('enforces categories, dates, filters and default private-note exclusions', as
   expect(JSON.stringify(workouts)).not.toContain('PRIVATE_');
   const acts = await readHistory(token, 'records', { category: 'activities', sport: 'running' });
   expect(acts.records).toHaveLength(1);
-  await expect(readHistory(token, 'summary', { from: '2021-10-30' })).rejects.toMatchObject({
+  await expect(readHistory(token, 'summary', { to: '2026-12-17' })).rejects.toMatchObject({
     status: 403,
   });
   await expect(readHistory(token, 'records', { category: 'notes' })).rejects.toMatchObject({
     status: 403,
   });
-  const limited = await access(['health']);
-  const limitedOverview = await readHistory(limited.token, 'summary');
-  expect(limitedOverview.warnings.join(' ')).toContain('comparison is unavailable');
-  await expect(
-    readHistory(limited.token, 'records', { category: 'activities' }),
-  ).rejects.toMatchObject({ status: 403 });
-  await expect(readHistory(limited.token, 'context')).rejects.toMatchObject({ status: 403 });
   await expect(
     readHistory(token, 'records', { category: 'health', sport: 'running' }),
   ).rejects.toMatchObject({ status: 400 });
-  const notes = await access(undefined, true);
+  const notes = await pairAgent();
   expect(
     JSON.stringify(await readHistory(notes.token, 'records', { category: 'workouts' })),
   ).toContain('PRIVATE_WORKOUT_NOTE');
@@ -233,12 +181,7 @@ it('reads the elevation gain of a manual completion and leaves it out for one wi
     ids.push(workout.id);
     await sql`insert into training.records(kind,id,revision,data) values('workout',${workout.id},1,${sql.json(workout)})`;
   }
-  const { token } = await createGrant({
-    label: 'Elevation history',
-    version: 2,
-    planning: null,
-    history: { from: '2024-01-01', to: '2024-12-31', categories: ['training'], weekStartsOn: 1 },
-  });
+  const { token } = await pairAgent({ label: 'Elevation history', role: 'Analyse' });
   const { records } = await readHistory(token, 'records', { category: 'workouts' });
   const elevationOf = (id: string) =>
     (records!.find((record) => record.id === id)!.data as { actualElevationGainMeters?: number })
@@ -270,11 +213,9 @@ it('discovers every permitted scheduled/performed date without widening a narrow
     });
     await sql`insert into training.records(kind,id,revision,data) values('workout',${workout.id},1,${sql.json(workout)})`;
   }
-  const { token } = await createGrant({
+  const { token } = await pairAgent({
     label: 'Dated discovery',
-    version: 2,
-    planning: null,
-    history: { from: '2024-01-01', to: '2024-12-31', categories: ['training'], weekStartsOn: 1 },
+    workoutDates: { from: '2024-01-01', to: '2024-12-31' },
   });
   const records = vi.spyOn(sources, 'historicalRecords');
   const discovery = await readHistory(token, 'discover');
@@ -325,25 +266,18 @@ it('discovers full coverage and injury intervals clipped to both query and grant
     };
     await sql`insert into athlete.records(kind,id,revision,data) values('injury',${injury.id},1,${sql.json(injury)})`;
   }
-  const { token } = await createGrant({
+  const { token } = await pairAgent({
     label: 'Interval discovery',
-    version: 2,
-    planning: null,
-    history: {
-      from: '2024-01-01',
-      to: '2024-12-31',
-      categories: ['activities', 'context'],
-      weekStartsOn: 1,
-    },
+    workoutDates: { from: '2024-01-01', to: '2024-12-31' },
   });
   for (const range of [
     { from: '2024-01-01', to: '2024-12-31' },
     { from: '2024-06-01', to: '2024-06-30' },
   ]) {
     const discovery = await readHistory(token, 'discover', range);
-    expect(discovery.availability).toContainEqual({ category: 'coverage', count: 2, ...range });
+    expect(discovery.availability).toContainEqual({ category: 'coverage', count: 3, ...range });
     expect(discovery.availability).toContainEqual({ category: 'injuries', count: 2, ...range });
-    expect(discovery.availability?.some((row) => row.category === 'health')).toBe(false);
+    expect(discovery.availability?.some((row) => row.category === 'health')).toBe(true);
     expect(JSON.stringify(discovery)).not.toContain('PRIVATE_');
   }
   await sql`delete from athlete.records where data->>'endDate' is null`;
@@ -367,11 +301,11 @@ it('rechecks revoked, expired and cross-grant review access on each page', async
   await connection()`update host.grants set expires_at=now()-interval '1 second' where id=${b.grant.id}`;
   await expect(readHistory(b.token, 'summary')).rejects.toMatchObject({ status: 401 });
 });
-it('keeps a sparse ride and linked run distinct in an assessment without health, goals or notes', async () => {
+it('keeps a sparse ride and linked run distinct in an assessment without private notes', async () => {
   const { activities } = await seed();
-  const { token } = await access(['activities', 'training']);
+  const { token } = await access();
   const { reviewToken, scope } = await readHistory(token, 'discover');
-  expect(scope.categories).toEqual(['activities', 'training']);
+  expect(scope.categories).toEqual(['activities', 'health', 'training', 'context']);
   const period = { reviewToken, from: '2024-01-01', to: '2024-01-03', period: 'week' };
   const weekly = await readHistory(token, 'summary', period);
   const actual = weekly.summaries!.filter((r) => r.category === 'actual');
@@ -403,12 +337,9 @@ it('keeps a sparse ride and linked run distinct in an assessment without health,
     { data: { activityId: activities[0]!.id, durationSeconds: 3600, actualDurationSeconds: 1800 } },
   ]);
   expect(JSON.stringify([weekly, rides, workouts])).not.toMatch(/PRIVATE_|"feedback"|"rpe"/);
-  await expect(readHistory(token, 'context', { reviewToken })).rejects.toMatchObject({
-    status: 403,
-  });
-  await expect(
-    readHistory(token, 'records', { ...period, category: 'health' }),
-  ).rejects.toMatchObject({ status: 403 });
+  expect(JSON.stringify(await readHistory(token, 'context', { reviewToken }))).not.toContain(
+    'PRIVATE_',
+  );
 });
 it('summarizes recorded facts without linked duplication and returns page/coverage bounds', async () => {
   await seed();
@@ -432,12 +363,7 @@ it('summarizes recorded facts without linked duplication and returns page/covera
 });
 it('reads old imports through today, pages across years and reviews a distant proposal', async () => {
   const sql = connection();
-  const { token } = await createGrant({
-    label: 'Open dates',
-    version: 2,
-    history: { from: null, to: '2026-12-16', categories: ['activities'], weekStartsOn: 1 },
-    planning: { from: '2026-12-16', to: null },
-  });
+  const { token } = await pairAgent({ label: 'Open dates' });
   const empty = await readHistory(token, 'summary');
   expect(empty.query.from).toBe('2026-12-16');
   expect(empty.nextCursor).toBeNull();
@@ -456,9 +382,6 @@ it('reads old imports through today, pages across years and reviews a distant pr
   await expect(
     readHistory(token, 'records', { category: 'activities', to: '2026-12-17' }),
   ).rejects.toMatchObject({ code: 'out_of_scope' });
-  await expect(readHistory(token, 'records', { category: 'health' })).rejects.toMatchObject({
-    code: 'forbidden',
-  });
   const gap = { from: '2016-05-01', to: '2016-06-30' };
   expect((await readHistory(token, 'summary', gap)).query).toMatchObject(gap);
   expect((await readHistory(token, 'summary')).query.from).toBe(dates[0]);
@@ -481,9 +404,10 @@ it('reads old imports through today, pages across years and reviews a distant pr
     '2017-02-01',
     '2026-12-01',
   ]);
-  const context = await contextForToken(token);
+  const distant = { from: '2041-01-01', to: '2041-01-07' };
+  const context = await contextForToken(token, distant);
   expect(context.scope.to).toBeNull();
-  expect(context.context.activities.map((a) => a.localDate).sort()).toEqual(dates.slice(2));
+  expect(context.context.activities).toHaveLength(0);
   const propose = (date: string) =>
     submitProposal(token, {
       summary: 'Distant workout',
@@ -504,26 +428,24 @@ it('reads old imports through today, pages across years and reviews a distant pr
   const submitted = await propose('2041-01-01');
   const review = await reviewProposal({ id: submitted.id, digest: submitted.digest });
   expect(review.applicability).toBe('ready');
-  expect((await contextForToken(token)).context.workouts).toHaveLength(0);
+  expect((await contextForToken(token, distant)).context.workouts).toHaveLength(0);
   await applyProposal({
     id: submitted.id,
     digest: submitted.digest,
     reviewedContextDigest: review.currentContextDigest!,
     idempotencyKey: randomUUID(),
   });
-  expect((await contextForToken(token)).context.workouts[0]?.schedule).toMatchObject({
+  expect((await contextForToken(token, distant)).context.workouts[0]?.schedule).toMatchObject({
     date: '2041-01-01',
   });
 });
 
 it('reviews, applies and undoes one annual proposal above 200 commands atomically', async () => {
-  const { token, grant } = await createGrant({
+  const { token, grant } = await pairAgent({
     label: 'Annual',
-    version: 2,
-    history: { from: '2021-10-31', to: '2026-10-31', categories: ['activities'], weekStartsOn: 1 },
-    planning: { from: '2026-10-31', to: '2027-10-31' },
+    workoutDates: { from: '2026-10-31', to: '2027-10-31' },
   });
-  const context = await contextForToken(token);
+  const context = await contextForToken(token, { from: '2026-10-31', to: '2027-10-31' });
   const commands = Array.from({ length: 366 }, (_, day) => ({
     action: 'workout.create',
     values: {
@@ -556,12 +478,7 @@ it('reviews, applies and undoes one annual proposal above 200 commands atomicall
   expect(grant).toMatchObject({ version: 2 });
 }, 30000);
 it('five-year reading never widens annual proposal source or result dates', async () => {
-  const { token } = await createGrant({
-    label: 'Both',
-    version: 2,
-    history: { from: '2021-10-31', to: '2026-10-31', categories: ['training'], weekStartsOn: 1 },
-    planning: { from: '2026-10-31', to: '2027-10-31' },
-  });
+  const { token } = await pairAgent({ label: 'Both' });
   const context = await contextForToken(token);
   await expect(
     submitProposal(token, {
@@ -644,11 +561,9 @@ it('pages prescriptions, excludes nested notes, and keeps out-of-grant completio
     cursor: first.nextCursor!,
   });
   expect(second.records![0]!.id).not.toBe(first.records![0]!.id);
-  const narrowed = await createGrant({
+  const narrowed = await pairAgent({
     label: 'Narrow',
-    version: 2,
-    history: { from: '2024-01-01', to: '2024-01-01', categories: ['training'], weekStartsOn: 1 },
-    planning: null,
+    workoutDates: { from: '2024-01-01', to: '2024-01-01' },
   });
   await connection()`update training.records set data=jsonb_set(data,'{completion,performedDate}','"2025-01-01"') where id=${data.workouts[1]!.id}`;
   const result = await readHistory(narrowed.token, 'records', { category: 'workouts' });
@@ -687,12 +602,7 @@ it('reports unsupported older measurement fields and excludes provider payloads'
 it('agent HTTP accepts up to 4 MiB while the generic/manual reader keeps 256 KiB', async () => {
   const { POST } = await import('../../apps/web/app/api/agent/[operation]/route');
   const { readJson } = await import('../../packages/host/src/http');
-  const { token } = await createGrant({
-    label: 'Body bound',
-    version: 2,
-    history: null,
-    planning: { from: '2026-10-31', to: '2027-10-31' },
-  });
+  const { token } = await pairAgent({ label: 'Body bound' });
   const large = JSON.stringify({ padding: 'x'.repeat(300 * 1024) });
   await expect(
     readJson(new Request('http://localhost/api', { method: 'POST', body: large })),
@@ -769,7 +679,7 @@ it('reads profile/events/overlapping injuries and includes calendar notes only w
   expect(JSON.stringify(await readHistory(token, 'records', { category: 'events' }))).not.toContain(
     'PRIVATE_',
   );
-  const permitted = await access(undefined, true);
+  const permitted = await pairAgent();
   expect(
     JSON.stringify(await readHistory(permitted.token, 'records', { category: 'notes' })),
   ).toContain('PRIVATE_CALENDAR_NOTE');
@@ -790,7 +700,7 @@ it('enforces the byte ceiling without losing large prescription parts between pa
     })),
   }));
   await sql`update training.records set data=data||${sql.json({ steps })}::jsonb where id=${id}`;
-  const { token } = await access(undefined, true);
+  const { token } = await pairAgent();
   let page = await readHistory(token, 'records', {
       category: 'workouts',
       recordId: id,
@@ -815,7 +725,7 @@ it('enforces the byte ceiling without losing large prescription parts between pa
     });
   }
   expect(count).toBe(4);
-  await sql`update activity_records.records set data=data||${sql.json({ provenance: { sourceAccountId: 'é'.repeat(600000), source: 'synthetic-invalid-legacy' } })}::jsonb where id=${data.health[0]!.id}`;
+  await sql`update activity_records.records set data=data||${sql.json({ provenance: { sourceAccountId: 'synthetic-invalid', source: 'é'.repeat(600000) } })}::jsonb where id=${data.health[0]!.id}`;
   await expect(
     readHistory(token, 'summary', {
       category: 'health',
@@ -866,7 +776,7 @@ it.each(['steps', 'exercises'] as const)(
     const sql = connection();
     const id = randomUUID();
     const count = section === 'steps' ? 'stepCount' : 'exerciseCount';
-    const { token } = await access(['training']);
+    const { token } = await access();
     const query = { category: 'workouts', recordId: id };
     await sql`insert into training.records(kind,id,revision,data) values('workout',${id},1,${sql.json({ title: 'Synthetic legacy', schedule: { kind: 'independent', date: '2024-01-01' }, notes: 'PRIVATE_LEGACY' })})`;
     const missing = (await readHistory(token, 'records', query)).records![0]!;
@@ -908,7 +818,7 @@ it.each(['steps', 'exercises'] as const)(
 it.each(['records', 'summary'] as const)(
   'rejects unsupported coverage identity filters in %s',
   async (operation) => {
-    const { token } = await access(['activities']);
+    const { token } = await access();
     await expect(readHistory(token, operation, { recordId: randomUUID() })).rejects.toMatchObject({
       code: 'validation',
       status: 400,
@@ -927,7 +837,7 @@ it.each(['records', 'summary'] as const)(
 it('returns history_changed if a collection changes shape between its core and section reads', async () => {
   const data = await seed();
   const id = data.workouts[0]!.id;
-  const { token } = await access(['training']);
+  const { token } = await access();
   const original = sources.historicalRecords;
   let changed = false;
   vi.spyOn(sources, 'historicalRecords').mockImplementationOnce((tx, query, scope) =>
@@ -958,3 +868,9 @@ it('returns history_changed if a collection changes shape between its core and s
     await connection()`delete from training.records where id=${id}`;
   }
 });
+
+// Keep the athlete's calendar independent of the database clock used for pairing.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2026-12-16',
+}));

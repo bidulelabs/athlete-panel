@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { test, expect, type Page } from '@playwright/test';
+import { approveAgentLink } from './pair-agent';
 import { ownerCommand, signIn } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -210,28 +211,35 @@ for (const allow of [false, true]) {
     try {
       await expect.poll(pairing.output).toContain('Approval code:');
       await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-      await page.getByText('Customize permissions', { exact: true }).click();
-      await page.getByText('Shared data', { exact: true }).click();
-      await page.getByLabel('First race date', { exact: true }).fill('2024-01-01');
-      const published = page.getByRole('checkbox', { name: /Share published classifications/ });
-      await expect(published).toBeChecked();
-      if (!allow) await published.uncheck();
-      await button(page, 'Connect assistant').click();
+      if (!allow) await approveAgentLink(page, { role: 'Analyse' });
+      else {
+        await page.getByText('Access boundaries').click();
+        await page.getByLabel('First race date').fill('2024-01-01');
+        await button(page, 'Connect assistant').click();
+      }
       expect(await pairing.done, pairing.output()).toBe(0);
       connected = true;
       await expect(page.locator('.permission-receipt')).toContainText(
-        allow ? 'selected competitor references shared' : 'Published evidence excluded',
+        allow ? 'selected competitor references shared' : 'Analyse',
       );
       await writeFile(join(agent.home, 'read.json'), JSON.stringify({ raceIds: [id] }));
       const read = async () =>
         JSON.parse(await agent.success('race-history', '--file', 'read.json'));
-      const before = await read();
-      const row = before.rows[0];
-      expect(row.result.designation).toEqual(allow ? selection : undefined);
+      let digest = '0'.repeat(64);
+      if (allow) {
+        const row = (await read()).rows[0];
+        expect(row.result.designation).toEqual(selection);
+        digest = row.result.contextDigest;
+      } else {
+        const denied = agent.invoke('race-history', '--file', 'read.json');
+        expect(await denied.done).not.toBe(0);
+        expect(denied.output()).not.toContain(title);
+        expect(denied.output()).not.toContain(selection.url);
+      }
       const input = {
         idempotencyKey: randomUUID(),
         summary: 'Review published standings',
-        contextDigest: row.result.contextDigest,
+        contextDigest: digest,
         commands: [
           {
             action: 'raceResult.patch',
@@ -252,7 +260,9 @@ for (const allow of [false, true]) {
         for (const flags of [['--check'], []]) {
           const denied = agent.invoke('propose', ...flags, '--file', 'draft.json');
           expect(await denied.done).not.toBe(0);
-          expect(denied.output()).toMatch(/Share published details|forbidden/);
+          expect(denied.output()).toMatch(
+            /outside the approved role|forbidden|no permission to submit/i,
+          );
         }
         return;
       }

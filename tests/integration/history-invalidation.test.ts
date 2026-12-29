@@ -1,9 +1,10 @@
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { connection, closeDatabase, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
-import { createGrant, revokeGrant } from '../../plugins/agent-bridge/service';
+import { revokeGrant } from '../../plugins/agent-bridge/service';
 import { readHistory } from '../../plugins/agent-bridge/history';
 import { persistCoverage } from '../../plugins/garmin/coverage';
 import type { SyncCoverage } from '../../plugins/garmin/sync';
@@ -53,12 +54,7 @@ async function access() {
     await connection()`insert into activity_records.records(kind,id,revision,data) values('activity',${record.id},1,${connection().json(record)})`;
   await saveCoverage();
   await saveCoverage({ ...coverage, from: '2024-02-01', to: '2024-02-07' });
-  return createGrant({
-    label: 'Synthetic stable history',
-    version: 2,
-    planning: null,
-    history: { from: '2024-01-01', to: '2024-02-29', categories: ['activities'], weekStartsOn: 1 },
-  });
+  return pairAgent({ label: 'Synthetic stable history', role: 'Analyse' });
 }
 
 it.each(owners)(

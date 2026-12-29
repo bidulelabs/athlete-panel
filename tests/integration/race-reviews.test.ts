@@ -1,5 +1,6 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { type CommandInput } from '@athlete-panel/contracts';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { closeDatabase, connection } from '../../packages/host/src/db';
@@ -8,7 +9,13 @@ import { failure } from '../../packages/host/src/http';
 import { loadWorkspace } from '../../instance/services';
 import { mutate, undoChange } from '../../plugins/training/service';
 import { recentChanges } from '../../plugins/training/history-read';
-import { contextForToken, createGrant, submitProposal } from '../../plugins/agent-bridge/service';
+import { contextForToken, submitProposal } from '../../plugins/agent-bridge/service';
+
+// Fix the athlete's calendar independently of the real pairing and expiry clock.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2025-08-01',
+}));
 
 const url = isolatedDatabaseUrl();
 beforeAll(async () => {
@@ -140,12 +147,7 @@ it('reads a race plan, a proposal and an undo from before race reviews existed',
   await connection()`delete from training.records where kind='raceReview'`;
   const workspace = await loadWorkspace();
   expect(workspace.raceReviews).toEqual([]);
-  const { token } = await createGrant({
-    label: 'Synthetic race preparation',
-    version: 2,
-    history: null,
-    planning: { from: '2025-06-01', to: '2025-12-31', includeNotes: false, raceIds: [raceId] },
-  });
+  const { token } = await pairAgent({ races: [raceId] });
   const context = await contextForToken(token);
   const proposal = await submitProposal(token, {
     commands: [
@@ -166,12 +168,7 @@ it('reads a race plan, a proposal and an undo from before race reviews existed',
 it('shares no review with an assistant and refuses its proposal to write one', async () => {
   await raceWithoutPlan();
   await run(review('Private explanation'));
-  const { token } = await createGrant({
-    label: 'Synthetic race preparation',
-    version: 2,
-    history: null,
-    planning: { from: '2025-06-01', to: '2025-12-31', includeNotes: false, raceIds: [raceId] },
-  });
+  const { token } = await pairAgent({ races: [raceId] });
   const context = await contextForToken(token);
   expect(JSON.stringify(context)).not.toContain('Private explanation');
   await expect(

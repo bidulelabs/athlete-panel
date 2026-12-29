@@ -150,7 +150,7 @@ async function writeLocalErrorLog(
   }
 }
 
-export function diagnosticHint(
+function diagnosticHint(
   command: string,
   redactedOutput: string,
   spawnCode?: string,
@@ -186,12 +186,29 @@ function formatCommandFailure(baseMessage: string, hint: string | null, logWritt
   return parts.join(' ');
 }
 
-export function signalGroup(child: ChildProcess, signal: NodeJS.Signals) {
+function signalGroup(child: ChildProcess, signal: NodeJS.Signals) {
   if (!child.pid) return;
   try {
     process.kill(-child.pid, signal);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
+}
+
+async function stopRemainingGroup(child: ChildProcess) {
+  try {
+    signalGroup(child, 'SIGKILL');
+  } catch (error) {
+    // macOS can briefly return EPERM while reaping the last group member.
+    // Retry once only after the parent has exited. Real denials still fail.
+    if (
+      process.platform !== 'darwin' ||
+      (child.exitCode === null && child.signalCode === null) ||
+      (error as NodeJS.ErrnoException).code !== 'EPERM'
+    )
+      throw error;
+    await sleep(20);
+    signalGroup(child, 'SIGKILL');
   }
 }
 
@@ -500,7 +517,7 @@ export async function startDatabase(root: string, config: LocalConfig, signal: A
   });
 }
 
-export type Service = {
+type Service = {
   name: string;
   command: string;
   args: string[];
@@ -559,7 +576,7 @@ export async function supervise(
     ]);
     timer.abort();
     // Also kill any orphaned descendants in a group whose original parent exited.
-    children.forEach((child) => signalGroup(child, 'SIGKILL'));
+    await Promise.all(children.map(stopRemainingGroup));
     await Promise.all(exited);
   }
   if (failure && !signal.aborted) throw new LocalError(failure);

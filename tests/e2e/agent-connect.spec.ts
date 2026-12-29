@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { yearBeforeInclusive } from '@athlete-panel/contracts';
+import { approvePairing, startPairing, agentProtocolHeaders } from './pair-agent';
 import { signIn } from './race-helpers';
 import { randomUUID } from 'node:crypto';
 import { addDays } from '../../plugins/training/dates';
@@ -219,19 +220,9 @@ test('full library access discovers new originals and keeps deletion behind owne
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
     const summary = page.getByRole('region', { name: 'Access summary' });
-    await expect(summary).toContainText('Can search and download all active PDFs and images');
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Training and workout permissions', { exact: true }).click();
-    const manage = page.getByRole('checkbox', {
-      name: 'Allow management proposals for all active files',
-    });
-    await manage.uncheck();
-    await expect(summary).toContainText('Customized');
-    await expect(summary).toContainText('Can search and download');
-    await manage.check();
-    await expect(summary).toContainText('Full coaching');
-    await expect(page.getByText(/The assistant can search and download all active/)).toBeVisible();
-    await manage.scrollIntoViewIfNeeded();
+    await expect(summary).toContainText('Full file library');
+    await page.getByText('Access boundaries').click();
+    await expect(page.getByRole('checkbox', { name: 'All active library files' })).toBeChecked();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -295,22 +286,8 @@ for (const theme of ['light', 'dark']) {
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-        await page.getByText('Customize permissions', { exact: true }).click();
-        await page.getByText('Training and workout permissions', { exact: true }).click();
-        const files = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
-        await expect(files).toBeChecked();
-        const library = page.getByRole('checkbox', { name: 'Read the full file library' });
-        const allManagement = page.getByRole('checkbox', {
-          name: 'Allow management proposals for all active files',
-        });
-        await expect(library).toBeChecked();
-        await expect(allManagement).toBeChecked();
-        await expect(page.getByRole('button', { name: 'Choose library files' })).toHaveCount(0);
-        await library.uncheck();
-        const manage = page.getByRole('checkbox', { name: 'Allow management of selected files' });
-        const summary = page.getByRole('region', { name: 'Access summary' });
-        const management =
-          'Can propose replacement, detaching and deletion of unused selected files.';
+        await page.getByText('Access boundaries').click();
+        await page.getByRole('checkbox', { name: 'All active library files' }).uncheck();
         const selectImage = async () => {
           await page.getByRole('button', { name: 'Choose library files' }).click();
           const picker = page.getByRole('dialog', { name: 'File library' });
@@ -322,42 +299,16 @@ for (const theme of ['light', 'dark']) {
             .getByRole('button', { name: 'Attach' })
             .click();
         };
-        await expect(manage).toHaveCount(0);
-        await expect(summary).not.toContainText(management);
+        await expect(
+          page.getByRole('button', { name: 'Connect assistant', exact: true }),
+        ).toBeDisabled();
         await selectImage();
-        await expect(manage).toBeChecked();
-        await expect(summary).toContainText(management);
-        await manage.uncheck();
-        await expect(summary).not.toContainText(management);
-        await page.getByRole('button', { name: 'Remove ' + image.name, exact: true }).click();
-        await expect(manage).toHaveCount(0);
-        await selectImage();
-        await expect(manage).not.toBeChecked();
         await page.getByRole('radio', { name: /^Plan/ }).check();
-        await expect(files).not.toBeChecked();
-        await files.check();
-        await expect(library).not.toBeChecked();
-        await selectImage();
-        await expect(manage).not.toBeChecked();
-        await manage.check();
-        await page.getByRole('button', { name: 'Remove ' + image.name, exact: true }).click();
-        await selectImage();
-        await expect(manage).not.toBeChecked();
         await page.getByRole('radio', { name: /^Full coaching/ }).check();
-        await expect(library).toBeChecked();
-        await library.uncheck();
-        await selectImage();
-        await expect(manage).toBeChecked();
-        await manage.uncheck();
-        await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
-        await expect(library).toBeChecked();
-        await expect(allManagement).toBeChecked();
-        await expect(summary).toContainText('Can search and download all active PDFs and images');
-        await library.uncheck();
-        await expect(summary).toContainText('No library files shared.');
-        await selectImage();
-        await expect(manage).toBeChecked();
-        await expect(summary).toContainText('1 library');
+        await page.getByText('Access boundaries').click();
+        await expect(
+          page.getByRole('button', { name: 'Remove ' + image.name, exact: true }),
+        ).toBeVisible();
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
         await page.getByText('Shared data details', { exact: true }).click();
         await expect(
@@ -571,65 +522,34 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     const expiry = page.getByLabel('Access duration');
     const summary = page.getByRole('region', { name: 'Access summary' });
     const today = demoProfileDate();
-    await expect(
-      summary.getByText('Includes new records while connected.', { exact: false }),
-    ).toBeVisible();
-    await expect(summary.getByText('All past and future workouts', { exact: true })).toBeVisible();
-    await expect(expiry).toHaveValue('720');
-    await expect(summary).toContainText('30 days');
-    await expect(summary).toContainText('Full coaching');
-    await expect(summary).toContainText('Compares performed sets and holds');
-    await expect(summary).toContainText('Can propose corrections to reported weights and sets');
-    await expect(summary).toContainText('Past race matching for all past races in shared history');
-    await expect(summary).toContainText('Provider route imports only when you apply a proposal');
-    await expect(summary).toContainText('Private notes included in history and planning.');
-    await expect(summary).toContainText(
-      'Can search and download all active PDFs and images, including future additions',
-    );
-    await expect(expiry.getByRole('option')).toHaveText([
-      '1 hour',
-      '4 hours',
-      '24 hours',
-      '1 week',
-      '30 days',
-    ]);
-    await expect(
-      page.getByLabel('Allow proposals to create and change races and goals'),
-    ).toBeChecked();
-    await expect(page.getByRole('checkbox', { name: /log weights/i })).toHaveCount(0);
-    await expect(
-      page.getByRole('radio', { name: /Full coaching.*propose injury deletion/i }),
-    ).toBeChecked();
-    await expect(page.getByText('Log a single workout', { exact: true })).toHaveCount(0);
-    const customize = page.getByText('Customize permissions', { exact: true });
+    const statusText = 'Race proposal status and review links shared for this connection only.';
+    const firstRaceDate = today.slice(0, 4) + '-01-01';
+    const resultPermissions = 'Result proposals allowed. Lesson suggestions allowed.';
+    await expect(summary).toContainText('Exact GPS coordinates shared');
+    await expect(summary).toContainText('Future features');
+    await expect(summary).toContainText('Private notes included');
+    await expect(page.getByRole('radio')).toHaveCount(3);
+    await expect(page.getByRole('radio', { name: /^Full coaching/ })).toBeChecked();
+    const customize = page.getByText('Access boundaries', { exact: true });
     await expect(page.locator('.approval-options > details')).toHaveCount(1);
     await expect(page.locator('.approval-options > details[open]')).toHaveCount(0);
     await expiry.selectOption('168');
-    await expect(summary).toContainText('1 week');
+    await expect(approve).toBeEnabled();
     await expiry.selectOption('720');
-    const dates = page.locator('summary').filter({ hasText: 'Workout dates ·' });
-    await expect(dates).toBeHidden();
     await customize.click();
-    await dates.click();
+    await expect(page.getByLabel('Injury changes from')).toHaveValue(yearBeforeInclusive(today));
     const limit = page.getByRole('checkbox', { name: 'Limit workout dates' });
     await limit.check();
     await expect(page.getByLabel('Workouts from')).toHaveValue(today);
     await page.getByLabel('Workouts through').fill(addDays(today, 2));
     await expect(summary).not.toContainText('All past and future workouts');
     await page.getByLabel('Workouts from').fill(addDays(today, 3));
-    await expect(summary).toContainText('Check workout dates');
+    await expect(approve).toBeDisabled();
     await page.getByLabel('Workouts from').fill(addDays(today, -4));
-    await expect(summary).not.toContainText('Check workout dates');
+    await expect(approve).toBeEnabled();
     await limit.uncheck();
-    await dates.click();
     await customize.click();
     await expect(summary).toContainText('All past and future workouts');
-    await expect(summary).toContainText('Each deletion requires confirmation');
-    await expect(summary).toContainText(
-      'Includes training locations, equipment and proposed updates',
-    );
-    await expect(summary).toContainText('Log workouts: permitted');
-    await expect(summary).toContainText('Create and change races and goals: permitted');
     await page.evaluate(() => window.scrollTo(0, 0));
     if (info.project.name === 'mobile') {
       await expect(approve).toBeInViewport({ ratio: 1 });
@@ -664,236 +584,6 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await customize.click();
-    const shared = page.getByText('Shared data', { exact: true });
-    await shared.click();
-    const status = page.getByRole('checkbox', { name: /Share race proposal status/ });
-    const statusText = 'Race proposal status and review links shared for this connection only.';
-    await expect(summary).toContainText(statusText);
-    await expect(status).toBeChecked();
-    await status.locator('xpath=ancestor::label[1]').screenshot({
-      path: `.runtime/browser/race-proposal-access-${info.project.name}.png`,
-      scale: 'css',
-    });
-    await status.uncheck();
-    await expect(summary).not.toContainText(statusText);
-    await expect(summary).toContainText('Customized');
-    const raceHistory = page.getByRole('group', { name: 'Race history', exact: true });
-    const repeat = page.getByRole('checkbox', { name: 'Propose repeat dates' });
-    await expect(repeat).toBeChecked();
-    await expect(summary).toContainText('propose repeat dates');
-    await repeat.uncheck();
-    await expect(summary).not.toContainText('propose repeat dates');
-    const readHistory = raceHistory.getByRole('checkbox', { name: 'Read race history' });
-    const splits = raceHistory.getByRole('checkbox', { name: /Read recorded splits/ });
-    const splitSensors = raceHistory.getByRole('checkbox', { name: /Share split heart/ });
-    const intervals = raceHistory.getByRole('checkbox', { name: /Compare recording intervals/ });
-    const intervalSensors = raceHistory.getByRole('checkbox', {
-      name: /Share interval heart rate/,
-    });
-    const analysis = raceHistory.getByRole('checkbox', { name: /Read recording coverage/ });
-    const sensors = raceHistory.getByRole('checkbox', { name: /Include heart rate and cadence/ });
-    const intake = raceHistory.getByRole('checkbox', {
-      name: 'Read planned and reported race intake',
-    });
-    const readFeedback = raceHistory.getByRole('checkbox', { name: /Read race feedback/ });
-    const writeFeedback = raceHistory.getByRole('checkbox', { name: /Propose race feedback/ });
-    const metrics = raceHistory.getByRole('checkbox', { name: /Read result metrics/ });
-    const published = raceHistory.getByRole('checkbox', {
-      name: /Share published classifications/,
-    });
-    const structured = raceHistory.getByRole('checkbox', { name: /Share official results/ });
-    const drafts = raceHistory.getByRole('checkbox', { name: /Allow result proposals/ });
-    const lessons = raceHistory.getByRole('checkbox', { name: 'Allow suggested lessons' });
-    const firstRaceDate = today.slice(0, 4) + '-01-01';
-    const resultPermissions = 'Result proposals allowed. Lesson suggestions allowed.';
-    for (const control of [
-      readHistory,
-      readFeedback,
-      writeFeedback,
-      metrics,
-      structured,
-      published,
-      drafts,
-      lessons,
-      analysis,
-      sensors,
-      intervals,
-      intervalSensors,
-      splits,
-      splitSensors,
-    ])
-      await expect(control).toBeChecked();
-    await expect(raceHistory.getByLabel('First race date')).toHaveValue(firstRaceDate);
-    await expect(raceHistory.getByLabel('Last race date')).toHaveValue(today);
-    await expect(summary).toContainText(resultPermissions);
-    await raceHistory.screenshot({
-      path: `.runtime/browser/agent-race-defaults-${info.project.name}.png`,
-      animations: 'disabled',
-      scale: 'css',
-    });
-    await expect(intake).toBeChecked();
-    await intake.uncheck();
-    await expect(summary).toContainText('Race intake excluded.');
-    await expect(readFeedback).toBeChecked();
-    const feedbackDetails = raceHistory.getByText(/Shares effort, satisfaction/);
-    await expect(feedbackDetails).toContainText('Private feedback notes are included');
-    await expect(summary).toContainText('Race feedback proposals allowed.');
-    await writeFeedback.uncheck();
-    await expect(summary).toContainText('Read-only feedback.');
-    await readFeedback.uncheck();
-    await expect(writeFeedback).toHaveCount(0);
-    await expect(feedbackDetails).toHaveCount(0);
-    await expect(summary).toContainText('Race feedback excluded.');
-    await published.uncheck();
-    await expect(summary).toContainText('Published evidence excluded');
-    await expect(drafts).toBeChecked();
-    await drafts.uncheck();
-    await expect(published).not.toBeChecked();
-    await drafts.check();
-    await lessons.check();
-    await intervalSensors.uncheck();
-    await expect(summary).toContainText('Interval sensor averages excluded');
-    await intervals.uncheck();
-    await expect(summary).toContainText('Interval comparison excluded');
-    await expect(sensors).toBeChecked();
-    await expect(splitSensors).toBeChecked();
-    await splits.uncheck();
-    await expect(splitSensors).toHaveCount(0);
-    await expect(summary).toContainText('Recorded splits excluded');
-    await splits.check();
-    await expect(splitSensors).not.toBeChecked();
-    await intervals.check();
-    await expect(intervalSensors).not.toBeChecked();
-    await sensors.uncheck();
-    await expect(summary).toContainText('Heart rate and cadence coverage excluded');
-    await expect(analysis).toBeChecked();
-    await analysis.uncheck();
-    await expect(sensors).toHaveCount(0);
-    await expect(summary).toContainText('Recording analysis excluded');
-    await lessons.uncheck();
-    await expect(summary).toContainText('Customized');
-    await expect(summary).not.toContainText('Lesson suggestions allowed.');
-    await expect(drafts).toBeChecked();
-    await structured.uncheck();
-    await expect(published).toHaveCount(0);
-    await expect(drafts).toHaveCount(0);
-    await expect(lessons).toHaveCount(0);
-    await expect(summary).not.toContainText('Result proposals allowed.');
-    await readHistory.uncheck();
-    await expect(summary).not.toContainText('Race history ·');
-    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
-    await expect(status).toBeChecked();
-    await expect(intake).toBeChecked();
-    await intake.uncheck();
-    await expect(writeFeedback).toBeChecked();
-    await expect(analysis).toBeChecked();
-    await expect(intervals).toBeChecked();
-    await expect(intervalSensors).toBeChecked();
-    await expect(splits).toBeChecked();
-    await expect(splitSensors).toBeChecked();
-    await expect(sensors).toBeChecked();
-    await expect(lessons).toBeChecked();
-    await expect(published).toBeChecked();
-    const matching = page.getByRole('group', { name: 'Match past races' });
-    const allPast = matching.getByRole('checkbox', { name: /All past races/ });
-    const links = matching.getByRole('checkbox', { name: /Allow link/ });
-    const routes = matching.getByRole('checkbox', { name: /Allow recorded route/ });
-    await expect(allPast).toBeChecked();
-    await expect(links).toBeChecked();
-    await expect(routes).toBeChecked();
-    await links.uncheck();
-    await expect(routes).toHaveCount(0);
-    await expect(summary).toContainText('Customized');
-    await expect(summary).toContainText('Provider route imports off');
-    await allPast.uncheck();
-    await expect(summary).not.toContainText('Past race matching for');
-    await page.getByRole('radio', { name: /^Plan/ }).check();
-    await expect(allPast).not.toBeChecked();
-    await expect(summary).not.toContainText(statusText);
-    await expect(readHistory).not.toBeChecked();
-    await expect(summary).not.toContainText('Benchmarks · definitions');
-    await page.getByRole('radio', { name: /^Full coaching/ }).check();
-    await expect(repeat).toBeChecked();
-    await repeat.uncheck();
-    await expect(status).toBeChecked();
-    await expect(writeFeedback).toBeChecked();
-    await expect(lessons).toBeChecked();
-    await expect(splits).toBeChecked();
-    await expect(splitSensors).toBeChecked();
-    await expect(published).toBeChecked();
-    await expect(routes).toBeChecked();
-    await page.getByRole('checkbox', { name: 'Recorded activities', exact: true }).uncheck();
-    await expect(matching).toHaveCount(0);
-    await expect(analysis).toHaveCount(0);
-    await expect(sensors).toHaveCount(0);
-    await expect(summary).not.toContainText('Past race matching for');
-    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
-    await expect(routes).toBeChecked();
-    await expect(intake).toBeChecked();
-    await expect(summary).toContainText('Race intake shared (read only).');
-    await expect(repeat).toBeChecked();
-    await routes.uncheck();
-    await shared.click();
-    await page.getByText('Injury management', { exact: true }).click();
-    const separatePeriod = page.getByRole('checkbox', { name: 'Use a separate injury period' });
-    await expect(separatePeriod).toBeChecked();
-    await expect(page.getByLabel('Manage from')).toHaveValue(yearBeforeInclusive(today));
-    await expect(page.getByLabel('Manage through')).toHaveValue(today);
-    await separatePeriod.uncheck();
-    await page.getByText('Training and workout permissions', { exact: true }).click();
-    const objectives = page.getByRole('checkbox', {
-      name: 'Read phase objectives within planning dates',
-    });
-    const proposals = page.getByRole('checkbox', {
-      name: 'Propose creating, revising and retiring objectives',
-    });
-    const outcomes = page.getByRole('checkbox', {
-      name: 'Read phase objectives and outcomes in shared training history',
-    });
-    await expect(objectives).toBeChecked();
-    await expect(proposals).toBeChecked();
-    await expect(outcomes).toBeChecked();
-    await outcomes.uncheck();
-    await expect(summary).not.toContainText('outcomes in shared training history');
-    await proposals.uncheck();
-    await expect(summary).toContainText('Phase objectives · Read only');
-    await objectives.uncheck();
-    await expect(proposals).toHaveCount(0);
-    await expect(outcomes).toHaveCount(0);
-    await expect(summary).not.toContainText('Phase objectives ·');
-    const corrections = page.getByRole('checkbox', { name: 'Correct reported weights and sets' });
-    await expect(corrections).toBeChecked();
-    await corrections.uncheck();
-    await expect(summary).not.toContainText('Can propose corrections to reported weights and sets');
-    const uploads = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
-    await uploads.uncheck();
-    await expect(summary).toContainText('Customized');
-    await expect(summary).not.toContainText('PDF and image proposals allowed.');
-    await page.getByText('Coaching preferences and memory', { exact: true }).click();
-    const updateEquipment = page.getByRole('checkbox', {
-      name: 'Propose equipment and location updates',
-    });
-    await expect(updateEquipment).toBeChecked();
-    await updateEquipment.click();
-    await expect(summary).toContainText('equipment and preferences for reading only');
-    await page
-      .getByRole('checkbox', { name: 'Share training locations, equipment and preferences' })
-      .click();
-    await expect(updateEquipment).toHaveCount(0);
-    await expect(summary).not.toContainText('training locations');
-    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
-    await expect(objectives).toBeChecked();
-    await expect(proposals).toBeChecked();
-    await expect(outcomes).toBeChecked();
-    await expect(updateEquipment).toBeChecked();
-    await expect(corrections).toBeChecked();
-    await expect(separatePeriod).toBeChecked();
-    await expect(uploads).toBeChecked();
-    await expect(summary).toContainText('Full coaching');
-    await expect(summary).toContainText('30 days');
-    await expect(summary).toContainText('Provider route imports only when you apply a proposal');
-    await customize.click();
     await expiry.selectOption({ label: '30 days' });
     const preview = await summary.locator('time').getAttribute('datetime');
     expect(preview).toBeTruthy();
@@ -1106,7 +796,9 @@ test('connect signs in, approves scope, saves privately, exports context and dis
     await expect(currentExpiry).toHaveAttribute('datetime', nextExpiry);
     await expect(row.locator('.workout-coverage')).toContainText('sport corrections');
     await expect(row.locator('.workout-coverage')).toContainText('Garmin links');
-    const renewedAccess = await page.request.get('/api/agent/access', { headers });
+    const renewedAccess = await page.request.get('/api/agent/access', {
+      headers: { ...headers, ...agentProtocolHeaders },
+    });
     expect(renewedAccess.ok()).toBe(true);
     expect((await renewedAccess.json()).grant.planning).toMatchObject({
       allowWorkoutSportCorrections: true,
@@ -1192,232 +884,86 @@ function proposePeriod(
   });
 }
 
-for (const includeDay of [true, false]) {
-  test(`one connection for a requested workout when the owner ${includeDay ? 'includes' : 'excludes'} its day`, async ({
-    page,
-    baseURL,
-  }) => {
-    const directory = await mkdtemp(join(tmpdir(), 'athlete-panel-workout-access-'));
-    const config = join(directory, 'agent.json');
-    const day = '2026-12-02';
-    const process = await cli(baseURL!, config, [
-      'connect',
-      '--no-open',
-      includeDay ? '--log-weights' : '--log-workout',
-      day,
-    ]);
-    let grantId: string | undefined;
-    try {
-      await expect.poll(process.output).toContain('Approval code:');
-      await page.goto(process.output().match(/Open: (http[^\s]+)/)![1]!);
-      await page.getByLabel('Password', { exact: true }).fill(password!);
-      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await expect(page.getByText('Your assistant wants to', { exact: false })).toContainText(
-        includeDay ? 'log weights' : 'log the workout',
-      );
-      await page.getByText('Adjust workout dates', { exact: true }).click();
-      const from = page.getByLabel('Proposals from', { exact: true }),
-        to = page.getByLabel('Proposals through', { exact: true });
-      await expect(from).toHaveValue(day);
-      await expect(to).toHaveValue(day);
-      await expect(to).toHaveAttribute('max', '2027-12-02');
-      await from.fill('2026-12-03');
-      await to.fill('2027-12-03');
-      const warning = page
-        .getByRole('status')
-        .filter({ hasText: 'This period excludes the requested workout' });
-      await expect(warning).toContainText('2026-12-02 through 2027-12-02');
-      if (includeDay) {
-        await warning.getByRole('button', { name: /Include/ }).click();
-        await expect(to).toHaveValue('2027-12-02');
-        await expect(to).toHaveAttribute('max', '2027-12-02');
-      }
-      const bounds = includeDay
-        ? { from: day, to: '2027-12-02' }
-        : { from: '2026-12-03', to: '2027-12-03' };
-      await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-        `${bounds.from} through ${bounds.to}`,
-      );
-      await expect(page.getByLabel('Approval code', { exact: true })).toHaveValue(
-        process.output().match(/Approval code: ([A-F0-9-]+)/)![1]!,
-      );
-      const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
-      await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
-      const approval = await (await approving).json();
-      grantId = approval.grant.id;
-      expect(approval.grant.planning).toMatchObject({
-        ...bounds,
-        allowWorkoutLogs: !includeDay,
-        allowStrengthLogs: true,
-      });
-      await page.getByText('Shared data details', { exact: true }).click();
-      await expect(page.getByRole('region', { name: 'Approved permissions' })).toContainText(
-        `${bounds.from} through ${bounds.to}`,
-      );
-      expect(await process.done).toBe(0);
-      expect(process.output()).toContain(`${bounds.from} through ${bounds.to}`);
-      if (!includeDay)
-        expect(process.output()).toContain(
-          'wait for direction before requesting another connection',
-        );
-    } finally {
-      process.child.kill();
-      if (grantId)
-        await page.request.post('/api/plugins/agent-bridge/revoke', {
-          headers: { Origin: baseURL! },
-          data: { id: grantId },
-        });
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-}
-
-for (const analysisOnly of [false, true]) {
-  test(`event and phase permissions are denied after ${analysisOnly ? 'choosing analysis only' : 'opting out'}`, async ({
-    page,
-    request,
-    baseURL,
-  }) => {
-    const started = await request.post('/api/agent/connect', {
-      data: { label: 'Synthetic event opt-out' },
-    });
-    expect(started.ok()).toBe(true);
-    const pending = await started.json();
-    let grantId: string | undefined;
-    try {
-      await page.goto(`/agent?connect=${pending.id}`);
-      await page.getByLabel('Password', { exact: true }).fill(password!);
-      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      const checkbox = page.getByLabel('Allow proposals to create and change races and goals');
-      const outlineCheckbox = page.getByLabel('Allow proposals to change plan phases');
-      await expect(checkbox).toBeChecked();
-      await expect(outlineCheckbox).toBeChecked();
-      if (analysisOnly) {
-        await page.getByRole('radio', { name: /^Analyse/ }).check();
-        await expect(checkbox).toHaveCount(0);
-        await expect(outlineCheckbox).toHaveCount(0);
-      } else {
-        await page.getByText('Customize permissions', { exact: true }).click();
-        await page.getByText('Shared data', { exact: true }).click();
-        await page.getByRole('checkbox', { name: 'Share training history' }).uncheck();
-        await page.getByText('Training and workout permissions', { exact: true }).click();
-        await checkbox.uncheck();
-        await outlineCheckbox.uncheck();
-        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-          'Create and change races and goals: not permitted',
-        );
-        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-          'Change plan phases: not permitted',
-        );
-      }
-      const codeField = page.getByLabel('Approval code', { exact: true });
-      await expect(codeField).toHaveValue('');
-      await codeField.fill(pending.code);
-      const response = page.waitForResponse((r) =>
-        r.url().endsWith('/agent-bridge/approve-connection'),
-      );
-      await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
-      const approved = await (await response).json();
-      grantId = approved.grant.id;
-      const permissions = page.getByRole('region', { name: 'Approved permissions' });
-      await expect(
-        permissions
-          .locator('dt', { hasText: analysisOnly ? 'Propose changes' : 'Read history' })
-          .locator('+ dd'),
-      ).toHaveText('Off');
-      await expect(
-        page.getByText(
-          analysisOnly
-            ? 'This connection allows history analysis only.'
-            : 'Review proposals in Agent workspace. Only you can apply them.',
-        ),
-      ).toBeVisible();
-      expect(approved.grant.planning).toEqual(
-        analysisOnly
-          ? null
-          : expect.objectContaining({
-              allowEventCreation: false,
-              allowPhaseChanges: false,
-            }),
-      );
-      const headers = { Authorization: `Bearer ${pending.token}` };
-      const contextResponse = await request.get('/api/agent/context', { headers });
-      expect(contextResponse.status()).toBe(analysisOnly ? 403 : 200);
-      const context = analysisOnly ? null : await contextResponse.json();
-      const denied = await request.post('/api/agent/propose', {
-        headers,
-        data: {
-          summary: 'Synthetic denied event',
-          idempotencyKey: randomUUID(),
-          contextDigest: context?.contextDigest ?? 'a'.repeat(64),
-          commands: [
-            {
-              action: 'event.create',
-              values: {
-                title: 'Denied race',
-                kind: 'race',
-                date: context?.scope.from ?? '2026-11-08',
-              },
+test('Analyse denies event and phase proposals', async ({ page, request, baseURL }) => {
+  const pending = await startPairing(request, 'Synthetic event analysis');
+  let grantId: string | undefined;
+  try {
+    await page.goto(`/agent?connect=${pending.id}`);
+    await page.getByLabel('Password', { exact: true }).fill(password!);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await page.getByRole('radio', { name: /^Analyse/ }).check();
+    const codeField = page.getByLabel('Approval code', { exact: true });
+    await expect(codeField).toHaveValue('');
+    await codeField.fill(pending.code);
+    const response = page.waitForResponse((r) =>
+      r.url().endsWith('/agent-bridge/approve-connection'),
+    );
+    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    const approved = await (await response).json();
+    grantId = approved.grant.id;
+    const permissions = page.getByRole('region', { name: 'Approved permissions' });
+    await expect(
+      permissions.locator('dt', { hasText: 'Propose changes' }).locator('+ dd'),
+    ).toHaveText('Off');
+    expect(approved.grant.planning).toBeNull();
+    const headers = { Authorization: `Bearer ${pending.token}` };
+    const contextResponse = await request.get('/api/agent/context', { headers });
+    expect(contextResponse.status()).toBe(403);
+    const denied = await request.post('/api/agent/propose', {
+      headers,
+      data: {
+        summary: 'Synthetic denied event',
+        idempotencyKey: randomUUID(),
+        contextDigest: 'a'.repeat(64),
+        commands: [
+          {
+            action: 'event.create',
+            values: {
+              title: 'Denied race',
+              kind: 'race',
+              date: '2026-11-08',
             },
-          ],
-        },
+          },
+        ],
+      },
+    });
+    expect(denied.status()).toBe(403);
+    expect((await denied.json()).error.code).toBe('forbidden');
+    const deniedPeriod = await proposePeriod(request, headers, 'a'.repeat(64), '2026-11-08');
+    expect(deniedPeriod.status()).toBe(403);
+    expect((await deniedPeriod.json()).error.code).toBe('forbidden');
+  } finally {
+    if (grantId)
+      await page.request.post('/api/plugins/agent-bridge/revoke', {
+        headers: { Origin: baseURL! },
+        data: { id: grantId },
       });
-      expect(denied.status()).toBe(403);
-      expect((await denied.json()).error.code).toBe('forbidden');
-      const deniedPeriod = await proposePeriod(
-        request,
-        headers,
-        context?.contextDigest ?? 'a'.repeat(64),
-        context?.scope.from ?? '2026-11-08',
-      );
-      expect(deniedPeriod.status()).toBe(403);
-      expect((await deniedPeriod.json()).error.code).toBe('forbidden');
-    } finally {
-      if (grantId)
-        await page.request.post('/api/plugins/agent-bridge/revoke', {
-          headers: { Origin: baseURL! },
-          data: { id: grantId },
-        });
-      else
-        await request.post('/api/agent/connect-cancel', {
-          headers: { Authorization: `Bearer ${pending.token}` },
-          data: {},
-        });
-    }
-  });
-}
+    else
+      await request.post('/api/agent/connect-cancel', {
+        headers: { Authorization: `Bearer ${pending.token}` },
+        data: {},
+      });
+  }
+});
 
 test.describe('reopening a permission receipt', () => {
   test.use({ timezoneId: 'America/Los_Angeles' });
 
-  test('shows legacy access in the athlete’s time zone until the grant expires', async ({
+  test('shows approved access in the athlete’s time zone until the grant expires', async ({
     page,
     request,
-    baseURL,
   }) => {
-    const started = await request.post('/api/agent/connect', {
-      data: { label: 'Legacy assistant' },
-    });
-    const pending = await started.json();
+    const pending = await startPairing(request, 'Paris assistant');
     try {
       await page.goto(`/agent?connect=${pending.id}`);
       await page.getByLabel('Password', { exact: true }).fill(password!);
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Connect assistant' })).toBeVisible();
       const label = 'A'.repeat(100);
-      const response = await page.request.post('/api/plugins/agent-bridge/approve-connection', {
-        headers: { Origin: baseURL! },
-        data: {
-          id: pending.id,
-          code: pending.code,
-          label,
-          from: '2026-02-02',
-          to: '2026-02-02',
-          expiresInHours: 720,
-        },
+      const grant = await approvePairing(page, pending, {
+        label,
+        workoutDates: { from: '2026-02-02', to: '2026-02-02' },
       });
-      expect(response.ok()).toBe(true);
-      const { grant } = await response.json();
       await page.clock.install();
       await page.setViewportSize({ width: 320, height: 800 });
       await page.reload();
@@ -1427,7 +973,7 @@ test.describe('reopening a permission receipt', () => {
       const earlyHandoff = page.getByRole('complementary', { name: 'Continue where you started' });
       await expect(earlyHandoff).toBeVisible();
       const scope = page.getByRole('region', { name: 'Approved permissions' });
-      await expect(scope.locator('dd').nth(0)).toHaveText('Off');
+      await expect(scope).toContainText('Full coaching');
       await expect(scope.locator('dd').nth(1)).toContainText('2 Feb 2026');
       const instant = new Date(grant.expiresAt);
       const profileZone = 'Europe/Paris';
@@ -1513,11 +1059,7 @@ test('a malformed code is cleared and opening a complete link grants no access',
   request,
   baseURL,
 }) => {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic link check' },
-  });
-  expect(started.ok()).toBe(true);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic link check');
   const headers = { Authorization: `Bearer ${pending.token}` };
   const url = `/agent?connect=${pending.id}`;
   const codeField = page.getByLabel('Approval code', { exact: true });
@@ -1538,7 +1080,9 @@ test('a malformed code is cleared and opening a complete link grants no access',
     await page.goto(`${url}#code=${pending.code}`);
     await expect(codeField).toHaveValue(pending.code);
     await expect(page).toHaveURL(url);
-    const status = await request.get('/api/agent/connect', { headers });
+    const status = await request.get('/api/agent/connect', {
+      headers: { ...headers, ...agentProtocolHeaders },
+    });
     expect(await status.json()).toMatchObject({ status: 'pending', grant: null });
     await page.reload();
     await expect(codeField).toHaveValue('');
@@ -1552,11 +1096,7 @@ test('connection approval requires an owner session and the correct origin', asy
   request,
   baseURL,
 }) => {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Synthetic authorization check' },
-  });
-  expect(started.status()).toBe(200);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Synthetic authorization check');
   const body = {
     id: pending.id,
     code: pending.code,
@@ -1635,57 +1175,30 @@ test('cancelling from the terminal closes its pending request without saving a c
   }
 });
 
-test('customized Analyse shows benchmark-only proposals in the summary and receipt', async ({
+test('Plan can propose training without logging or private data', async ({
   page,
   request,
   baseURL,
 }) => {
-  const started = await request.post('/api/agent/connect', {
-    data: { label: 'Benchmark reviewer' },
-  });
-  expect(started.ok()).toBe(true);
-  const pending = await started.json();
+  const pending = await startPairing(request, 'Benchmark reviewer');
   let grantId: string | undefined;
   try {
     await page.goto('/agent?connect=' + pending.id);
     await page.getByLabel('Password', { exact: true }).fill(password!);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    const check = (name: string) => page.getByRole('checkbox', { name, exact: true }).check();
-    await check('Read benchmark definitions');
-    const summary = page.getByRole('region', { name: 'Access summary' });
-    await expect(summary).toContainText('Read only. No proposals.');
-    await check('Propose new or revised protocols');
-    await expect(summary).toContainText('Proposals · Benchmark protocols.');
-    await expect(summary).not.toContainText('No proposals');
-    await check('Compare eligible attempts and exclusions');
-    await check('Propose attaching or detaching attempts');
-    const operations = 'Benchmark protocols · Benchmark attempt links';
-    await expect(summary).toContainText(operations);
     await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
+    await page.getByRole('radio', { name: /^Plan/ }).check();
     const approval = page.waitForResponse((r) =>
       r.url().endsWith('/agent-bridge/approve-connection'),
     );
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     const { grant } = await (await approval).json();
     grantId = grant.id;
-    expect(grant.planning).toBeNull();
-    expect(grant.history.benchmarks).toMatchObject({
-      define: true,
-      results: true,
-      link: true,
-      schedule: false,
-    });
-    const receipt = page.getByRole('region', { name: 'Approved permissions' });
-    await expect(receipt.locator('dt', { hasText: 'Propose changes' }).locator('+ dd')).toHaveText(
-      operations,
-    );
-    await expect(
-      page.getByText('Review proposals in Agent workspace. Only you can apply them.'),
-    ).toBeVisible();
-    await expect(page.getByText('This connection allows history analysis only.')).toHaveCount(0);
+    expect(grant.planning.allowStrengthLogs).toBeFalsy();
+    expect(grant.planning.allowWorkoutLogs).toBeFalsy();
+    expect(grant.planning.allowEventCreation).toBe(true);
+    expect(grant.history.includeNotes).toBe(false);
+    await expect(page.getByRole('region', { name: 'Approved permissions' })).toContainText('Plan');
   } finally {
     if (grantId)
       await page.request.post('/api/plugins/agent-bridge/revoke', {

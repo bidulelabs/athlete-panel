@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { syntheticDay } from '../fixtures/historical';
+import { pairBrowser } from './pair-agent';
 
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('Isolated E2E_PASSWORD required.');
@@ -26,14 +27,7 @@ test('a plan-only proposal shows its date before owner approval in both themes',
       headers: { Origin: origin },
       data,
     });
-  const access = await owner('grant', {
-    label: 'Synthetic plan date',
-    version: 2,
-    history: null,
-    planning: { from: '2026-11-01', to: '2026-11-30' },
-  });
-  expect(access.ok()).toBe(true);
-  const { token, grant } = await access.json();
+  const { token, grant } = await pairBrowser(page, { label: 'Synthetic plan date', role: 'Plan' });
   let proposalId: string | undefined;
   let appliedChangeId: string | undefined;
   try {
@@ -49,7 +43,7 @@ test('a plan-only proposal shows its date before owner approval in both themes',
         commands: [
           {
             action: 'plan.create',
-            values: { title: 'Synthetic dated plan', startDate: '2026-11-03' },
+            values: { title: 'Synthetic dated plan', startDate: '2054-11-03' },
           },
         ],
       },
@@ -68,7 +62,7 @@ test('a plan-only proposal shows its date before owner approval in both themes',
         document.documentElement.dataset.theme = value;
         document.documentElement.classList.toggle('dark', value === 'dark');
       }, theme);
-      await expect(dialog.locator('.proposal-overview-dates')).toHaveText('3 Nov 2026');
+      await expect(dialog.locator('.proposal-overview-dates')).toHaveText('3 Nov 2054');
       await expect(
         dialog.getByRole('button', { name: 'Apply 1 change', exact: true }),
       ).toBeEnabled();
@@ -114,14 +108,10 @@ test('pending proposals are listed and applied or rejected ones sit under Past p
       headers: { Origin: origin },
       data,
     });
-  const access = await owner('grant', {
+  const { token, grant } = await pairBrowser(page, {
     label: 'Synthetic proposal list',
-    version: 2,
-    history: null,
-    planning: { from: '2026-11-01', to: '2026-11-30' },
+    role: 'Plan',
   });
-  expect(access.ok()).toBe(true);
-  const { token, grant } = await access.json();
   const headers = { Authorization: `Bearer ${token}` };
   const summarySuffix = `${info.project.name} ${randomUUID().slice(0, 6)}`;
   const propose = async (summary: string, startDate: string) => {
@@ -141,7 +131,7 @@ test('pending proposals are listed and applied or rejected ones sit under Past p
   let pendingId: string | undefined;
   let appliedChangeId: string | undefined;
   try {
-    const applied = await propose(`Applied ${summarySuffix}`, '2026-11-10');
+    const applied = await propose(`Applied ${summarySuffix}`, '2054-11-10');
     const applyResponse = await owner('apply', {
       id: applied.id,
       digest: applied.digest,
@@ -149,9 +139,9 @@ test('pending proposals are listed and applied or rejected ones sit under Past p
     });
     expect(applyResponse.ok(), await applyResponse.text()).toBe(true);
     appliedChangeId = (await applyResponse.json()).id;
-    const rejected = await propose(`Rejected ${summarySuffix}`, '2026-11-11');
+    const rejected = await propose(`Rejected ${summarySuffix}`, '2054-11-11');
     expect((await owner('reject', { id: rejected.id })).ok()).toBe(true);
-    pendingId = (await propose(`Pending ${summarySuffix}`, '2026-11-12')).id;
+    pendingId = (await propose(`Pending ${summarySuffix}`, '2054-11-12')).id;
 
     await page.goto('/agent');
     const pastSection = page.locator('details').filter({ hasText: 'Past proposals' });
@@ -247,13 +237,11 @@ test('owner reviews readable changes and applies the exact stored proposal', asy
     ],
   });
   expect(created.ok()).toBe(true);
-  const grantResponse = await owner('agent-bridge/grant', {
+  const { token, grant } = await pairBrowser(page, {
     label: 'Synthetic reviewer',
-    from: '2026-10-26',
-    to: '2026-11-01',
-    includeNotes: true,
+    workoutDates: { from: '2026-10-26', to: '2026-11-01' },
+    injuries: { from: '2026-10-26', to: '2026-11-01' },
   });
-  const { token, grant } = await grantResponse.json();
   const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1 });
   const run = {
     ...syntheticDay('2026-10-27', 1).activities[0]!,
@@ -461,14 +449,10 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
         })
       ).ok(),
     ).toBe(true);
-    const { token, grant } = await (
-      await owner('agent-bridge/grant', {
-        label: 'Synthetic weekly reviewer',
-        from: '2027-03-01',
-        to: '2027-03-21',
-        includeNotes: true,
-      })
-    ).json();
+    const { token, grant } = await pairBrowser(page, {
+      label: 'Synthetic weekly reviewer',
+      workoutDates: { from: '2027-03-01', to: '2027-03-21' },
+    });
     grantId = grant.id;
     const headers = { Authorization: `Bearer ${token}` };
     const context = await (await request.get('/api/agent/context', { headers })).json();
@@ -729,12 +713,10 @@ test('a week of a pending proposal shows its planned load now and after the prop
     ],
   });
   expect(created.ok()).toBe(true);
-  const grantResponse = await owner('agent-bridge/grant', {
+  const { token, grant } = await pairBrowser(page, {
     label: 'Synthetic weekly load',
-    from: '2031-03-03',
-    to: '2031-03-09',
+    workoutDates: { from: '2031-03-03', to: '2031-03-09' },
   });
-  const { token, grant } = await grantResponse.json();
   let proposalId: string | undefined;
   try {
     const headers = { Authorization: `Bearer ${token}` };
@@ -843,13 +825,10 @@ test('a workout moved out of its only week shows that week and the week it joins
     commands: [syntheticWorkout(runId, 'Synthetic moved run', '2032-03-03', 3600, 10000)],
   });
   expect(created.ok()).toBe(true);
-  const { token, grant } = await (
-    await owner('agent-bridge/grant', {
-      label: 'Synthetic moved out',
-      from: '2032-03-01',
-      to: '2032-03-31',
-    })
-  ).json();
+  const { token, grant } = await pairBrowser(page, {
+    label: 'Synthetic moved out',
+    workoutDates: { from: '2032-03-01', to: '2032-03-31' },
+  });
   let proposalId: string | undefined;
   try {
     const headers = { Authorization: `Bearer ${token}` };
@@ -930,13 +909,10 @@ test('the planned load includes workouts saved after the page loaded, before or 
     ],
   });
   expect(created.ok()).toBe(true);
-  const { token, grant } = await (
-    await owner('agent-bridge/grant', {
-      label: 'Synthetic saved later',
-      from: '2033-03-01',
-      to: '2033-03-31',
-    })
-  ).json();
+  const { token, grant } = await pairBrowser(page, {
+    label: 'Synthetic saved later',
+    workoutDates: { from: '2033-03-01', to: '2033-03-31' },
+  });
   let proposalId: string | undefined;
   try {
     const headers = { Authorization: `Bearer ${token}` };
@@ -1083,14 +1059,7 @@ test('weekly review links shared evidence and shows two keyboard-readable change
     weekStartsOn: 1,
   };
   const planning = { from: '2031-03-31', to: '2031-04-06' };
-  const auth = await owner('agent-bridge/grant', {
-    label: 'Weekly reviewer',
-    version: 2,
-    history,
-    planning,
-  });
-  expect(auth.ok(), await auth.text()).toBe(true);
-  const { grant, token } = await auth.json();
+  const { token, grant } = await pairBrowser(page, { label: 'Weekly reviewer' });
   const headers = { Authorization: 'Bearer ' + token };
   let pending: string | undefined;
   try {
@@ -1100,7 +1069,9 @@ test('weekly review links shared evidence and shows two keyboard-readable change
     });
     expect(result.ok(), await result.text()).toBe(true);
     const { weeklyEvidence } = await result.json();
-    const { contextDigest } = await (await request.get('/api/agent/context', { headers })).json();
+    const { contextDigest } = await (
+      await request.get('/api/agent/context', { headers, params: planning })
+    ).json();
     const data = {
       contextDigest,
       weeklyEvidence,

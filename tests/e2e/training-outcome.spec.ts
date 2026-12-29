@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { block } from '../fixtures/training-outcome';
 import { signIn } from '../support/browser-login';
 import { cli } from '../support/agent-cli';
+import { pairBrowser } from './pair-agent';
 
 for (const theme of ['light', 'dark']) {
   test(
@@ -35,20 +36,9 @@ for (const theme of ['light', 'dark']) {
       const source = pageData.candidate ?? null;
       const objective = await mutate(create(pageData, { ...values, source }));
       const skipped = await mutate(answer(24, { kind: 'excluded', reason: 'Skipped' }));
-      const { token, grant } = await owner('agent-bridge/grant', {
+      const { token, grant } = await pairBrowser(page, {
         label: 'Outcome check',
-        version: 2,
-        history: {
-          from: year + '-11-01',
-          to: year + '-11-30',
-          categories: ['training'],
-          weekStartsOn: 1,
-        },
-        planning: {
-          from: '2031-04-01',
-          to: '2031-04-07',
-          objectives: { read: true, propose: false, outcomes: true },
-        },
+        workoutDates: { from: year + '-11-01', to: year + '-11-30' },
       });
       const dir = await mkdtemp(join(tmpdir(), 'outcome-'));
       let audit: string | undefined;

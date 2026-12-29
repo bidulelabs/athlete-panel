@@ -9,14 +9,14 @@ import { endsOnTime } from './workout-export';
  */
 type HubSport = 3 | 4 | 5;
 type Interval = Extract<WorkoutStep, { kind: 'warmup' | 'work' | 'recovery' | 'cooldown' }>;
-export type HubExercise = Record<string, string | number | boolean | number[]>;
+type HubExercise = Record<string, string | number | boolean | number[]>;
 export type HubProgram = Record<string, unknown> & {
   sportType: HubSport;
   pbVersion: number;
   name: string;
   exercises: HubExercise[];
 };
-export type HubResult = { program: HubProgram } | { unsupported: string };
+type HubResult = { program: HubProgram } | { unsupported: string };
 type StrengthExercise = NonNullable<Workout['exercises']>[number];
 
 const STRENGTH_ORIGIN = '426109589008859136';

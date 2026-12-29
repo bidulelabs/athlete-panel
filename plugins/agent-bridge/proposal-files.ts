@@ -1,3 +1,4 @@
+import { currentProposal, resolveProposalAccess } from './role-policy';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -28,7 +29,7 @@ import {
   saveOriginal,
 } from '../training/public/server';
 import { loadWorkspace } from '../../instance/services';
-import { unexpired } from './revisions';
+import { pendingAvailable } from './revisions';
 import { sharedWorkoutSources } from './proposal-validation';
 
 export type ProposalUpload = { name: string; bytes: Buffer };
@@ -41,7 +42,7 @@ const checksum = (data: Buffer) => createHash('sha256').update(data).digest('hex
 
 export function requireFileAccess(scope: PlanningScope | null) {
   assert(
-    !isPublicDemo() && scope?.workoutFiles && scope.logOnly !== 'workout.logStrengthLoads',
+    !isPublicDemo() && scope?.workoutFiles,
     'forbidden',
     'Approve file proposals on a private planning or workout logging connection.',
     403,
@@ -176,8 +177,7 @@ function visibleLinks(links: Omit<FileEdit, 'remove'>[], scope: PlanningScope, s
     return link.usage === 'log'
       ? scope.allowWorkoutLogs &&
           includesAgentDate(scope.workoutDates ?? scope, w.completion?.performedDate)
-      : !scope.logOnly &&
-          includesAgentDate(scope.workoutDates ?? scope, effectiveDate(w, state.plans));
+      : includesAgentDate(scope.workoutDates ?? scope, effectiveDate(w, state.plans));
   });
 }
 
@@ -315,7 +315,7 @@ async function validateFiles(
 async function checkPendingBudget(tx: Transaction, grantId: string, uploads: ProposalUpload[]) {
   const [usage] = await tx`select coalesce(sum(octet_length(f.original)),0) as size
     from agent_bridge.proposal_files f join host.proposals p on p.id=f.proposal_id
-    where p.grant_id=${grantId} and p.status='pending' and ${unexpired(tx, true, true)}`;
+    where p.grant_id=${grantId} and p.status='pending' and ${pendingAvailable(tx, true, true)}`;
   const size = uploads.reduce((sum, f) => sum + f.bytes.length, Number(usage!.size));
   assert(
     size <= 5 * workoutFileLimit,
@@ -430,12 +430,19 @@ export function stagedDownload(preview: boolean) {
     const id = z.uuid().parse(input);
     return readTransaction(async (tx) => {
       const [row] = await tx<
-        { bytes: Buffer; type: string }[]
-      >`select ${preview ? tx`f.thumbnail` : tx`f.original`} as bytes,f.media_type as type
+        { bytes: Buffer; type: string; proposalId: string; scope: unknown }[]
+      >`select ${preview ? tx`f.thumbnail` : tx`f.original`} as bytes,f.media_type as type,p.id as "proposalId",g.scope
        from agent_bridge.proposal_files f join host.proposals p on p.id=f.proposal_id
        join host.grants g on g.id=p.grant_id
-       where f.id=${id} and p.status='pending' and not g.revoked and ${unexpired(tx, false, true)}`;
+       where f.id=${id} and p.status='pending' and not g.revoked and ${pendingAvailable(tx, false, true)}`;
       assert(row?.bytes, 'not_found', 'Proposed file unavailable.', 404);
+      const { accessDigest } = await resolveProposalAccess(tx, row.scope);
+      assert(
+        await currentProposal(tx, row.proposalId, accessDigest),
+        'not_found',
+        'Proposed file unavailable.',
+        404,
+      );
       return { bytes: row.bytes, type: preview ? 'image/webp' : row.type };
     });
   };
@@ -444,5 +451,5 @@ export function stagedDownload(preview: boolean) {
 export async function clearInactiveFiles(tx: Transaction) {
   await tx`delete from agent_bridge.proposal_files f using host.proposals p,host.grants g
     where f.proposal_id=p.id and p.grant_id=g.id
-    and (p.status<>'pending' or g.revoked or not (${unexpired(tx, true, true)}))`;
+    and (p.status<>'pending' or g.revoked or not (${pendingAvailable(tx, true, true)}))`;
 }

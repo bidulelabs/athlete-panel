@@ -35,7 +35,7 @@ vi.mock('../../instance/registry.server', () => ({
     },
     'agent-bridge': {
       operations: {
-        grant: handle,
+        renew: handle,
         revoke: handle,
         reject: handle,
         apply: handle,
@@ -76,7 +76,7 @@ it.each([
   ['apple-health', 'issue-token'],
   ['apple-health', 'disconnect'],
   ['apple-health', 'set-source'],
-  ['agent-bridge', 'grant'],
+  ['agent-bridge', 'renew'],
   ['agent-bridge', 'decision-visibility'],
 ])('returns 403 before invoking %s/%s on the public demo', async (plugin, operation) => {
   vi.stubEnv('ATHLETE_PANEL_PUBLIC_DEMO', 'true');

@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { historyQuerySchema, historyResponseSchema } from '../../packages/contracts/src';
+import { historyQuerySchema, historyResponseSchema } from '../../packages/contracts/src/history';
 
 import { historySession, type HistorySession } from './history-session';
 
@@ -73,7 +73,7 @@ export async function runHistoryCli(
         (error instanceof Error && error.message.includes('history_changed'))
       )
         throw new Error(
-          'history_changed: Training or health records changed during this review. Discard earlier results and repeat your first history command with --restart. No partial export was saved.',
+          'history_changed: Records or access permissions changed during this review. Discard earlier results and repeat your first history command with --restart. No partial export was saved.',
           { cause: error },
         );
       throw error;

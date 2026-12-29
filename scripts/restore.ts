@@ -7,7 +7,7 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { createGunzip } from 'node:zlib';
-import postgres from 'postgres';
+import postgres, { type TransactionSql } from 'postgres';
 import {
   BACKUP_MAGIC,
   decodeKey,
@@ -220,6 +220,20 @@ export function exitOnStopSignals() {
     process.once(signalName, () => process.exit(128 + constants.signals[signalName]));
 }
 
+async function revokeRestoredAgentAccess(tx: TransactionSql) {
+  await tx`update host.grants set revoked=true`;
+  // Restored pairings can issue new credentials even when the reset migration
+  // already ran. A disabled plugin can still have tables in the backup.
+  const tables = await tx<
+    { tablename: string }[]
+  >`select tablename from pg_catalog.pg_tables where schemaname='agent_bridge'`;
+  const bridgeTables = new Set(tables.map(({ tablename }) => tablename));
+  if (bridgeTables.has('connections'))
+    await tx`update agent_bridge.connections set status='cancelled' where status in ('pending','approved')`;
+  for (const table of ['planning_reads', 'workout_reviews', 'proposal_access', 'proposal_files'])
+    if (bridgeTables.has(table)) await tx`delete from agent_bridge.${tx(table)}`;
+}
+
 export async function restoreBackup(options: RestoreOptions): Promise<BackupMetadata> {
   if (!options.confirmReplace)
     throw new Error(
@@ -309,7 +323,7 @@ export async function restoreBackup(options: RestoreOptions): Promise<BackupMeta
       await tx`insert into host.settings(key,value) values('maintenance','true'::jsonb) on conflict(key) do update set value='true'::jsonb`;
       await tx`delete from host.sessions`;
       await tx`delete from host.settings where key in ('worker','pluginManager','lastBackup','backupAttempt','backupSchedule','backupNotification')`;
-      await tx`update host.grants set revoked=true`;
+      await revokeRestoredAgentAccess(tx);
       await tx`update host.jobs set status='queued',lease_owner=null,lease_until=null where status='running'`;
     });
     return verified.metadata;

@@ -712,6 +712,7 @@ jobs:
         run: bash scripts/profile-container-build.sh "$VERSION" "origin/$DEFAULT_BRANCH"
 
   publish-release:
+    environment: release
     outputs:
       published_stable: ${{ steps.publish.outputs.published_stable }}
     if: github.repository == 'bidulelabs/athlete-panel' && startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -738,13 +739,19 @@ jobs:
           pattern: release-evidence-*
           merge-multiple: true
           path: .runtime/release-evidence
+      - name: Log in to the release registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Publish the verified artifact and immutable deployment bundle
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
+          ATHLETE_PANEL_AGENT_SIGNING_KEY: ${{ secrets.ATHLETE_PANEL_AGENT_SIGNING_KEY }}
+          ATHLETE_PANEL_AGENT_NEXT_KEY: ${{ vars.ATHLETE_PANEL_AGENT_NEXT_KEY }}
+          ATHLETE_PANEL_REQUIRE_AGENT_SIGNING: 'true'
         run: |
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           python3 scripts/release-ci.py publish --commit "$GITHUB_SHA" --repository bidulelabs/athlete-panel --tag "$RELEASE_TAG"
 
   deploy-published-demo:

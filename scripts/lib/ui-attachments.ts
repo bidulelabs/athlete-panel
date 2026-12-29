@@ -50,7 +50,7 @@ function render(data: z.infer<typeof proof>, plans: Plan[], warn?: (message: str
   return { markdown, paths };
 }
 
-export function readCapture(path: string) {
+function readCapture(path: string) {
   const stat = lstatSync(path);
   if (
     !stat.isFile() ||

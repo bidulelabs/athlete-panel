@@ -9,6 +9,9 @@ import {
 } from '../../packages/contracts/src';
 import { health } from '../fixtures/calendar';
 
+import { savedRole } from '../fixtures/agent-roles';
+import { projectRole } from '../../plugins/agent-bridge/role-policy';
+
 const password = process.env.E2E_PASSWORD;
 if (!password) throw new Error('E2E_PASSWORD is required for the isolated synthetic instance.');
 
@@ -57,9 +60,8 @@ test('a connected agent shows its expiry with the same date and time format in b
     label: 'Synthetic reviewer',
     expiresAt,
     revoked: false,
-    version: 2,
-    history: null,
-    planning: { from: '2026-11-01', to: '2026-11-30', includeNotes: false },
+    role: 'Plan',
+    ...projectRole(savedRole('Plan'), { race: true, garmin: true, activities: true }),
   });
   await openAgentWorkspace(page, { grants: [grant], proposals: [] });
   await page.getByRole('tab', { name: 'Connected agents' }).click();

@@ -1,5 +1,5 @@
 export function isolatedDatabaseUrl(
-  variable: 'TEST_DATABASE_URL' | 'E2E_DATABASE_URL' = 'TEST_DATABASE_URL',
+  variable: 'TEST_DATABASE_URL' | 'E2E_DATABASE_URL' | 'DATABASE_URL' = 'TEST_DATABASE_URL',
 ): string {
   const supplied = process.env[variable];
   if (!supplied)

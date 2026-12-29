@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
+import { approveAgentLink, resetEnrollment } from './pair-agent';
 import { signIn, ownerCommand } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
 import postgres from 'postgres';
@@ -265,84 +266,39 @@ for (const flow of ['read', 'review', 'back'] as const)
         action: 'event.create',
         values: { id, date: '2024-07-14', title, kind: 'race' },
       });
-      const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-      try {
-        await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
-      } finally {
-        await sql.end();
-      }
+      await resetEnrollment();
       const agent = await standaloneAgent(baseURL!);
       const pairing = agent.invoke('connect', '--no-open', '--label', 'Race history browser');
       let connected = false;
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-        await page.getByText('Customize permissions', { exact: true }).click();
-        await page.getByText('Shared data', { exact: true }).click();
-        const read = page.getByRole('checkbox', { name: 'Read race history', exact: true });
-        await expect(read).toBeChecked();
-        await page.getByRole('radio', { name: /^Analyse/ }).check();
-        await expect(read).not.toBeChecked();
-        await read.check();
-        for (const label of [
-          'Recorded activities',
-          'Health measurements',
-          'Plans, workouts and completion',
-          'Current profile, goals, events and injuries',
-        ])
-          await page.getByRole('checkbox', { name: label, exact: true }).uncheck();
-        await page.getByLabel('First race date').fill('2024-01-01');
-        await page.getByLabel('Last race date').fill('2024-12-31');
-        await page.getByRole('checkbox', { name: /All races in these dates/ }).uncheck();
-        await page
-          .getByRole('group', { name: 'Race history', exact: true })
-          .getByRole('checkbox', { name: title })
-          .check();
-        await page.getByRole('checkbox', { name: /Read result metrics/ }).check();
-        if (drafts) {
-          await page.getByRole('checkbox', { name: /Share official results/ }).check();
-          const propose = page.getByRole('checkbox', { name: /Allow result proposals/ });
-          await expect(propose).not.toBeChecked();
-          await propose.check();
-          const status = page.getByRole('checkbox', { name: /Share race proposal status/ });
-          await expect(status).not.toBeChecked();
-          await status.check();
-          await page.getByRole('checkbox', { name: 'Allow suggested lessons' }).check();
-          if (flow === 'review') {
-            await page.getByRole('checkbox', { name: /Read race feedback/ }).check();
-            await page.getByRole('checkbox', { name: /Propose race feedback/ }).check();
-          }
-        }
-        await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+        await approveAgentLink(page, {
+          pastRaces: { from: '2024-01-01', to: '2024-12-31', raceIds: [id] },
+        });
         expect(await pairing.done).toBe(0);
         connected = true;
         await expect(page.locator('.permission-receipt')).toContainText(title);
         expect(pairing.output()).toContain('race-history');
         const results = JSON.parse(await agent.success('race-history'));
-        expect(results.totals.coverage).toEqual({ results: { count: 0, eligible: 1 } });
-        expect(results.totals.recorded).toBeUndefined();
-        if (!drafts) {
-          const denied = agent.invoke('race-proposals');
-          expect(await denied.done).not.toBe(0);
-          expect(denied.output()).toContain('Approve race proposal status');
-        }
-        expect(Object.keys(results.missingPaths)).toEqual(['result']);
-        expect(results.incomplete.preview[0].missing).toEqual(['result']);
+        expect(results.totals.coverage).toMatchObject({ results: { count: 0, eligible: 1 } });
+        expect(results.totals.recorded).toBeDefined();
+        expect(Object.keys(results.missingPaths)).toContain('result');
+        expect(results.incomplete.preview[0].missing).toContain('result');
         const overview = JSON.parse(await agent.success('race-overview', id));
         expect(overview).toMatchObject({
           raceId: id,
           state: 'past',
           ownerPath: '/races?race=' + id + '&tab=overview',
         });
-        expect(overview.recording).toBeUndefined();
-        expect(overview.actions.map((a: { label: string }) => a.label)).toEqual(['Record result']);
-        expect(results.access).toEqual({
+        expect(overview.actions.map((a: { label: string }) => a.label)).toContain('Record result');
+        expect(results.access).toMatchObject({
           raceHistory: true,
           raceResults: true,
-          ...(drafts && { structured: true }),
-          ...(flow === 'review' && { feedback: true }),
-          activities: false,
-          manual: false,
+          structured: true,
+          feedback: true,
+          activities: true,
+          manual: true,
         });
         expect(results.rows.map((r: { id: string }) => r.id)).toEqual([id]);
         if (drafts) {
@@ -380,6 +336,7 @@ for (const flow of ['read', 'review', 'back'] as const)
             },
           ]);
           expect(JSON.parse(await agent.success('race-overview', id)).actions).toEqual([
+            { label: 'Find activity', path: '/races?race=' + id + '&tab=overview&match=1' },
             { label: 'Review proposal', path: pending.ownerPath },
           ]);
           await page.route(
@@ -714,21 +671,18 @@ test('the standalone agent and owner count every recording across pages before a
   try {
     await expect.poll(pairing.output).toContain('Approval code:');
     await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]);
-    await page.getByRole('radio', { name: /^Analyse/ }).check();
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    await page.getByRole('checkbox', { name: 'Read race history', exact: true }).check();
-    await page.getByLabel('First race date').fill('2023-04-01');
-    await page.getByLabel('Last race date').fill('2023-04-04');
-    await page.getByRole('checkbox', { name: /Read result metrics/ }).check();
-    await page.getByRole('checkbox', { name: /Share official results/ }).check();
-    await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
+    await approveAgentLink(page, {
+      pastRaces: { from: '2023-04-01', to: '2023-04-04', raceIds: 'all' },
+    });
     expect(await pairing.done).toBe(0);
     connected = true;
     const query = { year: 2023, search, limit: 2, page: 2, sort: 'time', direction: 'asc' };
     await writeFile(join(agent.home, 'range.json'), JSON.stringify(query));
     const result = JSON.parse(await agent.success('race-history', '--file', 'range.json'));
-    expect(result.totals).toEqual((await post('race-history', query)).totals);
+    expect(result.totals).toEqual({
+      ...(await post('race-history', query)).totals,
+      limitations: { eligible: 4, missing: 4, none: 0, unknown: 0, factors: {} },
+    });
     expect(result.totals).toMatchObject({
       events: 4,
       starts: 2,

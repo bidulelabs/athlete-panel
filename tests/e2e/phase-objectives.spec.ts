@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test';
 import { signIn } from '../support/browser-login';
 import { cli } from '../support/agent-cli';
 import { hillGap } from '../fixtures/phase-objectives';
+import { pairBrowser } from './pair-agent';
 
 for (const theme of ['light', 'dark']) {
   test('set and review an objective by keyboard · ' + theme, async ({ page, baseURL }, info) => {
@@ -32,15 +33,7 @@ for (const theme of ['light', 'dark']) {
         values: { id: phaseId, startDate, endDate, name: 'Hill endurance', role: 'build' },
       },
     );
-    const { token, grant } = await owner('agent-bridge/grant', {
-      label: 'Trail coaching',
-      version: 2,
-      history:
-        theme === 'dark'
-          ? { from: '2025-12-15', to: '2025-12-21', categories: ['training'], weekStartsOn: 1 }
-          : null,
-      planning: { from: startDate, to: endDate, objectives: { read: true, propose: true } },
-    });
+    const { token, grant } = await pairBrowser(page, { label: 'Trail coaching' });
     const dir = await mkdtemp(join(tmpdir(), 'phase-objective-'));
     const path = '/plans?focus=' + plan + '&tab=phases&phase=' + phaseId;
     try {
@@ -70,8 +63,7 @@ for (const theme of ['light', 'dark']) {
       }
       const { objectives, phaseRevision, contextDigest } = await run({ phaseId }, 'objectives');
       const { id, revision } = objectives[0].objective;
-      // Preserve the planning-only path in light mode. With history, bind the same
-      // read to weekly advice without replacing the objective proposal digest.
+      // Also bind the same read to weekly advice without replacing the objective proposal digest.
       if (theme === 'dark') {
         const objective = {
           phaseId,

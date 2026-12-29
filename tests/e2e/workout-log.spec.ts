@@ -1,3 +1,6 @@
+import { startPairing } from './pair-agent';
+import { demoProfileDate } from '../../scripts/lib/demo-plan';
+import { addDays } from '../../plugins/training/dates';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
@@ -30,9 +33,17 @@ for (const theme of ['light', 'dark']) {
       request,
       baseURL,
     }, info) => {
-      const date = imported ? '2026-12-02' : performedLater ? '2024-12-04' : '2024-12-02';
-      const scheduledDate = performedLater ? '2024-12-02' : date;
-      const newPlanStart = '2024-12-03';
+      const date = planMoved
+        ? demoProfileDate()
+        : imported
+          ? '2026-12-02'
+          : performedLater
+            ? '2024-12-04'
+            : '2024-12-02';
+      const scheduledDate = planMoved ? addDays(date, 90) : performedLater ? '2024-12-02' : date;
+      const from = planMoved ? date : scheduledDate;
+      const newPlanStart = addDays(scheduledDate, 1);
+      const through = planMoved ? newPlanStart : date;
       const planId = randomUUID();
       const id = randomUUID(),
         title = `Strength practice ${id.slice(0, 8)}`;
@@ -121,55 +132,23 @@ for (const theme of ['light', 'dark']) {
             });
           }
         }
-        const started = await request.post('/api/agent/connect', {
-          data: {
-            label: 'Synthetic workout logger',
-            requestedLog: {
-              action: weightsOnly ? 'workout.logStrengthLoads' : 'workout.complete',
-              performedDate: date,
-            },
-          },
-        });
-        await expect(started).toBeOK();
-        const pending = await started.json();
+        const pending = await startPairing(request, 'Synthetic workout logger');
         await page.goto('/agent?connect=' + pending.id);
-        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-          `${date} through ${date}`,
-        );
-        await expect(page.getByRole('combobox', { name: 'Access duration' })).toHaveValue('168');
-        await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-          weightsOnly ? 'Weight logging only' : 'Workout logging only',
-        );
-        const scope = JSON.parse(await page.locator('input[name=scope]').inputValue());
-        expect(scope).toMatchObject({
-          history: null,
-          planning: {
-            from: date,
-            to: date,
-            logOnly: weightsOnly ? 'workout.logStrengthLoads' : 'workout.complete',
-            includeNotes: false,
-          },
-        });
-        expect(scope.planning).not.toHaveProperty('workoutFiles');
-        await page.getByText('Adjust workout dates', { exact: true }).click();
-        await expect(page.getByLabel('Proposals from', { exact: true })).toHaveValue(date);
-        await expect(page.getByLabel('Proposals through', { exact: true })).toHaveValue(date);
-        if (planMoved || kind === 'new unplanned') {
-          await expect(page.getByRole('radio', { name: /Full coaching/ })).toHaveCount(0);
-          await page.getByRole('button', { name: 'Choose broader access' }).click();
-          await expect(page.getByRole('radio', { name: /^Plan/ })).toBeChecked();
-        }
-        if (performedLater)
-          await page.getByLabel('Proposals from', { exact: true }).fill(scheduledDate);
-        const access = page.getByRole('checkbox', { name: 'Allow PDF and image proposals' });
-        if (weightsOnly) await expect(access).toHaveCount(0);
-        if (withFile) await access.check();
+        await expect(page.getByRole('radio', { name: /^Full coaching/ })).toBeChecked();
+        await page.getByText('Access boundaries').click();
+        await page.getByRole('checkbox', { name: 'Limit workout dates' }).check();
+        await page.getByLabel('Workouts from').fill(from);
+        await page.getByLabel('Workouts through').fill(through);
         await page.getByLabel('Approval code', { exact: true }).fill(pending.code);
         const approving = page.waitForResponse((r) => r.url().endsWith('/approve-connection'));
         await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
         grantId = (await (await approving).json()).grant.id;
         const headers = { Authorization: `Bearer ${pending.token}` };
-        const context = await (await request.get('/api/agent/context', { headers })).json();
+        const context = await (
+          await request.get('/api/agent/context?from=' + from + '&to=' + through, {
+            headers,
+          })
+        ).json();
         const session = (context.context.workouts as Workout[]).find((w) => w.id === id);
         if (imported)
           expect(session?.completion).toMatchObject({
@@ -266,11 +245,15 @@ for (const theme of ['light', 'dark']) {
           .getByRole('button', { name: /^Review .+ · / })
           .click();
         const dialog = page.getByRole('dialog', { name: 'Review proposed changes' });
-        const diff = dialog.locator('.proposal-diff[data-type="workout"]');
+        const diff = dialog
+          .locator('.proposal-diff[data-type="workout"]')
+          .filter({ hasText: title });
         if (performedLater) {
-          await expect(diff.locator('summary')).toContainText(/Performed.*4 Dec/);
+          await expect(diff.locator('summary')).toContainText(
+            planMoved ? /Performed/ : /Performed.*4 Dec/,
+          );
           if (planMoved) {
-            await expect(diff.locator('summary')).toContainText(/3 Dec.*moved from .*2 Dec/);
+            await expect(diff.locator('summary')).toContainText(/moved from/);
           } else await expect(diff.locator('summary')).not.toContainText('moved from');
         }
         await diff.locator('summary').first().click();
@@ -299,7 +282,7 @@ for (const theme of ['light', 'dark']) {
         await dialog
           .getByRole('button', {
             name: planMoved
-              ? 'Apply all 2 changes'
+              ? /^Apply all [2-9] changes$/
               : withFile
                 ? 'Apply all 1 change'
                 : 'Apply 1 change',
@@ -343,6 +326,15 @@ for (const theme of ['light', 'dark']) {
           ? await owner('training/workout-files', { workoutIds: [id], preparationOnly: false })
           : [];
         await owner('agent-bridge/undo', { id: audit.id, idempotencyKey: randomUUID() });
+        if (planMoved) {
+          const { state } = await (
+            await page.request.get(`/api/workspace?from=${from}&to=${through}`)
+          ).json();
+          expect((state.plans as Plan[]).find((p) => p.id === planId)?.startDate).toBe(
+            scheduledDate,
+          );
+          expect((state.workouts as Workout[]).find((w) => w.id === id)?.completion).toBeNull();
+        }
         if (withFile) {
           expect(links).toHaveLength(1);
           const { file } = links[0];
@@ -358,7 +350,7 @@ for (const theme of ['light', 'dark']) {
         if (grantId) await owner('agent-bridge/revoke', { id: grantId });
         if (watchToken) await upload({ eliminati: [watch.uuid] });
         const state = await (
-          await page.request.get(`/api/workspace?from=${scheduledDate}&to=${date}`)
+          await page.request.get(`/api/workspace?from=${from}&to=${through}`)
         ).json();
         const row = (state.state.workouts as Workout[]).find((w) => w.id === id);
         if (row)

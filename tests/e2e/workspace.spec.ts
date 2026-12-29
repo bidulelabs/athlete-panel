@@ -1,3 +1,4 @@
+import { pairBrowser } from './pair-agent';
 import { openPlanActions, openPlanDetails } from './plan-picker';
 import { navigate } from './navigation';
 import { checkPublicDemo } from '../../scripts/lib/check-public-demo';
@@ -135,14 +136,17 @@ for (const theme of ['light', 'dark']) {
     try {
       await expect.poll(command.output).toContain('Approval code:');
       const code = command.output().match(/Approval code: ([A-F0-9-]+)/)![1];
+      const preview = page.waitForRequest('**/agent-bridge/preview-role');
       await page.goto(command.output().match(/Open: (http[^\s]+)/)![1]);
       await expect(page.getByLabel('Approval code', { exact: true })).toHaveValue(code);
       await expect(page).toHaveURL(/\/agent\?connect=[a-f0-9-]{36}$/);
-      await expect(page.getByRole('region', { name: 'Access summary' })).toContainText(
-        '1 hour after approval',
-      );
       await expect(page.getByLabel('Access duration')).toHaveCount(0);
       const approval = page.getByRole('region', { name: 'Access summary' });
+      const { reviewedAt } = (await preview).postDataJSON();
+      await expect(approval.locator('time')).toHaveAttribute(
+        'datetime',
+        new Date(Date.parse(reviewedAt) + 3600000).toISOString(),
+      );
       await expect(approval).toContainText('Full coaching');
       await expect(approval).not.toContainText('Past race matching');
       await expect(approval).not.toContainText('Can search and download');
@@ -158,7 +162,7 @@ for (const theme of ['light', 'dark']) {
       expect(command.output()).not.toContain('Use file-library');
       const denied = agent.invoke('file-library');
       expect(await denied.done).toBe(1);
-      expect(denied.output()).toContain('private planning');
+      expect(denied.output()).toContain('outside the approved role');
       await agent.propose('Demo ride');
       await agent.propose('Alternative ride');
       await page.goto('/agent');
@@ -416,18 +420,11 @@ test('agent grants cannot apply changes and owner mutations reject foreign origi
     expect(response.status()).toBe(404);
     expect(await response.json()).toMatchObject({ error: { code: 'not_found' } });
   }
-  const grantResponse = await page.request.post('/api/plugins/agent-bridge/grant', {
-    headers: { Origin: origin },
-    data: {
-      label: 'Synthetic browser permission check',
-      from: date,
-      to: date,
-      includeNotes: false,
-      expiresInHours: 1,
-    },
+  const { token, grant } = await pairBrowser(page, {
+    label: 'Synthetic browser permission check',
+    workoutDates: { from: date, to: date },
+    expiresInHours: 1,
   });
-  expect(grantResponse.status()).toBe(200);
-  const { token, grant } = await grantResponse.json();
   expect(typeof token).toBe('string');
   const context = await request.get('/api/agent/context', {
     headers: { Authorization: `Bearer ${token}` },

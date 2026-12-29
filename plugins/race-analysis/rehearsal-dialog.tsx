@@ -33,7 +33,7 @@ import {
   type RehearsalValues,
 } from './rehearsal';
 
-export const sessionOptionLabel = (workout: Workout, units?: string) =>
+const sessionOptionLabel = (workout: Workout, units?: string) =>
   [
     workout.completion &&
       dateLabel(workout.completion.performedDate, {

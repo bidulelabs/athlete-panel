@@ -1,3 +1,4 @@
+import { pairSyntheticAgent } from './lib/synthetic-agent';
 import { seedProviders } from '../tests/support/providers';
 /** Synthetic service-level benchmark, including complete paginated exports and a populated annual plan. */
 import postgres from 'postgres';
@@ -11,7 +12,6 @@ import { annualRange, seedAnnualReview } from '../tests/fixtures/annual-review';
 import { connection, closeDatabase } from '../packages/host/src/db';
 import { migrate } from '../packages/host/src/migrations';
 import {
-  createGrant,
   contextForToken,
   submitProposal,
   reviewProposal,
@@ -100,8 +100,8 @@ try {
         queries++;
         if (
           /^\s*(?:select|with)\b/i.test(text) &&
-          /\bfrom\s+(?:activity_records\.records|training\.records|athlete\.records|garmin\.coverage)\b/i.test(
-            text,
+          /\bfrom\s+(?:activity_records\.(?:visible_)?records|training\.records|athlete\.records|garmin\.coverage)\b/i.test(
+            text.replaceAll('"', ''),
           )
         ) {
           historyQueries++;
@@ -120,16 +120,7 @@ try {
   const fixture = await connection().begin(seedAnnualReview);
   await connection()`analyze activity_records.records`;
   await connection()`analyze training.records`;
-  const { token } = await createGrant({
-    label: 'Synthetic performance',
-    version: 2,
-    history: {
-      ...historicalRange,
-      categories: ['activities', 'health', 'training', 'context'],
-      weekStartsOn: 1,
-    },
-    planning: annualRange,
-  });
+  const { token } = await pairSyntheticAgent({ label: 'Synthetic performance' });
   const discovery = await measure('discovery', () => readHistory(token, 'discover'), 4);
   const first = await measure('summaryFirstPage', () =>
     readHistory(token, 'summary', { reviewToken: discovery.reviewToken, limit: 100 }),
@@ -171,30 +162,15 @@ try {
   }
   await measure('summaryCompleteExport', () => exportSummary(token, discovery.reviewToken!), 2);
   // A different grant cannot reuse the preceding grant's aggregates. Database caches remain warm.
-  const freshGrant = await createGrant({
-    label: 'Synthetic fresh export',
-    version: 2,
-    planning: null,
-    history: {
-      ...historicalRange,
-      categories: ['activities', 'health', 'training', 'context'],
-      weekStartsOn: 1,
-    },
-  });
+  const freshGrant = await pairSyntheticAgent({ label: 'Synthetic fresh export', role: 'Analyse' });
   const freshDiscovery = await readHistory(freshGrant.token, 'discover');
   await measure('summaryFreshCompleteExport', () =>
     exportSummary(freshGrant.token, freshDiscovery.reviewToken!),
   );
   // Include the CLI's automatic discovery in a complete first export, with a fresh grant/cache key.
-  const workflowGrant = await createGrant({
+  const workflowGrant = await pairSyntheticAgent({
     label: 'Synthetic automatic export',
-    version: 2,
-    planning: null,
-    history: {
-      ...historicalRange,
-      categories: ['activities', 'health', 'training', 'context'],
-      weekStartsOn: 1,
-    },
+    role: 'Analyse',
   });
   await measure('automaticCompleteExport', async () => {
     const start = await readHistory(workflowGrant.token, 'discover');
@@ -251,7 +227,7 @@ try {
   let snapshot: postgres.Row[] = [];
   let requestBytes = 0;
   if (!historyOnly) {
-    const context = await measure('planningContext', () => contextForToken(token));
+    const context = await measure('planningContext', () => contextForToken(token, annualRange));
     const input = {
       commands: fixture.commands,
       summary: 'Synthetic 1500-command annual revision',
@@ -274,15 +250,9 @@ try {
     snapshot =
       await connection()`select octet_length(context::text) as context_bytes,octet_length(changes::text) as diff_bytes from host.proposals where id=${submitted.id}`;
   }
-  const concurrentGrant = await createGrant({
+  const concurrentGrant = await pairSyntheticAgent({
     label: 'Synthetic concurrent read',
-    version: 2,
-    planning: null,
-    history: {
-      ...historicalRange,
-      categories: ['activities', 'health', 'training'],
-      weekStartsOn: 1,
-    },
+    role: 'Analyse',
   });
   let signalScan!: () => void;
   const scanning = new Promise<void>((resolve) => {

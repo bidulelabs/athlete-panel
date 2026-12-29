@@ -13,7 +13,7 @@ import {
   reliefLayer,
   tilePixels,
   tileUrl,
-} from '../../plugins/race-analysis/base-map';
+} from '../../plugins/activity-records/public/shared';
 import {
   mercatorY,
   routeCoordinates,

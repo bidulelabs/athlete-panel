@@ -160,19 +160,6 @@ test('standalone agent proposes an explicitly approved condition report', async 
     await expect(summary).not.toContainText('Effort conditions');
     await page.getByRole('radio', { name: /^Full coaching/ }).check();
     await expect(summary).toContainText('Effort conditions');
-    await page.getByText('Customize permissions', { exact: true }).click();
-    await page.getByText('Shared data', { exact: true }).click();
-    const read = page.getByRole('checkbox', { name: 'Read effort conditions' });
-    const propose = page.getByRole('checkbox', {
-      name: 'Propose athlete condition reports and corrections',
-    });
-    await propose.uncheck();
-    await expect(summary).toContainText('Read only.');
-    await read.uncheck();
-    await expect(summary).not.toContainText('Effort conditions');
-    await page.getByRole('button', { name: 'Reset to recommended permissions' }).click();
-    await expect(read).toBeChecked();
-    await expect(propose).toBeChecked();
     await page.getByRole('button', { name: 'Connect assistant', exact: true }).click();
     expect(await pairing.done).toBe(0);
     connected = true;

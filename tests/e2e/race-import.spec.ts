@@ -1,21 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import postgres from 'postgres';
 import { test, expect, type Page } from '@playwright/test';
+import { pairBrowser, approveAgentLink, resetEnrollment } from './pair-agent';
 import { signIn } from './race-helpers';
 import { standaloneAgent } from '../support/agent-cli';
-import { isolatedDatabaseUrl } from '../support/test-database';
-
-const sql = postgres(isolatedDatabaseUrl('E2E_DATABASE_URL'), { max: 1, onnotice: () => {} });
-test.afterAll(() => sql.end());
 
 for (const theme of ['light', 'dark', 'restricted'] as const) {
   test(
     'season import through standalone CLI and owner review · ' + theme,
     async ({ page, baseURL }, info) => {
       await signIn(page, theme === 'dark' ? 'dark' : 'light');
-      await sql`delete from host.request_budgets where namespace='agent-enrollment'`;
+      await resetEnrollment();
       const agent = await standaloneAgent(baseURL!);
       const pairing = agent.invoke('connect', '--no-open', '--label', 'Season audit');
       const btn = (name: string) => page.getByRole('button', { name, exact: true });
@@ -30,21 +26,12 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
       try {
         await expect.poll(pairing.output).toContain('Approval code:');
         await page.goto(pairing.output().match(/Open: (http[^\s]+)/)![1]!);
-        await page.getByText('Customize permissions', { exact: true }).click();
-        await page.getByText('Shared data', { exact: true }).click();
-        await page.getByLabel('First race date', { exact: true }).fill('2004-01-01');
-        const manage = box('Manage past races');
-        await manage.uncheck();
-        const status = page.getByRole('checkbox', { name: /Share race proposal status/ });
-        await expect(status).toBeChecked();
-        if (theme === 'restricted') await status.uncheck();
+        if (theme === 'restricted') await approveAgentLink(page, { role: 'Analyse' });
         else {
-          await manage.check();
-          await page
-            .getByLabel('First date for new past races', { exact: true })
-            .fill('2005-01-01');
+          await page.getByText('Access boundaries').click();
+          await page.getByLabel('First race date').fill('2005-01-01');
+          await btn('Connect assistant').click();
         }
-        await btn('Connect assistant').click();
         expect(await pairing.done, pairing.output()).toBe(0);
         connected = true;
         const yr = 2006 + Number(theme === 'dark') + 2 * Number(info.project.name === 'mobile');
@@ -87,7 +74,9 @@ for (const theme of ['light', 'dark', 'restricted'] as const) {
             await file(data);
             const denied = agent.invoke(operation, '--file', 'import.json');
             expect(await denied.done).not.toBe(0);
-            expect(denied.output()).toMatch(/forbidden|creation|proposal status/);
+            expect(denied.output()).toMatch(
+              /forbidden|creation|proposal status|outside the approved role/i,
+            );
           }
           return;
         }
@@ -324,24 +313,14 @@ async function seasonConnection(page: Page, origin: string) {
   const post =
     (path: string, headers: Record<string, string>) => async (operation: string, data: unknown) => {
       const response = await page.request.post(path + operation, { headers, data });
-      expect(response.ok(), operation).toBe(true);
+      await expect(response).toBeOK();
       return response.json();
     };
   const owner = post('/api/plugins/agent-bridge/', { Origin: origin });
   const period = { from: '2010-01-01', to: '2011-12-31' };
-  const { grant, token } = await owner('grant', {
-    version: 2,
+  const { token, grant } = await pairBrowser(page, {
     label: 'Season receipt',
-    planning: null,
-    raceProposalStatus: true,
-    history: {
-      ...period,
-      weekStartsOn: 1,
-      includeNotes: false,
-      categories: ['activities'],
-      raceMatching: { raceIds: 'all', propose: true, importRoutes: false },
-      raceHistory: { ...period, read: true, raceIds: 'all', managePastRaces: period },
-    },
+    pastRaces: { ...period, raceIds: 'all' },
   });
   const agent = post('/api/agent/', { Authorization: 'Bearer ' + token });
   return { owner, agent, grant };

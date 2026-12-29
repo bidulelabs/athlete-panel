@@ -1,16 +1,12 @@
+import { pairAgent } from '../support/agent-pair';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { closeDatabase, connection, readSnapshot, transaction } from '../../packages/host/src/db';
 import { migrate } from '../../packages/host/src/migrations';
 import { recordsRepository } from '../../plugins/activity-records/repository';
-import {
-  accessForToken,
-  approveConnection,
-  changeWorkoutDates,
-  startConnection,
-} from '../../plugins/agent-bridge/connections';
+import { accessForToken, changeWorkoutDates } from '../../plugins/agent-bridge/connections';
 import { readHistory } from '../../plugins/agent-bridge/history';
-import { scopedGrantRead } from '../../plugins/agent-bridge/race-access';
+import { scopedGrantRead } from '../../plugins/agent-bridge/grant-access';
 import { renewConnection } from '../../plugins/agent-bridge/renewal';
 import {
   applyProposal,
@@ -94,38 +90,14 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
-async function connect({ corrections = true, links = true, dated = true } = {}) {
-  const { id, token, code } = await startConnection({ label: 'Weekly review' });
-  const result = await approveConnection({
-    id,
-    code,
-    label: 'Weekly review',
-    version: 2,
-    expiresInHours: 720,
-    planning: {
-      from: dated ? today : window.from,
-      to: null,
-      raceIds: [race],
-      ...(dated && { workoutDates: open }),
-      ...(dated && corrections && { allowWorkoutSportCorrections: true }),
-      ...(dated && links && { allowWorkoutActivityLinks: true }),
-      includeNotes: false,
-    },
-    history: {
-      from: null,
-      to: today,
-      weekStartsOn: 1,
-      categories: ['training', 'activities'],
-      includeNotes: false,
-    },
-  });
-  return { token, id: result.grant!.id };
+async function connect() {
+  const { token, grant } = await pairAgent({ races: [race] });
+  return { token, id: grant.id };
 }
-
 async function renew({ id, token }: Awaited<ReturnType<typeof connect>>) {
   const before = await accessForToken(token);
   const { grants } = await readSnapshot((tx) => readAgentWorkspaceLists(tx));
-  const offer = grants.find((g) => g.id === id)!.renewal!;
+  const offer = grants.filter((g) => 'role' in g).find((g) => g.id === id)!.renewal!;
   await renewConnection({ id, review: offer.review });
   const after = await accessForToken(token);
   expect(after.grant).toEqual({ ...before.grant, expiresAt: offer.expiresAt });
@@ -229,9 +201,10 @@ it('keeps the original manual result and the selected Garmin run distinct across
     before: { durationSeconds: 2700 },
     after: { durationSeconds: 1800 },
   });
-  expect(JSON.stringify({ page, candidates, details, review })).not.toMatch(
-    /Shortened for a meeting|Stayed on the flat|synthetic-run-/,
-  );
+  const serialized = JSON.stringify({ page, candidates, details, review });
+  expect(serialized).toContain('Shortened for a meeting');
+  expect(serialized).toContain('Stayed on the flat');
+  expect(serialized).not.toContain('synthetic-run-');
   const renewed = await renew(grant);
   expect(renewed).toMatchObject({
     planning: {
@@ -239,7 +212,7 @@ it('keeps the original manual result and the selected Garmin run distinct across
       raceIds: [race],
       allowWorkoutSportCorrections: true,
       allowWorkoutActivityLinks: true,
-      includeNotes: false,
+      includeNotes: true,
     },
   });
   await combined(token, page, await read(token));
@@ -272,7 +245,7 @@ it('applies one mixed review under the same race-limited connection after midnig
   const review = await reviewProposal(selected);
   expect(review.conflicts).toEqual([]);
   expect(review.workoutMatches?.ready).toBe(true);
-  expect(JSON.stringify(review)).not.toMatch(/Shortened for a meeting|Stayed on the flat/);
+  expect(JSON.stringify(review)).toMatch(/Shortened for a meeting|Stayed on the flat/);
   const approval = {
     ...selected,
     ...key(),
@@ -284,7 +257,7 @@ it('applies one mixed review under the same race-limited connection after midnig
   expect(saved.reviewActions).toHaveLength(3);
   const receipt = await proposalDetails({ id });
   expect(receipt.changes).toHaveLength(2);
-  expect(JSON.stringify(receipt)).not.toMatch(/Shortened for a meeting|Stayed on the flat/);
+  expect(JSON.stringify(receipt)).toMatch(/Shortened for a meeting|Stayed on the flat/);
   const current = async () => {
     const { workouts } = (await read(token)).context;
     return {
@@ -306,33 +279,15 @@ it('applies one mixed review under the same race-limited connection after midnig
   });
 });
 
-it.each([
-  { corrections: true, links: false, dated: true },
-  { corrections: false, links: true, dated: true },
-  { corrections: false, links: false, dated: false },
-])('preserves independent rights after renewal with %o', async (rights) => {
-  const grant = await connect(rights);
-  const { token } = grant;
-  const renewed = await renew(grant);
-  const page = await contextForToken(token, rights.dated ? window : undefined);
-  const checkEdits = preflightProposal(token, edits(page));
-  if (rights.corrections) await expect(checkEdits).resolves.toBeDefined();
-  else await expect(checkEdits).rejects.toMatchObject({ code: 'forbidden' });
-  const checkLinks = preflightProposal(token, matches(page));
-  if (rights.links)
-    await expect(checkLinks).resolves.toMatchObject({
-      workoutMatches: { rows: [{ workoutId: easy.id }] },
-    });
-  else await expect(checkLinks).rejects.toMatchObject({ code: 'forbidden' });
-  if (rights.dated) {
-    const current = await read(token);
-    await expect(combined(token, current, current)).rejects.toMatchObject({ code: 'forbidden' });
-  } else {
-    expect(renewed).not.toHaveProperty('planning.workoutDates');
-    await expect(contextForToken(token, window)).rejects.toMatchObject({ code: 'invalid_window' });
-  }
+it('keeps Plan unable to correct sports and link recordings after renewal', async () => {
+  const { token, grant } = await pairAgent({ role: 'Plan' });
+  const renewed = await renew({ token, id: grant.id });
+  expect(renewed).not.toHaveProperty('planning.workoutDates');
+  await expect(contextForToken(token, window)).rejects.toMatchObject({ code: 'invalid_window' });
+  const page = await contextForToken(token);
+  for (const body of [edits(page), matches(page)])
+    await expect(preflightProposal(token, body)).rejects.toMatchObject({ code: 'forbidden' });
 });
-
 it('checks the original recording independently and rejects duplicate choices on a shared revision', async () => {
   const { token } = await connect();
   const page = await read(token);
@@ -457,19 +412,18 @@ it.each(['revoked', 'expired', 'narrowed', 'provider disabled'] as const)(
         }),
       ).rejects.toMatchObject({ status: 403 });
       const review = await reviewProposal(editRef);
-      if (reason === 'provider disabled') {
-        expect(review.applicability).toBe('ready');
+      if (reason === 'provider disabled')
         await expect(combined(token, page, page)).rejects.toMatchObject({ code: 'forbidden' });
-      } else {
-        expect(review.applicability).toBe(reason === 'narrowed' ? 'conflict' : reason);
-        await expect(
-          applyProposal({
-            ...editRef,
-            ...key(),
-            reviewedContextDigest: editReview.currentContextDigest,
-          }),
-        ).rejects.toMatchObject({ status: 403 });
-      }
+      expect(review.applicability).toBe(
+        reason === 'revoked' || reason === 'expired' ? reason : 'conflict',
+      );
+      await expect(
+        applyProposal({
+          ...editRef,
+          ...key(),
+          reviewedContextDigest: editReview.currentContextDigest,
+        }),
+      ).rejects.toMatchObject({ status: 403 });
       expect(await saved()).toEqual(before);
     } finally {
       if (reason === 'provider disabled')

@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+import { pairAgent } from '../support/agent-pair';
 import { seedProviders } from '../support/providers';
 import { isolatedDatabaseUrl } from '../support/test-database';
 import { persistAndAudit } from '../../instance/commit';
@@ -14,7 +16,6 @@ import { mutate } from '../../plugins/training/service';
 import { requiredRow, optionalRow } from '../../packages/host/src/rows';
 import { AppError } from '../../packages/host/src/errors';
 import {
-  createGrant,
   contextForToken,
   submitProposal,
   proposalDetails,
@@ -82,13 +83,11 @@ describe('typed database responses', () => {
         },
       ],
     });
-    const { token } = await createGrant({
+    const { token } = await pairAgent({
       label: 'Date bounds',
-      version: 2,
-      history: null,
-      planning: { from: '2024-01-01', to: '2024-12-31' },
+      workoutDates: { from: '2024-01-01', to: '2024-12-31' },
     });
-    const context = await contextForToken(token);
+    const context = await contextForToken(token, { from: '2024-01-01', to: '2024-12-31' });
     const cases = [
       {
         command: {
@@ -214,3 +213,9 @@ describe('audit summaries and owner details', () => {
     });
   });
 });
+
+// Keep the athlete's calendar independent of the database clock used for pairing.
+vi.mock('../../plugins/training/public/shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plugins/training/public/shared')>()),
+  todayInTimeZone: () => '2024-01-01',
+}));

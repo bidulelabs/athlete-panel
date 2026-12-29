@@ -14,7 +14,7 @@ On 28 December 2026 the checkout matched [PR #569](https://github.com/bidulelabs
 
 ## Phase 1 — Independent verification
 
-The verification workflow no longer reads branch rules, PR bodies or previous runs to decide whether to test. The screenshot workflow and its required context remain in place. Every PR event gets fresh results under all three code check names. Only an explicit pull request deferral can skip both container jobs.
+The verification workflow no longer reads branch rules, PR bodies or previous runs to decide whether to test. The first change retained the independent screenshot requirement. Every PR event gets fresh results under all three code check names. Only an explicit pull request deferral can skip both container jobs.
 
 [PR #523](https://github.com/bidulelabs/athlete-panel/pull/523) recorded a blocked merge when the latest edit lacked the three required names. Until a hosted test proves a lighter method, full checks cover all edits. This avoids waiting for another run but can increase runner time per edit. New edits supersede older edits independently of pushes.
 
@@ -31,4 +31,8 @@ A separate checkout exercised the removal patch without changing the live workfl
 3. Before retiring the gallery, land the decoupled verification workflow on main. Save the current rules again, remove only the screenshot requirement, then verify the effective three checks on a fresh revision before removing its workflow. Keep every other rule and the checks' GitHub Actions source intact.
 4. If verification regresses, restore the previous workflow with its matching tests. If the gallery must return later, restore the workflow and all its dependencies first. Verify a successful fresh run before restoring the required context.
 
-Hosted rehearsal, merging and changing the ruleset are pending.
+## Phase 2 — Transition the required checks
+
+[PR #570](https://github.com/bidulelabs/athlete-panel/pull/570) merged on 29 December 2026 at `7cd37b81` after [all 19 browser jobs and the three verification gates passed](https://github.com/bidulelabs/athlete-panel/actions/runs/52394024550). An edit started a separate run without cancelling the original. Two cases on the earlier revision found multiple synthetic recordings sharing a name. The new test selects the fixture by its ID and still checks the accessible name. The next push superseded the previous code run. The merge tree matched the local rehearsal including the signing changes from #569.
+
+With the independent verification workflow on main, the maintainer authorized removing `ui-evidence` from `Protect main`. A comparison of both the individual ruleset and all effective main rules confirmed a single context removal. The remaining requirements are `verify`, `publication-security` and `container-installation`, all from GitHub Actions (15368). The approval and update rules are unchanged. Keep both workflows for the first check on a new PR head, then retire the gallery once GitHub recognizes the three remaining requirements.

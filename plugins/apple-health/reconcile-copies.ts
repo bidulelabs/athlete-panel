@@ -68,15 +68,54 @@ async function recordingsOnDays(tx: Transaction, dates: Set<string>) {
   return stored;
 }
 
-async function protectedRecordings(
+// A copy decision starts with a hidden activity and may include a moved
+// workout link. Only activities determine which recordings Undo restores.
+async function copyHistory(tx: Transaction, stored: StoredWorkouts) {
+  const hidden = [...stored].filter(([, record]) => record.deleted).map(([id]) => id);
+  const rows = await tx<{ restored: boolean; revisions: Record<string, number> }[]>`
+    select c.undone_at is not null as restored,
+           jsonb_object_agg(item->>'id', (item#>>'{before,revision}')::int + 1) as revisions
+    from host.changes c, lateral jsonb_array_elements(c.changes) as item
+    where c.actor=${copyActor} and item->>'entity'='activity'
+      and (c.undone_at is not null or c.changes#>>'{0,id}'=any(${hidden}))
+    group by c.id
+    having bool_or(item->>'id'=any(${[...stored.keys()]}))`;
+  const current = new Map<string, Set<string>>();
+  const restored = new Set<string>();
+  const restoredPairs = new Set<string>();
+  for (const row of rows) {
+    const ids = Object.keys(row.revisions);
+    if (row.restored) {
+      for (const id of ids) restored.add(id);
+      if (ids.length === 1) restoredPairs.add(ids[0]!);
+      continue;
+    }
+    // Training checks the deletion revision of every member atomically.
+    // An older decision for the same IDs cannot cover a later deletion.
+    const unchanged = ids.every((id) => {
+      const record = stored.get(id);
+      return record?.deleted && record.revision === row.revisions[id];
+    });
+    if (!unchanged) continue;
+    const group = new Set(ids);
+    for (const id of ids) current.set(id, group);
+  }
+  function isCurrent(decision: Activity[]) {
+    const prior = current.get(decision[0]!.id);
+    return prior?.size === decision.length && decision.every((copy) => prior.has(copy.id));
+  }
+  return { isCurrent, restored, restoredPairs };
+}
+
+async function recordingDecisions(
   tx: Transaction,
-  ids: string[],
+  stored: StoredWorkouts,
   state: WorkspaceState,
   originals: ReadonlyMap<string, Activity>,
   linked: ReadonlyMap<string, Workout>,
 ) {
-  if (!originals.size) return new Set<string>();
-  const protectedIds = await reviewedRecordingIds(tx, ids);
+  const { isCurrent, restored, restoredPairs } = await copyHistory(tx, stored);
+  const protectedIds = await reviewedRecordingIds(tx, [...stored.keys()]);
   // A correction can bring separately linked copies together. Never choose a
   // completion by row order or move two plans onto the same original.
   const claimed = new Set<string>();
@@ -85,24 +124,16 @@ async function protectedRecordings(
     if (claimed.has(original.id)) protectedIds.add(original.id);
     claimed.add(original.id);
   }
-  // Undo protects every recording restored by the owner, including both
-  // parts of a combined workout. A moved automatic workout link is not a copy.
-  const restored = await tx<{ id: string; paired: boolean }[]>`
-    select item->>'id' as id, changes#>>'{1,entity}' is distinct from 'activity' as paired
-    from host.changes, lateral jsonb_array_elements(changes) as item
-    where actor=${copyActor} and undone_at is not null
-      and item->>'entity'='activity' and item->>'id'=any(${ids})`;
-  for (const { id } of restored) protectedIds.add(id);
+  for (const id of restored) protectedIds.add(id);
   // A corrected distance can reverse a pair's preference. Respect Undo in
   // either direction. A restored segment can still have its own matched exports.
-  const restoredPairs = new Set(restored.filter((row) => row.paired).map((row) => row.id));
   for (const [id, original] of originals) if (restoredPairs.has(original.id)) protectedIds.add(id);
   for (const race of state.raceLinks) if (race.activityId) protectedIds.add(race.activityId);
   for (const review of state.raceReviews) if (review.activity) protectedIds.add(review.activity.id);
   for (const benchmark of state.benchmarks)
     for (const { source } of benchmark.links)
       if (source.activityId) protectedIds.add(source.activityId);
-  return protectedIds;
+  return { protectedIds, isCurrent };
 }
 
 export async function reconcileAppleCopies(
@@ -115,8 +146,19 @@ export async function reconcileAppleCopies(
   if (!touched.length) return pairedOriginals;
   const stored = await recordingsOnDays(tx, new Set(touched.map((a) => a.localDate)));
   const originals = originalsForStravaCopies([...stored.values()].map((record) => record.activity));
+  const hidden = new Set<string>();
+  if (!originals.size) {
+    await restoreUnmatched(tx, stored, hidden);
+    return pairedOriginals;
+  }
   const linked = linkedWorkouts(state.workouts, changes);
-  const protectedIds = await protectedRecordings(tx, [...stored.keys()], state, originals, linked);
+  const { protectedIds, isCurrent } = await recordingDecisions(
+    tx,
+    stored,
+    state,
+    originals,
+    linked,
+  );
   const groups = new Map<Activity, Activity[]>();
   for (const [id, original] of originals) {
     const group = groups.get(original) ?? [];
@@ -124,7 +166,6 @@ export async function reconcileAppleCopies(
     groups.set(original, group);
   }
 
-  const hidden = new Set<string>();
   for (const [original, group] of groups) {
     const keepStrava = copySource(original) === 'strava';
     // A segment can have its own Strava exports. A plan link or owner
@@ -145,8 +186,9 @@ export async function reconcileAppleCopies(
     );
     for (const copy of copies) hidden.add(copy.id);
     // Undo both segments together. Ordinary exports remain independently undoable.
-    for (const decision of keepStrava ? [copies] : copies.map((copy) => [copy]))
-      await hideRecordings(tx, original, decision, stored, linked);
+    for (const decision of keepStrava ? [copies] : copies.map((copy) => [copy])) {
+      if (!isCurrent(decision)) await hideRecordings(tx, original, decision, stored, linked);
+    }
   }
 
   await restoreUnmatched(tx, stored, hidden);
@@ -177,9 +219,7 @@ async function hideRecordings(
   stored: StoredWorkouts,
   linked: ReadonlyMap<string, Workout>,
 ) {
-  if (decision.every((copy) => stored.get(copy.id)!.deleted)) return;
-  // A corrected segment can reappear while its partner stays hidden.
-  // Renew both revisions so the latest Undo restores the whole decision.
+  // Renew even a still-hidden segment when its previous group has split.
   const changes: EntityChange[] = [];
   for (const copy of decision) {
     const before = { ...copy, revision: stored.get(copy.id)!.revision };

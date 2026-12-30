@@ -2400,6 +2400,48 @@ describe('Apple Health workout imports', () => {
         expect(await visible()).toEqual(ids(first, last, summary));
       });
 
+      it.each([false, true])(
+        'renews Undo when a late recorder splits a combined match (prior single match %s)',
+        async (priorMatch) => {
+          const { token } = await issueToken();
+          const earlier = { ...last, uuid: appleUuid(68), fonte: 'Earlier recorder' };
+          const late = { ...last, uuid: appleUuid(69), fonte: 'Late recorder' };
+          if (priorMatch) await upload(token, { allenamenti: [last, earlier] });
+          await upload(token, {
+            allenamenti: [summary, first, last, solo],
+            eliminati: priorMatch ? [earlier.uuid] : [],
+          });
+          expect(await visible()).toEqual(ids(summary, solo));
+          const [combined] = await recentChanges();
+          const { changes } = await changeDetails({ id: combined!.id });
+          expect(changes).toHaveLength(2);
+          const segment = changes.find(
+            (change) => change.entity === 'activity' && change.before?.externalId === ids(last)[0],
+          )!;
+
+          await upload(token, { allenamenti: [late] });
+          expect(await visible()).toEqual(ids(first, summary, late, solo));
+          const decisions = await recentChanges();
+          expect(decisions[0]!.summary).toContain(late.fonte);
+          const match = await changeDetails({ id: decisions[0]!.id });
+          expect(match.changes).toMatchObject([
+            { id: segment.id, before: { revision: segment.before!.revision + 1 }, after: null },
+          ]);
+          await expect(
+            undoChange({ id: combined!.id, idempotencyKey: randomUUID() }),
+          ).rejects.toMatchObject({ code: 'undo_conflict' });
+
+          const replay = { allenamenti: [solo, late, last, first, summary] };
+          await upload(token, replay);
+          expect(await recentChanges()).toEqual(decisions);
+          await undoChange({ id: match.id, idempotencyKey: randomUUID() });
+          expect(await visible()).toEqual(ids(...replay.allenamenti));
+          await upload(token, replay);
+          expect(await visible()).toEqual(ids(...replay.allenamenti));
+          expect((await dailyHistory()).map((a) => a.id)).toContain(segment.id);
+        },
+      );
+
       it('does not hide either segment when one was linked to a plan', async () => {
         const { token } = await issueToken();
         await upload(token, { allenamenti: [last] });

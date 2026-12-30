@@ -180,6 +180,12 @@ All 404 focused checks passed. A separate synthetic check covered 5,080 combinat
 
 `pnpm check` passed with 3,383 unit tests. The production build and 20 desktop and mobile checks passed with retries disabled, covering Apple Health and manual workout logging in both themes. No private deployment or live phone upload was tested.
 
+### Undo after a combined match splits
+
+The owner needs to correct weekly volume when a later recording changes which workouts count. Two [import tests](../../tests/integration/apple-health.test.ts) reproduced the missing Undo after another recorder matched only the final segment. One case included an older independent decision for that segment. The [importer](../../plugins/apple-health/reconcile-copies.ts) now checks the entire group and its deletion revisions before reusing a decision. A split creates a new entry for the remaining hidden recording. The older combined Undo still fails safely.
+
+All 406 focused checks passed. An isolated database check exercised 24 arrival orders across ten sports. All 240 sequences preserved an independent Strava workout and the first segment’s own export decision through the split, Undo and replay. The production build, `pnpm check` with 3,383 unit tests and 20 desktop and mobile checks in both themes passed. Verification used synthetic data with no private deployment or phone upload.
+
 ### Overlapping runs ranked by distance
 
 The athlete needs weekly distance to count a run once while still including a separate Strava workout. The first synthetic import counted six sessions instead of three. The [matcher tests](../../tests/unit/apple-workout-copies.test.ts) cover near-identical Strava timers, a summary supported by both segments, ambiguous overlaps and an indoor export already matched to the first segment. The [import tests](../../tests/integration/apple-health.test.ts) check shared history, totals, later uploads, links, source exclusions, withdrawal and Undo after a correction.

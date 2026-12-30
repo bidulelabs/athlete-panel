@@ -255,6 +255,11 @@ describe('Sync for Health v1', () => {
     ['mixed_cardio', 'fitness_equipment', 'indoor_cardio'],
     ['tennis', 'racket_sports', 'tennis_v2'],
     ['rowing', 'water_sports', 'rowing_v2'],
+    ['cross_country_skiing', 'winter_sports', 'cross_country_skiing_ws'],
+    ['paddle_sports', 'water_sports', 'paddling_v2'],
+    ['kayaking', 'water_sports', 'kayaking_v2'],
+    ['wheelchair_walk_pace', 'para_sports', 'wheelchair_push_walk'],
+    ['wheelchair_run_pace', 'para_sports', 'wheelchair_push_run'],
     ['high_intensity_interval_training', 'fitness_equipment', 'hiit'],
     ['other', 'other', null],
   ])('matches the phone workout type %s to a planned session', (attivita, sport, sportSubgroup) => {

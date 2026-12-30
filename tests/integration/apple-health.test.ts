@@ -66,6 +66,9 @@ import {
   appleUuid,
   appleWorkout,
   appleWorkoutDate,
+  overlappingAppleWorkouts,
+  pausedStravaPair,
+  sameIntervalPair,
 } from '../fixtures/apple-health';
 import { steadyRideStream } from '../fixtures/power';
 import { isolatedDatabaseUrl } from '../support/test-database';
@@ -2079,6 +2082,18 @@ describe('Apple Health workout imports', () => {
       fine: `${appleWorkoutDate}T11:57:00Z`,
     });
 
+    const dailyHistory = () =>
+      transaction((tx) =>
+        readRecordsHistory(tx, {
+          category: 'activities',
+          from: appleWorkoutDate,
+          to: appleWorkoutDate,
+          section: 'core',
+          facts: true,
+          take: 10,
+        }),
+      );
+
     it('keeps the original running classification across an indoor flag difference', async () => {
       const { token } = await issueToken();
       const run = { ...original, durata_s: 2676 };
@@ -2109,6 +2124,402 @@ describe('Apple Health workout imports', () => {
       expect((await loadWorkspace()).activities).toHaveLength(3);
     });
 
+    it('keeps a matched run counted once when a shifted indoor export arrives later', async () => {
+      const { token } = await issueToken();
+      const run = { ...original, durata_s: 2676 };
+      const standard = appleWorkout(2, { fonte: 'Strava', distanza_m: 7594 });
+      const indoor = appleWorkout(4, {
+        fonte: 'Strava',
+        metadati: { HKIndoorWorkout: '1' },
+        inizio: `${appleWorkoutDate}T09:12:03Z`,
+        fine: `${appleWorkoutDate}T09:57:03Z`,
+      });
+      await upload(token, { allenamenti: [run, standard, solo] });
+      const kept = (await loadWorkspace()).activities;
+      expect(kept.map((a) => a.externalId).sort()).toEqual(
+        [run, solo].map((a) => `apple-health:${a.uuid}`).sort(),
+      );
+      await upload(token, { allenamenti: [indoor] });
+      const state = await loadWorkspace();
+      expect(state.activities).toEqual(kept);
+      expect(weeklySummary(state, appleWorkoutDate).actual).toMatchObject({
+        sessions: 2,
+        durationSeconds: { value: 2676 + 2700 },
+        distanceMeters: { running: { value: 2 * 7600 } },
+      });
+      const history = await dailyHistory();
+      expect(history.map((a) => a.id).sort()).toEqual(kept.map((a) => a.id).sort());
+      const decisions = await recentChanges();
+      expect(decisions).toHaveLength(2);
+      const resend = { allenamenti: [indoor, solo, standard, run] };
+      await upload(token, resend);
+      expect((await loadWorkspace()).activities).toEqual(kept);
+      expect(await recentChanges()).toEqual(decisions);
+      await undoChange({ id: decisions[0]!.id, idempotencyKey: randomUUID() });
+      await upload(token, resend);
+      expect((await loadWorkspace()).activities).toHaveLength(3);
+    });
+
+    describe('Overlapping distance workouts', () => {
+      const {
+        farther,
+        shorter,
+        summary,
+        first,
+        last,
+        indoor,
+        main,
+        tail,
+        complete,
+        adjacent,
+        shorterSpan,
+        independent,
+      } = overlappingAppleWorkouts();
+      const ids = (...workouts: { uuid: string }[]) =>
+        workouts.map((w) => `apple-health:${w.uuid}`).sort();
+      const visible = async () =>
+        (await loadWorkspace()).activities.map((a) => a.externalId).sort();
+
+      it('restores a Strava session when a correction rules out the apparent pause', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [independent, solo] });
+        const initial = (await loadWorkspace()).activities.map((a) => a.id);
+        await upload(token, { allenamenti: [{ ...shorterSpan, fine: independent.fine }] });
+        expect(await visible()).toEqual(ids(shorterSpan, solo));
+        await upload(token, { allenamenti: [shorterSpan] });
+        expect(await visible()).toEqual(ids(shorterSpan, independent, solo));
+        await upload(token, { allenamenti: [independent, shorterSpan, solo] });
+        expect((await dailyHistory()).map((a) => a.id)).toEqual(expect.arrayContaining(initial));
+        expect(weeklySummary(await loadWorkspace(), appleWorkoutDate).actual.sessions).toBe(3);
+      });
+
+      it('replaces an ordinary match when a short final segment arrives, keeping the next Strava session', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [main, complete, adjacent] });
+        expect(await visible()).toEqual(ids(main, adjacent));
+        await upload(token, { allenamenti: [tail] });
+        expect(await visible()).toEqual(ids(complete, adjacent));
+        const state = await loadWorkspace();
+        expect(weeklySummary(state, appleWorkoutDate).actual).toMatchObject({
+          sessions: 2,
+          durationSeconds: { value: 3720 },
+          distanceMeters: { running: { value: 10400 } },
+        });
+        expect((await dailyHistory()).map((a) => a.id).sort()).toEqual(
+          state.activities.map((a) => a.id).sort(),
+        );
+        const replay = { allenamenti: [adjacent, tail, complete, main] };
+        await upload(token, replay);
+        expect((await loadWorkspace()).activities).toEqual(state.activities);
+        const combined = (await recentChanges()).find((change) =>
+          change.summary.includes('combined Strava'),
+        );
+        await undoChange({ id: combined!.id, idempotencyKey: randomUUID() });
+        await upload(token, replay);
+        expect(await visible()).toEqual(ids(...replay.allenamenti));
+      });
+
+      it.each([
+        ['final segment', tail, [main, adjacent]],
+        ['summary', complete, [main, tail, adjacent]],
+      ] as const)(
+        'rechecks a short segment match after withdrawal of the %s',
+        async (_, removed, expected) => {
+          const { token } = await issueToken();
+          const replay = { allenamenti: [complete, tail, main, adjacent] };
+          await upload(token, replay);
+          expect(await visible()).toEqual(ids(complete, adjacent));
+          await upload(token, { eliminati: [removed.uuid] });
+          expect(await visible()).toEqual(ids(...expected));
+          await upload(token, replay);
+          expect(await visible()).toEqual(ids(...expected));
+        },
+      );
+
+      it.each(['running', 'cycling', 'swimming', 'rowing'])(
+        'keeps the farther %s interval through replay and respects Undo after a correction',
+        async (attivita) => {
+          const { token } = await issueToken();
+          const pair = sameIntervalPair();
+          const warmup = { ...pair.warmup, attivita };
+          const watch = { ...pair.watch, attivita };
+          const exportRow = { ...pair.farther, attivita };
+          const independent = { ...solo, attivita };
+          await upload(token, { allenamenti: [warmup, watch, independent] });
+          const initial = (await loadWorkspace()).activities;
+          await upload(token, { allenamenti: [exportRow] });
+          expect(await visible()).toEqual(ids(warmup, exportRow, independent));
+          const state = await loadWorkspace();
+          expect((await dailyHistory()).map((a) => a.id).sort()).toEqual(
+            state.activities.map((a) => a.id).sort(),
+          );
+          expect(weeklySummary(state, appleWorkoutDate).actual.sessions).toBe(3);
+          expect(state.activities).toContainEqual(
+            initial.find((a) => a.externalId === ids(independent)[0]),
+          );
+          const replay = { allenamenti: [exportRow, independent, watch, warmup] };
+          await upload(token, replay);
+          expect((await loadWorkspace()).activities).toEqual(state.activities);
+          const decisions = await recentChanges();
+          expect(decisions).toHaveLength(1);
+          expect(decisions[0]!.summary).toContain('greater distance');
+          await undoChange({ id: decisions[0]!.id, idempotencyKey: randomUUID() });
+          await upload(token, replay);
+          expect(await visible()).toEqual(ids(...replay.allenamenti));
+          expect(
+            (await loadWorkspace()).activities.find((a) => a.externalId === ids(watch)[0])
+              ?.averageHeartRateBpm,
+          ).toBe(148);
+          // A correction that flips the preferred writer cannot undo the owner's choice.
+          await upload(token, { allenamenti: [{ ...exportRow, distanza_m: 8001 }] });
+          expect(await visible()).toEqual(ids(...replay.allenamenti));
+        },
+      );
+
+      it.each([
+        ['cycling', 2400, 3300, 2670, -8],
+        ['walking', 2900, 4150, 2980, 7],
+        ['hiking', 1700, 3900, 3350, 0],
+        ['cross_country_skiing', 3200, 3880, 3400, -17],
+      ] as const)(
+        'preserves the paused Strava recording for %s and restores the other on withdrawal',
+        async (attivita, active, elapsed, timer, extra) => {
+          const { token } = await issueToken();
+          const pair = pausedStravaPair(active, elapsed, timer, extra);
+          const detail = { ...pair.detail, attivita },
+            simple = { ...pair.simple, attivita };
+          const independent = { ...solo, attivita };
+          await upload(token, { allenamenti: [simple, independent] });
+          const initial = (await loadWorkspace()).activities.map((a) => a.id).sort();
+          await upload(token, { allenamenti: [detail] });
+          const state = await loadWorkspace();
+          expect(await visible()).toEqual(ids(detail, independent));
+          expect(weeklySummary(state, appleWorkoutDate).actual.durationSeconds.value).toBe(
+            active + 2700,
+          );
+          expect((await recentChanges())[0]!.summary).toContain('heart rate');
+          await upload(token, { allenamenti: [detail, independent, simple] });
+          expect((await loadWorkspace()).activities).toEqual(state.activities);
+          await upload(token, { eliminati: [detail.uuid] });
+          expect((await loadWorkspace()).activities.map((a) => a.id).sort()).toEqual(initial);
+        },
+      );
+
+      it('keeps a watch session linked to a plan even when Strava reports a greater distance', async () => {
+        const { token } = await issueToken();
+        const pair = sameIntervalPair();
+        await upload(token, { allenamenti: [pair.watch] });
+        const [linked] = (await loadWorkspace()).activities;
+        await plannedRun();
+        await save({
+          action: 'workout.link',
+          id: appleUuid(90),
+          expectedRevision: 1,
+          activityId: linked!.id,
+        });
+        await upload(token, { allenamenti: [pair.farther, solo] });
+        expect(await visible()).toEqual(ids(pair.watch, pair.farther, solo));
+        expect((await loadWorkspace()).workouts[0]?.completion?.activityId).toBe(linked!.id);
+      });
+
+      it('rechecks a combined ride with an indoor copy separately from a simultaneous swim', async () => {
+        const { token } = await issueToken();
+        const ride = (row: { uuid: string }) => ({ ...row, attivita: 'cycling' });
+        const swim = { ...summary, attivita: 'swimming', uuid: appleUuid(69) };
+        await upload(token, { allenamenti: [ride(first), ride(indoor), swim, ride(solo)] });
+        expect(await visible()).toEqual(ids(first, swim, solo));
+        await upload(token, { allenamenti: [ride(summary), ride(last)] });
+        expect(await visible()).toEqual(ids(summary, swim, solo));
+        await upload(token, { eliminati: [summary.uuid] });
+        expect(await visible()).toEqual(ids(first, last, swim, solo));
+      });
+
+      it('keeps the farther Strava run and the complete summary across batches and replay', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [first, summary, shorter, solo] });
+        expect(await visible()).toEqual(ids(first, summary, shorter, solo));
+        await upload(token, { allenamenti: [farther, last] });
+        const state = await loadWorkspace();
+        expect(await visible()).toEqual(ids(summary, solo, farther));
+        expect(weeklySummary(state, appleWorkoutDate).actual).toMatchObject({
+          sessions: 3,
+          durationSeconds: { value: 7200 + 2700 + 2991 },
+          distanceMeters: { running: { value: 20000 + 7600 + 7500 } },
+        });
+        const history = await dailyHistory();
+        expect(history.map((a) => a.id).sort()).toEqual(state.activities.map((a) => a.id).sort());
+        const decisions = await recentChanges();
+        expect(decisions).toHaveLength(2);
+        const replay = { allenamenti: [last, farther, solo, shorter, summary, first] };
+        await upload(token, replay);
+        expect((await loadWorkspace()).activities).toEqual(state.activities);
+        expect(await recentChanges()).toEqual(decisions);
+        for (const decision of decisions)
+          await undoChange({ id: decision.id, idempotencyKey: randomUUID() });
+        await upload(token, replay);
+        expect(await visible()).toEqual(ids(...replay.allenamenti));
+        expect(
+          (await loadWorkspace()).activities.find((a) => a.externalId === ids(first)[0]),
+        ).toMatchObject({ averageHeartRateBpm: 148 });
+      });
+
+      it('restores both segments on a correction and preserves an independent Strava ID on withdrawal', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [last, first, solo] });
+        const initial = (await loadWorkspace()).activities.map((a) => a.id).sort();
+        await upload(token, { allenamenti: [summary] });
+        expect(await visible()).toEqual(ids(summary, solo));
+        await upload(token, { allenamenti: [{ ...last, distanza_m: 4400 }] });
+        expect(await visible()).toEqual(ids(first, last, summary, solo));
+        await upload(token, { allenamenti: [last] });
+        expect(await visible()).toEqual(ids(summary, solo));
+        await upload(token, { eliminati: [summary.uuid] });
+        expect((await loadWorkspace()).activities.map((a) => a.id).sort()).toEqual(initial);
+      });
+
+      it('respects exclusion of the hidden recording app and deletion of the farther Strava run', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [last, first, shorter, farther, summary] });
+        expect(await visible()).toEqual(ids(summary, farther));
+        await source(first.fonte, true);
+        expect(await visible()).toEqual(ids(summary, last, farther));
+        await upload(token, { eliminati: [summary.uuid, farther.uuid] });
+        expect(await visible()).toEqual(ids(last, shorter));
+      });
+
+      it('restores both segments with one Undo after a small correction to just one segment', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [first, last, summary] });
+        const corrected = { ...last, distanza_m: 3001 };
+        await upload(token, { allenamenti: [corrected] });
+        expect(await visible()).toEqual(ids(summary));
+        const [latest] = await recentChanges();
+        await undoChange({ id: latest!.id, idempotencyKey: randomUUID() });
+        expect(await visible()).toEqual(ids(first, last, summary));
+        await upload(token, { allenamenti: [summary, corrected, first] });
+        expect(await visible()).toEqual(ids(first, last, summary));
+      });
+
+      it.each([false, true])(
+        'renews Undo when a late recorder splits a combined match (prior single match %s)',
+        async (priorMatch) => {
+          const { token } = await issueToken();
+          const earlier = { ...last, uuid: appleUuid(68), fonte: 'Earlier recorder' };
+          const late = { ...last, uuid: appleUuid(69), fonte: 'Late recorder' };
+          if (priorMatch) await upload(token, { allenamenti: [last, earlier] });
+          await upload(token, {
+            allenamenti: [summary, first, last, solo],
+            eliminati: priorMatch ? [earlier.uuid] : [],
+          });
+          expect(await visible()).toEqual(ids(summary, solo));
+          const [combined] = await recentChanges();
+          const { changes } = await changeDetails({ id: combined!.id });
+          expect(changes).toHaveLength(2);
+          const segment = changes.find(
+            (change) => change.entity === 'activity' && change.before?.externalId === ids(last)[0],
+          )!;
+
+          await upload(token, { allenamenti: [late] });
+          expect(await visible()).toEqual(ids(first, summary, late, solo));
+          const decisions = await recentChanges();
+          expect(decisions[0]!.summary).toContain(late.fonte);
+          const match = await changeDetails({ id: decisions[0]!.id });
+          expect(match.changes).toMatchObject([
+            { id: segment.id, before: { revision: segment.before!.revision + 1 }, after: null },
+          ]);
+          await expect(
+            undoChange({ id: combined!.id, idempotencyKey: randomUUID() }),
+          ).rejects.toMatchObject({ code: 'undo_conflict' });
+
+          const replay = { allenamenti: [solo, late, last, first, summary] };
+          await upload(token, replay);
+          expect(await recentChanges()).toEqual(decisions);
+          await undoChange({ id: match.id, idempotencyKey: randomUUID() });
+          expect(await visible()).toEqual(ids(...replay.allenamenti));
+          await upload(token, replay);
+          expect(await visible()).toEqual(ids(...replay.allenamenti));
+          expect((await dailyHistory()).map((a) => a.id)).toContain(segment.id);
+        },
+      );
+
+      it('does not hide either segment when one was linked to a plan', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [last] });
+        const [linked] = (await loadWorkspace()).activities;
+        await plannedRun();
+        await save({
+          action: 'workout.link',
+          id: appleUuid(90),
+          expectedRevision: 1,
+          activityId: linked!.id,
+        });
+        await upload(token, { allenamenti: [summary, first, solo] });
+        expect(await visible()).toEqual(ids(first, last, summary, solo));
+        expect((await loadWorkspace()).workouts[0]?.completion?.activityId).toBe(linked!.id);
+      });
+
+      it('keeps the original source preference when a recorder arrives after the Strava pair', async () => {
+        const { token } = await issueToken();
+        const watch = { ...farther, uuid: appleUuid(48), fonte: 'Watch', distanza_m: 7498 };
+        await upload(token, { allenamenti: [shorter, farther, solo] });
+        expect(await visible()).toEqual(ids(farther, solo));
+        await upload(token, { allenamenti: [watch] });
+        expect(await visible()).toEqual(ids(watch, shorter, solo));
+        await upload(token, { eliminati: [watch.uuid] });
+        expect(await visible()).toEqual(ids(farther, solo));
+      });
+
+      it.each(['undo', 'withdrawal'])(
+        'preserves a prior indoor match after summary %s',
+        async (action) => {
+          const { token } = await issueToken();
+          await upload(token, { allenamenti: [first, indoor, solo] });
+          expect(await visible()).toEqual(ids(first, solo));
+          const [prior] = await recentChanges();
+          await upload(token, { allenamenti: [last, summary] });
+          expect(await visible()).toEqual(ids(summary, solo));
+          const replay = { allenamenti: [indoor, summary, first, solo, last] };
+          await upload(token, replay);
+          expect(await visible()).toEqual(ids(summary, solo));
+          const decisions = await recentChanges();
+          expect(decisions).toHaveLength(2);
+          expect(decisions).toContainEqual(prior);
+          if (action === 'undo') {
+            const match = decisions.find((d) => d.id !== prior!.id)!;
+            await undoChange({ id: match.id, idempotencyKey: randomUUID() });
+            await upload(token, replay);
+            expect(await visible()).toEqual(ids(summary, first, last, solo));
+          } else {
+            await upload(token, { eliminati: [summary.uuid] });
+            await upload(token, replay);
+            expect(await visible()).toEqual(ids(first, last, solo));
+          }
+        },
+      );
+
+      it('respects Undo of a segment’s indoor copy before a summary arrives', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [first, indoor] });
+        const [match] = await recentChanges();
+        await undoChange({ id: match!.id, idempotencyKey: randomUUID() });
+        await upload(token, { allenamenti: [last, summary] });
+        expect(await visible()).toEqual(ids(first, indoor, last, summary));
+      });
+
+      it('keeps the summary when an indoor export arrives last and restores the watch when Strava is excluded', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [first, last, summary, solo] });
+        expect(await visible()).toEqual(ids(summary, solo));
+        await upload(token, { allenamenti: [indoor] });
+        expect(await visible()).toEqual(ids(summary, solo));
+        await source('Strava', true);
+        expect(await visible()).toEqual(ids(first));
+        await source('Strava', false);
+        await upload(token, { allenamenti: [last, summary, indoor, solo] });
+        expect(await visible()).toEqual(ids(summary, solo));
+      });
+    });
+
     const repeats = [2, 4, 5].map((id) => ({ ...copy, uuid: appleUuid(id) }));
 
     it('rechecks paused runs across batches without losing any independent Strava IDs', async () => {
@@ -2130,8 +2541,8 @@ describe('Apple Health workout imports', () => {
       ];
       const exports = [
         { ...exported(20, 0, 2700), distanza_m: 7612 },
-        { ...exported(21, 3601, 3000), distanza_m: 7594 },
-        exported(22, 3602, 3000, true),
+        { ...exported(21, 3601, 3000), distanza_m: 7591 },
+        exported(22, 3611, 3000, true),
         exported(23, 10801, 14400, true),
         exported(24, 10801, 14400, true),
         exported(25, 10814, 14400, true),
@@ -2276,16 +2687,7 @@ describe('Apple Health workout imports', () => {
             expect.objectContaining({ externalId: `apple-health:${solo.uuid}` }),
           ]),
         );
-        const history = await transaction((tx) =>
-          readRecordsHistory(tx, {
-            category: 'activities',
-            from: appleWorkoutDate,
-            to: appleWorkoutDate,
-            section: 'core',
-            facts: true,
-            take: 10,
-          }),
-        );
+        const history = await dailyHistory();
         expect(history.map((r) => r.id).sort()).toEqual(state.activities.map((a) => a.id).sort());
         const version = (await status()).recordsHistoryVersion;
         await upload(token, { allenamenti: [original, solo, copy] });

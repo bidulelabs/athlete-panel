@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
 import { originalsForStravaCopies } from '../../plugins/apple-health/workout-copies';
-import { appleWorkout, appleWorkoutDate } from '../fixtures/apple-health';
+import {
+  appleWorkout,
+  appleWorkoutDate,
+  overlappingAppleWorkouts,
+  pausedStravaPair,
+  sameIntervalPair,
+} from '../fixtures/apple-health';
 
 function recording(id: number, fonte: string, values: Record<string, unknown> = {}) {
   const { uuid, facts } = normalizeWorkout(appleWorkout(id, { fonte, ...values }), 'UTC')!;
@@ -39,10 +45,10 @@ describe('Strava copies in Apple Health', () => {
 
   it('accepts a unique pair at the limits in either order, comparing instants', () => {
     const other = recording(2, ' STRAVA ', {
-      inizio: `${appleWorkoutDate}T10:12:30+01:00`,
-      fine: start('09:58:24'),
-      durata_s: 2754,
-      distanza_m: 7752,
+      inizio: `${appleWorkoutDate}T10:13:00+01:00`,
+      fine: start('09:59:00'),
+      durata_s: 2760,
+      distanza_m: 7828,
     });
     for (const pair of [
       [watch, other],
@@ -54,7 +60,9 @@ describe('Strava copies in Apple Health', () => {
   it.each([
     { inizio: start('09:12:31') },
     { durata_s: 2755 },
-    { distanza_m: 7753 },
+    { distanza_m: 8361 },
+    { inizio: start('09:13:01'), fine: start('09:58:01') },
+    { inizio: start('09:12:06'), fine: start('09:57:06'), distanza_m: 7829 },
     { fine: start('09:58:01') },
     { durata_s: 0 },
     { durata_s: null },
@@ -157,13 +165,19 @@ describe('Running with different indoor flags', () => {
     expect(
       originalsForStravaCopies([{ ...watch, sportSubgroup: 'trail_running' }, strava]).size,
     ).toBe(0);
-    for (const attivita of ['cycling', 'rowing']) {
-      const original = recording(1, 'Watchletic', { attivita });
-      expect(
-        originalsForStravaCopies([original, recording(2, 'Strava', { ...indoor, attivita })]).size,
-      ).toBe(0);
-    }
   });
+
+  it.each(['cycling', 'rowing'])(
+    'accepts only tightly matching indoor variants for %s',
+    (attivita) => {
+      const strava = recording(2, 'Strava', { ...indoor, attivita });
+      const original = recording(1, 'Watchletic', { attivita });
+      expect(originalsForStravaCopies([original, strava]).get(strava.id)).toBe(original);
+      expect(originalsForStravaCopies([original, { ...strava, distanceMeters: 7602 }]).size).toBe(
+        0,
+      );
+    },
+  );
 
   it('counts a possible match across indoor flags when checking ambiguity', () => {
     expect(
@@ -211,11 +225,11 @@ describe('Repeated Strava copies', () => {
 describe('Strava copies with different timers', () => {
   it.each([
     ['Watchletic', 2520, 2700, 2700, 2700],
-    ['Apple Watch', 2700, 2700, 2520, 2520],
-    ['Another recorder', 2400, 2400, 3600, 3600],
+    ['Apple Watch', 2700, 2700, 2520, 2700],
+    ['Another recorder', 2400, 3600, 3600, 3600],
     ['WorkOutDoors', 3600, 5400, 5400, 5400],
   ] as const)(
-    'keeps %s when pause handling changes the timer or the end time',
+    'keeps %s when recorded pauses explain the timer difference',
     (source, originalTimer, originalSpan, copyTimer, copySpan) => {
       const indoor = (id: number, name: string, timer: number, span: number) =>
         recording(id, name, {
@@ -236,8 +250,24 @@ describe('Strava copies with different timers', () => {
   );
 
   it.each([
-    { inizio: start('09:12:31') },
-    { distanza_m: 7677 },
+    [2700, 2700, 2520, 2520],
+    [2400, 2400, 3600, 3600],
+    [2400, 2520, 3600, 3720],
+    [300, 300, 330, 330],
+    [300, 305, 330, 330],
+  ])(
+    'keeps distinct spans with no supporting pause (%i active, %i elapsed vs %i active, %i elapsed)',
+    (a, spanA, b, spanB) => {
+      const original = { ...watch, durationSeconds: a, elapsedSeconds: spanA };
+      const strava = { ...copy, durationSeconds: b, elapsedSeconds: spanB };
+      expect(originalsForStravaCopies([original, strava])).toEqual(new Map());
+      expect(originalsForStravaCopies([strava, original])).toEqual(new Map());
+    },
+  );
+
+  it.each([
+    { inizio: start('09:13:01'), fine: start('09:58:01') },
+    { inizio: start('09:12:06'), fine: start('09:57:06'), distanza_m: 7753 },
     { distanza_m: null },
     { distanza_m: 0 },
     { durata_s: 1799 },
@@ -247,6 +277,16 @@ describe('Strava copies with different timers', () => {
   ])('does not explain conflicting evidence as a pause (%j)', (values) => {
     const strava = recording(2, 'Strava', { durata_s: 2400, ...values });
     expect(originalsForStravaCopies([watch, strava]).size).toBe(0);
+  });
+
+  it('allows a minute and 2% distance when the elapsed times explain the pause', () => {
+    const strava = recording(2, 'Strava', {
+      inizio: start('09:13:00'),
+      fine: start('09:58:00'),
+      durata_s: 2400,
+      distanza_m: 7752,
+    });
+    expect(originalsForStravaCopies([watch, strava]).get(strava.id)).toBe(watch);
   });
 
   it('limits the pause allowance on long recordings', () => {
@@ -266,6 +306,142 @@ describe('Strava copies with different timers', () => {
 
 const runTime = (seconds: number) =>
   new Date(Date.parse(start('08:00:00')) + seconds * 1000).toISOString();
+
+function readWorkout(input: unknown) {
+  const { uuid, facts } = normalizeWorkout(input, 'UTC')!;
+  return { id: uuid, revision: 1, ...facts };
+}
+
+const runs = overlappingAppleWorkouts();
+
+it('distinguishes a first-segment export from competing summaries and unrelated short runs', () => {
+  const main = readWorkout(runs.main),
+    tail = readWorkout(runs.tail),
+    complete = readWorkout(runs.complete);
+  const exported = readWorkout({
+    ...runs.main,
+    uuid: runs.indoor.uuid,
+    fonte: 'Strava',
+    metadati: { HKIndoorWorkout: '1' },
+  });
+  expect(originalsForStravaCopies([complete, exported, main, tail])).toEqual(
+    new Map([
+      [exported.id, main],
+      [main.id, complete],
+      [tail.id, complete],
+    ]),
+  );
+  for (const distanceMeters of [10199, 10100]) {
+    const competing = { ...complete, id: 'alternative', distanceMeters };
+    expect(originalsForStravaCopies([complete, competing, main, tail])).toEqual(new Map());
+  }
+  const strava = readWorkout({ ...runs.main, fonte: 'Strava' });
+  expect(originalsForStravaCopies([strava, complete, tail])).toEqual(new Map());
+  const ordinary = new Map([[complete.id, main]]);
+  expect(originalsForStravaCopies([complete, main, readWorkout(runs.adjacent)])).toEqual(ordinary);
+  expect(originalsForStravaCopies([complete, main, { ...tail, distanceMeters: 300 }])).toEqual(
+    ordinary,
+  );
+  expect(originalsForStravaCopies([complete, main, tail, { ...tail, id: 'alternative' }])).toEqual(
+    ordinary,
+  );
+});
+
+describe('Overlapping Apple runs ranked by distance', () => {
+  const shorter = readWorkout(runs.shorter);
+  const farther = readWorkout(runs.farther);
+  const summary = readWorkout(runs.summary);
+  const first = readWorkout(runs.first);
+  const last = readWorkout(runs.last);
+  const indoor = readWorkout(runs.indoor);
+  const separate = recording(47, 'Strava', { inizio: runTime(7410), fine: runTime(10110) });
+
+  it('keeps the greatest distance in both patterns regardless of order, plus a separate run', () => {
+    const expected = new Map([
+      [shorter.id, farther],
+      [first.id, summary],
+      [last.id, summary],
+    ]);
+    for (const pair of [
+      [shorter, farther],
+      [farther, shorter],
+    ]) {
+      for (const parts of [
+        [first, last],
+        [last, first],
+      ]) {
+        for (const index of [0, 1, 2]) {
+          const group = [...parts];
+          group.splice(index, 0, summary);
+          expect(originalsForStravaCopies([...pair, ...group, separate])).toEqual(expected);
+        }
+      }
+    }
+  });
+
+  it('recognizes a combined run when the first segment has its own indoor Strava copy', () => {
+    const expected = new Map([
+      [indoor.id, first],
+      [first.id, summary],
+      [last.id, summary],
+    ]);
+    for (const a of [first, last, summary, indoor]) {
+      const rest = [first, last, summary, indoor].filter((r) => r !== a);
+      for (const b of rest) {
+        const [c, d] = rest.filter((r) => r !== b);
+        for (const order of [
+          [a, b, c!, d!],
+          [a, b, d!, c!],
+        ]) {
+          expect(originalsForStravaCopies([...order, separate])).toEqual(expected);
+        }
+      }
+    }
+    const unrelated = { ...indoor, distanceMeters: 14000 };
+    expect(originalsForStravaCopies([first, last, summary, unrelated])).toEqual(new Map());
+  });
+
+  it.each([
+    ['equal distances', { distanceMeters: 6200 }],
+    ['very different distances', { distanceMeters: 8000 }],
+    ['missing distance', { distanceMeters: null }],
+    ['different indoor flags', { sportSubgroup: 'indoor_running' }],
+    ['other sport', { sport: 'cycling' }],
+    ['unresolved', { sportResolution: 'unresolved' }],
+    ['other local day', { localDate: '2026-11-18' }],
+    ['different start', { startedAt: runTime(14406) }],
+    ['different finish', { elapsedSeconds: 2989, durationSeconds: 2989 }],
+    ['unknown elapsed time', { elapsedSeconds: undefined }],
+    ['pause', { durationSeconds: 2900 }],
+  ] as const)('leaves Strava runs separate with %s', (_, changes) => {
+    expect(originalsForStravaCopies([shorter, { ...farther, ...changes }])).toEqual(new Map());
+  });
+
+  it('rejects competing runs and incomplete summaries', () => {
+    for (const group of [
+      [farther, shorter, { ...shorter, id: 'alternative' }],
+      [first, last],
+      [summary, first],
+      [last, summary],
+      [summary, first, last, { ...last, id: 'alternative' }],
+      [summary, first, { ...last, distanceMeters: 3500 }],
+      [summary, first, { ...last, startedAt: runTime(6091) }],
+      [summary, first, { ...last, startedAt: runTime(6029) }],
+      [summary, first, { ...last, elapsedSeconds: 1700, durationSeconds: 1700 }],
+      [summary, { ...first, startedAt: runTime(31) }, last],
+      [summary, first, { ...last, sportSubgroup: 'indoor_running' as const }],
+      [
+        summary,
+        { ...first, appleHealth: { ...first.appleHealth, recordingSource: 'Unknown' } },
+        last,
+      ],
+    ]) {
+      expect(originalsForStravaCopies(group)).toEqual(new Map());
+      expect(originalsForStravaCopies(group.reverse())).toEqual(new Map());
+    }
+  });
+});
+
 const pausedRun = (active: number, elapsed: number) =>
   recording(1, 'Another recorder', {
     inizio: runTime(0),
@@ -291,12 +467,42 @@ function checkGroup(original: typeof watch, ...copies: (typeof copy)[]) {
       const other = { ...original, appleHealth: { ...original.appleHealth, recordingSource } };
       expect(originalsForStravaCopies([other, ...batch, solo])).toEqual(new Map());
     }
-    expect(originalsForStravaCopies([original, ...batch, solo])).toEqual(expected);
-    expect(originalsForStravaCopies([solo, ...batch, original])).toEqual(expected);
+    for (let index = 0; index <= batch.length; index++) {
+      const order = [...batch, solo];
+      order.splice(index, 0, original);
+      expect(originalsForStravaCopies(order)).toEqual(expected);
+    }
     const competing = { ...original, id: 'another-original' };
     expect(originalsForStravaCopies([original, ...batch, competing]).size).toBe(0);
   }
 }
+
+describe('Repeated Strava exports with different indoor flags', () => {
+  it.each([
+    ['shifted start', 3, 6],
+    ['shifted start and rounded distance', 10, 9.5],
+    ['both limits', 15, 10],
+  ] as const)('keeps the unique original in every order with %s', (_, shift, difference) => {
+    const original = { ...pausedRun(2375.5, 2400), distanceMeters: 7000 };
+    const standard = { ...stravaExport(2, 2400), distanceMeters: 7000 - difference };
+    const indoor = { ...stravaExport(3, 2400, shift, 0, true), distanceMeters: 7000 };
+    checkGroup(original, standard, indoor);
+  });
+
+  it.each([
+    ['start spread', 7000, 7000, 7000, -1, 15],
+    ['absolute distance', 7000, 7010.1, 7000, 0, 3],
+    ['relative distance', 4001, 4008.1, 4000, 0, 3],
+  ] as const)('rejects excessive %s even when each copy fits alone', (_, metres, a, b, t1, t2) => {
+    const original = { ...pausedRun(2375.5, 2400), distanceMeters: metres };
+    const standard = { ...stravaExport(2, 2400, t1), distanceMeters: a };
+    const indoor = { ...stravaExport(3, 2400, t2, 0, true), distanceMeters: b };
+    for (const candidate of [standard, indoor])
+      expect(originalsForStravaCopies([original, candidate]).get(candidate.id)).toBe(original);
+    expect(originalsForStravaCopies([standard, original, indoor]).size).toBe(0);
+    expect(originalsForStravaCopies([indoor, original, standard]).size).toBe(0);
+  });
+});
 
 describe('Strava counts pauses on a run', () => {
   it.each([
@@ -382,4 +588,245 @@ describe('Strava counts pauses on a run', () => {
         expect(originalsForStravaCopies([original, ...batch])).toEqual(new Map());
     }
   });
+});
+
+const distanceSports = [
+  'running',
+  'cycling',
+  'swimming',
+  'walking',
+  'hiking',
+  'rowing',
+  'cross_country_skiing',
+  'hand_cycling',
+  'wheelchair_push_walk',
+  'kayaking_v2',
+];
+
+describe('Distance workouts shared across Apple Health sports', () => {
+  const { warmup, watch: paused, farther } = sameIntervalPair();
+  const solo = appleWorkout(56, {
+    fonte: 'Strava',
+    inizio: runTime(36000),
+    fine: runTime(38700),
+  });
+  const pauses = [
+    [2400, 3300, 2670, -8],
+    [2900, 4150, 2980, 7],
+    [1700, 3900, 3350, 0],
+    [3200, 3880, 3400, -17],
+  ] as const;
+
+  describe.each(distanceSports)('%s', (sport) => {
+    const read = (row: ReturnType<typeof appleWorkout>) => readWorkout({ ...row, attivita: sport });
+    const independent = read(solo);
+    const check = (entries: (typeof independent)[], expected: Map<string, typeof independent>) => {
+      for (const order of [entries, [...entries].reverse()]) {
+        expect(originalsForStravaCopies([independent, ...order])).toEqual(expected);
+      }
+    };
+    it.each(pauses)(
+      'keeps the Strava timer with heart rate for %i active seconds',
+      (active, elapsed, timer, extra) => {
+        const pair = pausedStravaPair(active, elapsed, timer, extra);
+        const detail = read(pair.detail);
+        const simple = read(pair.simple);
+        check([detail, simple], new Map([[simple.id, detail]]));
+      },
+    );
+    it('keeps the farther interval and the earlier warm-up, even when the shorter recording has heart rate', () => {
+      const a = read(paused),
+        b = read(farther);
+      check([read(warmup), a, b], new Map([[a.id, b]]));
+      const longer = { ...a, distanceMeters: 9000 };
+      check([longer, b], new Map([[b.id, longer]]));
+    });
+    it('counts two near-identical Strava timers once', () => {
+      const a = read(runs.shorter),
+        b = read(runs.farther);
+      check([a, b], new Map([[a.id, b]]));
+    });
+    it('keeps the independent Strava interval when neither recording was paused', () => {
+      check([read(runs.shorterSpan), read(runs.independent)], new Map());
+    });
+    it('prefers a complete summary even when it also resembles the first segment', () => {
+      const main = read(runs.main),
+        tail = read(runs.tail),
+        complete = read(runs.complete);
+      check([main, complete], new Map([[complete.id, main]]));
+      check(
+        [main, tail, complete, read(runs.adjacent)],
+        new Map([
+          [main.id, complete],
+          [tail.id, complete],
+        ]),
+      );
+    });
+    it('requires the complete set of segments before keeping a combined summary', () => {
+      const first = read(runs.first),
+        last = read(runs.last),
+        summary = read(runs.summary);
+      check(
+        [first, last, summary],
+        new Map([
+          [first.id, summary],
+          [last.id, summary],
+        ]),
+      );
+      check([first, summary], new Map());
+      check([last, summary], new Map());
+      check([first, last], new Map());
+    });
+    it.each([
+      [3, 6],
+      [11, 9.5],
+    ])('keeps the recorder with a second export delayed by %i seconds', (offset, gap) => {
+      const recorder = read(paused);
+      const standard = read({ ...farther, distanza_m: 8000 - gap });
+      const shifted = read(
+        appleWorkout(57, {
+          fonte: 'Strava',
+          inizio: runTime(4320 + offset),
+          fine: runTime(7020 + offset),
+          distanza_m: 8000,
+          metadati: { HKIndoorWorkout: '1' },
+        }),
+      );
+      check(
+        [recorder, standard, shifted],
+        new Map([
+          [standard.id, recorder],
+          [shifted.id, recorder],
+        ]),
+      );
+    });
+  });
+});
+
+describe('Boundaries for independent workouts', () => {
+  const recorder = recording(1, 'Recorder', { distanza_m: 8000, durata_s: 2630 });
+  const strava = recording(2, 'Strava', { distanza_m: 8800, statistiche: {} });
+  const sameTime = { ...strava, startedAt: start('09:12:05') };
+  it('requires both clocks, distance, and a unique competing writer to prefer a farther recording', () => {
+    expect(originalsForStravaCopies([recorder, sameTime]).get(recorder.id)).toBe(sameTime);
+    for (const pair of [
+      [recorder, { ...sameTime, distanceMeters: 8800.1 }],
+      [recorder, { ...sameTime, startedAt: start('09:12:06') }],
+      [recorder, { ...sameTime, elapsedSeconds: 2701, durationSeconds: 2701 }],
+      [recorder, { ...sameTime, elapsedSeconds: undefined }],
+      [recorder, { ...sameTime, durationSeconds: 2640 }],
+      [recorder, { ...sameTime, localDate: '2026-11-18' }],
+      [
+        recorder,
+        { ...sameTime, appleHealth: { ...strava.appleHealth, recordingSource: 'Second watch' } },
+      ],
+      [recorder, strava, { ...recorder, id: 'other' }],
+      [recorder, strava, { ...strava, id: 'other' }],
+    ]) {
+      expect(originalsForStravaCopies(pair)).toEqual(new Map());
+    }
+    const exact = { ...strava, id: 'exact', distanceMeters: 8000 };
+    expect(originalsForStravaCopies([recorder, strava, exact])).toEqual(
+      new Map([[exact.id, recorder]]),
+    );
+  });
+
+  it('limits widened timers to 5% and preserves ordinary recorder preference', () => {
+    const a = recording(1, 'Watch', { fine: start('09:28:40'), durata_s: 1000, distanza_m: 8000 });
+    const b = recording(2, 'Strava', { fine: start('09:29:30'), durata_s: 1050, distanza_m: 8240 });
+    expect(originalsForStravaCopies([a, b]).get(b.id)).toBe(a);
+    expect(
+      originalsForStravaCopies([a, { ...b, durationSeconds: 1051, elapsedSeconds: 1051 }]),
+    ).toEqual(new Map());
+  });
+
+  it('does not infer a duplicate from heart rate or a similar Strava distance alone', () => {
+    const detail = recording(3, 'Strava', { durata_s: 2300, distanza_m: 9000 });
+    const simple = recording(4, 'Strava', {
+      durata_s: 2500,
+      fine: start('09:53:40'),
+      distanza_m: 9018,
+      statistiche: {},
+    });
+    expect(originalsForStravaCopies([detail, simple]).get(simple.id)).toBe(detail);
+    for (const [a, b] of [
+      [detail, { ...simple, distanceMeters: 9018.1 }],
+      [detail, { ...simple, averageHeartRateBpm: 145 }],
+      [{ ...detail, averageHeartRateBpm: null, maxHeartRateBpm: null }, simple],
+      [detail, { ...simple, durationSeconds: 2299, elapsedSeconds: 2299 }],
+      [detail, { ...simple, durationSeconds: 2800, elapsedSeconds: 2800 }],
+      [detail, { ...simple, startedAt: start('09:12:10') }],
+    ] as const)
+      expect(originalsForStravaCopies([a, b])).toEqual(new Map());
+  });
+
+  it.each([
+    'yoga',
+    'traditional_strength_training',
+    'pilates',
+    'other',
+    'multisport',
+    'activity_444',
+  ])('does not use incidental distance for %s', (attivita) => {
+    const a = recording(1, 'Recorder', { attivita, distanza_m: 1000 });
+    const b = recording(2, 'Strava', { attivita, distanza_m: 1060 });
+    expect(originalsForStravaCopies([a, b])).toEqual(new Map());
+    expect(
+      originalsForStravaCopies([recording(1, 'Strava', { attivita, distanza_m: 1000 }), b]),
+    ).toEqual(new Map());
+  });
+
+  it('does not compare different workout types in a shared family or let them block a real pair', () => {
+    const ride = recording(3, 'Strava', { attivita: 'cycling', distanza_m: 8800 });
+    const gravel = recording(4, 'Watch', { attivita: 'gravel_cycling', distanza_m: 8800 });
+    expect(originalsForStravaCopies([recorder, strava, ride, gravel])).toEqual(
+      new Map([[recorder.id, strava]]),
+    );
+  });
+});
+
+describe('Independent Apple Health sessions', () => {
+  it.each([
+    [3600, 1960, 3890, 960, 2700],
+    [2500, 240, 2780, 1820, 5700],
+    [3600, 930, 3650, 2650, 6100],
+  ])(
+    'keeps a %i-second recording and a partial overlap offset by %i seconds',
+    (span, offset, end, active, metres) => {
+      const whole = recording(1, 'Strava', {
+        inizio: runTime(0),
+        fine: runTime(span),
+        durata_s: span,
+        distanza_m: 8800,
+      });
+      const partial = recording(2, 'Second app', {
+        inizio: runTime(offset),
+        fine: runTime(end),
+        durata_s: active,
+        distanza_m: metres,
+      });
+      expect(originalsForStravaCopies([whole, partial])).toEqual(new Map());
+    },
+  );
+
+  it.each([
+    ['Strava', 'Strava', 10],
+    ['Watch', 'Another app', 300],
+    ['Watch', 'Watch', 120],
+    ['Watch', 'Another app', 600],
+    ['Watch', 'Another app', 1],
+  ] as const)(
+    'leaves back-to-back %s and %s sessions separated by %i seconds visible',
+    (first, second, gap) => {
+      const a = recording(1, first, {
+        inizio: runTime(0),
+        fine: runTime(120),
+        durata_s: 120,
+        distanza_m: 50,
+      });
+      const b = recording(2, second, { inizio: runTime(120 + gap), fine: runTime(2820 + gap) });
+      const c = recording(3, 'Strava', { inizio: runTime(2820 + gap), fine: runTime(5520 + gap) });
+      expect(originalsForStravaCopies([a, b, c])).toEqual(new Map());
+    },
+  );
 });

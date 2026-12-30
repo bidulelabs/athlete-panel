@@ -280,7 +280,7 @@ function RecordingSources({
           ? 'Choose which apps can import workouts through Apple Health.'
           : strava.every(({ excluded }) => excluded)
             ? 'Strava is excluded. Include it to import workouts recorded only with Strava.'
-            : 'Keep Strava and your recording app included. Athlete Panel hides matching Strava copies and counts Strava-only workouts.'}
+            : 'Keep Strava and your recording app included. Athlete Panel counts matching workouts once and keeps independent Strava sessions.'}
       </p>
       <ul className="apple-source-list">
         {status.sources.map(({ name, excluded }) => (

@@ -329,11 +329,28 @@
   margin-bottom: 16px;
 }
 .proposal-intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5%;
   margin-bottom: 20px;
+}
+.proposal-intro:has(.proposal-chart-toggle),
+.proposal-week-scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 6px;
+}
+.proposal-intro:has(.proposal-chart-toggle) {
+  margin-bottom: 0;
+}
+.proposal-intro:has(.proposal-chart-toggle) .proposal-intro-copy {
+  display: contents;
+}
+.proposal-intro:has(.proposal-chart-toggle) .proposal-intro-copy > * {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  margin-top: 0;
+}
+.proposal-intro:has(.proposal-chart-toggle) .proposal-intro-copy .proposal-expiration {
+  grid-column: 1;
+  font-size: 12px;
 }
 .proposal-intro-copy {
   min-width: 0;
@@ -381,13 +398,26 @@
   margin-top: 10px;
 }
 .proposal-chart-toggle[data-slot] {
-  display: none;
+  grid-column: 2;
+  padding-inline: 4px;
+  gap: 4px;
+  color: var(--muted);
+}
+.proposal-chart-toggle[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
 }
 .proposal-day-chart {
   --bar-current: color-mix(in srgb, var(--fact-workout) 52%, var(--surface));
-  flex: 0 0 36%;
-  min-width: 308px;
+  grid-column: 1 / -1;
+  min-width: 0;
   margin: 0;
+  padding-top: 16px;
+}
+@media (min-width: 761px) {
+  .proposal-day-chart {
+    width: min(100%, 480px);
+    justify-self: center;
+  }
 }
 .proposal-bars {
   display: flex;
@@ -808,47 +838,30 @@
   font-weight: 500;
 }
 .proposal-week-scan {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max(40%, 308px);
-  align-items: center;
-  gap: 2px 6%;
-  margin-bottom: 12px;
-  padding: 15px 24px;
-  background: var(--surface-raised);
-  border-radius: 9px;
+  margin-bottom: 2px;
 }
 .proposal-week-scan .proposal-week-load {
+  grid-column: 1 / -1;
   margin: 0;
-  padding: 0;
+}
+.proposal-week-scan .proposal-chart-toggle[data-slot] {
+  grid-area: 2 / 1;
+  justify-self: start;
 }
 .proposal-week-scan .proposal-day-chart {
-  grid-area: 1 / 2 / 3 / 3;
+  grid-area: 3 / 1 / 4 / -1;
+  margin-bottom: 12px;
 }
 .proposal-week-scan .proposal-expand-edits[data-slot] {
-  justify-self: start;
-  grid-column: 1;
-  font-size: 13px;
-  padding: 4px 8px;
-  margin-left: -8px;
+  grid-area: 2 / 2;
+  justify-self: end;
+  font-size: 12px;
+  gap: 4px;
+  padding-inline: 4px;
   color: var(--muted);
 }
-@media (min-width: 761px) {
-  .proposal-week-scan .proposal-week-load dl {
-    grid-auto-flow: row;
-    row-gap: 8px;
-  }
-  .proposal-week-scan .proposal-week-load dl > div {
-    flex-direction: row;
-    justify-content: space-between;
-    border: 0;
-    padding: 0;
-  }
-  .proposal-week-scan .proposal-week-load p {
-    padding-inline: 0;
-  }
-  .proposal-week-scan .proposal-week-load dd {
-    font-size: 14px;
-  }
+.proposal-week-scan > button[data-slot] {
+  min-height: 44px;
 }
 
 .proposal-quick-rows .proposal-measures,
@@ -1133,72 +1146,6 @@
   .proposal-week[data-scan] .proposal-group-counts {
     order: 3;
     flex-basis: 100%;
-  }
-  .proposal-week-scan {
-    grid-template-columns: 1fr auto;
-    gap: 0 6px;
-    padding: 0;
-    margin-bottom: 2px;
-    background: transparent;
-  }
-  .proposal-week-scan .proposal-week-load {
-    grid-column: 1/-1;
-    padding-block: 11px;
-  }
-  .proposal-week-scan .proposal-chart-toggle[data-slot] {
-    grid-area: 2 / 1;
-    justify-self: start;
-  }
-  .proposal-week-scan .proposal-day-chart {
-    grid-area: 3 / 1 / 4 / -1;
-    margin-bottom: 12px;
-  }
-  .proposal-week-scan .proposal-expand-edits[data-slot] {
-    grid-area: 2 / 2;
-    justify-self: end;
-    font-size: 12px;
-    margin-left: 0;
-    gap: 4px;
-    padding-inline: 4px;
-  }
-  .proposal-week-scan > button[data-slot] {
-    min-height: 44px;
-  }
-  .proposal-chart-toggle[data-slot] {
-    display: inline-flex;
-    padding-inline: 4px;
-    gap: 4px;
-    color: var(--muted);
-    grid-column: 2;
-  }
-  .proposal-chart-toggle[aria-expanded='true'] svg:last-child {
-    transform: rotate(180deg);
-  }
-  .proposal-chart-toggle[aria-expanded='false'] + .proposal-day-chart {
-    display: none;
-  }
-  .proposal-day-chart {
-    grid-column: 1/-1;
-    min-width: 0;
-    padding-top: 16px;
-  }
-  .proposal-intro:has(.proposal-day-chart) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 6px;
-    margin-bottom: 0;
-  }
-  .proposal-intro:has(.proposal-day-chart) .proposal-intro-copy {
-    display: contents;
-  }
-  .proposal-intro:has(.proposal-day-chart) .proposal-intro-copy > * {
-    grid-column: 1/-1;
-    overflow-wrap: anywhere;
-    margin-top: 0;
-  }
-  .proposal-intro:has(.proposal-day-chart) .proposal-intro-copy .proposal-expiration {
-    grid-column: 1;
-    font-size: 12px;
   }
   .proposal-intro-copy h3 {
     font-size: 23px;

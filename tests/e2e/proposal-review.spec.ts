@@ -576,19 +576,24 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
     const chart = first.getByRole('figure', { name: 'Planned minutes by day' });
     const nextChart = second.getByRole('figure', { name: 'Planned minutes by day' });
     const daily = first.getByRole('button', { name: 'Daily chart' });
-    if (mobile) {
-      await expect(chart).toBeHidden();
-      await daily.tap();
-      await expect(nextChart).toBeHidden();
-    } else {
-      await expect(nextChart.getByRole('button')).toHaveCount(7);
-    }
+    await expect(daily).toHaveAttribute('aria-expanded', 'false');
+    await expect(chart).toBeHidden();
+    await expect(nextChart).toBeHidden();
+    if (mobile) await daily.tap();
+    else await daily.press('Enter');
+    await expect(chart).toBeVisible();
+    await expect(nextChart).toBeHidden();
     await expect(chart.getByRole('button')).toHaveCount(7);
     const tuesday = chart.getByRole('button', { name: /Tue 2 Mar .*Current 40 → Proposed 60 min/ });
     if (mobile) await tuesday.tap();
     else await tuesday.press('Enter');
     await expect(chart.locator('figcaption')).toContainText('Current 40 → Proposed 60 min');
-    if (mobile) await daily.tap();
+    await second.getByRole('button', { name: 'Daily chart' }).click();
+    await expect(nextChart.getByRole('button')).toHaveCount(7);
+    await expect(chart).toBeVisible();
+    await daily.click();
+    await expect(chart).toBeHidden();
+    await expect(nextChart).toBeVisible();
     await first.getByRole('button', { name: 'Expand all' }).click();
     await expect(first.locator('details.proposal-diff[open]')).toHaveCount(3);
     await expect(second.locator('details.proposal-diff[open]')).toHaveCount(0);
@@ -731,7 +736,7 @@ test('instance status explains worker and backup problems', async ({ page }) => 
   await expect(page.getByText('The worker has stopped or failed.', { exact: false })).toBeVisible();
 });
 
-test('a week of a pending proposal shows its planned load now and after the proposal', async ({
+test('two changes on the same day show weekly planned load without a daily chart', async ({
   page,
   request,
 }, info) => {
@@ -788,7 +793,7 @@ test('a week of a pending proposal shows its planned load now and after the prop
             values: {
               title: 'Synthetic load ride',
               sport: 'cycling',
-              schedule: { kind: 'independent', date: '2031-03-06' },
+              schedule: { kind: 'independent', date: '2031-03-05' },
               durationSeconds: 7200,
               distanceMeters: 50000,
             },
@@ -826,6 +831,7 @@ test('a week of a pending proposal shows its planned load now and after the prop
     await expect(preview).toContainText('Before 10 km');
     await expect(preview).toContainText('After 15 km');
     await expect(load).toHaveCount(1);
+    await expect(dialog.locator('.proposal-chart-toggle, .proposal-day-chart')).toHaveCount(0);
     await expect(dialog.locator('.proposal-outcomes')).toHaveCount(0);
     await expect(load).toContainText('Planned load, now to after proposal');
     await expect(load.getByText('Duration').locator('..')).toContainText(/1h →\s+to 3h 30m/);
@@ -1056,6 +1062,10 @@ test('a workout moved out of its only week shows that week and the week it joins
     await weeks.first().locator('.proposal-week-heading').click();
     await weeks.last().locator('.proposal-week-heading').click();
     await expect(weeks.first()).not.toContainText('Synthetic moved run');
+    await expect(weeks.getByRole('button', { name: 'Daily chart', expanded: false })).toHaveCount(
+      2,
+    );
+    await expect(weeks.locator('.proposal-day-chart:visible')).toHaveCount(0);
     await expect(weeks.first().locator('.proposal-day-chart button')).toHaveCount(7);
     await expect(
       weeks
@@ -1162,6 +1172,9 @@ test('the planned load includes workouts saved after the page loaded, before or 
       .click();
     const load = page.getByRole('dialog').locator('.proposal-week-load');
     await expect(load).toContainText(/2h →\s+to 2h 30m/);
+    await expect(
+      page.getByRole('dialog').locator('.proposal-chart-toggle, .proposal-day-chart'),
+    ).toHaveCount(0);
   } finally {
     if (proposalId) await owner('agent-bridge/reject', { id: proposalId });
     await owner('agent-bridge/revoke', { id: grant.id });

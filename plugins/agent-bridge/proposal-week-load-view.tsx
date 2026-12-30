@@ -88,6 +88,7 @@ export function ProposalDayChart({
   return (
     <>
       <Button
+        type="button"
         className="proposal-chart-toggle"
         variant="ghost"
         aria-expanded={expanded}
@@ -97,7 +98,12 @@ export function ProposalDayChart({
         <ChartColumn aria-hidden="true" size={16} /> Daily chart{' '}
         <ChevronDown size={14} aria-hidden="true" />
       </Button>
-      <figure className="proposal-day-chart" id={chartId} aria-label="Planned minutes by day">
+      <figure
+        className="proposal-day-chart"
+        id={chartId}
+        aria-label="Planned minutes by day"
+        hidden={!expanded}
+      >
         <div className="proposal-bars" onMouseLeave={() => setHovered(undefined)}>
           {days.map((day) => (
             <Button

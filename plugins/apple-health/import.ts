@@ -29,7 +29,6 @@ import {
 } from './heart-rate-store';
 import { normalizeWorkout } from './normalize';
 import { linkedWorkouts, reconcileAppleCopies } from './reconcile-copies';
-import { copySource } from './workout-copies';
 import { exceedsSendClockTolerance, workoutUuid, type WorkoutBatch } from './protocol';
 import {
   identities,
@@ -229,11 +228,11 @@ async function storedWorkouts(tx: Transaction, existing: Awaited<ReturnType<type
     'apple-health',
     [...existing.values()].map((row) => row.activity_id),
   );
-  // A hidden Strava copy is still a live import. Compare retries with its
+  // A hidden copy is still a live import. Compare retries with its
   // saved facts, retain its route, and process actual deletions normally.
   for (const { activity_id, has_window } of existing.values()) {
     const record = stored.get(activity_id);
-    if (record?.deleted && has_window && copySource(record.activity) === 'strava') {
+    if (record?.deleted && has_window) {
       record.deleted = false;
       record.activity.revision = record.revision;
     }

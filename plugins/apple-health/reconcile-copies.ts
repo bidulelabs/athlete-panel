@@ -11,12 +11,7 @@ import { persistChanges } from '../../instance/services';
 import type { Transaction } from '../../packages/host/src/db';
 import { importedActivitiesById, reviewedRecordingIds } from '../activity-records/public/server';
 import { replaceAutomaticRecording } from '../training/public/server';
-import {
-  copySource,
-  isStravaSource,
-  originalsForStravaCopies,
-  startToleranceSeconds,
-} from './workout-copies';
+import { copySource, originalsForStravaCopies } from './workout-copies';
 
 export function linkedWorkouts(
   workouts: readonly Workout[],
@@ -51,23 +46,26 @@ function canHideCopy(
   );
 }
 
-// The active HealthKit window survives hiding a copy. Real deletions and
-// exclusions remove the window, so they cannot be undone by this projection.
-async function nearbyRecordings(tx: Transaction, starts: string[]) {
-  // Two Strava workouts can compete for the same original. Check each
-  // affected copy's alternatives in both directions before choosing a pair.
-  const affected = 2 * startToleranceSeconds;
-  const radius = 2 * affected;
-  return tx<{ activity_id: string; recording_source: string; affected: boolean }[]>`
-    select i.activity_id, w.recording_source, bool_or(abs(extract(epoch from (w.started_at - anchor))) <= ${affected}) as affected
-    from unnest(${starts}::timestamptz[]) as anchors(anchor)
+// A late segment can start hours after the summary. Look up the affected
+// local days using the window index, allowing for any writer timezone, then
+// use the persisted local date to exclude adjacent days. A hidden copy retains
+// its window, while a genuine withdrawal or exclusion removes it.
+async function recordingsOnDays(tx: Transaction, dates: Set<string>) {
+  const rows = await tx<{ activity_id: string }[]>`
+    select distinct i.activity_id
+    from unnest(${[...dates]}::date[]) as touched(day)
     join apple_health.workout_windows w
       on tstzrange(w.started_at, w.ended_at, '[)') &&
-        tstzrange(anchor - ${radius} * interval '1 second', anchor + ${radius} * interval '1 second', '[]')
-      and abs(extract(epoch from (w.started_at - anchor))) <= ${radius}
+        tstzrange((day - 1)::timestamp at time zone 'UTC', (day + 2)::timestamp at time zone 'UTC')
     join apple_health.workouts i on i.uuid=w.workout_uuid
-    where not i.deleted and w.recording_source is not null
-    group by i.activity_id, w.recording_source`;
+    where not i.deleted`;
+  const stored = await importedActivitiesById(
+    tx,
+    'apple-health',
+    rows.map((r) => r.activity_id),
+  );
+  for (const [id, record] of stored) if (!dates.has(record.activity.localDate)) stored.delete(id);
+  return stored;
 }
 
 async function protectedRecordings(
@@ -87,11 +85,12 @@ async function protectedRecordings(
     if (claimed.has(original.id)) protectedIds.add(original.id);
     claimed.add(original.id);
   }
-  // The first change is always the hidden activity. Undo is the owner's
-  // decision to count that recording separately, including on history resends.
+  // Undo protects every recording restored by the owner, including both
+  // parts of a combined run. A moved automatic workout link is not a copy.
   const restored = await tx<{ id: string }[]>`
-    select changes#>>'{0,id}' as id from host.changes
-    where actor=${copyActor} and undone_at is not null and changes#>>'{0,id}'=any(${ids})`;
+    select item->>'id' as id from host.changes, lateral jsonb_array_elements(changes) as item
+    where actor=${copyActor} and undone_at is not null
+      and item->>'entity'='activity' and item->>'id'=any(${ids})`;
   for (const { id } of restored) protectedIds.add(id);
   for (const race of state.raceLinks) if (race.activityId) protectedIds.add(race.activityId);
   for (const review of state.raceReviews) if (review.activity) protectedIds.add(review.activity.id);
@@ -107,41 +106,64 @@ export async function reconcileAppleCopies(
   state: WorkspaceState,
   changes: EntityChange[] = [],
 ) {
-  const starts = [...new Set(touched.filter(copySource).map((a) => a.startedAt))];
   const pairedOriginals = new Map<string, string[]>();
-  if (!starts.length) return pairedOriginals;
-  const rows = await nearbyRecordings(tx, starts);
-  if (!rows.some((row) => row.affected && isStravaSource(row.recording_source)))
-    return pairedOriginals;
-  const ids = rows.map((row) => row.activity_id);
-  const stored = await importedActivitiesById(tx, 'apple-health', ids);
+  if (!touched.length) return pairedOriginals;
+  const stored = await recordingsOnDays(tx, new Set(touched.map((a) => a.localDate)));
   const originals = originalsForStravaCopies([...stored.values()].map((record) => record.activity));
   const linked = linkedWorkouts(state.workouts, changes);
-  const protectedIds = await protectedRecordings(tx, ids, state, originals, linked);
+  const protectedIds = await protectedRecordings(tx, [...stored.keys()], state, originals, linked);
+  const groups = new Map<Activity, Activity[]>();
+  for (const [id, original] of originals) {
+    const group = groups.get(original) ?? [];
+    group.push(stored.get(id)!.activity);
+    groups.set(original, group);
+  }
+
+  const hidden = new Set<string>();
+  for (const [original, group] of groups) {
+    const byDistance = copySource(original) === 'strava';
+    // A segment can have its own Strava exports. A plan link or owner
+    // decision on any of them must not be moved onto a hidden segment.
+    const exports = byDistance ? group.flatMap((a) => groups.get(a) ?? []) : [];
+    if (
+      byDistance &&
+      [...group, ...exports].some(
+        (a) => linked.has(a.id) || protectedIds.has(a.id) || a.importedSport,
+      )
+    )
+      continue;
+    const copies = group.filter((a) => canHideCopy(a, original, linked, protectedIds));
+    if (!copies.length) continue;
+    pairedOriginals.set(
+      original.id,
+      [...copies, ...exports].map((a) => a.id),
+    );
+    for (const copy of copies) hidden.add(copy.id);
+    // Undo both segments together. Ordinary exports remain independently undoable.
+    const decisions = byDistance ? [copies] : copies.map((copy) => [copy]);
+    for (const decision of decisions) {
+      if (decision.every((copy) => stored.get(copy.id)!.deleted)) continue;
+      // A corrected segment can reappear while its partner stays hidden.
+      // Renew both revisions so the latest Undo restores the whole decision.
+      const changes: EntityChange[] = [];
+      for (const copy of decision) {
+        const before = { ...copy, revision: stored.get(copy.id)!.revision };
+        changes.push({ entity: 'activity', id: copy.id, before, after: null });
+        const workout = linked.get(copy.id);
+        if (workout) changes.push(replaceAutomaticRecording(workout, original));
+      }
+      const reason =
+        copies.length === 2 ? 'the two segments recorded separately' : 'a shorter Strava run';
+      const summary = byDistance
+        ? `Kept the longest Strava run by distance on ${original.localDate} and hid ${reason}.`
+        : `Kept the recording from ${original.appleHealth!.recordingSource} and hid the Strava copy of ${original.title} on ${original.localDate}.`;
+      await persistAndAudit(tx, changes, summary, copyActor);
+    }
+  }
+
   const restored: EntityChange[] = [];
-  for (const { activity_id: id, affected } of rows) {
-    const record = stored.get(id);
-    if (!affected || !record || copySource(record.activity) !== 'strava') continue;
-    const original = originals.get(id);
-    if (original && canHideCopy(record.activity, original, linked, protectedIds)) {
-      const copies = pairedOriginals.get(original.id) ?? [];
-      copies.push(id);
-      pairedOriginals.set(original.id, copies);
-      if (record.deleted) continue;
-      // Hide only the shared activity. Each pair can be undone independently
-      // with its automatic link. Both private windows, routes and readings stay.
-      const decision: EntityChange[] = [
-        { entity: 'activity', id, before: record.activity, after: null },
-      ];
-      const workout = linked.get(id);
-      if (workout) decision.push(replaceAutomaticRecording(workout, original));
-      await persistAndAudit(
-        tx,
-        decision,
-        `Kept the recording from ${original.appleHealth!.recordingSource} and hid the Strava copy of ${original.title} on ${original.localDate}.`,
-        copyActor,
-      );
-    } else if (record.deleted) {
+  for (const [id, record] of stored) {
+    if (record.deleted && !hidden.has(id)) {
       restored.push({
         entity: 'activity',
         id,

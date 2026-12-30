@@ -275,7 +275,7 @@ export async function undoChangeInTransaction(tx: Transaction, changeId: string)
   assert(
     entry.actor !== appleHealthRestoreActor,
     'undo_unavailable',
-    'A restored Strava recording cannot be hidden again through Undo.',
+    'A restored Apple Health recording cannot be hidden again through Undo.',
     409,
   );
   const activityIds = original.flatMap((change) => {

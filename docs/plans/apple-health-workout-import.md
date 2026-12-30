@@ -162,6 +162,12 @@ When reviewing weekly volume, the athlete needs the recording app’s active tim
 
 All 222 focused checks passed. `pnpm check` passed with 3,225 unit tests and the production build passed. All 20 desktop and phone browser checks passed, including automatic matching, Undo and manual workout logging in both themes. Rechecking older runs requires a history resend after upgrading. No private deployment or live phone upload was tested.
 
+### Overlapping runs ranked by distance
+
+The athlete needs weekly distance to count a run once while still including a separate Strava workout. The first synthetic import counted six sessions instead of three. The [matcher tests](../../tests/unit/apple-workout-copies.test.ts) cover near-identical Strava timers, a summary supported by both segments, ambiguous overlaps and an indoor export already matched to the first segment. The [import tests](../../tests/integration/apple-health.test.ts) check shared history, totals, later uploads, links, source exclusions, withdrawal and Undo after a correction.
+
+All 246 focused checks passed. In a separate isolated database check, all 24 orders of four individual uploads kept the summary and the independent run through replay, then restored both segments on summary withdrawal. `pnpm check` passed with 3,239 unit tests. The production build and all 20 desktop and phone browser checks passed, including matching, Undo and manual workout logging in both themes. Rechecking older runs requires a history resend after upgrading. No private deployment or live phone upload was tested.
+
 ### Confirm source exclusion
 
 The [source confirmation](../../plugins/apple-health/client.tsx) lets the athlete review the impact on recorded volume and linked sessions before excluding an app. Excluding Strava also affects independent recordings. [Automatic matching](../features/apple-health-import.md#strava-copies) continues to work with both sources included. This change uses the existing owner operation and adds no migration or permission.

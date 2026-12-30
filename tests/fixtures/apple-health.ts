@@ -38,6 +38,36 @@ export function appleWorkout(id: number, overrides: Record<string, unknown> = {}
   };
 }
 
+// The farther run has the shorter timer. The summary overlaps two consecutive
+// recordings, including one whose start is well outside the usual copy window.
+export function overlappingAppleRuns() {
+  const at = (seconds: number) =>
+    new Date(Date.parse(`${appleWorkoutDate}T08:00:00Z`) + seconds * 1000).toISOString();
+  const run = (id: number, start: number, end: number, distance: number) =>
+    appleWorkout(id, {
+      fonte: 'Strava',
+      inizio: at(start),
+      fine: at(end),
+      durata_s: end - start,
+      distanza_m: distance,
+      statistiche: {},
+    });
+  return {
+    shorter: run(41, 14400, 17400, 6200),
+    farther: run(42, 14404, 17395, 7500),
+    summary: run(43, 0, 7200, 20000),
+    first: appleWorkout(44, {
+      fonte: 'Another recorder',
+      inizio: at(30),
+      fine: at(6030),
+      durata_s: 5900,
+      distanza_m: 16990,
+    }),
+    last: run(45, 6060, 7410, 3000),
+    indoor: { ...run(46, 32, 6032, 16989.95), metadati: { HKIndoorWorkout: '1' } },
+  };
+}
+
 export function appleHeartRate(
   id: number,
   secondsFromStart: number,

@@ -162,6 +162,14 @@ When reviewing weekly volume, the athlete needs the recording app’s active tim
 
 All 222 focused checks passed. `pnpm check` passed with 3,225 unit tests and the production build passed. All 20 desktop and phone browser checks passed, including automatic matching, Undo and manual workout logging in both themes. Rechecking older runs requires a history resend after upgrading. No private deployment or live phone upload was tested.
 
+### Distance sports and independent Strava workouts
+
+The athlete needs the week's actual distance and active time to decide whether to adjust the next session. The [matcher tests](../../tests/unit/apple-workout-copies.test.ts) exercise nine synthetic cases across ten workout types. Four pairs differ in how Strava counted pauses. Two groups have a delayed export. The other cases cover a disagreement between apps over the same interval, two uninterrupted Strava timers and a summary of two segments. The first run failed 86 of those 90 checks. Separate, adjacent and partial workouts stay visible.
+
+The [database tests](../../tests/integration/apple-health.test.ts) exposed a correction that reversed the preferred writer after Undo. The importer now keeps both recordings in that case. All 374 focused checks passed. An isolated rehearsal also verified all 24 separate upload orders of a summary, two segments and a segment export for each of ten sports. Reverse replay and summary withdrawal preserved an independent Strava session in all 240 sequences.
+
+`pnpm check` passed with 3,357 unit tests. The production build and 20 desktop and phone checks passed, covering Apple Health matching, Undo and manual workout logging in both themes. The change runs on upload with no background scan, schema change or new permission. No private deployment or live phone upload was tested.
+
 ### Overlapping runs ranked by distance
 
 The athlete needs weekly distance to count a run once while still including a separate Strava workout. The first synthetic import counted six sessions instead of three. The [matcher tests](../../tests/unit/apple-workout-copies.test.ts) cover near-identical Strava timers, a summary supported by both segments, ambiguous overlaps and an indoor export already matched to the first segment. The [import tests](../../tests/integration/apple-health.test.ts) check shared history, totals, later uploads, links, source exclusions, withdrawal and Undo after a correction.

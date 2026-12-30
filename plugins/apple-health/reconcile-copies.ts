@@ -86,12 +86,17 @@ async function protectedRecordings(
     claimed.add(original.id);
   }
   // Undo protects every recording restored by the owner, including both
-  // parts of a combined run. A moved automatic workout link is not a copy.
-  const restored = await tx<{ id: string }[]>`
-    select item->>'id' as id from host.changes, lateral jsonb_array_elements(changes) as item
+  // parts of a combined workout. A moved automatic workout link is not a copy.
+  const restored = await tx<{ id: string; paired: boolean }[]>`
+    select item->>'id' as id, changes#>>'{1,entity}' is distinct from 'activity' as paired
+    from host.changes, lateral jsonb_array_elements(changes) as item
     where actor=${copyActor} and undone_at is not null
       and item->>'entity'='activity' and item->>'id'=any(${ids})`;
   for (const { id } of restored) protectedIds.add(id);
+  // A corrected distance can reverse a pair's preference. Respect Undo in
+  // either direction. A restored segment can still have its own matched exports.
+  const restoredPairs = new Set(restored.filter((row) => row.paired).map((row) => row.id));
+  for (const [id, original] of originals) if (restoredPairs.has(original.id)) protectedIds.add(id);
   for (const race of state.raceLinks) if (race.activityId) protectedIds.add(race.activityId);
   for (const review of state.raceReviews) if (review.activity) protectedIds.add(review.activity.id);
   for (const benchmark of state.benchmarks)
@@ -121,12 +126,12 @@ export async function reconcileAppleCopies(
 
   const hidden = new Set<string>();
   for (const [original, group] of groups) {
-    const byDistance = copySource(original) === 'strava';
+    const keepStrava = copySource(original) === 'strava';
     // A segment can have its own Strava exports. A plan link or owner
     // decision on any of them must not be moved onto a hidden segment.
-    const exports = byDistance ? group.flatMap((a) => groups.get(a) ?? []) : [];
+    const exports = keepStrava ? group.flatMap((a) => groups.get(a) ?? []) : [];
     if (
-      byDistance &&
+      keepStrava &&
       [...group, ...exports].some(
         (a) => linked.has(a.id) || protectedIds.has(a.id) || a.importedSport,
       )
@@ -140,27 +145,17 @@ export async function reconcileAppleCopies(
     );
     for (const copy of copies) hidden.add(copy.id);
     // Undo both segments together. Ordinary exports remain independently undoable.
-    const decisions = byDistance ? [copies] : copies.map((copy) => [copy]);
-    for (const decision of decisions) {
-      if (decision.every((copy) => stored.get(copy.id)!.deleted)) continue;
-      // A corrected segment can reappear while its partner stays hidden.
-      // Renew both revisions so the latest Undo restores the whole decision.
-      const changes: EntityChange[] = [];
-      for (const copy of decision) {
-        const before = { ...copy, revision: stored.get(copy.id)!.revision };
-        changes.push({ entity: 'activity', id: copy.id, before, after: null });
-        const workout = linked.get(copy.id);
-        if (workout) changes.push(replaceAutomaticRecording(workout, original));
-      }
-      const reason =
-        copies.length === 2 ? 'the two segments recorded separately' : 'a shorter Strava run';
-      const summary = byDistance
-        ? `Kept the longest Strava run by distance on ${original.localDate} and hid ${reason}.`
-        : `Kept the recording from ${original.appleHealth!.recordingSource} and hid the Strava copy of ${original.title} on ${original.localDate}.`;
-      await persistAndAudit(tx, changes, summary, copyActor);
-    }
+    for (const decision of keepStrava ? [copies] : copies.map((copy) => [copy]))
+      await hideRecordings(tx, original, decision, stored, linked);
   }
 
+  await restoreUnmatched(tx, stored, hidden);
+  return pairedOriginals;
+}
+
+type StoredWorkouts = Awaited<ReturnType<typeof recordingsOnDays>>;
+
+async function restoreUnmatched(tx: Transaction, stored: StoredWorkouts, hidden: Set<string>) {
   const restored: EntityChange[] = [];
   for (const [id, record] of stored) {
     if (record.deleted && !hidden.has(id)) {
@@ -173,5 +168,36 @@ export async function reconcileAppleCopies(
     }
   }
   if (restored.length) await persistChanges(restored, tx);
-  return pairedOriginals;
+}
+
+async function hideRecordings(
+  tx: Transaction,
+  kept: Activity,
+  decision: Activity[],
+  stored: StoredWorkouts,
+  linked: ReadonlyMap<string, Workout>,
+) {
+  if (decision.every((copy) => stored.get(copy.id)!.deleted)) return;
+  // A corrected segment can reappear while its partner stays hidden.
+  // Renew both revisions so the latest Undo restores the whole decision.
+  const changes: EntityChange[] = [];
+  for (const copy of decision) {
+    const before = { ...copy, revision: stored.get(copy.id)!.revision };
+    changes.push({ entity: 'activity', id: copy.id, before, after: null });
+    const workout = linked.get(copy.id);
+    if (workout) changes.push(replaceAutomaticRecording(workout, kept));
+  }
+  await persistAndAudit(tx, changes, matchSummary(kept, decision), copyActor);
+}
+
+function matchSummary(kept: Activity, hidden: Activity[]) {
+  const date = kept.localDate;
+  if (copySource(kept) !== 'strava')
+    return `Kept the recording from ${kept.appleHealth!.recordingSource} and hid the Strava copy of ${kept.title} on ${date}.`;
+  if (hidden.length === 2)
+    return `Kept the combined Strava workout on ${date} and hid the two segments recorded separately.`;
+  const copy = hidden[0]!;
+  if (copySource(copy) === 'strava' && kept.durationSeconds !== kept.elapsedSeconds)
+    return `Kept the Strava workout with heart rate and pause information on ${date} and hid its duplicate.`;
+  return `Kept the Strava workout with the greater distance on ${date} and hid the shorter recording from ${copy.appleHealth!.recordingSource}.`;
 }

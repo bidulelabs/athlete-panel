@@ -576,19 +576,24 @@ test('owner reviews a multi-week proposal one line per record, grouped by week',
     const chart = first.getByRole('figure', { name: 'Planned minutes by day' });
     const nextChart = second.getByRole('figure', { name: 'Planned minutes by day' });
     const daily = first.getByRole('button', { name: 'Daily chart' });
-    if (mobile) {
-      await expect(chart).toBeHidden();
-      await daily.tap();
-      await expect(nextChart).toBeHidden();
-    } else {
-      await expect(nextChart.getByRole('button')).toHaveCount(7);
-    }
+    await expect(daily).toHaveAttribute('aria-expanded', 'false');
+    await expect(chart).toBeHidden();
+    await expect(nextChart).toBeHidden();
+    if (mobile) await daily.tap();
+    else await daily.press('Enter');
+    await expect(chart).toBeVisible();
+    await expect(nextChart).toBeHidden();
     await expect(chart.getByRole('button')).toHaveCount(7);
     const tuesday = chart.getByRole('button', { name: /Tue 2 Mar .*Current 40 → Proposed 60 min/ });
     if (mobile) await tuesday.tap();
     else await tuesday.press('Enter');
     await expect(chart.locator('figcaption')).toContainText('Current 40 → Proposed 60 min');
-    if (mobile) await daily.tap();
+    await second.getByRole('button', { name: 'Daily chart' }).click();
+    await expect(nextChart.getByRole('button')).toHaveCount(7);
+    await expect(chart).toBeVisible();
+    await daily.click();
+    await expect(chart).toBeHidden();
+    await expect(nextChart).toBeVisible();
     await first.getByRole('button', { name: 'Expand all' }).click();
     await expect(first.locator('details.proposal-diff[open]')).toHaveCount(3);
     await expect(second.locator('details.proposal-diff[open]')).toHaveCount(0);
@@ -731,7 +736,7 @@ test('instance status explains worker and backup problems', async ({ page }) => 
   await expect(page.getByText('The worker has stopped or failed.', { exact: false })).toBeVisible();
 });
 
-test('a week of a pending proposal shows its planned load now and after the proposal', async ({
+test('two changes on the same day show weekly planned load without a daily chart', async ({
   page,
   request,
 }, info) => {
@@ -788,7 +793,7 @@ test('a week of a pending proposal shows its planned load now and after the prop
             values: {
               title: 'Synthetic load ride',
               sport: 'cycling',
-              schedule: { kind: 'independent', date: '2031-03-06' },
+              schedule: { kind: 'independent', date: '2031-03-05' },
               durationSeconds: 7200,
               distanceMeters: 50000,
             },
@@ -826,6 +831,7 @@ test('a week of a pending proposal shows its planned load now and after the prop
     await expect(preview).toContainText('Before 10 km');
     await expect(preview).toContainText('After 15 km');
     await expect(load).toHaveCount(1);
+    await expect(dialog.locator('.proposal-chart-toggle, .proposal-day-chart')).toHaveCount(0);
     await expect(dialog.locator('.proposal-outcomes')).toHaveCount(0);
     await expect(load).toContainText('Planned load, now to after proposal');
     await expect(load.getByText('Duration').locator('..')).toContainText(/1h →\s+to 3h 30m/);
@@ -997,17 +1003,15 @@ test('review a sport change and a strength prescription, then open the exact fie
   }
 });
 
-test('a workout moved out of its only week shows that week and the week it joins', async ({
-  page,
-  request,
-}, info) => {
-  await page.goto('/login');
-  await page.getByLabel('Password', { exact: true }).fill(password!);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Training calendar', exact: true })).toBeVisible();
+async function reviewMovedWorkout(
+  page: Page,
+  destination: string,
+  check: (dialog: Locator) => Promise<void>,
+) {
+  await signIn(page, 'light');
   const origin = new URL(page.url()).origin,
     runId = randomUUID(),
-    summary = `Moved out ${info.project.name} ${runId.slice(0, 6)}`;
+    summary = `Move run to ${destination} ${runId.slice(0, 6)}`;
   const owner = (operation: string, data: unknown) =>
     page.request.post('/api/plugins/' + operation, { headers: { Origin: origin }, data });
   const created = await owner('training/mutate', {
@@ -1022,9 +1026,9 @@ test('a workout moved out of its only week shows that week and the week it joins
   let proposalId: string | undefined;
   try {
     const headers = { Authorization: `Bearer ${token}` };
-    const context = await (await request.get('/api/agent/context', { headers })).json();
+    const context = await (await page.request.get('/api/agent/context', { headers })).json();
     const run = context.context.workouts.find((value: { id: string }) => value.id === runId);
-    const proposed = await request.post('/api/agent/propose', {
+    const proposed = await page.request.post('/api/agent/propose', {
       headers,
       data: {
         contextDigest: context.contextDigest,
@@ -1035,7 +1039,7 @@ test('a workout moved out of its only week shows that week and the week it joins
             action: 'workout.update',
             id: runId,
             expectedRevision: run.revision,
-            values: { schedule: { kind: 'independent', date: '2032-03-17' } },
+            values: { schedule: { kind: 'independent', date: destination } },
           },
         ],
       },
@@ -1048,7 +1052,50 @@ test('a workout moved out of its only week shows that week and the week it joins
       .filter({ hasText: summary })
       .getByRole('button', { name: /^Review .+ · / })
       .click();
-    const weeks = page.getByRole('dialog').locator('.proposal-week');
+    await check(page.getByRole('dialog', { name: 'Review proposed changes' }));
+  } finally {
+    if (proposalId) await owner('agent-bridge/reject', { id: proposalId });
+    await owner('agent-bridge/revoke', { id: grant.id });
+    const state = await (
+      await page.request.get('/api/workspace?from=2032-03-01&to=2032-03-31')
+    ).json();
+    const saved = state.state.workouts.find((value: { id: string }) => value.id === runId);
+    if (saved)
+      await owner('training/mutate', {
+        idempotencyKey: randomUUID(),
+        commands: [{ action: 'workout.delete', id: runId, expectedRevision: saved.revision }],
+      });
+  }
+}
+
+test('moving one workout within a week offers a collapsed daily chart in the overview', async ({
+  page,
+  isMobile,
+}) => {
+  await reviewMovedWorkout(page, '2032-03-04', async (dialog) => {
+    const overview = dialog.getByRole('region', { name: 'Proposal overview' });
+    const toggle = overview.getByRole('button', { name: 'Daily chart' });
+    const chart = overview.getByRole('figure', { name: 'Planned minutes by day' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(chart).toBeHidden();
+    if (isMobile) {
+      expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await toggle.tap();
+    } else await toggle.press('Enter');
+    await expect(
+      chart.getByRole('button', { name: /Wed 3 Mar .*Current 60 → Proposed 0 min/ }),
+    ).toBeVisible();
+    await expect(
+      chart.getByRole('button', { name: /Thu 4 Mar .*Current 0 → Proposed 60 min/ }),
+    ).toBeVisible();
+  });
+});
+
+test('a workout moved out of its only week shows that week and the week it joins', async ({
+  page,
+}) => {
+  await reviewMovedWorkout(page, '2032-03-17', async (dialog) => {
+    const weeks = dialog.locator('.proposal-week');
     await expect(weeks).toHaveCount(2);
     await expect(weeks.first()).toContainText('1 workout moved out');
     await expect(weeks.locator('.proposal-week-duration')).toHaveCount(2);
@@ -1056,6 +1103,10 @@ test('a workout moved out of its only week shows that week and the week it joins
     await weeks.first().locator('.proposal-week-heading').click();
     await weeks.last().locator('.proposal-week-heading').click();
     await expect(weeks.first()).not.toContainText('Synthetic moved run');
+    await expect(weeks.getByRole('button', { name: 'Daily chart', expanded: false })).toHaveCount(
+      2,
+    );
+    await expect(weeks.locator('.proposal-day-chart:visible')).toHaveCount(0);
     await expect(weeks.first().locator('.proposal-day-chart button')).toHaveCount(7);
     await expect(
       weeks
@@ -1075,19 +1126,7 @@ test('a workout moved out of its only week shows that week and the week it joins
     await expect(weeks.last().locator('.proposal-week-load')).toContainText(
       /0\.0 km →\s+to 10\.0 km/,
     );
-  } finally {
-    if (proposalId) await owner('agent-bridge/reject', { id: proposalId });
-    await owner('agent-bridge/revoke', { id: grant.id });
-    const state = await (
-      await page.request.get('/api/workspace?from=2032-03-01&to=2032-03-31')
-    ).json();
-    const saved = state.state.workouts.find((value: { id: string }) => value.id === runId);
-    if (saved)
-      await owner('training/mutate', {
-        idempotencyKey: randomUUID(),
-        commands: [{ action: 'workout.delete', id: runId, expectedRevision: saved.revision }],
-      });
-  }
+  });
 });
 
 test('the planned load includes workouts saved after the page loaded, before or after the agent read', async ({
@@ -1162,6 +1201,9 @@ test('the planned load includes workouts saved after the page loaded, before or 
       .click();
     const load = page.getByRole('dialog').locator('.proposal-week-load');
     await expect(load).toContainText(/2h →\s+to 2h 30m/);
+    await expect(
+      page.getByRole('dialog').locator('.proposal-chart-toggle, .proposal-day-chart'),
+    ).toHaveCount(0);
   } finally {
     if (proposalId) await owner('agent-bridge/reject', { id: proposalId });
     await owner('agent-bridge/revoke', { id: grant.id });

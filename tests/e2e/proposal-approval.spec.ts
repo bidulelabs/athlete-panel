@@ -72,10 +72,12 @@ test('one owner decision covers three reviewed edits even when two are hidden', 
     await expect(review.locator('details.proposal-diff[open]')).toHaveCount(0);
     const chart = review.getByRole('figure', { name: 'Planned minutes by day' });
     const toggle = review.getByRole('button', { name: 'Daily chart' });
-    if (info.project.name === 'mobile') {
-      await expect(chart).toBeHidden();
-      await toggle.tap();
-    }
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(chart).toBeHidden();
+    if (info.project.name === 'mobile') await toggle.tap();
+    else await toggle.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(chart).toBeVisible();
     await expect(chart.getByRole('button')).toHaveCount(7);
     const tuesday = chart.getByRole('button', {
       name: /Tue 14 Oct .*Current 45 → Proposed 30 min/,
@@ -83,10 +85,8 @@ test('one owner decision covers three reviewed edits even when two are hidden', 
     if (info.project.name === 'mobile') await tuesday.tap();
     else await tuesday.press('Enter');
     await expect(chart.locator('figcaption')).toContainText('Current 45 → Proposed 30 min');
-    if (info.project.name === 'mobile') {
-      await toggle.tap();
-      await expect(chart).toBeHidden();
-    }
+    await toggle.click();
+    await expect(chart).toBeHidden();
     for (const [title, before, after] of [
       ['Recovery run', '45 min', '30 min'],
       ['Steady run', '50 min', '40 min'],
@@ -98,6 +98,7 @@ test('one owner decision covers three reviewed edits even when two are hidden', 
       await expect(field).toContainText('After ' + after);
     }
     await filter();
+    await expect(toggle).toBeVisible();
     await expect(review.locator('.proposal-week-load')).toContainText(/3h 5m →\s+to 2h 25m/);
     await review.getByRole('button', { name: 'Show all', exact: true }).click();
     await expect(row).toHaveCount(3);

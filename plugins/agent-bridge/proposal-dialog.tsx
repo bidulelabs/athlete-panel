@@ -434,7 +434,7 @@ export function ProposalDialog({
                 </p>
               )}
             </div>
-            {quickWeek && <ProposalDayChart load={quickWeek} />}
+            {quickWeek && overview.from !== overview.to && <ProposalDayChart load={quickWeek} />}
           </div>
           {quickWeek ? (
             <ProposalWeekLoad load={quickWeek} units={data.profile?.units ?? 'metric'} />

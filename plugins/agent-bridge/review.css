@@ -399,6 +399,7 @@
 }
 .proposal-chart-toggle[data-slot] {
   grid-column: 2;
+  min-height: 44px;
   padding-inline: 4px;
   gap: 4px;
   color: var(--muted);
@@ -855,13 +856,11 @@
 .proposal-week-scan .proposal-expand-edits[data-slot] {
   grid-area: 2 / 2;
   justify-self: end;
+  min-height: 44px;
   font-size: 12px;
   gap: 4px;
   padding-inline: 4px;
   color: var(--muted);
-}
-.proposal-week-scan > button[data-slot] {
-  min-height: 44px;
 }
 
 .proposal-quick-rows .proposal-measures,

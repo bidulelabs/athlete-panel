@@ -20,6 +20,8 @@ The owner also requested support for inconsistent indoor flags, long stops, shor
 
 Evaluate repeated writes as a group around one unique original. Besides identical summaries, allow small start and indoor flag differences only when each Strava timer reproduces the original elapsed time and the distances closely agree. Compare the full spread so a series of small shifts cannot connect separate sessions. A competing original for one entry disqualifies the group. Keep each copy independently reversible. A pair of competing plan links must never be reassigned to the same original, and a new repeat cannot make an earlier recording eligible for automatic linking again.
 
+An indoor export arriving later could restore an already matched standard copy even though both exports fit the same paused run. Use the same maximum start spread for either combination of indoor flags. Keep the tighter absolute distance limit between different classifications and require identical distances within each classification. The individual checks against the original still apply.
+
 ## Consequences
 
 Similarity cannot prove a common origin. A close match can be wrong and paused workouts may differ enough to remain separate. The owner can page through [Recent changes](../features/training-workspace.md) to undo even an older match while its revisions are current. Training marks a copy restoration as final. Undoing that restoration could otherwise hide the last recording after the other app withdraws its copy. Reconsider the [limits](../../tests/unit/apple-workout-copies.test.ts) if the sender supplies a shared origin identifier or the source labels change. Existing history is checked on resend. No schema change or phone write is required.

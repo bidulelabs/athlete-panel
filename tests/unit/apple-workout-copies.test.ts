@@ -291,12 +291,42 @@ function checkGroup(original: typeof watch, ...copies: (typeof copy)[]) {
       const other = { ...original, appleHealth: { ...original.appleHealth, recordingSource } };
       expect(originalsForStravaCopies([other, ...batch, solo])).toEqual(new Map());
     }
-    expect(originalsForStravaCopies([original, ...batch, solo])).toEqual(expected);
-    expect(originalsForStravaCopies([solo, ...batch, original])).toEqual(expected);
+    for (let index = 0; index <= batch.length; index++) {
+      const order = [...batch, solo];
+      order.splice(index, 0, original);
+      expect(originalsForStravaCopies(order)).toEqual(expected);
+    }
     const competing = { ...original, id: 'another-original' };
     expect(originalsForStravaCopies([original, ...batch, competing]).size).toBe(0);
   }
 }
+
+describe('Repeated Strava exports with different indoor flags', () => {
+  it.each([
+    ['shifted start', 3, 6],
+    ['shifted start and rounded distance', 10, 9.5],
+    ['both limits', 15, 10],
+  ] as const)('keeps the unique original in every order with %s', (_, shift, difference) => {
+    const original = { ...pausedRun(2375.5, 2400), distanceMeters: 7000 };
+    const standard = { ...stravaExport(2, 2400), distanceMeters: 7000 - difference };
+    const indoor = { ...stravaExport(3, 2400, shift, 0, true), distanceMeters: 7000 };
+    checkGroup(original, standard, indoor);
+  });
+
+  it.each([
+    ['start spread', 7000, 7000, 7000, -1, 15],
+    ['absolute distance', 7000, 7010.1, 7000, 0, 3],
+    ['relative distance', 4001, 4008.1, 4000, 0, 3],
+  ] as const)('rejects excessive %s even when each copy fits alone', (_, metres, a, b, t1, t2) => {
+    const original = { ...pausedRun(2375.5, 2400), distanceMeters: metres };
+    const standard = { ...stravaExport(2, 2400, t1), distanceMeters: a };
+    const indoor = { ...stravaExport(3, 2400, t2, 0, true), distanceMeters: b };
+    for (const candidate of [standard, indoor])
+      expect(originalsForStravaCopies([original, candidate]).get(candidate.id)).toBe(original);
+    expect(originalsForStravaCopies([standard, original, indoor]).size).toBe(0);
+    expect(originalsForStravaCopies([indoor, original, standard]).size).toBe(0);
+  });
+});
 
 describe('Strava counts pauses on a run', () => {
   it.each([

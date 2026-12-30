@@ -156,6 +156,12 @@ On one disposable database, the v0.21.1 importer counted 43 synthetic records an
 
 All 178 focused checks, `pnpm check` with 3,240 unit tests and the production build passed. The 16 [desktop and mobile browser checks](../../tests/e2e/apple-health.spec.ts) included shifted indoor copies, Undo, replay and manual logging in both themes. Verification used synthetic data. Live phone uploads and private deployment remain unverified.
 
+### Repeated exports with different indoor flags
+
+When reviewing weekly volume, the athlete needs the recording app’s active time once, even if a delayed indoor export arrives after a standard Strava copy. Five synthetic regression checks failed before the change. The [group tests](../../tests/unit/apple-workout-copies.test.ts) exercise all six orders for each pair of exports and its original, including the tolerance limits. The [import tests](../../tests/integration/apple-health.test.ts) check late arrivals, originals arriving last, weekly totals, shared history, replay, Undo and independent Strava sessions.
+
+All 222 focused checks passed. `pnpm check` passed with 3,225 unit tests and the production build passed. All 20 desktop and phone browser checks passed, including automatic matching, Undo and manual workout logging in both themes. Rechecking older runs requires a history resend after upgrading. No private deployment or live phone upload was tested.
+
 ### Confirm source exclusion
 
 The [source confirmation](../../plugins/apple-health/client.tsx) lets the athlete review the impact on recorded volume and linked sessions before excluding an app. Excluding Strava also affects independent recordings. [Automatic matching](../features/apple-health-import.md#strava-copies) continues to work with both sources included. This change uses the existing owner operation and adds no migration or permission.

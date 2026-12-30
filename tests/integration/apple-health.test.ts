@@ -2109,6 +2109,51 @@ describe('Apple Health workout imports', () => {
       expect((await loadWorkspace()).activities).toHaveLength(3);
     });
 
+    it('keeps a matched run counted once when a shifted indoor export arrives later', async () => {
+      const { token } = await issueToken();
+      const run = { ...original, durata_s: 2676 };
+      const standard = appleWorkout(2, { fonte: 'Strava', distanza_m: 7594 });
+      const indoor = appleWorkout(4, {
+        fonte: 'Strava',
+        metadati: { HKIndoorWorkout: '1' },
+        inizio: `${appleWorkoutDate}T09:12:03Z`,
+        fine: `${appleWorkoutDate}T09:57:03Z`,
+      });
+      await upload(token, { allenamenti: [run, standard, solo] });
+      const kept = (await loadWorkspace()).activities;
+      expect(kept.map((a) => a.externalId).sort()).toEqual(
+        [run, solo].map((a) => `apple-health:${a.uuid}`).sort(),
+      );
+      await upload(token, { allenamenti: [indoor] });
+      const state = await loadWorkspace();
+      expect(state.activities).toEqual(kept);
+      expect(weeklySummary(state, appleWorkoutDate).actual).toMatchObject({
+        sessions: 2,
+        durationSeconds: { value: 2676 + 2700 },
+        distanceMeters: { running: { value: 2 * 7600 } },
+      });
+      const history = await transaction((tx) =>
+        readRecordsHistory(tx, {
+          category: 'activities',
+          from: appleWorkoutDate,
+          to: appleWorkoutDate,
+          section: 'core',
+          facts: true,
+          take: 10,
+        }),
+      );
+      expect(history.map((a) => a.id).sort()).toEqual(kept.map((a) => a.id).sort());
+      const decisions = await recentChanges();
+      expect(decisions).toHaveLength(2);
+      const resend = { allenamenti: [indoor, solo, standard, run] };
+      await upload(token, resend);
+      expect((await loadWorkspace()).activities).toEqual(kept);
+      expect(await recentChanges()).toEqual(decisions);
+      await undoChange({ id: decisions[0]!.id, idempotencyKey: randomUUID() });
+      await upload(token, resend);
+      expect((await loadWorkspace()).activities).toHaveLength(3);
+    });
+
     const repeats = [2, 4, 5].map((id) => ({ ...copy, uuid: appleUuid(id) }));
 
     it('rechecks paused runs across batches without losing any independent Strava IDs', async () => {
@@ -2130,8 +2175,8 @@ describe('Apple Health workout imports', () => {
       ];
       const exports = [
         { ...exported(20, 0, 2700), distanza_m: 7612 },
-        { ...exported(21, 3601, 3000), distanza_m: 7594 },
-        exported(22, 3602, 3000, true),
+        { ...exported(21, 3601, 3000), distanza_m: 7591 },
+        exported(22, 3611, 3000, true),
         exported(23, 10801, 14400, true),
         exported(24, 10801, 14400, true),
         exported(25, 10814, 14400, true),

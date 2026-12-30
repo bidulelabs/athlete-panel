@@ -17,6 +17,8 @@ export function copySource(activity: Activity) {
 }
 
 export const startToleranceSeconds = 30;
+const pausedRunStartToleranceSeconds = 15;
+const pausedRunDistanceTolerance = 0.002;
 
 function sameWorkoutType(a: Activity, b: Activity) {
   return (
@@ -52,7 +54,10 @@ function closeRunDistance(a: Activity, b: Activity) {
   if (!a.distanceMeters || !b.distanceMeters) return false;
   const limit = a.sportSubgroup === b.sportSubgroup ? 20 : 1;
   const shorter = Math.min(a.distanceMeters, b.distanceMeters);
-  return Math.abs(a.distanceMeters - b.distanceMeters) <= Math.min(limit, shorter * 0.002);
+  return (
+    Math.abs(a.distanceMeters - b.distanceMeters) <=
+    Math.min(limit, shorter * pausedRunDistanceTolerance)
+  );
 }
 
 // Strava can use the whole exported interval as its timer. The original's
@@ -68,7 +73,8 @@ function pausedRunExport(original: Activity, copy: Activity) {
   const start = Math.abs(Date.parse(original.startedAt) - Date.parse(copy.startedAt)) / 1000;
   if (start > active * 0.05) return false;
   const sameSpan = Math.abs(elapsed - span) <= 2;
-  if (original.sportSubgroup !== copy.sportSubgroup) return sameSpan && start <= 15;
+  if (original.sportSubgroup !== copy.sportSubgroup)
+    return sameSpan && start <= pausedRunStartToleranceSeconds;
   if (sameSpan) return start <= 2;
   // When the end also differs, require the exact start and a contained run.
   return start === 0 && span < elapsed && elapsed - span <= Math.min(20 * 60, elapsed / 3);
@@ -154,11 +160,13 @@ function repeatedStravaCopies(original: Activity, copies: Activity[]) {
     if (prior !== undefined && prior !== copy.distanceMeters) return false;
     distances.set(copy.sportSubgroup, copy.distanceMeters!);
   }
-  const spread = Math.max(...starts) - Math.min(...starts);
-  if (distances.size === 1) return spread <= 15_000;
+  const spreadSeconds = (Math.max(...starts) - Math.min(...starts)) / 1000;
+  if (spreadSeconds > pausedRunStartToleranceSeconds) return false;
+  if (distances.size === 1) return true;
   const shortest = Math.min(...distances.values());
   return (
-    spread <= 2000 && Math.max(...distances.values()) - shortest <= Math.min(10, shortest * 0.001)
+    Math.max(...distances.values()) - shortest <=
+    Math.min(10, shortest * pausedRunDistanceTolerance)
   );
 }
 

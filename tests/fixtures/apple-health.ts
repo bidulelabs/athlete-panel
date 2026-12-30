@@ -65,6 +65,13 @@ export function overlappingAppleWorkouts() {
     }),
     last: run(45, 6060, 7410, 3000),
     indoor: { ...run(46, 32, 6032, 16989.95), metadati: { HKIndoorWorkout: '1' } },
+    // The full workout also fits the ordinary copy limits of the first part.
+    main: { ...run(61, 0, 3600, 10000), fonte: 'Another recorder' },
+    tail: run(62, 3600, 3660, 200),
+    complete: run(63, 0, 3660, 10200),
+    adjacent: run(64, 3660, 3720, 200),
+    independent: run(65, 0, 3600, 8140),
+    shorterSpan: { ...run(66, 0, 2400, 8000), fonte: 'Another recorder' },
   };
 }
 

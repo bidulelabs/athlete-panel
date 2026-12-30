@@ -2161,11 +2161,80 @@ describe('Apple Health workout imports', () => {
     });
 
     describe('Overlapping distance workouts', () => {
-      const { farther, shorter, summary, first, last, indoor } = overlappingAppleWorkouts();
+      const {
+        farther,
+        shorter,
+        summary,
+        first,
+        last,
+        indoor,
+        main,
+        tail,
+        complete,
+        adjacent,
+        shorterSpan,
+        independent,
+      } = overlappingAppleWorkouts();
       const ids = (...workouts: { uuid: string }[]) =>
         workouts.map((w) => `apple-health:${w.uuid}`).sort();
       const visible = async () =>
         (await loadWorkspace()).activities.map((a) => a.externalId).sort();
+
+      it('restores a Strava session when a correction rules out the apparent pause', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [independent, solo] });
+        const initial = (await loadWorkspace()).activities.map((a) => a.id);
+        await upload(token, { allenamenti: [{ ...shorterSpan, fine: independent.fine }] });
+        expect(await visible()).toEqual(ids(shorterSpan, solo));
+        await upload(token, { allenamenti: [shorterSpan] });
+        expect(await visible()).toEqual(ids(shorterSpan, independent, solo));
+        await upload(token, { allenamenti: [independent, shorterSpan, solo] });
+        expect((await dailyHistory()).map((a) => a.id)).toEqual(expect.arrayContaining(initial));
+        expect(weeklySummary(await loadWorkspace(), appleWorkoutDate).actual.sessions).toBe(3);
+      });
+
+      it('replaces an ordinary match when a short final segment arrives, keeping the next Strava session', async () => {
+        const { token } = await issueToken();
+        await upload(token, { allenamenti: [main, complete, adjacent] });
+        expect(await visible()).toEqual(ids(main, adjacent));
+        await upload(token, { allenamenti: [tail] });
+        expect(await visible()).toEqual(ids(complete, adjacent));
+        const state = await loadWorkspace();
+        expect(weeklySummary(state, appleWorkoutDate).actual).toMatchObject({
+          sessions: 2,
+          durationSeconds: { value: 3720 },
+          distanceMeters: { running: { value: 10400 } },
+        });
+        expect((await dailyHistory()).map((a) => a.id).sort()).toEqual(
+          state.activities.map((a) => a.id).sort(),
+        );
+        const replay = { allenamenti: [adjacent, tail, complete, main] };
+        await upload(token, replay);
+        expect((await loadWorkspace()).activities).toEqual(state.activities);
+        const combined = (await recentChanges()).find((change) =>
+          change.summary.includes('combined Strava'),
+        );
+        await undoChange({ id: combined!.id, idempotencyKey: randomUUID() });
+        await upload(token, replay);
+        expect(await visible()).toEqual(ids(...replay.allenamenti));
+      });
+
+      it.each([
+        ['final segment', tail, [main, adjacent]],
+        ['summary', complete, [main, tail, adjacent]],
+      ] as const)(
+        'rechecks a short segment match after withdrawal of the %s',
+        async (_, removed, expected) => {
+          const { token } = await issueToken();
+          const replay = { allenamenti: [complete, tail, main, adjacent] };
+          await upload(token, replay);
+          expect(await visible()).toEqual(ids(complete, adjacent));
+          await upload(token, { eliminati: [removed.uuid] });
+          expect(await visible()).toEqual(ids(...expected));
+          await upload(token, replay);
+          expect(await visible()).toEqual(ids(...expected));
+        },
+      );
 
       it.each(['running', 'cycling', 'swimming', 'rowing'])(
         'keeps the farther %s interval through replay and respects Undo after a correction',

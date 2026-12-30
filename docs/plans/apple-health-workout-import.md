@@ -170,6 +170,16 @@ The [database tests](../../tests/integration/apple-health.test.ts) exposed a cor
 
 `pnpm check` passed with 3,357 unit tests. The production build and 20 desktop and phone checks passed, covering Apple Health matching, Undo and manual workout logging in both themes. The change runs on upload with no background scan, schema change or new permission. No private deployment or live phone upload was tested.
 
+### Uninterrupted workouts and short final segments
+
+The athlete needs weekly volume to include independent Strava sessions and count each complete workout once. The previous matcher failed 29 new checks. It treated equal pauses, including two zeroes, as evidence for different finish times. It could also hide a complete summary as a copy of the first segment before considering a short finish.
+
+The [matching tests](../../tests/unit/apple-workout-copies.test.ts) now require recorded pauses to explain large timer differences. They check a complete summary before ordinary copies, including competing recordings that extend to the finish. The [import tests](../../tests/integration/apple-health.test.ts) cover corrections, late segments, Undo, withdrawal and replay. A 10 km segment and a 200 m finish count as one 10.2 km workout. A separate 200 m session starting at the finish brings the weekly distance to 10.4 km. Shared history shows the same two sessions.
+
+All 404 focused checks passed. A separate synthetic check covered 5,080 combinations of timer differences, segment durations, gaps and input orders across ten sports. All 240 individual upload sequences for a short finish and an additional first-segment export preserved the adjacent Strava activity through reverse replay and withdrawal of the summary. The earlier 240 sequences with a longer finish passed again.
+
+`pnpm check` passed with 3,383 unit tests. The production build and 20 desktop and mobile checks passed with retries disabled, covering Apple Health and manual workout logging in both themes. No private deployment or live phone upload was tested.
+
 ### Overlapping runs ranked by distance
 
 The athlete needs weekly distance to count a run once while still including a separate Strava workout. The first synthetic import counted six sessions instead of three. The [matcher tests](../../tests/unit/apple-workout-copies.test.ts) cover near-identical Strava timers, a summary supported by both segments, ambiguous overlaps and an indoor export already matched to the first segment. The [import tests](../../tests/integration/apple-health.test.ts) check shared history, totals, later uploads, links, source exclusions, withdrawal and Undo after a correction.

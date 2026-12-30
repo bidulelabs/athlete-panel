@@ -43,6 +43,8 @@ const startSeconds = (a: Activity) => Date.parse(a.startedAt) / 1000;
 const startGap = (a: Activity, b: Activity) => Math.abs(startSeconds(a) - startSeconds(b));
 const endSeconds = (a: Measured) => startSeconds(a) + a.elapsedSeconds;
 const uninterrupted = (a: Measured) => a.durationSeconds === a.elapsedSeconds;
+const sameSport = (a: Activity, b: Activity) =>
+  a.sport === b.sport && a.sportSubgroup === b.sportSubgroup;
 
 function closeDistance(a: Measured, b: Measured) {
   const limit = a.sportSubgroup === b.sportSubgroup ? 20 : 1;
@@ -77,19 +79,23 @@ function compareTiming(a: Activity, b: Activity, limits: typeof standardLimits) 
   if (start > Math.min(limits.start, shorter * 0.05)) return;
 
   const durationGap = Math.abs(a.durationSeconds - b.durationSeconds);
-  const compatibleElapsed =
-    a.elapsedSeconds == null ||
-    b.elapsedSeconds == null ||
-    Math.abs(a.elapsedSeconds - b.elapsedSeconds) <= 60;
-  if (durationGap <= Math.min(60, shorter * limits.timer) && compatibleElapsed)
-    return start <= 2 && durationGap <= 2 ? 'precise' : 'close';
+  const timerLimit = Math.min(60, shorter * limits.timer);
+  if (
+    a.elapsedSeconds != null &&
+    b.elapsedSeconds != null &&
+    Math.abs(a.elapsedSeconds - b.elapsedSeconds) > 60
+  )
+    return;
+  if (durationGap <= timerLimit) return start <= 2 && durationGap <= 2 ? 'precise' : 'close';
 
-  // One writer can count pauses in the timer or omit them from the end time.
+  // The shorter timer must have enough extra stopped time to explain the
+  // difference beyond ordinary timer drift. Equal pauses prove nothing.
   if (durationGap > Math.min(30 * 60, shorter / 2)) return;
   if (a.elapsedSeconds == null || b.elapsedSeconds == null) return;
   const pauseA = a.elapsedSeconds - a.durationSeconds;
   const pauseB = b.elapsedSeconds - b.durationSeconds;
-  if (compatibleElapsed || Math.abs(pauseA - pauseB) <= 60) return 'paused';
+  const extraPause = a.durationSeconds < b.durationSeconds ? pauseA - pauseB : pauseB - pauseA;
+  if (extraPause >= durationGap - timerLimit) return 'paused';
 }
 
 function similarMeasurements(a: Activity, b: Activity, limits: typeof standardLimits) {
@@ -105,12 +111,12 @@ function similarMeasurements(a: Activity, b: Activity, limits: typeof standardLi
 // The caller groups by local day and exact Apple workout type.
 function sameSession(original: Activity, copy: Activity) {
   if (original.sportResolution !== 'resolved' || copy.sportResolution !== 'resolved') return false;
-  const sameSport = original.sport === copy.sport && original.sportSubgroup === copy.sportSubgroup;
-  if (!sameSport && !indoorVariants(original, copy)) return false;
+  const same = sameSport(original, copy);
+  if (!same && !indoorVariants(original, copy)) return false;
   if (!measured(original) || !measured(copy))
-    return sameSport && similarMeasurements(original, copy, standardLimits);
+    return same && similarMeasurements(original, copy, standardLimits);
   if (pausedExport(original, copy)) return true;
-  if (sameSport) return similarMeasurements(original, copy, distanceLimits);
+  if (same) return similarMeasurements(original, copy, distanceLimits);
 
   // Crossing an indoor flag needs much stronger evidence than sharing a type.
   const timing = compareTiming(original, copy, standardLimits);
@@ -219,8 +225,10 @@ function combinedWorkout(summary: Measured, first: Measured, last: Measured) {
   const gap = startSeconds(last) - endSeconds(first);
   const total = first.distanceMeters + last.distanceMeters;
   return (
-    copySource(first) === 'original' &&
-    copySource(last) === 'strava' &&
+    uninterrupted(summary) &&
+    summary.distanceMeters > Math.max(first.distanceMeters, last.distanceMeters) &&
+    sameSport(summary, first) &&
+    sameSport(last, first) &&
     Math.abs(startSeconds(summary) - startSeconds(first)) <=
       Math.min(30, first.elapsedSeconds * 0.05) &&
     gap >= 0 &&
@@ -232,58 +240,64 @@ function combinedWorkout(summary: Measured, first: Measured, last: Measured) {
   );
 }
 
-function matchOverlap(
-  group: Activity[],
-  retained: Map<string, Activity>,
-  recorders: Set<Activity>,
-) {
-  if (group.length !== 2 && group.length !== 3) return;
-  if (!group.every(measured)) return;
-  const first = group[0]!;
-  if (group.some((a) => a.sport !== first.sport || a.sportSubgroup !== first.sportSubgroup)) return;
-  if (group.length === 2) {
-    // An ordinary source match already accounts for this session. A second
-    // competing Strava workout cannot take its place on distance alone.
-    if (group.some((a) => recorders.has(a))) return;
-    const second = group[1]!;
-    const keep = preferredRecording(first, second);
-    if (keep) retained.set((keep === first ? second : first).id, keep);
-    return;
+// A short final segment can put the complete summary inside the first
+// segment's ordinary copy limits. Check the whole interval before pairing.
+function matchSummary(group: Activity[], retained: Map<string, Activity>) {
+  if (group.length < 3 || !group.every(measured)) return false;
+  const originals = group.filter((a) => copySource(a) === 'original');
+  if (originals.length !== 1) return false;
+  const first = originals[0]!;
+  const strava = group.filter((a) => a !== first);
+  const tails = strava.filter((a) => startSeconds(a) >= endSeconds(first));
+  if (tails.length !== 1) return false;
+  const last = tails[0]!;
+  const summaries = strava.filter((a) => a !== last && combinedWorkout(a, first, last));
+  if (summaries.length !== 1) return false;
+  const summary = summaries[0]!;
+
+  // An extra export must fit the first segment and finish closer to its end.
+  // A second recording covering the finish could be a competing summary.
+  const exports = strava.filter((a) => a !== last && a !== summary);
+  for (const copy of exports) {
+    const finish = endSeconds(copy);
+    if (Math.abs(finish - endSeconds(first)) >= Math.abs(finish - endSeconds(last))) return false;
+    if (copy.distanceMeters >= summary.distanceMeters || !sameSession(first, copy)) return false;
   }
-  const summary = group.reduce((a, b) => (a.distanceMeters > b.distanceMeters ? a : b));
-  const segments = group.filter((a) => a !== summary);
-  if (
-    copySource(summary) !== 'strava' ||
-    !uninterrupted(summary) ||
-    segments.some((a) => a.distanceMeters === summary.distanceMeters) ||
-    !combinedWorkout(summary, segments[0]!, segments[1]!)
-  )
-    return;
-  for (const segment of segments) retained.set(segment.id, summary);
+  if (exports.length > 1 && !repeatedStravaCopies(first, exports)) return false;
+  for (const copy of exports) retained.set(copy.id, first);
+  retained.set(first.id, summary);
+  retained.set(last.id, summary);
+  return true;
+}
+
+function matchOverlap(group: Activity[], retained: Map<string, Activity>) {
+  if (group.length < 2 || matchSummary(group, retained)) return;
+  matchOriginals(group, retained);
+  if (group.length !== 2 || !group.every(measured)) return;
+  const first = group[0]!;
+  const second = group[1]!;
+  if (retained.has(first.id) || retained.has(second.id)) return;
+  if (!sameSport(first, second)) return;
+  const keep = preferredRecording(first, second);
+  if (keep) retained.set((keep === first ? second : first).id, keep);
 }
 
 // Group by overlapping intervals, so an adjacent session is independent. A
 // previously matched export stays attached to its segment even under a summary.
-function matchOverlappingWorkouts(
-  day: Activity[],
-  retained: Map<string, Activity>,
-  recorders: Set<Activity>,
-) {
-  const workouts = day
-    .filter((a) => !retained.has(a.id))
-    .sort((a, b) => startSeconds(a) - startSeconds(b));
+function matchOverlappingWorkouts(day: Activity[], retained: Map<string, Activity>) {
+  const workouts = day.sort((a, b) => startSeconds(a) - startSeconds(b));
   let group: Activity[] = [];
   let end = -Infinity;
   for (const activity of workouts) {
     const start = startSeconds(activity);
     if (start >= end) {
-      matchOverlap(group, retained, recorders);
+      matchOverlap(group, retained);
       group = [];
     }
     group.push(activity);
     end = Math.max(end, start + (activity.elapsedSeconds ?? activity.durationSeconds ?? 0));
   }
-  matchOverlap(group, retained, recorders);
+  matchOverlap(group, retained);
 }
 
 function recordingsByDayAndType(activities: Activity[]) {
@@ -315,22 +329,18 @@ function matchOriginals(day: Activity[], originals: Map<string, Activity>) {
     group.push(copy);
     copies.set(original, group);
   }
-  const recorders = new Set<Activity>();
   for (const [original, group] of copies) {
     if (ambiguous.has(original)) continue;
     if (group.length > 1 && !repeatedStravaCopies(original, group)) continue;
     for (const copy of group) originals.set(copy.id, original);
-    recorders.add(original);
   }
-  return recorders;
 }
 
-/** Prefer a matching recorder. Only use distance for otherwise unmatched workouts. */
+/** Resolve complete summaries, ordinary recorder copies, then isolated pairs. */
 export function originalsForStravaCopies(activities: Activity[]) {
   const retained = new Map<string, Activity>();
   for (const day of recordingsByDayAndType(activities).values()) {
-    const recorders = matchOriginals(day, retained);
-    matchOverlappingWorkouts(day, retained, recorders);
+    matchOverlappingWorkouts(day, retained);
   }
   return retained;
 }

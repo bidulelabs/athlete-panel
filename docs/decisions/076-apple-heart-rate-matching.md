@@ -4,6 +4,8 @@
 
 Status: accepted for strict automatic matching and historical recovery on 2026-12-29 by owner instruction recorded in the [execution record](../plans/apple-health-workout-import.md#automatic-cross-source-heart-rate). The [numerical limits](../features/apple-health-import.md#heart-rate-from-another-source) are implementation choices.
 
+[Decision 077](077-apple-heart-rate-review.md) adds an owner review path for eligible pending readings. The automatic path remains strict.
+
 ## Context
 
 The [v0.22 investigation](../plans/apple-heart-rate-investigation.md) identified a case where one app supplied the workout and another supplied the individual measurements. The upload has no sample-to-workout reference. Time overlap alone could attribute ambient readings to the wrong workout and expose them through an existing grant.

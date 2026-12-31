@@ -43230,6 +43230,13 @@
                 "additionalProperties": false
               }
             },
+            "heartRateReviews": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema2"
+              }
+            },
             "unresolvedIssues": {
               "type": "object",
               "properties": {
@@ -43242,7 +43249,7 @@
                   "maxItems": 10,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema2"
+                    "$ref": "#/$defs/__schema3"
                   }
                 }
               },
@@ -43276,7 +43283,7 @@
                       "maxItems": 10,
                       "type": "array",
                       "items": {
-                        "$ref": "#/$defs/__schema3"
+                        "$ref": "#/$defs/__schema4"
                       }
                     },
                     "issueCount": {
@@ -43336,12 +43343,387 @@
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
             "__schema2": {
-              "type": "string",
-              "maxLength": 400
+              "type": "object",
+              "properties": {
+                "activityId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "startedAt": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "expiresAt": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "required": [
+                "activityId",
+                "startedAt",
+                "expiresAt"
+              ],
+              "additionalProperties": false
             },
             "__schema3": {
               "type": "string",
               "maxLength": 400
+            },
+            "__schema4": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        }
+      },
+      "heart-review": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "activityId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "activityId"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "unavailable"
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "attached"
+                },
+                "count": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "status",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "reviewed"
+                  ]
+                },
+                "writer": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "count": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "otherSources": {
+                  "maxItems": 9,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema1"
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "perSecond": {
+                  "type": "boolean"
+                },
+                "expiresAt": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "stamp": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "status",
+                "writer",
+                "count",
+                "otherSources",
+                "coverage",
+                "perSecond",
+                "expiresAt",
+                "stamp"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "blocked"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "multiple",
+                    "quality",
+                    "overlap"
+                  ]
+                },
+                "expiresAt": {
+                  "$ref": "#/$defs/__schema2"
+                }
+              },
+              "required": [
+                "status",
+                "reason",
+                "expiresAt"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "__schema1": {
+              "type": "object",
+              "properties": {
+                "writer": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "count": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "writer",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "__schema2": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            }
+          }
+        }
+      },
+      "decide-heart-review": {
+        "input": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "activityId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "stamp": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "decision": {
+              "type": "string",
+              "enum": [
+                "use",
+                "withdraw"
+              ]
+            }
+          },
+          "required": [
+            "activityId",
+            "stamp",
+            "decision"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "unavailable"
+                }
+              },
+              "required": [
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "attached"
+                },
+                "count": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "status",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "reviewed"
+                  ]
+                },
+                "writer": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "count": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "otherSources": {
+                  "maxItems": 9,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema1"
+                  }
+                },
+                "coverage": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "perSecond": {
+                  "type": "boolean"
+                },
+                "expiresAt": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/__schema2"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "stamp": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "status",
+                "writer",
+                "count",
+                "otherSources",
+                "coverage",
+                "perSecond",
+                "expiresAt",
+                "stamp"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "blocked"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "multiple",
+                    "quality",
+                    "overlap"
+                  ]
+                },
+                "expiresAt": {
+                  "$ref": "#/$defs/__schema2"
+                }
+              },
+              "required": [
+                "status",
+                "reason",
+                "expiresAt"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "$defs": {
+            "__schema0": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "__schema1": {
+              "type": "object",
+              "properties": {
+                "writer": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "count": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "writer",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "__schema2": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
             }
           }
         }
@@ -43567,6 +43949,13 @@
                     "additionalProperties": false
                   }
                 },
+                "heartRateReviews": {
+                  "maxItems": 10,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__schema2"
+                  }
+                },
                 "unresolvedIssues": {
                   "type": "object",
                   "properties": {
@@ -43579,7 +43968,7 @@
                       "maxItems": 10,
                       "type": "array",
                       "items": {
-                        "$ref": "#/$defs/__schema2"
+                        "$ref": "#/$defs/__schema3"
                       }
                     }
                   },
@@ -43613,7 +44002,7 @@
                           "maxItems": 10,
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/__schema3"
+                            "$ref": "#/$defs/__schema4"
                           }
                         },
                         "issueCount": {
@@ -43680,10 +44069,32 @@
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
             "__schema2": {
+              "type": "object",
+              "properties": {
+                "activityId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "startedAt": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "expiresAt": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "required": [
+                "activityId",
+                "startedAt",
+                "expiresAt"
+              ],
+              "additionalProperties": false
+            },
+            "__schema3": {
               "type": "string",
               "maxLength": 400
             },
-            "__schema3": {
+            "__schema4": {
               "type": "string",
               "maxLength": 400
             }
@@ -43780,6 +44191,13 @@
                 "additionalProperties": false
               }
             },
+            "heartRateReviews": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema2"
+              }
+            },
             "unresolvedIssues": {
               "type": "object",
               "properties": {
@@ -43792,7 +44210,7 @@
                   "maxItems": 10,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema2"
+                    "$ref": "#/$defs/__schema3"
                   }
                 }
               },
@@ -43826,7 +44244,7 @@
                       "maxItems": 10,
                       "type": "array",
                       "items": {
-                        "$ref": "#/$defs/__schema3"
+                        "$ref": "#/$defs/__schema4"
                       }
                     },
                     "issueCount": {
@@ -43886,10 +44304,32 @@
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
             "__schema2": {
+              "type": "object",
+              "properties": {
+                "activityId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "startedAt": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "expiresAt": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "required": [
+                "activityId",
+                "startedAt",
+                "expiresAt"
+              ],
+              "additionalProperties": false
+            },
+            "__schema3": {
               "type": "string",
               "maxLength": 400
             },
-            "__schema3": {
+            "__schema4": {
               "type": "string",
               "maxLength": 400
             }
@@ -43999,6 +44439,13 @@
                 "additionalProperties": false
               }
             },
+            "heartRateReviews": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__schema2"
+              }
+            },
             "unresolvedIssues": {
               "type": "object",
               "properties": {
@@ -44011,7 +44458,7 @@
                   "maxItems": 10,
                   "type": "array",
                   "items": {
-                    "$ref": "#/$defs/__schema2"
+                    "$ref": "#/$defs/__schema3"
                   }
                 }
               },
@@ -44045,7 +44492,7 @@
                       "maxItems": 10,
                       "type": "array",
                       "items": {
-                        "$ref": "#/$defs/__schema3"
+                        "$ref": "#/$defs/__schema4"
                       }
                     },
                     "issueCount": {
@@ -44105,10 +44552,32 @@
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
             "__schema2": {
+              "type": "object",
+              "properties": {
+                "activityId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "startedAt": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "expiresAt": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "required": [
+                "activityId",
+                "startedAt",
+                "expiresAt"
+              ],
+              "additionalProperties": false
+            },
+            "__schema3": {
               "type": "string",
               "maxLength": 400
             },
-            "__schema3": {
+            "__schema4": {
               "type": "string",
               "maxLength": 400
             }
@@ -127774,6 +128243,17 @@
             "items": {
               "$ref": "#/$defs/__schema2"
             }
+          },
+          "aggregation": {
+            "type": "string",
+            "const": "mean-per-second"
+          },
+          "secondMeans": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema2"
+            }
           }
         },
         "required": [
@@ -127829,6 +128309,12 @@
           },
           "secondHalf": {
             "$ref": "#/$defs/__schema4"
+          },
+          "observedHeartRateChangePercent": {
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "heartRateChangePercent": {
             "type": [
@@ -127970,6 +128456,22 @@
                 "$ref": "#/$defs/__schema1"
               },
               "averageBpm": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "observedSeconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "observedAverageBpm": {
                 "anyOf": [
                   {
                     "type": "number",

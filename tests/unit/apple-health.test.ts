@@ -2,10 +2,12 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { canLinkSport } from '@athlete-panel/contracts';
 import type { Transaction } from '../../packages/host/src/db';
+import { sampleSummary } from '../../plugins/activity-records/sample-intervals';
 import {
   consistentHeartRate,
   importHeartRateSamples,
 } from '../../plugins/apple-health/heart-rate-store';
+import { reviewSeries } from '../../plugins/apple-health/heart-quality';
 import { secondsInHeartRateZones } from '../../plugins/apple-health/heart-rate-zones';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
 import { normalizeActivities } from '../../plugins/garmin/normalize';
@@ -18,6 +20,7 @@ import {
   appleRoutePoints,
   appleUuid,
   appleWorkout,
+  outdoorHeart,
 } from '../fixtures/apple-health';
 
 describe('cross-source heart-rate evidence', () => {
@@ -45,6 +48,97 @@ describe('cross-source heart-rate evidence', () => {
     expect(consistentHeartRate([...dense.slice(0, 5), ...dense.slice(35)], 1000, 140)).toBe(false);
     for (const elapsedSeconds of [0, 20, 600])
       expect(consistentHeartRate([...stream, { elapsedSeconds, bpm: 150 }], 600, 140)).toBe(false);
+  });
+});
+
+describe('outdoor alternate writer in v0.23', () => {
+  const continuous = outdoorHeart(false);
+  const gap = outdoorHeart(true);
+  const full = { from: 0, to: 5007 };
+
+  it('distinguishes a missing edge from the same amount of missing time inside', () => {
+    const trimmed = continuous.filter((r) => r.elapsedSeconds >= 40);
+    expect(consistentHeartRate(trimmed, 5007, 146.3)).toBe(true);
+    expect(consistentHeartRate(continuous.slice(50), 5007, 146.3)).toBe(false);
+    const internal = continuous.filter((r) => r.elapsedSeconds <= 4700 || r.elapsedSeconds >= 4740);
+    expect(consistentHeartRate(internal, 5007, 146.3)).toBe(false);
+  });
+
+  it('counts several short intervals including 30 s, but rejects even one 31 s interval', () => {
+    const short = continuous.filter(
+      ({ elapsedSeconds: t }) =>
+        !(t > 100 && t < 120) && !(t > 500 && t < 525) && !(t > 2000 && t < 2030),
+    );
+    expect(sampleSummary(full, short).whole.heartRate?.coveredSeconds).toBe(5005);
+    expect(consistentHeartRate(short, 5007, 146.3)).toBe(true);
+    const longer = short.map((r) =>
+      r.elapsedSeconds === 2030 ? { ...r, elapsedSeconds: 2031 } : r,
+    );
+    expect(consistentHeartRate(longer, 5007, 146.3)).toBe(false);
+  });
+
+  it('drops all 37 seconds despite matching rounded means, over 99% coverage and an intact test', () => {
+    expect(sampleSummary(full, gap).whole.heartRate).toEqual({
+      coveredSeconds: 4968,
+      averageBpm: 146,
+    });
+    expect(sampleSummary({ from: 900, to: 4500 }, gap).whole.heartRate).toEqual({
+      coveredSeconds: 3600,
+      averageBpm: 146,
+    });
+    expect(consistentHeartRate(gap, 5007, 146.3)).toBe(false);
+  });
+
+  it.each([
+    [146.3, 146.6, false],
+    [146.1, 146.4, true],
+    [146.3, 147.3, false],
+    [146.3, 148.3, false],
+    [146.3, 151.3, false],
+    [145.51, 146.49, true],
+  ] as const)('compares summary %s with a continuous %s bpm series', (summary, bpm, expected) => {
+    const series = continuous.map((r) => ({ ...r, bpm }));
+    expect(sampleSummary(full, series).whole.heartRate?.averageBpm).toBeCloseTo(bpm, 6);
+    expect(consistentHeartRate(series, 5007, summary)).toBe(expected);
+  });
+
+  it('keeps strict agreement and continuity for automatic matching and owner review', () => {
+    expect(reviewSeries(gap, 5007, 146.3, true)).toBeUndefined();
+    expect(
+      reviewSeries(
+        continuous.map((r) => ({ ...r, bpm: 146.6 })),
+        5007,
+        146.3,
+        true,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('only considers close pairs from a regular whole-second series for sensor review', () => {
+    const paired = Array.from({ length: 1200 }, (_, i) => ({
+      elapsedSeconds: Math.floor(i / 2),
+      bpm: 140 + (i % 2),
+    }));
+    expect(reviewSeries(paired, 600, 141, true)).toEqual({ perSecond: true, coverage: 1 });
+    expect(reviewSeries(paired, 600, 141, false)).toBeUndefined();
+    expect(reviewSeries(paired, 600, 143, true)).toBeUndefined();
+    expect(reviewSeries(paired.slice(0, 1040), 600, 141, true)).toBeUndefined();
+    expect(
+      reviewSeries(
+        paired.map((r, i) => (i === 1 ? { ...r, bpm: 160 } : r)),
+        600,
+        141,
+        true,
+      ),
+    ).toBeUndefined();
+    expect(
+      reviewSeries(
+        paired.map((r, i) => (i % 2 ? { ...r, bpm: 144 } : r)),
+        600,
+        142,
+        true,
+      ),
+    ).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { activitySamplesQuerySchema } from '@athlete-panel/contracts';
-import { sampleSummary } from '../../plugins/activity-records/sample-intervals';
+import { meanHeartReadings, sampleSummary } from '../../plugins/activity-records/sample-intervals';
 import { appleTreadmill } from '../fixtures/apple-health';
 
 it('compares elapsed halves after warm-up, weighting irregular readings by covered time', () => {
@@ -77,4 +77,58 @@ it('includes the early rise across a complete 45-minute trial after 20 minutes o
   const result = sampleSummary({ from: 1200, to: 3900 }, hr);
   expect(result.whole.heartRate).toEqual({ averageBpm: 163, coveredSeconds: 2700 });
   expect(result.secondHalf.heartRate?.averageBpm).toBe(167);
+});
+
+describe('GPS ordering across the full recording', () => {
+  const track = (times: number[]) =>
+    times.map((elapsedSeconds) => ({
+      elapsedSeconds,
+      latitude: 0,
+      longitude: elapsedSeconds * 0.00001,
+      elevationMeters: null,
+      newSegment: false,
+    }));
+  const window = { from: 0, to: 10 };
+  const clean = sampleSummary(window, undefined, track([0, 5, 10, 15, 20])).whole.gps;
+  const repeated = sampleSummary(window, undefined, track([0, 5, 10, 15, 15, 20])).whole.gps;
+
+  it('retains the earlier window for duplicates and rejects a backwards clock', () => {
+    expect(clean?.coveredSeconds).toBe(10);
+    expect(repeated).toEqual(clean);
+    expect(sampleSummary(window, undefined, track([0, 5, 10, 15, 14, 20])).whole.gps).toEqual({
+      coveredSeconds: 0,
+      distanceMeters: null,
+    });
+  });
+
+  it('collapses identical locations and drops only the two legs adjacent to an uncertain fix', () => {
+    const gps = track([0, 5, 10, 10, 15, 20]);
+    const full = { from: 0, to: 20 };
+    expect(sampleSummary(full, undefined, gps).whole.gps?.coveredSeconds).toBe(20);
+    gps[3]!.longitude = 0.01;
+    expect(sampleSummary(full, undefined, gps).whole.gps?.coveredSeconds).toBe(10);
+    const segment = track([0, 5, 10, 10, 15, 20]);
+    segment[3]!.newSegment = true;
+    expect(sampleSummary(full, undefined, segment).whole.gps?.coveredSeconds).toBe(10);
+    expect(
+      sampleSummary(full, undefined, [...gps, { ...gps[5]!, elapsedSeconds: null }]).whole.gps
+        ?.distanceMeters,
+    ).toBeNull();
+  });
+});
+
+it('preserves repeated values and distinguishes observations from elapsed coverage', () => {
+  const hr = [140, 140, 143, 145, 145, 145].map((bpm, i) => ({
+    elapsedSeconds: [0, 0, 0, 2, 3, 4][i]!,
+    bpm,
+  }));
+  const means = meanHeartReadings(hr);
+  expect(means.map((r) => r.bpm)).toEqual([141, 145, 145, 145]);
+  const summary = sampleSummary({ from: 0, to: 4 }, hr, undefined, means);
+  expect(summary.whole.heartRate).toEqual({
+    coveredSeconds: 4,
+    averageBpm: 143,
+    observedSeconds: 3,
+    observedAverageBpm: 431 / 3,
+  });
 });

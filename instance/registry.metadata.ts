@@ -101,12 +101,12 @@ export const registry = [
   {
     "path": "plugins/activity-records",
     "enabled": true,
-    "version": "2.28.0",
+    "version": "2.29.0",
     "manifest": {
       "id": "activity-records",
       "name": "Activity history",
       "description": "Normalized activities and health history",
-      "version": "2.28.0",
+      "version": "2.29.0",
       "hostApi": "^1.13.0",
       "dependencies": {
         "training": "^2.61.0"
@@ -302,15 +302,15 @@ export const registry = [
   {
     "path": "plugins/apple-health",
     "enabled": false,
-    "version": "1.8.0",
+    "version": "1.9.0",
     "manifest": {
       "id": "apple-health",
       "name": "Apple Health import",
       "description": "Apple Watch workouts and workout heart rate sent from Sync for Health",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "hostApi": "^1.13.0",
       "dependencies": {
-        "activity-records": "^2.22.0",
+        "activity-records": "^2.29.0",
         "training": "^2.13.0"
       },
       "optionalDependencies": {},
@@ -347,7 +347,8 @@ export const registry = [
         "migrations/001-initial.sql",
         "migrations/002-import-state.sql",
         "migrations/003-heart-rate.sql",
-        "migrations/004-workout-window-sports.sql"
+        "migrations/004-workout-window-sports.sql",
+        "migrations/005-heart-review.sql"
       ],
       "services": [],
       "jobs": [],
@@ -994,6 +995,11 @@ export const migrationPlan = [
     "checksum": "fe342fa68059f852dfb2e4a00fda6588151a377c64d79f1baf3f629c086470fe"
   },
   {
+    "id": "apple-health",
+    "file": "plugins/apple-health/migrations/005-heart-review.sql",
+    "checksum": "fb49cc798dc20a8576d9905d18d6c33498ec08f3d8185d4b0af0865149c7cb42"
+  },
+  {
     "id": "coros",
     "file": "plugins/coros/migrations/001-initial.sql",
     "checksum": "2ef1e51c2a0dc1c5a306be25d541efa8edb9661b829c6817520f5e1b0d81a5a6"
@@ -1084,4 +1090,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="d8a0c887fa895293e43d30a88c96bee80b4e26970c98670300528079473405eb";
+export const schemaSignature="6bc8afcd706087ee09eb54de46b5f55a18320eaf390c72bf7442bf2a5d63dd7c";

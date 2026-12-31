@@ -306,8 +306,21 @@ it('defers new SQL while off, preserves prior data, and stops during maintenance
   await processRequest('apple-health');
   await processRequest('apple-health', false);
   // Recreate the prior release's prefix of the migration journal and schema.
-  const last = migrationPlan.filter((m) => m.id === 'apple-health').at(-1)!;
+  const last = migrationPlan.find(
+    (m) => m.id === 'apple-health' && m.file.endsWith('/005-heart-review.sql'),
+  )!;
   await sql`delete from host.migrations where name=${last.file}`;
+  await sql`alter table apple_health.workout_windows
+    drop column reviewed_writer, drop column mean_per_second, drop column heart_decision`;
+  await sql`insert into apple_health.workouts (uuid,activity_id,sent_at,recording_source)
+    values (gen_random_uuid(),gen_random_uuid(),now(),'Recorder')`;
+  await sql`insert into apple_health.workout_windows (workout_uuid,recording_source,started_at,ended_at,sport)
+    select uuid,recording_source,now()-interval '10 minutes',now(),'running' from apple_health.workouts`;
+  await sql`insert into apple_health.heart_rate_samples (uuid,recording_source,started_at,ended_at,bpm,workout_uuid)
+    select gen_random_uuid(),'Recorder',started_at,started_at,140,workout_uuid from apple_health.workout_windows
+    union all select gen_random_uuid(),'Belt',now(),now(),142,null`;
+  const samples = () => sql`select * from apple_health.heart_rate_samples order by uuid`;
+  const before = await samples();
   await sql`update apple_health.connection set token_hash='synthetic-token-hash'`;
   await migrate();
   await checkSchema();
@@ -319,6 +332,10 @@ it('defers new SQL while off, preserves prior data, and stops during maintenance
   await processRequest('apple-health');
   await migrate();
   expect(await sql`select 1 from host.migrations where name=${last.file}`).toHaveLength(1);
+  expect(await samples()).toEqual(before);
+  expect(
+    await sql`select heart_decision,reviewed_writer,mean_per_second from apple_health.workout_windows`,
+  ).toEqual([{ heart_decision: null, reviewed_writer: null, mean_per_second: false }]);
   expect((await sql`select token_hash from apple_health.connection`)[0].token_hash).toBe(
     'synthetic-token-hash',
   );

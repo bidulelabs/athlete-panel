@@ -1,8 +1,14 @@
-import { appleRecordingSourceSchema, type HeartReading } from '@athlete-panel/contracts';
+import {
+  appleRecordingSourceSchema,
+  type AppleHeartReview,
+  type OperationInput,
+} from '@athlete-panel/contracts';
 import { z } from 'zod';
 import { connection, transaction, type Transaction } from '../../packages/host/src/db';
 import { visibleRaceActivities } from '../activity-records/public/server';
-import { heartRateIntervals } from '../activity-records/public/shared';
+import { assert } from '../../packages/host/src/errors';
+import { consistentHeartRate } from './heart-quality';
+import { assessHeartReview, type ReviewWindow } from './heart-review';
 import { namedSource } from './workout-copies';
 import type { normalizeWorkout } from './normalize';
 import { appleTimestamp, workoutUuid } from './protocol';
@@ -67,6 +73,8 @@ export async function deleteHeartRateSamples(tx: Transaction, uuids: string[]) {
 }
 
 export async function excludeHeartRateSource(tx: Transaction, name: string) {
+  await tx`update apple_health.workout_windows set heart_decision='withdrawn',
+    reviewed_writer=null,mean_per_second=false where reviewed_writer=${name}`;
   await tx`delete from apple_health.heart_rate_samples where recording_source=${name}`;
 }
 
@@ -109,36 +117,9 @@ async function saveSamples(tx: Transaction, entries: unknown[]) {
 
 const unmatchedLifetimeHours = 48;
 
-// Only consider a continuous, dense recording which independently explains the
-// workout summary. The chart and agent use the same gap and conflict rules.
-export function consistentHeartRate(
-  readings: HeartReading[],
-  elapsedSeconds: number,
-  summaryBpm: number | null,
-) {
-  if (!summaryBpm || elapsedSeconds < 300) return false;
-  let covered = 0,
-    weighted = 0;
-  let first = Infinity,
-    last = -Infinity;
-  for (const { elapsedSeconds: t } of readings) {
-    first = Math.min(first, t);
-    last = Math.max(last, t);
-  }
-  for (const { from, to, bpm } of heartRateIntervals(readings)) {
-    covered += to - from;
-    weighted += (to - from) * bpm;
-  }
-  // A conflict or a gap omits at least one interval, even on a long recording
-  // with excellent overall coverage. Allow only floating point rounding error.
-  return (
-    covered >= elapsedSeconds * 0.95 &&
-    last - first - covered < 1e-6 &&
-    Math.round(weighted / covered) === Math.round(summaryBpm)
-  );
-}
+export { consistentHeartRate } from './heart-quality';
 
-type Candidate = HeartRateRange & { activity_id: string; eligible: boolean };
+type Candidate = ReviewWindow;
 
 type WindowChanges = {
   ranges: HeartRateRange[];
@@ -169,7 +150,7 @@ async function affectedWindows(
         where s.uuid=any(${pending}::uuid[]) or
           (${recoverPending} and s.workout_uuid is null and s.received_at > now()-make_interval(hours => ${unmatchedLifetimeHours}))
     )
-    select w.workout_uuid, w.recording_source, w.started_at, w.ended_at, i.activity_id,
+    select w.workout_uuid, w.recording_source, w.started_at, w.ended_at, i.activity_id, w.heart_decision, w.reviewed_writer, w.sport,
       not i.deleted and i.issues='{}' and i.recording_source=w.recording_source
       and source.excluded is false and w.sport in ('running','cycling','walking','hiking')
       and not exists (
@@ -188,7 +169,9 @@ async function affectedWindows(
 // Stream one series at a time during history imports. The two aggregates
 // consume the same rows, then heartRateIntervals sorts the paired readings.
 async function consistentWindows(tx: Transaction, windows: Candidate[]) {
-  const eligible = windows.filter((w) => w.eligible && namedSource(w.recording_source));
+  const eligible = windows.filter(
+    (w) => w.eligible && !w.heart_decision && namedSource(w.recording_source),
+  );
   const activities = await visibleRaceActivities(
     tx,
     eligible.map((w) => w.activity_id),
@@ -197,7 +180,7 @@ async function consistentWindows(tx: Transaction, windows: Candidate[]) {
   const candidates = new Map(
     eligible.filter((w) => visible.has(w.activity_id)).map((w) => [w.workout_uuid, w]),
   );
-  const valid = new Set<string>();
+  const valid = new Map<string, string>();
   if (!candidates.size) return valid;
   const ids = [...candidates.keys()];
   await tx<{ target: string; writer: string; times: Date[]; values_bpm: number[] }[]>`
@@ -239,7 +222,7 @@ async function consistentWindows(tx: Transaction, windows: Candidate[]) {
           activity.averageHeartRateBpm,
         )
       )
-        valid.add(target);
+        valid.set(target, writer);
     },
   );
   return valid;
@@ -247,6 +230,15 @@ async function consistentWindows(tx: Transaction, windows: Candidate[]) {
 
 async function matchOtherWriters(tx: Transaction, windows: Candidate[], pending: string[]) {
   const valid = await consistentWindows(tx, windows);
+  // A review is bound to the exact sample set. A replay or a few unrelated
+  // watch points must not take it away, nor may new belt readings inherit it.
+  for (const w of windows) {
+    if (!w.reviewed_writer) continue;
+    const evidence = await assessHeartReview(tx, w);
+    if (evidence.key === w.heart_decision && evidence.review.status === 'reviewed')
+      valid.set(w.workout_uuid, w.reviewed_writer);
+    else await clearReview(tx, w.workout_uuid);
+  }
   const invalid = windows.filter((w) => !valid.has(w.workout_uuid)).map((w) => w.workout_uuid);
   const detached = invalid.length
     ? await tx`
@@ -261,7 +253,10 @@ async function matchOtherWriters(tx: Transaction, windows: Candidate[], pending:
     ? await tx<{ matched: number; recovered: number }[]>`
     with attached as (
       update apple_health.heart_rate_samples s set workout_uuid=w.workout_uuid
-      from apple_health.workout_windows w where w.workout_uuid=any(${[...valid]}::uuid[])
+      from apple_health.workout_windows w join jsonb_to_recordset(
+        ${tx.json(Array.from(valid, ([target, writer]) => ({ target, writer })))}
+      ) as choice(target uuid, writer text) on choice.target=w.workout_uuid
+      where s.recording_source=choice.writer and w.heart_decision is null
         and s.workout_uuid is null and s.received_at>now()-make_interval(hours => ${unmatchedLifetimeHours})
         and tstzrange(w.started_at,w.ended_at,'[)') @> s.started_at and s.ended_at<=w.ended_at
       returning s.uuid
@@ -275,6 +270,55 @@ async function matchOtherWriters(tx: Transaction, windows: Candidate[], pending:
     recovered: counts?.recovered ?? 0,
     detached: detached?.count ?? 0,
   };
+}
+
+async function clearReview(tx: Transaction, uuid: string) {
+  await tx`update apple_health.workout_windows set heart_decision='withdrawn',
+    reviewed_writer=null,mean_per_second=false where workout_uuid=${uuid}`;
+}
+
+export async function workoutHeartReview(
+  tx: Transaction,
+  activityId: string,
+  action?: OperationInput<'apple-health', 'decide-heart-review'>,
+): Promise<AppleHeartReview> {
+  const [record] = await tx<{ uuid: string }[]>`select uuid from apple_health.workouts
+    where activity_id=${activityId} and not deleted`;
+  const [w] = record
+    ? await affectedWindows(tx, [], { ranges: [], reconsider: [record.uuid] })
+    : [];
+  const evidence = w ? await assessHeartReview(tx, w) : undefined;
+  if (!action) return evidence?.review ?? { status: 'unavailable' };
+  const message = 'These readings changed or expired. Refresh the workout and review them again.';
+  assert(
+    w &&
+      evidence &&
+      evidence.key &&
+      'stamp' in evidence.review &&
+      evidence.review.stamp === action.stamp,
+    'stale_context',
+    message,
+    409,
+  );
+  const review = evidence.review;
+  if (action.decision === 'withdraw') {
+    assert(review.status === 'reviewed', 'stale_context', message, 409);
+    await clearReview(tx, w.workout_uuid);
+    await tx`update apple_health.heart_rate_samples set workout_uuid=null
+      where workout_uuid=${w.workout_uuid} and recording_source=${review.writer}`;
+  } else {
+    assert(review.status === 'pending', 'stale_context', message, 409);
+    // Under the domain lock, write only the reviewed identities, never
+    // everything that happened to fall inside the workout.
+    const attached =
+      await tx`update apple_health.heart_rate_samples set workout_uuid=${w.workout_uuid}
+      where uuid=any(${evidence.ids}::uuid[]) and recording_source=${review.writer}
+        and workout_uuid is null and received_at>clock_timestamp()-interval '48 hours'`;
+    assert(attached.count === review.count, 'stale_context', message, 409);
+    await tx`update apple_health.workout_windows set heart_decision=${evidence.key},
+      reviewed_writer=${review.writer},mean_per_second=${review.perSecond} where workout_uuid=${w.workout_uuid}`;
+  }
+  return workoutHeartReview(tx, activityId);
 }
 
 async function matchExactSamples(tx: Transaction, uuids: string[], ranges: HeartRateRange[]) {

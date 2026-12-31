@@ -28,6 +28,18 @@ export const appleHealthStatusSchema = appleHealthConnectionSchema
     importedFrom: dateSchema.nullable(),
     importedTo: dateSchema.nullable(),
     sources: z.array(z.object({ name: appleRecordingSourceSchema, excluded: z.boolean() })),
+    heartRateReviews: z
+      .array(
+        z
+          .object({
+            activityId: z.uuid(),
+            startedAt: timestampSchema,
+            expiresAt: timestampSchema,
+          })
+          .strict(),
+      )
+      .max(10)
+      .optional(),
     unresolvedIssues: z.object({
       count: z.number().int().nonnegative(),
       messages: z.array(z.string().max(400)).max(10),
@@ -66,3 +78,31 @@ export const appleHeartRateZonesSchema = z.discriminatedUnion('status', [
 ]);
 
 export type AppleHeartRateZones = z.infer<typeof appleHeartRateZonesSchema>;
+
+export const heartReviewStamp = z.string().regex(/^[0-9a-f]{64}$/);
+export const appleHeartReviewSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('unavailable') }).strict(),
+  z.object({ status: z.literal('attached'), count: z.int().positive() }).strict(),
+  z
+    .object({
+      status: z.enum(['pending', 'reviewed']),
+      writer: appleRecordingSourceSchema,
+      count: z.int().positive(),
+      otherSources: z
+        .array(z.object({ writer: appleRecordingSourceSchema, count: z.int().positive() }).strict())
+        .max(9),
+      coverage: z.number().min(0).max(1),
+      perSecond: z.boolean(),
+      expiresAt: timestampSchema.nullable(),
+      stamp: heartReviewStamp,
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal('blocked'),
+      reason: z.enum(['multiple', 'quality', 'overlap']),
+      expiresAt: timestampSchema,
+    })
+    .strict(),
+]);
+export type AppleHeartReview = z.infer<typeof appleHeartReviewSchema>;

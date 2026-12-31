@@ -96,6 +96,37 @@ export function appleHeartRate(
   };
 }
 
+// Independent clocks. The optional HR gap is after the steady hour and
+// deliberately does not coincide with either gap in the generated route.
+export function outdoorHeart(cooldownGap: boolean) {
+  const times = Array.from({ length: 1002 }, (_, i) => i * 5);
+  if (cooldownGap) times.splice(times.indexOf(4705), 7, 4737);
+  return times.map((elapsedSeconds) => ({ elapsedSeconds, bpm: 146 }));
+}
+
+export function appleOutdoorRun() {
+  const start = Date.parse(appleWorkout(1).inizio);
+  const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+  // Seven repeated timestamps, all outside [900, 4500]. Other than the
+  // two long gaps the track advances by one or two seconds at a time.
+  const percorso = Array.from({ length: 5007 }, (_, t) => t).flatMap((t) => {
+    if ((t > 4133 && t < 4153) || (t > 4644 && t < 4681)) return [];
+    if (t > 0 && t <= 4125 && t % 75 === 0) return [];
+    const point = { lat: 0, lon: t / 40000, t: at(t) };
+    return t >= 4800 && t < 4807 ? [point, point] : [point];
+  });
+  return appleWorkout(1, {
+    fonte: 'Synthetic recorder',
+    fine: at(5007),
+    durata_s: 4904,
+    distanza_m: 13690,
+    percorso,
+    statistiche: {
+      HKQuantityTypeIdentifierHeartRate: { unita: 'count/min', media: 146.3 },
+    },
+  });
+}
+
 // 2 km warm-up, then 10 km/h at a fixed grade for one hour. Stop the watch
 // one second after the last reading so the 4500 s marker is inside [start, end).
 export function appleTreadmill(heartSource = 'Watchletic') {
@@ -148,4 +179,31 @@ export function sameIntervalPair() {
   const watch = appleWorkout(54, { durata_s: 2630, distanza_m: 8000 });
   const farther = appleWorkout(55, { fonte: 'Strava', distanza_m: 8460, statistiche: {} });
   return { warmup, watch, farther };
+}
+
+// Synthetic Decathlon chest belt. The phone sends a generic label, rounded
+// timestamps and distinct UUIDs. No production samples or identifiers.
+export function appleBeltRun() {
+  const workout = { ...appleOutdoorRun(), fonte: 'Watchletic' };
+  const missing = new Set([0, 105, 400, 850, 1400, 3200, 4600, 4860]);
+  const belt = [];
+  let index = 0;
+  for (let second = 0; second < 5007; second++) {
+    if (missing.has(second)) continue;
+    const slot = (index++ * 233) % 4999;
+    const n = slot < 4090 ? 2 : slot < 4542 ? 1 : slot < 4992 ? 3 : 4;
+    const split = slot < 1525 || (slot >= 4542 && slot < 4811);
+    const bpm = second < 900 || second >= 4500 ? 155 : second < 2700 ? 140 : 146;
+    for (let i = 0; i < n; i++)
+      belt.push(
+        appleHeartRate(
+          10000 + belt.length,
+          second,
+          bpm + (split && i < 2 ? (i === 0 ? -1 : 1) : 0),
+          { fonte: 'Appareil Bluetooth' },
+        ),
+      );
+  }
+  const watch = Array.from({ length: 7 }, (_, i) => appleHeartRate(30000 + i, 200 + i * 700, 103));
+  return { workout, belt, watch };
 }

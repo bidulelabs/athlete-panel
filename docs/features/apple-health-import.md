@@ -102,7 +102,7 @@ The importer automatically matches a reading when exactly one included workout w
 
 Correcting an Apple run to Hiking hides its zone chart. Restoring Running shows the chart again when usable readings were retained. A workout Apple recorded as Hiking has no matched readings for a zone chart when the athlete changes it to Running in Athlete Panel.
 
-Open a run or ride in Calendar or Activities to see time in your current zones. The chart assigns the interval to the earlier reading, up to a 30-second gap. Upper bounds are inclusive. Identical readings at the same timestamp count once, and conflicting readings interrupt coverage on both sides. Only intervals between qualifying readings contribute. The chart shows the share of covered time and how much of the workout’s elapsed time was covered. For usable readings with empty thresholds, the popup names the missing zones and links to the profile when the Athlete plugin is enabled. [Activity details](activity-summary.md#activity-details)
+Open a run or ride in Calendar or Activities to see time in your current zones. The chart assigns the interval to the earlier reading, up to a 30-second gap. Upper bounds are inclusive. Identical readings at the same timestamp count once, and conflicts interrupt coverage on both sides unless a [reviewed sensor](#confirm-a-heart-rate-sensor) qualifies for per-second averaging. Only intervals between qualifying readings contribute. The chart shows the share of covered time and how much of the workout’s elapsed time was covered. For usable readings with empty thresholds, the popup names the missing zones and links to the profile when the Athlete plugin is enabled. [Activity details](activity-summary.md#activity-details)
 
 Apple Health stores readings in its private tables. An agent with [individual reading access](activity-samples.md) can read the matched times and bpm for a selected recording. The owner popup receives zone totals, BPM bounds and elapsed time. Within the grant dates, agents receive normal activity facts and the stable Athlete Panel activity ID in both planning and historical reads. The recording-source name and original HealthKit UUID stay with the owner and importer. New planning snapshots use the same projection. Upload logs count received, matched, staged and skipped readings. They also count previously staged readings recovered, cross-source assignments and readings detached by the cross-source check. Logs omit source labels, recording IDs and individual measurements.
 
@@ -110,7 +110,7 @@ Apple Health stores readings in its private tables. An agent with [individual re
 
 The watch may write the individual readings while another app writes the workout. Wait for the upload to finish before assessing an effort. The [importer](../../plugins/apple-health/heart-rate-store.ts) first matches readings from the workout writer. If even one such reading exists, it never adds another writer’s readings to fill gaps.
 
-An alternate series must pass all checks automatically.
+Automatic attachment of an alternate series requires all of these checks.
 
 - The workout is a visible Apple run, ride, hike or walk with an accepted window and no outstanding import issues. Both writers have distinct, known labels in the included source list. A Heart-only writer absent from that list cannot qualify.
 - No other Apple workout window overlaps, including unsupported sports, unknown writers and hidden Strava copies. Each sample starts inside the half-open window and ends by its stop. All qualifying readings come from one alternate writer. Readings attached to another workout are never borrowed.
@@ -119,7 +119,19 @@ An alternate series must pass all checks automatically.
 
 Recheck the whole affected series in the import transaction on arrivals, corrections, deletions and source changes. A competing writer, overlap or failed check detaches the alternate series. A later exact writer wins. Removing a conflict lets fresh pending readings qualify again. Matched samples survive 48 hours. Detaching preserves the last receipt time, so older samples can expire immediately. Excluding either writer or deleting the workout removes retained readings. HealthKit tombstones still apply.
 
-After an upgrade, the worker checks fresh pending readings on its first enabled pass. For readings that expired or never arrived, enable **Heart** and **Workouts**, grant full history access and use **Resend the whole history** in Sync for Health. Reopen the activity after sync. Resending only the summary cannot replace lost readings. A valid match feeds the usual charts and [permitted agent reads](activity-samples.md) without changing the workout, plan link or access grants.
+After an upgrade, the worker checks fresh pending readings on its first enabled pass. Review available sensors before requesting a resend. For readings that expired or never arrived, enable **Heart** and **Workouts**, grant full history access and use **Resend the whole history** in Sync for Health. Reopen the activity after sync. Resending only the summary cannot replace lost readings. A valid match feeds the usual charts and [permitted agent reads](activity-samples.md) without changing the workout, plan link or access grants.
+
+### Confirm a heart-rate sensor
+
+Wait for the upload to finish. Open **Apple Health → Heart-rate readings to review** or the workout in Activities or Calendar. The Apple Health page lists up to ten pending workouts in order of earliest expiry. Workout details show the source and coverage for a qualifying series, or an explanation when readings are missing or blocked. A sensor can appear here even if it has never sent a workout.
+
+Check the name, coverage and readings left out. A generic Bluetooth label can represent several devices. Choose **Use for this workout** only if you know the series came from one sensor used for this effort. The owner can use **Remove link** on the activity to withdraw the decision. Detached readings expire 48 hours after their last receipt and may disappear immediately. A decision applies to this workout only. It never enables the source for other workouts.
+
+- Keep exact-source priority, visible workout, inclusion, duration, overlap, sample count, continuity, coverage and rounded summary checks. Permit a named heart-only writer with owner confirmation. An excluded writer is never eligible. The other writers together must have fewer than ten readings, the minimum size of one competing series. Leave every other writer out.
+- For repeated timestamps require instantaneous whole-second points, 1.8–2.2 samples per elapsed second overall and observations in at least 95% of seconds. At least 75% of observed seconds must have two readings within 2 bpm. Reject more than four readings or a spread over 5 bpm in any second. These limits check timing and consistency, without establishing device identity.
+- Average all distinct sample IDs within each occupied second for analysis. Keep equal values from distinct IDs and leave missing seconds empty. Use the same means for summary agreement, zone intervals and agent statistics. Report observed seconds separately from the time spanned between readings.
+- The owner-only preview binds the activity revision, source, samples and receipt information. Approval rechecks the evidence under the import lock and updates only the selected IDs. Replays and a few incidental points preserve the decision. Recheck changes to the chosen series, workout, competing sources, exclusions and overlap. Withdraw invalid matches and require a new confirmation for an alternate series. An exact-source match retains priority.
+
 
 ## Acceptance scenarios
 
@@ -151,6 +163,7 @@ After an upgrade, the worker checks fresh pending readings on its first enabled 
 | Readings overlap two workouts, age out or come from an excluded source | Only a unique eligible match contributes to the chart. The worker sweeps expired unmatched readings, and exclusions clear both matched and staged readings | [Import integration tests](../../tests/integration/apple-health.test.ts) |
 | The workout and the watch use different labels, in either upload order | Eligible readings appear automatically. An authorized agent can compare a steady hour at 140 and 146 bpm after warm-up | [Matching, access and recovery](../../tests/integration/apple-health.test.ts) and [both themes](../../tests/e2e/apple-health.spec.ts) |
 | Conflicting values, another writer, a hidden copy or an expired batch | Withhold ambiguous samples. A complete Heart resend can restore eligibility after expiry. A later exact reading wins without mixing streams | [Interval tests](../../tests/unit/apple-health.test.ts) and [import tests](../../tests/integration/apple-health.test.ts) |
+| A belt supplies 10,010 readings alongside seven Watch samples | Only the owner can confirm the eligible belt. Full coaching sees all the selected readings, both half-hour averages and coverage. Removing the link invalidates the next page | [Import and agent tests](../../tests/integration/apple-health.test.ts) and [browser tests](../../tests/e2e/apple-health.spec.ts) |
 | Open an Apple run or ride with partial heart-rate coverage | Both popups show the athlete’s current sport zones and elapsed-time coverage. The owner can open the profile to set missing thresholds | [Chart calculation](../../tests/unit/apple-health.test.ts) and [browser tests](../../tests/e2e/apple-health.spec.ts) |
 
 ## Observed implementation
@@ -159,7 +172,7 @@ The Apple Health plugin owns connection state, accepted workout windows, private
 
 ## Contracts and rollout
 
-Apple Health 1.8 uses the existing sample-to-workout reference and source labels. The upload format, owner operations, Agent Workspace contract and database schema stay unchanged. [Upgrade and rollback](../development.md#apple-heart-rate-matching) · [Decision](../decisions/076-apple-heart-rate-matching.md)
+Apple Health 1.9 adds migration 005 and the owner operations `heart-review` and `decide-heart-review`. The latter is disabled in the shared demo. Activity Records 2.29 adds optional statistics to the existing agent read. The upload format and grant scopes stay unchanged. [Upgrade and rollback](../development.md#apple-heart-rate-matching) · [Automatic matching](../decisions/076-apple-heart-rate-matching.md) · [Owner review](../decisions/077-apple-heart-rate-review.md)
 
 Strava copy detection and older history pages ship with Training 2.66 and contracts 2.91. The [coordinated upgrade](../development.md#coordinated-upgrades-and-plugin-activation) refreshes the installed plugin composition. For a [source upgrade](../development.md#updating-a-local-checkout), rebuild and run `pnpm db:migrate` to refresh that composition and runtime permissions before restarting web, worker and any plugin manager together. Reload open tabs, then resend earlier workouts if needed. This change adds no SQL migration.
 

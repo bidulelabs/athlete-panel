@@ -428,7 +428,10 @@ pnpm agent effort-conditions --file effort.json
 
 #### Apple heart-rate matching
 
-For Apple Health 1.8 follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local upgrade](#updating-a-local-checkout). Refresh the installed composition and restart the matching web, worker and plugin manager builds together. There is no new SQL migration. The first enabled worker pass [recovers eligible pending readings](features/apple-health-import.md#heart-rate-from-another-source). Keep the verified pre-upgrade backup and matching release together. Older builds can read attached samples but cannot revalidate cross-source matches. To return to the previous associations, restore that backup with its matching build.
+For Apple Health 1.9 and Activity Records 2.29 follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local upgrade](#updating-a-local-checkout). Apply Apple Health migration 005 with the normal migration step. Refresh the installed composition and restart the matching web, worker and plugin manager builds together. Keep the matching backup. Older builds cannot enforce per-workout withdrawal or interpret a confirmed heart-only writer. Restore the matching pre-upgrade backup and build for rollback.
+
+Existing matches need no backfill. The first enabled worker pass rechecks fresh staging. Open [Apple Health](features/apple-health-import.md#confirm-a-heart-rate-sensor) before pending readings expire. An upgrade cannot recover deleted readings.
+
 
 #### Individual activity samples
 

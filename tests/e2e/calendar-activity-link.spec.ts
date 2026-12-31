@@ -37,20 +37,25 @@ async function deleteWorkouts(
   to: string,
   ids: string[],
 ) {
-  const read = await page.request.get(`/api/workspace?from=${from}&to=${to}`);
-  const { state } = (await read.json()) as { state: WorkspaceState };
-  for (const workout of state.workouts.filter((item) => ids.includes(item.id))) {
-    const completed = Boolean(workout.completion);
-    if (completed)
+  // Each command can renumber a workout sharing the day, so read the revision again before the next.
+  const current = async (id: string) => {
+    const read = await page.request.get(`/api/workspace?from=${from}&to=${to}`);
+    const { state } = (await read.json()) as { state: WorkspaceState };
+    return state.workouts.find((item) => item.id === id);
+  };
+  for (const id of ids) {
+    const workout = await current(id);
+    if (!workout) continue;
+    if (workout.completion)
       await ownerCommand(page, baseURL, {
-        action: workout.completion?.activityId ? 'workout.unlink' : 'workout.clearCompletion',
-        id: workout.id,
+        action: workout.completion.activityId ? 'workout.unlink' : 'workout.clearCompletion',
+        id,
         expectedRevision: workout.revision,
       });
     await ownerCommand(page, baseURL, {
       action: 'workout.delete',
-      id: workout.id,
-      expectedRevision: workout.revision + Number(completed),
+      id,
+      expectedRevision: (await current(id))!.revision,
     });
   }
 }

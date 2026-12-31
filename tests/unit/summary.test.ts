@@ -99,6 +99,19 @@ describe('planned and actual volume', () => {
     expect(summary.actual.distanceMeters.cycling.value).toBe(25000);
     expect(summary.actual.distanceMeters.running.value).toBe(3000);
   });
+  it('keeps subtype-specific duplicate warnings for separate manual logs', () => {
+    const state = fixture();
+    const ride = state.workouts.find((w) => w.id === id(1))!;
+    const warnings = () => summarizeRange(state, range).possibleDuplicateWorkoutIds;
+    ride.sportSubgroup = 'road_biking';
+    expect(warnings()).toEqual([]);
+    state.activities = [{ ...activity, sportSubgroup: 'gravel_cycling' }];
+    expect(warnings()).toEqual([]);
+    ride.sportSubgroup = 'gravel_cycling';
+    expect(warnings()).toEqual([ride.id]);
+    ride.sportSubgroup = null;
+    expect(warnings()).toEqual([ride.id]);
+  });
   it('counts a linked pair once and never resurrects manual actuals on unlink', () => {
     const state = fixture();
     expect(summarizeRange(state, range).possibleDuplicateWorkoutIds).toEqual([id(1)]);

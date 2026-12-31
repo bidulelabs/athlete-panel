@@ -18,13 +18,13 @@ For owner-corrected activities, the selected sport is the classification used to
 
 Hiking is Garmin group `hiking` (3). Mountaineering is `mountaineering` (37), under group `other` (4). They remain distinct in storage, controls, detail, filtering and summaries. Swimming, gym/strength, climbing, winter sports, rowing and paddling use the same catalog. Opening an editor makes no provider call.
 
-A group-only workout accepts the same resolved group; a workout prescribing a subgroup also requires that exact subgroup. Garmin's verified `other` group can match its known descendants; legacy catch-all `other` records and unfamiliar identities cannot serve as wildcard matches. Existing running/cycling activities remain usable as group-only records. Old generic history is explicitly unresolved until activity reimport supplies authoritative identity. Linking, workspace validation and provider corrections share these rules.
+A workout accepts a recording in the [same main sport](../decisions/workout-main-sport.md). Each subgroup must be valid for its own group when present. A missing or different subgroup is eligible even when the workout prescribes one. Garmin's verified `other` group can match its known descendants; legacy catch-all `other` records and unfamiliar identities cannot serve as wildcard matches. Existing running/cycling activities remain usable as group-only records. Old generic history is explicitly unresolved until activity reimport supplies authoritative identity. Linking, workspace validation and provider corrections share these rules.
 
 Linking retains completed/partial status, RPE, reason and completion notes, including repeated links to the same activity. An unrecorded workout defaults to completed. Skipped workouts cannot link; one imported activity can belong to only one workout. Garmin supplies actual date, duration, distance and imported measurements. A conflicting provider correction rolls its transaction back and remains retryable for owner reconciliation.
 
 Garmin and Apple use the same Training rule to update a linked session’s recorded day, duration and distance. A Garmin activity arriving on the same day as an Apple-linked session leaves that link in place. Both importers use Training’s shared local-date formatter. Garmin prefers the local day it receives and reports an invalid profile timezone if it must infer the day. Apple uses a valid watch timezone first and otherwise uses the profile.
 
-When the [owner corrects a recorded workout](training-workspace.md#correct-a-recorded-workout-sport), the same group and subgroup matching rules apply to the final workout sport. A Trail running recording remains linked if the corrected workout uses Running with no subgroup. A Cycling selection conflicts and leaves both records unchanged. Correcting a workout never changes the imported classification or measurements.
+When the [owner corrects a recorded workout](training-workspace.md#correct-a-recorded-workout-sport), the final workout must share the recording’s main sport. A Trail running recording remains linked if the corrected workout uses Running or Road running. A Cycling selection conflicts and leaves both records unchanged. Correcting a workout never changes the imported classification or measurements.
 
 ### Default sport of a new workout
 
@@ -70,7 +70,7 @@ Existing running/cycling totals remain. Weekly details add group totals with sub
 | --- | --- | --- |
 | Hiking and mountaineering import | Different group/subgroup identities and separate selections | `sport-planning.test.ts`, browser sport-planning scenarios |
 | Unknown key or mismatched parent | Original metadata retained; unresolved, cannot link | Contract/domain fixtures |
-| Group workout / exact subgroup | Same group accepted / different subgroup rejected | Domain and workspace-validation tests |
+| Workout with or without a subgroup | Accept a different or absent subgroup in the same sport. Reject a different group, invalid subgroup or unresolved activity. | [Sport tests](../../tests/unit/sport-planning.test.ts) and [workspace validation](../../tests/integration/domain.test.ts) |
 | Partial completion linked twice | Status, RPE and both narrative fields retained | Domain and PostgreSQL import tests |
 | Provider correction | Stable activity ID, updated actuals, retained annotations; invalid sport change rolls back | PostgreSQL Garmin suite |
 | Rest entry | Calendar-visible, excluded totals, completion and volume rejected | Domain and browser tests |
@@ -89,4 +89,4 @@ The provider field contract is documented in [Garmin Personal API Swagger](https
 
 Contracts and affected training/history plugins advance to version 2. Optional fields are stored in existing JSON records and audit snapshots; there is no new SQL migration. Existing history is not rewritten on deployment: explicit historical activity reimport is the persisted transformation. Running/cycling workouts remain group-only until the owner selects a subgroup. Unknown provider identities remain recoverable.
 
-Rollback after saving new sports/rest/fields may require the matching pre-upgrade backup: older validators may reject them.
+Older validators can reject newer sports, rest entries, fields and links between different subgroups. Follow the [upgrade and rollback instructions](../development.md#workout-matching-by-main-sport).

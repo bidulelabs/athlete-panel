@@ -325,16 +325,18 @@ it('respects skips, fails closed on a later edit and never falls back to unlink'
   });
 });
 
-it('refuses browser-supplied sport changes and leaves an incompatible partial workout alone on skip', async () => {
+it('allows generic runs for a trail workout but rejects a choice that changes the reviewed subtype', async () => {
   const sql = connection();
   await sql`update training.records set data=${sql.json(steady)} where id=${steady.id}`;
   const { review, ready } = await draft();
   const proposed = await review();
-  expect(proposed.workoutMatches?.rows[1].candidates.map((c) => c.exclusion)).toEqual([
-    'sport',
-    'sport',
-  ]);
+  expect(proposed.workoutMatches?.rows[1].candidates.map((c) => c.exclusion)).toEqual([null, null]);
   expect((await review(both)).applicability).toBe('conflict');
+  const choice = {
+    ...choose(steady, river),
+    finalSport: { sport: 'running', sportSubgroup: 'trail_running' },
+  };
+  await ready([both[0], choice]);
   const before = await saved();
   const applied = await applyProposal(
     await ready([

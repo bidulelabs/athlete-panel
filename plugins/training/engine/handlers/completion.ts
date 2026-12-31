@@ -220,10 +220,7 @@ export function handleCompletion(
       if (!effectiveDate(workout, state.plans))
         fail('INVALID_SCHEDULE', 'Schedule this plan before linking an activity.');
       if (!canLinkSport(workout, activity))
-        fail(
-          'INVALID_LINK',
-          'Link an activity with the same sport group and the prescribed subgroup.',
-        );
+        fail('INVALID_LINK', 'Link an activity with the same sport group.');
       if (
         state.workouts.some(
           (candidate) =>

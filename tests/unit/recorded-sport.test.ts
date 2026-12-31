@@ -127,6 +127,22 @@ it('rejects private or structural input, invalid taxonomy and ordinary prescript
   ).toThrow(/Correct sport/);
 });
 
+it('preserves the full log and recording when changing only the workout subtype', () => {
+  const state = initial();
+  const before = state.workouts.find((w) => w.id === partial)!;
+  const { state: saved } = applyCommands(
+    state,
+    [{ ...partialCorrection, values: { sport: 'running', sportSubgroup: 'track_running' } }],
+    owner,
+  );
+  expect(saved.workouts.find((w) => w.id === partial)).toEqual({
+    ...before,
+    sportSubgroup: 'track_running',
+    revision: before.revision + 1,
+  });
+  expect(saved.activities).toEqual(state.activities);
+});
+
 it('blocks skipped, pending, duplicate, destructive and stale changes atomically', () => {
   const state = initial();
   const before = structuredClone(state);
@@ -135,7 +151,6 @@ it('blocks skipped, pending, duplicate, destructive and stale changes atomically
     { ...partialCorrection, expectedRevision: 2 },
     { ...partialCorrection, expectedActivityRevision: 2 },
     { ...partialCorrection, expectedActivityRevision: null },
-    { ...partialCorrection, values: { sport: 'running', sportSubgroup: 'track_running' } },
     { ...partialCorrection, values: { sport: 'cycling', sportSubgroup: null } },
     { ...partialCorrection, values: { sport: 'running', sportSubgroup: 'trail_running' } },
     completedCorrection,
@@ -213,7 +228,12 @@ it('checks a redacted partial workout against the chosen match and links in eith
       sportResolution: 'unresolved',
     }),
   ).toMatchObject({ code: 'INVALID_LINK' });
-  expect(() => applyCommands(state, [link], owner)).toThrow(/same sport group/);
+  expect(
+    applyCommands(state, [link], owner).state.workouts.find((item) => item.id === partial),
+  ).toMatchObject({
+    sportSubgroup: 'trail_running',
+    completion: { activityId: candidate.id, status: 'partial' },
+  });
   const saved = applyCommands(state, [link, correction], owner);
   expect(saved).toEqual(applyCommands(state, [correction, link], owner));
   expect(saved.changes).toHaveLength(1);

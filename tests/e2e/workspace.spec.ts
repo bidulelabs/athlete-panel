@@ -179,17 +179,15 @@ for (const theme of ['light', 'dark']) {
       const sample = page.locator('.agent-proposal-row').filter({ hasText: 'Sample' });
       await expect(sample.getByRole('checkbox')).toHaveCount(0);
       await sample.getByRole('button', { name: /Review/ }).click();
-      // The dialog also lists what changed on the calendar since the agent read the data,
-      // and an earlier case in this file applies a proposal that touches the same workouts.
-      // Read the proposed edits where they are, so the assertion means the same thing
-      // whatever ran before it.
-      const edits = dialog.getByRole('region', { name: 'Proposed edits' });
-      await expect(edits.getByRole('heading', { name: '3 changes', exact: true })).toBeVisible();
+      await expect(dialog.getByRole('heading', { name: '3 changes', exact: true })).toBeVisible();
+      // Earlier demo edits can put the same workout in Changed context.
+      const edits = dialog.getByRole('region', { name: 'Proposed edits', exact: true });
       await expect(edits.getByText('Easy run', { exact: true })).toBeVisible();
       await expect(edits.getByText('Long endurance ride', { exact: true })).toBeVisible();
       await edits.getByRole('button', { name: 'Find changes' }).click();
-      await dialog.getByRole('searchbox', { name: 'Search changes' }).fill('Rest day');
+      await edits.getByRole('searchbox', { name: 'Search changes' }).fill('Rest day');
       await expect(edits.getByText('Rest day', { exact: true })).toBeVisible();
+      await expect(edits.getByText('Easy run', { exact: true })).toHaveCount(0);
       await expect(dialog.getByRole('button', { name: 'Apply all 3 changes' })).toBeDisabled();
       await expect(dialog.getByRole('button', { name: 'Reject proposal' })).toBeDisabled();
       await dialog.getByRole('button', { name: 'Review later' }).click();

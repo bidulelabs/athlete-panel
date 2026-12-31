@@ -4,6 +4,8 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
+New recordings can complete workouts in the same main sport, even when the subtype differs or is missing. For example, a run recorded as Running can complete a Road running workout. If several recordings or workouts qualify that day, you choose the pair. For earlier imports, open the recording and select **Link a workout**. Changing a subtype within the same sport keeps the link. Operators should [finish pending Garmin imports and verify a backup before upgrading](development.md#workout-matching-by-main-sport).
+
 **Review proposed changes** skips the chart when all edits fall on one day. When changes span multiple days, select **Daily chart** to compare current and proposed minutes. Each week’s chart starts closed on desktop and phones.
 
 Apple Health now counts matching workouts once across distance sports, including rides, swims, runs and rows. It recognizes repeated Strava exports, recorded pauses and summaries of two consecutive segments, even when the last segment is short. When distances disagree over nearly identical intervals, it can keep the farther recording. Independent Strava workouts stay visible. If a later upload splits a combined match, you can undo the remaining match separately. To recheck older workouts after upgrading, keep both sources included and use **Resend the whole history** in Sync for Health. [How matches work and how to undo them](features/apple-health-import.md#strava-copies)

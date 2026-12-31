@@ -25,6 +25,7 @@ Use existing domain validation, locking and audit. Audit each automatic associat
 
 ## Relationships
 
+- [Workout matching by main sport](workout-main-sport.md) defines current sport eligibility. Scan timing and uniqueness in both directions still apply.
 - Requirements: [training workspace](../features/training-workspace.md#calendar-state-clarity-and-automatic-garmin-linking).
 - Import lifecycle: [Garmin import](../features/garmin-import.md#automatic-workout-linking).
 - Evidence and verification: [execution record](../plans/calendar-linking.md).

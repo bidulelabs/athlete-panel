@@ -66,10 +66,12 @@ describe('Garmin recording choices for ordinary workouts', () => {
     expect(state).toEqual(before);
   });
 
-  it('uses the supplied final sport, never a title or a more similar duration', () => {
+  it('offers same-sport recordings without a correction but binds choices to the exact reviewed workout', () => {
     const { target, steady, evidence, two, thursday } = fixture();
     const before = reviewGarminMatches(evidence, [target(steady)], []);
-    expect(before.rows[0].candidates.map((c) => c.exclusion)).toEqual(['sport', 'sport']);
+    expect(before.rows[0].candidates.map((c) => c.exclusion)).toEqual([null, null]);
+    const picked = chooseGarminMatch(before.rows[0], before.rows[0].candidates[0]);
+    expect(reviewGarminMatches(evidence, [target(steady)], [picked]).decisions).toEqual([picked]);
     expect(thursday.candidates.every((c) => !c.exclusion)).toBe(true);
     expect(thursday.selected).toBeNull();
     expect(reviewGarminMatches(evidence, [target(steady)], [two]).stale).toBe(true);

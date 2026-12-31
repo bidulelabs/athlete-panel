@@ -893,6 +893,30 @@ const storedActivity = async () => {
 };
 
 describe('COROS imports of one activity from two sources', () => {
+  it('links a run to a planned trail run and respects unlink when the FIT file arrives', async () => {
+    const summary = run('activities', 'Easy run');
+    const id = randomUUID();
+    await planWorkout(id, summary.localDate);
+    await save(summary);
+    const recording = await storedActivity();
+    const workout = (await loadWorkspace()).workouts.find((w) => w.id === id)!;
+    expect(workout).toMatchObject({
+      sportSubgroup: 'trail_running',
+      completion: {
+        activityId: recording.id,
+        linkMethod: 'automatic',
+      },
+    });
+    await transaction((tx) =>
+      applyOwnerCommands(tx, [
+        { action: 'workout.unlink', id, expectedRevision: workout.revision },
+      ]),
+    );
+    await save(run('fit', 'From the watch'));
+    expect((await storedActivity()).id).toBe(recording.id);
+    expect((await loadWorkspace()).workouts.find((w) => w.id === id)?.completion).toBeNull();
+  });
+
   it('keeps the FIT file over a later API summary', async () => {
     await save(run('fit', 'From the watch'));
     await save(run('activities', 'From the API'));

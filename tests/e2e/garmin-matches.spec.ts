@@ -47,13 +47,13 @@ for (const theme of themes) {
     const correct = page.getByRole('checkbox', { name: 'Change workout sport to Running' });
     const river = page.getByRole('radio', { name: /River path/ });
     const town = page.getByRole('radio', { name: /Town loop/ });
-    await expect(river).toBeDisabled();
+    await expect(river).toBeEnabled();
     await expect(page.getByText('Shortened for a meeting', { exact: false })).toBeVisible();
     const compare = page.getByRole('button', { name: 'Compare', exact: true });
     await compare.click();
-    await expect(page.getByRole('table')).toContainText('Does not match the workout sport');
-    await expect(page.getByRole('button', { name: /Choose/ })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Back to review' }).click();
+    await page.getByRole('button', { name: /Choose River path/ }).click();
+    await expect(river).toBeChecked();
+    await expect(correct).not.toBeChecked();
     await correct.check();
     await expect(river).toBeEnabled();
     await expect(river).not.toBeChecked();
@@ -84,7 +84,7 @@ for (const theme of themes) {
     await town.check();
     await expect(page.locator('.garmin-replacement')).toContainText('25 m ascent → 0 m ascent');
     await correct.uncheck();
-    await expect(town).toBeDisabled();
+    await expect(town).toBeEnabled();
     await expect(town).not.toBeChecked();
     await correct.check();
     await town.check();

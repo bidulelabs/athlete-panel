@@ -59,9 +59,7 @@ for (const theme of ['light', 'dark']) {
       await expect(inspector).toContainText('Trail running');
       await correct.click();
       await subgroup.selectOption('track_running');
-      await expect(save).toBeDisabled();
-      await editor.getByRole('button', { name: 'Use Running' }).click();
-      await expect(subgroup).toHaveValue('');
+      await expect(save).toBeEnabled();
       await expect(editor.getByRole('alert')).toHaveCount(0);
       await expect(editor).toContainText(
         'Garmin recording still counts as Running · Trail running',
@@ -69,7 +67,7 @@ for (const theme of ['light', 'dark']) {
       await expect(save).toBeInViewport({ ratio: 1 });
       expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await save.click();
-      await expect(receipt).toHaveText('Sport saved · Running');
+      await expect(receipt).toHaveText('Sport saved · Running · Track running');
       await expect(inspector.locator('.inspector-identity')).not.toContainText('Trail running');
       for (const text of ['Partial', 'Garmin linked', reason, '42m', 'Back before lunch.'])
         await expect(inspector).toContainText(text);

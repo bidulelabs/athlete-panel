@@ -1,8 +1,9 @@
-import type {
-  PowerConfidence,
-  PowerProfile,
-  PowerStreamSubmission,
-  TrainingEvent,
+import {
+  meanMaxDurationsSeconds,
+  type PowerConfidence,
+  type PowerProfile,
+  type PowerStreamSubmission,
+  type TrainingEvent,
 } from '@athlete-panel/contracts';
 import type { CourseTrack } from '../../plugins/race-analysis/estimate';
 
@@ -256,6 +257,31 @@ export function powerProfileFixture({
       : null,
     reasons,
     explanations,
+  };
+}
+
+/**
+ * The same profile with one mean-maximal point per duration of the table, which the figure
+ * needs before it can draw anything: the pacing fixture carries a single point.
+ */
+export function powerProfileWithCurve(
+  overrides: Parameters<typeof powerProfileFixture>[0] = {},
+): PowerProfile {
+  const base = powerProfileFixture(overrides);
+  const model = base.model!;
+  return {
+    ...base,
+    longestMeasuredSeconds: 18000,
+    curve: meanMaxDurationsSeconds
+      .filter((seconds) => seconds >= 60 && seconds <= 18000)
+      .map((seconds) => ({
+        durationSeconds: seconds,
+        watts: Number(
+          Math.min(1200, model.criticalPowerWatts + model.workCapacityJoules / seconds).toFixed(1),
+        ),
+        activityId: null,
+        localDate: null,
+      })),
   };
 }
 

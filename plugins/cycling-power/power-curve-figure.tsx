@@ -79,7 +79,12 @@ function CurvePlot({
       aria-label={describeCurve(profile)}
       onPointerMove={read}
       onPointerDown={read}
-      onPointerLeave={() => onRead(null)}
+      onPointerLeave={(event) => {
+        // A touch pointer leaves the moment the finger lifts, so clearing on every leave
+        // would erase the reading the tap just made — and on a phone the tap is the only
+        // way to read exact watts. Only a pointer that can hover clears by leaving.
+        if (event.pointerType !== 'touch') onRead(null);
+      }}
     >
       <g className="cycling-power-grid">
         {geometry.wattLines.map((line) => (
@@ -229,6 +234,18 @@ export function PowerCurveFigure({
   recordingHint?: string;
 }) {
   const [reading, setReading] = useState<number | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  /**
+   * A reading belongs to the curve it was taken from. A touch reading outlives the finger
+   * that made it, so without this the index would survive a change of period and point at
+   * a different duration on the next curve.
+   */
+  const period = profile ? `${profile.from}:${profile.to}` : null;
+  const [readFrom, setReadFrom] = useState(period);
+  if (period !== readFrom) {
+    setReadFrom(period);
+    setReading(null);
+  }
   if (!profile || !profile.model)
     return (
       <EmptyState icon={<Zap size={25} />} title="No power curve for this period yet">
@@ -265,7 +282,21 @@ export function PowerCurveFigure({
     const next = moves[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    setReading(Math.min(last, Math.max(0, next)));
+    const index = Math.min(last, Math.max(0, next));
+    setReading(index);
+    reveal(index);
+  }
+  /**
+   * The plot is wider than a phone and scrolls sideways, so a point the keys land on can sit
+   * outside the window. Bring it back into view, the way focus does for a control.
+   */
+  function reveal(index: number) {
+    const box = scroller.current;
+    if (!box || !geometry || box.scrollWidth <= box.clientWidth) return;
+    const at = (toX(geometry.readings[index]!.x) / plot.width) * box.scrollWidth;
+    const margin = 48;
+    if (at >= box.scrollLeft + margin && at <= box.scrollLeft + box.clientWidth - margin) return;
+    box.scrollTo({ left: Math.max(0, at - box.clientWidth / 2) });
   }
   return (
     <div className="cycling-power">
@@ -298,6 +329,7 @@ export function PowerCurveFigure({
             // a 1000-by-240 drawing into a 350-pixel column would leave the labels at four
             // pixels and the curve under one pixel thick.
             <div
+              ref={scroller}
               className="cycling-power-scroll"
               tabIndex={0}
               role="group"

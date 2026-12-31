@@ -42,9 +42,14 @@ function CyclingPowerSection({
           Try again
         </Button>
       )}
-      {!error && (
+      {/*
+        `undefined` is "the server has not answered yet", `null` is "there is no curve". Only
+        the second one has an empty state to show; rendering the first would flash "no power
+        curve" at an athlete who has one.
+      */}
+      {!error && profile !== undefined && (
         <PowerCurveFigure
-          profile={profile ?? null}
+          profile={profile}
           loading={loading}
           recordingHint={recordingSourceHint(envelope.plugins)}
         />

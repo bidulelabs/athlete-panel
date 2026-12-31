@@ -164,6 +164,7 @@ test('reviewing Apple Health uploads distinguishes tests, missing history and ex
     importedFrom: null,
     importedTo: null,
     recordsHistoryVersion: '1',
+    heartRateReviews: [],
     sources: [],
     lastBatch: null,
     unresolvedIssues: { count: 0, messages: [] },
@@ -180,6 +181,17 @@ test('reviewing Apple Health uploads distinguishes tests, missing history and ex
   const refresh = page.getByRole('button', { name: 'Refresh status' });
   await expect(page.getByText('Connection tested', { exact: true })).toBeVisible();
   await expect(page.getByText('Waiting for workouts')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Heart-rate readings to review' })).toHaveCount(0);
+  expect(
+    await page
+      .locator('.apple-health-page')
+      .evaluate((page) =>
+        Array.from(page.childNodes).some(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim() === '0',
+        ),
+      ),
+  ).toBe(false);
+
   await expect(page.getByText('No dates yet')).toBeVisible();
   await expect(view).toHaveCount(0);
   await page.getByText('Missing workouts?', { exact: true }).press('Enter');

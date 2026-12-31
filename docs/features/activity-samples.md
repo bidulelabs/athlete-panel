@@ -40,4 +40,8 @@ For automatically matched or owner-confirmed high-rate readings, `heartRate.aggr
 - `averageBpm`, `coveredSeconds` and `heartRateChangePercent` use elapsed intervals between the per-second means. Short gaps count as spanned time.
 - `observedAverageBpm`, `observedSeconds` and `observedHeartRateChangePercent` give each occupied second equal weight. Missing seconds have no observations. Neither method infers the sensor model or proves that effort was steady.
 
+## Upgrade
+
+Upgrade Activity Records 2.29 and Apple Health 1.9 together with the web app, worker, plugin manager and downloadable CLI. Follow the [coordinated upgrade and rollback instructions](../development.md#apple-heart-rate-matching). The migration step refreshes the installed composition and applies Apple Health migrations 005 and 006 when enabled. Existing recording and sensor grants keep their scope.
+
 See [local verification](../plans/activity-samples.md).

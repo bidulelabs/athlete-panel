@@ -8,7 +8,7 @@ import { connection, transaction, type Transaction } from '../../packages/host/s
 import { visibleRaceActivities } from '../activity-records/public/server';
 import { assert } from '../../packages/host/src/errors';
 import { automaticSeries, consistentHeartRate } from './heart-quality';
-import { assessHeartReview, type ReviewWindow } from './heart-review';
+import { assessHeartReview, reviewWindowFields, type ReviewWindow } from './heart-review';
 import { namedSource } from './workout-copies';
 import type { normalizeWorkout } from './normalize';
 import { appleTimestamp, workoutUuid } from './protocol';
@@ -150,17 +150,7 @@ async function affectedWindows(
         where s.uuid=any(${pending}::uuid[]) or
           (${recoverPending} and s.workout_uuid is null and s.received_at > now()-make_interval(hours => ${unmatchedLifetimeHours}))
     )
-    select w.workout_uuid, w.recording_source, w.started_at, w.ended_at, i.activity_id, w.heart_decision, w.heart_revision, w.reviewed_writer, w.mean_per_second, w.sport,
-      not i.deleted and i.issues='{}' and i.recording_source=w.recording_source
-      and source.excluded is false and w.sport in ('running','cycling','walking','hiking')
-      and not exists (
-        select from apple_health.workout_windows other
-        where other.workout_uuid<>w.workout_uuid
-          and tstzrange(other.started_at,other.ended_at,'[)') && tstzrange(w.started_at,w.ended_at,'[)')
-      ) and not exists (
-        select from apple_health.heart_rate_samples s
-        where s.workout_uuid=w.workout_uuid and s.recording_source=w.recording_source
-      ) as eligible
+    select ${reviewWindowFields(tx)}
     from affected join apple_health.workout_windows w using (workout_uuid)
     join apple_health.workouts i on i.uuid=w.workout_uuid
     left join apple_health.sources source on source.name=w.recording_source`;

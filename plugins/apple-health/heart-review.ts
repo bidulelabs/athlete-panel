@@ -19,6 +19,22 @@ export type ReviewWindow = {
   reviewed_writer: string | null;
 };
 
+// The importer, reminders and workout detail use the same eligibility checks.
+// The caller joins the window (w), import (i) and workout source (source).
+export function reviewWindowFields(tx: Transaction) {
+  return tx`w.workout_uuid, w.recording_source, w.started_at, w.ended_at, i.activity_id, w.heart_decision, w.heart_revision, w.reviewed_writer, w.mean_per_second, w.sport,
+      not i.deleted and i.issues='{}' and i.recording_source=w.recording_source
+      and source.excluded is false and w.sport in ('running','cycling','walking','hiking')
+      and not exists (
+        select from apple_health.workout_windows other
+        where other.workout_uuid<>w.workout_uuid
+          and tstzrange(other.started_at,other.ended_at,'[)') && tstzrange(w.started_at,w.ended_at,'[)')
+      ) and not exists (
+        select from apple_health.heart_rate_samples s
+        where s.workout_uuid=w.workout_uuid and s.recording_source=w.recording_source
+      ) as eligible`;
+}
+
 type Evidence = { review: AppleHeartReview; key?: string; ids: string[] };
 const unavailable: Evidence = { review: { status: 'unavailable' }, ids: [] };
 
@@ -28,17 +44,24 @@ export async function assessHeartReview(
   stamp?: string,
 ): Promise<Evidence> {
   const [activity] = await visibleRaceActivities(tx, [w.activity_id]);
-  if (
-    activity?.provider !== 'apple-health' ||
-    activity.appleHealth?.recordingSource !== w.recording_source
-  )
-    return unavailable;
+  if (!matchesActivity(w, activity)) return unavailable;
   if (!w.reviewed_writer) {
     const [attached] = await tx<{ n: number }[]>`select count(*)::int as n
       from apple_health.heart_rate_samples where workout_uuid=${w.workout_uuid}`;
     if (attached?.n) return { review: { status: 'attached', count: attached.n }, ids: [] };
   }
-  const samples = await tx<Sample[]>`
+  return evaluateEvidence(w, activity, await reviewSamples(tx, w), stamp);
+}
+
+function matchesActivity(w: ReviewWindow, activity: Activity | undefined): activity is Activity {
+  return (
+    activity?.provider === 'apple-health' &&
+    activity.appleHealth?.recordingSource === w.recording_source
+  );
+}
+
+function reviewSamples(tx: Transaction, w: ReviewWindow) {
+  return tx<Sample[]>`
     select s.uuid, s.recording_source as writer, s.started_at,s.ended_at,s.bpm,
       s.workout_uuid is not null as attached, s.received_at+interval '48 hours' as expires
     from apple_health.heart_rate_samples s
@@ -48,7 +71,6 @@ export async function assessHeartReview(
       and s.started_at>=${w.started_at} and s.started_at<${w.ended_at} and s.ended_at<=${w.ended_at}
       and src.excluded is not true
     order by s.started_at,s.bpm,s.uuid limit 200001`;
-  return evaluateEvidence(w, activity, samples, stamp);
 }
 
 type Sample = {
@@ -61,12 +83,7 @@ type Sample = {
   expires: Date;
 };
 
-function evaluateEvidence(
-  w: ReviewWindow,
-  activity: Activity,
-  samples: Sample[],
-  stamp?: string,
-): Evidence {
+function reviewCandidates(w: ReviewWindow, activity: Activity, samples: Sample[]) {
   if (!samples.length || !namedSource(w.recording_source)) return unavailable;
   const groups = new Map<string, Sample[]>();
   let earliest = Infinity;
@@ -85,8 +102,26 @@ function evaluateEvidence(
   if (groups.has(w.recording_source)) return blocked('quality');
   if (groups.size > 10 || samples.length > 200000) return blocked('multiple');
 
-  // Evaluate writers independently. No default choice and no combination of
-  // measurements from different writers, even when both match the summary.
+  // Reminders need the same quality checks as an owner preview, but no
+  // identities or decision stamps have to be assembled for the status page.
+  const candidates = [];
+  for (const [writer, selected] of groups) {
+    const quality = writerQuality(w, activity, writer, selected);
+    if (quality) candidates.push({ writer, selected, quality });
+  }
+  if (!candidates.length) return blocked('quality');
+  return { groups, expiresAt, candidates };
+}
+
+function evaluateEvidence(
+  w: ReviewWindow,
+  activity: Activity,
+  samples: Sample[],
+  stamp?: string,
+): Evidence {
+  const result = reviewCandidates(w, activity, samples);
+  if ('review' in result) return result;
+  const { groups, expiresAt, candidates } = result;
   const preview = digest(
     JSON.stringify([
       activity.revision,
@@ -96,9 +131,7 @@ function evaluateEvidence(
     ]),
   );
   const choices = [];
-  for (const [writer, selected] of groups) {
-    const quality = writerQuality(w, activity, writer, selected);
-    if (!quality) continue;
+  for (const { writer, selected, quality } of candidates) {
     const others = Array.from(groups, ([name, rows]) => ({
       writer: name,
       count: rows.length,
@@ -112,7 +145,7 @@ function evaluateEvidence(
       review: { status: 'ambiguous', choices: choices.map((c) => c.review), expiresAt },
       ids: [],
     };
-  return choices[0] ?? blocked('quality');
+  return choices[0]!;
 }
 
 function writerQuality(w: ReviewWindow, activity: Activity, writer: string, selected: Sample[]) {
@@ -181,35 +214,64 @@ function makeEvidence(
   } satisfies Evidence;
 }
 
-// A small owner-only reminder list. Never retain a list of ambient devices
-// or create workout source permissions when a heart-only batch arrives.
+const reminderLimit = 10;
+type PendingWindow = ReviewWindow & { receipt_cursor: string };
+
+// Keep PostgreSQL's full receipt precision for the next page. A late import
+// can change the set between queries, so an offset could skip a workout.
+function pendingWindows(tx: Transaction, after?: PendingWindow) {
+  return tx<PendingWindow[]>`
+    with pending as (
+      select w.workout_uuid,min(s.received_at) as first_receipt
+      from apple_health.heart_rate_samples s
+      join apple_health.workout_windows w on tstzrange(w.started_at,w.ended_at,'[)') @> s.started_at
+        and s.ended_at<=w.ended_at
+      where s.workout_uuid is null and s.received_at>now()-interval '48 hours'
+        and w.heart_decision is null and w.reviewed_writer is null
+        and not exists (select from apple_health.heart_rate_samples a where a.workout_uuid=w.workout_uuid)
+      group by w.workout_uuid having count(*) between 10 and 200000
+    ), candidates as (
+      select ${reviewWindowFields(tx)},pending.first_receipt
+      from pending join apple_health.workout_windows w using (workout_uuid)
+      join apple_health.workouts i on i.uuid=w.workout_uuid
+      join apple_health.sources source on source.name=w.recording_source
+    )
+    select c.*,c.first_receipt::text as receipt_cursor from candidates c
+    where c.eligible
+      ${
+        after
+          ? tx`and (c.first_receipt,c.started_at,c.workout_uuid)>
+        (${after.receipt_cursor}::timestamptz,${after.started_at},${after.workout_uuid}::uuid)`
+          : tx``
+      }
+    order by c.first_receipt,c.started_at,c.workout_uuid limit ${reminderLimit}`;
+}
+
+// Fill the list with actionable choices only. Check visibility in batches
+// and evaluate one bounded series at a time, in earliest-expiry order.
 export async function pendingHeartReviews(tx: Transaction) {
-  const rows = await tx<{ activity_id: string; started_at: Date; expires: Date }[]>`
-    select i.activity_id,w.started_at,min(s.received_at)+interval '48 hours' as expires
-    from apple_health.heart_rate_samples s
-    join apple_health.workout_windows w on tstzrange(w.started_at,w.ended_at,'[)') @> s.started_at
-      and s.ended_at<=w.ended_at
-    join apple_health.workouts i on i.uuid=w.workout_uuid
-    join apple_health.sources src on src.name=w.recording_source and not src.excluded
-    where s.workout_uuid is null and s.received_at>now()-interval '48 hours'
-      and w.heart_decision is null and not i.deleted and w.sport in ('running','cycling','walking','hiking')
-      and not exists (select from apple_health.heart_rate_samples a where a.workout_uuid=w.workout_uuid)
-      and not exists (select from apple_health.workout_windows other where other.workout_uuid<>w.workout_uuid
-        and tstzrange(other.started_at,other.ended_at,'[)') && tstzrange(w.started_at,w.ended_at,'[)'))
-    group by i.activity_id,w.started_at having count(*)>=10 order by expires,w.started_at limit 10`;
-  const visible = new Set(
-    (
-      await visibleRaceActivities(
-        tx,
-        rows.map((r) => r.activity_id),
-      )
-    ).map((a) => a.id),
-  );
-  return rows
-    .filter((r) => visible.has(r.activity_id))
-    .map((r) => ({
-      activityId: r.activity_id,
-      startedAt: r.started_at.toISOString(),
-      expiresAt: r.expires.toISOString(),
-    }));
+  const reminders: { activityId: string; startedAt: string; expiresAt: string }[] = [];
+  let after: PendingWindow | undefined;
+  do {
+    const rows = await pendingWindows(tx, after);
+    const activities = await visibleRaceActivities(
+      tx,
+      rows.map((r) => r.activity_id),
+    );
+    const visible = new Map(activities.map((a) => [a.id, a]));
+    for (const w of rows) {
+      const activity = visible.get(w.activity_id);
+      if (!matchesActivity(w, activity)) continue;
+      const result = reviewCandidates(w, activity, await reviewSamples(tx, w));
+      if ('review' in result || !result.expiresAt) continue;
+      reminders.push({
+        activityId: w.activity_id,
+        startedAt: w.started_at.toISOString(),
+        expiresAt: result.expiresAt,
+      });
+      if (reminders.length === reminderLimit) return reminders;
+    }
+    after = rows.length === reminderLimit ? rows.at(-1) : undefined;
+  } while (after);
+  return reminders;
 }

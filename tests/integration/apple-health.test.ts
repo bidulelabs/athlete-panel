@@ -1239,6 +1239,54 @@ describe('Apple Health workout imports', () => {
       ]);
     });
 
+    it('fills ten actionable heart-rate reminders past blocked, hidden and unresolved workouts', async () => {
+      const { token } = await issueToken();
+      // The first twelve series span a workout but disagree with its average.
+      // The next two match, but one import has an issue and the other is hidden.
+      const runs = Array.from({ length: 25 }, (_, i) => ({
+        ...workout,
+        uuid: appleUuid(9000 + i),
+        durata_s: 301,
+        inizio: appleHeartRate(1, i * 600, 140).inizio,
+        fine: appleHeartRate(1, i * 600 + 301, 140).inizio,
+        percorso: i === 12 ? [] : undefined,
+      }));
+      const samples = runs.flatMap((_, i) =>
+        Array.from({ length: 31 }, (_, j) =>
+          appleHeartRate(10000 + i * 31 + j, i * 600 + j * 10, i < 12 ? 120 : 140, {
+            fonte: 'Heart only',
+          }),
+        ),
+      );
+      await upload(token, { allenamenti: runs, campioni: samples });
+      const sql = connection();
+      const rows = await sql<{ activity_id: string; issues: Record<string, string> }[]>`
+        select activity_id,issues from apple_health.workouts order by uuid`;
+      expect(rows).toHaveLength(runs.length);
+      expect(rows[12]!.issues).not.toEqual({});
+      await sql`update activity_records.records set deleted=true
+        where kind='activity' and id=${rows[13]!.activity_id}`;
+      // The last recording expires first, regardless of workout order.
+      await sql`update apple_health.heart_rate_samples set received_at=now()-interval '1 hour'
+        where started_at>=${runs[24]!.inizio}`;
+      const reminders = (await status()).heartRateReviews;
+      expect(reminders?.map((row) => row.activityId)).toEqual(
+        [rows[24]!, ...rows.slice(14, 23)].map((r) => r.activity_id),
+      );
+      for (const row of reminders!) {
+        expect(await review(row.activityId)).toMatchObject({
+          status: 'pending',
+          expiresAt: row.expiresAt,
+        });
+      }
+      const first = await review(rows[24]!.activity_id);
+      if (first.status !== 'pending') throw new Error('Expected reviewable heart rate');
+      await decide(rows[24]!.activity_id, first.stamp);
+      expect((await status()).heartRateReviews?.map((row) => row.activityId)).toEqual(
+        rows.slice(14, 24).map((r) => r.activity_id),
+      );
+    });
+
     it('rechecks competing sources, overlaps, exclusions and expiry before confirming one writer', async () => {
       const { token } = await issueToken();
       const alt = campioni.map((s, i) => ({ ...s, uuid: appleUuid(10000 + i), fonte: 'Belt' }));

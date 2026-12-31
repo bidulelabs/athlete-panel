@@ -441,7 +441,7 @@ export default function AppleHealthPage(props: PluginPageProps) {
       {status && (
         <>
           <ImportStatus status={status} zone={data.profile?.timezone} />
-          {status.heartRateReviews?.length && (
+          {status.heartRateReviews && status.heartRateReviews.length > 0 && (
             <section className="apple-heart-reminders" aria-label="Heart-rate readings to review">
               <h2>Heart-rate readings to review</h2>
               <p>

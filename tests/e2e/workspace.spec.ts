@@ -180,11 +180,14 @@ for (const theme of ['light', 'dark']) {
       await expect(sample.getByRole('checkbox')).toHaveCount(0);
       await sample.getByRole('button', { name: /Review/ }).click();
       await expect(dialog.getByRole('heading', { name: '3 changes', exact: true })).toBeVisible();
-      await expect(dialog.getByText('Easy run', { exact: true })).toBeVisible();
-      await expect(dialog.getByText('Long endurance ride', { exact: true })).toBeVisible();
+      // Applying the ride earlier reorders the same weekday, so the changed context can repeat a
+      // title the proposal edits. Read the edits from their own region.
+      const edits = dialog.getByRole('region', { name: 'Proposed edits' });
+      await expect(edits.getByText('Easy run', { exact: true })).toBeVisible();
+      await expect(edits.getByText('Long endurance ride', { exact: true })).toBeVisible();
       await dialog.getByRole('button', { name: 'Find changes' }).click();
       await dialog.getByRole('searchbox', { name: 'Search changes' }).fill('Rest day');
-      await expect(dialog.getByText('Rest day', { exact: true })).toBeVisible();
+      await expect(edits.getByText('Rest day', { exact: true })).toBeVisible();
       await expect(dialog.getByRole('button', { name: 'Apply all 3 changes' })).toBeDisabled();
       await expect(dialog.getByRole('button', { name: 'Reject proposal' })).toBeDisabled();
       await dialog.getByRole('button', { name: 'Review later' }).click();

@@ -44,8 +44,8 @@ for (const theme of ['light', 'dark']) {
     ]);
     await expect(core).toHaveAttribute('aria-expanded', 'false');
     await expect(agent).toHaveCount(0);
-    await expect(rows).toHaveCount(10);
-    await expect(status.getByRole('button', { name: /^All 15/ })).toHaveAttribute(
+    await expect(rows).toHaveCount(11);
+    await expect(status.getByRole('button', { name: /^All 16/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
@@ -92,6 +92,7 @@ for (const theme of ['light', 'dark']) {
     await expect(cycling).toHaveAttribute('aria-pressed', 'true');
     await expect(names).toHaveText([
       'iGPSPORT import',
+      'Cycling power',
       'Cycling ZWO export',
       'Smart trainer control',
     ]);
@@ -100,7 +101,12 @@ for (const theme of ['light', 'dark']) {
     expect((await rows.first().boundingBox())!.y).toBeGreaterThanOrEqual(
       toolbar!.y + toolbar!.height,
     );
-    await expect(rows.locator('.plugin-sport')).toHaveText(['Cycling', 'Cycling', 'Cycling']);
+    await expect(rows.locator('.plugin-sport')).toHaveText([
+      'Cycling',
+      'Cycling',
+      'Cycling',
+      'Cycling',
+    ]);
     await status.getByRole('button', { name: /^Available/ }).click();
     await expect(rows.locator('.plugin-status:not([data-tone="muted"])')).toHaveCount(0);
     await search.fill('no matching tool');

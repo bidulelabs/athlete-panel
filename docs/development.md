@@ -1503,6 +1503,14 @@ The web and UI workspaces carry `components.json` files. Source is owned by `pac
 
 Use `pnpm install --frozen-lockfile` to reproduce dependencies. Run `pnpm check`, `pnpm build` and the existing isolated browser workflow after shared UI changes. The browser matrix covers both themes, six calendar widths, tooltips/popovers, nested overlays, native form behavior, agent approvals and Garmin fixtures. Maintain representative screenshots across plugin pages. This migration needs no SQL migration; rollback restores the previous source and lockfile and rebuilds/restarts through the normal local or authorized deployment procedure.
 
+## Workout matching by main sport
+
+Before switching releases, let the old worker finish any open Garmin activity scans and their matching jobs. Resume paused scans and resolve failed imports first. A queued job still holds first-import IDs and would otherwise evaluate them under the new rule. Check the [Garmin import workflow](features/garmin-import.md#automatic-workout-linking) before stopping the worker. Keep the staged records and the athlete’s existing decisions intact.
+
+Follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) with a verified pre-upgrade backup and matching web and worker builds. This change adds no SQL migration or historical matching job. Earlier unlinked recordings remain available through **Link a workout**.
+
+Once an athlete or an import saves a link that v0.23.0 would have refused, its workspace validator can reject the saved data. To downgrade, [restore the matching pre-upgrade backup and release](#restore-and-owner-recovery). Restoring the backup loses subsequent edits.
+
 ## Garmin sport contract upgrade
 
 The [sport planning specification](features/garmin-sport-planning.md) introduces contracts/training/history version 2 without a new SQL migration: optional values remain in existing JSON records. Coordinate the pinned plugin composition, regenerate references/registry with the canonical commands above, then build and deploy with a verified matching backup. Older releases may reject newly saved types or prescriptions.

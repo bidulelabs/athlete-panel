@@ -2,7 +2,7 @@ import {
   dateSchema,
   isRest,
   isUnresolvedActivitySport,
-  canLinkSport,
+  matchesDuplicateSport,
   type Activity,
   type Completion,
   type Workout,
@@ -193,7 +193,8 @@ export function possibleDuplicateWorkoutIds(
   return manual
     .filter((workout) =>
       unmatched.some(
-        (activity) => activity.localDate === workout.localDate && canLinkSport(workout, activity),
+        (activity) =>
+          activity.localDate === workout.localDate && matchesDuplicateSport(workout, activity),
       ),
     )
     .map((workout) => workout.id);

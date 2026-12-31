@@ -209,14 +209,68 @@ describe('automatic activity matching', () => {
     expect(isLinkableWorkout(state.workouts[0], state.plans)).toBe(true);
     expect(match(state)).toEqual([]);
   });
-  it('respects exact subtypes and unresolved sports', () => {
+  it.each([
+    ['running', 'street_running', null],
+    ['running', 'street_running', 'trail_running'],
+    ['running', 'treadmill_running', 'trail_running'],
+    ['fitness_equipment', 'strength_training', 'yoga'],
+  ] as const)(
+    'links a %s workout (%s) to a recording (%s) without reclassifying either',
+    (sport, planned, recorded) => {
+      const state = fixture();
+      const workout = state.workouts[0]!;
+      const activity = state.activities[0]!;
+      Object.assign(workout, { sport, sportSubgroup: planned });
+      Object.assign(activity, { sport, sportSubgroup: recorded });
+      expect(match(state, [])).toEqual([]);
+      expect(workoutLinkCandidates(state.workouts, state.plans, activity)).toMatchObject([
+        { id: workout.id, sportSubgroup: planned },
+      ]);
+      const commands = match(state);
+      expect(commands).toHaveLength(1);
+      const linked = applyCommands(state, commands, {
+        actor: 'owner',
+        linkMethod: 'automatic',
+      }).state;
+      expect(linked.workouts[0]).toMatchObject({
+        sportSubgroup: planned,
+        completion: {
+          activityId: activity.id,
+          linkMethod: 'automatic',
+          durationSeconds: activity.durationSeconds,
+        },
+      });
+      expect(linked.activities[0]?.sportSubgroup).toBe(recorded);
+    },
+  );
+  it('never prefers an exact subtype or duration over another same-sport candidate', () => {
     const state = fixture();
-    state.workouts[0]!.sportSubgroup = 'treadmill_running';
-    expect(match(state)).toEqual([]);
+    state.workouts[0]!.sportSubgroup = 'street_running';
+    const exact = {
+      ...state.activities[0]!,
+      id: id(3),
+      externalId: '555:3',
+      sportSubgroup: 'street_running',
+      durationSeconds: 3600,
+    };
+    state.activities.push(exact);
+    expect(match(state, [exact.id])).toEqual([]);
+    state.activities.reverse();
+    expect(match(state, [exact.id, id(2)])).toEqual([]);
+    state.activities = [exact];
+    state.workouts.push({ ...state.workouts[0]!, id: id(4), sportSubgroup: 'trail_running' });
+    expect(match(state, [exact.id])).toEqual([]);
+    state.workouts.reverse();
+    expect(match(state, [exact.id])).toEqual([]);
+    expect(workoutLinkCandidates(state.workouts, state.plans, exact)).toHaveLength(2);
+  });
+  it('excludes unresolved recordings from both manual and automatic links', () => {
+    const state = fixture();
     state.workouts[0]!.sportSubgroup = 'trail_running';
     expect(match(state)).toHaveLength(1);
     state.activities[0]!.sportResolution = 'unresolved';
     expect(match(state)).toEqual([]);
+    expect(workoutLinkCandidates(state.workouts, state.plans, state.activities[0]!)).toEqual([]);
   });
   it('excludes future, rest, skipped, unscheduled and already linked sessions', () => {
     const state = fixture();

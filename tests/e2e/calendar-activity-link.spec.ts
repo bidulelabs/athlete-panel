@@ -84,6 +84,7 @@ test('links an activity and a planned workout by dropping one on the other, then
         id: values.id,
         title: values.title,
         sport: values.sport,
+        sportSubgroup: values.id === run ? 'street_running' : null,
         durationSeconds: 2700,
         schedule: { kind: 'independent', date: values.date },
       },
@@ -104,10 +105,7 @@ test('links an activity and a planned workout by dropping one on the other, then
     });
     await dragOnto(page, activityCard, rideCard);
     await expect(
-      recordedDay.getByText(
-        'Link an activity with the same sport group and the prescribed subgroup.',
-        { exact: true },
-      ),
+      recordedDay.getByText('Link an activity with the same sport group.', { exact: true }),
     ).toBeVisible();
     await expect(rideCard).not.toHaveAttribute('data-link-target');
     await page.mouse.up();

@@ -1655,7 +1655,7 @@ export function LinkActivityDialog({
               </div>
             }
           >
-            Import an activity with a matching sport group and subgroup before linking.
+            Import an activity with the same sport group before linking.
           </EmptyState>
         )}
         <ErrorMessage error={action.error} />

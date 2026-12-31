@@ -66,6 +66,7 @@ export function classifyGarminSport(source: GarminActivityType): SportSelection 
   };
 }
 
+/** A recording can fulfill a workout in the same sport without changing either subtype. */
 export function canLinkSport(workout: SportSelection, activity: SportSelection): boolean {
   if (
     activity.sportResolution === 'unresolved' ||
@@ -75,8 +76,15 @@ export function canLinkSport(workout: SportSelection, activity: SportSelection):
   )
     return false;
   // The legacy catch-all lost its original identity. Other is never a wildcard.
-  if (activity.sport === 'other' && activity.sportResolution !== 'resolved') return false;
-  return !workout.sportSubgroup || workout.sportSubgroup === activity.sportSubgroup;
+  return activity.sport !== 'other' || activity.sportResolution === 'resolved';
+}
+
+/** Duplicate checks are directional. A specified subtype must also match the candidate. */
+export function matchesDuplicateSport(workout: SportSelection, candidate: SportSelection): boolean {
+  return (
+    canLinkSport(workout, candidate) &&
+    (!workout.sportSubgroup || workout.sportSubgroup === candidate.sportSubgroup)
+  );
 }
 
 const labels: Record<string, string> = {

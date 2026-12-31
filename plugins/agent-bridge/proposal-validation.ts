@@ -1,7 +1,7 @@
 import {
   includesAgentDate,
   defaultCoachingPreferences,
-  canLinkSport,
+  matchesDuplicateSport,
   strengthExerciseId,
   type Activity,
   type AgentCommand,
@@ -385,14 +385,14 @@ function checkUnplannedMatches(
     if (
       session.id !== workout.id &&
       date === day &&
-      (canLinkSport(workout, session) || canLinkSport(session, workout))
+      (matchesDuplicateSport(workout, session) || matchesDuplicateSport(session, workout))
     )
       matches.add(session.id);
   }
   for (const activity of after.activities) {
     // A generic recording may be the reported subtype. Keep the provider's resolution checks.
     const prescription = activity.sportSubgroup ? workout : { sport: workout.sport };
-    if (activity.localDate === day && canLinkSport(prescription, activity))
+    if (activity.localDate === day && matchesDuplicateSport(prescription, activity))
       matches.add(activity.id);
   }
   const reviewed = new Set(log.distinctFrom);

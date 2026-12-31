@@ -180,9 +180,11 @@ describe('Garmin classification and migration-ready planning', () => {
     expect(canLinkSport({ sport: 'hiking' }, recorded())).toBe(false);
     expect(canLinkSport({ sport: 'other' }, recorded())).toBe(true);
     expect(canLinkSport(base, recorded())).toBe(true);
-    expect(canLinkSport({ sport: 'other', sportSubgroup: 'rock_climbing' }, recorded())).toBe(
+    expect(canLinkSport({ sport: 'other', sportSubgroup: 'rock_climbing' }, recorded())).toBe(true);
+    expect(canLinkSport({ sport: 'other', sportSubgroup: 'trail_running' }, recorded())).toBe(
       false,
     );
+    expect(canLinkSport(base, recorded({ sportSubgroup: 'trail_running' }))).toBe(false);
     expect(
       canLinkSport(
         { sport: 'other' },

@@ -10,6 +10,16 @@ Apple Health now counts matching workouts once across distance sports, including
 
 The public demo’s read-only proposal now matches the README. See how a shorter Thursday run, a Friday rest-day note and a shorter Saturday ride affect weekly training time and distances.
 
+The **Power** tab of Charts is now **Cycling power**, and the section behind it is a plugin of its own. An installation that wants power on the run and not on the bike can leave it out: turning Cycling power off removes the tab and its section and leaves Volume, Load, HR & HRV and Zones untouched.
+
+Every section of Charts now carries its own name above its content, so scrolling past **Load** or **Cycling power** tells you which chart you are reading even when it has nothing to draw yet.
+
+The power curve itself now answers where you point at it: the watts and the duration appear on the drawing, with the planning range below it where the figure is extrapolated. On a phone, a tap on the curve holds its reading until the next tap. The arrow keys read the same points once the plot has focus. The duration pills, the **How long at how many watts?** panel and the **View values** table under the curve are gone — the curve answers at every duration it draws, not at seven. **Your model** is larger and shorter, and says in plain words what critical power and work capacity are.
+
+### Upgrade steps
+
+1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.13.0 and the host API to 1.14.0. There is no new SQL migration and no permission change.
+
 ## v0.23.0 (2026-12-29)
 
 **Agent workspace is now required.** If you disabled it, follow the upgrade steps below before installing v0.23.0. You still decide whether to connect an agent and which changes to approve.
@@ -29,16 +39,6 @@ The public demo’s read-only proposal now matches the README. See how a shorter
 
 1. **Before upgrading from v0.22.0**, check **Plugins → Agent workspace**. If it is disabled, [re-enable it on the previous release](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/features/plugins.md#contracts-and-constraints). The operator must stage and redeploy that release. Confirm **On now** before continuing.
 2. Keep a verified backup and its matching release. For a managed server, follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/development.md#coordinated-upgrades-and-plugin-activation) with the [v0.23.0 bundle](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.23.0). The installer refreshes the plugin composition. For a [source checkout](https://github.com/bidulelabs/athlete-panel/blob/v0.23.0/docs/development.md#updating-a-local-checkout), rebuild and run `pnpm db:migrate` in maintenance before restarting web, worker and any plugin manager together. Reload open tabs. This upgrade adds no SQL migrations.
-
-The **Power** tab of Charts is now **Cycling power**, and the section behind it is a plugin of its own. An installation that wants power on the run and not on the bike can leave it out: turning Cycling power off removes the tab and its section and leaves Volume, Load, HR & HRV and Zones untouched.
-
-Every section of Charts now carries its own name above its content, so scrolling past **Load** or **Cycling power** tells you which chart you are reading even when it has nothing to draw yet.
-
-The power curve itself now answers where you point at it: the watts and the duration appear on the drawing, with the planning range below it where the figure is extrapolated. The arrow keys read the same points once the plot has focus. The duration pills, the **How long at how many watts?** panel and the **View values** table under the curve are gone — the curve answers at every duration it draws, not at seven. **Your model** is larger and shorter, and says in plain words what critical power and work capacity are.
-
-### Upgrade steps
-
-1. Source installations rebuild and run `pnpm db:migrate` to refresh the stored composition, then restart web and worker together and reload open tabs. The new Cycling power plugin ships enabled; Charts moves to 2.13.0 and the host API to 1.14.0. There is no new SQL migration and no permission change.
 
 ## v0.22.0 (2026-12-29)
 

@@ -594,19 +594,29 @@ describe('iGPSPORT ride imports', () => {
     expect(await jobRow()).toHaveLength(1);
   });
 
-  it('links an imported ride to the planned workout of that day', async () => {
+  it('links a generic ride to a Road biking workout and respects unlink on reimport', async () => {
     await save({
       action: 'workout.create',
       values: {
         title: 'Endurance ride',
         sport: 'cycling',
+        sportSubgroup: 'road_biking',
         durationSeconds: 7200,
         schedule: { kind: 'independent', date: rideDay },
       },
     });
-    const imported = await importUsb(rideFit());
+    const bytes = rideFit({ subSport: 'generic' });
+    const imported = await importUsb(bytes);
     const state = await loadWorkspace();
-    expect(state.workouts[0]?.completion).toMatchObject({ activityId: imported.activityId });
+    const workout = state.workouts[0]!;
+    expect(workout.completion).toMatchObject({
+      activityId: imported.activityId,
+      linkMethod: 'automatic',
+    });
+    expect(state.activities[0]?.sportSubgroup).toBeNull();
+    await save({ action: 'workout.unlink', id: workout.id, expectedRevision: workout.revision });
+    await importUsb(bytes);
+    expect((await loadWorkspace()).workouts[0]?.completion).toBeNull();
   });
 
   it('refuses a file that is not a ride and keeps the message free of provider text', async () => {

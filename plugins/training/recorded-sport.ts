@@ -27,8 +27,7 @@ export function recordedSportConflict(
   if (recording && !canLinkSport(values, recording))
     return {
       code: 'INVALID_LINK',
-      message:
-        'This sport does not match the recording. Choose its sport group or matching subgroup.',
+      message: 'This sport does not match the recording. Choose the same sport group.',
     };
   const checked = sharedWorkoutSchema.safeParse({ ...workout, ...values });
   if (!checked.success)

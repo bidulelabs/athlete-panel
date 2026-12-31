@@ -1252,7 +1252,7 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     ).toBe(true);
   });
 
-  it('rejects a provider subgroup correction atomically when it would invalidate a confirmed link', async () => {
+  it('keeps links through cycling subtype updates and rolls back a different main sport', async () => {
     await bootstrap();
     await takeStep();
     const activity = (await loadWorkspace()).activities[0];
@@ -1273,8 +1273,19 @@ describe('durable Garmin worker with synthetic Personal API', () => {
         { action: 'workout.link', id: workoutId, expectedRevision: 1, activityId: activity.id },
       ],
     });
-    const before = await loadWorkspace();
     activities = [activityRow({ activityType: { typeKey: 'gravel_cycling' } })];
+    await scheduleCursor({ phase: 'recent-activities' });
+    await takeStep();
+    const before = await loadWorkspace();
+    expect(before.activities[0]).toMatchObject({
+      id: activity.id,
+      sportSubgroup: 'gravel_cycling',
+    });
+    expect(before.workouts[0]).toMatchObject({
+      sportSubgroup: 'road_biking',
+      completion: { activityId: activity.id, linkMethod: 'manual' },
+    });
+    activities = [activityRow({ activityType: { typeKey: 'running' } })];
     await scheduleCursor({ phase: 'recent-activities' });
     const { job, saved } = await takeStep();
     expect(saved.status).toBe('failed');
@@ -1902,6 +1913,41 @@ describe('durable Garmin worker with synthetic Personal API', () => {
     expect(state.workouts.find((w) => w.id === id)?.completion).toBeNull();
     expect(state.activities).toHaveLength(1);
     expect(state.activities[0]?.durationSeconds).toBe(3700);
+    expect(await connection()`select id from host.changes where actor='system'`).toHaveLength(1);
+  });
+  it('links a new generic run to a Road run only once, after the scan closes', async () => {
+    await bootstrap();
+    activities = [activityRow({ activityType: { typeKey: 'running' } })];
+    await mutate({
+      idempotencyKey: randomUUID(),
+      commands: [
+        {
+          action: 'workout.create',
+          values: {
+            title: 'Road run',
+            sport: 'running',
+            sportSubgroup: 'street_running',
+            schedule: { kind: 'independent', date: day },
+          },
+        },
+      ],
+    });
+    await takeStep();
+    expect((await loadWorkspace()).workouts[0]?.completion).toBeNull();
+    await takeStep();
+    await matchStep();
+    const state = await loadWorkspace();
+    expect(state.activities).toMatchObject([{ sport: 'running', sportSubgroup: null }]);
+    expect(state.workouts).toMatchObject([
+      {
+        sportSubgroup: 'street_running',
+        completion: {
+          source: 'garmin',
+          activityId: state.activities[0]!.id,
+          linkMethod: 'automatic',
+        },
+      },
+    ]);
     expect(await connection()`select id from host.changes where actor='system'`).toHaveLength(1);
   });
   it('links only after pagination closes, audits independently, and restores manual values on undo', async () => {

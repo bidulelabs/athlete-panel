@@ -1753,6 +1753,31 @@ describe('Apple Health workout imports', () => {
     ]);
   });
 
+  it('leaves a Road workout open when a new run competes with an earlier unlinked run', async () => {
+    const { token } = await issueToken();
+    await upload(token, { allenamenti: [appleWorkout(1)] });
+    await save({
+      action: 'workout.create',
+      values: {
+        title: 'Road run',
+        sport: 'running',
+        sportSubgroup: 'street_running',
+        schedule: { kind: 'independent', date: appleWorkoutDate },
+      },
+    });
+    await upload(token, {
+      allenamenti: [
+        appleWorkout(2, {
+          inizio: `${appleWorkoutDate}T15:00:00Z`,
+          fine: `${appleWorkoutDate}T15:45:00Z`,
+        }),
+      ],
+    });
+    const state = await loadWorkspace();
+    expect(state.activities).toHaveLength(2);
+    expect(state.workouts[0]?.completion).toBeNull();
+  });
+
   it.each(['undo', 'unlink'])(
     'automatically links a unique strength session and respects %s on resend',
     async (action) => {

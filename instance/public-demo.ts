@@ -21,6 +21,7 @@ export const restrictedDemoOperations: ReadonlySet<string> = new Set([
   'apple-health/issue-token',
   'apple-health/disconnect',
   'apple-health/set-source',
+  'apple-health/decide-heart-review',
   'coros/configure',
   'coros/sync',
   'coros/pause',

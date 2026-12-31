@@ -14,7 +14,7 @@ import { appleActivityReadings } from '../../instance/activity-sources';
 import { sampleSelection } from './activity-comparison';
 import { readComparisonGrid } from './power-repository';
 import { readComparisonTrack } from './track-points';
-import { sampleSummary } from './sample-intervals';
+import { meanHeartReadings, sampleSummary } from './sample-intervals';
 
 export async function readActivitySamples(
   tx: Transaction,
@@ -42,10 +42,14 @@ export async function readActivitySamples(
   const heart = hr?.readings;
   const points = q.streams.includes('gps') ? await readGps(tx, id, start) : undefined;
   checkTimes(start, assertDates, heart, points);
+  const secondMeans =
+    hr && 'perSecond' in hr && hr.perSecond ? meanHeartReadings(hr.readings) : undefined;
   const selected = hr && { ...hr, readings: hr.readings.filter(inside) };
   const gps = points?.filter(inside);
   // Heart-only uploads can change Apple's readings without changing the workout revision.
-  const stamp = digest(JSON.stringify([grantId, id, revision, q.streams, window, heart]));
+  const stamp = digest(
+    JSON.stringify([grantId, id, revision, q.streams, window, heart, !!secondMeans]),
+  );
   const next = nextPage(q, stamp, end, Math.max(selected?.readings.length ?? 0, gps?.length ?? 0));
   return activitySamplesResultSchema.parse({
     id,
@@ -63,6 +67,11 @@ export async function readActivitySamples(
         sampleSeconds: selected.sampleSeconds,
         total: selected.readings.length,
         readings: selected.readings.slice(offset, end),
+        ...(secondMeans && {
+          aggregation: 'mean-per-second',
+          // Page both series independently, like the GPS and HR streams.
+          secondMeans: secondMeans.filter(inside).slice(offset, end),
+        }),
       },
     }),
     ...(gps && {
@@ -72,7 +81,7 @@ export async function readActivitySamples(
         points: gps.slice(offset, end),
       },
     }),
-    ...(window && { summary: sampleSummary(window, heart, points) }),
+    ...(window && { summary: sampleSummary(window, heart, points, secondMeans) }),
     next,
   });
 }
@@ -85,6 +94,7 @@ async function readHeart(
   if (provider === 'apple-health') {
     const rows = await appleActivityReadings(tx, id);
     return {
+      perSecond: rows[0]?.mean_per_second,
       source: rows.length ? 'apple-health' : null,
       sampleSeconds: null,
       readings: rows.map(({ started_at, bpm }) => ({

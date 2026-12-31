@@ -296,3 +296,46 @@
     flex: 1;
   }
 }
+
+.apple-heart-reminders,
+.apple-heart-review {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  justify-items: start;
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+  overflow-wrap: anywhere;
+}
+.apple-heart-reminders h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.apple-heart-review h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.apple-heart-reminders > div {
+  width: 100%;
+  max-inline-size: 65ch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  min-width: 0;
+}
+.apple-heart-reminders .apple-heart-review {
+  flex-basis: 100%;
+}
+.apple-heart-review p,
+.apple-heart-reminders :is(p, span) {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.apple-heart-review strong {
+  color: var(--text);
+}
+.apple-heart-review [data-slot='button'] {
+  min-height: 44px;
+}

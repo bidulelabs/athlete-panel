@@ -5,7 +5,31 @@ import { Button, useWorkspace, type ActivityDetailProps } from '@athlete-panel/u
 import { useEffect, useState } from 'react';
 import { HeartRateZones } from '../activity-records/public/client';
 
-export function AppleActivityZones({ activity, data, request }: ActivityDetailProps) {
+import { HeartReviewPanel } from './heart-review-panel';
+
+export function AppleActivityZones(props: ActivityDetailProps) {
+  const { activity, request, data } = props;
+  const [version, setVersion] = useState(0);
+  if (
+    activity.provider !== 'apple-health' ||
+    !['running', 'cycling', 'walking', 'hiking'].includes(activity.sport)
+  )
+    return null;
+  return (
+    <>
+      <HeartReviewPanel
+        key={activity.id + ':' + activity.revision}
+        activityId={activity.id}
+        request={request}
+        zone={data.profile?.timezone}
+        onChange={() => setVersion((v) => v + 1)}
+      />
+      <ActivityZones key={version} {...props} />
+    </>
+  );
+}
+
+function ActivityZones({ activity, data, request }: ActivityDetailProps) {
   const { envelope } = useWorkspace();
   const { id: activityId, sport } = activity;
   const supported =

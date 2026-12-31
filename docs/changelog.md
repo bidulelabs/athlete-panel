@@ -10,6 +10,8 @@ New recordings can complete workouts in the same main sport, even when the subty
 
 Apple Health now counts matching workouts once across distance sports, including rides, swims, runs and rows. It recognizes repeated Strava exports, recorded pauses and summaries of two consecutive segments, even when the last segment is short. When distances disagree over nearly identical intervals, it can keep the farther recording. Independent Strava workouts stay visible. If a later upload splits a combined match, you can undo the remaining match separately. To recheck older workouts after upgrading, keep both sources included and use **Resend the whole history** in Sync for Health. [How matches work and how to undo them](features/apple-health-import.md#strava-copies)
 
+Apple Health now matches a reliable heart-rate belt automatically, even when your watch adds a few readings. If sensors compete, [choose one for that workout](features/apple-health-import.md#confirm-a-heart-rate-sensor) before pending readings expire. The review list shows only workouts with a sensor you can confirm. You can remove a match in workout details. Charts and authorized agents use per-second averages for qualifying high-rate recordings. Repeated GPS timestamps no longer erase reliable distance elsewhere in a recording. Apply [Apple Health migrations 005 and 006](development.md#apple-heart-rate-matching) and update the web, worker and agent tools together.
+
 The public demo’s read-only proposal now matches the README. See how a shorter Thursday run, a Friday rest-day note and a shorter Saturday ride affect weekly training time and distances.
 
 ## v0.23.0 (2026-12-29)

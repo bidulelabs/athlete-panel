@@ -28,6 +28,18 @@ export const appleHealthStatusSchema = appleHealthConnectionSchema
     importedFrom: dateSchema.nullable(),
     importedTo: dateSchema.nullable(),
     sources: z.array(z.object({ name: appleRecordingSourceSchema, excluded: z.boolean() })),
+    heartRateReviews: z
+      .array(
+        z
+          .object({
+            activityId: z.uuid(),
+            startedAt: timestampSchema,
+            expiresAt: timestampSchema,
+          })
+          .strict(),
+      )
+      .max(10)
+      .optional(),
     unresolvedIssues: z.object({
       count: z.number().int().nonnegative(),
       messages: z.array(z.string().max(400)).max(10),
@@ -66,3 +78,42 @@ export const appleHeartRateZonesSchema = z.discriminatedUnion('status', [
 ]);
 
 export type AppleHeartRateZones = z.infer<typeof appleHeartRateZonesSchema>;
+
+export const heartReviewStamp = z.string().regex(/^[0-9a-f]{64}$/);
+const heartChoice = z
+  .object({
+    status: z.enum(['pending', 'reviewed', 'automatic']),
+    writer: appleRecordingSourceSchema,
+    count: z.int().positive(),
+    otherSources: z
+      .array(z.object({ writer: appleRecordingSourceSchema, count: z.int().positive() }).strict())
+      .max(9),
+    coverage: z.number().min(0).max(1),
+    perSecond: z.boolean(),
+    expiresAt: timestampSchema.nullable(),
+    stamp: heartReviewStamp,
+  })
+  .strict();
+export const appleHeartReviewSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('unavailable') }).strict(),
+  z.object({ status: z.literal('attached'), count: z.int().positive() }).strict(),
+  heartChoice,
+  z
+    .object({
+      status: z.literal('ambiguous'),
+      choices: z
+        .array(heartChoice.extend({ status: z.literal('pending') }))
+        .min(2)
+        .max(10),
+      expiresAt: timestampSchema,
+    })
+    .strict(),
+  z
+    .object({
+      status: z.literal('blocked'),
+      reason: z.enum(['multiple', 'quality', 'overlap']),
+      expiresAt: timestampSchema.nullable(),
+    })
+    .strict(),
+]);
+export type AppleHeartReview = z.infer<typeof appleHeartReviewSchema>;

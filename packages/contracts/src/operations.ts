@@ -100,6 +100,8 @@ import {
 } from './charts';
 import {
   appleHealthStatusSchema,
+  appleHeartReviewSchema,
+  heartReviewStamp,
   appleHeartRateZonesSchema,
   appleRecordingSourceSchema,
 } from './apple-health';
@@ -275,6 +277,20 @@ export const operationContracts = {
   },
   'apple-health': {
     status: { ...operation(z.object({}).strict(), appleHealthStatusSchema), readOnly: true },
+    'heart-review': {
+      ...operation(z.object({ activityId: z.uuid() }).strict(), appleHeartReviewSchema),
+      readOnly: true,
+    },
+    'decide-heart-review': operation(
+      z
+        .object({
+          activityId: z.uuid(),
+          stamp: heartReviewStamp,
+          decision: z.enum(['use', 'withdraw']),
+        })
+        .strict(),
+      appleHeartReviewSchema,
+    ),
     'heart-rate-zones': {
       ...operation(z.object({ activityId: z.uuid() }).strict(), appleHeartRateZonesSchema),
       readOnly: true,

@@ -1,6 +1,6 @@
 import { operationContracts } from '@athlete-panel/contracts';
 import { loadWorkspace } from '../../instance/services';
-import { transaction } from '../../packages/host/src/db';
+import { readTransaction, transaction } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
 import type { ServerPlugin } from '../../packages/plugin-sdk/src';
 import {
@@ -11,6 +11,7 @@ import {
   excludeHeartRateSource,
   importHeartRateSamples,
   sweepUnmatchedHeartRate,
+  workoutHeartReview,
 } from './heart-rate-store';
 import { readHeartRateZones } from './heart-rate-zones';
 import { persistRetractions } from './import';
@@ -21,6 +22,14 @@ export default {
   schedule: sweepUnmatchedHeartRate,
   operations: {
     status: () => status(),
+    'heart-review': (body) => {
+      const { activityId } = operationContracts['apple-health']['heart-review'].input.parse(body);
+      return readTransaction((tx) => workoutHeartReview(tx, activityId));
+    },
+    'decide-heart-review': (body) => {
+      const action = operationContracts['apple-health']['decide-heart-review'].input.parse(body);
+      return transaction((tx) => workoutHeartReview(tx, action.activityId, action));
+    },
     'heart-rate-zones': (body) => {
       const { activityId } =
         operationContracts['apple-health']['heart-rate-zones'].input.parse(body);

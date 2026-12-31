@@ -211,3 +211,19 @@ The previous build lacked an accessible connection description. On the updated b
 The [Apple Health page](../../plugins/apple-health/client.tsx) helps the athlete check that a session arrived before reviewing weekly volume. The sync comparison covers a tested connection with no upload, an excluded Strava source, an unresolved issue and recovery instructions. The source review covers the usual upload and first pairing. Both use synthetic status responses on isolated builds. Source selection, automatic matching and phone permissions are unchanged.
 
 The [browser regression](../../tests/e2e/apple-health.spec.ts) checks missing and zero values, cross-year and single-day ranges, partial issue lists, a failed refresh with previous data retained, retry and navigation to Activities. Additional layout checks cover a 255-character source and 400-character issue at widths from 320 to 1,440 pixels.
+
+## Workout sensor review
+
+On 2026-12-31 the owner requested local implementation and regression tests for a chest belt, incidental Apple Watch readings and authorized agent access. The VPS is outside this change. [Decision 077](../decisions/077-apple-heart-rate-review.md) records the scope. [Sensor review](../features/apple-health-import.md#confirm-a-heart-rate-sensor) describes the eligibility limits and withdrawal behavior.
+
+The performance question is whether an athlete has enough evidence to compare the two halves of a steady hour. A synthetic paused run has 5,007 elapsed seconds, 10,010 belt readings, seven watch readings and 4,999 observed seconds. During the selected hour the synthetic belt has 3,598 observations by second, 3,600 spanned seconds, means of 140 and 146 bpm and a 4.29% increase. The route has 3,580 reliable seconds in this window. These are fixture values.
+
+Local verification used disposable PostgreSQL databases. Rehearsing migration 005 on a schema through 004 retained one staged and one attached sample, left the workout without an approval, and rolled back the test transaction. The focused Apple Health and activity comparison integration suites passed 159 tests. The built desktop and phone browser flows cover confirmation, reload and removal in both themes. No physical sensor, hosted pairing or live data was used.
+
+The first combined phone verification on the updated base timed out on a 5,000-reading batch and delayed five following cases. After a sweep, PostgreSQL could estimate an empty table and repeat the entire matching subquery for every sample. The [regression](../../tests/integration/apple-health.test.ts) reproduces the stale statistics with two pages under a five-second statement limit. It timed out before the correction and passed on the first attempt after [materializing the changed links](../../plugins/apple-health/heart-rate-store.ts). The sample selection and the 48-hour limit are unchanged.
+
+## Automatic sensor selection
+
+On 2026-12-31 the owner requested automatic matching by default in PR #590, no new settings and manual confirmation only for ambiguity. The request covers regression tests and a branch push. It excludes VPS deployment. [Decision 078](../decisions/078-automatic-heart-sensor.md) records the approach.
+
+The synthetic belt and Watch test verifies access to the steady-hour comparison before the owner opens the workout. It checks both arrival orders, distinct raw samples, observed seconds, excluded points and grant boundaries. The browser test checks the automatic label, removal and an unselected sensor picker when two sources qualify.

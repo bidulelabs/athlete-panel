@@ -32,6 +32,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { PhoneSetup, RetryHelp, appleHealthConnectionLabel } from './phone-setup';
 import { AppleHealthOnboarding } from './onboarding-contribution';
+import { HeartReviewPanel } from './heart-review-panel';
 import { AppleActivityZones } from './activity-zones';
 import { isStravaSource } from './workout-copies';
 import './page.css';
@@ -412,6 +413,7 @@ export default function AppleHealthPage(props: PluginPageProps) {
   const [notice, setNotice] = useState<{ name: string; message: string } | null>(null);
   const [disconnected, setDisconnected] = useState(false);
   const [token, setToken] = useState<string | null>(null);
+  const [reviewId, setReviewId] = useState<string>();
   const paired = status?.connected;
   const setupFirst = !paired || token !== null;
   const sources = status && status.sources.length > 0 && (
@@ -439,6 +441,38 @@ export default function AppleHealthPage(props: PluginPageProps) {
       {status && (
         <>
           <ImportStatus status={status} zone={data.profile?.timezone} />
+          {status.heartRateReviews && status.heartRateReviews.length > 0 && (
+            <section className="apple-heart-reminders" aria-label="Heart-rate readings to review">
+              <h2>Heart-rate readings to review</h2>
+              <p>
+                These sensors sent readings separately from the workout. Unmatched readings expire
+                after 48 hours.
+              </p>
+              {status.heartRateReviews.map(({ activityId, startedAt, expiresAt }) => (
+                <div key={activityId}>
+                  <Button
+                    variant="outline"
+                    aria-expanded={activityId === reviewId}
+                    onClick={() =>
+                      setReviewId((id) => (id === activityId ? undefined : activityId))
+                    }
+                  >
+                    Review {dateTimeLabel(startedAt, data.profile?.timezone)}
+                  </Button>
+                  {activityId !== reviewId && (
+                    <span>Expires from {dateTimeLabel(expiresAt, data.profile?.timezone)}</span>
+                  )}
+                  {activityId === reviewId && (
+                    <HeartReviewPanel
+                      activityId={activityId}
+                      request={request}
+                      zone={data.profile?.timezone}
+                    />
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
           {disconnected && !paired && (
             <p className="apple-feedback" role="status">
               Disconnected. Imported workouts are still in your history.

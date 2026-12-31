@@ -428,11 +428,14 @@ pnpm agent effort-conditions --file effort.json
 
 #### Apple heart-rate matching
 
-For Apple Health 1.8 follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local upgrade](#updating-a-local-checkout). Refresh the installed composition and restart the matching web, worker and plugin manager builds together. There is no new SQL migration. The first enabled worker pass [recovers eligible pending readings](features/apple-health-import.md#heart-rate-from-another-source). Keep the verified pre-upgrade backup and matching release together. Older builds can read attached samples but cannot revalidate cross-source matches. To return to the previous associations, restore that backup with its matching build.
+For Apple Health 1.9 and Activity Records 2.29 follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local upgrade](#updating-a-local-checkout). Back up first. In a source checkout, rebuild and run `pnpm db:migrate` in maintenance to refresh the installed composition and apply Apple Health migrations [005](../plugins/apple-health/migrations/005-heart-review.sql) and [006](../plugins/apple-health/migrations/006-automatic-heart.sql) when the plugin is enabled. The managed release installer runs the migrator. Migration 006 preserves owner decisions and adds a per-workout revision for review requests. Restart the matching web, worker and plugin manager builds together. Refresh browser tabs and the downloadable CLI. Older builds cannot enforce per-workout withdrawal or interpret automatic heart-only matches. Restore the matching pre-upgrade backup and build for rollback.
+
+Existing matches need no backfill. The first enabled worker pass rechecks fresh staging and matches qualifying sensors automatically. For ambiguous sources, open [Apple Health](features/apple-health-import.md#confirm-a-heart-rate-sensor) before pending readings expire. An upgrade cannot recover deleted readings.
+
 
 #### Individual activity samples
 
-Update the server, worker and downloadable CLI together. No new migration or composition change. See [recording access](features/activity-samples.md) and the [test skill](../.agents/skills/athlete-panel-threshold-tests/SKILL.md), also served as `/agent-setup/threshold-tests.md`.
+Follow the [Apple heart-rate upgrade](#apple-heart-rate-matching) for the matching server, worker and downloadable CLI. The same migration step refreshes the installed composition for Activity Records 2.29 and applies Apple Health migrations 005 and 006 when enabled. See [recording access](features/activity-samples.md) and the [test skill](../.agents/skills/athlete-panel-threshold-tests/SKILL.md), also served as `/agent-setup/threshold-tests.md`.
 
 Run `pnpm agent history discover` and check the recording and sensor grants. Run `pnpm agent activity-comparison-options --file options.json` with a sport or date filter for permitted IDs and revisions. Use `pnpm agent activity-samples --file query.json --out page.json` for one read. The standalone command uses the same arguments. For example, replace the placeholders in this treadmill query with the returned values.
 

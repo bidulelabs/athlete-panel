@@ -44,7 +44,12 @@ const interval = z
     from: seconds,
     to: seconds,
     heartRate: z
-      .object({ coveredSeconds: seconds, averageBpm: z.number().positive().nullable() })
+      .object({
+        coveredSeconds: seconds,
+        averageBpm: z.number().positive().nullable(),
+        observedSeconds: z.int().nonnegative().optional(),
+        observedAverageBpm: z.number().positive().nullable().optional(),
+      })
       .strict()
       .optional(),
     gps: z
@@ -70,6 +75,8 @@ export const activitySamplesResultSchema = z
         sampleSeconds: seconds.positive().nullable(),
         total: z.int().nonnegative(),
         readings: z.array(heart).max(samplePageSize),
+        aggregation: z.literal('mean-per-second').optional(),
+        secondMeans: z.array(heart).max(samplePageSize).optional(),
       })
       .strict()
       .optional(),
@@ -86,6 +93,7 @@ export const activitySamplesResultSchema = z
         whole: interval,
         firstHalf: interval,
         secondHalf: interval,
+        observedHeartRateChangePercent: z.number().nullable().optional(),
         heartRateChangePercent: z.number().nullable().optional(),
       })
       .strict()

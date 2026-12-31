@@ -21,29 +21,64 @@ export function routeGap(segment: boolean, seconds: number, meters: number) {
   return segment || seconds <= 0 || seconds > 15 || meters > 150;
 }
 
+// The caller must first verify a single whole-second sensor stream. Preserve
+// separate UUIDs, including equal values, when calculating the arithmetic mean.
+export function meanHeartReadings(readings: readonly HeartReading[]) {
+  const sums = new Map<number, { sum: number; count: number }>();
+  for (const { elapsedSeconds, bpm } of readings) {
+    if (bpm === null) continue;
+    const value = sums.get(elapsedSeconds) ?? { sum: 0, count: 0 };
+    value.sum += bpm;
+    value.count++;
+    sums.set(elapsedSeconds, value);
+  }
+  return Array.from(sums, ([elapsedSeconds, { sum, count }]) => ({
+    elapsedSeconds,
+    bpm: sum / count,
+  }));
+}
+
+function routeLegs(points: ActivityGpsPoint[]) {
+  const legs: { from: number; to: number; meters: number }[] = [];
+  let previous: ActivityGpsPoint | undefined;
+  for (let i = 0; i < points.length;) {
+    const point = points[i++]!;
+    const to = point.elapsedSeconds;
+    // A genuine clock reversal could count the same seconds twice.
+    if (to === null || (i > 1 && to < points[i - 2]!.elapsedSeconds!)) return [];
+    let ambiguous = false;
+    while (i < points.length && points[i]!.elapsedSeconds === to) {
+      const other = points[i++]!;
+      if (
+        other.newSegment ||
+        other.latitude !== point.latitude ||
+        other.longitude !== point.longitude
+      )
+        ambiguous = true;
+    }
+    // Break both sides of a disputed fix. Never bridge the missing position.
+    if (ambiguous) {
+      previous = undefined;
+      continue;
+    }
+    if (previous && previous.elapsedSeconds !== null) {
+      const from = previous.elapsedSeconds;
+      const meters = groundDistance(previous, point);
+      if (!routeGap(point.newSegment, to - from, meters)) legs.push({ from, to, meters });
+    }
+    previous = point;
+  }
+  return legs;
+}
+
 export function sampleSummary(
   window: { from: number; to: number },
   readings?: HeartReading[],
   points?: ActivityGpsPoint[],
+  secondMeans?: ReturnType<typeof meanHeartReadings>,
 ) {
-  const heart = readings && [...heartRateIntervals(readings)];
-  const legs = points?.flatMap((point, i) => {
-    const prev = points[i - 1];
-    if (!prev || prev.elapsedSeconds === null || point.elapsedSeconds === null) return [];
-    const from = prev.elapsedSeconds,
-      to = point.elapsedSeconds;
-    const meters = groundDistance(prev, point);
-    return routeGap(point.newSegment, to - from, meters) ? [] : [{ from, to, meters }];
-  });
-  // A backwards clock could count the same seconds twice. Preserve the fixes,
-  // but leave distance unknown for this recording.
-  const ordered = points?.every(
-    (point, i) =>
-      i === 0 ||
-      (point.elapsedSeconds !== null &&
-        points[i - 1]!.elapsedSeconds !== null &&
-        point.elapsedSeconds > points[i - 1]!.elapsedSeconds!),
-  );
+  const heart = readings && [...heartRateIntervals(secondMeans ?? readings)];
+  const legs = points && routeLegs(points);
   function interval(from: number, to: number) {
     const overlap = (span: { from: number; to: number }) =>
       Math.max(0, Math.min(to, span.to) - Math.max(from, span.from));
@@ -56,18 +91,24 @@ export function sampleSummary(
       hrSeconds += dt;
       weighted += dt * span.bpm;
     }
-    if (ordered)
-      for (const leg of legs ?? []) {
-        const dt = overlap(leg);
-        gpsSeconds += dt;
-        distance += (leg.meters * dt) / (leg.to - leg.from);
-      }
+    for (const leg of legs ?? []) {
+      const dt = overlap(leg);
+      gpsSeconds += dt;
+      distance += (leg.meters * dt) / (leg.to - leg.from);
+    }
+    const observed = secondMeans?.filter((r) => r.elapsedSeconds >= from && r.elapsedSeconds < to);
     return {
       from,
       to,
       ...(heart && {
         heartRate: {
           coveredSeconds: hrSeconds,
+          ...(observed && {
+            observedSeconds: observed.length,
+            observedAverageBpm: observed.length
+              ? observed.reduce((sum, r) => sum + r.bpm, 0) / observed.length
+              : null,
+          }),
           averageBpm: hrSeconds ? weighted / hrSeconds : null,
         },
       }),
@@ -80,12 +121,16 @@ export function sampleSummary(
   const mid = (from + to) / 2;
   const firstHalf = interval(from, mid),
     secondHalf = interval(mid, to);
-  const a = firstHalf.heartRate?.averageBpm,
-    b = secondHalf.heartRate?.averageBpm;
+  const change = (key: 'averageBpm' | 'observedAverageBpm') => {
+    const a = firstHalf.heartRate?.[key],
+      b = secondHalf.heartRate?.[key];
+    return a && b ? ((b - a) * 100) / a : null;
+  };
   return {
     whole: interval(from, to),
+    ...(secondMeans && { observedHeartRateChangePercent: change('observedAverageBpm') }),
     firstHalf,
     secondHalf,
-    ...(heart && { heartRateChangePercent: a && b ? ((b - a) * 100) / a : null }),
+    ...(heart && { heartRateChangePercent: change('averageBpm') }),
   };
 }

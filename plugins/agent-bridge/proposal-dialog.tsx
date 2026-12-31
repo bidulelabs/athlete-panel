@@ -12,7 +12,7 @@ import { WorkoutMatchDialog } from './workout-match-dialog';
 import { ImportDialog } from './import-dialog';
 import './import.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { Bot, CalendarDays, Check, Clock3, Layers } from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -42,13 +42,15 @@ import {
   namesById as namesByIdOf,
   withPlanScheduleDates,
 } from './proposal-weeks';
-import { ReviewChange } from './proposal-changes';
+import { isQuickScanChange, ReviewChange } from './proposal-changes';
 import {
   FilteredScope,
   ProposalBrowser,
   ProposalDates,
+  quickScanWeek,
   useProposalFilter,
 } from './proposal-browser';
+import { ProposalDayChart, ProposalWeekLoad } from './proposal-week-load-view';
 import { isOrdinaryProposal, proposalReviewItems } from './proposal-approval';
 import { ProposedFiles, ProposedFileDeletes } from './workout-files';
 import { RejectSelection } from './rejection';
@@ -110,6 +112,7 @@ export function ProposalLoader({
       onClose={onClose}
       title={details?.raceImport ? 'Review race import' : 'Review proposed changes'}
       wide
+      titleIcon={<Layers size={21} aria-hidden="true" />}
       className="proposal-review-dialog"
       focusHeading
     >
@@ -274,6 +277,9 @@ export function ProposalDialog({
     return () => clearTimeout(timer);
   }, [proposal.expiresAt, review?.expiresAt]);
   const pending = proposal.status === 'pending';
+  // The review determines the week layout. Replacing a provisional list would
+  // discard any row the owner opened while the request was in flight.
+  const checking = pending && !review && !reviewError && !apply.uncertain;
   const canCorrect =
     pending && !proposal.demoSample && !unavailable && !expired && !applying && !apply.uncertain;
   const raceEffortCount =
@@ -295,6 +301,24 @@ export function ProposalDialog({
   );
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const canApply = !unavailable && !expired && !proposal.demoSample && reviewApplicable;
+  const plannedLoad =
+    reviewApplicable && !expired && !unavailable ? (review?.plannedLoad ?? null) : null;
+  const quickWeek = quickScanWeek(displayChanges, plannedLoad);
+  const outcomes = !review?.objective && !displayChanges.some(isQuickScanChange) && (
+    <dl className="proposal-outcomes">
+      {(['update', 'create', 'delete'] as const).map((action) => {
+        const changes = displayChanges.filter((change) => changeAction(change) === action);
+        return (
+          changes.length > 0 && (
+            <div key={action} className={action === 'delete' ? 'proposal-deletions' : ''}>
+              <dt>{{ create: 'Add', update: 'Update', delete: 'Delete' }[action]}</dt>
+              <dd>{describeEdits(changes)}</dd>
+            </div>
+          )
+        );
+      })}
+    </dl>
+  );
   const readyToApply =
     canApply &&
     !deciding &&
@@ -385,26 +409,37 @@ export function ProposalDialog({
               )
             );
           })}
-          {proposal.title && <h3>{proposal.title}</h3>}
-          {proposal.summary && <p className="proposal-summary">{proposal.summary}</p>}
-          <ProposalDates from={overview.from} to={overview.to} />
-          {!review?.objective && (
-            <dl className="proposal-outcomes">
-              {(['create', 'update', 'delete'] as const).map((action) => {
-                const changes = displayChanges.filter((change) => changeAction(change) === action);
-                return (
-                  changes.length > 0 && (
-                    <div key={action} className={action === 'delete' ? 'proposal-deletions' : ''}>
-                      <dt>{{ create: 'Add', update: 'Update', delete: 'Delete' }[action]}</dt>
-                      <dd>{describeEdits(changes)}</dd>
-                    </div>
-                  )
-                );
-              })}
-            </dl>
-          )}
-          {review && (
-            <p className="proposal-expiration">Apply before {dateTimeLabel(review.expiresAt)}</p>
+          <div className="proposal-intro">
+            <div className="proposal-intro-copy">
+              <div className="proposal-meta">
+                {proposal.agentLabel && (
+                  <span>
+                    <Bot size={16} aria-hidden="true" />
+                    {proposal.agentLabel}
+                  </span>
+                )}
+                {overview.from && (
+                  <div>
+                    <CalendarDays size={15} aria-hidden="true" />
+                    <ProposalDates from={overview.from} to={overview.to} />
+                  </div>
+                )}
+              </div>
+              {proposal.title && <h3>{proposal.title}</h3>}
+              {proposal.summary && <p className="proposal-summary">{proposal.summary}</p>}
+              {review && (
+                <p className="proposal-expiration">
+                  <Clock3 size={14} aria-hidden="true" />
+                  Apply before {dateTimeLabel(review.expiresAt)}
+                </p>
+              )}
+            </div>
+            {quickWeek && overview.from !== overview.to && <ProposalDayChart load={quickWeek} />}
+          </div>
+          {quickWeek ? (
+            <ProposalWeekLoad load={quickWeek} units={data.profile?.units ?? 'metric'} />
+          ) : (
+            outcomes
           )}
         </section>
         {reviewApplicable && review?.fueling && (
@@ -781,11 +816,12 @@ export function ProposalDialog({
                 </p>
               )}
             </section>
-          ) : (
+          ) : checking ? null : (
             <ProposalBrowser
               filter={filter}
               namesById={namesById}
-              plannedLoad={review?.plannedLoad ?? null}
+              plannedLoad={plannedLoad}
+              quickScan={!!quickWeek}
             />
           )}
         </section>
@@ -996,7 +1032,7 @@ export function ProposalDialog({
                   submitting.current = false;
                 }}
               >
-                <CheckCircle2 size={16} />
+                <Check size={18} aria-hidden="true" />
                 {applying
                   ? 'Applying…'
                   : review?.objective || (ordinary && changeCount === 1)

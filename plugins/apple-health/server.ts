@@ -7,12 +7,15 @@ import {
   activeImportedActivitiesByField,
   importedActivitiesById,
 } from '../activity-records/public/server';
-import { excludeHeartRateSource, sweepUnmatchedHeartRate } from './heart-rate-store';
+import {
+  excludeHeartRateSource,
+  importHeartRateSamples,
+  sweepUnmatchedHeartRate,
+} from './heart-rate-store';
 import { readHeartRateZones } from './heart-rate-zones';
 import { persistRetractions } from './import';
 import { linkedWorkouts, reconcileAppleCopies } from './reconcile-copies';
 import { connectionStatus, disconnect, issueToken, status } from './repository';
-import { isStravaSource } from './workout-copies';
 
 export default {
   schedule: sweepUnmatchedHeartRate,
@@ -32,6 +35,7 @@ export default {
           select excluded from apple_health.sources where name=${name}`;
         assert(source, 'not_found', 'This recording source has not uploaded any workouts.', 404);
         if (source.excluded === excluded) return connectionStatus(tx);
+        await tx`update apple_health.sources set excluded=${excluded} where name=${name}`;
         if (excluded) {
           const existing = await activeImportedActivitiesByField(
             tx,
@@ -41,28 +45,30 @@ export default {
           );
           // Source exclusion also withdraws retained copies that are currently
           // absent from the calendar. Including the source still requires a resend.
-          if (isStravaSource(name)) {
-            const retained = await tx<{ activity_id: string }[]>`
-              select i.activity_id from apple_health.workouts i
-              join apple_health.workout_windows w on i.uuid=w.workout_uuid
-              where w.recording_source=${name} and not i.deleted
+          const retained = await tx<{ activity_id: string }[]>`
+            select i.activity_id from apple_health.workouts i
+            join apple_health.workout_windows w on i.uuid=w.workout_uuid
+            where w.recording_source=${name} and not i.deleted
               and i.activity_id<>all(${existing.map((a) => a.id)}::uuid[])`;
-            const copies = await importedActivitiesById(
-              tx,
-              'apple-health',
-              retained.map((r) => r.activity_id),
-            );
-            for (const record of copies.values())
-              if (record.deleted) existing.push(record.activity);
-          }
+          const copies = await importedActivitiesById(
+            tx,
+            'apple-health',
+            retained.map((r) => r.activity_id),
+          );
+          for (const record of copies.values()) if (record.deleted) existing.push(record.activity);
           await tx`update apple_health.workouts set issues='{}' where issues <> '{}'
             and (recording_source=${name} or activity_id=any(${existing.map((activity) => activity.id)}::uuid[]))`;
           const state = await loadWorkspace(tx, undefined, { records: 'linked' });
-          await persistRetractions(tx, existing, 'excluded', linkedWorkouts(state.workouts));
+          const ranges = await persistRetractions(
+            tx,
+            existing,
+            'excluded',
+            linkedWorkouts(state.workouts),
+          );
           await reconcileAppleCopies(tx, existing, state);
           await excludeHeartRateSource(tx, name);
+          await importHeartRateSamples(tx, [], { ranges, recoverPending: true });
         }
-        await tx`update apple_health.sources set excluded=${excluded} where name=${name}`;
         return connectionStatus(tx);
       });
     },

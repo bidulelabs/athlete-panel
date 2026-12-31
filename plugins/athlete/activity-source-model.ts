@@ -11,18 +11,22 @@ const sources = [
   {
     id: 'garmin',
     icon: Watch,
+    settingsHelp: 'Check the connection or replace your API key.',
+    setupHelp: 'You’ll enter the key next. No Garmin password needed.',
     description: 'Activities and daily health from Garmin Connect.',
     methods: [
       {
         id: 'account',
         label: 'Garmin Personal API',
-        detail: 'Use your Garmin Personal API key to import activities and daily health.',
+        detail: 'Import activities and daily health with a Garmin Personal API key.',
       },
     ],
   },
   {
     id: 'apple-health',
     icon: HeartPulse,
+    settingsHelp: null,
+    setupHelp: 'You choose what to share in the next step.',
     description: 'Apple Watch workouts and routes via Sync for Health on iPhone.',
     methods: [
       {
@@ -36,24 +40,32 @@ const sources = [
   {
     id: 'coros',
     icon: Mountain,
+    settingsHelp: 'Activities, sleep and daily health, or FIT files.',
+    setupHelp: 'Review your COROS connection in the next step.',
     description: 'Watch activities, sleep and heart rate, or FIT files.',
     methods: [
       {
         id: 'fit',
         label: 'Import FIT files',
-        detail: 'Use files from your watch or the COROS app. No account needed.',
+        detail: 'Choose files from your watch or COROS app. No account needed.',
       },
-      { id: 'account', label: 'Sync activities', detail: 'Use your COROS Training Hub account.' },
+      {
+        id: 'account',
+        label: 'Sync activities',
+        detail: 'Sign in to Training Hub for automatic imports.',
+      },
       {
         id: 'sleep',
         label: 'Sync sleep and daily health',
-        detail: 'Authorize COROS to share sleep, steps and stress.',
+        detail: 'Authorize sleep, steps and stress separately through COROS.',
       },
     ],
   },
   {
     id: 'igpsport',
     icon: Bike,
+    settingsHelp: 'Account sync or FIT files over USB.',
+    setupHelp: 'Review your iGPSPORT connection in the next step.',
     description: 'Bike rides from your account or FIT files over USB.',
     methods: [
       {
@@ -64,7 +76,7 @@ const sources = [
       {
         id: 'account',
         label: 'Sync rides',
-        detail: 'Use your iGPSPORT account to import rides automatically.',
+        detail: 'Sign in for automatic imports. Your password is stored encrypted on this server.',
       },
     ],
   },

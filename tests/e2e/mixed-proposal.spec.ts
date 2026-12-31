@@ -283,7 +283,11 @@ test('interrupted Apply reads the saved decision and never repeats the write', a
       .locator('.agent-history-row')
       .filter({ hasText: 'Correct the sport, check the recording and shorten the recovery run.' })
       .first();
-    await entry.getByRole('button', { name: 'Undo', exact: true }).click();
+    // History can first render an older, already-undone entry with the same
+    // summary while the saved decision refreshes the workspace.
+    const undo = entry.getByRole('button', { name: 'Undo', exact: true });
+    await expect(undo).toBeEnabled();
+    await undo.click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Undo change' }).click();
     await expect(entry).toContainText('Undone');
     const restored = await runs.current();

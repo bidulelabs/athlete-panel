@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 import { onboardingActionSchema, preferencesSchema } from '../../packages/contracts/src/onboarding';
-import { canRetryConnection, connectionMessage } from '../../plugins/garmin/connection-status';
+import {
+  canRetryConnection,
+  connectionMessage,
+  syncRecoveryHint,
+} from '../../plugins/garmin/connection-status';
 import type { GarminConnection } from '../../packages/contracts/src/garmin-connection';
 
 it('validates the narrow preference and operation contracts', () => {
@@ -91,6 +95,14 @@ it('distinguishes saved, verified, failed, paused and completed imports', () => 
     progress: '',
   };
   expect(canRetryConnection({ ...base, currentJob: job })).toBe(false);
+  expect(syncRecoveryHint(base)).toBeNull();
+  expect(syncRecoveryHint({ ...base, verified: true, lastErrorCode: 'credentials_rejected' })).toBe(
+    'Check your key',
+  );
+  expect(syncRecoveryHint({ ...base, currentJob: job })).toBe('Retry scheduled');
+  expect(syncRecoveryHint({ ...base, currentJob: job, paused: true, lastError: 'Failed' })).toBe(
+    'Check the import log',
+  );
   expect(connectionMessage({ ...base, currentJob: job, lastErrorCode: 'rate_limited' })).toContain(
     'asked us to wait',
   );

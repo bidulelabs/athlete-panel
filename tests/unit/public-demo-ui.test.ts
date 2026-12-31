@@ -32,6 +32,8 @@ const pluginFixture = (id: string, name: string): PluginInfo => ({
   version: '1.0.0',
   enabled: true,
   desiredEnabled: true,
+  category: 'data-integration',
+  sports: [],
   activation: 'deployment',
   stagedEnabled: null,
   required: false,
@@ -477,7 +479,9 @@ describe('Public demo UI restrictions for agent-bridge', () => {
       }),
     );
     expect(dialogHtml).toContain('Ease mid-week threshold intervals after high load.');
-    expect(dialogHtml).toContain('Aerobic tempo ride');
+    // Static rendering covers the state before the client receives its review.
+    expect(dialogHtml).toContain('Checking proposal and current context…');
+    expect(dialogHtml).not.toContain('Aerobic tempo ride');
     expect(dialogHtml).toContain('This sample proposal is read-only');
     expect(dialogHtml).toMatch(/<button[^>]*\bdisabled=""[^>]*>Reject proposal<\/button>/);
     expect(dialogHtml).toMatch(

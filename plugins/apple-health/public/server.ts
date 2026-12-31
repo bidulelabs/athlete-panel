@@ -27,7 +27,7 @@ export async function receiveAppleUpload(request: Request) {
         return result;
       }
     });
-    if (heartRate && (heartRate.received || heartRate.reconciled))
+    if (heartRate && (heartRate.received || heartRate.reconciled || heartRate.detached))
       console.info(JSON.stringify({ event: 'apple_heart_rate_import', ...heartRate }));
   } catch (error) {
     const message =

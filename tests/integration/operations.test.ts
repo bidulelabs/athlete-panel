@@ -76,7 +76,9 @@ async function archiveBuild(through: number, enabled: boolean) {
     '../../instance/registry.metadata',
   );
   const registry = original.registry.map((entry) =>
-    entry.manifest.id === 'agent-bridge' ? { ...entry, enabled } : entry,
+    entry.manifest.id === 'agent-bridge'
+      ? { ...entry, enabled, manifest: { ...entry.manifest, required: false, category: 'tools' } }
+      : entry,
   );
   const migrationPlan = original.migrationPlan.filter(
     (m) => m.id !== 'agent-bridge' || parseInt(m.file.split('/').pop()!, 10) <= through,
@@ -105,6 +107,10 @@ async function archiveSource(root: string, enabled: boolean, migrations: { file:
     await mkdir(dirname(join(root, file)), { recursive: true });
     await copyFile(file, join(root, file));
   }
+  // These archives predate Agent workspace becoming a required foundation.
+  const path = join(root, 'plugins/agent-bridge/manifest.json');
+  const manifest = JSON.parse(await readFile(path, 'utf8'));
+  await writeFile(path, JSON.stringify({ ...manifest, required: false, category: 'tools' }));
 }
 
 describe('matched encrypted backup and isolated database restore', () => {

@@ -10,6 +10,8 @@ The owner requested generic individual heart rate and GPS access, default permis
 
 Use the existing recording selection. Private [Full coaching](adaptive-coaching.md#intended-behavior) includes individual heart rate readings for permitted sensors and exact GPS for shared recordings. Show both before approval and on the receipt. Use only the current approval. Renewal keeps its selections. After the [connection reset](../decisions/agent-connection-reset.md), refresh discovery and select the recording again. A read neither fetches provider files nor changes training or thresholds.
 
+Apple Health supplies exact-source readings and [eligible cross-source readings](apple-health-import.md#heart-rate-from-another-source) under the same recording and sensor limits. Pending readings, writer labels and hidden workouts stay private. A changed series invalidates a paged read. Restart from the first page after synchronization finishes.
+
 ## Acceptance scenarios
 
 | Situation | Expected result | Verification |

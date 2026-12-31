@@ -2,8 +2,10 @@
   "id": "calendar",
   "name": "Training calendar",
   "description": "Plan and review your week",
-  "version": "2.14.0",
-  "hostApi": "^1.10.0",
+  "version": "2.15.0",
+  "hostApi": "^1.13.0",
+  "category": "core",
+  "sports": [],
   "dependencies": {
     "athlete": "^1.10.0",
     "training": "^2.61.0",
@@ -22,8 +24,16 @@
   "jobs": [],
   "capabilities": [],
   "slots": [
-    { "id": "todays-workouts", "kind": "navigation-fact", "title": "Today's workouts" },
-    { "id": "offline-calendar", "kind": "workspace", "title": "Offline calendar" }
+    {
+      "id": "todays-workouts",
+      "kind": "navigation-fact",
+      "title": "Today's workouts"
+    },
+    {
+      "id": "offline-calendar",
+      "kind": "workspace",
+      "title": "Offline calendar"
+    }
   ],
   "client": "client.tsx"
 }

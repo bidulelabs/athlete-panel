@@ -143,7 +143,7 @@ for (const theme of ['light', 'dark']) {
       ]);
       expect(closeBox!.y).toBeGreaterThanOrEqual(0);
       expect(applyBox!.y + applyBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-      await edits.getByText('Find changes', { exact: true }).click();
+      await edits.getByRole('button', { name: 'Find changes', exact: true }).click();
       await edits.getByLabel('Search changes').fill('No matching synthetic item');
       await expect(edits.getByText(/No changes match these filters/)).toBeVisible();
       await edits.getByRole('button', { name: 'Clear filters' }).click();

@@ -58,8 +58,9 @@ export function matchedWorkoutReadings(tx: Transaction, activityId: string, zone
       join apple_health.workout_windows w on i.uuid=w.workout_uuid
       join apple_health.sources source on w.recording_source=source.name
       join apple_health.heart_rate_samples s using (workout_uuid)
+      join apple_health.sources writer on writer.name=s.recording_source and not writer.excluded
       where i.activity_id=${activityId} and not i.deleted and not source.excluded
         ${zonesOnly ? tx`and w.sport in ('running','cycling')` : tx``}
-        and s.started_at >= w.started_at and s.ended_at <= w.ended_at
+        and s.started_at >= w.started_at and s.started_at < w.ended_at and s.ended_at <= w.ended_at
         order by s.started_at,s.bpm`;
 }

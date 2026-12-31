@@ -85,6 +85,7 @@ export const savedCommandsResponseSchema = mutationResponseSchema.extend({
 });
 export const contextChangeSchema = changesForWorkout(sharedWorkoutSchema);
 export type MutationResponse = z.infer<typeof mutationResponseSchema>;
+export const pluginCategorySchema = z.enum(['core', 'data-integration', 'insights', 'tools']);
 export const pluginInfoSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -92,6 +93,8 @@ export const pluginInfoSchema = z.object({
   version: z.string(),
   enabled: z.boolean(),
   desiredEnabled: z.boolean(),
+  category: pluginCategorySchema.default('tools'),
+  sports: z.array(z.string()).default([]),
   activation: z.enum(['deployment', 'live', 'managed']).default('deployment'),
   managed: z
     .object({
@@ -190,6 +193,7 @@ export const proposalReviewActionSchema = z.discriminatedUnion('kind', [
 ]);
 export type ProposalReviewAction = z.infer<typeof proposalReviewActionSchema>;
 export const proposalDetailsSchema = z.object({
+  agentLabel: z.string().optional(),
   reviewActions: z.array(proposalReviewActionSchema).optional(),
   workoutMatches: z.literal(true).optional(),
   raceImport: raceImportProjectionSchema.optional(),

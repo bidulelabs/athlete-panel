@@ -12,7 +12,10 @@ import {
   Activity,
   Bike,
   CalendarDays,
+  ChartColumn,
   ChartNoAxesColumnIncreasing,
+  Settings,
+  Sparkles,
   ChevronUp,
   Flag,
   HeartPulse,
@@ -34,6 +37,10 @@ import { themeStorageKey } from './theme';
 export type { NavigationPage } from './workspace-groups';
 
 const navigationIcons = [
+  [/^Sparkles$/, Sparkles],
+  [/^ChartColumn$/, ChartColumn],
+  [/^Settings$/, Settings],
+  [/^cycling$/, Bike],
   [/calendar/i, CalendarDays],
   [/plan|layer|^training$/i, Layers],
   [/health|heart|sleep/i, HeartPulse],

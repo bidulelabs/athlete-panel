@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Review proposed changes · Athlete Panel mockups</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #fbfbfa;
+        --canvas: #eff0ef;
+        --dot: #d7dad8;
+        --surface: #fff;
+        --raised: #f3f4f2;
+        --hover: #eaece9;
+        --text: #172028;
+        --muted: #59636e;
+        --line: #e2e5e3;
+        --edge: #d3d8d6;
+        --accent: #e85a0c;
+        --ink: #b74200;
+        --accent-hover: #f56c1d;
+        --soft: #fff3ea;
+        --select: #f8be98;
+        --danger: #b53730;
+        --on-danger: white;
+        --success: #356c40;
+        --workout: #4b6075;
+        --note: #75691f;
+        --current: #bac3cd;
+        --shadow: 0 16px 52px #17202812, 0 3px 9px #17202806;
+        font: 14px/1.48 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #111315;
+        --canvas: #101214;
+        --dot: #24292c;
+        --surface: #1a1d20;
+        --raised: #222629;
+        --hover: #2a2e32;
+        --text: #f4f3ef;
+        --muted: #a4acb5;
+        --line: #303539;
+        --edge: #41474c;
+        --accent: #ff751f;
+        --ink: #ff873c;
+        --accent-hover: #ff893f;
+        --soft: #36271e;
+        --select: #8d512c;
+        --danger: #f29187;
+        --on-danger: #211111;
+        --success: #99c9a0;
+        --workout: #b4c6da;
+        --note: #d1c37f;
+        --current: #67717e;
+        --shadow: 0 24px 80px #0006;
+      }
+      * { box-sizing: border-box }
+      [hidden] { display: none !important }
+      body, h1, h2, h3, p, dl, dd, figure, pre { margin: 0 }
+      body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--canvas); color: var(--text) }
+      h1, h2, h3, strong, b { font-weight: 620 }
+      h1, h2, h3 { line-height: 1.24; letter-spacing: -.025em; text-wrap: pretty }
+      h1 { font-size: 19px }
+      h2 { font-size: 27px; letter-spacing: -.035em }
+      h3 { font-size: 16px }
+      button, select, input { font: inherit; color: inherit; background: transparent; border: 0; border-radius: 7px; padding: 0 }
+      button, summary, select { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+      button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; font-size: 13px; font-weight: 535; letter-spacing: -.006em; transition: background-color .14s, color .14s, border-color .14s }
+      button:enabled:hover, .options > summary:hover { background-color: var(--hover) }
+      button:disabled { opacity: .46; cursor: default }
+      button:enabled:active { transition: none; background-color: var(--line) }
+      :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+      :where(h1,h2,h3,[tabindex="-1"]):focus { outline: none }
+      svg { flex: none; display: block }
+      .i { width: var(--size, 17px); height: var(--size, 17px); stroke: currentColor; fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8 }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap; clip-path: inset(50%) }
+      .inline, .between, .meta, .tools, .actions, .seg, .brand-group { display: flex; align-items: center; gap: 8px }
+      .between { justify-content: space-between }
+      .muted, .meta { color: var(--muted) }
+      .meta { font-size: 12.5px; font-weight: 480; flex-wrap: wrap }
+      .dot { width: 3px; height: 3px; background: currentColor; border-radius: 50%; opacity: .65 }
+      .icon-button { min-width: 36px; color: var(--muted) }
+      .button { min-height: 40px; padding: 8px 15px; font-size: 14px; font-weight: 550; line-height: 1.25 }
+      .outline, input, select { background: var(--surface); border: 1px solid var(--edge) }
+      .primary, .primary:disabled { color: #141515; background: var(--accent); font-weight: 630 }
+      .primary:enabled:hover { background: var(--accent-hover) }
+      .destructive { color: var(--danger) }
+      .destructive:enabled:hover { background: color-mix(in srgb, var(--danger) 9%, transparent) }
+      .danger { color: var(--on-danger); background: var(--danger) }
+      .danger:enabled:hover { background: var(--danger); filter: brightness(1.1) }
+      .link { color: var(--ink); padding: 0 7px }
+      .link:enabled:hover { background: var(--soft) }
+      .seg { padding: 3px; gap: 2px; background: var(--raised); border-radius: 9px }
+      .seg button { padding: 4px 13px; color: var(--muted); min-height: 32px; border-radius: 6px }
+      .seg button[aria-pressed=true] { color: var(--text); background: var(--surface); box-shadow: 0 1px 3px #1112, 0 0 0 1px var(--line); font-weight: 610 }
+      .seg button[aria-pressed=true] svg { color: var(--ink) }
+
+      /* Preview controls sit outside the simulated review. */
+      .studio { background: var(--surface); border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 13px 28px; position: relative; z-index: 4 }
+      .brand { white-space: nowrap; font-size: 21px; font-weight: 710; letter-spacing: -1.25px }
+      .brand span { color: var(--accent) }
+      .divider { height: 21px; border-left: 1px solid var(--line); margin: 0 6px }
+      .options { position: relative }
+      .options > summary { display: flex; align-items: center; justify-content: center; min-height: 34px; color: var(--muted); gap: 5px; padding: 0 7px; font-size: 13px; font-weight: 500; border-radius: 6px }
+      .options > summary::-webkit-details-marker { display: none }
+      .options > summary .compact { display: none }
+      .menu { position: absolute; top: calc(100% + 10px); left: 0; width: 232px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; box-shadow: var(--shadow); padding: 6px }
+      .menu button { justify-content: flex-start; width: 100%; padding: 6px 10px; text-align: left }
+      .menu button[aria-pressed=true] { color: var(--ink); background: var(--soft) }
+      .menu p { color: var(--muted); font-size: 12px; padding: 7px 10px }
+      .menu hr { border: 0; border-top: 1px solid var(--line) }
+      .tools { justify-self: end; gap: 12px }
+      .devices button { padding: 4px 10px }
+      .concepts button { min-width: 113px }
+      .stage { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); place-items: center; padding: clamp(14px, 3.2vh, 36px) 24px; background-image: radial-gradient(var(--dot) .8px, transparent .9px); background-size: 16px 16px }
+      .frame { width: min(100%, 944px); max-height: 100%; display: flex; flex-direction: column; container: review / inline-size; border-radius: 14px; background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--shadow); overflow: hidden }
+      [data-view="compare"] .frame { width: min(100%, 992px) }
+      [data-view="week"] .frame { width: min(100%, 1120px) }
+      [data-size="phone"] .frame { width: min(100%, 390px); height: min(100%, 844px); border-radius: 18px }
+      @media (min-width: 801px) {
+        :root[data-size="desktop"] .frame:has(.intro) { height: min(100%, 765px) }
+      }
+      .review { --pad: 30px; --gap: 23px; --row: 67px; display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden }
+      .head, .foot { flex: none; background: var(--surface); padding: 0 var(--pad) }
+      .head { min-height: 63px; border-bottom: 1px solid var(--line); gap: 12px }
+      .head h1 { margin-right: auto }
+      .head .icon-button { margin-right: -7px }
+      .mark { color: var(--accent) }
+      .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; padding: var(--gap) var(--pad) 10px; scroll-padding-block: 12px }
+      .foot { border-top: 1px solid var(--line); padding-block: 16px; max-height: 47%; overflow-y: auto; overscroll-behavior: contain }
+      .actions { justify-content: flex-end; gap: 10px }
+      .actions .destructive, .actions .first { margin-right: auto }
+      .actions .destructive { margin-left: -13px }
+      .notice { font-size: 13px; padding: 10px 12px; background: var(--soft); border-radius: 7px; margin-bottom: 12px; line-height: 1.4 }
+      .notice .link { flex: none; text-decoration: underline }
+      .foot .notice { padding-block: 6px }
+      .ack { display: flex; align-items: center; font-size: 13px; min-height: 44px; cursor: pointer; gap: 9px; margin: -5px 0 8px }
+      .ack input { width: 18px; height: 18px; accent-color: var(--ink) }
+      .intro { display: flex; align-items: center; justify-content: space-between; gap: 6%; margin-bottom: var(--gap) }
+      .intro h2 { margin: 7px 0 }
+      .read-head { min-height: 42px }
+      .intro p { color: var(--muted); font-size: 15px; line-height: 1.48; max-width: 72ch; text-wrap: pretty }
+      .copy .meta { gap: 7px }
+      .copy .dot { margin-inline: 3px }
+      .phone-deadline { display: none }
+      .chart { flex: 0 0 36%; position: relative }
+      .chart figcaption { display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 12px; color: var(--muted); margin-top: 9px }
+      .chart figcaption span { display: inline-flex; gap: 6px; align-items: center }
+      .chart figcaption span:before { content: ''; width: 8px; height: 8px; border-radius: 2px; background: var(--current) }
+      .chart figcaption span:last-child:before { background: var(--accent) }
+      .bars { display: grid; grid-template-columns: repeat(7, 1fr) }
+      .bar { font-size: 11.5px; color: var(--muted); flex-direction: column; gap: 4px; padding-top: 2px; position: static }
+      .pair { display: flex; align-items: end; justify-content: center; width: 100%; height: 70px; border-bottom: 1px solid var(--line); gap: 3px }
+      .pair i { width: min(22%, 11px); height: var(--h); background: var(--current); border-radius: 2.5px 2.5px 0 0; animation: grow .32s ease-out; transform-origin: bottom }
+      .pair i+i { background: var(--accent) }
+      .bar[aria-pressed=true] { background: var(--soft); color: var(--ink) }
+      .tip { display: none; position: absolute; top: 100%; left: 50%; transform: translate(-50%, -100%); background: var(--text); color: var(--surface); padding: 5px 12px; border-radius: 6px; white-space: nowrap; z-index: 1; font-size: 12px; pointer-events: none }
+      .bar:is(:focus-visible,[aria-pressed=true]) .tip { display: block }
+      @media (hover: hover) {
+        .chart:has(.bar:hover) .bar:not(:hover) .tip { display: none }
+        .chart .bar:hover .tip { display: block }
+      }
+      .load { display: grid; grid-template-columns: 1.15fr 1fr 1fr; padding: 15px 0; background: var(--raised); border-radius: 8px }
+      .load > div { padding: 0 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 13px }
+      .load > div+div { border-left: 1px solid var(--edge) }
+      .load dt { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 500 }
+      .diff { display: inline-flex; gap: 9px; align-items: center; color: var(--muted); font-size: 14px; line-height: 1.45; white-space: nowrap }
+      .diff b { color: var(--text) }
+      .diff svg { opacity: .78 }
+      .load .diff { font-size: 15px; letter-spacing: -.02em }
+      .section-head { margin: 12px 0 2px; min-height: 45px; gap: 10px }
+      .count { gap: 13px; flex-wrap: wrap }
+      .count h3 { font-size: 17px }
+      .count .meta { font-size: 12.5px; font-weight: 425; border-left: 1px solid var(--line); padding-left: 13px }
+      .list-actions { gap: 4px }
+      .list-actions button { padding-inline: 9px; color: var(--muted); gap: 6px }
+      .list-actions button[aria-expanded=true] { color: var(--ink); background: var(--soft) }
+      .filter { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; padding: 6px 0 14px; align-items: center }
+      .filter label { display: flex; align-items: center; position: relative; min-width: 0 }
+      .filter svg { position: absolute; left: 12px; color: var(--muted) }
+      input, select { min-width: 0; width: 100%; height: 36px; padding: 0 10px; font-size: 13px }
+      input[type=search] { padding-left: 36px }
+      .empty { text-align: center; padding: 24px 0; border-top: 1px solid var(--line) }
+      .empty p { margin: 6px 0; color: var(--muted) }
+      .symbol { --tint: var(--workout); display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 8px; color: var(--tint); background: color-mix(in srgb, var(--tint) 11%, var(--surface)) }
+      .symbol.note { --tint: var(--note) }
+      .badge { display: inline-flex; color: var(--workout); background: color-mix(in srgb, var(--workout) 9%, var(--surface)); font-size: 12px; line-height: 1.3; font-weight: 540; padding: 4px 8px; border-radius: 5px; gap: 5px; align-items: center; justify-self: start }
+      .badge.add { color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)) }
+      .item { border-top: 1px solid var(--line) }
+      .row { width: 100%; min-height: var(--row); display: grid; grid-template-columns: 72px 36px minmax(0,1.3fr) minmax(0,1fr) 83px 20px; gap: 14px; text-align: start; padding: 9px 5px 9px 0; font-size: 14px }
+      .row:enabled:hover, .choice:enabled:hover, .day:enabled:hover { background: color-mix(in srgb, var(--raised) 85%, transparent) }
+      .row:focus-visible { outline-offset: -2px }
+      .row .date { font-weight: 510; font-size: 13px; color: var(--muted); padding-left: 3px }
+      .title { font-size: 14.5px; font-weight: 610; line-height: 1.32; letter-spacing: -.01em; display: block; overflow-wrap: anywhere }
+      .sub { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.35; font-weight: 420 }
+      .preview { font-weight: 440; font-size: 13px; color: var(--muted); display: flex; gap: 9px; align-items: center; flex-wrap: wrap }
+      .more { font-size: 12px; background: var(--raised); padding: 1px 5px; border-radius: 4px; color: var(--muted) }
+      .chev { color: var(--muted); transition: transform .18s }
+      [aria-expanded=true] > .chev { transform: rotate(180deg) }
+      .expansion { margin: 0 0 16px 86px; max-width: 680px; padding: 10px 18px; background: var(--raised); border-radius: 8px; animation: appear .18s ease-out }
+      table { font-size: 13px; border-spacing: 0; text-align: left; width: 100%; table-layout: fixed; overflow-wrap: anywhere }
+      th, td { padding: 10px 8px 10px 0; font-weight: 450; vertical-align: top }
+      thead th { padding-top: 5px; font-size: 12px; font-weight: 540; color: var(--muted) }
+      tbody th { color: var(--muted) }
+      td:last-child { font-weight: 590; padding-right: 0 }
+      tr+tr > *, thead+tbody tr:first-child > * { border-top: 1px solid var(--line) }
+      th:first-child { width: 27% }
+      .details { border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted) }
+      .details summary { padding: 10px 0 4px; font-weight: 500 }
+      .details summary:hover { color: var(--text) }
+      pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin-top: 10px; padding: 12px; border-radius: 6px; color: var(--text); background: var(--bg) }
+      .warning { margin: 0 0 16px }
+      .warning summary { font-weight: 580 }
+      .warning p { margin-top: 2px }
+      .warning table { margin-top: 12px }
+
+
+      /* Compare pairs a compact index with a single field-by-field review. */
+      .split { display: grid; grid-template-columns: minmax(295px, 37%) 1fr; border-top: 1px solid var(--line); margin-bottom: 8px }
+      .queue { padding: 12px 18px 0 0; border-right: 1px solid var(--line) }
+      .choice { width: 100%; padding: 10px 12px; text-align: left; justify-content: start; gap: 12px; min-height: 61px; border: 1px solid transparent }
+      .choice .title { font-size: 14px }
+      .choice .more { margin-left: 6px }
+      .choice .chev { margin-left: auto }
+      .choice[aria-pressed=true], .day[aria-pressed=true] { border-color: var(--select); background: var(--soft) }
+      .choice[aria-pressed=true] .chev, .day[aria-pressed=true] .day-number { color: var(--ink) }
+      .inspector { padding: 20px 0 12px 26px; min-width: 0 }
+      .inspector h3 { font-size: 20px }
+      .inspector .meta { margin-top: 5px }
+      .pager { gap: 5px; color: var(--muted); font-size: 12px; flex: none }
+      .pager button { min-width: 32px; min-height: 32px }
+      .pager span { min-width: 40px; text-align: center }
+      .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 22px 0 16px }
+      .columns .meta { margin: 0 0 3px }
+      .columns .meta:last-child { color: var(--ink) }
+      .columns strong { font-size: 22px; letter-spacing: -.03em }
+      .columns > div:first-child strong { font-weight: 480; color: var(--muted) }
+      .track { margin-top: 8px; background: var(--raised); border-radius: 3px; height: 6px }
+      .track i { display: block; height: 100%; background: var(--current); border-radius: inherit; transform-origin: left; animation: extend .2s ease-out }
+      .columns > div+div .track i { background: var(--accent) }
+      .inspector table { margin-top: 18px }
+      .inspector .details summary { padding-block: 12px }
+      .phone-index { display: none }
+
+      /* Week view keeps saved sessions in place as the proposal is compared. */
+      .week-head { margin: 0 10px 0 0 }
+      [data-view="week"] .section-head { margin-bottom: 12px }
+      @container review (min-width: 741px) and (max-width: 940px) {
+        [data-view="week"] .count { flex-direction: column; align-items: flex-start; gap: 1px }
+        [data-view="week"] .count .meta { padding: 0; border: none }
+      }
+      .phone-week { display: none }
+      .read-head { margin-bottom: 12px }
+      .read-head .week-head { margin-right: 0 }
+      .week-head .seg button { padding: 4px 11px; font-size: 12.5px }
+      .days { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 5px }
+      .day { min-width: 0; min-height: 155px; padding: 10px 6px 6px; border: 1px solid var(--line); display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left; gap: 6px }
+      .day-number { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; color: var(--muted); margin: 0 0 3px; font-weight: 500 }
+      .day-number b { color: var(--text); font-size: 15px }
+      .day-block { border-radius: 5px; position: relative; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; padding: 8px; background: color-mix(in srgb, var(--workout) 11%, var(--surface)); color: var(--workout) }
+      .day-block.note { background: color-mix(in srgb, var(--note) 12%, var(--surface)); color: var(--note) }
+      .day-block .title { font-size: 13px; color: var(--text) }
+      .day-block small, .stable { font-size: 11.5px; font-weight: 450; line-height: 1.35 }
+      .day-block .inline { width: 100%; justify-content: space-between; margin-bottom: 4px; font-size: 11.5px; font-weight: 600 }
+      .day-block .diff { gap: 4px; flex-wrap: wrap; font-size: 12px }
+      .day-block.saved { gap: 0 }
+      .day-block.saved .inline { margin-bottom: 2px }
+      .day:has(.saved + .note) .saved { padding-block: 4px }
+      .stable { color: var(--muted); display: flex; align-items: center; gap: 5px; padding: 5px; flex-wrap: wrap }
+      .day-block.saved { background: var(--raised); color: var(--muted) }
+      .day-block.saved .title { color: var(--muted) }
+      .day-block.saved .inline { font-weight: 440; gap: 4px; flex-wrap: wrap }
+      .day-block.note .inline { margin-bottom: 1px }
+      .day-block.note small { display: none }
+      .day:has(.saved + .note) .saved .inline { flex-wrap: wrap }
+      .day-block .title { hyphens: auto }
+      .day-mark, .phone-day { display: none }
+      .day-detail { min-height: 148px; margin: 16px 0 3px; display: grid; grid-template-columns: 30% 1fr; gap: 30px; padding: 16px 0 9px; border-top: 1px solid var(--line) }
+      .day-detail header { align-self: start; align-items: start; gap: 12px }
+      .day-detail h3 { margin: 0 0 4px; font-size: 17px }
+      .day-detail .details { margin-bottom: 4px }
+      .day-detail th, .day-detail td { padding-block: 7px }
+      .day-detail thead th { padding-top: 0 }
+      .day-detail p { font-size: 13px; color: var(--muted) }
+      .day-detail .sub { margin-top: 5px }
+      .calendar .day { min-height: 155px }
+      .calendar .days { margin: 20px 0 }
+      .calendar .day-detail { display: block; min-height: 96px }
+      .calendar .day-detail p { margin-top: 5px }
+      .state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 48px 0; text-align: center }
+      .state p { color: var(--muted); max-width: 44ch }
+      .state h2 { font-size: 24px }
+      .state .symbol { width: 54px; height: 54px; border-radius: 50%; margin-bottom: 5px }
+      .state .done { --tint: var(--success) }
+      dialog { background: var(--surface); color: var(--text); width: min(390px, calc(100vw - 32px)); border: 1px solid var(--line); padding: 22px; border-radius: 12px; box-shadow: var(--shadow) }
+      dialog[open] { animation: appear .16s ease-out }
+      dialog::backdrop { background: #070a0d77 }
+      dialog h2 { font-size: 20px }
+      dialog p { color: var(--muted); margin: 12px 0 24px }
+      @keyframes grow { from { transform: scaleY(.1) } }
+      @keyframes extend { from { transform: scaleX(.1) } }
+      @keyframes appear { from { transform: translateY(3px); opacity: .35 } }
+
+      @media (max-height: 840px) {
+        .stage { padding-block: 14px }
+        .studio { padding-block: 9px }
+        .review { --gap: 17px; --row: 60px }
+        .head { min-height: 55px }
+        .foot { padding-block: 12px }
+        .section-head { margin-top: 7px }
+        .load { padding-block: 12px }
+        .pair { height: 62px }
+      }
+      @media (max-width: 970px) {
+        .brand-group .divider, .options .wide { display: none }
+        .options > summary .compact { display: block }
+        .options > summary { min-width: 36px }
+        .studio { padding-inline: 16px }
+        .concepts button { min-width: auto }
+        .menu { left: -100px }
+      }
+      @media (max-width: 800px) {
+        .stage { padding: 10px }
+        .studio { display: flex; justify-content: center; gap: 6px; padding: 6px 8px }
+        .brand, .devices { display: none }
+        .menu { left: 0 }
+        .tools { gap: 2px }
+        .studio button, .options > summary, .studio .icon-button { min-height: 44px; min-width: 44px }
+        .concepts { flex: 1; padding: 2px; max-width: 430px }
+        .concepts button { flex: 1; padding: 3px 6px; gap: 5px; white-space: nowrap }
+      }
+      @media (max-width: 600px) {
+        .stage { padding: 0 }
+        .studio { background: var(--canvas); border: none; padding: 4px 6px }
+        .concepts { background: transparent; padding: 0 }
+        .concepts svg { display: none }
+        .concepts button { font-size: 12.5px; padding: 4px }
+        .frame, [data-size="phone"] .frame { border: none; border-top: 1px solid var(--edge); border-radius: 12px 12px 0 0; width: 100%; height: 100%; box-shadow: none }
+      }
+      @media (max-width: 365px) {
+        .studio { padding-inline: 1px; gap: 1px }
+        .concepts button { padding-inline: 2px; font-size: 12px }
+      }
+      @container review (max-width: 875px) {
+        .review { --pad: 22px }
+        .load > div { flex-direction: column; gap: 2px; padding: 0 6px }
+        .load { grid-template-columns: repeat(3, 1fr) }
+        .row { grid-template-columns: 57px 34px minmax(0,1fr) minmax(0,.95fr) 78px 18px; gap: 10px }
+        .expansion { margin-left: 67px }
+        .day { padding-inline: 3px }
+        .day-block .inline { flex-wrap: wrap; gap: 4px }
+        .day-block.saved .inline { font-size: 10px }
+        .day-block .diff { white-space: normal }
+        .day-block { padding: 7px 5px }
+        .choice { gap: 8px }
+        .split { grid-template-columns: minmax(246px, 38%) 1fr }
+        .queue { padding-right: 10px }
+        .inspector { padding-left: 16px }
+      }
+      @container review (max-width: 740px) {
+        .review { --pad: 18px; --gap: 18px; --row: 72px }
+        .intro { flex-direction: column; align-items: stretch; gap: 15px }
+        .chart { display: none }
+        .count { gap: 3px; flex-direction: column; align-items: start }
+        .count .meta { padding: 0; border: 0; font-size: 12px }
+        .section-head { display: grid; grid-template-columns: 1fr auto; gap: 0 8px }
+        .section-head .count { display: contents }
+        .count .meta { grid-column: 1 / -1; grid-row: 2 }
+        .list-actions { grid-column: 2; grid-row: 1 }
+        .row { grid-template-columns: 36px 1fr auto 18px; gap: 3px 12px; padding-block: 12px }
+        .row .symbol { grid-column: 1; grid-row: 1 / 3 }
+        .row .date { display: none }
+        .row .badge { grid-column: 3; grid-row: 1 / 3 }
+        .row .chev { grid-column: 4; grid-row: 1 / 3 }
+        .row .preview { grid-column: 2; grid-row: 2; gap: 5px }
+        .row .sub { display: flex; gap: 5px }
+        .row .sub .mobile { display: inline }
+        .preview .diff { font-size: 13px; gap: 5px }
+        .expansion { margin: 2px 0 12px; padding: 8px 12px }
+        .section-head { margin: 8px 0 10px }
+        .section-head + .days { margin-top: 16px }
+        .list-actions button { padding: 6px }
+        .list-actions button span { display: none }
+        .filter { grid-template-columns: 1fr 1fr auto }
+        .filter label:first-child { grid-column: 1 / -1 }
+        .split { display: block }
+        .queue { border: 0; padding: 0 0 12px }
+        .queue:not(.open) { display: none }
+        .phone-index { display: flex; width: 100%; justify-content: space-between; padding: 4px 2px; text-align: left }
+        .inspector { padding: 8px 0 }
+        .inspector h3 { font-size: 18px }
+        .columns { margin-block: 16px }
+        .day { min-height: 66px !important; padding: 7px 0; align-items: center; gap: 4px }
+        .day-number { flex-direction: column; gap: 1px; font-size: 11.5px; margin: 0 }
+        .day-number b { font-size: 16px }
+        .day-block, .stable { display: none }
+        .day-mark { display: block; width: 5px; height: 5px; background: var(--accent); border-radius: 50% }
+        .phone-day { display: block }
+        .days { gap: 2px; grid-template-columns: repeat(7,minmax(44px,1fr)); overflow-x: auto; padding: 3px 2px; margin: -3px -2px }
+        .day:focus-visible { outline-offset: -2px }
+        .day-detail .details { margin-bottom: 0 }
+        .day-detail { display: block; margin-top: 16px; padding-top: 14px }
+        .day-detail header { margin-bottom: 14px }
+        .phone-day .meta { margin-top: 12px }
+        .week-head { margin: 0 0 10px }
+        .section-head .week-head { display: none }
+        .phone-week { display: block }
+        .read-head { margin: 14px 0 10px }
+        .day-detail { min-height: 172px }
+        .week-head .seg { flex: 1 1 100% }
+        .week-head .seg button { flex: 1 }
+        .deadline { display: none }
+        .phone-deadline { display: inline-flex; gap: 6px; margin-top: 10px; align-items: center; font-size: 12px; color: var(--muted) }
+        .button, button, .pager button, .seg button, .details summary, .warning summary, input, select { min-height: 44px }
+        input, select { font-size: 16px }
+        .details summary, .warning summary { padding-block: 12px }
+        .icon-button, .list-actions button, .pager button { min-width: 44px }
+        .actions { gap: 8px }
+        .actions .button { font-size: 13px; padding-inline: 12px }
+        .foot { padding-block: 12px max(env(safe-area-inset-bottom), 12px) }
+      }
+      @container review (min-width: 741px) { .mobile { display: none } }
+      @container review (max-width: 520px) {
+        .head { min-height: 56px; gap: 9px }
+        .head h1 { font-size: 18px }
+        .review { --pad: 16px; --gap: 16px }
+        h2 { font-size: 23px }
+        .intro p { font-size: 14px }
+        .copy .meta { font-size: 12px; gap: 5px }
+        .load { padding: 11px 0; grid-template-columns: 1.2fr 1fr 1fr }
+        .load dt { gap: 4px; font-size: 12px }
+        .load .diff { font-size: 13px; gap: 4px }
+        .load .diff svg { width: 12px }
+        .load > div { padding: 0 3px }
+        .count .meta { line-height: 1.4 }
+        .list-actions { gap: 0 }
+        .row { gap: 3px 9px; padding-right: 0; grid-template-columns: 33px minmax(0,1fr) auto 16px }
+        .row .symbol { width: 33px; height: 35px }
+        .row .title { font-size: 14px }
+        .row .badge { padding: 4px 6px; font-size: 11.5px; gap: 3px }
+        .actions { display: grid; grid-template-columns: 1fr 1fr }
+        .actions .primary { grid-row: 1; grid-column: 1 / -1; font-size: 14px }
+        .actions .destructive, .actions .first { margin: 0 }
+        .actions .button:only-child { grid-column: 1 / -1 }
+        .foot { padding-block: 10px max(10px, env(safe-area-inset-bottom)) }
+        .foot .notice { margin-bottom: 8px; font-size: 12px }
+        .pager { gap: 2px }
+        .pager span { display: none }
+        .columns strong { font-size: 20px }
+        .state { padding-block: 32px }
+        .notice { padding-inline: 8px }
+      }
+      @container review (max-width: 389px) {
+        .review { --pad: 12px }
+        .head .mark, .badge svg, .load dt svg { display: none }
+        .head h1 { font-size: 17px }
+        .load .diff { flex-direction: column; gap: 0 }
+        .load .diff svg { transform: rotate(90deg); height: 12px }
+        .filter { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px }
+        .filter .link { grid-column: 1/-1 }
+        .row { grid-template-columns: 31px minmax(0,1fr) auto 16px; gap: 3px 7px }
+        table { font-size: 12px }
+        .row .preview .diff { font-size: 12px; gap: 4px }
+        .row .preview .diff svg { width: 12px }
+        .row .sub { font-size: 12px }
+        .days { grid-template-columns: repeat(7,minmax(0,1fr)); padding: 3px 1px; margin-inline: -10px; gap: 1px }
+        .actions .button { min-height: 44px }
+        .actions .button { padding-inline: 5px }
+      }
+      @media (max-height: 540px) {
+        .stage { padding-block: 0 }
+        .studio { padding-block: 1px }
+        .head { min-height: 44px }
+        .foot { padding-block: 5px; max-height: 38% }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+—
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+    -->
+    <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+      <symbol id="i-ChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></symbol>
+      <symbol id="i-ChevronUp" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"></path></symbol>
+      <symbol id="i-ChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+      <symbol id="i-ChevronLeft" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"></path></symbol>
+      <symbol id="i-ChevronsDownUp" viewBox="0 0 24 24"><path d="m7 20 5-5 5 5"></path><path d="m7 4 5 5 5-5"></path></symbol>
+      <symbol id="i-ChevronsUpDown" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5"></path><path d="m7 9 5-5 5 5"></path></symbol>
+      <symbol id="i-CircleCheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="m16 9-5.5 5.5L8 12"></path></symbol>
+      <symbol id="i-CalendarClock" viewBox="0 0 24 24"><path d="M16 2v3"></path><path d="M17 15.5v1.7l1 .625"></path><path d="M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935"></path><path d="M3 9h9.873"></path><path d="M8 2v3"></path><circle cx="17" cy="17" r="5"></circle></symbol>
+      <symbol id="i-TriangleAlert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></symbol>
+      <symbol id="i-RotateCcw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></symbol>
+      <symbol id="i-List" viewBox="0 0 24 24"><path d="M3 5h.01"></path><path d="M3 12h.01"></path><path d="M3 19h.01"></path><path d="M8 5h13"></path><path d="M8 12h13"></path><path d="M8 19h13"></path></symbol>
+      <symbol id="i-Columns2" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path></symbol>
+      <symbol id="i-CalendarDays" viewBox="0 0 24 24"><path d="M8 2v3"></path><path d="M16 2v3"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path><path d="M8 13h.01"></path><path d="M12 13h.01"></path><path d="M16 13h.01"></path><path d="M8 17h.01"></path><path d="M12 17h.01"></path><path d="M16 17h.01"></path></symbol>
+      <symbol id="i-Monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></symbol>
+      <symbol id="i-Smartphone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" ry="2"></rect><path d="M12 18h.01"></path></symbol>
+      <symbol id="i-Settings2" viewBox="0 0 24 24"><path d="M14 17H5"></path><path d="M19 7h-9"></path><circle cx="17" cy="17" r="3"></circle><circle cx="7" cy="7" r="3"></circle></symbol>
+      <symbol id="i-Sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></symbol>
+      <symbol id="i-Moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></symbol>
+      <symbol id="i-Clock3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6h4"></path></symbol>
+      <symbol id="i-X" viewBox="0 0 24 24"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></symbol>
+      <symbol id="i-Bot" viewBox="0 0 24 24"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></symbol>
+      <symbol id="i-Footprints" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0"></path><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0"></path><path d="M16 17h4"></path><path d="M4 13h4"></path></symbol>
+      <symbol id="i-Bike" viewBox="0 0 24 24"><path d="M12 17.5v-2.672a2 2 0 0 0-.586-1.414l-2.006-2.006a.5.5 0 0 1 .053-.754l3.116-2.337a.5.5 0 0 1 .716.123l1.113 1.67a2 2 0 0 0 1.664.89H17"></path><circle cx="16" cy="5" r="1" fill="currentColor"></circle><circle cx="18.5" cy="17.5" r="3.5"></circle><circle cx="5.5" cy="17.5" r="3.5"></circle></symbol>
+      <symbol id="i-NotebookPen" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"></path><path d="M2 6h4"></path><path d="M2 10h4"></path><path d="M2 14h4"></path><path d="M2 18h4"></path><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"></path></symbol>
+      <symbol id="i-Timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"></line><line x1="12" x2="15" y1="14" y2="11"></line><circle cx="12" cy="14" r="8"></circle></symbol>
+      <symbol id="i-ArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></symbol>
+      <symbol id="i-Pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"></path><path d="m15 5 4 4"></path></symbol>
+      <symbol id="i-Plus" viewBox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></symbol>
+      <symbol id="i-Check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"></path></symbol>
+      <symbol id="i-Search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></symbol>
+      <symbol id="i-SlidersHorizontal" viewBox="0 0 24 24"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></symbol>
+      <symbol id="i-Layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></symbol>
+      <symbol id="i-Dumbbell" viewBox="0 0 24 24"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"></path><path d="m2.5 21.5 1.4-1.4"></path><path d="m20.1 3.9 1.4-1.4"></path><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"></path><path d="m9.6 14.4 4.8-4.8"></path></symbol>
+      <symbol id="i-Calendar" viewBox="0 0 24 24"><path d="M8 2v3"></path><path d="M16 2v3"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path></symbol>
+      <symbol id="i-Undo2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"></path></symbol>
+      <symbol id="i-Inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"></path></symbol>
+      <symbol id="i-CircleX" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="m15 9-6 6"></path><path d="m9 9 6 6"></path></symbol>
+      <symbol id="i-History" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></symbol>
+      <symbol id="i-Info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></symbol>
+    </svg>
+    <header class="studio">
+      <div class="brand-group">
+        <div class="brand">Athlete Panel<span>.</span></div>
+        <div class="divider"></div>
+        <details class="options">
+          <summary aria-label="Prototype options" title="Prototype options">
+            <span class="wide">Prototype</span><span class="wide" data-icon="ChevronDown"></span>
+            <span class="compact" data-icon="Settings2"></span>
+          </summary>
+          <div class="menu">
+            <p>Sample data only. Try a scenario.</p>
+            <button data-scenario="ready"><span data-icon="CircleCheck"></span>Ready to apply</button>
+            <button data-scenario="changed"><span data-icon="CalendarClock"></span>Calendar changed</button>
+            <button data-scenario="blocked"><span data-icon="TriangleAlert"></span>Conflicting edit</button>
+            <hr>
+            <button data-do="reset"><span data-icon="RotateCcw"></span>Restart mockup</button>
+          </div>
+        </details>
+      </div>
+      <nav class="concepts seg" aria-label="Review mockups">
+        <button data-view="scan"><span data-icon="List"></span>Quick scan</button>
+        <button data-view="compare"><span data-icon="Columns2"></span>Compare</button>
+        <button data-view="week"><span data-icon="CalendarDays"></span>Week view</button>
+      </nav>
+      <div class="tools">
+        <div class="seg devices" role="group" aria-label="Preview size">
+          <button data-size="desktop" aria-label="Desktop preview" title="Desktop preview"><span data-icon="Monitor"></span></button>
+          <button data-size="phone" aria-label="Phone preview" title="Phone preview"><span data-icon="Smartphone"></span></button>
+        </div>
+        <button class="icon-button" data-do="theme"></button>
+      </div>
+    </header>
+    <main class="stage">
+      <div class="frame">
+        <section class="review" role="dialog" aria-labelledby="heading"></section>
+      </div>
+    </main>
+    <dialog aria-labelledby="confirm-title" aria-describedby="reason"></dialog>
+    <script>
+      // One fictional proposal for all three views. All decisions stay in memory.
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const dates = days.map((d, i) => `${d} ${11+i} Jan`);
+      const fullDate = day => `${dates[day]} 2027`;
+      const proposal = 'A lighter race week';
+      const summary = 'Cut 45 minutes from the week. Add a Saturday shakeout and a reminder for Sunday’s 10K.';
+      const workout = (day, title, sport, minutes, km, instructions) => ({
+        Date: fullDate(day), Title: title, Sport: sport, Duration: `${minutes} min`,
+        Distance: `${km} km`, Instructions: instructions,
+      });
+      const edits = [
+        { day: 0, icon: 'Footprints',
+          before: workout(0, 'Easy run', 'Running', 50, 8, 'Keep a conversational pace.'),
+          after: workout(0, 'Easy run', 'Running', 30, 5, 'Keep a conversational pace.') },
+        { day: 2, icon: 'Bike',
+          before: workout(2, 'Endurance ride', 'Cycling', 90, 35, 'Stay in zone 2 on flat terrain.'),
+          after: workout(2, 'Endurance ride', 'Cycling', 60, 24, 'Stay in zone 2 on flat terrain.') },
+        { day: 3, icon: 'Footprints',
+          before: workout(3, 'Tempo run', 'Running', 50, 9, 'Run 3 × 8 min at tempo with easy recoveries.'),
+          after: workout(3, 'Tempo run', 'Running', 35, 6, 'Run 2 × 5 min at tempo with easy recoveries.') },
+        { day: 5, icon: 'Footprints', before: null,
+          after: workout(5, 'Shakeout run', 'Running', 20, 3, 'Keep the effort easy throughout.') },
+        { day: 6, icon: 'NotebookPen', before: null,
+          after: { Date: fullDate(6), Title: 'Race morning', Note: 'Pick up your bib by 08:00 at the start village.' } }
+      ].map((e, index) => ({
+        ...e, index, type: e.after.Sport ? 'Workout' : 'Note', action: e.before ? 'Update' : 'Add',
+        fields: Object.keys(e.after).filter(k => e.before?.[k] !== e.after[k])
+      }));
+      const saved = {
+        1: { title: 'Strength', icon: 'Dumbbell', duration: '40 min' },
+        6: { title: '10K race', icon: 'Footprints', duration: '50 min' },
+      };
+      // Synthetic preview of the weekly totals, including the two unchanged workouts.
+      const minutes = [[50,30], [40,40], [90,60], [50,35], [0,0], [0,20], [50,50]];
+      const totals = [
+        ['Timer', 'Duration', '4h 40m', '3h 55m'],
+        ['Footprints', 'Running', '27 km', '24 km'],
+        ['Bike', 'Cycling', '35 km', '24 km']
+      ];
+
+      const $ = selector => document.querySelector(selector);
+      const root = document.documentElement;
+      const panel = $('.review');
+      const options = $('.options');
+      const confirmBox = $('dialog');
+      const params = new URLSearchParams(location.search);
+      const readView = () => ['scan','compare','week'].find(v => location.hash === '#' + v) || 'scan';
+      const initialState = () => ({
+        screen: 'review', scenario: 'ready', query: '', type: '', action: '', filters: false,
+        open: new Set(), selected: 0, queue: false, day: 0, mode: 'Changes', acknowledged: false,
+      });
+      let state = initialState();
+      let view = readView();
+      root.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+      root.dataset.size = params.get('size') === 'phone' ? 'phone' : 'desktop';
+      const icon = (name, size = 17, cls = '') =>
+        `<svg aria-hidden="true" class="i ${cls}" style="--size:${size}px"><use href="#i-${name}"/></svg>`;
+      const symbol = e => `<span class="symbol ${e.type === 'Note' ? 'note' : ''}">${icon(e.icon,20)}</span>`;
+      const badge = e => `<span class="badge ${e.before ? '' : 'add'}">${icon(e.before ? 'Pencil' : 'Plus',13)}${e.action}</span>`;
+      const diff = (from, to) => `<span class="diff">${from ? `${from}${icon('ArrowRight',15)}<span class="sr"> to </span>` : ''}<b>${to}</b></span>`;
+      const mini = e => e.after.Duration ? diff(e.before?.Duration, e.after.Duration) : 'Bib pickup by 08:00';
+      const extra = e => e.before && e.fields.length > 1 ?
+        `<span class="more" title="${e.fields.slice(1).join(', ')}">+${e.fields.length-1}<span class="sr"> more fields</span></span>` : '';
+      const dot = '<span class="dot" aria-hidden="true"></span>';
+      const button = (cmd, text, cls = 'outline') => `<button class="button ${cls}" data-do="${cmd}">${text}</button>`;
+      const actionIcon = (cmd, name, label) => `<button class="icon-button" data-do="${cmd}" title="${label}" aria-label="${label}">${icon(name,19)}</button>`;
+      const applied = () => state.screen === 'records' || state.screen === 'calendar';
+      const blocked = () => state.scenario === 'blocked';
+      const attention = () => state.scenario === 'changed' && !applied();
+      const escapeText = text => text.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+      const shown = () => edits.filter(e => {
+        const words = [e.type,e.action,`2027-01-${11+e.day}`, ...Object.values(e.after),
+          ...Object.values(e.before || {}), ...e.fields].join(' ').toLowerCase();
+        return (!state.action || state.action === e.action) && (!state.type || state.type === e.type)
+          && words.includes(state.query.trim().toLowerCase());
+      });
+      const header = (title, close = 'later', deadline = false) => `
+        <header class="head inline">
+          ${icon('Layers',21,'mark')}<h1 id="heading" tabindex="-1">${title}</h1>
+          ${deadline ? `<span class="meta deadline">${icon('Clock3',15)}Apply by 10 Jan 2027, 18:00</span><span class="divider deadline"></span>` : ''}
+          ${close ? actionIcon(close, 'X', 'Close') : ''}
+        </header>`;
+
+      function chart() {
+        return `<figure class="chart" aria-label="Planned minutes by day">
+          <div class="bars">${minutes.map(([now,after],day) => {
+            const label = `${dates[day]} · ${now} → ${after} min`;
+            return `<button class="bar" data-bar="${day}" aria-pressed="false" aria-label="${dates[day]}, ${now} current minutes, ${after} proposed minutes">
+              <span class="pair"><i style="--h:${now/90*100}%"></i><i style="--h:${after/90*100}%"></i></span>
+              ${days[day]}<span class="tip">${label}</span></button>`;
+          }).join('')}</div>
+          <figcaption>Minutes<span>Current</span><span>Proposed</span></figcaption>
+        </figure>`;
+      }
+      function intro() {
+        const load = !blocked() && !applied();
+        return `<section class="intro">
+          <div class="copy">
+            <div class="meta">${icon('Bot',16)}Pace Coach ${dot} ${icon('CalendarDays',14)}11–17 Jan 2027</div>
+            <h2>${proposal}</h2><p>${summary}</p>
+            ${applied() ? '' : `<span class="phone-deadline">${icon('Clock3',14)}Apply by 10 Jan 2027, 18:00</span>`}
+          </div>
+          ${view === 'scan' && load ? chart() : ''}
+        </section>
+        ${attention() ? `<details class="warning notice">
+          <summary>1 calendar change since Pace Coach read this week</summary>
+          <p>You updated Tuesday’s note. It’s already saved and this proposal leaves it unchanged.</p>
+          <table><thead><tr><th>Note</th><th>When the agent read it</th><th>Now</th></tr></thead>
+          <tbody><tr><th>Tue 12 Jan</th><td>Gym at 17:00</td><td>Gym at 18:00</td></tr></tbody></table>
+        </details>` : ''}
+        ${load ? `<dl class="load" aria-label="Planned week, current to proposed">${totals.map(([name,label,before,after]) =>
+          `<div><dt>${icon(name,16)}${label}</dt><dd>${diff(before,after)}</dd></div>`).join('')}</dl>` : ''}`;
+      }
+
+      function filterPanel() {
+        const select = (field, label, values) => `<select aria-label="${label}" data-filter="${field}">
+          <option value="">All ${field}s</option>
+          ${values.map(v => `<option${state[field] === v ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
+        return `<div class="filter" id="filters" ${state.filters ? '' : 'hidden'}>
+          <label>${icon('Search',16)}<input type="search" aria-label="Search changes" placeholder="Title, sport or date" value="${escapeText(state.query)}"></label>
+          ${select('type','Item type',['Workout','Note'])}${select('action','Action',['Update','Add'])}
+          <button class="link" data-do="clear">Clear</button>
+        </div>`;
+      }
+      function controls(rows) {
+        const expand = rows.length && rows.every(e => state.open.has(e.index));
+        const count = rows.length < edits.length ? `${rows.length} of ${edits.length}` : edits.length;
+        return `<div class="between section-head">
+          <div class="inline count"><h3 tabindex="-1" id="count" aria-live="polite">${count} changes</h3>
+            <span class="meta">Update 3 workouts · Add 1 workout and 1 note</span>
+          </div>
+          <div class="inline list-actions">
+            ${view === 'week' ? modeSwitcher() : ''}
+            <button data-do="filters" aria-label="Find changes" title="Find changes" aria-controls="filters" aria-expanded="${state.filters}">${icon('SlidersHorizontal',16)}<span>Filter</span></button>
+            ${view === 'scan' && rows.length ? `<button data-do="expand" aria-label="${expand ? 'Collapse' : 'Expand'} all" title="${expand ? 'Collapse' : 'Expand'} all">
+              ${icon(expand ? 'ChevronsDownUp' : 'ChevronsUpDown',16)}<span>${expand ? 'Collapse' : 'Expand'} all</span></button>` : ''}
+          </div></div>${filterPanel()}`;
+      }
+      function fields(e, omitDuration = false) {
+        const update = !!e.before;
+        const keys = e.fields.filter(k => !omitDuration || k !== 'Duration');
+        return `<table aria-label="${e.after.Title} ${update ? 'changed fields' : 'new record'}">
+          <thead><tr><th>Field</th>${update ? '<th>Before</th>' : ''}<th>${update ? 'After' : 'New value'}</th></tr></thead>
+          <tbody>${keys.map(k => `<tr><th scope="row">${k}</th>${update ? `<td>${e.before[k]}</td>` : ''}<td>${e.after[k]}</td></tr>`).join('')}</tbody>
+        </table>
+        <details class="details"><summary>Full record${update ? 's' : ''}</summary>
+          <pre>${escapeText(JSON.stringify(update ? {before:e.before, after:e.after} : e.after, null, 2))}</pre>
+        </details>`;
+      }
+
+      function scan(rows) {
+        return rows.map(e => {
+          const open = state.open.has(e.index);
+          return `<article class="item">
+            <button class="row" data-row="${e.index}" aria-controls="details-${e.index}" aria-expanded="${open}">
+              <span class="date">${dates[e.day].slice(0,6)}</span>${symbol(e)}
+              <span><span class="title">${e.after.Title}</span>
+                <span class="sub"><span class="mobile">${dates[e.day]} · </span>${e.after.Sport || e.type}</span>
+              </span>
+              <span class="preview">${mini(e)}${extra(e)}</span>
+              ${badge(e)}${icon('ChevronDown',17,'chev')}
+            </button>
+            <div class="expansion" id="details-${e.index}" ${open ? '' : 'hidden'}>${open ? fields(e) : ''}</div>
+          </article>`;
+        }).join('');
+      }
+      function compare(rows) {
+        const active = rows.find(e => e.index === state.selected) || rows[0];
+        const at = rows.indexOf(active);
+        const queue = rows.map(e => `<button data-choice="${e.index}" class="choice" aria-pressed="${e === active}">
+          ${symbol(e)}<span><span class="title">${e.after.Title}</span>
+          <span class="sub">${dates[e.day]} · ${e.before ? e.before.Duration + ' → ' : 'Add '}${e.after.Duration || 'note'}${extra(e)}</span></span>
+          ${icon('ChevronRight',16,'chev')}</button>`).join('');
+        const turn = (step, name, label) => `<button class="outline" aria-label="${label} change" title="${label} change"
+          ${rows[at+step] ? `data-choice="${rows[at+step].index}"` : 'disabled'}>${icon(name,16)}</button>`;
+        const values = [active.before?.Duration, active.after.Duration];
+        const column = (time, i) => `<div>
+          <div class="meta">${i ? 'Proposed duration' : 'Current duration'}</div><strong>${time}</strong>
+          <div class="track"><i style="width:${parseInt(time) / Math.max(...values.map(v => parseInt(v))) *100}%"></i></div></div>`;
+        return `<div class="split">
+          <button class="phone-index" data-do="queue" aria-expanded="${state.queue}" aria-controls="queue">${icon('List',16)}${state.queue ? 'Hide list' : 'Choose a change'} · ${at+1} of ${rows.length}${icon('ChevronDown',16,'chev')}</button>
+          <div class="queue ${state.queue ? 'open' : ''}" id="queue">${queue}</div>
+          <article class="inspector">
+            <header class="between"><div><h3 tabindex="-1" id="selected">${active.after.Title}</h3>
+              <div class="meta">${dates[active.day]} ${dot} ${active.after.Sport || active.type} ${badge(active)}</div></div>
+              <div class="inline pager">${turn(-1,'ChevronLeft','Previous')}<span>${at+1} of ${rows.length}</span>${turn(1,'ChevronRight','Next')}</div>
+            </header>
+            ${active.before ? `<div class="columns">${values.map(column).join('')}</div>` : ''}
+            ${fields(active, !!active.before)}
+          </article>
+        </div>`;
+      }
+
+      function modeSwitcher() {
+        return `<div class="week-head"><div class="seg" role="group" aria-label="Calendar comparison">
+          ${['Current','Changes','Proposed'].map(name =>
+            `<button data-mode="${name}" aria-pressed="${name === state.mode}">${name}</button>`).join('')}</div>
+        </div>`;
+      }
+      function week(rows, calendar = false) {
+        const mode = calendar ? 'Proposed' : state.mode;
+        const isCurrent = mode === 'Current';
+        const chosen = state.day;
+        const editFor = day => rows.find(e => e.day === day);
+        function blocks(day) {
+          const fixed = saved[day];
+          const edit = editFor(day);
+          const time = isCurrent ? edit?.before?.Duration : edit?.after.Duration;
+          const changed = edit && (!isCurrent || edit.before);
+          const same = fixed ? `<span class="day-block saved">
+            <span class="inline">${icon(fixed.icon,16)}${calendar ? '' : 'Unchanged'}</span>
+            <span class="title">${fixed.title}</span><small>${fixed.duration}</small>
+          </span>` : '';
+          const item = !changed ? '' : `<span class="day-block ${edit.type.toLowerCase()}">
+            <span class="inline">${icon(edit.icon,16)}${mode === 'Changes' ? edit.action : ''}</span>
+            <span class="title">${edit.after.Title}</span>
+            <small>${time ? mode === 'Changes' ? mini(edit) : time : 'Note'}</small>
+          </span>`;
+          if (!item && !same && edits.some(e => e.day === day) && !edit) return '<span class="stable">Filtered</span>';
+          return same + item || '<span class="stable">Rest day</span>';
+        }
+        const grid = days.map((d,day) => {
+          const edit = editFor(day);
+          const label = edit ? `${edit.action} ${edit.after.Title}` : saved[day]?.title || 'No proposed edits';
+          return `<button data-day="${day}" class="day" aria-pressed="${chosen === day}" aria-label="${dates[day]}, ${calendar ? edit?.after.Title || saved[day]?.title || 'Rest day' : label}">
+            <span class="day-number">${d} <b>${day+11}</b></span>
+            ${blocks(day)}${edit ? '<span class="day-mark"></span>' : ''}
+          </button>`;
+        }).join('');
+        const edit = editFor(chosen);
+        const fixed = saved[chosen];
+        const record = isCurrent ? edit?.before : edit?.after;
+        const detail = edit && mode === 'Changes' ?
+          `<header class="inline">${symbol(edit)}<div><h3>${edit.after.Title}</h3>
+            <div class="meta">${dates[chosen]} ${dot} ${edit.after.Sport || 'Note'}</div>
+            <span class="sub">${edit.before ? 'Update workout' : 'Add ' + edit.type.toLowerCase()}</span></div></header>
+            <div>${fields(edit)}</div>` :
+          `<header><h3>${fullDate(chosen)}</h3><span class="sub">${calendar ? 'Saved plan' : mode === 'Changes' ? 'No proposed changes' : mode + ' plan'}</span></header>
+            <div>
+              ${fixed ? `<p>${fixed.title} · ${fixed.duration}${chosen === 6 ? ' · 10 km' : ''}</p>` : ''}
+              ${record ? `<p><b>${record.Title}</b> · ${record.Note || `${record.Sport} · ${record.Duration} · ${record.Distance}`}</p>
+                ${record.Instructions ? `<p>${record.Instructions}</p>` : ''}` : ''}
+              ${!record && !fixed ? `<p>${!edit && edits.some(e => e.day === chosen) ? 'This workout is hidden by a filter.' : 'Rest day'}</p>` : ''}
+            </div>`;
+        return `<section class="${calendar ? 'calendar' : ''}">
+          ${calendar ? '<h2>11–17 Jan 2027</h2>' : `<div class="phone-week">${modeSwitcher()}</div>`}
+          <div class="days">${grid}</div>
+          ${!calendar && mode === 'Changes' && edit && fixed ? `<div class="phone-day"><p class="meta">Also planned · ${fixed.title} · ${fixed.duration} · unchanged</p></div>` : ''}
+          <article class="day-detail" aria-live="polite">${detail}</article>
+        </section>`;
+      }
+
+      function footer(rows) {
+        const hidden = edits.length - rows.length;
+        const notice = hidden ? `<div class="notice between"><span role="status"><b>${hidden} hidden by filters.</b> Apply includes all ${edits.length} changes.</span>
+          <button class="link" data-do="clear">Show all</button></div>` : '';
+        const warning = blocked() ? `<div class="notice" role="alert"><b>Can’t apply this proposal.</b> Monday’s run was edited after this proposal was created. Ask Pace Coach for a fresh proposal.</div>`
+          : attention() ? `<label class="ack"><input type="checkbox" ${state.acknowledged ? 'checked' : ''}>I’ve reviewed the calendar change and still want to apply all ${edits.length} edits.</label>` : '';
+        return `<footer class="foot">
+          ${notice}${warning}
+          <div class="actions">
+            ${button('reject','Reject proposal','destructive')}
+            ${button('later','Review later')}
+            <button class="button primary" data-do="apply" ${blocked() || (attention() && !state.acknowledged) ? 'disabled' : ''}>
+              ${icon('Check',18)}Apply all ${edits.length} changes</button>
+          </div></footer>`;
+      }
+      const foot = contents => `<footer class="foot"><div class="actions">${contents}</div></footer>`;
+      function review() {
+        const rows = state.screen === 'records' ? edits : shown();
+        const content = rows.length ? ({scan, compare, week})[view](rows) :
+          `<div class="empty"><h3>No matching changes</h3><p>Try a different title, sport or date.</p>${button('clear','Clear filters')}</div>`;
+        const readOnly = state.screen === 'records';
+        return `${header(readOnly ? 'Applied changes' : 'Review proposed changes', readOnly ? 'receipt' : 'later', !readOnly)}
+          <div class="body" role="region" aria-label="Proposal content" tabindex="0">
+            ${intro()}${readOnly ? `<div class="section-head between read-head"><h3>5 saved changes</h3>${view === 'week' ? modeSwitcher() : ''}</div>` : controls(rows)}
+            <div class="results">${content}</div>
+          </div>
+          ${readOnly ? foot(button('receipt','Back to receipt')) : footer(rows)}`;
+      }
+      function otherScreens() {
+        if (state.screen === 'calendar') {
+          return `${header('Calendar','receipt')}<div class="body" tabindex="0">${week(edits, true)}</div>${foot(button('receipt','Back to receipt'))}`;
+        }
+        const receipt = state.screen === 'receipt';
+        const [title, name, subtitle, actions] = {
+          receipt: ['5 changes applied', 'CircleCheck', '3 workouts updated, 1 workout and 1 note added.',
+            button('undo','Undo proposal','destructive') + button('records','View changes') + button('calendar','Open calendar','primary')],
+          later: [proposal,'Inbox','Pace Coach · 11–17 Jan 2027 · 5 pending changes',
+            button('review','Review proposal','primary')],
+          rejected: ['Proposal rejected','CircleX','Your training calendar is unchanged.', button('reset','Restart mockup')],
+          undone: ['Proposal undone','Undo2','The original week has been restored.', button('reset','Restart mockup')]
+        }[state.screen];
+        return `${header(state.screen === 'later' ? 'Proposals' : 'Proposal review', null)}
+          <div class="body"><section class="state" role="status"><span class="symbol ${receipt ? 'done' : ''}">${icon(name,27)}</span>
+            <h2 tabindex="-1">${title}</h2><p>${subtitle}</p>
+            ${receipt ? '<button class="link" data-do="reset">Restart mockup</button>' : ''}
+            <span class="meta">Sample data · No live changes</span></section></div>${foot(actions)}`;
+      }
+      function updateToolbar() {
+        root.dataset.view = view;
+        for (const [key,value] of Object.entries({ view, size: root.dataset.size, scenario: state.scenario })) {
+          document.querySelectorAll(`button[data-${key}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset[key] === value));
+        }
+        const dark = root.dataset.theme === 'dark';
+        const theme = $('[data-do="theme"]');
+        theme.innerHTML = icon(dark ? 'Sun' : 'Moon',19);
+        theme.title = 'Switch to ' + (dark ? 'light' : 'dark') + ' theme';
+        theme.setAttribute('aria-label', theme.title);
+        document.title = `${({scan:'Quick scan',compare:'Compare',week:'Week view'})[view]} · Review proposed changes · Athlete Panel`;
+      }
+
+      function render({focus, keep = false, reveal} = {}) {
+        const top = keep ? $('.body')?.scrollTop : 0;
+        const reviewing = ['review','records'].includes(state.screen);
+        if (keep && reviewing) {
+          // Keep the summary, disclosure state and active phone keyboard in place.
+          const next = document.createElement('template');
+          next.innerHTML = review();
+          for (const selector of ['.section-head', '#filters', '.results', '.foot']) {
+            if (selector === '#filters' && $(selector)?.contains(document.activeElement)
+                && state.filters) continue;
+            const replacement = next.content.querySelector(selector);
+            if (replacement) $(selector).replaceWith(replacement);
+          }
+        } else {
+          panel.innerHTML = reviewing ? review() : otherScreens();
+        }
+        $('.body').scrollTop = top || 0;
+        if (focus) {
+          const target = $(focus);
+          target?.focus({ preventScroll: true });
+          if (target && !target.matches('h1,h2')) target.scrollIntoView({block:'nearest'});
+        }
+        if (reveal) {
+          const area = $('.body'), target = $(reveal);
+          if (target) {
+            const rect = target.getBoundingClientRect();
+            const bottom = area.getBoundingClientRect().bottom;
+            area.scrollTop += Math.max(0, Math.min(rect.bottom - bottom + 10, rect.top - area.getBoundingClientRect().top - 8));
+          }
+        }
+        if (!keep) updateToolbar();
+      }
+
+      function reset(scenario = 'ready') {
+        state = {...initialState(), scenario};
+        render({focus:'#heading'});
+      }
+      function updateFilters(focus) {
+        const first = shown()[0];
+        state.selected = first?.index ?? 0;
+        state.day = first?.day ?? 0;
+        state.open.clear();
+        state.queue = false;
+        render({keep:true, focus, reveal: first ? null : '.empty'});
+      }
+      function changeScreen(screen) {
+        state.screen = screen;
+        state.day = 0;
+        state.mode = 'Changes';
+        state.selected = 0;
+        state.open.clear();
+        state.queue = false;
+        if (screen !== 'review') state.acknowledged = false;
+        render({focus: screen === 'later' ? '[data-do="review"]' : '.state h2, #heading'});
+      }
+      function ask(cmd) {
+        const undo = cmd === 'undo';
+        const title = undo ? 'Undo all 5 changes?' : 'Reject this proposal?';
+        confirmBox.innerHTML = `<h2 id="confirm-title">${title}</h2>
+          <p id="reason">${proposal} · 11–17 Jan 2027<br>${undo ? 'Restore the week as it was before this proposal.' : 'All 5 changes will be rejected. Your plan will stay as it is.'}</p>
+          <div class="actions">${button('cancel','Cancel')}${button(undo ? 'undone' : 'rejected',undo ? 'Undo proposal' : 'Reject proposal','danger')}</div>`;
+        confirmBox.showModal();
+      }
+      function command(cmd) {
+        const focus = `[data-do="${cmd}"]`;
+        switch(cmd) {
+          case 'theme':
+            root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+            updateToolbar();
+            break;
+          case 'reset': reset(); break;
+          case 'filters':
+            state.filters = !state.filters;
+            render({keep:true,focus:state.filters ? 'input[type=search]' : focus, reveal: state.filters ? '#filters' : null});
+            break;
+          case 'clear':
+            state.query = state.type = state.action = '';
+            state.filters = false;
+            updateFilters('#count');
+            break;
+          case 'expand':
+            state.open = shown().every(e => state.open.has(e.index)) ? new Set() : new Set(shown().map(e => e.index));
+            render({keep:true,focus});
+            break;
+          case 'queue':
+            state.queue = !state.queue;
+            render({keep:true,focus,reveal:state.queue ? '.queue' : null});
+            break;
+          case 'apply':
+            if (state.screen === 'review' && !blocked() && (!attention() || state.acknowledged)) changeScreen('receipt');
+            break;
+          case 'undo': case 'reject': ask(cmd); break;
+          case 'cancel': confirmBox.close(); break;
+          case 'undone': case 'rejected': confirmBox.close(); changeScreen(cmd); break;
+          case 'review': case 'later': case 'receipt': case 'records': case 'calendar': changeScreen(cmd); break;
+        }
+      }
+      document.addEventListener('click', event => {
+        const b = event.target.closest('button');
+        if (options.open && !event.target.closest('.options summary')) options.open = false;
+        const pinned = $('.bar[aria-pressed=true]');
+        if (pinned && pinned !== b) pinned.setAttribute('aria-pressed','false');
+        if (!b || b.disabled) return;
+        const d = b.dataset;
+        if (d.view) {
+          if (d.view !== view) location.hash = d.view;
+        } else if (d.scenario) reset(d.scenario);
+        else if (d.size) { root.dataset.size = d.size; updateToolbar(); }
+        else if (d.bar) b.setAttribute('aria-pressed',b !== pinned);
+        else if (d.row) {
+          const idx = Number(d.row);
+          const opening = !state.open.has(idx);
+          if (opening) state.open.add(idx); else state.open.delete(idx);
+          render({keep:true, focus:`[data-row="${idx}"]`, reveal: opening ? `#details-${idx}` : null});
+        } else if (d.choice) {
+          state.selected = Number(d.choice);
+          state.queue = false;
+          const inList = b.classList.contains('choice') && !$('.queue').classList.contains('open');
+          const arrow = b.getAttribute('aria-label');
+          render({keep:true,focus: inList ? `.choice[data-choice="${d.choice}"]` : '#selected',reveal:'.inspector'});
+          if (arrow) $(`.pager [aria-label="${arrow}"]:enabled`)?.focus({preventScroll:true});
+        } else if (d.day) {
+          state.day = Number(d.day);
+          render({keep:true,focus:`[data-day="${state.day}"]`,reveal:'.day-detail'});
+        } else if (d.mode) {
+          state.mode = d.mode;
+          render({keep:true,focus:`${b.closest('.phone-week') ? '.phone-week' : '.section-head'} [data-mode="${d.mode}"]`});
+        } else if (d.do) command(d.do);
+      });
+      panel.addEventListener('input', ({target}) => {
+        if (target.type === 'search') {
+          state.query = target.value;
+          updateFilters('input[type=search]');
+        } else if (target.type === 'checkbox') {
+          state.acknowledged = target.checked;
+          $('[data-do="apply"]').disabled = !target.checked;
+        }
+      });
+      panel.addEventListener('change', ({target}) => {
+        if (target.dataset.filter) {
+          state[target.dataset.filter] = target.value;
+          updateFilters(`[data-filter="${target.dataset.filter}"]`);
+        }
+      });
+      document.addEventListener('keydown', e => {
+        if (confirmBox.open) return;
+        const step = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-1, ArrowDown:1}[e.key];
+        const control = e.target.closest('button');
+        if (step && control && !e.altKey && !e.metaKey && !e.ctrlKey) {
+          const vertical = control.matches('.choice, .row');
+          if (vertical !== ['ArrowUp','ArrowDown'].includes(e.key)) return;
+          const group = control.closest('.days,.queue,.seg,.bars');
+          const items = group ? [...group.querySelectorAll('button')] : vertical ? [...panel.querySelectorAll('.row')] : [];
+          const next = items[items.indexOf(control) + step];
+          if (next) {
+            e.preventDefault();
+            next.focus();
+            if (next.matches('.day,.choice,[data-mode],[data-size]')) next.click();
+          }
+          return;
+        }
+        if (e.key !== 'Escape') return;
+        if (options.open) { options.open = false; $('.options summary').focus(); }
+        else if ($('.bar[aria-pressed=true]')) $('.bar[aria-pressed=true]').setAttribute('aria-pressed','false');
+        else if (state.screen === 'review' && state.filters) command('clear');
+        else if (state.screen === 'review') changeScreen('later');
+        else if (applied()) changeScreen('receipt');
+      });
+      window.addEventListener('hashchange', () => { view = readView(); reset(state.scenario); });
+      document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
+      render();
+    </script>
+  </body>
+</html>

@@ -38,7 +38,7 @@ type DemoPlanWorkout = {
   sport: 'cycling' | 'running';
   day: number;
   durationSeconds: number;
-  distanceMeters: null;
+  distanceMeters: number;
   order: 1;
   notes: string;
   steps: WorkoutStep[];
@@ -103,6 +103,7 @@ export function stepTotalSeconds(steps: readonly WorkoutStep[]): number {
 function cyclingWorkout(
   day: number,
   title: string,
+  distanceMeters: number,
   notes: string,
   steps: WorkoutStep[],
 ): DemoPlanWorkout {
@@ -111,7 +112,7 @@ function cyclingWorkout(
     sport: 'cycling',
     day,
     durationSeconds: stepTotalSeconds(steps),
-    distanceMeters: null,
+    distanceMeters,
     order: 1,
     notes,
     steps,
@@ -129,6 +130,7 @@ function easyMiles(week: number): DemoPlanWorkout {
   return cyclingWorkout(
     week * 7 + 1,
     'Easy miles',
+    [22_000, 25_000, 22_000][week]!,
     'Aerobic endurance ride using percentage-of-FTP ramps and steady blocks.',
     [
       ramp('warmup', 600, 50, 65, 'Ease in with a light, relaxed cadence.'),
@@ -168,6 +170,7 @@ function thresholdIntervals(week: number): DemoPlanWorkout {
   return cyclingWorkout(
     week * 7 + 2,
     'Threshold intervals',
+    [30_000, 36_000, 34_000][week]!,
     'Keep the efforts controlled. Finish feeling you could do one more.',
     [
       ramp('warmup', specs.bookendMinutes * 60, 55, 78, 'Build cadence smoothly toward tempo.'),
@@ -190,7 +193,7 @@ function easyRun(week: number): DemoPlanWorkout {
     sport: 'running',
     day: week * 7 + 4,
     durationSeconds: [2400, 2700, 2100][week]!,
-    distanceMeters: null,
+    distanceMeters: [7_500, 7_500, 6_000][week]!,
     order: 1,
     notes: '',
     steps: [],
@@ -233,6 +236,7 @@ function longEnduranceRide(week: number): DemoPlanWorkout {
   return cyclingWorkout(
     week * 7 + 6,
     'Long endurance ride',
+    [55_000, 62_000, 66_000][week]!,
     'Endurance watt ranges export as rider-controlled FreeRide cues in Zwift and default to ERG midpoint (or Slope) on the smart trainer.',
     [
       ramp('warmup', 900, 50, 65, 'Settle into an easy endurance rhythm.'),
@@ -266,6 +270,7 @@ function recoverySpin(week: number): DemoPlanWorkout {
   return cyclingWorkout(
     week * 7 + 7,
     'Recovery spin',
+    [18_000, 17_000, 15_000][week]!,
     'Low-watt recovery spin to promote blood flow between harder blocks.',
     [
       ramp('warmup', 600, 45, 55, 'Keep gearing light and cadence smooth.'),
@@ -572,23 +577,21 @@ export function buildDemoWorkoutCommands({
   today,
   publicDemo,
   planId,
-  proposalTargetWorkoutId,
   rehearsalWorkoutId,
 }: {
   day: (offset: number) => string;
   today: string;
   publicDemo: boolean;
   planId: string;
-  proposalTargetWorkoutId: string;
   rehearsalWorkoutId: string;
 }): CommandInput[] {
   const thresholdId = randomUUID();
   const commands: CommandInput[] = buildDemoPlanWorkouts().map(({ day: planDay, ...workout }) => ({
     action: 'workout.create',
     values: {
-      ...(planDay === 9 ? { id: proposalTargetWorkoutId } : {}),
       ...(publicDemo && planDay === 2 ? { id: thresholdId } : {}),
       ...workout,
+      distanceMeters: publicDemo ? workout.distanceMeters : null,
       schedule: { kind: 'plan', planId, day: planDay },
     },
   }));

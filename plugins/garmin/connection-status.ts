@@ -1,5 +1,18 @@
 import type { GarminConnection } from '../../packages/contracts/src/garmin-connection';
 
+export function keyNeedsAttention(value: GarminConnection) {
+  return (
+    value.lastErrorCode === 'credentials_rejected' || value.lastErrorCode === 'account_mismatch'
+  );
+}
+
+export function syncRecoveryHint(value: GarminConnection) {
+  if (keyNeedsAttention(value)) return 'Check your key';
+  if (!value.paused && value.currentJob?.retrying)
+    return value.currentJob.nextRunAt ? 'Retry scheduled' : 'Waiting to retry';
+  return value.lastError ? 'Check the import log' : null;
+}
+
 export function connectionMessage(value: GarminConnection, workerAvailable = true): string {
   if (!value.connected) return 'Connect Garmin from Activity sources in Settings.';
   if (value.lastErrorCode === 'credentials_rejected')

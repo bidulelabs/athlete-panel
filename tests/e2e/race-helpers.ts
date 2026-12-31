@@ -3,6 +3,15 @@ import { expect, type Page } from '@playwright/test';
 import { courseRace, courseReferences, syntheticGpx } from '../fixtures/race-analysis';
 
 export { signIn } from '../support/browser-login';
+export async function showOnlyEvents(page: Page, ids: string[]) {
+  await page.route('**/api/workspace?**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.state.events = body.state.events.filter((event: { id: string }) => ids.includes(event.id));
+    await route.fulfill({ response, json: body });
+  });
+}
+
 export const raceToPrepareBox = (page: Page, raceTitle: string) =>
   page.getByRole('group', { name: 'Races to prepare' }).getByRole('checkbox', { name: raceTitle });
 export async function ownerCommand(page: Page, baseURL: string, command: Record<string, unknown>) {

@@ -9,6 +9,7 @@ import {
   type Transaction,
 } from '../../packages/host/src/db';
 import { assert } from '../../packages/host/src/errors';
+import { pendingHeartReviews } from './heart-review';
 import { recordsHistoryVersion } from '../activity-records/public/server';
 
 const uploadPath = '/api/apple-health/workouts';
@@ -71,7 +72,9 @@ export async function connectionStatus(tx: Transaction): Promise<AppleHealthStat
     select issue.value as message, (count(*) over())::int as count
     from apple_health.workouts cross join lateral jsonb_each_text(issues) as issue
     where issues <> '{}' order by sent_at desc, uuid, issue.key limit 10`;
+  const heartRateReviews = await pendingHeartReviews(tx);
   return {
+    ...(heartRateReviews.length && { heartRateReviews }),
     ...pairingStatus(row),
     recordsHistoryVersion: await recordsHistoryVersion(tx),
     importedFrom: row?.imported_from ?? null,

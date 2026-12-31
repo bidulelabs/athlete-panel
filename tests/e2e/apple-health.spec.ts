@@ -9,6 +9,7 @@ import type {
 } from '@athlete-panel/contracts';
 import {
   appleBatch,
+  appleBeltRun,
   appleConnectionTest,
   appleHeartRate,
   appleRoutePoints,
@@ -163,6 +164,7 @@ test('reviewing Apple Health uploads distinguishes tests, missing history and ex
     importedFrom: null,
     importedTo: null,
     recordsHistoryVersion: '1',
+    heartRateReviews: [],
     sources: [],
     lastBatch: null,
     unresolvedIssues: { count: 0, messages: [] },
@@ -179,6 +181,17 @@ test('reviewing Apple Health uploads distinguishes tests, missing history and ex
   const refresh = page.getByRole('button', { name: 'Refresh status' });
   await expect(page.getByText('Connection tested', { exact: true })).toBeVisible();
   await expect(page.getByText('Waiting for workouts')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Heart-rate readings to review' })).toHaveCount(0);
+  expect(
+    await page
+      .locator('.apple-health-page')
+      .evaluate((page) =>
+        Array.from(page.childNodes).some(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim() === '0',
+        ),
+      ),
+  ).toBe(false);
+
   await expect(page.getByText('No dates yet')).toBeVisible();
   await expect(view).toHaveCount(0);
   await page.getByText('Missing workouts?', { exact: true }).press('Enter');
@@ -721,6 +734,108 @@ for (const theme of ['light', 'dark'] as const) {
       await upload({
         eliminati: [...copies, solo, run, ...laterBatch].map((a) => a.uuid),
       });
+    }
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`automatically matches a belt and asks only when a second sensor competes in ${theme}`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    await signIn(page, theme);
+    const issued = await page.request.post('/api/plugins/apple-health/issue-token', {
+      headers: { Origin: baseURL! },
+      data: {},
+    });
+    expect(issued.ok()).toBe(true);
+    const { token } = await issued.json();
+    const upload = async (data: Record<string, unknown>) => {
+      const response = await page.request.post('/api/apple-health/workouts', {
+        headers: { Authorization: `Bearer ${token}` },
+        data: appleBatch(data),
+      });
+      expect(response.status(), await response.text()).toBe(204);
+    };
+    const date =
+      '2021-06-' + ((info.project.name === 'mobile' ? 20 : 10) + (theme === 'light' ? 1 : 2));
+    const { workout, belt, watch } = appleBeltRun();
+    const at = (value: string) => value.replace(appleWorkoutDate, date);
+    const run = {
+      ...workout,
+      uuid: randomUUID(),
+      inizio: at(workout.inizio),
+      fine: at(workout.fine),
+      percorso: undefined,
+    };
+    const samples = [...belt, ...watch].map((s) => ({
+      ...s,
+      uuid: randomUUID(),
+      inizio: at(s.inizio),
+      fine: at(s.fine),
+    }));
+    const second = Array.from({ length: 501 }, (_, i) => {
+      const s = appleHeartRate(i, 10 * i, 146);
+      return {
+        ...s,
+        uuid: randomUUID(),
+        fonte: 'Other sensor',
+        inizio: at(s.inizio),
+        fine: at(s.fine),
+      };
+    });
+    try {
+      await upload({ allenamenti: [run] });
+      for (let i = 0; i < samples.length; i += 5000)
+        await upload({ campioni: samples.slice(i, i + 5000) });
+      await page.goto('/apple-health');
+      const reminders = page.getByRole('region', { name: 'Heart-rate readings to review' });
+      await expect(page.getByRole('heading', { name: 'Recording sources' })).toBeVisible();
+      await expect(reminders).toHaveCount(0);
+      await page.goto('/activities');
+      await chooseHistoryDate(page, date);
+      await page.getByRole('button', { name: 'View Running', exact: true }).first().click();
+      const panel = page.getByRole('region', { name: 'Heart-rate source' });
+      await expect(panel.getByText('Heart rate matched automatically')).toBeVisible();
+      await expect(panel.getByText('Appareil Bluetooth')).toBeVisible();
+      await expect(panel.getByText(/99.84%/)).toBeVisible();
+      await expect(panel.getByText(/7 readings left out/)).toBeVisible();
+      await expect(panel.getByText(/start expiring/)).toHaveCount(0);
+      await expect(panel.getByRole('button', { name: 'Use for this workout' })).toHaveCount(0);
+      await panel.getByRole('button', { name: 'Remove link' }).click();
+      await panel.getByRole('button', { name: 'Remove from workout' }).click();
+      await expect(panel.getByRole('button', { name: 'Use for this workout' })).toBeVisible();
+
+      // A new workout without a previous withdrawal must ask before choosing
+      // between independent, credible sensors.
+      await upload({ eliminati: [run.uuid] });
+      run.uuid = randomUUID();
+      await upload({ allenamenti: [run], campioni: second });
+      await page.goto('/apple-health');
+      await reminders
+        .getByRole('button', { name: /^Review / })
+        .first()
+        .click();
+      const picker = reminders.getByRole('combobox', { name: 'Heart-rate sensor' });
+      await expect(picker).toHaveValue('');
+      await expect(reminders.getByText(/start expiring/)).toBeVisible();
+      await expect(reminders.getByRole('button', { name: 'Use for this workout' })).toHaveCount(0);
+      const option = picker.locator('option').filter({ hasText: 'Appareil Bluetooth' });
+      await picker.selectOption({ value: (await option.getAttribute('value'))! });
+      await expect(panel.getByText(/501 readings left out/)).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await panel.getByRole('button', { name: 'Use for this workout' }).press('Enter');
+      await expect(panel.getByText('Heart rate attached')).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Recording sources' })).toBeVisible();
+      await expect(reminders).toHaveCount(0);
+    } finally {
+      const ids = [run.uuid, ...[...samples, ...second].map((s) => s.uuid)];
+      for (let i = 0; i < ids.length; i += 5000)
+        await upload({ eliminati: ids.slice(i, i + 5000) });
+      await disconnectApple(page, baseURL!);
     }
   });
 }

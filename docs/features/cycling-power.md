@@ -73,8 +73,8 @@ Implemented in this change, verified locally by the tests listed above. Not veri
 - Server: [`plugins/cycling-power/server.ts`](../../plugins/cycling-power/server.ts) reads the mean-maximal tables of the period through `readPowerCurves` and fits the model with `powerProfileFrom`, both from Activity Records' public server entry, and passes the profile FTP from Athlete's `historicalProfile` for the refused-fit case alone. It fits nothing of its own.
 - Presentation: [`power-curve.ts`](../../plugins/cycling-power/power-curve.ts) turns the profile into plain geometry and sentences; [`power-curve-figure.tsx`](../../plugins/cycling-power/power-curve-figure.tsx) draws it, reusing `predictPower` and `sustainableWatts` from Activity Records' shared entry so a prediction in this section and a target in a pacing plan can never disagree. It draws in the same frame as the rest of the page through `ChartFigure`, which Charts now exports from [`public/client.ts`](../../plugins/charts/public/client.ts).
 
-Evidence: [unit tests](../../tests/unit/cycling-power-curve.test.ts), [integration tests](../../tests/integration/cycling-power.test.ts).
-Limits: no browser verification, in either theme or at phone width — the phone handling is a width rule and a scroller asserted in a test, not something that has been looked at on a phone; the tests exercise synthetic rides whose power is constant by construction, so they check the plumbing and the labelling rather than the realism of a fitted curve.
+Evidence: [unit tests](../../tests/unit/cycling-power-curve.test.ts), [integration tests](../../tests/integration/cycling-power.test.ts), [browser tests](../../tests/e2e/charts.spec.ts) for the tab, the section headings, the enlarged-text layout and the touch reading.
+Limits: the section was looked at on an isolated build at desktop and phone widths in both themes, but on no real phone — the touch reading is exercised by an emulated touchscreen. The tests ride synthetic power that is constant by construction, so they check the plumbing and the labelling rather than the realism of a fitted curve.
 
 ## Discrepancies and open questions — conditional
 

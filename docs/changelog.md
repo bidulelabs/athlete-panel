@@ -4,15 +4,25 @@ Use the documentation link for the version you installed. Each release page incl
 
 ## Unreleased
 
-New recordings can complete workouts in the same main sport, even when the subtype differs or is missing. For example, a run recorded as Running can complete a Road running workout. If several recordings or workouts qualify that day, you choose the pair. For earlier imports, open the recording and select **Link a workout**. Changing a subtype within the same sport keeps the link. Operators should [finish pending Garmin imports and verify a backup before upgrading](development.md#workout-matching-by-main-sport).
+## v0.24.0 (2026-12-31)
 
-**Review proposed changes** skips the chart when all edits fall on one day. When changes span multiple days, select **Daily chart** to compare current and proposed minutes. Each week’s chart starts closed on desktop and phones.
+New recordings can complete workouts in the same main sport, even when the subtype differs or is missing. For example, a run recorded as Running can complete a Road running workout. If several recordings or workouts qualify that day, you choose the pair. For earlier imports, open the recording and select **Link a workout**. Changing a subtype within the same sport keeps the link.
 
-Apple Health now counts matching workouts once across distance sports, including rides, swims, runs and rows. It recognizes repeated Strava exports, recorded pauses and summaries of two consecutive segments, even when the last segment is short. When distances disagree over nearly identical intervals, it can keep the farther recording. Independent Strava workouts stay visible. If a later upload splits a combined match, you can undo the remaining match separately. To recheck older workouts after upgrading, keep both sources included and use **Resend the whole history** in Sync for Health. [How matches work and how to undo them](features/apple-health-import.md#strava-copies)
-
-Apple Health now matches a reliable heart-rate belt automatically, even when your watch adds a few readings. If sensors compete, [choose one for that workout](features/apple-health-import.md#confirm-a-heart-rate-sensor) before pending readings expire. The review list shows only workouts with a sensor you can confirm. You can remove a match in workout details. Charts and authorized agents use per-second averages for qualifying high-rate recordings. Repeated GPS timestamps no longer erase reliable distance elsewhere in a recording. Apply [Apple Health migrations 005 and 006](development.md#apple-heart-rate-matching) and update the web, worker and agent tools together.
+[Review proposed changes](https://github.com/bidulelabs/athlete-panel/blob/v0.24.0/docs/features/agent-training.md#proposal-review-presentation) skips the chart when all edits fall on one day. When changes span multiple days, select **Daily chart** to compare current and proposed minutes. Each week’s chart starts closed on desktop and phones.
 
 The public demo’s read-only proposal now matches the README. See how a shorter Thursday run, a Friday rest-day note and a shorter Saturday ride affect weekly training time and distances.
+
+### Apple Health
+
+Apple Health now matches a reliable heart-rate belt automatically, even when your watch adds a few readings. If sensors compete, [choose one for that workout](https://github.com/bidulelabs/athlete-panel/blob/v0.24.0/docs/features/apple-health-import.md#confirm-a-heart-rate-sensor) before pending readings expire. The review list shows only workouts with a sensor you can confirm. You can remove a match in workout details. Charts and authorized agents use per-second averages for qualifying high-rate recordings. Repeated GPS timestamps no longer erase reliable distance elsewhere in a recording.
+
+Apple Health [counts matching workouts once](https://github.com/bidulelabs/athlete-panel/blob/v0.24.0/docs/features/apple-health-import.md#strava-copies) across distance sports, including rides, swims, runs and rows. It recognizes repeated Strava exports, recorded pauses and summaries of two consecutive segments, even when the last segment is short. When distances disagree over nearly identical intervals, it can keep the farther recording. Independent Strava workouts stay visible. If a later upload splits a combined match, you can undo the remaining match separately. To recheck older workouts after upgrading, keep both sources included and use **Resend the whole history** in Sync for Health.
+
+### Upgrade steps
+
+1. Before stopping the old worker, [finish pending Garmin activity scans and matching jobs](https://github.com/bidulelabs/athlete-panel/blob/v0.24.0/docs/development.md#workout-matching-by-main-sport). Resume paused scans and resolve failed imports. Keep a verified pre-upgrade backup and the matching release for rollback.
+2. On a managed server, follow the [coordinated upgrade](https://github.com/bidulelabs/athlete-panel/blob/v0.24.0/docs/development.md#coordinated-upgrades-and-plugin-activation) with the [v0.24.0 bundle](https://github.com/bidulelabs/athlete-panel/releases/tag/v0.24.0). The installer runs the migrator. For a [local installation](https://github.com/bidulelabs/athlete-panel/blob/v0.24.0/docs/development.md#updating-a-local-checkout), follow the backup and migration steps in the guide. For a manually managed source build, run `pnpm db:migrate` in maintenance after rebuilding. Migration refreshes the plugin composition and applies [Apple Health migrations 005 and 006](https://github.com/bidulelabs/athlete-panel/blob/v0.24.0/docs/development.md#apple-heart-rate-matching) when Apple Health is enabled.
+3. Restart the matching web, worker and plugin manager builds together. Reload open tabs and update the agent CLI. To roll back, restore the pre-upgrade backup with its matching build. Older versions can reject new workout links and cannot enforce heart-rate sensor removals.
 
 ## v0.23.0 (2026-12-29)
 

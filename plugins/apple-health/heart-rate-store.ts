@@ -339,7 +339,7 @@ async function matchExactSamples(tx: Transaction, uuids: string[], ranges: Heart
       join apple_health.heart_rate_samples s using (recording_source)
       where s.started_at >= w.started_at and s.started_at < w.ended_at and s.ended_at <= w.ended_at
     ), matches as (
-      select s.uuid,
+      select s.uuid, s.workout_uuid as prior,
         case when count(w.workout_uuid)=1 and min(w.sport) in ('running','cycling','hiking','walking')
           then (array_agg(w.workout_uuid))[1] end as workout_uuid
       from affected join apple_health.heart_rate_samples s using (uuid)
@@ -351,9 +351,13 @@ async function matchExactSamples(tx: Transaction, uuids: string[], ranges: Heart
       ) w on true
       where s.workout_uuid is not null or s.received_at > now()-make_interval(hours => ${unmatchedLifetimeHours})
       group by s.uuid
+    ), changed as materialized (
+      -- After a sweep, stale empty-table statistics can make PostgreSQL
+      -- repeat the entire match query for each sample in a new upload.
+      select uuid, workout_uuid from matches where prior is distinct from workout_uuid
     ), updated as (
-      update apple_health.heart_rate_samples s set workout_uuid=m.workout_uuid from matches m
-      where s.uuid=m.uuid and s.workout_uuid is distinct from m.workout_uuid
+      update apple_health.heart_rate_samples s set workout_uuid=m.workout_uuid from changed m
+      where s.uuid=m.uuid
       returning s.uuid, s.workout_uuid
     )
     select (count(*) filter (where uuid=any(${uuids}::uuid[])))::int as matched,

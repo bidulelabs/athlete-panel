@@ -33,6 +33,7 @@ import {
   activityOptionsForToken,
   activitySamplesForToken,
 } from '../../plugins/agent-bridge/public/server';
+import { importHeartRateSamples } from '../../plugins/apple-health/heart-rate-store';
 import { startConnection, inspectConnection } from '../../plugins/agent-bridge/connections';
 import { previewRole, approveConnection } from '../../plugins/agent-bridge/role-approval';
 import { discoverForToken } from '../../plugins/agent-bridge/discovery';
@@ -943,6 +944,32 @@ describe('Apple Health workout imports', () => {
     const review = (activityId: string) => apple.operations['heart-review']({ activityId });
     const decide = (activityId: string, stamp: string, decision: 'use' | 'withdraw' = 'use') =>
       apple.operations['decide-heart-review']({ activityId, stamp, decision });
+
+    it('matches a full page once when statistics still describe an empty staging table', async () => {
+      const { token } = await issueToken();
+      const { workout: run, belt } = appleBeltRun();
+      await upload(token, { allenamenti: [run] });
+      await transaction(async (tx) => {
+        // Simulate cleanup and ANALYZE immediately before another history import.
+        // Leave allocated pages so the planner estimates a single stored row.
+        await tx`insert into apple_health.heart_rate_samples (uuid,recording_source,started_at,ended_at,bpm)
+          select gen_random_uuid(),'Old sensor',now(),now(),140 from generate_series(1,5000)`;
+        await tx`delete from apple_health.heart_rate_samples`;
+        await tx`analyze apple_health.heart_rate_samples`;
+        await tx`analyze apple_health.workout_windows`;
+        await tx`set local statement_timeout='5s'`;
+        for (const start of [0, 5000]) {
+          expect(
+            await importHeartRateSamples(tx, belt.slice(start, start + 5000), { ranges: [] }),
+          ).toMatchObject({
+            received: 5000,
+            staged: 5000,
+            matched: 0,
+          });
+        }
+      });
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 10000 }]);
+    });
 
     it.each(['workout first', 'belt first'])(
       'a reviewed Decathlon belt stays separate from Apple Watch through agent paging, %s',

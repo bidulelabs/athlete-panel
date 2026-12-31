@@ -96,8 +96,7 @@ export function linkActivityCommands(
   if (workout.completion?.activityId) return 'Unlink the current activity before linking another.';
   if (workout.completion?.status === 'skipped')
     return 'Clear skipped completion before linking an actual activity.';
-  if (!canLinkSport(workout, activity))
-    return 'Link an activity with the same sport group and the prescribed subgroup.';
+  if (!canLinkSport(workout, activity)) return 'Link an activity with the same sport group.';
   const link: CommandInput = {
     action: 'workout.link',
     id: workout.id,

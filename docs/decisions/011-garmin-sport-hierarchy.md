@@ -2,6 +2,8 @@
 
 ## Record
 
+**Superseded in part by [workout matching by main sport](workout-main-sport.md).** The successor replaces the requirement to match a prescribed subgroup when linking a workout. The catalog, stored identity and unresolved activity rules remain in force.
+
 Status: accepted
 Recorded on: 2026-10-28
 Status basis: the owner's explicit implementation plan in the current conversation, recorded in the [feature specification](../features/garmin-sport-planning.md). This approval covers taxonomy, prescriptions, privacy and reuse of existing import/domain services; production deployment remains a separate operator action.

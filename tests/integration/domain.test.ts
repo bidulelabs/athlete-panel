@@ -690,11 +690,22 @@ describe('transactional training and external-agent workflow', () => {
     return { activityId, unlinked };
   }
 
-  it('restores a subgroup activity link and annotations on undo, with identical retries', async () => {
+  it('restores the link and annotations after a change of cycling subtype, with identical retries', async () => {
     const { activityId, unlinked } = await unlinkedRide();
+    const activity = (await loadWorkspace()).activities.find((item) => item.id === activityId)!;
+    await connection().begin((tx) =>
+      recordsRepository.save(
+        'activity',
+        { ...activity, revision: 2, sportSubgroup: 'mountain_biking' },
+        tx,
+      ),
+    );
     const input = { id: unlinked.id, idempotencyKey: randomUUID() };
     const restored = await undoChange(input);
     const state = await loadWorkspace();
+    expect(state.activities.find((item) => item.id === activityId)?.sportSubgroup).toBe(
+      'mountain_biking',
+    );
     expect(state.workouts.find((w) => w.id === id(2))).toMatchObject({
       sportSubgroup: 'gravel_cycling',
       revision: 3,
@@ -732,13 +743,13 @@ describe('transactional training and external-agent workflow', () => {
     expect(state.workouts.find((w) => w.id === id(3))?.completion?.activityId).toBe(activityId);
   });
 
-  it('refuses undo when an unlinked activity now has an incompatible Garmin subgroup', async () => {
+  it('refuses undo when an unlinked activity now has a different main sport', async () => {
     const { activityId, unlinked } = await unlinkedRide();
     const activity = (await loadWorkspace()).activities.find((item) => item.id === activityId)!;
     await connection().begin((tx) =>
       recordsRepository.save(
         'activity',
-        { ...activity, revision: 2, sportSubgroup: 'mountain_biking' },
+        { ...activity, revision: 2, sport: 'running', sportSubgroup: 'street_running' },
         tx,
       ),
     );

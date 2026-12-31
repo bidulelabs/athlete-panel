@@ -111,7 +111,7 @@ function candidatesFor(
     if (
       activity.provider !== 'garmin' ||
       activity.localDate !== date ||
-      !canLinkSport({ sport: finalSport.sport }, activity)
+      !canLinkSport(finalSport, activity)
     )
       continue;
     const claimed = choices.some(
@@ -130,13 +130,7 @@ function candidatesFor(
       elevationMeters: activity.elevationMeters,
       durationDifferenceSeconds: difference(activity.durationSeconds, manual?.durationSeconds),
       distanceDifferenceMeters: difference(activity.distanceMeters, manual?.distanceMeters),
-      exclusion: occupied.has(activity.id)
-        ? 'linked'
-        : claimed
-          ? 'claimed'
-          : !canLinkSport(finalSport, activity)
-            ? 'sport'
-            : null,
+      exclusion: occupied.has(activity.id) ? 'linked' : claimed ? 'claimed' : null,
     });
   }
   candidates.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
@@ -163,7 +157,7 @@ function selection(
   revision: number,
 ): Pick<GarminMatch, 'selected' | 'status'> {
   if (!choice) {
-    const available = candidates.some((c) => !c.exclusion || c.exclusion === 'sport');
+    const available = candidates.some((c) => !c.exclusion);
     return { selected: null, status: available ? 'choose' : 'excluded' };
   }
   if (choice.expectedRevision !== revision) return { selected: null, status: 'stale' };

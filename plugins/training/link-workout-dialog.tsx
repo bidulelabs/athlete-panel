@@ -204,7 +204,7 @@ export function LinkWorkoutDialog({
         ) : (
           <EmptyState title="No compatible unlinked workouts" action={createFromActivityButton}>
             {createFromActivityButton
-              ? 'Schedule a workout with a matching sport group and subgroup before linking, or create one from this activity.'
+              ? 'Schedule a workout with the same sport group before linking, or create one from this activity.'
               : 'The sport of this activity is not set. Choose it with Edit sport in the activity window, then link a workout or create one from this activity.'}
           </EmptyState>
         )}

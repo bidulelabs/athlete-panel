@@ -727,7 +727,7 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`reviews a heart-only belt and removes its workout link in ${theme}`, async ({
+  test(`automatically matches a belt and asks only when a second sensor competes in ${theme}`, async ({
     page,
     baseURL,
   }, info) => {
@@ -762,21 +762,55 @@ for (const theme of ['light', 'dark'] as const) {
       inizio: at(s.inizio),
       fine: at(s.fine),
     }));
+    const second = Array.from({ length: 501 }, (_, i) => {
+      const s = appleHeartRate(i, 10 * i, 146);
+      return {
+        ...s,
+        uuid: randomUUID(),
+        fonte: 'Other sensor',
+        inizio: at(s.inizio),
+        fine: at(s.fine),
+      };
+    });
     try {
       await upload({ allenamenti: [run] });
       for (let i = 0; i < samples.length; i += 5000)
         await upload({ campioni: samples.slice(i, i + 5000) });
       await page.goto('/apple-health');
       const reminders = page.getByRole('region', { name: 'Heart-rate readings to review' });
+      await expect(page.getByRole('heading', { name: 'Recording sources' })).toBeVisible();
+      await expect(reminders).toHaveCount(0);
+      await page.goto('/activities');
+      await chooseHistoryDate(page, date);
+      await page.getByRole('button', { name: 'View Running', exact: true }).first().click();
+      const panel = page.getByRole('region', { name: 'Heart-rate source' });
+      await expect(panel.getByText('Heart rate matched automatically')).toBeVisible();
+      await expect(panel.getByText('Appareil Bluetooth')).toBeVisible();
+      await expect(panel.getByText(/99.84%/)).toBeVisible();
+      await expect(panel.getByText(/7 readings left out/)).toBeVisible();
+      await expect(panel.getByText(/start expiring/)).toHaveCount(0);
+      await expect(panel.getByRole('button', { name: 'Use for this workout' })).toHaveCount(0);
+      await panel.getByRole('button', { name: 'Remove link' }).click();
+      await panel.getByRole('button', { name: 'Remove from workout' }).click();
+      await expect(panel.getByRole('button', { name: 'Use for this workout' })).toBeVisible();
+
+      // A new workout without a previous withdrawal must ask before choosing
+      // between independent, credible sensors.
+      await upload({ eliminati: [run.uuid] });
+      run.uuid = randomUUID();
+      await upload({ allenamenti: [run], campioni: second });
+      await page.goto('/apple-health');
       await reminders
         .getByRole('button', { name: /^Review / })
         .first()
         .click();
-      const panel = page.getByRole('region', { name: 'Heart-rate source' });
-      await expect(panel.getByText('Appareil Bluetooth')).toBeVisible();
-      await expect(panel.getByText(/99.84%/)).toBeVisible();
-      await expect(panel.getByText(/7 readings left out/)).toBeVisible();
-      await expect(panel.getByText(/start expiring/)).toBeVisible();
+      const picker = reminders.getByRole('combobox', { name: 'Heart-rate sensor' });
+      await expect(picker).toHaveValue('');
+      await expect(reminders.getByText(/start expiring/)).toBeVisible();
+      await expect(reminders.getByRole('button', { name: 'Use for this workout' })).toHaveCount(0);
+      const option = picker.locator('option').filter({ hasText: 'Appareil Bluetooth' });
+      await picker.selectOption({ value: (await option.getAttribute('value'))! });
+      await expect(panel.getByText(/501 readings left out/)).toBeVisible();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
@@ -785,15 +819,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.reload();
       await expect(page.getByRole('heading', { name: 'Recording sources' })).toBeVisible();
       await expect(reminders).toHaveCount(0);
-      await page.goto('/activities');
-      await chooseHistoryDate(page, date);
-      await page.getByRole('button', { name: 'View Running', exact: true }).first().click();
-      await expect(panel.getByText('Heart rate attached')).toBeVisible();
-      await panel.getByRole('button', { name: 'Remove link' }).click();
-      await panel.getByRole('button', { name: 'Remove from workout' }).click();
-      await expect(panel.getByRole('button', { name: 'Use for this workout' })).toBeVisible();
     } finally {
-      const ids = [run.uuid, ...samples.map((s) => s.uuid)];
+      const ids = [run.uuid, ...[...samples, ...second].map((s) => s.uuid)];
       for (let i = 0; i < ids.length; i += 5000)
         await upload({ eliminati: ids.slice(i, i + 5000) });
       await disconnectApple(page, baseURL!);

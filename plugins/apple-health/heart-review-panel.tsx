@@ -5,6 +5,8 @@ import {
   Button,
   dateTimeLabel,
   ErrorMessage,
+  Field,
+  NativeSelect,
   useAction,
   type PluginPageProps,
 } from '@athlete-panel/ui';
@@ -30,6 +32,7 @@ export function HeartReviewPanel({ activityId, request, zone, onChange }: Props)
   const [review, setReview] = useState<AppleHeartReview | 'failed'>();
   const [refresh, setRefresh] = useState(0);
 
+  const [selected, setSelected] = useState('');
   const action = useAction();
   useEffect(() => {
     let current = true;
@@ -53,7 +56,7 @@ export function HeartReviewPanel({ activityId, request, zone, onChange }: Props)
       disabled={action.busy}
       onClick={() => {
         action.setError(null);
-
+        setSelected('');
         setReview(undefined);
         setRefresh((n) => n + 1);
         onChange?.();
@@ -89,27 +92,77 @@ export function HeartReviewPanel({ activityId, request, zone, onChange }: Props)
         {retry}
       </div>
     );
+  const choice =
+    review.status === 'ambiguous'
+      ? review.choices.find((option) => option.stamp === selected)
+      : review;
   return (
-    <ReviewChoice
-      key={review.stamp}
-      review={review}
-      expiry={expiry}
-      action={action}
-      retry={retry}
-      decide={() =>
-        action.run(async () => {
-          const result = await request('apple-health', 'decide-heart-review', {
-            activityId,
-            stamp: review.stamp,
-            decision: review.status === 'reviewed' ? 'withdraw' : 'use',
-          });
-          setReview(result);
-          onChange?.();
-        })
-      }
-    />
+    <>
+      {review.status === 'ambiguous' && (
+        <SensorPicker review={review} selected={choice?.stamp ?? ''} onChange={setSelected}>
+          {!choice && expiry}
+          {!choice && retry}
+        </SensorPicker>
+      )}
+      {choice && (
+        <ReviewChoice
+          key={choice.stamp}
+          review={choice}
+          expiry={expiry}
+          action={action}
+          retry={retry}
+          decide={() =>
+            action.run(async () => {
+              const result = await request('apple-health', 'decide-heart-review', {
+                activityId,
+                stamp: choice.stamp,
+                decision: choice.status === 'pending' ? 'use' : 'withdraw',
+              });
+              setReview(result);
+              onChange?.();
+            })
+          }
+        />
+      )}
+    </>
   );
 }
+
+function SensorPicker({
+  review,
+  selected,
+  onChange,
+  children,
+}: {
+  review: Extract<AppleHeartReview, { status: 'ambiguous' }>;
+  selected: string;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="apple-heart-review">
+      <h3>Which sensor did you use?</h3>
+      <p>Several sensors match this workout. Choose one to keep its readings separate.</p>
+      <Field label="Heart-rate sensor">
+        <NativeSelect value={selected} onChange={(event) => onChange(event.target.value)}>
+          <option value="">Choose a sensor</option>
+          {review.choices.map((option) => (
+            <option key={option.stamp} value={option.stamp}>
+              {option.writer} · {option.count.toLocaleString()} readings
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+      {children}
+    </div>
+  );
+}
+
+const titles = {
+  automatic: 'Heart rate matched automatically',
+  reviewed: 'Heart rate attached',
+  pending: 'Confirm your heart-rate sensor',
+};
 
 function ReviewChoice({
   review,
@@ -125,10 +178,10 @@ function ReviewChoice({
   decide: () => Promise<void>;
 }) {
   const [confirm, setConfirm] = useState(false);
-  const attached = review.status === 'reviewed';
+  const attached = review.status !== 'pending';
   return (
     <section className="apple-heart-review" aria-label="Heart-rate source">
-      <h3>{attached ? 'Heart rate attached' : 'Confirm your heart-rate sensor'}</h3>
+      <h3>{titles[review.status]}</h3>
       <p>
         <strong>
           <bdi>{review.writer}</bdi>

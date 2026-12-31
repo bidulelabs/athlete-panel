@@ -348,7 +348,8 @@ export const registry = [
         "migrations/002-import-state.sql",
         "migrations/003-heart-rate.sql",
         "migrations/004-workout-window-sports.sql",
-        "migrations/005-heart-review.sql"
+        "migrations/005-heart-review.sql",
+        "migrations/006-automatic-heart.sql"
       ],
       "services": [],
       "jobs": [],
@@ -1000,6 +1001,11 @@ export const migrationPlan = [
     "checksum": "fb49cc798dc20a8576d9905d18d6c33498ec08f3d8185d4b0af0865149c7cb42"
   },
   {
+    "id": "apple-health",
+    "file": "plugins/apple-health/migrations/006-automatic-heart.sql",
+    "checksum": "2d2e3d327275b2c23f5b4ef36f0f4739d8d8ff15a64247f1c733c258f68afdea"
+  },
+  {
     "id": "coros",
     "file": "plugins/coros/migrations/001-initial.sql",
     "checksum": "2ef1e51c2a0dc1c5a306be25d541efa8edb9661b829c6817520f5e1b0d81a5a6"
@@ -1090,4 +1096,4 @@ export const migrationPlan = [
     "checksum": "1ae2390fc6f0bfea38bf40f24e2b8b4321fc5d2ab70337cbbf5219f722f34ec9"
   }
 ] as const;
-export const schemaSignature="6bc8afcd706087ee09eb54de46b5f55a18320eaf390c72bf7442bf2a5d63dd7c";
+export const schemaSignature="7033bf500f7b47569c2eeec14b9e40f7a7e341e0d93892fba812a7d98dffbe58";

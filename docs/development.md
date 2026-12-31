@@ -428,9 +428,9 @@ pnpm agent effort-conditions --file effort.json
 
 #### Apple heart-rate matching
 
-For Apple Health 1.9 and Activity Records 2.29 follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local upgrade](#updating-a-local-checkout). Apply Apple Health migration 005 with the normal migration step. Refresh the installed composition and restart the matching web, worker and plugin manager builds together. Keep the matching backup. Older builds cannot enforce per-workout withdrawal or interpret a confirmed heart-only writer. Restore the matching pre-upgrade backup and build for rollback.
+For Apple Health 1.9 and Activity Records 2.29 follow the [coordinated upgrade](#coordinated-upgrades-and-plugin-activation) or [local upgrade](#updating-a-local-checkout). Apply Apple Health migrations 005 and 006 with the normal migration step. Migration 006 preserves owner decisions and adds a per-workout revision for review requests. Refresh the installed composition and restart the matching web, worker and plugin manager builds together. Keep the matching backup. Older builds cannot enforce per-workout withdrawal or interpret automatic heart-only matches. Restore the matching pre-upgrade backup and build for rollback.
 
-Existing matches need no backfill. The first enabled worker pass rechecks fresh staging. Open [Apple Health](features/apple-health-import.md#confirm-a-heart-rate-sensor) before pending readings expire. An upgrade cannot recover deleted readings.
+Existing matches need no backfill. The first enabled worker pass rechecks fresh staging and matches qualifying sensors automatically. For ambiguous sources, open [Apple Health](features/apple-health-import.md#confirm-a-heart-rate-sensor) before pending readings expire. An upgrade cannot recover deleted readings.
 
 
 #### Individual activity samples

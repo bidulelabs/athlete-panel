@@ -4,6 +4,8 @@
 
 Status: accepted for local implementation on 2026-12-31 by the [owner request](../plans/apple-health-workout-import.md#workout-sensor-review). Extends [076](076-apple-heart-rate-matching.md) for readings left pending by strict automatic matching. The matching limits are implementation choices.
 
+[Decision 078](078-automatic-heart-sensor.md) supersedes the requirement to confirm every heart-only sensor and the ban on choosing between competing series. The owner review safeguards still apply.
+
 ## Context
 
 A belt can supply several different measurements at a single whole-second timestamp while the watch adds a few unrelated points. The uploader gives the receiver a source label and sample identities. It cannot establish that a generic label always names the same physical sensor. Trusting the largest group or relaxing the query that selects a workout could attach ambient measurements.

@@ -14,13 +14,19 @@ export type ReviewWindow = {
   sport: string;
   eligible: boolean;
   heart_decision: string | null;
+  heart_revision: string;
+  mean_per_second: boolean;
   reviewed_writer: string | null;
 };
 
 type Evidence = { review: AppleHeartReview; key?: string; ids: string[] };
 const unavailable: Evidence = { review: { status: 'unavailable' }, ids: [] };
 
-export async function assessHeartReview(tx: Transaction, w: ReviewWindow): Promise<Evidence> {
+export async function assessHeartReview(
+  tx: Transaction,
+  w: ReviewWindow,
+  stamp?: string,
+): Promise<Evidence> {
   const [activity] = await visibleRaceActivities(tx, [w.activity_id]);
   if (
     activity?.provider !== 'apple-health' ||
@@ -41,8 +47,8 @@ export async function assessHeartReview(tx: Transaction, w: ReviewWindow): Promi
       (s.workout_uuid is null and s.received_at>now()-interval '48 hours'))
       and s.started_at>=${w.started_at} and s.started_at<${w.ended_at} and s.ended_at<=${w.ended_at}
       and src.excluded is not true
-    order by s.started_at,s.bpm,s.uuid limit 100010`;
-  return evaluateEvidence(w, activity, samples);
+    order by s.started_at,s.bpm,s.uuid limit 200001`;
+  return evaluateEvidence(w, activity, samples, stamp);
 }
 
 type Sample = {
@@ -55,60 +61,91 @@ type Sample = {
   expires: Date;
 };
 
-function evaluateEvidence(w: ReviewWindow, activity: Activity, samples: Sample[]): Evidence {
+function evaluateEvidence(
+  w: ReviewWindow,
+  activity: Activity,
+  samples: Sample[],
+  stamp?: string,
+): Evidence {
   if (!samples.length || !namedSource(w.recording_source)) return unavailable;
-  const counts = new Map<string, number>();
+  const groups = new Map<string, Sample[]>();
   let earliest = Infinity;
   for (const s of samples) {
-    counts.set(s.writer, (counts.get(s.writer) ?? 0) + 1);
-    earliest = Math.min(earliest, s.expires.getTime());
+    const group = groups.get(s.writer) ?? [];
+    group.push(s);
+    groups.set(s.writer, group);
+    if (!s.attached) earliest = Math.min(earliest, s.expires.getTime());
   }
+  const expiresAt = Number.isFinite(earliest) ? new Date(earliest).toISOString() : null;
   const blocked = (reason: 'overlap' | 'multiple' | 'quality'): Evidence => ({
-    review: { status: 'blocked', reason, expiresAt: new Date(earliest).toISOString() },
+    review: { status: 'blocked', reason, expiresAt },
     ids: [],
   });
   if (!w.eligible) return blocked('overlap');
-  // Fewer than ten other points cannot form even one alternate series.
-  // Never pick the largest of two substantial streams.
-  const [writer, count] = [...counts].sort((a, b) => b[1] - a[1])[0]!;
-  const otherCount = samples.length - count;
-  if (otherCount >= 10) return blocked('multiple');
+  if (groups.has(w.recording_source)) return blocked('quality');
+  if (groups.size > 10 || samples.length > 200000) return blocked('multiple');
+
+  // Evaluate writers independently. No default choice and no combination of
+  // measurements from different writers, even when both match the summary.
+  const preview = digest(
+    JSON.stringify([
+      activity.revision,
+      w.heart_decision,
+      w.heart_revision,
+      samples.map((s) => [s.uuid, s.writer, s.expires]),
+    ]),
+  );
+  const choices = [];
+  for (const [writer, selected] of groups) {
+    const quality = writerQuality(w, activity, writer, selected);
+    if (!quality) continue;
+    const others = Array.from(groups, ([name, rows]) => ({
+      writer: name,
+      count: rows.length,
+    })).filter((o) => o.writer !== writer);
+    const evidence = makeEvidence(w, activity, preview, selected, quality, others);
+    if (w.reviewed_writer || evidence.review.stamp === stamp) return evidence;
+    choices.push({ ...evidence, review: { ...evidence.review, status: 'pending' as const } });
+  }
+  if (choices.length > 1 && expiresAt)
+    return {
+      review: { status: 'ambiguous', choices: choices.map((c) => c.review), expiresAt },
+      ids: [],
+    };
+  return choices[0] ?? blocked('quality');
+}
+
+function writerQuality(w: ReviewWindow, activity: Activity, writer: string, selected: Sample[]) {
   if (
-    count < 10 ||
-    count > 100000 ||
+    selected.length < 10 ||
+    selected.length > 100000 ||
     !namedSource(writer) ||
-    counts.has(w.recording_source) ||
-    (w.reviewed_writer && w.reviewed_writer !== writer)
+    (w.reviewed_writer && w.reviewed_writer !== writer) ||
+    selected.some((s) => s.attached !== !!w.reviewed_writer)
   )
-    return blocked('quality');
-  const selected = samples.filter((s) => s.writer === writer);
-  if (selected.some((s) => s.attached !== !!w.reviewed_writer)) return blocked('quality');
+    return;
   const start = w.started_at.getTime();
-  const values = selected.map((s) => ({
-    elapsedSeconds: (s.started_at.getTime() - start) / 1000,
-    bpm: s.bpm,
-  }));
-  const quality = reviewSeries(
-    values,
+  return reviewSeries(
+    selected.map((s) => ({
+      elapsedSeconds: (s.started_at.getTime() - start) / 1000,
+      bpm: s.bpm,
+    })),
     (w.ended_at.getTime() - start) / 1000,
     activity.averageHeartRateBpm,
     selected.every(
       (s) => s.started_at.getTime() % 1000 === 0 && s.started_at.getTime() === s.ended_at.getTime(),
     ),
   );
-  if (!quality) return blocked('quality');
-  counts.delete(writer);
-  return makeEvidence(w, activity, samples, selected, quality, counts);
 }
 
 function makeEvidence(
   w: ReviewWindow,
   activity: Activity,
-  samples: Sample[],
+  preview: string,
   selected: Sample[],
   quality: NonNullable<ReturnType<typeof reviewSeries>>,
-  others: Map<string, number>,
-): Evidence {
+  others: { writer: string; count: number }[],
+) {
   const writer = selected[0]!.writer;
   const count = selected.length;
   const key = digest(
@@ -125,30 +162,23 @@ function makeEvidence(
       selected.map((s) => [s.uuid, s.started_at, s.ended_at, s.bpm]),
     ]),
   );
-  // The approval survives sparse incidental uploads. The preview also binds
-  // the current activity revision, other writers and receipt information.
-  const stamp = digest(
-    JSON.stringify([
-      key,
-      activity.revision,
-      w.heart_decision,
-      samples.map((s) => [s.uuid, s.expires]),
-    ]),
-  );
+  // The durable choice binds the selected series. The single-use preview
+  // also covers other writers, receipt times and the current decision revision.
+  const stamp = digest(JSON.stringify([key, preview]));
   const expiry = selected.reduce((min, s) => Math.min(min, s.expires.getTime()), Infinity);
   return {
     key,
     ids: selected.map((s) => s.uuid),
     review: {
-      status: w.reviewed_writer ? 'reviewed' : 'pending',
+      status: w.reviewed_writer ? (w.heart_decision ? 'reviewed' : 'automatic') : 'pending',
       writer,
       count,
-      otherSources: Array.from(others, ([writer, count]) => ({ writer, count })),
+      otherSources: others,
       ...quality,
       expiresAt: w.reviewed_writer ? null : new Date(expiry).toISOString(),
       stamp,
     },
-  };
+  } satisfies Evidence;
 }
 
 // A small owner-only reminder list. Never retain a list of ambient devices
@@ -162,7 +192,7 @@ export async function pendingHeartReviews(tx: Transaction) {
     join apple_health.workouts i on i.uuid=w.workout_uuid
     join apple_health.sources src on src.name=w.recording_source and not src.excluded
     where s.workout_uuid is null and s.received_at>now()-interval '48 hours'
-      and not i.deleted and w.sport in ('running','cycling','walking','hiking')
+      and w.heart_decision is null and not i.deleted and w.sport in ('running','cycling','walking','hiking')
       and not exists (select from apple_health.heart_rate_samples a where a.workout_uuid=w.workout_uuid)
       and not exists (select from apple_health.workout_windows other where other.workout_uuid<>w.workout_uuid
         and tstzrange(other.started_at,other.ended_at,'[)') && tstzrange(w.started_at,w.ended_at,'[)'))

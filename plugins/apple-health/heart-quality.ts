@@ -62,7 +62,7 @@ function closePairsAtTwoHertz(readings: HeartReading[], occupied: number, durati
 
 // Some senders quantize multiple sensor samples to a whole second. Normalize
 // only after checking cadence and agreement within a single writer. These are
-// conservative eligibility limits for owner review, never a device classifier.
+// conservative eligibility limits for a single recording. They cannot identify a device.
 export function reviewSeries(
   readings: HeartReading[],
   duration: number,
@@ -79,4 +79,24 @@ export function reviewSeries(
     perSecond,
     coverage: perSecond ? Math.min(1, means.length / duration) : Math.min(1, covered / duration),
   };
+}
+
+// A heart-only writer or a second incidental writer needs stronger evidence
+// than the original single registered source rule. Require individual seconds
+// to be observed, even when interpolation would give excellent time coverage.
+export function automaticSeries(
+  readings: HeartReading[],
+  duration: number,
+  summary: number | null,
+  wholeSecondPoints: boolean,
+  total: number,
+) {
+  if (
+    !wholeSecondPoints ||
+    total - readings.length >= 10 ||
+    readings.length < total * 0.99 ||
+    readings.length < duration * 0.95
+  )
+    return;
+  return reviewSeries(readings, duration, summary, wholeSecondPoints);
 }

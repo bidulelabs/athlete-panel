@@ -221,3 +221,9 @@ The performance question is whether an athlete has enough evidence to compare th
 Local verification used disposable PostgreSQL databases. Rehearsing migration 005 on a schema through 004 retained one staged and one attached sample, left the workout without an approval, and rolled back the test transaction. The focused Apple Health and activity comparison integration suites passed 159 tests. The built desktop and phone browser flows cover confirmation, reload and removal in both themes. No physical sensor, hosted pairing or live data was used.
 
 The first combined phone verification on the updated base timed out on a 5,000-reading batch and delayed five following cases. After a sweep, PostgreSQL could estimate an empty table and repeat the entire matching subquery for every sample. The [regression](../../tests/integration/apple-health.test.ts) reproduces the stale statistics with two pages under a five-second statement limit. It timed out before the correction and passed on the first attempt after [materializing the changed links](../../plugins/apple-health/heart-rate-store.ts). The sample selection and the 48-hour limit are unchanged.
+
+## Automatic sensor selection
+
+On 2026-12-31 the owner requested automatic matching by default in PR #590, no new settings and manual confirmation only for ambiguity. The request covers regression tests and a branch push. It excludes VPS deployment. [Decision 078](../decisions/078-automatic-heart-sensor.md) records the approach.
+
+The synthetic belt and Watch test verifies access to the steady-hour comparison before the owner opens the workout. It checks both arrival orders, distinct raw samples, observed seconds, excluded points and grant boundaries. The browser test checks the automatic label, removal and an unselected sensor picker when two sources qualify.

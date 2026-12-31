@@ -23,7 +23,8 @@
     "migrations/002-import-state.sql",
     "migrations/003-heart-rate.sql",
     "migrations/004-workout-window-sports.sql",
-    "migrations/005-heart-review.sql"
+    "migrations/005-heart-review.sql",
+    "migrations/006-automatic-heart.sql"
   ],
   "services": [],
   "jobs": [],

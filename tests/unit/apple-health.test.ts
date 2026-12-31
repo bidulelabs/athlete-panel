@@ -7,7 +7,7 @@ import {
   consistentHeartRate,
   importHeartRateSamples,
 } from '../../plugins/apple-health/heart-rate-store';
-import { reviewSeries } from '../../plugins/apple-health/heart-quality';
+import { automaticSeries, reviewSeries } from '../../plugins/apple-health/heart-quality';
 import { secondsInHeartRateZones } from '../../plugins/apple-health/heart-rate-zones';
 import { normalizeWorkout } from '../../plugins/apple-health/normalize';
 import { normalizeActivities } from '../../plugins/garmin/normalize';
@@ -112,6 +112,27 @@ describe('outdoor alternate writer in v0.23', () => {
         true,
       ),
     ).toBeUndefined();
+  });
+
+  it('requires observed seconds, summary agreement and one dominant sensor before automatic selection', () => {
+    const sensor = Array.from({ length: 600 }, (_, elapsedSeconds) => ({
+      elapsedSeconds,
+      bpm: 140,
+    }));
+    expect(automaticSeries(sensor, 600, 140, true, 606)).toEqual({
+      perSecond: false,
+      coverage: 599 / 600,
+    });
+    expect(automaticSeries(sensor, 600, 140, true, 607)).toBeUndefined();
+    expect(automaticSeries(sensor, 600, null, true, 600)).toBeUndefined();
+    expect(automaticSeries(sensor, 600, 141, true, 600)).toBeUndefined();
+    expect(automaticSeries(sensor, 600, 140, false, 600)).toBeUndefined();
+    const sparse = sensor.filter((r) => r.elapsedSeconds % 10 !== 1);
+    expect(reviewSeries(sparse, 600, 140, true)).toBeDefined();
+    expect(automaticSeries(sparse, 600, 140, true, sparse.length)).toBeUndefined();
+    const doubled = sensor.flatMap((r) => [r, r]);
+    expect(automaticSeries(doubled, 600, 140, true, 1209)?.perSecond).toBe(true);
+    expect(automaticSeries(doubled, 600, 140, true, 1210)).toBeUndefined();
   });
 
   it('only considers close pairs from a regular whole-second series for sensor review', () => {

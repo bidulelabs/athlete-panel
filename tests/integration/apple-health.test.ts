@@ -873,20 +873,47 @@ describe('Apple Health workout imports', () => {
 
     it('recovers fresh pre-upgrade staging on the worker without replay and respects expiry', async () => {
       const token = await matched();
+      // Include a pre-upgrade heart-only recording in a separate window.
+      const offset = (value: string) => new Date(Date.parse(value) + 86400000).toISOString();
+      const { workout: run, belt, watch } = appleBeltRun();
+      const second = {
+        ...run,
+        uuid: appleUuid(20),
+        inizio: offset(run.inizio),
+        fine: offset(run.fine),
+        percorso: undefined,
+      };
+      await upload(token, { allenamenti: [second] });
+      const samples = [...belt, ...watch].map((s) => ({
+        ...s,
+        inizio: offset(s.inizio),
+        fine: offset(s.fine),
+      }));
+      for (let i = 0; i < samples.length; i += 5000)
+        await upload(token, { campioni: samples.slice(i, i + 5000) });
       // Recreate the state left by the former exact-only importer.
       const sql = connection();
       await sql`update apple_health.heart_rate_samples set workout_uuid=null`;
+      await sql`update apple_health.workout_windows set reviewed_writer=null,mean_per_second=false`;
       await sql`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours' where uuid=${campioni[0]!.uuid}`;
       const before =
         await sql`select uuid, received_at from apple_health.heart_rate_samples where uuid<>${campioni[0]!.uuid} order by uuid`;
       await apple.schedule();
       await apple.schedule();
-      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 450 }]);
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 450 },
+        { workout_uuid: second.uuid, n: 10010 },
+        { workout_uuid: null, n: 7 },
+      ]);
       expect(
         await sql`select uuid,received_at from apple_health.heart_rate_samples order by uuid`,
       ).toEqual(before);
       await upload(token, { campioni });
-      expect(await appleSampleCounts()).toEqual([{ workout_uuid: workout.uuid, n: 451 }]);
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 451 },
+        { workout_uuid: second.uuid, n: 10010 },
+        { workout_uuid: null, n: 7 },
+      ]);
     });
 
     it.each(['workout first', 'Heart first'])(
@@ -963,16 +990,17 @@ describe('Apple Health workout imports', () => {
             await importHeartRateSamples(tx, belt.slice(start, start + 5000), { ranges: [] }),
           ).toMatchObject({
             received: 5000,
-            staged: 5000,
-            matched: 0,
+            staged: start === 0 ? 5000 : 0,
+            matched: start,
+            reconciled: start,
           });
         }
       });
-      expect(await appleSampleCounts()).toEqual([{ workout_uuid: null, n: 10000 }]);
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: run.uuid, n: 10000 }]);
     });
 
     it.each(['workout first', 'belt first'])(
-      'a reviewed Decathlon belt stays separate from Apple Watch through agent paging, %s',
+      'automatically matches the Decathlon belt and keeps Apple Watch out of agent pages, %s',
       async (order) => {
         const { token } = await issueToken();
         const { workout: run, belt, watch } = appleBeltRun();
@@ -981,34 +1009,27 @@ describe('Apple Health workout imports', () => {
         if (order === 'workout first') await upload(token, workouts);
         for (let i = 0; i < belt.length; i += 2100)
           await upload(token, { campioni: belt.slice(i, i + 2100) });
-        if (order === 'belt first') await upload(token, workouts);
+        if (order === 'belt first') {
+          await upload(token, { campioni: watch });
+          await upload(token, workouts);
+        }
         const { token: agent, grant } = await pairAgent({
           role: 'Full coaching',
           recordings: 'all',
         });
         const q = await selectOnlyRun(agent);
-        const initial = await review(q.id);
-        if (initial.status !== 'pending') throw new Error(JSON.stringify(initial));
-        await upload(token, { campioni: watch });
-        await expect(decide(q.id, initial.stamp)).rejects.toMatchObject({ code: 'stale_context' });
-        expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(0);
-        const pending = await review(q.id);
-        if (pending.status !== 'pending') throw new Error(JSON.stringify(pending));
-        expect(pending).toMatchObject({
+        // The authorized agent can read the entire series before any owner UI is opened.
+        expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(10010);
+        if (order === 'workout first') await upload(token, { campioni: watch });
+        expect(await review(q.id)).toMatchObject({
+          status: 'automatic',
+          expiresAt: null,
           writer: 'Appareil Bluetooth',
           count: 10010,
           otherSources: [{ writer: donor, count: 7 }],
           perSecond: true,
           coverage: 4999 / 5007,
         });
-        expect((await apple.operations.status()).heartRateReviews).toMatchObject([
-          { activityId: q.id, expiresAt: expect.any(String) },
-        ]);
-        expect(await decide(q.id, pending.stamp)).toMatchObject({
-          status: 'reviewed',
-          expiresAt: null,
-        });
-        await expect(decide(q.id, pending.stamp)).rejects.toMatchObject({ code: 'stale_context' });
         expect((await apple.operations.status()).heartRateReviews).toBeUndefined();
         await upload(token, { campioni: belt.slice(0, 2000) });
         await upload(token, { campioni: [appleHeartRate(30008, 88, 103)] });
@@ -1066,7 +1087,7 @@ describe('Apple Health workout imports', () => {
           code: 'forbidden',
         });
         const current = await review(q.id);
-        if (current.status !== 'reviewed') throw new Error('Review lost on replay');
+        if (current.status !== 'automatic') throw new Error('Automatic match lost on replay');
         if (order === 'belt first') {
           await upload(token, {
             campioni: [appleHeartRate(30009, 250, 195, { fonte: 'Appareil Bluetooth' })],
@@ -1077,6 +1098,8 @@ describe('Apple Health workout imports', () => {
             status: 'pending',
           });
           await upload(token, workouts);
+          await upload(token, { campioni: belt.slice(0, 2000) });
+          expect((await apple.operations.status()).heartRateReviews).toBeUndefined();
         }
         await expect(
           activitySamplesForToken(agent, { ...q, after: first.next }),
@@ -1122,20 +1145,107 @@ describe('Apple Health workout imports', () => {
       if (pending.status !== 'pending') throw new Error(JSON.stringify(pending));
       const linked = await decide(q.id, pending.stamp);
       if (linked.status !== 'reviewed') throw new Error(JSON.stringify(linked));
-      await decide(q.id, linked.stamp, 'withdraw');
+      const firstRemoval = await decide(q.id, linked.stamp, 'withdraw');
+      if (firstRemoval.status !== 'pending') throw new Error('Expected unlinked readings');
+      const relinked = await decide(q.id, firstRemoval.stamp);
+      if (relinked.status !== 'reviewed') throw new Error('Expected confirmed link');
+      const secondRemoval = await decide(q.id, relinked.stamp, 'withdraw');
+      expect(secondRemoval).toMatchObject({
+        status: 'pending',
+        stamp: expect.not.stringMatching(firstRemoval.stamp),
+      });
+      await expect(decide(q.id, firstRemoval.stamp)).rejects.toMatchObject({
+        code: 'stale_context',
+      });
+      expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(0);
       await upload(token, { eliminati: [extra.uuid] });
       await upload(token, { allenamenti, campioni });
       expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(0);
       expect(await review(q.id)).toMatchObject({ status: 'pending', otherSources: [] });
     });
 
-    it('never approves two substantial streams, overlaps, excluded writers or expired evidence', async () => {
+    it('rechecks an automatic belt for late competition, exact readings, retention and exclusion', async () => {
+      const { token } = await issueToken();
+      const { workout: run, belt, watch } = appleBeltRun();
+      await upload(token, { allenamenti: [run, register], campioni: watch });
+      for (let i = 0; i < belt.length; i += 5000)
+        await upload(token, { campioni: belt.slice(i, i + 5000) });
+      const { token: agent } = await pairAgent();
+      const q = await selectOnlyRun(agent);
+      const automatic = await review(q.id);
+      if (automatic.status !== 'automatic') throw new Error(JSON.stringify(automatic));
+      const extra = Array.from({ length: 3 }, (_, i) => appleHeartRate(33000 + i, 200 + i, 121));
+      await upload(token, { campioni: extra });
+      expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(0);
+      expect(await review(q.id)).toMatchObject({ status: 'pending', count: 10010 });
+      await upload(token, { eliminati: extra.map((s) => s.uuid) });
+      expect(await review(q.id)).toMatchObject({ status: 'automatic', count: 10010 });
+      await expect(decide(q.id, automatic.stamp, 'withdraw')).rejects.toMatchObject({
+        code: 'stale_context',
+      });
+      const exact = appleHeartRate(34000, 50, 123, { fonte: run.fonte });
+      await upload(token, { campioni: [exact] });
+      expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(1);
+      await upload(token, { eliminati: [exact.uuid] });
+      await connection()`update apple_health.heart_rate_samples set received_at=now()-interval '49 hours'`;
+      await apple.schedule();
+      expect(await appleSampleCounts()).toEqual([{ workout_uuid: run.uuid, n: 10010 }]);
+      expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(10010);
+      await upload(token, {
+        allenamenti: [{ ...register, uuid: appleUuid(4), fonte: 'Appareil Bluetooth' }],
+      });
+      await source('Appareil Bluetooth', true);
+      await upload(token, { campioni: belt.slice(0, 5000) });
+      expect(await appleSampleCounts()).toEqual([]);
+      expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(0);
+    });
+
+    it('pauses a dense automatic match for another credible writer until the owner picks one', async () => {
+      const { token } = await issueToken();
+      const belt = Array.from({ length: 4501 }, (_, i) =>
+        appleHeartRate(10000 + i, i, 140, { fonte: 'Heart only' }),
+      );
+      await upload(token, { allenamenti, campioni: belt });
+      const { token: agent } = await pairAgent();
+      const q = await selectOnlyRun(agent);
+      const first = await activitySamplesForToken(agent, q);
+      expect(first.heartRate?.total).toBe(4501);
+      expect(await review(q.id)).toMatchObject({ status: 'automatic', perSecond: false });
+      await upload(token, { campioni });
+      await expect(
+        activitySamplesForToken(agent, { ...q, after: first.next }),
+      ).rejects.toMatchObject({ code: 'stale_context' });
+      expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(0);
+      const result = await review(q.id);
+      if (result.status !== 'ambiguous') throw new Error(JSON.stringify(result));
+      expect(result.choices.map((c) => c.writer).sort()).toEqual(['Heart only', donor]);
+      expect((await apple.operations.status()).heartRateReviews).toMatchObject([
+        { activityId: q.id },
+      ]);
+      const choice = result.choices.find((c) => c.writer === donor)!;
+      expect(await decide(q.id, choice.stamp)).toMatchObject({
+        status: 'reviewed',
+        writer: donor,
+        count: 451,
+      });
+      await expect(
+        decide(q.id, result.choices.find((c) => c.writer !== donor)!.stamp),
+      ).rejects.toMatchObject({ code: 'stale_context' });
+      await upload(token, { allenamenti });
+      expect((await activitySamplesForToken(agent, q)).heartRate?.total).toBe(451);
+      expect(await appleSampleCounts()).toEqual([
+        { workout_uuid: workout.uuid, n: 451 },
+        { workout_uuid: null, n: 4501 },
+      ]);
+    });
+
+    it('rechecks competing sources, overlaps, exclusions and expiry before confirming one writer', async () => {
       const { token } = await issueToken();
       const alt = campioni.map((s, i) => ({ ...s, uuid: appleUuid(10000 + i), fonte: 'Belt' }));
       await upload(token, { allenamenti, campioni: [...alt, ...campioni] });
       const { token: agent } = await pairAgent();
       const q = await selectOnlyRun(agent);
-      expect(await review(q.id)).toMatchObject({ status: 'blocked', reason: 'multiple' });
+      expect(await review(q.id)).toMatchObject({ status: 'ambiguous' });
       await source(donor, true);
       const pending = await review(q.id);
       if (pending.status !== 'pending') throw new Error(JSON.stringify(pending));
